@@ -90,7 +90,7 @@ impl Site {
         let app = App {
             dir, http: reqwest::Client::builder().no_proxy().build().unwrap(), lib: Mutex::new(lib),
             jobs: Mutex::new(HashMap::new()), running: Mutex::new(HashMap::new()), pids: Mutex::new(HashMap::new()), started: Mutex::new(HashMap::new()),
-            download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::new(HashSet::new()), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::new(HashSet::new()), headless: AtomicBool::new(false),
+            download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Arc::new(Mutex::new(HashSet::new())), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::new(HashSet::new()), headless: AtomicBool::new(false),
         };
         Self { app, approved, catalogs, lists, stop, server: Some(server) }
     }
@@ -174,6 +174,25 @@ fn a_linux_build_on_its_own_release_ignores_a_newer_windows_one() {
     assert_eq!(site.lists.load(Ordering::SeqCst), 0);
 }
 
+// The launcher left open checks every half hour (#677, #1083). A prepared engine game keeps its
+// pinned build: it's never offered a release, and its list isn't asked for again either.
+#[test]
+fn a_background_check_leaves_a_prepared_engine_game_alone() {
+    if isolated("update_check_tests::a_background_check_leaves_a_prepared_engine_game_alone") { return; }
+    let site = Site::new(2);
+    site.app.lib.lock().unwrap().installed.get_mut("game").unwrap().engine_build = Some(json!({"format": 1}));
+    // Saved an hour ago, before v2 came out: an ordinary game would have it asked for again.
+    let releases = site.app.dir.join("cache/releases");
+    std::fs::create_dir_all(&releases).unwrap();
+    let saved = releases.join("sourceforge_approval-probe.json");
+    std::fs::write(&saved, json!([{"tag_name": "v1", "assets": []}]).to_string()).unwrap();
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&saved).unwrap().set_modified(hour_ago).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
+    assert_eq!(updates.get("game"), None);
+    assert_eq!(site.lists.load(Ordering::SeqCst), 0);
+}
+
 #[test]
 fn a_list_saved_minutes_ago_is_not_asked_for_again() {
     if isolated("update_check_tests::a_list_saved_minutes_ago_is_not_asked_for_again") { return; }
@@ -223,7 +242,7 @@ impl MovedHookshot {
         Self(App {
             dir, http: reqwest::Client::new(), lib: Mutex::new(lib),
             jobs: Mutex::default(), running: Mutex::default(), pids: Mutex::default(), started: Mutex::default(),
-            download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::default(), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false),
+            download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Arc::default(), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false),
         })
     }
 }
