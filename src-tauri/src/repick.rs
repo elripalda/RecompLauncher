@@ -32,7 +32,8 @@ fn keeps_old_program(usable: bool, unclear: bool, played_secs: u64) -> bool {
 /// Looks at the game's program again when it has to, and writes the new pick down. Asked by Play,
 /// shortcuts and the game's page.
 pub fn look_again(st: &App, id: &str, g: &Installed) {
-    if g.local {
+    // A prepared engine game starts only from its pinned build, whatever the catalog says now.
+    if g.local || g.engine_build.is_some() {
         return;
     }
     let mut g = g.clone();

@@ -1206,3 +1206,6 @@ body.light .tv-badge.soon{color:#1a1400}
 /* Setup Required is said once, on its button */
 .tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
+
+.tv-setup .engine-progress{width:1000px;font-size:22px;text-align:left}
+.tv-engine-versions .card{font-size:20px;line-height:1.45;overflow-wrap:anywhere}
