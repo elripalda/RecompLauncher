@@ -3555,3 +3555,8 @@ body.anb-fixed #tv,body.anb-fixed #phone{top:var(--anh,0px)}
 body.anb-fixed #anbar.anb-phone{padding-right:46px}
 #anbar.anb-phone .anb-msg{white-space:normal;flex:1 1 70%;font-size:13.5px;line-height:1.35}
 #anbar.anb-phone .anb-x{position:absolute;right:8px;top:calc(var(--anb-pt,0px) + 6px)}
+
+.engine-progress{position:relative;width:100%}
+.engine-progress progress{display:block;width:100%;height:12px;accent-color:var(--cyan)}
+.engine-progress h3{margin:12px 0}
+.engine-progress p{margin:12px 0;overflow-wrap:anywhere}
