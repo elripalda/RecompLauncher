@@ -227,6 +227,62 @@ fn prepared_desktop_game_recovers_and_moves_with_its_retired_package_pin() {
     }
 }
 
+fn registered(label: &str) -> (PathBuf, recomplauncher_lib::library::Installed, PathBuf, PathBuf) {
+    let (root, g, work, engine) = prepared_fixture(label, Target::LinuxX64);
+    let title = "0100633007D48000";
+    let identity = scarletnx::read_identity(&work.join(format!("output/{title}/{title}_data")), title).unwrap();
+    scarletnx::output::register(&g, &work, "signature", identity, &engine).unwrap();
+    let code = PathBuf::from(format!("{title}/{title}_code.so"));
+    (root, g, work.join("output").join(&code), code)
+}
+
+fn damage(file: &Path) {
+    let mut bytes = fs::read(file).unwrap();
+    *bytes.last_mut().unwrap() ^= 1;
+    fs::write(file, bytes).unwrap();
+}
+
+#[test]
+fn a_finished_output_that_was_damaged_is_kept_and_not_activated() {
+    use recomplauncher_lib::engines::coordinator;
+    let (root, g, code, _) = registered("damaged-output");
+    damage(&code);
+    let ready = scarletnx::output::recover(&g, "signature").unwrap().unwrap();
+    let result = coordinator::activate_output(&g, &ready, &|| false);
+    let kept = code.exists();
+    fs::remove_dir_all(root).unwrap();
+    assert!(result.unwrap_err().contains("changed after preparation"));
+    assert!(kept);
+}
+
+#[test]
+fn an_output_damaged_after_it_was_put_in_place_is_not_recovered() {
+    use recomplauncher_lib::engines::coordinator;
+    let (root, g, _, code) = registered("damaged-in-place");
+    let ready = scarletnx::output::recover(&g, "signature").unwrap().unwrap();
+    coordinator::activate_output(&g, &ready, &|| false).unwrap();
+    damage(&g.path.join(".scarletnx").join(code));
+    let again = coordinator::activate_output(&g, &ready, &|| false);
+    fs::remove_dir_all(root).unwrap();
+    assert!(again.unwrap_err().contains("changed after preparation"));
+}
+
+#[test]
+fn a_finished_record_from_before_the_full_check_is_still_activated() {
+    use recomplauncher_lib::engines::coordinator;
+    use sha2::{Digest, Sha256};
+    let (root, g, code, _) = registered("first-record");
+    let record = g.path.join(".engine-prepared.json");
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&record).unwrap()).unwrap();
+    let program = fs::read(code.with_file_name("0100633007D48000")).unwrap();
+    saved["ready"]["engine_build"]["components"]["runtime"] = hex::encode(Sha256::digest(program)).into();
+    fs::write(&record, serde_json::to_vec(&saved).unwrap()).unwrap();
+    let ready = scarletnx::output::recover(&g, "signature").unwrap().unwrap();
+    let result = coordinator::activate_output(&g, &ready, &|| false);
+    fs::remove_dir_all(root).unwrap();
+    assert!(result.is_ok());
+}
+
 #[test]
 fn incomplete_or_mismatched_desktop_output_never_becomes_ready() {
     let (root,g,work,engine) = prepared_fixture("invalid-output", Target::LinuxX64);

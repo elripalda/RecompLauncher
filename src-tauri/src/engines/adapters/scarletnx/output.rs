@@ -1,5 +1,5 @@
 //! Durable publication of a self-contained game. Recovery never invokes the compiler.
-use crate::engines::{self, coordinator::validate_tree, pending, BuildPin, Components, GameIdentity, Target};
+use crate::engines::{self, coordinator::validate_tree, pending, prepared::runtime_digest, BuildPin, Components, GameIdentity, Target};
 use crate::{library::Installed, profile::{Profile, Start}};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Read, path::{Path, PathBuf}};
@@ -101,9 +101,11 @@ pub fn register(game: &Installed, work: &Path, signature: &str, identity: GameId
         if !file.ends_with(".ini") { files.push(rel); }
     }
     for file in ["exefs","romfs","control.nacp"] { files.push(format!("{prefix}/{name}_data/{file}").into()); }
+    let staged: Vec<PathBuf> = required.iter().map(|p| p.strip_prefix(".scarletnx").map(PathBuf::from)).collect::<Result<_, _>>().map_err(|e| e.to_string())?;
+    let runtime = runtime_digest(&output, &format!("{name}/{executable}"), &staged, &|| false)?;
     let recipe = engines::fingerprint(&(saved.package.identity(),signature));
     let pin = BuildPin { format:1, game:identity.clone(), package:saved.package.clone(), runtime:saved.package.clone(),
-        components:Components { code:recipe.clone(), shaders:recipe, runtime:digest(engine)?, data:engines::fingerprint(&signature) }, profile, required_files:required };
+        components:Components { code:recipe.clone(), shaders:recipe, runtime, data:engines::fingerprint(&signature) }, profile, required_files:required };
     pin.validate()?;
     let mut ready = game.clone();
     ready.engine_build = Some(serde_json::to_value(pin).map_err(|e| e.to_string())?);
@@ -111,7 +113,7 @@ pub fn register(game: &Installed, work: &Path, signature: &str, identity: GameId
     ready.sha256 = saved.package.archive_sha256.clone(); ready.asset = "Prepared native game".into();
     ready.verified = true; ready.auto_update = false; ready.pinned = true; ready.inputs_ready = signature.into(); ready.files = files;
     // Validate the staged tree using the same relative layout Play will use after activation.
-    check_staged(&ready, &output)?;
+    check_staged(&ready, &output, &|| false)?;
     let temp = game.path.join(".engine-prepared.json.tmp");
     fs::write(&temp, serde_json::to_vec_pretty(&Prepared { pending:saved, ready:ready.clone() }).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     fs::OpenOptions::new().write(true).open(&temp).and_then(|f| f.sync_all()).map_err(|e| e.to_string())?;
@@ -119,13 +121,18 @@ pub fn register(game: &Installed, work: &Path, signature: &str, identity: GameId
     Ok(ready)
 }
 
-fn check_staged(ready: &Installed, output: &Path) -> Result<(), String> {
+/// The files must be the ones Setup finished with: a cut-off write leaves them all there, one of them damaged.
+fn check_staged(ready: &Installed, output: &Path, stopped: &dyn Fn() -> bool) -> Result<(), String> {
     let mut check = ready.clone(); check.path = output.to_path_buf();
     let mut pin = engines::read_build(ready)?.ok_or("Missing prepared pin.")?;
     let start = pin.profile.start.as_mut().unwrap();
     start.program[0] = start.program[0].strip_prefix(".scarletnx/").ok_or("Invalid prepared path.")?.into();
     for file in &mut pin.required_files { *file = file.strip_prefix(".scarletnx").map_err(|e|e.to_string())?.to_path_buf(); }
     let target = pin.package.target;
+    let program = start.program[0].clone();
+    // The first records hold only the program's own fingerprint; they still finish as they were made.
+    let intact = pin.components.runtime == runtime_digest(output, &program, &pin.required_files, stopped)? || pin.components.runtime == digest(&output.join(&program))?;
+    if !intact { return Err("The completed runtime changed after preparation. Its files have been kept; restore the original output before registering it.".into()); }
     check.engine_build = Some(serde_json::to_value(pin).unwrap());
     engines::pinned_executable(&check, target)?;
     Ok(())
@@ -153,14 +160,13 @@ pub fn activate(current: &Installed, ready: &Installed, stopped: &dyn Fn() -> bo
     active.asset = stored.asset; active.sha256 = stored.sha256; active.verified = stored.verified;
     active.inputs_ready = stored.inputs_ready; active.files = stored.files; active.auto_update = false; active.pinned = true;
     let staged = work_path(current,&active.inputs_ready)?.join("output");
-    let target = engines::read_build(&active)?.unwrap().package.target;
     if current.path.join(".scarletnx").exists() {
         if staged.exists() { return Err("An unrelated game output already exists. Its files have been kept.".into()); }
-        engines::pinned_executable(&active,target)?;
+        check_staged(&active,&current.path.join(".scarletnx"),stopped)?;
         return Ok(active);
     }
     validate_tree(&staged)?;
-    check_staged(&active,&staged)?;
+    check_staged(&active,&staged,stopped)?;
     if stopped() { return Err("Stopped.".into()); }
     fs::rename(staged,current.path.join(".scarletnx")).map_err(|e|e.to_string())?;
     Ok(active)
