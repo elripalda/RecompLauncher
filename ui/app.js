@@ -10671,6 +10671,9 @@ T.event.listen('install', ({ payload: p }) => {
     const wasInstalled = !!S.library[id];
     if (p.phase === 'done') {
       delete S.updates[id]; delete S.mods[id]; delete S.setup[id]; loadNews();
+      // What the Updates tab knew of each release was for the build installed before (another
+      // version, or Change Build to the Linux or Windows one): the tab asks again for this one.
+      S.updInfo = {};
       // A paused update was for the version this download replaced.
       if (S.held) delete S.held[id];
       // Switched to a better version: once it's in, the old one is offered for uninstall.
@@ -10945,6 +10948,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   toast(unpackedText(payload || {}), false, null, 12000);
   // It plays from its new folder: the page shows that one.
   try { await refreshState(); } catch (e) { return; }
+  // Its build is the AppImage's now: the Updates tab asks again which releases have one.
+  S.updInfo = {};
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
