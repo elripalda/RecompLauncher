@@ -3688,5 +3688,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Las partidas guardadas de la otra versión están organizadas de otra forma que las de esta, así que no se pueden traer.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Las partidas guardadas de {name} ya están en esta versión. Restablecer devuelve las que tenía.",
  "The saves this version had are back.": "Las partidas guardadas que tenía esta versión volvieron.",
- "Your saves from {name} are here now.": "Tus partidas guardadas de {name} ya están aquí."
+ "Your saves from {name} are here now.": "Tus partidas guardadas de {name} ya están aquí.",
+ "Keep both": "Conservar las dos",
+ "Saves come along, then {old} is uninstalled": "Las partidas guardadas vienen contigo y luego se desinstala {old}",
+ "Switch completely": "Cambiar por completo",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Cambiar por completo: la primera vez que inicies {name}, los accesos directos de {old} pasan a {name} y {old} se desinstala. Sus partidas guardadas no funcionan en {name}, así que se quedan en sus copias de seguridad. Conservar las dos: juega con cualquiera.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Cambiar por completo: la primera vez que inicies {name}, tus partidas guardadas de {old} vienen contigo, sus accesos directos pasan a {name} y {old} se desinstala. Si no pueden venir, {old} se queda. Conservar las dos: juega con cualquiera y trae partidas guardadas desde la pestaña Partidas cuando quieras.",
+ "Switch from {old} to {name}?": "¿Cambiar de {old} a {name}?",
+ "Switching from {old} to {name}…": "Cambiando de {old} a {name}…",
+ "{name} installs next to {old}": "{name} se instala junto a {old}",
+ "{old} is uninstalled": "{old} se desinstala",
+ "{old} is uninstalled. You're on {name} now.": "{old} se desinstaló. Ahora usas {name}.",
+ "{old} stays installed: it's still running.": "{old} sigue instalado: todavía se está ejecutando.",
+ "{old} stays installed: its saves couldn't come along.": "{old} sigue instalado: sus partidas guardadas no pudieron venir.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} sigue instalado: sus accesos directos no pudieron pasar a {name}."
 }

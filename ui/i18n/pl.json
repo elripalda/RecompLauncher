@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Zapisy drugiej wersji są ułożone inaczej niż zapisy tej, więc nie da się ich przenieść.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Zapisy z {name} są teraz w tej wersji. Przywróć przywraca te, które miała wcześniej.",
  "The saves this version had are back.": "Zapisy, które miała ta wersja, wróciły.",
- "Your saves from {name} are here now.": "Twoje zapisy z {name} są już tutaj."
+ "Your saves from {name} are here now.": "Twoje zapisy z {name} są już tutaj.",
+ "Keep both": "Zachowaj obie",
+ "Saves come along, then {old} is uninstalled": "Zapisy przechodzą razem z tobą, potem {old} zostaje odinstalowane",
+ "Switch completely": "Przejdź całkowicie",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Przejdź całkowicie: przy pierwszym uruchomieniu {name} skróty {old} przechodzą na {name}, a {old} zostaje odinstalowane. Jego zapisy nie działają w {name}, więc zostają w kopiach zapasowych. Zachowaj obie: graj w którąkolwiek.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Przejdź całkowicie: przy pierwszym uruchomieniu {name} twoje zapisy z {old} przechodzą razem z tobą, jego skróty przechodzą na {name}, a {old} zostaje odinstalowane. Jeśli zapisy nie mogą przejść, {old} zostaje. Zachowaj obie: graj w którąkolwiek i przenoś zapisy w karcie Zapisy, kiedy chcesz.",
+ "Switch from {old} to {name}?": "Przejść z {old} na {name}?",
+ "Switching from {old} to {name}…": "Przechodzenie z {old} na {name}…",
+ "{name} installs next to {old}": "{name} instaluje się obok {old}",
+ "{old} is uninstalled": "{old} zostaje odinstalowane",
+ "{old} is uninstalled. You're on {name} now.": "{old} zostało odinstalowane. Teraz używasz {name}.",
+ "{old} stays installed: it's still running.": "{old} zostaje zainstalowane: wciąż działa.",
+ "{old} stays installed: its saves couldn't come along.": "{old} zostaje zainstalowane: jego zapisy nie mogły przejść.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} zostaje zainstalowane: jego skróty nie mogły przejść na {name}."
 }

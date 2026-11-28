@@ -42,6 +42,8 @@ It backs up a game's saves before every update. You can also back up, restore an
 
 Have another version of the same game installed (another recomp of it)? Its **Saves** tab has **Bring Saves Over**, which copies that version's saves into this one. What this one had is backed up first, and **Put Back** brings it back. Moving saves between versions isn't officially supported: they're different projects, and it only works when both read the same kind of save.
 
+Installing another version of a game you already have asks once: **Switch completely** or **Keep both**. Switching brings your saves along on the new version's first start, moves the launcher's shortcuts for the old one (app menu, desktop) over to it, then uninstalls the old one. If the saves or the shortcuts can't come along, the old version stays. "A Better Version Is Out" asks the same question.
+
 ## Does it collect data?
 
 Only if you say yes. The first time you open it, the launcher asks whether to share anonymous usage stats: when it's open and which recomps are being played, under a random ID that isn't linked to you. You can change it any time in **Settings > General**.

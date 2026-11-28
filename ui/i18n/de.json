@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Die Speicherstände der anderen Version sind anders aufgebaut als die dieser Version, deshalb lassen sie sich nicht übernehmen.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Die Speicherstände von {name} sind jetzt in dieser Version. Zurücklegen holt die zurück, die sie vorher hatte.",
  "The saves this version had are back.": "Die Speicherstände, die diese Version hatte, sind wieder da.",
- "Your saves from {name} are here now.": "Deine Speicherstände von {name} sind jetzt hier."
+ "Your saves from {name} are here now.": "Deine Speicherstände von {name} sind jetzt hier.",
+ "Keep both": "Beide behalten",
+ "Saves come along, then {old} is uninstalled": "Speicherstände kommen mit, dann wird {old} deinstalliert",
+ "Switch completely": "Komplett wechseln",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Komplett wechseln: Beim ersten Start von {name} gehen die Verknüpfungen von {old} auf {name} über und {old} wird deinstalliert. Seine Speicherstände funktionieren in {name} nicht, deshalb bleiben sie in seinen Sicherungen. Beide behalten: Spiele, welche du willst.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Komplett wechseln: Beim ersten Start von {name} kommen deine Speicherstände von {old} mit, seine Verknüpfungen gehen auf {name} über und {old} wird deinstalliert. Wenn sie nicht mitkommen können, bleibt {old}. Beide behalten: Spiele, welche du willst, und übernimm Speicherstände jederzeit im Tab Spielstände.",
+ "Switch from {old} to {name}?": "Von {old} zu {name} wechseln?",
+ "Switching from {old} to {name}…": "Wechsel von {old} zu {name} …",
+ "{name} installs next to {old}": "{name} wird neben {old} installiert",
+ "{old} is uninstalled": "{old} wird deinstalliert",
+ "{old} is uninstalled. You're on {name} now.": "{old} ist deinstalliert. Du spielst jetzt {name}.",
+ "{old} stays installed: it's still running.": "{old} bleibt installiert: Es läuft noch.",
+ "{old} stays installed: its saves couldn't come along.": "{old} bleibt installiert: Seine Speicherstände konnten nicht mitkommen.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} bleibt installiert: Seine Verknüpfungen konnten nicht auf {name} übergehen."
 }

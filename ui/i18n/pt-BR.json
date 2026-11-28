@@ -3688,5 +3688,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Os saves da outra versão estão organizados de um jeito diferente dos desta, então não podem ser trazidos.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Os saves de {name} já estão nesta versão. Desfazer traz de volta os que ela tinha.",
  "The saves this version had are back.": "Os saves que esta versão tinha voltaram.",
- "Your saves from {name} are here now.": "Seus saves de {name} já estão aqui."
+ "Your saves from {name} are here now.": "Seus saves de {name} já estão aqui.",
+ "Keep both": "Manter as duas",
+ "Saves come along, then {old} is uninstalled": "Os saves vêm junto e depois {old} é desinstalado",
+ "Switch completely": "Trocar de vez",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Trocar de vez: quando você iniciar {name} pela primeira vez, os atalhos de {old} passam para {name} e {old} é desinstalado. Os saves dele não funcionam em {name}, então ficam nos backups dele. Manter as duas: jogue qualquer uma.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Trocar de vez: quando você iniciar {name} pela primeira vez, seus saves de {old} vêm junto, os atalhos dele passam para {name} e {old} é desinstalado. Se não puderem vir, {old} continua. Manter as duas: jogue qualquer uma e traga saves pela aba Dados salvos quando quiser.",
+ "Switch from {old} to {name}?": "Trocar de {old} para {name}?",
+ "Switching from {old} to {name}…": "Trocando de {old} para {name}…",
+ "{name} installs next to {old}": "{name} é instalado ao lado de {old}",
+ "{old} is uninstalled": "{old} é desinstalado",
+ "{old} is uninstalled. You're on {name} now.": "{old} foi desinstalado. Agora você está no {name}.",
+ "{old} stays installed: it's still running.": "{old} continua instalado: ainda está rodando.",
+ "{old} stays installed: its saves couldn't come along.": "{old} continua instalado: os saves dele não puderam vir.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} continua instalado: os atalhos dele não puderam passar para {name}."
 }

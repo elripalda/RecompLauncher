@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "もう一方のバージョンのセーブはこのバージョンと構成が違うため、持ってこられません。",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "{name} のセーブがこのバージョンに入りました。「元に戻す」で、もともとあったセーブに戻せます。",
  "The saves this version had are back.": "このバージョンにもともとあったセーブに戻しました。",
- "Your saves from {name} are here now.": "{name} のセーブをこちらに持ってきました。"
+ "Your saves from {name} are here now.": "{name} のセーブをこちらに持ってきました。",
+ "Keep both": "両方残す",
+ "Saves come along, then {old} is uninstalled": "セーブを移してから {old} をアンインストール",
+ "Switch completely": "完全に切り替える",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "完全に切り替える：{name} を初めて起動したときに、{old} のショートカットが {name} に移り、{old} はアンインストールされます。そのセーブは {name} では使えないため、バックアップに残ります。両方残す：どちらでも遊べます。",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "完全に切り替える：{name} を初めて起動したときに、{old} のセーブが移り、ショートカットも {name} に移って、{old} はアンインストールされます。セーブを移せなかった場合、{old} は残ります。両方残す：どちらでも遊べます。セーブはセーブデータタブからいつでも持ってこられます。",
+ "Switch from {old} to {name}?": "{old} から {name} に切り替えますか？",
+ "Switching from {old} to {name}…": "{old} から {name} に切り替えています…",
+ "{name} installs next to {old}": "{name} を {old} と並べてインストール",
+ "{old} is uninstalled": "{old} はアンインストールされます",
+ "{old} is uninstalled. You're on {name} now.": "{old} をアンインストールしました。これからは {name} です。",
+ "{old} stays installed: it's still running.": "{old} はアンインストールしません：まだ起動中です。",
+ "{old} stays installed: its saves couldn't come along.": "{old} はアンインストールしません：セーブを移せませんでした。",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} はアンインストールしません：ショートカットを {name} に移せませんでした。"
 }

@@ -14,6 +14,7 @@ function setup(picked, enabled = true) {
     beforeCloudPlay: async () => true,
     notSupportedNote: () => '',
     notSupportedHead: () => '',
+    switchFrom: () => null,
     saveShareTitle: () => 'game',
     saveShareOn: () => enabled,
     toggleSaveShare: async () => calls.push('off'),

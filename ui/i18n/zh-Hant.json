@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "另一個版本的存檔結構和這個版本不同，所以無法移轉。",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "{name} 的存檔現在已在這個版本中。「放回原樣」會恢復它原本的存檔。",
  "The saves this version had are back.": "這個版本原本的存檔已恢復。",
- "Your saves from {name} are here now.": "你在 {name} 的存檔已經移轉過來了。"
+ "Your saves from {name} are here now.": "你在 {name} 的存檔已經移轉過來了。",
+ "Keep both": "兩個都保留",
+ "Saves come along, then {old} is uninstalled": "存檔一起移轉，然後解除安裝 {old}",
+ "Switch completely": "完全切換",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "完全切換：第一次啟動 {name} 時，{old} 的捷徑會轉到 {name}，然後解除安裝 {old}。它的存檔在 {name} 中無法使用，所以會留在備份裡。兩個都保留：想玩哪個都行。",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "完全切換：第一次啟動 {name} 時，你在 {old} 的存檔會移轉過來，它的捷徑轉到 {name}，然後解除安裝 {old}。如果存檔無法移轉，{old} 會保留。兩個都保留：想玩哪個都行，也可以隨時在「存檔」分頁移轉存檔。",
+ "Switch from {old} to {name}?": "要從 {old} 切換到 {name} 嗎？",
+ "Switching from {old} to {name}…": "正在從 {old} 切換到 {name}…",
+ "{name} installs next to {old}": "{name} 會安裝在 {old} 旁邊",
+ "{old} is uninstalled": "{old} 會被解除安裝",
+ "{old} is uninstalled. You're on {name} now.": "{old} 已解除安裝。你現在用的是 {name}。",
+ "{old} stays installed: it's still running.": "{old} 仍保留安裝：它還在執行。",
+ "{old} stays installed: its saves couldn't come along.": "{old} 仍保留安裝：它的存檔無法移轉。",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} 仍保留安裝：它的捷徑無法轉到 {name}。"
 }

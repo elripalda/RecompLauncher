@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "다른 버전의 저장 데이터는 이 버전과 구성이 달라서 가져올 수 없습니다.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "{name}의 저장 데이터가 이제 이 버전에 있습니다. 되돌리기를 누르면 원래 데이터로 돌아갑니다.",
  "The saves this version had are back.": "이 버전의 원래 저장 데이터를 되돌렸습니다.",
- "Your saves from {name} are here now.": "{name}의 저장 데이터를 가져왔습니다."
+ "Your saves from {name} are here now.": "{name}의 저장 데이터를 가져왔습니다.",
+ "Keep both": "둘 다 유지",
+ "Saves come along, then {old} is uninstalled": "저장 데이터를 옮긴 뒤 {old} 제거",
+ "Switch completely": "완전히 전환",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "완전히 전환: {name}을 처음 실행할 때 {old}의 바로 가기가 {name}으로 옮겨지고 {old}은 제거됩니다. 저장 데이터는 {name}에서 쓸 수 없어 백업에 남습니다. 둘 다 유지: 원하는 쪽을 플레이하세요.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "완전히 전환: {name}을 처음 실행할 때 {old}의 저장 데이터가 옮겨지고, 바로 가기도 {name}으로 옮겨진 뒤 {old}은 제거됩니다. 저장 데이터를 옮길 수 없으면 {old}은 남습니다. 둘 다 유지: 원하는 쪽을 플레이하고, 저장 데이터는 저장 데이터 탭에서 언제든 가져올 수 있습니다.",
+ "Switch from {old} to {name}?": "{old}에서 {name}으로 전환할까요?",
+ "Switching from {old} to {name}…": "{old}에서 {name}으로 전환하는 중…",
+ "{name} installs next to {old}": "{name}을 {old} 옆에 설치",
+ "{old} is uninstalled": "{old} 제거",
+ "{old} is uninstalled. You're on {name} now.": "{old}을 제거했습니다. 이제 {name}을 사용합니다.",
+ "{old} stays installed: it's still running.": "{old}은 그대로 둡니다: 아직 실행 중입니다.",
+ "{old} stays installed: its saves couldn't come along.": "{old}은 그대로 둡니다: 저장 데이터를 옮기지 못했습니다.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old}은 그대로 둡니다: 바로 가기를 {name}으로 옮기지 못했습니다."
 }

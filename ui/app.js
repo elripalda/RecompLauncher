@@ -1149,30 +1149,13 @@ function betterNote(a) {
   return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(g.why || tf('{name} is the version of {game} most players should use now.', { name: ownName(to), game: g.name }))}</span>
     <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: ownName(to) }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
 }
-// Switching: the new version installs beside the old one; once it's in, the launcher offers to
-// uninstall the old one (the player says yes). What happens to saves is said before anything starts.
+// A Better Version Is Out: the same question as installing any other version of a game that's
+// installed (askSwitch, account.js), about the version whose page it's on. Beta 46 asked its own
+// question here, then offered to uninstall the old one once the new one was in.
 async function betterGo(from, to) {
-  const a = byId(from), b = byId(to), g = verGroup(a);
-  if (!a || !b || !g) return;
-  // Both are called after the game with Show Game Names on: here each goes by its own name.
-  const old = ownName(a), name = ownName(b);
-  const saves = g.saves === 'same' ? t('Your saves work in it. With Share Saves Between Versions on, the launcher copies them over.')
-    : g.saves === 'no' ? tf('Saves from {old} don\'t work in {name}. They stay where they are, so keep {old} if you need them.', { old, name })
-      : tf('Saves from {old} may not work in {name}. They stay where they are either way.', { old, name });
-  const v = await ask(tf('Switch to {name}?', { name }), `<p>${esc(tf('{name} installs next to {old}. When it\'s in, the launcher asks whether to uninstall {old}.', { name, old }))}</p><p class="muted">${esc(saves)}</p>`,
-    [{ label: tf('Install {name}', { name }), icon: 'down', v: 'go', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
-  if (v !== 'go') return;
-  await saveUi({ switch_from: Object.assign({}, (S.settings.ui || {}).switch_from || {}, { [to]: from }) }, true);
-  return startInstall(to);
-}
-// The new version is in: offered to take out the old one.
-async function betterDone(to) {
-  const from = (((S.settings.ui || {}).switch_from) || {})[to];
-  if (!from) return;
-  const rest = Object.assign({}, (S.settings.ui || {}).switch_from || {});
-  delete rest[to];
-  await saveUi({ switch_from: rest }, true);
-  if (S.library[from] && S.library[to] && !S.running.has(from)) confirmUninstall(from);
+  if (!byId(from) || !byId(to)) return;
+  if (!(await askSwitch(to, from))) return;
+  return startInstall(to, undefined, undefined, false, true);
 }
 async function moveListing(from, to) {
   if (S.running.has(from) || S.jobs[from]) return toast(t('Close the game and wait for its downloads first.'), true);
@@ -7575,7 +7558,7 @@ async function packInstalled(id, name, games, open) {
   const ready = su && (su.inputs?.length ? su.inputs_ready : su.copy);
   if (su && su.needs && !ready) setupModal(from);
 }
-async function startInstall(id, dir, tag, anyway) {
+async function startInstall(id, dir, tag, anyway, asked) {
   // A game of a recomp that carries several: the recomp installs (once), whichever game it's from.
   const from = subOf(id) ? id : '';
   id = parentId(id);
@@ -7586,6 +7569,9 @@ async function startInstall(id, dir, tag, anyway) {
     if (!(await confirmPack(id, pack))) return;
     (S.packFrom = S.packFrom || {})[id] = from;
   }
+  // Another version of this game is installed: switch to this one completely, or keep both.
+  // Asked once, before where it goes. asked: A Better Version Is Out asked already.
+  if (dir === undefined && !S.library[id] && !tag && !anyway && !asked && !(await askSwitch(id))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
@@ -10681,7 +10667,6 @@ T.event.listen('install', ({ payload: p }) => {
       // A paused update was for the version this download replaced.
       if (S.held) delete S.held[id];
       // Switched to a better version: once it's in, the old one is offered for uninstall.
-      if ((((S.settings.ui || {}).switch_from) || {})[id]) refreshState().then(() => betterDone(id));
       // A game the launcher sets up: straight on to its copy, unless it already has one.
       const busy = SU.el || (window.tvSetupBusy && window.tvSetupBusy());
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.

@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "De voortgang van de andere versie is anders opgebouwd dan die van deze, dus die kan niet worden overgenomen.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "De voortgang van {name} staat nu in deze versie. Terugzetten haalt terug wat deze had.",
  "The saves this version had are back.": "De voortgang die deze versie had, is terug.",
- "Your saves from {name} are here now.": "Je voortgang van {name} staat nu hier."
+ "Your saves from {name} are here now.": "Je voortgang van {name} staat nu hier.",
+ "Keep both": "Beide houden",
+ "Saves come along, then {old} is uninstalled": "De voortgang gaat mee, daarna wordt {old} verwijderd",
+ "Switch completely": "Helemaal overstappen",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Helemaal overstappen: als je {name} voor het eerst start, gaan de snelkoppelingen van {old} naar {name} en wordt {old} verwijderd. De voortgang ervan werkt niet in {name}, dus die blijft in de back-ups. Beide houden: speel welke je wilt.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Helemaal overstappen: als je {name} voor het eerst start, gaat je voortgang van {old} mee, gaan de snelkoppelingen naar {name} en wordt {old} verwijderd. Als de voortgang niet mee kan, blijft {old}. Beide houden: speel welke je wilt en neem op elk moment voortgang over via het tabblad Opgeslagen games.",
+ "Switch from {old} to {name}?": "Overstappen van {old} naar {name}?",
+ "Switching from {old} to {name}…": "Overstappen van {old} naar {name}…",
+ "{name} installs next to {old}": "{name} wordt naast {old} geïnstalleerd",
+ "{old} is uninstalled": "{old} wordt verwijderd",
+ "{old} is uninstalled. You're on {name} now.": "{old} is verwijderd. Je gebruikt nu {name}.",
+ "{old} stays installed: it's still running.": "{old} blijft geïnstalleerd: het draait nog.",
+ "{old} stays installed: its saves couldn't come along.": "{old} blijft geïnstalleerd: de voortgang ervan kon niet mee.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} blijft geïnstalleerd: de snelkoppelingen konden niet naar {name}."
 }

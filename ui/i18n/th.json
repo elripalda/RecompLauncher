@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "เซฟของอีกเวอร์ชันจัดเก็บต่างจากเวอร์ชันนี้ จึงย้ายมาไม่ได้",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "เซฟจาก {name} อยู่ในเวอร์ชันนี้แล้ว คืนค่าเดิมจะนำเซฟเดิมของเวอร์ชันนี้กลับมา",
  "The saves this version had are back.": "เซฟเดิมของเวอร์ชันนี้กลับมาแล้ว",
- "Your saves from {name} are here now.": "เซฟของคุณจาก {name} อยู่ที่นี่แล้ว"
+ "Your saves from {name} are here now.": "เซฟของคุณจาก {name} อยู่ที่นี่แล้ว",
+ "Keep both": "เก็บไว้ทั้งสอง",
+ "Saves come along, then {old} is uninstalled": "เซฟจะตามมาด้วย แล้ว {old} จะถูกถอนการติดตั้ง",
+ "Switch completely": "เปลี่ยนไปใช้ถาวร",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "เปลี่ยนไปใช้ถาวร: เมื่อเปิด {name} ครั้งแรก ทางลัดของ {old} จะย้ายมาที่ {name} และ {old} จะถูกถอนการติดตั้ง เซฟของมันใช้กับ {name} ไม่ได้ จึงยังอยู่ในข้อมูลสำรอง เก็บไว้ทั้งสอง: เล่นเวอร์ชันไหนก็ได้",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "เปลี่ยนไปใช้ถาวร: เมื่อเปิด {name} ครั้งแรก เซฟของคุณจาก {old} จะตามมาด้วย ทางลัดของมันจะย้ายมาที่ {name} และ {old} จะถูกถอนการติดตั้ง ถ้าย้ายเซฟไม่ได้ {old} จะยังอยู่ เก็บไว้ทั้งสอง: เล่นเวอร์ชันไหนก็ได้ และย้ายเซฟได้ทุกเมื่อจากแท็บเซฟ",
+ "Switch from {old} to {name}?": "เปลี่ยนจาก {old} เป็น {name} ไหม",
+ "Switching from {old} to {name}…": "กำลังเปลี่ยนจาก {old} เป็น {name}…",
+ "{name} installs next to {old}": "{name} จะติดตั้งข้างกับ {old}",
+ "{old} is uninstalled": "{old} จะถูกถอนการติดตั้ง",
+ "{old} is uninstalled. You're on {name} now.": "ถอนการติดตั้ง {old} แล้ว ตอนนี้คุณใช้ {name}",
+ "{old} stays installed: it's still running.": "{old} ยังติดตั้งอยู่: ยังทำงานอยู่",
+ "{old} stays installed: its saves couldn't come along.": "{old} ยังติดตั้งอยู่: ย้ายเซฟของมันมาไม่ได้",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} ยังติดตั้งอยู่: ย้ายทางลัดของมันไปที่ {name} ไม่ได้"
 }

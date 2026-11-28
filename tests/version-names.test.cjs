@@ -96,11 +96,12 @@ test('A Better Version Is Out names the better version by its own name', () => {
 test('the switch question names both versions by their own names', async () => {
   const { c } = context();
   let asked = '';
-  c.ask = async (title, body) => { asked = title + body; return null; };
-  vm.runInContext(fn(app, 'betterGo'), c);
-  await c.betterGo('hookshot', 'longshot');
-  assert.match(asked, /^Switch to Longshot\?/);
-  assert.match(asked, /Saves from Hookshot may not work in Longshot\./);
+  const account = read('account.js');
+  Object.assign(c, { ask: async (title, body) => { asked = title + body; return null; }, otherInstalled: () => [c.byId('hookshot')], notSupportedNote: () => '', NOT_SUPPORTED: '', NOT_SUPPORTED_TEXT: '' });
+  vm.runInContext(fn(account, 'askSwitch'), c);
+  await c.askSwitch('longshot');
+  assert.match(asked, /^Switch from Hookshot to Longshot\?/);
+  assert.match(asked, /your saves from Hookshot come along/);
 });
 
 test("Big Picture's versions sheet lists each version by its own name", () => {

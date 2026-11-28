@@ -400,5 +400,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "The other version's saves are laid out differently from this one's, so they can't be brought over.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "The saves from {name} are in this version now. Put Back brings back the ones it had.",
  "The saves this version had are back.": "The saves this version had are back.",
- "Your saves from {name} are here now.": "Your saves from {name} are here now."
+ "Your saves from {name} are here now.": "Your saves from {name} are here now.",
+ "Keep both": "Keep both",
+ "Saves come along, then {old} is uninstalled": "Saves come along, then {old} is uninstalled",
+ "Switch completely": "Switch completely",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.",
+ "Switch from {old} to {name}?": "Switch from {old} to {name}?",
+ "Switching from {old} to {name}…": "Switching from {old} to {name}…",
+ "{name} installs next to {old}": "{name} installs next to {old}",
+ "{old} is uninstalled": "{old} is uninstalled",
+ "{old} is uninstalled. You're on {name} now.": "{old} is uninstalled. You're on {name} now.",
+ "{old} stays installed: it's still running.": "{old} stays installed: it's still running.",
+ "{old} stays installed: its saves couldn't come along.": "{old} stays installed: its saves couldn't come along.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} stays installed: its shortcuts couldn't move to {name}."
 }

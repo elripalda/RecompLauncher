@@ -3818,5 +3818,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Bản lưu của phiên bản kia được sắp xếp khác với phiên bản này, nên không thể chuyển sang.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Bản lưu từ {name} giờ đã ở trong phiên bản này. Đặt lại sẽ đưa bản lưu cũ của nó trở lại.",
  "The saves this version had are back.": "Bản lưu cũ của phiên bản này đã trở lại.",
- "Your saves from {name} are here now.": "Bản lưu của bạn từ {name} giờ đã ở đây."
+ "Your saves from {name} are here now.": "Bản lưu của bạn từ {name} giờ đã ở đây.",
+ "Keep both": "Giữ cả hai",
+ "Saves come along, then {old} is uninstalled": "Bản lưu được chuyển theo, sau đó {old} bị gỡ cài đặt",
+ "Switch completely": "Chuyển hẳn sang",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Chuyển hẳn sang: lần đầu bạn mở {name}, các lối tắt của {old} chuyển sang {name} và {old} bị gỡ cài đặt. Bản lưu của nó không dùng được trong {name}, nên vẫn nằm trong các bản sao lưu. Giữ cả hai: chơi bản nào cũng được.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Chuyển hẳn sang: lần đầu bạn mở {name}, bản lưu của bạn từ {old} được chuyển theo, các lối tắt của nó chuyển sang {name} và {old} bị gỡ cài đặt. Nếu không chuyển được bản lưu, {old} sẽ được giữ lại. Giữ cả hai: chơi bản nào cũng được, và chuyển bản lưu từ thẻ Dữ liệu lưu bất cứ lúc nào.",
+ "Switch from {old} to {name}?": "Chuyển từ {old} sang {name}?",
+ "Switching from {old} to {name}…": "Đang chuyển từ {old} sang {name}…",
+ "{name} installs next to {old}": "{name} được cài cạnh {old}",
+ "{old} is uninstalled": "{old} bị gỡ cài đặt",
+ "{old} is uninstalled. You're on {name} now.": "Đã gỡ cài đặt {old}. Giờ bạn đang dùng {name}.",
+ "{old} stays installed: it's still running.": "{old} vẫn được giữ lại: nó vẫn đang chạy.",
+ "{old} stays installed: its saves couldn't come along.": "{old} vẫn được giữ lại: không chuyển được bản lưu của nó.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} vẫn được giữ lại: không chuyển được lối tắt của nó sang {name}."
 }

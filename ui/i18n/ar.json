@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "حفظ الإصدار الآخر مرتَّب بطريقة مختلفة عن حفظ هذا الإصدار، لذا لا يمكن نقله.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "أصبح حفظ {name} في هذا الإصدار الآن. يعيد «إرجاع» الحفظ الذي كان فيه.",
  "The saves this version had are back.": "عاد الحفظ الذي كان في هذا الإصدار.",
- "Your saves from {name} are here now.": "أصبح حفظك من {name} هنا الآن."
+ "Your saves from {name} are here now.": "أصبح حفظك من {name} هنا الآن.",
+ "Keep both": "الإبقاء على الاثنين",
+ "Saves come along, then {old} is uninstalled": "يُنقل الحفظ، ثم يُلغى تثبيت {old}",
+ "Switch completely": "التبديل تمامًا",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "التبديل تمامًا: عند أول تشغيل لـ{name} تنتقل اختصارات {old} إليه ويُلغى تثبيت {old}. لا يعمل حفظه في {name}، لذا يبقى في نسخه الاحتياطية. الإبقاء على الاثنين: العب أيهما شئت.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "التبديل تمامًا: عند أول تشغيل لـ{name} يُنقل حفظك من {old}، وتنتقل اختصاراته إلى {name}، ويُلغى تثبيت {old}. إن تعذّر نقل الحفظ يبقى {old}. الإبقاء على الاثنين: العب أيهما شئت، وانقل الحفظ من تبويب ملفات الحفظ متى أردت.",
+ "Switch from {old} to {name}?": "هل تنتقل من {old} إلى {name}؟",
+ "Switching from {old} to {name}…": "جارٍ الانتقال من {old} إلى {name}…",
+ "{name} installs next to {old}": "يُثبَّت {name} بجانب {old}",
+ "{old} is uninstalled": "يُلغى تثبيت {old}",
+ "{old} is uninstalled. You're on {name} now.": "أُلغي تثبيت {old}. أنت الآن على {name}.",
+ "{old} stays installed: it's still running.": "يبقى {old} مثبَّتًا: ما زال يعمل.",
+ "{old} stays installed: its saves couldn't come along.": "يبقى {old} مثبَّتًا: تعذّر نقل حفظه.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "يبقى {old} مثبَّتًا: تعذّر نقل اختصاراته إلى {name}."
 }

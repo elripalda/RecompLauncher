@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Збереження іншої версії влаштовані інакше, ніж у цієї, тож їх не можна перенести.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Збереження з {name} тепер у цій версії. «Повернути» повертає ті, що були в неї раніше.",
  "The saves this version had are back.": "Збереження, які були в цієї версії, повернулися.",
- "Your saves from {name} are here now.": "Ваші збереження з {name} тепер тут."
+ "Your saves from {name} are here now.": "Ваші збереження з {name} тепер тут.",
+ "Keep both": "Залишити обидві",
+ "Saves come along, then {old} is uninstalled": "Збереження переносяться, потім {old} видаляється",
+ "Switch completely": "Перейти повністю",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Перейти повністю: під час першого запуску {name} ярлики {old} переходять на {name}, а {old} видаляється. Його збереження не працюють у {name}, тож лишаються в резервних копіях. Залишити обидві: грайте в будь-яку.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Перейти повністю: під час першого запуску {name} ваші збереження з {old} переносяться, його ярлики переходять на {name}, а {old} видаляється. Якщо збереження не вдається перенести, {old} залишається. Залишити обидві: грайте в будь-яку й переносьте збереження на вкладці «Збереження» будь-коли.",
+ "Switch from {old} to {name}?": "Перейти з {old} на {name}?",
+ "Switching from {old} to {name}…": "Перехід з {old} на {name}…",
+ "{name} installs next to {old}": "{name} встановлюється поруч із {old}",
+ "{old} is uninstalled": "{old} видаляється",
+ "{old} is uninstalled. You're on {name} now.": "{old} видалено. Тепер у вас {name}.",
+ "{old} stays installed: it's still running.": "{old} залишається встановленою: вона ще запущена.",
+ "{old} stays installed: its saves couldn't come along.": "{old} залишається встановленою: її збереження не вдалося перенести.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} залишається встановленою: її ярлики не вдалося перенести на {name}."
 }

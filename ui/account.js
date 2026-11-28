@@ -1029,8 +1029,99 @@ async function ask(title, text, buttons, cards, tvHead) {
     new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
   });
 }
+// ---------- switching completely to another version ----------
+// Installing a version of a game while another one is installed asks once: switch to it
+// completely, or keep both. Every way in asks the same (Install, the versions menu, A Better
+// Version Is Out), on the desktop and in Big Picture. A switch waits in switch_completely ({new id:
+// old id}) until the new one's first start, so the old one stays until the new one is installed and
+// set up. Beta 46's switch_from meant something else (ask to uninstall once it's in): not reused.
+const switchFrom = (id) => ((S.settings.ui || {}).switch_completely || {})[id] || null;
+async function setSwitch(id, from) {
+  const all = Object.assign({}, (S.settings.ui || {}).switch_completely || {});
+  if (from) all[id] = from;
+  else delete all[id];
+  await saveUi({ switch_completely: all }, true);
+}
+// false: the player closed the question, so nothing installs. prefer: the version to switch from
+// (the one A Better Version Is Out was on); otherwise the one played last.
+async function askSwitch(id, prefer) {
+  const a = byId(id);
+  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
+  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const old = others.find((v) => v.id === prefer) || others[0];
+  if (!old) return true;
+  // The versions' own names: with Show Game Names on, both would be called after the game.
+  const words = { old: ownName(old), name: ownName(a) };
+  const noSaves = (verGroup(a) || {}).saves === 'no';
+  const how = noSaves ? tf('Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}, so they stay in its backups. Keep both: play either one.', words)
+    : tf('Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can\'t come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.', words);
+  const title = tf('Switch from {old} to {name}?', words);
+  const head = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(how)}</p>${noSaves ? '' : `<p class="tv-sreq-p"><b>${esc(t(NOT_SUPPORTED))}</b> · ${esc(t(NOT_SUPPORTED_TEXT))}</p>`}`;
+  const v = await ask(title, `<p>${esc(how)}</p>${noSaves ? '' : notSupportedNote()}`,
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true },
+      { label: t('Switch completely'), sub: noSaves ? tf('{old} is uninstalled', words) : tf('Saves come along, then {old} is uninstalled', words), v: 'switch', main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, v === 'switch' ? old.id : null);
+  return true;
+}
+const errText = (e) => String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
+// Nothing to bring is fine for a switch: the old version had no saves yet, or the same ones.
+const NOTHING_TO_BRING = ['The other version has no saves the launcher can bring over yet.', 'Both versions already have the same save.'];
+// The saves of the version switched from, through saves_share (the same path as Bring Saves Over).
+// -> '' when they came along or there was nothing to bring, else why not.
+async function switchSaves(id, from) {
+  let offer;
+  try { offer = await invoke('saves_share', { id, from, selection: null }); } catch (e) { return NOTHING_TO_BRING.includes(errText(e)) ? '' : errText(e); }
+  if (!offer) return '';
+  try { await invoke('saves_share', { id, from, selection: offer.selection }); } catch (e) { return errText(e); }
+  savesChanged(id);
+  return '';
+}
+// The first start after switching completely: the saves come along (unless the catalog says they
+// don't work in this version), the shortcuts move, then the old version is uninstalled. When its
+// saves or shortcuts can't come along, it stays, so nothing is lost with it. false: don't start.
+async function finishSwitch(id) {
+  const from = switchFrom(id);
+  await setSwitch(id, null);
+  const old = S.library[from];
+  if (!old) return true;
+  const words = { old: old.name, name: (S.library[id] || {}).name || id };
+  if (S.running.has(from)) { toast(tf('{old} stays installed: it\'s still running.', words), true); return true; }
+  toast(tf('Switching from {old} to {name}…', words));
+  if ((verGroup(byId(id)) || {}).saves !== 'no') {
+    const why = await switchSaves(id, from);
+    if (why) { toast(tf('{old} stays installed: its saves couldn\'t come along.', words) + ' ' + t(why), true); return true; }
+  }
+  // The new shortcuts are made before the old ones go (move_shortcuts): if that fails, both stay.
+  try { await invoke('move_shortcuts', { from, to: id }); } catch (e) { toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + t(errText(e)), true); return true; }
+  await switchUninstall(from, words);
+  return true;
+}
+// Uninstalls the version switched from, the way the desktop's Uninstall does with its usual ticks:
+// its folder goes, a copy of its saves is kept first, and its own uninstaller runs when it has one.
+async function switchUninstall(from, words) {
+  const old = S.library[from];
+  // One more copy of its saves as they are now, with the launcher's backups.
+  try { await invoke('saves_backup', { id: from }); } catch (e) { /* the copy from its last session is there */ }
+  if (old.installer) toast(tf('{name}\'s uninstaller is opening. Finish it there.', { name: old.name }));
+  S.uninstalling.add(from);
+  let r = {};
+  try { r = (await invoke('uninstall', { id: from, deleteFiles: true, runUninstaller: !!old.installer, keepSaves: true })) || {}; } catch (e) { S.uninstalling.delete(from); await refreshState(); render(true); return fail(e); }
+  S.uninstalling.delete(from);
+  if (window.usageUninstall) window.usageUninstall(from);
+  if (window.keepOut) await window.keepOut(from);
+  delete S.updates[from];
+  await refreshState();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  toast(tf('{old} is uninstalled. You\'re on {name} now.', words));
+  if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
+}
 async function beforePlay(id) {
   if (!(await beforeCloudPlay(id))) return false;
+  // Switching completely, as the player said when it was installed: no more questions.
+  if (switchFrom(id)) return finishSwitch(id);
   const title = saveShareTitle(id);
   if (!title || !saveShareOn(title)) return true;
   let offer;

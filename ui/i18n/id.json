@@ -3698,5 +3698,18 @@
  "The other version's saves are laid out differently from this one's, so they can't be brought over.": "Simpanan versi lain disusun berbeda dari versi ini, jadi tidak bisa dibawa.",
  "The saves from {name} are in this version now. Put Back brings back the ones it had.": "Simpanan dari {name} sekarang ada di versi ini. Kembalikan memulihkan simpanan yang dimilikinya sebelumnya.",
  "The saves this version had are back.": "Simpanan yang dimiliki versi ini sudah kembali.",
- "Your saves from {name} are here now.": "Simpananmu dari {name} sekarang ada di sini."
+ "Your saves from {name} are here now.": "Simpananmu dari {name} sekarang ada di sini.",
+ "Keep both": "Simpan keduanya",
+ "Saves come along, then {old} is uninstalled": "Simpanan ikut pindah, lalu {old} dicopot",
+ "Switch completely": "Pindah sepenuhnya",
+ "Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don't work in {name}, so they stay in its backups. Keep both: play either one.": "Pindah sepenuhnya: saat {name} pertama kali dijalankan, pintasan {old} pindah ke {name} dan {old} dicopot. Simpanannya tidak jalan di {name}, jadi tetap ada di cadangannya. Simpan keduanya: mainkan yang mana saja.",
+ "Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can't come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.": "Pindah sepenuhnya: saat {name} pertama kali dijalankan, simpananmu dari {old} ikut pindah, pintasannya pindah ke {name}, dan {old} dicopot. Kalau simpanan tidak bisa ikut, {old} tetap ada. Simpan keduanya: mainkan yang mana saja, dan bawa simpanan dari tab Save kapan saja.",
+ "Switch from {old} to {name}?": "Pindah dari {old} ke {name}?",
+ "Switching from {old} to {name}…": "Pindah dari {old} ke {name}…",
+ "{name} installs next to {old}": "{name} dipasang di samping {old}",
+ "{old} is uninstalled": "{old} dicopot",
+ "{old} is uninstalled. You're on {name} now.": "{old} sudah dicopot. Sekarang kamu memakai {name}.",
+ "{old} stays installed: it's still running.": "{old} tetap terpasang: masih berjalan.",
+ "{old} stays installed: its saves couldn't come along.": "{old} tetap terpasang: simpanannya tidak bisa ikut pindah.",
+ "{old} stays installed: its shortcuts couldn't move to {name}.": "{old} tetap terpasang: pintasannya tidak bisa pindah ke {name}."
 }
