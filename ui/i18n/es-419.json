@@ -3733,5 +3733,15 @@
  "Your Copy Is Ready": "Tu copia está lista",
  "Your Game Copies": "Tus copias de juegos",
  "Your own copies of games, for the games that ask for them": "Tus propias copias de juegos, para los juegos que las piden",
- "{n} copies found on this phone": "{n} copias encontradas en este celular"
+ "{n} copies found on this phone": "{n} copias encontradas en este celular",
+ "Set it up again: RecompLauncher's older setup for it couldn't be kept": "Configúralo de nuevo: no se pudo conservar la configuración anterior de RecompLauncher",
+ "Its setup isn't one of RecompLauncher's older profiles.": "Su configuración no es uno de los perfiles anteriores de RecompLauncher.",
+ "This recomp has several games, and launch options can't be kept for each one.": "Este recomp tiene varios juegos y las opciones de inicio no se pueden guardar para cada uno.",
+ "Your launch options for it already set variables.": "Tus opciones de inicio para él ya definen variables.",
+ "It wasn't set up yet.": "Todavía no estaba configurado.",
+ "Its program isn't in the game's folder.": "Su programa no está en la carpeta del juego.",
+ "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Con Proton, la ruta a tu copia se guardaría al estilo de Windows, y eso falla en cuanto se mueve la biblioteca o tu copia.",
+ "One of its arguments has a quote in it, which launch options can't hold.": "Uno de sus argumentos lleva comillas, y las opciones de inicio no pueden contenerlas.",
+ "Its program is outside the game's folder.": "Su programa está fuera de la carpeta del juego.",
+ "How it starts can't be written as launch options exactly.": "Su forma de iniciarse no se puede escribir exactamente como opciones de inicio."
 }

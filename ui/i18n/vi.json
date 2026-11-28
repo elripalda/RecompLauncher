@@ -3863,5 +3863,15 @@
  "Your Copy Is Ready": "Bản sao của bạn đã sẵn sàng",
  "Your Game Copies": "Bản sao trò chơi của bạn",
  "Your own copies of games, for the games that ask for them": "Bản sao trò chơi của riêng bạn, cho các trò chơi cần đến",
- "{n} copies found on this phone": "Tìm thấy {n} bản sao trên điện thoại này"
+ "{n} copies found on this phone": "Tìm thấy {n} bản sao trên điện thoại này",
+ "Set it up again: RecompLauncher's older setup for it couldn't be kept": "Hãy thiết lập lại: không giữ được thiết lập cũ của RecompLauncher cho trò chơi này",
+ "Its setup isn't one of RecompLauncher's older profiles.": "Thiết lập của nó không phải là một hồ sơ cũ của RecompLauncher.",
+ "This recomp has several games, and launch options can't be kept for each one.": "Recomp này có nhiều trò chơi, nên không thể giữ tùy chọn khởi chạy riêng cho từng trò.",
+ "Your launch options for it already set variables.": "Tùy chọn khởi chạy của bạn cho trò này đã đặt biến.",
+ "It wasn't set up yet.": "Trò chơi này chưa được thiết lập.",
+ "Its program isn't in the game's folder.": "Chương trình của nó không nằm trong thư mục trò chơi.",
+ "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Qua Proton, đường dẫn tới bản sao của bạn sẽ được lưu theo kiểu Windows, và sẽ hỏng ngay khi thư viện hoặc bản sao bị di chuyển.",
+ "One of its arguments has a quote in it, which launch options can't hold.": "Một đối số của nó có dấu ngoặc kép, thứ mà tùy chọn khởi chạy không chứa được.",
+ "Its program is outside the game's folder.": "Chương trình của nó nằm ngoài thư mục trò chơi.",
+ "How it starts can't be written as launch options exactly.": "Cách nó khởi động không thể viết chính xác thành tùy chọn khởi chạy."
 }
