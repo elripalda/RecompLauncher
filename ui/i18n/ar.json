@@ -3679,5 +3679,6 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "قبل %command%، لا يمكن لخيارات التشغيل إلا تعيين متغيرات، مثل NAME=value.",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "لا يمكن أن يحتوي اسم المتغير إلا على أحرف وأرقام و_، ولا يمكن أن يبدأ برقم.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "الأسماء التي تبدأ بـ RECOMPLAUNCHER خاصة بالمشغّل، لذا لا يمكن لخيارات التشغيل تعيينها.",
- "This game's launch options can't be read. Change them on its Manage tab.": "تعذّرت قراءة خيارات تشغيل هذه اللعبة. غيّرها من تبويب الإدارة."
+ "This game's launch options can't be read. Change them on its Manage tab.": "تعذّرت قراءة خيارات تشغيل هذه اللعبة. غيّرها من تبويب الإدارة.",
+ "The new shortcuts didn't show up, so the old ones stay.": "لم تظهر الاختصارات الجديدة، لذا تبقى الاختصارات القديمة."
 }
