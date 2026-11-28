@@ -1920,49 +1920,95 @@ pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>
     after_session(&app, &id).await
 }
 
+/// Why saves can't come over from another version right now, for the player who asked (Bring
+/// Saves Over). Fixed texts, so the window can translate them.
+const SHARE_OTHER: &str = "Saves only come over from another installed version of the same game.";
+const SHARE_BUSY: &str = "Close both versions and wait for their downloads and setup first.";
+const SHARE_PLACES: &str = "Saves only come over between versions that each keep them in one place the launcher knows.";
+const SHARE_NONE: &str = "The other version has no saves the launcher can bring over yet.";
+const SHARE_LAYOUT: &str = "The other version's saves are laid out differently from this one's, so they can't be brought over.";
+const SHARE_SAME: &str = "Both versions already have the same save.";
+
+/// Where a version keeps its saves now, and the places its developer or the catalog named (see
+/// saves::share_spots).
+fn share_places(st: &App, g: &Installed) -> (Vec<Spot>, Vec<Spot>) {
+    let now = spots_of(st, &g.id, g);
+    let named = named_of(st, &g.id, g).into_iter().filter(|s| matches!(s.from, "developer" | "catalog")).collect();
+    (now, named)
+}
+
 /// Checks a catalog title's other installed recomps, or copies the one the player just approved.
+/// Every copy of saves between versions goes through here: the offer before Play (Share Saves
+/// Between Versions) and Bring Saves Over. `from`: only that version, because the player asked for
+/// it (Bring Saves Over). Its save needn't be the newer one then, and when nothing can come over,
+/// the answer says why. -> the offer; after a copy, the copy of this version's saves made first
+/// (`kept`), for Put Back.
 #[tauri::command]
-pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -> Res<Option<Value>> {
+pub async fn saves_share(app: AppHandle, id: String, from: Option<String>, selection: Option<Value>) -> Res<Option<Value>> {
     let _busy = busy().await?;
     blocking(move || {
         let st = app.state::<App>();
         let cat = crate::cached_catalog(&st);
+        let manual = from.is_some();
         let changed = || Error::Msg("The saves changed or one of the versions is busy. Try again.".into());
-        let unavailable = || if selection.is_some() { Err(changed()) } else { Ok(None) };
+        let unavailable = |why: &str| if selection.is_some() { Err(changed()) } else if manual { Err(Error::Msg(why.into())) } else { Ok(None) };
         let title = |id: &str| catalog::app(&cat, id).and_then(|a| a.get("title")).and_then(Value::as_str).filter(|s| !s.is_empty());
-        let Some(group) = title(&id) else { return unavailable() };
+        let Some(group) = title(&id) else { return unavailable(SHARE_OTHER) };
         let (target, peers) = {
             let lib = st.lib.lock().unwrap();
-            let Some(target) = lib.installed.get(&id).cloned() else { return unavailable() };
-            let peers: Vec<_> = lib.installed.values().filter(|g| g.id != id && title(&g.id) == Some(group)).cloned().collect();
+            let Some(target) = lib.installed.get(&id).cloned() else { return unavailable(SHARE_OTHER) };
+            let wanted = |g: &&Installed| g.id != id && title(&g.id) == Some(group) && from.as_ref().is_none_or(|f| *f == g.id);
+            let peers: Vec<_> = lib.installed.values().filter(wanted).cloned().collect();
             (target, peers)
         };
+        if peers.is_empty() {
+            return unavailable(SHARE_OTHER);
+        }
         let available = |id: &str| !crate::setup_busy(id)
             && !st.jobs.lock().unwrap().contains_key(id) && crate::files_busy(&st, id).is_none()
-            && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id);
-        let offer = || {
-            if !available(&id) || crate::STARTING.lock().unwrap().contains(&id) {
-                return None;
+            && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id)
+            && !crate::STARTING.lock().unwrap().iter().any(|s| s == id);
+        let (to_now, to_named) = share_places(&st, &target);
+        let to = saves::Places { now: &to_now, named: &to_named, g: &target };
+        // -> (the version, its save, this one's, where it goes here), or why there's none.
+        let offer = || -> Result<(&Installed, saves::ShareFile, saves::ShareFile, Spot), &'static str> {
+            if !available(&id) {
+                return Err(SHARE_BUSY);
             }
-            let mut candidates: Vec<_> = peers.iter().filter_map(|g| {
-                if !available(&g.id) || crate::STARTING.lock().unwrap().contains(&g.id) {
-                    return None;
+            let mut why = SHARE_NONE;
+            let mut candidates = vec![];
+            for g in &peers {
+                if !available(&g.id) {
+                    why = SHARE_BUSY;
+                    continue;
                 }
-                let spots = spots_of(&st, &g.id, g);
-                let [spot] = spots.as_slice() else { return None };
-                saves::share_file(spot, g, None).map(|file| (g, file))
-            }).collect();
-            candidates.sort_unstable_by(|(a, af), (b, bf)| bf.modified.cmp(&af.modified).then_with(|| a.id.cmp(&b.id)));
-            let spots = spots_of(&st, &id, &target);
-            let [spot] = spots.as_slice() else { return None };
-            let (g, source, destination) = candidates.into_iter().find_map(|(g, source)| {
-                let (source, destination) = saves::share_pair(spot, &target, source)?;
-                Some((g, source, destination))
-            })?;
-            saves::newer_save(&source, &destination).then(|| (g, source, destination, spot.clone()))
+                let (now, named) = share_places(&st, g);
+                let Some((there, here)) = saves::share_spots(&saves::Places { now: &now, named: &named, g }, &to) else {
+                    why = SHARE_PLACES;
+                    continue;
+                };
+                match saves::share_file(&there, g, None) {
+                    Some(file) => candidates.push((g, file, here)),
+                    None => why = SHARE_NONE,
+                }
+            }
+            candidates.sort_unstable_by(|(a, af, _), (b, bf, _)| bf.modified.cmp(&af.modified).then_with(|| a.id.cmp(&b.id)));
+            for (g, source, here) in candidates {
+                let Some((source, destination)) = saves::share_pair(&here, &target, source) else {
+                    why = SHARE_LAYOUT;
+                    continue;
+                };
+                let wanted = if manual { saves::differs(&source, &destination) } else { saves::newer_save(&source, &destination) };
+                if !wanted {
+                    return Err(SHARE_SAME);
+                }
+                return Ok((g, source, destination, here));
+            }
+            Err(why)
         };
-        let Some((g, source, destination, spot)) = offer() else {
-            return unavailable();
+        let (g, source, destination, spot) = match offer() {
+            Ok(o) => o,
+            Err(why) => return unavailable(why),
         };
         let token = json!({ "id": g.id, "source": source, "destination": destination });
         if let Some(selection) = selection {
@@ -1971,17 +2017,19 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
             }
             let _reserved = {
                 let mut starting = crate::STARTING.lock().unwrap();
-                if [&id, &g.id].into_iter().any(|i| starting.contains(i) || !available(i)) {
+                if [&id, &g.id].into_iter().any(|i| starting.contains(i)) {
                     return Err(changed());
                 }
                 starting.extend([id.clone(), g.id.clone()]);
                 (crate::Starting(id.clone()), crate::Starting(g.id.clone()))
             };
-            saves::share_save(&st.dir, &id, &spot, &target, &source, &destination)?;
-            return Ok(None);
+            let into = saves::ShareInto { spot: &spot, keep: &to_now, g: &target };
+            let kept = saves::share_save(&st.dir, &id, &into, &source, &destination, manual)?;
+            crate::trail::note(format!("Saves: {id} took {}'s save{}", g.id, if manual { " (Bring Saves Over)" } else { "" }));
+            return Ok(Some(json!({ "kept": kept })));
         }
         Ok(Some(json!({
-            "selection": token, "name": g.name, "sourceWhen": source.when(), "destinationWhen": destination.when()
+            "selection": token, "id": g.id, "name": g.name, "sourceWhen": source.when(), "destinationWhen": destination.when()
         })))
     }).await?
 }

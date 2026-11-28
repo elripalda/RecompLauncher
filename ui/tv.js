@@ -1635,6 +1635,8 @@
         ${toggle ? `<button type="button" class="tv-item" data-f data-key="gs:more" data-tvact="${toggle.more ? 'gs-more' : 'gs-less'}" data-id="${esc(id)}">${svg('history')}<span class="k">${esc(toggle.label)}</span></button>` : ''}
         ${shareTitle ? `<h3 class="tv-lh">${esc(t('Settings'))}</h3>` : ''}
         ${shareTitle ? `<button type="button" class="tv-item" data-f data-key="gs:share" data-tvact="gs-share" data-id="${esc(id)}" role="switch" aria-checked="${saveShareOn(shareTitle)}"><span class="k">${esc(t(SHARE_SAVES))}<small>${esc(t(SHARE_SAVES_HELP))}</small></span><span class="switch" aria-hidden="true" aria-checked="${saveShareOn(shareTitle)}"></span></button>` : ''}
+        ${otherVersions(id).length ? `<button type="button" class="tv-item" data-f data-key="gs:bring" data-tvact="gs-bring" data-id="${esc(id)}"${S.running.has(id) ? ' disabled' : ''}>${svg('layers')}<span class="k">${esc(t('Bring Saves Over'))}<small>${esc(S.putBack[id] ? tf('The saves from {name} are in this version now. Put Back brings back the ones it had.', { name: S.putBack[id].from }) : t(BRING_SAVES_HELP))}</small></span></button>` : ''}
+        ${otherVersions(id).length && S.putBack[id] ? `<button type="button" class="tv-item" data-f data-key="gs:putback" data-tvact="gs-putback" data-id="${esc(id)}"${S.running.has(id) ? ' disabled' : ''}>${svg('history')}<span class="k">${esc(t('Put Back'))}</span></button>` : ''}
         ${unknown ? '' : `<h3 class="tv-lh">${esc(t('Where it saves'))}</h3>`}
         ${(sv.spots || []).map((p, i) => savesSpotItem(id, p, i, sv)).join('')}
         ${overrideOn(sv) ? savesNamedItem(id, sv.override) : ''}
@@ -3389,6 +3391,8 @@
         if (title) await toggleSaveShare(title);
         return draw(true);
       }
+      case 'gs-bring': sfx('select'); await bringSaves(id); return loadGameSaves(id);
+      case 'gs-putback': sfx('select'); await putBack(id); return loadGameSaves(id);
       case 'gs-more': sfx('select'); S.savesMore.add(id); return draw(true);
       case 'gs-less': sfx('select'); S.savesMore.delete(id); return draw(true);
       case 'gs-backup': {
