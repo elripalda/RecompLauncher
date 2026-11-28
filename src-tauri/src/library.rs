@@ -528,6 +528,11 @@ pub struct Library {
     /// Library first, or kept when a game is uninstalled): put on the game when it's installed.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub arts: BTreeMap<String, ArtSet>,
+    /// The shortcuts the launcher made on the desktop and in the app menu (the Start menu on
+    /// Windows), by game id (one game of several by its full id). Uninstalling takes away these
+    /// and no others: a game's own installer makes shortcuts too, and those stay the player's.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub shortcuts: BTreeMap<String, Vec<crate::shortcuts::Made>>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -610,6 +615,39 @@ impl Library {
         kept.recomp.absorb(history.recomp);
         for (sub, played) in history.games {
             kept.games.entry(sub).or_default().absorb(played);
+        }
+    }
+
+    /// The launcher just made these shortcuts for a game. One it made for another game before, at
+    /// the same place, is this game's now: with Show Game Names on, the versions of one game make
+    /// shortcuts of the same name, and the newer one is written over the older one.
+    pub fn note_shortcuts(&mut self, id: &str, made: &[crate::shortcuts::Made]) {
+        for list in self.shortcuts.values_mut() {
+            list.retain(|m| !made.iter().any(|n| n.file == m.file));
+        }
+        self.shortcuts.retain(|_, list| !list.is_empty());
+        self.shortcuts.entry(id.to_string()).or_default().extend(made.iter().cloned());
+    }
+
+    /// The ids a game's shortcuts are kept under: its own, and its games' full ids.
+    fn shortcut_ids(&self, id: &str) -> Vec<String> {
+        let of_it = |k: &str| k == id || crate::games::split(k).is_some_and(|(r, _)| r == id);
+        self.shortcuts.keys().filter(|k| of_it(k)).cloned().collect()
+    }
+
+    /// The shortcuts the launcher made for a game and for each of its games, no longer kept.
+    pub fn take_shortcuts(&mut self, id: &str) -> Vec<crate::shortcuts::Made> {
+        self.shortcut_ids(id).iter().flat_map(|k| self.shortcuts.remove(k).unwrap_or_default()).collect()
+    }
+
+    /// A project's new id takes over the shortcuts made under its old one (and its games'), so
+    /// uninstalling it still takes them away.
+    pub(crate) fn move_shortcut_records(&mut self, old: &str, new: &str) {
+        for id in self.shortcut_ids(old) {
+            let Some(list) = self.shortcuts.remove(&id) else { continue };
+            let game = crate::games::split(&id).filter(|_| id != old).map(|(_, game)| game.to_string());
+            let moved = game.map(|g| crate::games::full(new, &g)).unwrap_or_else(|| new.to_string());
+            self.shortcuts.entry(moved).or_default().extend(list);
         }
     }
 
@@ -1126,6 +1164,52 @@ mod tests {
 
         assert_eq!(l.installed["new"].played_secs, 60);
         assert!(l.removed_play_history.is_empty());
+    }
+
+    fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
+        crate::shortcuts::Made { file: PathBuf::from(file), menu }
+    }
+
+    #[test]
+    fn a_shortcut_written_over_by_another_version_is_that_versions_now() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/desk/Ocarina-of-Time.desktop", false), shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+        l.note_shortcuts("longshot", &[shortcut("/desk/Ocarina-of-Time.desktop", false)]);
+        assert_eq!(l.shortcuts["hookshot"], [shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+        assert_eq!(l.shortcuts["longshot"], [shortcut("/desk/Ocarina-of-Time.desktop", false)]);
+        // Uninstalling Hookshot no longer takes away Longshot's.
+        assert_eq!(l.take_shortcuts("hookshot"), [shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+    }
+
+    #[test]
+    fn a_recomps_shortcuts_go_with_its_games_shortcuts_but_not_another_recomps() {
+        let mut l = Library::default();
+        l.note_shortcuts("series", &[shortcut("/desk/Series.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("series", "first"), &[shortcut("/desk/First.desktop", false)]);
+        l.note_shortcuts("series2", &[shortcut("/desk/Series 2.desktop", false)]);
+        let taken = l.take_shortcuts("series");
+        assert_eq!(taken.len(), 2);
+        assert_eq!(l.shortcuts.keys().collect::<Vec<_>>(), ["series2"]);
+    }
+
+    #[test]
+    fn renamed_project_takes_its_old_shortcuts() {
+        let mut l = Library::default();
+        l.note_shortcuts("old", &[shortcut("/desk/Game.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("old", "first"), &[shortcut("/desk/First.desktop", false)]);
+        l.move_shortcut_records("old", "new");
+        assert_eq!(l.take_shortcuts("new").len(), 2);
+        assert!(l.shortcuts.is_empty());
+    }
+
+    #[test]
+    fn the_shortcuts_the_launcher_made_are_kept_in_the_library_file() {
+        let mut l = Library::default();
+        l.note_shortcuts("x", &[shortcut("/desk/X.desktop", false)]);
+        let back: Library = serde_json::from_value(serde_json::to_value(&l).unwrap()).unwrap();
+        assert_eq!(back.shortcuts["x"], [shortcut("/desk/X.desktop", false)]);
+        // A library from before keeps none, and writes none.
+        assert!(!serde_json::to_string(&Library::default()).unwrap().contains("shortcuts"));
     }
 
     fn series_with_two_games() -> Library {
