@@ -7341,6 +7341,37 @@ fn copy_check(st: State<'_, App>, id: String, path: String) -> Option<Value> {
     Some(serde_json::json!({ "found": found, "want": roms::copy_ids(a) }))
 }
 
+/// The player's copy of the game (and its update) that another installed version of the same game
+/// was set up with, for this version's setup to start from: { path, update, from }. None when no
+/// other version has one this version can use.
+#[tauri::command(async)]
+fn kin_copy(st: State<'_, App>, id: String) -> Option<Value> {
+    let cat = cached_catalog(&st);
+    let installed = st.lib.lock().unwrap().installed.clone();
+    let (path, update, from) = copy_of_kin(&cat, &installed, &id)?;
+    Some(serde_json::json!({ "path": path, "update": update, "from": from }))
+}
+
+/// See kin_copy: (copy, its update, the version it's from). Only a copy still on disk, outside that
+/// version's own folder (uninstalling it would move the copy out from under this one), and one
+/// this version takes by the catalog's copy IDs. The version played last comes first.
+fn copy_of_kin(cat: &Value, installed: &BTreeMap<String, Installed>, id: &str) -> Option<(PathBuf, Option<PathBuf>, String)> {
+    let me = catalog::app(cat, id)?;
+    let title = str_of(me, "title");
+    if title.is_empty() {
+        return None;
+    }
+    let same_game = |g: &&Installed| g.id != id && catalog::app(cat, &g.id).is_some_and(|a| str_of(a, "title") == title);
+    let mut kin: Vec<&Installed> = installed.values().filter(same_game).collect();
+    kin.sort_by_key(|g| std::cmp::Reverse(g.last_played));
+    kin.into_iter().find_map(|g| {
+        let copy = g.setup_inputs.get("game").filter(|p| p.exists() && !library::inside(p, &g.path))?;
+        roms::fits_copy_ids(me, copy).ok()?;
+        let update = g.setup_inputs.get("update").filter(|p| p.exists() && !library::inside(p, &g.path)).cloned();
+        Some((copy.clone(), update, g.id.clone()))
+    })
+}
+
 /// What could be keeping a game from starting: its files, Windows, what it needs on the PC, the
 /// player's copy, its setup, its folder, and what it printed last time.
 #[tauri::command(async)]
@@ -11367,7 +11398,7 @@ pub fn run() {
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
+            cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, kin_copy, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
         .build(tauri::generate_context!())
@@ -12472,6 +12503,96 @@ mod tests {
         uninstall_game(&st, "g".into(), true, None, None).unwrap();
         assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
         assert!(st.uninstalling.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn kin_catalog() -> Value {
+        serde_json::json!({ "apps": [
+            { "id": "hookshot", "title": "oot" },
+            { "id": "longshot", "title": "oot" },
+            { "id": "other", "title": "mm" },
+        ] })
+    }
+
+    fn kin_game(id: &str, dir: &Path, copy: Option<PathBuf>, last_played: u64) -> Installed {
+        let mut g = Installed { id: id.into(), path: dir.join(id), last_played, ..Default::default() };
+        if let Some(c) = copy {
+            g.setup_inputs.insert("game".into(), c);
+        }
+        g
+    }
+
+    fn kin_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-kin-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("copies")).unwrap();
+        d
+    }
+
+    #[test]
+    fn another_version_of_the_game_brings_its_copy() {
+        let d = kin_dir("brings");
+        let copy = d.join("copies/oot.z64");
+        std::fs::write(&copy, b"rom").unwrap();
+        let installed = BTreeMap::from([("hookshot".to_string(), kin_game("hookshot", &d, Some(copy.clone()), 10))]);
+        let (path, update, from) = copy_of_kin(&kin_catalog(), &installed, "longshot").unwrap();
+        assert_eq!((path, update, from.as_str()), (copy, None, "hookshot"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn its_update_comes_along_with_the_copy() {
+        let d = kin_dir("update");
+        let (copy, update) = (d.join("copies/game.iso"), d.join("copies/update.bin"));
+        std::fs::write(&copy, b"disc").unwrap();
+        std::fs::write(&update, b"update").unwrap();
+        let mut g = kin_game("hookshot", &d, Some(copy), 10);
+        g.setup_inputs.insert("update".into(), update.clone());
+        let installed = BTreeMap::from([("hookshot".to_string(), g)]);
+        assert_eq!(copy_of_kin(&kin_catalog(), &installed, "longshot").unwrap().1, Some(update));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn another_game_never_brings_its_copy() {
+        let d = kin_dir("other");
+        let copy = d.join("copies/mm.z64");
+        std::fs::write(&copy, b"rom").unwrap();
+        let installed = BTreeMap::from([("other".to_string(), kin_game("other", &d, Some(copy), 10))]);
+        assert!(copy_of_kin(&kin_catalog(), &installed, "longshot").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_that_isnt_there_any_more_isnt_brought() {
+        let d = kin_dir("gone");
+        let installed = BTreeMap::from([("hookshot".to_string(), kin_game("hookshot", &d, Some(d.join("copies/gone.z64")), 10))]);
+        assert!(copy_of_kin(&kin_catalog(), &installed, "longshot").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_copy_inside_the_other_versions_folder_isnt_brought() {
+        // Uninstalling that version would move it out to Game Copies, away from this one.
+        let d = kin_dir("inside");
+        std::fs::create_dir_all(d.join("hookshot")).unwrap();
+        let copy = d.join("hookshot/oot.z64");
+        std::fs::write(&copy, b"rom").unwrap();
+        let installed = BTreeMap::from([("hookshot".to_string(), kin_game("hookshot", &d, Some(copy), 10))]);
+        assert!(copy_of_kin(&kin_catalog(), &installed, "longshot").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_version_played_last_brings_its_copy_first() {
+        let d = kin_dir("last");
+        let (old, new) = (d.join("copies/old.z64"), d.join("copies/new.z64"));
+        std::fs::write(&old, b"rom").unwrap();
+        std::fs::write(&new, b"rom").unwrap();
+        let mut cat = kin_catalog();
+        cat["apps"].as_array_mut().unwrap().push(serde_json::json!({ "id": "third", "title": "oot" }));
+        let installed = BTreeMap::from([("hookshot".to_string(), kin_game("hookshot", &d, Some(old), 10)), ("third".to_string(), kin_game("third", &d, Some(new.clone()), 20))]);
+        assert_eq!(copy_of_kin(&cat, &installed, "longshot").unwrap().0, new);
         let _ = std::fs::remove_dir_all(&d);
     }
 
