@@ -3374,15 +3374,31 @@ function relState(id, inst, list, x) {
 // The release the game page's Latest version names (the store's version), so the pill and that
 // line agree; when no tag matches it, the newest release that isn't a pre-release, as GitHub does.
 // A version the player picked: updates wait. Its button goes to the version the store let out
-// (`latest`, by name), so when that's older than theirs (a nightly past the last release) it says
-// it goes back, not to the newest (#393).
-function pinnedCard(id, inst, list, latest) {
+// (`store`, by name), or the newest with a build for what's installed (newestForBuild), so when
+// that's older than theirs (a nightly past the last release) it says it goes back, not to the
+// newest (#393).
+function pinnedCard(id, inst, list, store) {
+  const latest = newestForBuild(id, inst, list, store);
+  // Already on the newest release with a build for what's installed: nowhere newer to go.
+  if (latest && relKey(latest) === relKey(inst.tag)) return '';
   const at = (tag) => list.findIndex((x) => relKey(x.tag_name) === relKey(tag));
   const back = !!latest && at(inst.tag) >= 0 && at(inst.tag) < at(latest);
   const label = back ? tf('Go Back to {version}', { version: latest }) : t('Go to the newest');
   const go = latest ? `data-act="version" data-tag="${esc(latest)}"` : 'data-act="install"';
   const head = `<div class="k"><b>${esc(tf('You\'re on {tag}, picked by you', { tag: inst.tag }))}</b><span>${esc(t('Updates wait until you go back to the newest version.'))}</span></div>`;
   return `<div class="card pinned"><div class="set-row">${head}<button type="button" class="btn main" ${go} data-id="${esc(id)}">${esc(label)}</button></div></div>`;
+}
+// Where Go to the newest goes for the build that's installed: the store's version, unless
+// update_info said it has no build for it (a Linux build, when the store's version is Windows
+// only). Then the newest release that has one, pre-releases only for a game on one, as an install
+// with no version named picks. Until update_info answers, the store's version as before.
+function newestForBuild(id, inst, list, store) {
+  const info = (S.updInfo || {})[id];
+  const builds = info && Array.isArray(info.builds) ? info.builds : null;
+  if (!store || !builds || builds.includes(store)) return store;
+  const onPre = list.some((x) => x.prerelease && relKey(x.tag_name) === relKey(inst.tag));
+  const fits = list.find((x) => !x.draft && (!x.prerelease || onPre) && builds.includes(x.tag_name));
+  return fits ? fits.tag_name : store;
 }
 function latestRel(a, list) {
   const want = relKey(a.version);
