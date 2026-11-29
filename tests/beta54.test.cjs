@@ -10,7 +10,7 @@ const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([
 test('the window opens without waiting long for the scans of the player\'s copies', () => {
   const start = app.slice(app.indexOf('(async function start()'));
   assert.match(start, /const scans = Promise\.all\(\[loadOwned\(\), loadEasy\(true\)\]\);/);
-  assert.match(start, /await Promise\.race\(\[scans, new Promise\(\(ok\) => setTimeout\(ok, 400\)\)\]\);/);
+  assert.match(start, /await Promise\.race\(\[scans, new Promise\(\(ok\) => setTimeout\(ok, 100\)\)\]\);/);
   assert.match(start, /if \(!scanned\) scans\.finally\(\(\) => render\(\)\);/);
   assert.doesNotMatch(start, /await Promise\.all\(\[loadOwned\(\), loadEasy\(true\)\]\)/);
   // Each disc image is read once per scan, the list on disk once per change, and the project

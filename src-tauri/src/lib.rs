@@ -10143,8 +10143,9 @@ static TV_LATER: AtomicBool = AtomicBool::new(false);
 /// player never sees the empty first draw being replaced by the real one.
 static UI_READY: AtomicBool = AtomicBool::new(false);
 
-/// The start window shows at least this long once it's up, so its logo has time to build.
-const SPLASH_MIN: std::time::Duration = std::time::Duration::from_millis(900);
+/// The start window shows at least this long once it's up, so it doesn't just flash. Kept short:
+/// on a fast PC the main window is ready well before 900 ms, and the player shouldn't wait on a logo.
+const SPLASH_MIN: std::time::Duration = std::time::Duration::from_millis(150);
 
 /// The small start window: the logo in the middle of the screen while the launcher gets ready.
 fn open_splash(app: &AppHandle) -> Option<tauri::WebviewWindow> {

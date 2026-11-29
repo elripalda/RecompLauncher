@@ -11051,7 +11051,7 @@ T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetL
   const scans = Promise.all([loadOwned(), loadEasy(true)]);
   let scanned = false;
   scans.then(() => { scanned = true; }, () => { scanned = true; });
-  await Promise.race([scans, new Promise((ok) => setTimeout(ok, 400))]);
+  await Promise.race([scans, new Promise((ok) => setTimeout(ok, 100))]);
   if (!scanned) scans.finally(() => render());
   // No connection and nothing saved from before: the Library still works.
   if (S.offline && !S.cat.apps.length && Object.keys(S.library).length) S.view = 'library';
