@@ -500,6 +500,10 @@ pub struct Library {
     /// The file's format (`library_convert::FORMAT`): an older one is converted when it's read.
     #[serde(default)]
     pub format: u32,
+    /// library.json was there but couldn't be read or moved aside: this library is empty only
+    /// because of that, so it's never saved over the player's real one.
+    #[serde(skip)]
+    pub(crate) unread: bool,
     /// Old ids retained for Steam and desktop shortcuts after correcting a project match.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub project_aliases: BTreeMap<String, String>,
@@ -787,7 +791,7 @@ impl Library {
     pub fn load(dir: &Path) -> Library {
         let p = dir.join("library.json");
         let mut converted = false;
-        let mut l = match std::fs::read(&p) {
+        let mut l = match read_library_file(&p) {
             Ok(b) => match serde_json::from_slice::<Value>(&b) {
                 Ok(mut v) => {
                     converted = crate::library_convert::to_current(&mut v);
@@ -797,17 +801,27 @@ impl Library {
                             // A file this launcher can't read whole: everything in it that it can
                             // read is kept (each game on its own), and the file itself is kept for
                             // a look later.
-                            let _ = std::fs::rename(&p, dir.join("library.broken.json"));
+                            set_aside(&p, &dir.join("library.broken.json"));
                             Library::lenient(&v)
                         }
                     }
                 }
                 Err(_) => {
-                    let _ = std::fs::rename(&p, dir.join("library.broken.json"));
+                    set_aside(&p, &dir.join("library.broken.json"));
                     Library::default()
                 }
             },
-            Err(_) => Library::default(),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Library::default(),
+            Err(e) => {
+                // There, but it can't be read (its permissions, a cloud copy that won't download,
+                // another program holding it): moved aside under a dated name and brought back
+                // below once it reads. Where it can't even be moved, the empty library this
+                // starts with is never saved over it.
+                let aside = dir.join(format!("library.unreadable-{}.json", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
+                crate::trail::note(format!("library.json couldn't be read ({e}); set aside as {}", aside.display()));
+                let moved = set_aside(&p, &aside);
+                Library { unread: !moved, ..Library::default() }
+            }
         };
         l.format = crate::library_convert::FORMAT;
         // A phone has no home folder to put the library in: it goes in the launcher's own folder.
@@ -817,10 +831,10 @@ impl Library {
         if converted {
             let _ = l.save(dir);
         }
-        // A library an older launcher set aside as broken (and then started empty): its games come
-        // back, those that aren't here already.
-        let broken = dir.join("library.broken.json");
-        if let Some(mut v) = std::fs::read(&broken).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) {
+        // A library set aside as broken or unreadable (by this launcher or an older one, which then
+        // started empty): its games come back, those that aren't here already, once it reads.
+        for aside in set_aside_libraries(dir) {
+            let Some(mut v) = std::fs::read(&aside).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()) else { continue };
             crate::library_convert::to_current(&mut v);
             let old = Library::lenient(&v);
             let mut back = 0;
@@ -833,7 +847,7 @@ impl Library {
             if back > 0 && !l.settings.setup_done && old.settings.setup_done {
                 l.settings = old.settings;
             }
-            let _ = std::fs::rename(&broken, dir.join("library.recovered.json"));
+            set_aside(&aside, &dir.join("library.recovered.json"));
             let _ = l.save(dir);
         }
         l.tidy_paths();
@@ -883,6 +897,9 @@ impl Library {
     }
 
     pub fn save(&self, dir: &Path) -> std::io::Result<()> {
+        if self.unread && dir.join("library.json").exists() {
+            return Err(std::io::Error::other("library.json couldn't be read when the launcher started, so it isn't replaced"));
+        }
         std::fs::create_dir_all(dir)?;
         let tmp = dir.join("library.json.tmp");
         std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
@@ -894,6 +911,56 @@ impl Library {
     pub fn missing(&self) -> Vec<String> {
         self.installed.values().filter(|g| !g.path.is_dir() && !g.installer_waits()).map(|g| g.id.clone()).collect()
     }
+}
+
+/// library.json's bytes. A read that fails though the file is there is tried again a few times:
+/// a virus scan or a cloud sync holding it for a moment shouldn't cost the player their list.
+fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
+    let mut read = std::fs::read(p);
+    for _ in 0..4 {
+        let there_but_unread = read.as_ref().is_err_and(|e| e.kind() != std::io::ErrorKind::NotFound);
+        if !there_but_unread {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        read = std::fs::read(p);
+    }
+    read
+}
+
+/// `from` moved to `to`, or beside it with the time in its name when `to` is already there: a copy
+/// set aside earlier is never replaced by a newer one. Whether it moved.
+fn set_aside(from: &Path, to: &Path) -> bool {
+    let free = if to.exists() { dated(to) } else { to.to_path_buf() };
+    std::fs::rename(from, free).is_ok()
+}
+
+/// `library.broken.json` as `library.broken-2026-11-29-101500.json` (with a number after it, when
+/// that's taken too).
+fn dated(p: &Path) -> PathBuf {
+    let stem = p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stamp = chrono::Local::now().format("%Y-%m-%d-%H%M%S");
+    let mut n = 1;
+    loop {
+        let name = if n == 1 { format!("{stem}-{stamp}.json") } else { format!("{stem}-{stamp}-{n}.json") };
+        let out = p.with_file_name(name);
+        if !out.exists() {
+            return out;
+        }
+        n += 1;
+    }
+}
+
+/// Libraries set aside to be brought back: broken (library.broken.json and dated ones) and
+/// unreadable ones, oldest name first.
+fn set_aside_libraries(dir: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| {
+        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let aside = name.starts_with("library.broken") || name.starts_with("library.unreadable-");
+        aside && name.ends_with(".json") && p.is_file()
+    }).collect();
+    out.sort();
+    out
 }
 
 pub fn now() -> u64 {
@@ -1250,6 +1317,112 @@ mod tests {
         std::fs::write(d.join("library.json"), b"{broken").unwrap();
         assert!(Library::load(&d).installed.is_empty());
         assert!(d.join("library.broken.json").is_file());
+    }
+
+    /// A data folder with a library of one game, "z", saved the usual way.
+    fn saved_library(name: &str) -> (PathBuf, Vec<u8>) {
+        let d = std::env::temp_dir().join(format!("rl-lib-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let mut l = Library::default();
+        l.installed.insert("z".into(), Installed { id: "z".into(), name: "Z".into(), tag: "v1".into(), path: d.join("Z"), ..Default::default() });
+        l.settings.setup_done = true;
+        l.save(&d).unwrap();
+        let bytes = std::fs::read(d.join("library.json")).unwrap();
+        (d, bytes)
+    }
+
+    fn set_aside_named(d: &Path, start: &str) -> Vec<PathBuf> {
+        set_aside_libraries(d).into_iter().filter(|p| p.file_name().unwrap().to_string_lossy().starts_with(start)).collect()
+    }
+
+    #[cfg(unix)]
+    fn mode(p: &Path, m: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_library_is_set_aside_and_comes_back_once_it_reads() {
+        let (d, _) = saved_library("unreadable");
+        let file = d.join("library.json");
+        mode(&file, 0o000);
+        // Run as root, nothing is unreadable: there's nothing to test.
+        if std::fs::read(&file).is_ok() {
+            let _ = std::fs::remove_dir_all(&d);
+            return;
+        }
+        let first = Library::load(&d);
+        let aside = set_aside_named(&d, "library.unreadable-");
+        assert!(first.installed.is_empty() && !file.exists() && aside.len() == 1, "{aside:?}");
+        mode(&aside[0], 0o644);
+        let again = Library::load(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(again.installed["z"].tag, "v1");
+        assert!(again.settings.setup_done);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_unreadable_library_that_cant_be_moved_is_never_saved_over() {
+        let (d, bytes) = saved_library("stuck");
+        let file = d.join("library.json");
+        mode(&file, 0o000);
+        mode(&d, 0o555);
+        if std::fs::read(&file).is_ok() {
+            mode(&d, 0o755);
+            let _ = std::fs::remove_dir_all(&d);
+            return;
+        }
+        let l = Library::load(&d);
+        mode(&d, 0o755);
+        let saved = l.save(&d);
+        mode(&file, 0o644);
+        let now = std::fs::read(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(saved.is_err());
+        assert_eq!(now, bytes);
+    }
+
+    // Another program holding library.json without letting anyone read or move it.
+    #[cfg(windows)]
+    #[test]
+    fn a_library_held_by_another_program_is_never_saved_over() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let (d, bytes) = saved_library("held");
+        let file = d.join("library.json");
+        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        let l = Library::load(&d);
+        drop(held);
+        let saved = l.save(&d);
+        let now = std::fs::read(&file).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(saved.is_err());
+        assert_eq!(now, bytes);
+    }
+
+    #[test]
+    fn a_second_damaged_library_keeps_the_first_one_set_aside() {
+        let (d, _) = saved_library("damaged-twice");
+        std::fs::write(d.join("library.json"), b"{cut short").unwrap();
+        Library::load(&d);
+        std::fs::write(d.join("library.json"), b"{cut short again").unwrap();
+        Library::load(&d);
+        let mut kept: Vec<Vec<u8>> = set_aside_named(&d, "library.broken").iter().map(|p| std::fs::read(p).unwrap()).collect();
+        kept.sort();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(kept, vec![b"{cut short".to_vec(), b"{cut short again".to_vec()]);
+    }
+
+    #[test]
+    fn a_damaged_library_set_aside_comes_back_when_a_later_one_is_set_aside_too() {
+        let (d, bytes) = saved_library("back-later");
+        // A readable library an older launcher set aside, and a newer file that's damaged.
+        std::fs::write(d.join("library.broken.json"), &bytes).unwrap();
+        std::fs::write(d.join("library.json"), b"{cut short").unwrap();
+        let l = Library::load(&d);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(l.installed["z"].tag, "v1");
     }
 
     #[test]
