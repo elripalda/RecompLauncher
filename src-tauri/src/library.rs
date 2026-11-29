@@ -504,6 +504,10 @@ pub struct Library {
     /// because of that, so it's never saved over the player's real one.
     #[serde(skip)]
     pub(crate) unread: bool,
+    /// Where an unreadable library.json was moved this start (library.unreadable-<date>.json), so
+    /// the window can tell the player.
+    #[serde(skip)]
+    pub(crate) set_aside_to: Option<PathBuf>,
     /// Old ids retained for Steam and desktop shortcuts after correcting a project match.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub project_aliases: BTreeMap<String, String>,
@@ -820,7 +824,7 @@ impl Library {
                 let aside = dir.join(format!("library.unreadable-{}.json", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
                 crate::trail::note(format!("library.json couldn't be read ({e}); set aside as {}", aside.display()));
                 let moved = set_aside(&p, &aside);
-                Library { unread: !moved, ..Library::default() }
+                Library { unread: moved.is_none(), set_aside_to: moved, ..Library::default() }
             }
         };
         l.format = crate::library_convert::FORMAT;
@@ -850,8 +854,19 @@ impl Library {
             set_aside(&aside, &dir.join("library.recovered.json"));
             let _ = l.save(dir);
         }
+        prune_broken(dir);
         l.tidy_paths();
         l
+    }
+
+    /// What the window tells the player when the list couldn't be read as the launcher started:
+    /// where the file is, and whether it was set aside (its games come back by themselves once it
+    /// reads) or left where it is (nothing is saved over it this time).
+    pub fn unread_notice(&self, dir: &Path) -> Option<Value> {
+        if self.unread {
+            return Some(serde_json::json!({ "kept": false, "file": dir.join("library.json") }));
+        }
+        self.set_aside_to.as_ref().map(|f| serde_json::json!({ "kept": true, "file": f }))
     }
 
     /// As much of a library file as can be read: every game that reads on its own, and each
@@ -929,10 +944,22 @@ fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
 }
 
 /// `from` moved to `to`, or beside it with the time in its name when `to` is already there: a copy
-/// set aside earlier is never replaced by a newer one. Whether it moved.
-fn set_aside(from: &Path, to: &Path) -> bool {
+/// set aside earlier is never replaced by a newer one. Where it went, when it moved.
+fn set_aside(from: &Path, to: &Path) -> Option<PathBuf> {
     let free = if to.exists() { dated(to) } else { to.to_path_buf() };
-    std::fs::rename(from, free).is_ok()
+    std::fs::rename(from, &free).ok().map(|_| free)
+}
+
+/// How many damaged copies with a date in their name are kept. They're the ones that never read
+/// (one that does is brought back and moved to library.recovered.json), kept only for a look.
+const KEEP_BROKEN: usize = 5;
+
+/// The oldest damaged copies past KEEP_BROKEN go, so they don't pile up.
+fn prune_broken(dir: &Path) {
+    let dated: Vec<PathBuf> = set_aside_libraries(dir).into_iter().filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("library.broken-"))).collect();
+    for old in dated.iter().rev().skip(KEEP_BROKEN) {
+        let _ = std::fs::remove_file(old);
+    }
 }
 
 /// `library.broken.json` as `library.broken-2026-11-29-101500.json` (with a number after it, when
@@ -1355,6 +1382,7 @@ mod tests {
         let first = Library::load(&d);
         let aside = set_aside_named(&d, "library.unreadable-");
         assert!(first.installed.is_empty() && !file.exists() && aside.len() == 1, "{aside:?}");
+        assert_eq!(first.unread_notice(&d), Some(serde_json::json!({ "kept": true, "file": aside[0] })));
         mode(&aside[0], 0o644);
         let again = Library::load(&d);
         let _ = std::fs::remove_dir_all(&d);
@@ -1382,6 +1410,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert!(saved.is_err());
         assert_eq!(now, bytes);
+        assert_eq!(l.unread_notice(&d), Some(serde_json::json!({ "kept": false, "file": file })));
     }
 
     // Another program holding library.json without letting anyone read or move it.
@@ -1399,6 +1428,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert!(saved.is_err());
         assert_eq!(now, bytes);
+        assert_eq!(l.unread_notice(&d), Some(serde_json::json!({ "kept": false, "file": file })));
     }
 
     #[test]
@@ -1412,6 +1442,18 @@ mod tests {
         kept.sort();
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(kept, vec![b"{cut short".to_vec(), b"{cut short again".to_vec()]);
+    }
+
+    #[test]
+    fn only_the_newest_damaged_copies_are_kept() {
+        let (d, _) = saved_library("pruned");
+        for day in 1..=7 {
+            std::fs::write(d.join(format!("library.broken-2026-11-0{day}-120000.json")), b"{cut short").unwrap();
+        }
+        Library::load(&d);
+        let kept: Vec<String> = set_aside_named(&d, "library.broken-").iter().map(|p| p.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(kept, (3..=7).map(|day| format!("library.broken-2026-11-0{day}-120000.json")).collect::<Vec<_>>());
     }
 
     #[test]
