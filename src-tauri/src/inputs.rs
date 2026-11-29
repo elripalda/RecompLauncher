@@ -74,20 +74,18 @@ impl Input {
         self.formats.iter().any(|f| matches(f, path))
     }
 
-    /// What it takes, for a message: ".nup, .nx or a folder".
-    pub fn takes_said(&self) -> String {
-        let mut kinds: Vec<String> = self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter().map(|e| format!(".{}", e.trim_start_matches('.')))).collect();
-        if kinds.is_empty() && self.takes("file") {
-            kinds.push("a file".into());
-        }
-        if self.takes("folder") {
-            kinds.push("a folder".into());
-        }
-        match kinds.split_last() {
-            Some((last, [])) => last.clone(),
-            Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-            None => String::new(),
-        }
+    /// Why a pick that doesn't fit is turned away. The first line is a fixed text the window
+    /// translates (app.js lists it), and the file kinds it takes go on the line after it.
+    pub fn not_its_kind(&self) -> String {
+        let extensions: Vec<String> = self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter().map(|e| format!(".{}", e.trim_start_matches('.')))).collect();
+        let head = match (extensions.is_empty(), self.takes("folder")) {
+            (false, false) => "That isn't something this game reads. It takes one of these files:",
+            (false, true) => "That isn't something this game reads. It takes a folder, or one of these files:",
+            // Any file fits it, or only a folder does: a pick of another kind is turned away before
+            // it gets here, so the general message is enough.
+            _ => return "That file or folder isn't the kind this game asks for here.".into(),
+        };
+        format!("{head}\n{}", extensions.join(", "))
     }
 
     /// Its rules as the player's copy of the game: the same checks, unpacking and placing the

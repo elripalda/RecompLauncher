@@ -2261,6 +2261,8 @@
  "Set this game up from its Easy Setup screen.": "ตั้งค่าเกมนี้จากหน้าตั้งค่าง่ายของเกม",
  "That file is already picked for another slot.": "ไฟล์นี้ถูกเลือกไว้ในช่องอื่นแล้ว",
  "That file or folder isn't the kind this game asks for here.": "ไฟล์หรือโฟลเดอร์นี้ไม่ใช่ประเภทที่เกมนี้ต้องการตรงนี้",
+ "That isn't something this game reads. It takes one of these files:": "เกมนี้อ่านสิ่งนั้นไม่ได้ เกมนี้รับไฟล์อย่างใดอย่างหนึ่งต่อไปนี้:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "เกมนี้อ่านสิ่งนั้นไม่ได้ เกมนี้รับโฟลเดอร์ หรือไฟล์อย่างใดอย่างหนึ่งต่อไปนี้:",
  "Close the game or stop setup first.": "ปิดเกมหรือหยุดการตั้งค่าก่อน",
  "The selected files changed. Run setup again.": "ไฟล์ที่เลือกมีการเปลี่ยนแปลง เรียกใช้การตั้งค่าอีกครั้ง",
  "Already configured": "ตั้งค่าแล้ว",

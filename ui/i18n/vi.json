@@ -2261,6 +2261,8 @@
  "Set this game up from its Easy Setup screen.": "Hãy thiết lập trò chơi này từ màn hình Thiết lập dễ dàng của nó.",
  "That file is already picked for another slot.": "Tệp đó đã được chọn cho một ô khác.",
  "That file or folder isn't the kind this game asks for here.": "Tệp hoặc thư mục đó không phải loại mà trò chơi này cần ở đây.",
+ "That isn't something this game reads. It takes one of these files:": "Trò chơi này không đọc được thứ đó. Nó nhận một trong các tệp sau:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "Trò chơi này không đọc được thứ đó. Nó nhận một thư mục, hoặc một trong các tệp sau:",
  "Close the game or stop setup first.": "Hãy đóng trò chơi hoặc dừng thiết lập trước.",
  "The selected files changed. Run setup again.": "Các tệp đã chọn đã thay đổi. Hãy chạy lại thiết lập.",
  "Already configured": "Đã thiết lập",

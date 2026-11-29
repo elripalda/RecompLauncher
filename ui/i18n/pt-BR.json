@@ -2250,6 +2250,8 @@
  "Set this game up from its Easy Setup screen.": "Configure este jogo pela tela de Configuração fácil dele.",
  "That file is already picked for another slot.": "Esse arquivo já foi escolhido para outro espaço.",
  "That file or folder isn't the kind this game asks for here.": "Esse arquivo ou pasta não é o que este jogo pede aqui.",
+ "That isn't something this game reads. It takes one of these files:": "Este jogo não consegue ler isso. Ele aceita um destes arquivos:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "Este jogo não consegue ler isso. Ele aceita uma pasta ou um destes arquivos:",
  "Close the game or stop setup first.": "Feche o jogo ou pare a configuração primeiro.",
  "The selected files changed. Run setup again.": "Os arquivos selecionados mudaram. Rode a configuração de novo.",
  "Already configured": "Já configurado",

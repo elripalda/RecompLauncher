@@ -2261,6 +2261,8 @@
  "Set this game up from its Easy Setup screen.": "Siapkan game ini dari layar Penyiapan mudah miliknya.",
  "That file is already picked for another slot.": "File itu sudah dipilih untuk baris lain.",
  "That file or folder isn't the kind this game asks for here.": "File atau folder itu bukan jenis yang diminta game ini di sini.",
+ "That isn't something this game reads. It takes one of these files:": "Game ini tidak bisa membaca itu. Game ini menerima salah satu file berikut:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "Game ini tidak bisa membaca itu. Game ini menerima folder, atau salah satu file berikut:",
  "Close the game or stop setup first.": "Tutup game-nya atau hentikan penyiapan dulu.",
  "The selected files changed. Run setup again.": "File yang dipilih berubah. Jalankan penyiapan lagi.",
  "Already configured": "Sudah disiapkan",

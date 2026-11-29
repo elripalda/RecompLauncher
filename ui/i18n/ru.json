@@ -2261,6 +2261,8 @@
  "Set this game up from its Easy Setup screen.": "Настройте эту игру на её экране «Простая настройка».",
  "That file is already picked for another slot.": "Этот файл уже выбран в другой строке.",
  "That file or folder isn't the kind this game asks for here.": "Этот файл или папка — не то, что игре нужно здесь.",
+ "That isn't something this game reads. It takes one of these files:": "Эта игра не может это прочитать. Она принимает один из этих файлов:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "Эта игра не может это прочитать. Она принимает папку или один из этих файлов:",
  "Close the game or stop setup first.": "Сначала закройте игру или остановите настройку.",
  "The selected files changed. Run setup again.": "Выбранные файлы изменились. Запустите настройку снова.",
  "Already configured": "Уже настроено",

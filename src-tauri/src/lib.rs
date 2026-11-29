@@ -6584,7 +6584,7 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     copy_ok(&need, &copy, &g.path, true)?;
     // Kept, a pick of another kind would show as not picked, and setup would ask for it again.
     if !i.fits(&copy) {
-        return Err(format!("That isn't something this game reads. It takes {}.", i.takes_said()));
+        return Err(i.not_its_kind());
     }
     Ok(copy)
 }
@@ -12181,7 +12181,7 @@ mod tests {
         let g = Installed { path: game, ..Default::default() };
         let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("romfs/Course/Big.szs"));
         let _ = std::fs::remove_dir_all(&d);
-        assert_eq!(taken.unwrap_err(), "That isn't something this game reads. It takes .nup, .nx or a folder.");
+        assert_eq!(taken.unwrap_err(), "That isn't something this game reads. It takes a folder, or one of these files:\n.nup, .nx");
     }
 
     #[test]
