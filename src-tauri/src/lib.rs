@@ -3149,11 +3149,16 @@ static RUN_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 struct PlayFrom {
     steam: Option<sysenv::SteamLaunch>,
     host: Option<play_host::Host>,
+    big_picture: bool,
 }
 
 impl PlayFrom {
     fn handoff(args: &[String]) -> PlayFrom {
-        PlayFrom { steam: sysenv::steam_launch_from_args(args), host: play_host::Host::from_args(args) }
+        PlayFrom {
+            steam: sysenv::steam_launch_from_args(args),
+            host: play_host::Host::from_args(args),
+            big_picture: args.iter().any(|a| a == "--bigpicture"),
+        }
     }
 }
 
@@ -3163,6 +3168,13 @@ pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
 
 fn start_game_from(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
     start_game_with_monitor_context(app, id, from, None)
+}
+
+/// A start from a shortcut (`--play`): it gets the mode it was started in, as Play in Big Picture
+/// mode does, and not the mode of the last start, which the flag would otherwise leave behind.
+fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
+    BIG_PICTURE.store(from.big_picture, Ordering::Relaxed);
+    start_game_from(app, id, from)
 }
 
 /// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
@@ -10857,7 +10869,7 @@ pub fn run() {
                     }
                     ready_look(&app, &rid).await;
                     let sync = cloud::sync_quiet(&app, &id).await;
-                    if let Err(e) = sync.and_then(|()| start_game_from(&app, &id, &from)) {
+                    if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                         show_main(&app);
                         let _ = app.emit("toast", e.to_string());
                     }
@@ -11255,7 +11267,8 @@ pub fn run() {
                     // The copy Steam started (Windows) starts the program here too: one way for
                     // both. Steam's launch context is this process's own, so it isn't taken from
                     // the handoff.
-                    let from = PlayFrom { steam: None, host: play_host::Host::from_args(&std::env::args().collect::<Vec<_>>()) };
+                    let argv = std::env::args().collect::<Vec<_>>();
+                    let from = PlayFrom { steam: None, host: play_host::Host::from_args(&argv), big_picture: argv.iter().any(|a| a == "--bigpicture") };
                     tauri::async_runtime::spawn(async move {
                         let rid = recomp_of(&handle.state::<App>(), &id);
                         if options_first(&handle, &rid) {
@@ -11263,7 +11276,7 @@ pub fn run() {
                         }
                         ready_look(&handle, &rid).await;
                         let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from(&handle, &id, &from)) {
+                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
                             let _ = handle.emit("toast", e.to_string());
                         }
@@ -11395,6 +11408,15 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn handoff_reads_bigpicture_from_the_play_arguments() {
+        let args = |extra: &str| -> Vec<String> {
+            ["recomplauncher", "--play", "example-game"].iter().map(|s| s.to_string()).chain(extra.split_whitespace().map(String::from)).collect()
+        };
+        assert!(super::PlayFrom::handoff(&args("--bigpicture")).big_picture);
+        assert!(!super::PlayFrom::handoff(&args("")).big_picture);
+    }
+
     #[test]
     fn portable_drive_remap_preserves_unicode_labels() {
         let mut library = json!({
