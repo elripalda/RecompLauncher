@@ -68,6 +68,28 @@ impl Input {
         self.formats.iter().any(|f| f.kind == kind)
     }
 
+    /// A file or folder of a kind it takes (a .nup when it takes .nup files, any folder when it
+    /// takes folders). A pick that isn't one is never used, so it isn't kept either.
+    pub fn fits(&self, path: &Path) -> bool {
+        self.formats.iter().any(|f| matches(f, path))
+    }
+
+    /// What it takes, for a message: ".nup, .nx or a folder".
+    pub fn takes_said(&self) -> String {
+        let mut kinds: Vec<String> = self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter().map(|e| format!(".{}", e.trim_start_matches('.')))).collect();
+        if kinds.is_empty() && self.takes("file") {
+            kinds.push("a file".into());
+        }
+        if self.takes("folder") {
+            kinds.push("a folder".into());
+        }
+        match kinds.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+            None => String::new(),
+        }
+    }
+
     /// Its rules as the player's copy of the game: the same checks, unpacking and placing the
     /// `game` field always had, run by the same code.
     pub fn as_copy(&self) -> GameCopy {
@@ -322,7 +344,7 @@ fn matches(f: &Format, path: &Path) -> bool {
     path.is_file() && f.kind == "file" && (f.extensions.is_empty() || path.extension().and_then(|e| e.to_str()).is_some_and(|e| f.extensions.iter().any(|x| x.eq_ignore_ascii_case(e))))
 }
 fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
-    g.setup_inputs.get(&i.id).filter(|p| i.formats.iter().any(|f| matches(f, p)))
+    g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
 }
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
     validate(p)?;
