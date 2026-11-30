@@ -90,6 +90,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sech{display:flex;align-items:baseline;justify-content:space-between;margin:0 var(--gr) 12px var(--gl)}
 .ph-sech h2{font:700 18px var(--ff)}
 .ph-sech button{font:600 13px var(--ff);color:var(--acc);min-height:32px}
+.ph-sortb{display:inline-flex;align-items:center;gap:6px;align-self:center;padding:0 12px;border-radius:999px;background:var(--p2);box-shadow:0 0 0 1px var(--edge2)}
+.ph-sortb .ph-ic{width:16px;height:16px}
 /* A row that swipes sideways. */
 /* A row that scrolls sideways only: overflow-x alone would let it scroll up and down inside too (the
    chart's big numbers reach past its top), cutting off its top under a finger. */
@@ -791,6 +793,8 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpchips2::-webkit-scrollbar{display:none}
 .ph-bpchips2 .ph-chip{flex:none;background:var(--glass2)}
 .ph-bpchips2 .ph-chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.ph-bpsort .ph-ic{width:16px;height:16px;color:var(--acc)}
+.ph-bpbar{flex:none;width:1px;margin:6px 2px;background:var(--edge2)}
 .ph-bpfeats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
 .ph-bpfeats .ph-panel{padding:16px;background:rgba(20,31,51,.92)}
 .ph-bpfeats .ph-ic{color:#f5c84b}
