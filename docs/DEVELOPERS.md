@@ -1248,3 +1248,9 @@ Stuck, or want us to write the file with you? Open an issue, or send us your fil
 Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
+
+- **Memory rules:** the makers write the rules, so your recomp only needs the library.
+- **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
+- **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.
