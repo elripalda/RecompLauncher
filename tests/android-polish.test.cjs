@@ -59,3 +59,9 @@ test('Out of Full Big Picture on a phone, a controller brings the phone\'s own B
   assert.match(tv, /if \(\(S\.settings\.ui \|\| \{\}\)\.bp_style === 'full' && droidPhoneSized\(\)\) saveUi\(\{ bp_style: null \}, true\)/);
   assert.match(app, /^function droidPhoneSized\(\) \{/m);
 });
+
+test('Phone covers: a console band the site marks to push sits above the art, not over its top', () => {
+  assert.match(phone, /<span class="ph-cover \$\{cls\}\$\{coverLabelPush\(a\)\}"/);
+  assert.match(css, /\.ph-cover\.cvl-push>img:not\(\.cvl\)\{top:calc\(var\(--cvl-h\) \* 100%\)/);
+  assert.match(css, /\.ph-jump img\.bg\{[^}]*object-position:50% 28%\}/);
+});
