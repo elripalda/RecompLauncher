@@ -3704,7 +3704,7 @@ fn start_game_with_monitor_context(
     let run = RUN_NEXT.fetch_add(1, Ordering::Relaxed);
     RUNS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), run);
     st.running.lock().unwrap().insert(id.clone(), tx);
-    pads::PLAYING.store(true, Ordering::Relaxed);
+    pads::game_started();
     if let Some(pid) = child.id() {
         st.pids.lock().unwrap().insert(id.clone(), pid);
     }
@@ -10523,6 +10523,9 @@ fn show_main(app: &AppHandle) {
         }
         let _ = w.show();
         let _ = w.set_focus();
+        // Asked for (tray, quick menu, a game closing): it may have kept focus all along, so no
+        // focus event says the player came back.
+        pads::CAME_BACK.store(true, Ordering::Relaxed);
         discord::send(discord::Msg::Shown(true));
         if AWAY.swap(false, Ordering::Relaxed) {
             rest(&w, false);
@@ -10916,6 +10919,8 @@ pub fn run() {
                 tauri::WindowEvent::Focused(f) => {
                     pads::FOCUSED.store(*f, Ordering::Relaxed);
                     if *f {
+                        // Switching to the launcher during a game gives it the controller again.
+                        pads::CAME_BACK.store(true, Ordering::Relaxed);
                         away(w, false);
                         // However the window came back, a focused window is one the player sees.
                         discord::send(discord::Msg::Shown(true));

@@ -16,8 +16,12 @@ async function controller(settings = {}, windowOff = false) {
   const asked = { gamepads: 0 };
   const gp = { index: 0, id: 'standard controller', axes: [0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false })) };
   const getGamepads = () => { asked.gamepads++; return [gp]; };
+  const listeners = {};
+  const running = new Set();
   const context = vm.createContext({
-    S: { settings }, TV: { on: true }, nativeSeen: false, padsAnswer: Promise.resolve(windowOff),
+    S: { settings, running }, TV: { on: true }, nativeSeen: false, padsAnswer: Promise.resolve(windowOff),
+    T: { event: { listen: (name, fn) => { listeners[name] = fn; } } },
+    window: { addEventListener: (name, fn) => { listeners['window:' + name] = fn; } },
     navigator: { getGamepads }, document: { hasFocus: () => true },
     performance: { now: () => time }, setTimeout: fn => timers.push(fn),
     pad: button => presses.push(button),
@@ -26,6 +30,8 @@ async function controller(settings = {}, windowOff = false) {
   await new Promise(setImmediate);
   return {
     gp, settings, presses, asked, timers,
+    gameStarts(id = 'game') { running.add(id); listeners.game({ payload: { id, state: 'running' } }); },
+    comeBack() { listeners['window:focus'](); },
     tick(ms = 33) { time += ms; assert.ok(timers.length); timers.shift()(); },
   };
 }
@@ -66,4 +72,21 @@ test('on Windows the window never asks for gamepads while SDL reads controllers'
   const c = await controller({}, true);
   assert.equal(c.timers.length, 0);
   assert.equal(c.asked.gamepads, 0);
+});
+
+test('a game that starts leaves the fallback controller to the game', async () => {
+  const c = await controller();
+  c.gameStarts();
+  c.gp.buttons[0].pressed = true;
+  c.tick();
+  assert.deepEqual(c.presses, []);
+});
+
+test('switching back to the launcher during a game gives the fallback controller back', async () => {
+  const c = await controller();
+  c.gameStarts();
+  c.comeBack();
+  c.gp.buttons[0].pressed = true;
+  c.tick();
+  assert.deepEqual(c.presses, ['a']);
 });
