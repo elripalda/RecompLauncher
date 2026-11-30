@@ -75,3 +75,10 @@ test('Catalog has a Sort button in the phone layout and in its Big Picture mode,
   assert.match(phone, /let list = sortList\(pool\(\)\);/);
   assert.match(phone, /data-bp="sort" data-key="sort"/);
 });
+
+test('Phone Big Picture with a controller: a list never skips a row, and up stays on the page before the bar', () => {
+  assert.match(phone, /function bpNext\(list, cur, r, dir\) \{/);
+  assert.match(phone, /if \(across > 1 && \(gap < near - 16 \|\| \(Math\.abs\(gap - near\) <= 16 && across > wide\)\)\) \{ near = gap; wide = across; lined = b; \}/);
+  assert.match(phone, /return lined && near <= bestGap \+ 24 \? lined : best;/);
+  assert.match(phone, /let best = dir === 'up' && !bar\(cur\) \? bpNext\(all\.filter\(\(b\) => !bar\(b\)\), cur, r, dir\) : null;/);
+});
