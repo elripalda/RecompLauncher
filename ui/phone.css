@@ -645,21 +645,33 @@ body.phone-on .signin-qr{display:none}
 @keyframes ph-bpin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
 /* While the screen turns (in or out), only the dark shows: the art and the page wait, then come in. */
 .ph-bp.cover .ph-bpbg,.ph-bp.cover .ph-bpin,.ph-bp.cover .sc1,.ph-bp.cover .sc2{opacity:0;transition:opacity 180ms ease-in}
-.ph-bp:not(.cover) .ph-bpin{animation:ph-bpin 420ms var(--ease) both}
+.ph-bp:not(.cover) .ph-bpin{animation:ph-bpin 420ms var(--ease) backwards}
 .ph-bp.out{z-index:95;animation:none}
 #phone.ph-bpon .ph-safe-t,#phone.ph-bpon .ph-safe-s{display:none}
-.ph-bpbg{position:absolute;inset:0;transition:opacity 360ms,filter 360ms}
+.ph-bpbg{position:absolute;inset:0;transition:opacity 360ms}
 .ph-bpbg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 .ph-bpbg img.ld{animation:ph-bpbg 640ms ease both}
 .ph-bpbg img.blur{filter:blur(26px) saturate(1.3);transform:scale(1.25)}
 @keyframes ph-bpbg{from{opacity:0}to{opacity:1}}
-.ph-bp.dim .ph-bpbg{opacity:.25;filter:blur(18px)}
+/* Dimmed by fading only: blurring a full-screen picture on every change made scrolling stutter. */
+.ph-bp.dim .ph-bpbg{opacity:.18}
 .ph-bp .sc1,.ph-bp .sc2{position:absolute;inset:0;pointer-events:none}
 .ph-bp .sc1{background:linear-gradient(90deg,var(--bg) 0%,rgba(11,18,32,.86) 30%,rgba(11,18,32,.2) 68%,rgba(11,18,32,0) 100%)}
 .ph-bp .sc2{background:linear-gradient(180deg,rgba(11,18,32,.6) 0%,rgba(11,18,32,0) 24%,rgba(11,18,32,0) 44%,rgba(11,18,32,.96) 80%)}
 .ph-bpin{position:absolute;inset:0}
 /* The top: the sections (or Back), the controller's buttons, and the way out. */
-.ph-bptop{position:absolute;top:calc(var(--pt) + 12px);left:var(--ol);right:var(--or);display:flex;gap:10px;align-items:center;z-index:3}
+.ph-bptop{position:absolute;top:calc(var(--pt) + 12px);left:var(--ol);right:var(--or);display:flex;gap:10px;align-items:center;z-index:4}
+/* The shade under the top bar: what scrolls up goes dark and soft behind it instead of running into
+   the tabs and buttons. Light over a page's art, darker once the page has moved (.sct). */
+.ph-bpshade{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 86px);z-index:3;pointer-events:none;background:linear-gradient(180deg,rgba(11,18,32,.9) 0%,rgba(11,18,32,.62) 52%,rgba(11,18,32,0) 100%);opacity:.55;transition:opacity 260ms ease}
+body .ph-bp .ph-bpshade{-webkit-backdrop-filter:blur(12px) !important;backdrop-filter:blur(12px) !important;-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent)}
+.ph-bp.sct .ph-bpshade,.ph-bp.dim .ph-bpshade{opacity:1}
+body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+/* Pulled past its top or end, a page's content stretches (phone.js bandTo), never its box. */
+.ph-bpscroll[style*="--band"]>*{translate:0 var(--band)}
+/* The page that's going, as it fades (phone.js bpTurn): nothing on it plays its way in again. */
+.ph-bpghost{pointer-events:none;overflow:hidden !important}
+.ph-bpghost,.ph-bpghost *{animation:none !important;transition:none !important}
 .ph-bptabs{display:flex;align-items:center;gap:6px}
 .ph-bptabs .in{position:relative;display:flex;padding:4px;border-radius:999px;background:var(--glass2);border:1px solid rgba(255,255,255,.12)}
 .ph-bptabs .th{position:absolute;left:4px;top:4px;bottom:4px;width:44px;border-radius:999px;background:#F4F8FC;transition:transform 460ms var(--soft),width 460ms var(--soft)}
@@ -835,7 +847,7 @@ body.phone-on .signin-qr{display:none}
 #phone.ph-lite .ph-bp .ph-bpbg img.blur{filter:none;transform:none}
 /* Performance mode has no shadows: the rings are outlines instead. */
 #phone.ph-lite .ph-bpshelf button.f,#phone.ph-lite .ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{outline:3px solid #34F2E8;outline-offset:2px}
-#phone.ph-lite .ph-bp.dim .ph-bpbg{filter:none;opacity:.15}
+#phone.ph-lite .ph-bp.dim .ph-bpbg{opacity:.14}
 
 /* ---------- Accessibility (Settings) ---------- */
 /* Performance mode: flat. No frosted glass, glows, shadows or moving backdrops, for older phones. */

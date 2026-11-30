@@ -109,21 +109,31 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(ret)
   }
 
-  // A light tick under the finger. Android itself leaves it out when the player turned touch
-  // feedback off.
+  // A tick under the finger (or in the hand, with a controller). Each kind has its own feel where the
+  // phone has it (Android 14 added finer ones), else the nearest older one. Android itself leaves it
+  // out when the player turned touch feedback off.
   @Command
   fun haptic(invoke: Invoke) {
     val args = invoke.parseArgs(HapticArgs::class.java)
-    val ok = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
-    val kind = when (args.kind) {
-      "tick" -> HapticFeedbackConstants.CLOCK_TICK
-      "ok" -> ok
-      else -> HapticFeedbackConstants.VIRTUAL_KEY
-    }
+    val kind = hapticOf(args.kind, Build.VERSION.SDK_INT)
     activity.runOnUiThread {
       (page ?: activity.window.decorView).performHapticFeedback(kind)
       invoke.resolve()
     }
+  }
+
+  // tick: the highlight moves. tab: another section. open/back: a page opens or closes. on/off: a
+  // switch. ok: Play, a download done. bump: nothing more that way. tap: anything else.
+  private fun hapticOf(kind: String, sdk: Int): Int = when (kind) {
+    "tick" -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+    "tab" -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+    "open" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK
+    "back" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else HapticFeedbackConstants.CLOCK_TICK
+    "on" -> if (sdk >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.VIRTUAL_KEY
+    "off" -> if (sdk >= 34) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.VIRTUAL_KEY
+    "ok" -> if (sdk >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+    "bump" -> if (sdk >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+    else -> HapticFeedbackConstants.VIRTUAL_KEY
   }
 
   // Back on the phone layout's Home: the launcher goes to the background, as other apps do.

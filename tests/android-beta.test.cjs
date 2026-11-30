@@ -42,7 +42,8 @@ test('the phone\'s Big Picture mode answers the controller, Android\'s Back and 
 test('the phone\'s Big Picture mode turns sideways and hides the system bars, and puts them back on the way out', () => {
   const enter = phone.slice(phone.indexOf('function bpEnter('), phone.indexOf('function bpLeave('));
   assert.match(enter, /android_orientation', \{ landscape: true \}/);
-  assert.match(enter, /android_edges', \{ phone: false, light: false \}/);
+  // The window reaches under the camera hole (no black strip); a sideways phone hides the bars either way (MainActivity.showBars).
+  assert.match(enter, /android_edges', \{ phone: true, light: false \}/);
   const leave = phone.slice(phone.indexOf('function bpLeave('), phone.indexOf('function bpPadGone('));
   assert.match(leave, /android_orientation', \{ landscape: false \}/);
   assert.match(leave, /delete root\.dataset\.theme;\n    applyLook\(\);/);
