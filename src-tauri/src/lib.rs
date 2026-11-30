@@ -10171,8 +10171,9 @@ fn open_splash(app: &AppHandle) -> Option<tauri::WebviewWindow> {
 const UI_READY_WAIT_MS: u64 = 4000;
 
 #[tauri::command]
-fn ui_ready() {
+fn ui_ready(app: AppHandle) {
     UI_READY.store(true, Ordering::Relaxed);
+    launched_while_starting(&app);
 }
 
 async fn wait_for_ui() {
@@ -10809,6 +10810,83 @@ fn single_instance<R: tauri::Runtime>() -> tauri_plugin_single_instance::Builder
     b
 }
 
+/// Second launches that came while the launcher was still starting, before its state was made:
+/// Windows hands one over while it makes the window, before setup has run. Handled once the
+/// page is ready.
+#[cfg(desktop)]
+static LAUNCHED_WHILE_STARTING: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
+
+/// Keeps a second launch for later when the launcher's state isn't made yet: everything it does
+/// needs it. True when kept.
+#[cfg(desktop)]
+fn kept_for_later<R: tauri::Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
+    if app.try_state::<App>().is_some() {
+        return false;
+    }
+    LAUNCHED_WHILE_STARTING.lock().unwrap().push(argv.to_vec());
+    true
+}
+
+/// A second launch (a shortcut, a Steam entry, a game link) hands its job to the launcher already
+/// running.
+#[cfg(desktop)]
+fn second_launch(app: &AppHandle, argv: Vec<String>) {
+    // `--quit` (from the installer and uninstaller): the one running closes, wherever it is.
+    if argv.iter().any(|a| a == "--quit") {
+        app.exit(0);
+        return;
+    }
+    if kept_for_later(app, &argv) {
+        return;
+    }
+    match play_arg(&argv) {
+        // A game link from the website, clicked while the launcher is open (or by the clock).
+        _ if argv.iter().skip(1).any(|a| a.to_ascii_lowercase().starts_with("recomplauncher:")) => {
+            if let Some(id) = argv.iter().skip(1).find_map(|a| link_game(a)) {
+                open_link(app, id);
+            } else {
+                show_main(app);
+            }
+        }
+        Some(id) => {
+            let id = app.state::<App>().lib.lock().unwrap().resolve_project_id(&id);
+            let from = PlayFrom::handoff(&argv);
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                let rid = recomp_of(&app.state::<App>(), &id);
+                if options_first(&app, &rid) {
+                    return;
+                }
+                ready_look(&app, &rid).await;
+                let sync = cloud::sync_quiet(&app, &id).await;
+                if let Err(e) = sync.and_then(|()| start_game_from(&app, &id, &from)) {
+                    show_main(&app);
+                    let _ = app.emit("toast", e.to_string());
+                }
+            });
+        }
+        None => {
+            show_main(app);
+            if argv.iter().any(|a| a == "--bigpicture") {
+                let _ = app.emit("bigpicture", true);
+            }
+        }
+    }
+}
+
+/// The second launches kept while the launcher was starting, handled now that its page is ready.
+#[cfg(desktop)]
+fn launched_while_starting(app: &AppHandle) {
+    let waiting = std::mem::take(&mut *LAUNCHED_WHILE_STARTING.lock().unwrap());
+    for argv in waiting {
+        second_launch(app, argv);
+    }
+}
+
+/// A phone never starts a second copy of the launcher.
+#[cfg(mobile)]
+fn launched_while_starting(_app: &AppHandle) {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // First, before any thread starts: the test control token leaves the environment here, so
@@ -10836,40 +10914,7 @@ pub fn run() {
         // `--quit` (from the installer and uninstaller): the one running closes, wherever it is.
         // On D-Bus as the app id, not the Tauri identifier: a Flatpak may only own names under its
         // own id, so a second copy would start instead of handing over.
-        .plugin(single_instance().callback(|app, argv, _cwd| match play_arg(&argv) {
-            _ if argv.iter().any(|a| a == "--quit") => app.exit(0),
-            // A game link from the website, clicked while the launcher is open (or by the clock).
-            _ if argv.iter().skip(1).any(|a| a.to_ascii_lowercase().starts_with("recomplauncher:")) => {
-                if let Some(id) = argv.iter().skip(1).find_map(|a| link_game(a)) {
-                    open_link(app, id);
-                } else {
-                    show_main(app);
-                }
-            }
-            Some(id) => {
-                let id = app.state::<App>().lib.lock().unwrap().resolve_project_id(&id);
-                let from = PlayFrom::handoff(&argv);
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let rid = recomp_of(&app.state::<App>(), &id);
-                    if options_first(&app, &rid) {
-                        return;
-                    }
-                    ready_look(&app, &rid).await;
-                    let sync = cloud::sync_quiet(&app, &id).await;
-                    if let Err(e) = sync.and_then(|()| start_game_from(&app, &id, &from)) {
-                        show_main(&app);
-                        let _ = app.emit("toast", e.to_string());
-                    }
-                });
-            }
-            None => {
-                show_main(app);
-                if argv.iter().any(|a| a == "--bigpicture") {
-                    let _ = app.emit("bigpicture", true);
-                }
-            }
-        }).build())
+        .plugin(single_instance().callback(|app, argv, _cwd| second_launch(app, argv)).build())
         // F12 screenshots and the quick menu while a game runs (ingame.rs).
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());
     builder
@@ -11391,6 +11436,20 @@ pub fn run() {
                 _ => {}
             }
         });
+}
+
+#[cfg(all(test, desktop))]
+mod second_launch_tests {
+    use super::*;
+
+    #[test]
+    fn a_second_launch_before_the_launchers_state_is_made_waits_for_the_page() {
+        // Tauri's mock app, with no state managed: as on Windows while the window is being made.
+        let app = tauri::test::mock_app();
+        let argv = vec!["recomplauncher".to_string(), "--play".to_string(), "some-game".to_string()];
+        assert!(kept_for_later(app.handle(), &argv));
+        assert_eq!(std::mem::take(&mut *LAUNCHED_WHILE_STARTING.lock().unwrap()), vec![argv]);
+    }
 }
 
 #[cfg(test)]
