@@ -3679,5 +3679,6 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "Vor %command% können Startoptionen nur Variablen setzen, etwa NAME=value.",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "Der Name einer Variablen darf nur Buchstaben, Ziffern und _ enthalten und nicht mit einer Ziffer beginnen.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "Namen, die mit RECOMPLAUNCHER beginnen, gehören dem Launcher, deshalb können Startoptionen sie nicht setzen.",
- "This game's launch options can't be read. Change them on its Manage tab.": "Die Startoptionen dieses Spiels können nicht gelesen werden. Ändere sie im Tab Verwalten."
+ "This game's launch options can't be read. Change them on its Manage tab.": "Die Startoptionen dieses Spiels können nicht gelesen werden. Ändere sie im Tab Verwalten.",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Du testest deine Entwurfsliste aus dem List Builder. Freischaltungen hier zählen nicht zu deinen Punkten und verschwinden, wenn der Test endet."
 }

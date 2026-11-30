@@ -191,7 +191,8 @@ function achConsole(c) {
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     // A ReXGlue game is watched through its own unlock file, not the library's channel.
     const live = d.rex === true ? t('Watching the game\'s unlock file: unlocks show as the game saves them.') : d.rex === false ? t('Waiting for the game\'s first unlock.') : d.connected ? t('The game is connected: unlocks show as they happen.') : t('The game is running. It hasn\'t connected (it may not have achievements built in yet).');
-    const status = d.paused ? tf('Its list is paused for this version: {why}.', { why: d.paused }) : d.live ? live : '';
+    const testing = d.testing ? t('You\'re testing your draft list from the List Builder. Unlocks here don\'t count toward your points, and they clear when testing ends.') : '';
+    const status = [testing, d.paused ? tf('Its list is paused for this version: {why}.', { why: d.paused }) : d.live ? live : ''].filter(Boolean).join(' ');
     const banner = mastered || beaten ? `<div class="ach-banner ${mastered ? 'gold' : 'silver'}">${STAR(true)}<div><b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b><span>${esc(mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</span></div></div>` : '';
     const players = Number(mine.players) || 0;
     const head = `<div class="card ach-head">${banner}<div class="ach-sum"><div><span class="ach-big">${esc(tf('{n} of {total}', { n: got, total: of }))}</span><span class="muted">${esc([d.total ? tf('{n} of {total} points', { n: d.points, total: d.total }) : t('Achievements'), players ? tn(players, '1 player', '{n} players') : ''].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${esc(WEB_A + '/' + encodeURIComponent(id))}">${esc(t('View on the Web'))}</button></div>
