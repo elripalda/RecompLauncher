@@ -5104,6 +5104,27 @@ fn ps_hundredths(time: &str) -> u64 {
     ((days * 86400.0 + secs) * 100.0).round() as u64
 }
 
+/// Sends each line a setup step prints, until it closes its output. Read as bytes, not with
+/// `lines()`: that stops at the first line that isn't UTF-8 (a step printing in its Windows code
+/// page, or Latin-1), and the pipe closing with it ends the step on its next write.
+fn send_lines(from: impl std::io::Read, to: std::sync::mpsc::Sender<String>) {
+    use std::io::BufRead;
+    let mut from = std::io::BufReader::new(from);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        // Its output closed (0 bytes), or broken.
+        let read = from.read_until(b'\n', &mut line).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        let text = line.strip_suffix(b"\n").unwrap_or(&line);
+        let text = text.strip_suffix(b"\r").unwrap_or(text);
+        // Still read when nobody listens: a helper the step left running keeps printing.
+        let _ = to.send(String::from_utf8_lossy(text).into_owned());
+    }
+}
+
 /// Runs the recomp's setup step. `writing` is called once the step has started, when it can
 /// write over the last build; a step that can't start (its program missing, no room, no Proton)
 /// never calls it. `out` gets every line it prints (the full log the player can open or send).
@@ -5114,7 +5135,7 @@ fn run_prepare(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra
 /// `run_prepare`, with how long a build it handed off to may sit idle (tests give it seconds).
 #[allow(clippy::too_many_arguments)]
 fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String], report: &dyn Fn(f32, String), stopped: &dyn Fn() -> bool, writing: &dyn Fn(), out: Option<&std::fs::File>, idle_for: std::time::Duration) -> Result<(), String> {
-    use std::io::{BufRead, Write};
+    use std::io::Write;
     let exe = pr.program_in(install).ok_or("Its setup program is missing. Reinstall the game.")?;
     // On Linux an AppImage is never run, its setup step included: Play unpacks the game first.
     if cfg!(target_os = "linux") && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage")) {
@@ -5185,19 +5206,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     if let Some(o) = child.stdout.take() {
         let tx = tx.clone();
-        std::thread::spawn(move || {
-            for l in std::io::BufReader::new(o).lines().map_while(Result::ok) {
-                let _ = tx.send(l);
-            }
-        });
+        std::thread::spawn(move || send_lines(o, tx));
     }
     if let Some(e) = child.stderr.take() {
         let tx = tx.clone();
-        std::thread::spawn(move || {
-            for l in std::io::BufReader::new(e).lines().map_while(Result::ok) {
-                let _ = tx.send(l);
-            }
-        });
+        std::thread::spawn(move || send_lines(e, tx));
     }
     drop(tx);
     // What it said last (not progress lines): when it stops on an error, that's usually why.
@@ -13410,6 +13423,37 @@ mod prepare_env_tests {
         assert_eq!(e.lines().last(), Some("line 15"));
         assert_eq!(full.lines().count(), 16, "the progress line and all 15 lines");
         assert_eq!(full.lines().next(), Some("progress 0.5 Checking"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every line the reader gets from what a step printed, as it would come out of its pipe.
+    fn lines_read(printed: &[u8]) -> Vec<String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        send_lines(printed, tx);
+        rx.try_iter().collect()
+    }
+
+    #[test]
+    fn a_line_that_isnt_utf8_doesnt_stop_the_reading() {
+        // "Готово" in Windows-1251, as a step on a Russian Windows prints it.
+        let printed = b"progress 0.5 \xc3\xee\xf2\xee\xe2\xee\r\nprogress 0.9 Next\nlast";
+        let lines = lines_read(printed);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1..], ["progress 0.9 Next", "last"]);
+    }
+
+    /// A step that prints a line in Latin-1, then more than a pipe holds, then fails with its own
+    /// code 1: the failure is what shows its last lines, and its code is its own, not a broken pipe's.
+    #[cfg(unix)]
+    #[test]
+    fn a_step_that_prints_a_line_that_isnt_utf8_runs_to_its_own_end() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-latin1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = step_named(&dir, "latin1.sh", "#!/bin/sh\nprintf 'Caf\\351 ready\\n'\nseq 1 20000\necho 'the end'\nexit 1\n");
+        let e = run_prepare(&pr, &dir, Some(&dir), &[], &|_, _| {}, &|| false, &|| {}, None).unwrap_err();
+        assert_eq!(e.lines().next(), Some("Its setup step stopped with code 1."));
+        assert_eq!(e.lines().last(), Some("the end"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
