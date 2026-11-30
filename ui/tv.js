@@ -3618,15 +3618,17 @@
       if (TV.on && !$('.tv-boot', root)) draw(true); // the button icons follow the controller
     }
     const pb = !TV.on && phoneBp();
+    if (pb && pb.on()) return void pb.pad(b, kind);
+    // Android, the phone layout up: it asks whether to switch to the controller view, switches, or
+    // keeps the phone view and moves around it with the controller (Settings, When a Controller Connects).
+    if (!TV.on && android() && window.phonePad && window.phoneOn && window.phoneOn()) return void window.phonePad(b, kind);
     if (pb) {
-      if (pb.on()) return void pb.pad(b, kind);
-      if (b !== 'menu-hold' && (!window.phonePadTv || window.phonePadTv())) pb.enter(true);
+      if (b !== 'menu-hold') pb.enter(true);
       return;
     }
     if (!TV.on) {
-      // Android: a controller in use is Big Picture mode. Any button switches from the phone layout.
-      // Settings, Open with a controller off: the phone layout stays, the controller is left alone.
-      if (android()) { if (!window.phonePadTv || window.phonePadTv()) enter(); return; }
+      // Android: a controller in use is Big Picture mode.
+      if (android()) { enter(); return; }
       // Settings → Controllers, Controller as a Mouse on (pad_desktop false): the desktop view leaves
       // the controller alone (a player using it as a mouse, its RB a click, would also change the
       // page), apart from holding Menu for Big Picture mode.
@@ -3843,7 +3845,8 @@
   // Android tells the page about a controller once a button on it is pressed: that press switches to
   // Big Picture mode. With the last controller gone, a phone goes back to the phone layout.
   addEventListener('gamepadconnected', () => {
-    if (!android() || TV.on || !window.phoneOn || !window.phoneOn() || (window.phonePadTv && !window.phonePadTv())) return;
+    if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
+    if (window.phonePadHello) return window.phonePadHello();
     if (phoneBp()) phoneBp().enter(true); else enter();
   });
   addEventListener('gamepaddisconnected', () => {
