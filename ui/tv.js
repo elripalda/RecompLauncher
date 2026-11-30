@@ -126,11 +126,13 @@
   // A bigger stage makes everything smaller on screen.
   const SIZES = { small: [2400, 1350], medium: [2133, 1200], large: [1920, 1080] };
   // A phone held sideways is about 400 points tall: the TV stage would shrink its words to a few
-  // points, so Auto draws a little bigger there.
+  // points, so Auto draws a little bigger there, and Smaller, Medium and Larger are steps around
+  // that (the TV's steps would all be smaller than Auto on a phone).
   const PHONE = [1600, 900];
+  const PHONE_SIZES = { small: [1840, 1035], medium: PHONE, large: [1480, 832] };
   function stageSize() {
     let k = S.settings.tv_size;
-    if (!SIZES[k] && android() && Math.min(innerWidth, innerHeight) < 600) return PHONE;
+    if (android() && Math.min(innerWidth, innerHeight) < 600) return PHONE_SIZES[k] || PHONE;
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
@@ -156,6 +158,11 @@
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);
+    // A short stage (a phone held sideways): Home's title, buttons and dock are drawn a size down so
+    // they all fit under the bar.
+    st.classList.toggle('short', H < 1000);
+    st.classList.toggle('shorter', H < 880);
+    TV.h = H;
     if (zoomed()) {
       // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
       // page to stretch and draw again while it moves), as the phone layout is.
@@ -755,7 +762,10 @@
     // pictures: as many as fit, and the row slides.
     const wide = (S.settings.ui || {}).tv_dock === 'wide';
     const n = Math.max(1, list.length), avail = (TV.w || 1920) - SX * 2, gap = 22;
-    const w = wide ? Math.max(300, Math.min(400, Math.floor((avail - gap * (Math.min(n, 4) - 1)) / Math.min(n, 4)))) : Math.max(168, Math.min(224, Math.floor((avail - gap * (n - 1)) / n)));
+    // A short stage (a phone held sideways) has the height for smaller covers only: no taller than
+    // about two fifths of the room under the bar.
+    const short = (TV.h || 1080) < 1000, tall = Math.min(224, Math.floor(((TV.h || 1080) - 246) * 0.42 / 1.5));
+    const w = wide ? Math.max(short ? 260 : 300, Math.min(short ? 330 : 400, Math.floor((avail - gap * (Math.min(n, 4) - 1)) / Math.min(n, 4)))) : Math.max(Math.min(168, tall), Math.min(tall, Math.floor((avail - gap * (n - 1)) / n)));
     for (const a of list) preload(heroOf(a));
     const dock = list.map((a) => {
       const st = status(a), j = S.jobs[a.id];
