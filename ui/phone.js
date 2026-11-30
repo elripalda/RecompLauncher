@@ -624,7 +624,7 @@
   function openGame(id, from) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
-    buzz();
+    buzz('open');
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
     P.stack = [id];
@@ -1506,9 +1506,9 @@
     P.z = base * SIZES[bp ? pref.bpSize() : pref.size()];
     P.land = innerWidth > innerHeight;
     const px = (v) => (v / P.z).toFixed(2) + 'px';
-    // Big Picture mode hides the system's bars, and Android keeps the window clear of the camera
-    // hole itself (MainActivity.kt): there's nothing for the page to keep clear of.
-    const insets = bp ? { top: 0, right: 0, bottom: 0, left: 0 } : edges;
+    // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
+    // (no black strip down that side): its art runs to the edge and its words and buttons keep clear.
+    const insets = bp ? { top: 0, right: edges.right, bottom: 0, left: edges.left } : edges;
     const side = Math.max(insets.left, insets.right);
     root.style.setProperty('--z', P.z.toFixed(4));
     root.style.setProperty('--pt', px(insets.top));
@@ -1722,7 +1722,7 @@
       return;
     }
     b.setAttribute('aria-checked', String(on));
-    buzz();
+    buzz(on ? 'on' : 'off');
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
     if (key === 'padtv') return save('pad_tv', on);
@@ -2011,15 +2011,34 @@
     const pull = Math.max(0, (y - R.y) * R.edge) / P.z, h = n.clientHeight || 600;
     // Harder to pull the further it goes, never more than a tenth of the screen.
     R.d = R.edge * (1 - 1 / (pull * 0.5 / h + 1)) * h * 0.22;
-    n.style.translate = `0 ${R.d.toFixed(1)}px`;
+    bandTo(n, R.d);
   }, { passive: true, capture: true });
+  // Big Picture's pages are see-through over the art: moving the page's box would open a dark strip
+  // under its far edge, so what's inside it moves instead (phone.css, --band).
+  const inner = (n) => n.classList.contains('ph-bpscroll');
+  function bandTo(n, d) {
+    if (inner(n)) n.style.setProperty('--band', d.toFixed(1) + 'px');
+    else n.style.translate = d ? `0 ${d.toFixed(1)}px` : '';
+  }
   const unband = () => {
     if (!R) return;
     const { n, d } = R;
     R = null;
     if (!d) return;
-    n.style.translate = '';
-    if (n.animate) n.animate([{ translate: `0 ${d.toFixed(1)}px` }, { translate: '0 0' }], { duration: 520, easing: 'cubic-bezier(.3,1.35,.5,1)' });
+    if (!inner(n)) {
+      n.style.translate = '';
+      if (n.animate) n.animate([{ translate: `0 ${d.toFixed(1)}px` }, { translate: '0 0' }], { duration: 520, easing: 'cubic-bezier(.3,1.35,.5,1)' });
+      return;
+    }
+    // Sprung back over half a second, the same curve as the rest.
+    const t0 = performance.now();
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / 460), e = 1 - Math.pow(1 - k, 3);
+      bandTo(n, d * (1 - e));
+      if (k < 1 && n.isConnected) requestAnimationFrame(step);
+      else n.style.removeProperty('--band');
+    };
+    requestAnimationFrame(step);
   };
   root.addEventListener('touchend', unband, { passive: true, capture: true });
   root.addEventListener('touchcancel', unband, { passive: true, capture: true });
@@ -2274,7 +2293,7 @@
     const n = dlIds().length;
     const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${BP_TABS.map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
     const hints = pad ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
-    const top = `<div class="ph-bptop" data-key="top">${bp.menu || bp.game ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
+    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
     let body;
     if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
     else if (bp.game && appOf(bp.game)) body = bpGameHTML(appOf(bp.game));
@@ -2319,8 +2338,10 @@
     bpThumb();
     bpLight(false);
   }
-  // Scrolled down Home or a game's page: the art behind dims, so the rows and words read.
+  // Scrolled down Home or a game's page: the art behind dims, so the rows and words read. Anything
+  // scrolled under the top bar goes behind its shade, which darkens once the page has moved.
   function bpScrolled(n) {
+    el.bp.classList.toggle('sct', n.scrollTop > 6);
     const low = n.scrollTop > n.clientHeight * (n.classList.contains('home') ? 0.35 : 0.25);
     if (low === !!bp.low) return;
     bp.low = low;
@@ -2399,51 +2420,91 @@
       sc.scrollBy({ top: (dir === 'down' ? 1 : -1) * sc.clientHeight * 0.6, behavior: still() ? 'auto' : 'smooth' });
       if (sc.scrollTop !== before || !still()) { if (!best || (dir === 'down' ? sc.scrollTop + sc.clientHeight < sc.scrollHeight - 2 : sc.scrollTop > 2)) return; }
     }
-    if (!best) return;
+    // Nothing more that way: a soft bump in the hand, as a console's menus have.
+    if (!best) return buzz('bump');
     for (const sel of ['.ph-bpshelf', '.ph-bptabs', '.ph-bpline', '.ph-bpchips2']) {
       const box = best.closest(sel);
       if (box && !cur.closest(sel)) best = $(sel === '.ph-bptabs' || sel === '.ph-bpchips2' ? '.on' : '.f', box) || best;
     }
+    buzz('tick');
     bpFocus(best);
   }
   // ---------- the sections and pages ----------
+  // From one page to the next: a still copy of the page that's going stays where it was and fades,
+  // while the new one rises in under it (deeper), settles back from a little closer (back) or slides
+  // in from the side (another section). Only opacity and transform move, which the phone's graphics
+  // chip does on its own: nothing is laid out or painted again on the way, so it never stutters.
+  const BP_IN = {
+    deep: [{ opacity: 0, transform: 'translateY(18px) scale(.985)' }, { opacity: 1, transform: 'none' }],
+    back: [{ opacity: 0, transform: 'scale(1.02)' }, { opacity: 1, transform: 'none' }],
+    left: [{ opacity: 0, transform: 'translateX(-28px)' }, { opacity: 1, transform: 'none' }],
+    right: [{ opacity: 0, transform: 'translateX(28px)' }, { opacity: 1, transform: 'none' }],
+  };
+  const BP_OUT = { deep: 'scale(.985)', back: 'translateY(14px)', left: 'translateX(22px)', right: 'translateX(-22px)' };
+  function bpTurn(how, draw) {
+    const page = el.bpin && $('.ph-bpscroll,.ph-bpmenu', el.bpin);
+    if (still() || !page || !page.animate) { draw(); return; }
+    const ghost = page.cloneNode(true);
+    ghost.classList.add('ph-bpghost');
+    for (const n of [ghost, ...ghost.querySelectorAll('[data-key],[id]')]) { n.removeAttribute('data-key'); n.removeAttribute('id'); }
+    // Beside the page's box, not in it: the next draw patches that box and would take the copy apart.
+    el.bp.appendChild(ghost);
+    // A copy starts at its top and its rows at their start: put back where the player was.
+    ghost.scrollTop = page.scrollTop;
+    const rows = page.querySelectorAll('.ph-bpline,.ph-bpshelf,.ph-bpchips2'), copies = ghost.querySelectorAll('.ph-bpline,.ph-bpshelf,.ph-bpchips2');
+    rows.forEach((r, i) => { if (copies[i]) copies[i].scrollLeft = r.scrollLeft; });
+    draw();
+    const fresh = $('.ph-bpscroll,.ph-bpmenu', el.bpin);
+    ghost.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: BP_OUT[how] }], { duration: 150, easing: 'ease-in', fill: 'forwards' }).onfinish = () => ghost.remove();
+    if (fresh && fresh !== page) fresh.animate(BP_IN[how], { duration: 380, delay: 90, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' });
+  }
   function bpTab(i) {
     if (i === bp.tab && !bp.game && !bp.menu) return;
-    Object.assign(bp, { tab: i, game: '', menu: '', f: '', n: BP_STEP, low: false });
-    buzz();
-    bpDraw();
-    const sc = $('.ph-bpscroll', el.bpin);
-    if (sc) sc.scrollTop = 0;
+    const how = bp.game || bp.menu ? 'back' : i > bp.tab ? 'right' : 'left';
+    buzz('tab');
+    bpTurn(how, () => {
+      Object.assign(bp, { tab: i, game: '', menu: '', f: '', n: BP_STEP, low: false });
+      bpDraw();
+      const sc = $('.ph-bpscroll', el.bpin);
+      if (sc) sc.scrollTop = 0;
+    });
   }
   function bpGame(id) {
     if (!appOf(id)) return;
     const sc = $('.ph-bpscroll', el.bpin);
     bp.back = { f: bp.menu ? bp.mback : bp.f, y: sc && !bp.game ? sc.scrollTop : 0, game: bp.game };
-    Object.assign(bp, { game: id, menu: '', f: '', low: false });
-    buzz();
-    bpDraw();
-    const g = $('.ph-bpscroll', el.bpin);
-    if (g) g.scrollTop = 0;
+    buzz('open');
+    bpTurn('deep', () => {
+      Object.assign(bp, { game: id, menu: '', f: '', low: false });
+      bpDraw();
+      const g = $('.ph-bpscroll', el.bpin);
+      if (g) g.scrollTop = 0;
+    });
   }
   function bpMenu(id) {
     if (!appOf(id)) return;
     bp.mback = bp.f;
-    Object.assign(bp, { menu: id, f: '' });
-    buzz();
-    bpDraw();
+    buzz('open');
+    bpTurn('deep', () => {
+      Object.assign(bp, { menu: id, f: '' });
+      bpDraw();
+    });
   }
   // Back a step: a sheet, the menu, then a game's page, then to Home. False on Home itself.
   function bpBack() {
     if (!bp) return false;
     if (P.sheet) { closeSheet(); return true; }
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches('input,textarea')) { document.activeElement.blur(); return true; }
-    if (bp.menu) { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); return true; }
+    if (bp.menu) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }); return true; }
     if (bp.game) {
       const b = bp.back || {};
-      Object.assign(bp, { game: b.game || '', f: b.f || '', low: false, back: null });
-      bpDraw();
-      const sc = $('.ph-bpscroll', el.bpin);
-      if (sc && b.y) sc.scrollTop = b.y;
+      buzz('back');
+      bpTurn('back', () => {
+        Object.assign(bp, { game: b.game || '', f: b.f || '', low: false, back: null });
+        bpDraw();
+        const sc = $('.ph-bpscroll', el.bpin);
+        if (sc && b.y) sc.scrollTop = b.y;
+      });
       return true;
     }
     if (bp.tab !== 0) { bpTab(0); return true; }
@@ -2541,9 +2602,10 @@
     if (!still()) await wait(200);
     if (!bp || el.bp !== box) return;
     root.classList.add('ph-bpon');
-    // Sideways, with the system's bars hidden, behind the cover.
+    // Sideways, with the system's bars hidden, behind the cover. The window still reaches under the
+    // camera hole (phone: true), as the phone layout's does, so no black strip runs down that side.
     invoke('android_orientation', { landscape: true }).catch(() => {});
-    invoke('android_edges', { phone: false, light: false }).catch(() => {});
+    invoke('android_edges', { phone: true, light: false }).catch(() => {});
     if (S.os === 'android') await settle(true, 220);
     if (!bp || el.bp !== box) return;
     await syncInsets();
