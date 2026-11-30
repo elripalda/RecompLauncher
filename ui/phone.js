@@ -126,8 +126,9 @@
   const heroUrl = (a, css = screenW()) => (!a ? '' : a.hero ? media(sharpOf(a.hero, css)) : a.cover ? media(sharpOf(a.cover, Math.min(css, 300))) : '');
   // A page's backdrop: the wide art, or the cover blurred, where a small copy looks the same and decodes far quicker.
   const pageArt = (a) => heroUrl(a, a && a.hero ? screenW() : 60);
-  // With Console Labels on Covers, the console's band across the top, as on a real game box.
-  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}</span>`;
+  // With Console Labels on Covers, the console's band across the top, as on a real game box. A band
+  // the site marks to push the art down sits above the picture rather than over its top (app.js).
+  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}</span>`;
   // A big cover that opens with a smaller copy already on screen (the one just tapped), so it never
   // shows empty, and takes the sharp one once that has loaded and decoded.
   const shownFirst = (sharp, ...smaller) => (SEEN.has(sharp) ? sharp : smaller.find((u) => u && SEEN.has(u)) || sharp);

@@ -61,6 +61,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* Covers Only: the covers without their names under them. */
 #phone.ph-bare .ph-gcard>.ph-gname,#phone.ph-bare .ph-gcard>.ph-gsub,#phone.ph-bare .ph-bpc>.ph-gname,#phone.ph-bare .ph-bpc>.ph-gsub,#phone.ph-bare .ph-gcard .ph-gname,#phone.ph-bare .ph-gcard .ph-gsub{display:none}
 /* Console Labels on Covers: the band the site keeps for each console, laid over the cover's top. */
+.ph-cover.cvl-push>img:not(.cvl){top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .ph-cover img.cvl{position:absolute;inset:auto;left:50%;top:calc(var(--cvl-y,0) * 100%);width:calc(var(--cvl-s,1) * 100%);height:auto;object-fit:fill;transform:translateX(-50%);z-index:1;pointer-events:none}
 
 /* ---------- the tabs' pages ---------- */
@@ -203,7 +204,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-dots i{width:6px;height:6px;border-radius:9px;background:var(--edge2);transition:width 380ms var(--soft),background 250ms}
 .ph-dots i.on{width:20px;background:var(--acc)}
 .ph-wide{width:236px;height:128px;border-radius:20px;position:relative;overflow:hidden;box-shadow:0 0 0 1px var(--edge);background:var(--p3);color:#F4F8FC}
-.ph-wide img.bg,.ph-jump img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Wide art on a short card keeps its upper part (faces, the title), not just its middle. */
+.ph-wide img.bg,.ph-jump img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%}
 .ph-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,0) 25%,rgba(11,18,32,.93) 100%)}
 .ph-wide .foot{position:absolute;left:14px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px}
 .ph-wide .ph-gname{font-size:15px;font-weight:700}
