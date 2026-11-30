@@ -3679,5 +3679,14 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "%command% 앞에는 NAME=value 같은 변수만 쓸 수 있습니다.",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "변수 이름에는 문자, 숫자, _만 쓸 수 있으며 숫자로 시작할 수 없습니다.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "RECOMPLAUNCHER로 시작하는 이름은 런처 전용이라 실행 옵션에서 설정할 수 없습니다.",
- "This game's launch options can't be read. Change them on its Manage tab.": "이 게임의 실행 옵션을 읽을 수 없습니다. 관리 탭에서 바꾸세요."
+ "This game's launch options can't be read. Change them on its Manage tab.": "이 게임의 실행 옵션을 읽을 수 없습니다. 관리 탭에서 바꾸세요.",
+ "Playing Now": "지금 플레이 중",
+ "Just Updated": "방금 업데이트",
+ "Most Played": "가장 많이 플레이",
+ "New Arrival": "신규",
+ "Hidden Gem": "숨은 명작",
+ "Most Popular": "가장 인기",
+ "No. {n} This Week": "이번 주 {n}위",
+ "Released {when}": "{when} 출시",
+ "Trending": "급상승"
 }

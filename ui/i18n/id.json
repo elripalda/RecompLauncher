@@ -3679,5 +3679,14 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "Sebelum %command%, opsi peluncuran hanya bisa mengatur variabel, seperti NAME=value.",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "Nama variabel hanya boleh berisi huruf, angka, dan _, dan tidak boleh diawali angka.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "Nama yang diawali RECOMPLAUNCHER milik launcher, jadi opsi peluncuran tidak bisa mengaturnya.",
- "This game's launch options can't be read. Change them on its Manage tab.": "Opsi peluncuran game ini tidak bisa dibaca. Ubah di tab Kelola-nya."
+ "This game's launch options can't be read. Change them on its Manage tab.": "Opsi peluncuran game ini tidak bisa dibaca. Ubah di tab Kelola-nya.",
+ "Playing Now": "Sedang Dimainkan",
+ "Just Updated": "Baru Diperbarui",
+ "Most Played": "Paling Banyak Dimainkan",
+ "New Arrival": "Baru Hadir",
+ "Hidden Gem": "Permata Tersembunyi",
+ "Most Popular": "Paling Populer",
+ "No. {n} This Week": "No. {n} Minggu Ini",
+ "Released {when}": "Dirilis {when}",
+ "Trending": "Sedang tren"
 }

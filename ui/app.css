@@ -259,6 +259,13 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .slide.on .sl-in>*{animation:rise .6s var(--ease) both}
 .slide.on .sl-in>*:nth-child(2){animation-delay:.06s}.slide.on .sl-in>*:nth-child(3){animation-delay:.12s}.slide.on .sl-in>*:nth-child(4){animation-delay:.18s}.slide.on .sl-in>*:nth-child(5){animation-delay:.24s}
 .kick{font:700 11.5px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
+.sl-kind{display:flex;align-items:center;gap:0 6px;flex-wrap:wrap;color:#dfe7f1}
+.sl-kind b{font-weight:800;color:var(--k,var(--cyan))}
+.sl-kind[data-kind=playing]{--k:#FF5A76}.sl-kind[data-kind=updated]{--k:#7CF2A0}.sl-kind[data-kind=playtime]{--k:#FFB648}.sl-kind[data-kind=new]{--k:#C3A0FF}.sl-kind[data-kind=gem]{--k:#6FD6FF}.sl-kind[data-kind=popular]{--k:#FFD95A}
+.sl-live{position:relative;width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
+.sl-live::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--k);animation:sl-live 1.6s ease-out infinite}
+@keyframes sl-live{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sl-live::after{animation:none;opacity:0}}
 .sl-in h2{font-size:clamp(30px,3.3vw,50px)}
 .sl-logo{height:clamp(64px,9vw,130px);display:flex;align-items:flex-end;min-width:0}
 .sl-logo img{display:block;max-height:100%;max-width:min(440px,100%);width:auto;height:auto;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 4px 18px rgba(0,0,0,.55))}

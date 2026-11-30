@@ -3679,5 +3679,14 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "Przed %command% opcje uruchamiania mogą tylko ustawiać zmienne, np. NAME=value.",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "Nazwa zmiennej może zawierać tylko litery, cyfry i _ i nie może zaczynać się od cyfry.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "Nazwy zaczynające się od RECOMPLAUNCHER należą do launchera, więc opcje uruchamiania nie mogą ich ustawiać.",
- "This game's launch options can't be read. Change them on its Manage tab.": "Nie można odczytać opcji uruchamiania tej gry. Zmień je na karcie Zarządzaj."
+ "This game's launch options can't be read. Change them on its Manage tab.": "Nie można odczytać opcji uruchamiania tej gry. Zmień je na karcie Zarządzaj.",
+ "Playing Now": "Grane Teraz",
+ "Just Updated": "Właśnie Zaktualizowane",
+ "Most Played": "Najczęściej Grane",
+ "New Arrival": "Nowość",
+ "Hidden Gem": "Ukryta Perełka",
+ "Most Popular": "Najpopularniejsze",
+ "No. {n} This Week": "Nr {n} w Tym Tygodniu",
+ "Released {when}": "Wydano {when}",
+ "Trending": "Na czasie"
 }

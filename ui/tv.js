@@ -797,8 +797,13 @@
     const m = mainItem(a);
     return m ? m.label : t('Game page');
   }
+  // Why the site put it on the banner, with its fact ("Trending · No. 3 This Week").
+  function bannerWords(a) {
+    const k = window.bannerKick ? bannerKick(a.id) : { label: '' };
+    return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
+  }
   function heroText(a, g, home) {
-    const kick = S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : (window.bannerInfo && bannerInfo(a.id).tag) || (a.featured ? t('Featured') : t('Most played'));
+    const kick = S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played'));
     const play = gamePlaytime(a);
     const meta = [a.game ? '' : originName(a.origin), g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : ''].filter(Boolean).join(' · ');
     const acts = home

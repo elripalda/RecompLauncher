@@ -3679,5 +3679,14 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "ก่อน %command% ตัวเลือกการเปิดเกมตั้งค่าได้แค่ตัวแปร เช่น NAME=value",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "ชื่อตัวแปรมีได้แค่ตัวอักษร ตัวเลข และ _ และขึ้นต้นด้วยตัวเลขไม่ได้",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "ชื่อที่ขึ้นต้นด้วย RECOMPLAUNCHER เป็นของตัวเปิดเกมเอง ตัวเลือกการเปิดเกมจึงตั้งค่าไม่ได้",
- "This game's launch options can't be read. Change them on its Manage tab.": "อ่านตัวเลือกการเปิดเกมของเกมนี้ไม่ได้ แก้ไขได้ที่แท็บจัดการของเกม"
+ "This game's launch options can't be read. Change them on its Manage tab.": "อ่านตัวเลือกการเปิดเกมของเกมนี้ไม่ได้ แก้ไขได้ที่แท็บจัดการของเกม",
+ "Playing Now": "กำลังเล่นตอนนี้",
+ "Just Updated": "เพิ่งอัปเดต",
+ "Most Played": "เล่นมากที่สุด",
+ "New Arrival": "มาใหม่",
+ "Hidden Gem": "อัญมณีที่ซ่อนอยู่",
+ "Most Popular": "ยอดนิยมที่สุด",
+ "No. {n} This Week": "อันดับ {n} สัปดาห์นี้",
+ "Released {when}": "วางจำหน่าย{when}",
+ "Trending": "กำลังมาแรง"
 }

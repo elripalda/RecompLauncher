@@ -3679,5 +3679,14 @@
  "Before %command%, launch options can only set variables, like NAME=value.": "%command% 前面只能设置变量，例如 NAME=value。",
  "A variable's name can only have letters, digits and _, and can't start with a digit.": "变量名只能包含字母、数字和 _，且不能以数字开头。",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "以 RECOMPLAUNCHER 开头的名称属于启动器本身，启动选项不能设置。",
- "This game's launch options can't be read. Change them on its Manage tab.": "无法读取此游戏的启动选项。请在其“管理”标签页中修改。"
+ "This game's launch options can't be read. Change them on its Manage tab.": "无法读取此游戏的启动选项。请在其“管理”标签页中修改。",
+ "Playing Now": "正在畅玩",
+ "Just Updated": "刚刚更新",
+ "Most Played": "最多人玩",
+ "New Arrival": "新上架",
+ "Hidden Gem": "遗珠佳作",
+ "Most Popular": "最受欢迎",
+ "No. {n} This Week": "本周第 {n} 名",
+ "Released {when}": "{when}发布",
+ "Trending": "热门趋势"
 }
