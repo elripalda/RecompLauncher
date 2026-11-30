@@ -135,6 +135,10 @@
     return SIZES[k];
   }
   const stage = () => $('.tv-stage:not(.leaving)', root);
+  // Android draws the stage zoomed rather than scaled, where its web engine measures a zoomed page
+  // the way it measures a scaled one (Chrome 128 and newer): boxes in the screen's pixels.
+  const engine = Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1]) || 0;
+  const zoomed = () => android() && engine >= 128;
   function fit() {
     const st = stage();
     if (!st) return;
@@ -152,7 +156,13 @@
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);
-    st.style.transform = `translate(-50%, -50%) scale(${k})`;
+    if (zoomed()) {
+      // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
+      // page to stretch and draw again while it moves), as the phone layout is.
+      st.style.left = st.style.top = '0';
+      st.style.transform = 'none';
+      st.style.zoom = String(k);
+    } else st.style.transform = `translate(-50%, -50%) scale(${k})`;
     TV.k = k;
     TV.w = W;
     root.style.setProperty('--k', k);
@@ -1058,7 +1068,9 @@
   function fly(el, id) {
     if (TV.flying) return;
     const old = stage(), r = faceOf(el);
-    if (calm() || !old || !r.width) return go('game', id);
+    // A phone or tablet opens the page with a fade and a rise (draw): flying the camera through a
+    // page three times its size is more than a phone's graphics chip draws smoothly, and it flickered.
+    if (calm() || android() || !old || !r.width) return go('game', id);
     const a = libAppOf(id), D = FLY.D;
     sfx('open');
     TV.flying = true;
@@ -2735,17 +2747,34 @@
     const anim = keep ? '' : TV.enter || 'in';
     if (!keep) TV.panelKey = null;
     TV.enter = null;
-    const fresh = document.createElement('div');
+    let fresh = document.createElement('div');
     fresh.className = `tv-stage${anim ? ' tvx-' + anim : ''}`;
-    fresh.innerHTML = html;
     const old = stage();
+    // A phone or tablet patches the page that's up in place when something changes (a download, the
+    // list, a count): its pictures stay decoded and on screen. Building the whole page again made
+    // every cover blink while the new copies decoded.
+    const patch = keep && old && android() && !old.classList.contains('leaving');
+    if (!patch) fresh.innerHTML = html;
     // A screenshot or a sheet that's open stays open across a redraw.
     const keepers = keep && old ? $$(':scope > .tv-viewer, :scope > .tv-sheet', old) : [];
     // A new page comes in over the old one, which fades out under it (its bar and hints go at
     // once, so the new ones are simply there).
     for (const x of $$('.tv-stage.leaving', root)) x.remove();
     ambient();
-    if (old && !keep && (anim === 'thru' || anim === 'thruback')) {
+    if (patch) {
+      // A sheet or a screenshot open on it is set aside while the page is patched, then put back.
+      for (const k of keepers) k.remove();
+      morph(old, html);
+      fresh = old;
+    } else if (old && !keep && android() && !calm()) {
+      // A phone or tablet: the new page comes in over the old one, which fades under it.
+      old.classList.add('leaving');
+      old.style.pointerEvents = 'none';
+      for (const e of $$('[id]', old)) e.removeAttribute('id');
+      for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
+      old.after(fresh);
+      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
+    } else if (old && !keep && (anim === 'thru' || anim === 'thruback')) {
       // Flying into or out of a game: the page you were on stays while the camera moves, over the
       // next one on the way back and under it on the way in.
       old.classList.add('leaving');

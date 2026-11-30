@@ -36,3 +36,20 @@ test('Vibration has its own feel for moving, opening, going back, switches and t
   assert.match(phone, /if \(!best\) return buzz\('bump'\);/);
   assert.match(phone, /buzz\('tick'\);\n    bpFocus\(best\);/);
 });
+
+const tv = fs.readFileSync(path.join(__dirname, '..', 'ui', 'tv.js'), 'utf8');
+
+test('Full Big Picture on a phone: the stage is zoomed, not scaled, so it is drawn at the screen\'s pixels', () => {
+  assert.match(tv, /const zoomed = \(\) => android\(\) && engine >= 128;/);
+  assert.match(tv, /if \(zoomed\(\)\) \{[\s\S]*?st\.style\.zoom = String\(k\);/);
+});
+
+test('Full Big Picture on a phone patches the page in place when something changes, so covers never blink', () => {
+  assert.match(tv, /const patch = keep && old && android\(\) && !old\.classList\.contains\('leaving'\);/);
+  assert.match(tv, /if \(patch\) \{\n\s+\/\/[^\n]*\n\s+for \(const k of keepers\) k\.remove\(\);\n\s+morph\(old, html\);/);
+});
+
+test('Full Big Picture on a phone opens a game with a fade, not the camera flying through the page', () => {
+  assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
+  assert.match(tv, /old\.animate\(\[\{ opacity: 1 \}, \{ opacity: 0 \}\], \{ duration: 180/);
+});
