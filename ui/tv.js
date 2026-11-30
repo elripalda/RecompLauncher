@@ -256,6 +256,9 @@
     // back, and the dark lifts once it has settled.
     if (android()) {
       if (!touchHere() || root.classList.contains('out')) return;
+      // Full on a phone is for while it's up: once out of it, a controller brings the phone's own Big
+      // Picture back rather than Full again (the pick goes back to the device's own, droidPhone).
+      if ((S.settings.ui || {}).bp_style === 'full' && droidPhoneSized()) saveUi({ bp_style: null }, true).catch(() => {});
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
       TV.on = false;

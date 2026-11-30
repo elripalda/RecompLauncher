@@ -8440,9 +8440,14 @@ function startsInTV() { return S.os === 'android' ? padHere() || !touchHere() ||
 // controller built in get the big-screen one, as on a PC, and a handheld starts in it.
 const droidHandheld = () => !!(S.droidDev && S.droidDev.pad);
 function droidPhone() {
-  const d = S.droidDev || {}, style = ((S.settings || {}).ui || {}).bp_style;
+  const style = ((S.settings || {}).ui || {}).bp_style;
   // The player's pick (Settings, Big Picture style): Phone or Full, on any touch screen.
   if (style === 'phone' || style === 'full') return style === 'phone';
+  return droidPhoneSized();
+}
+// The device's own answer, whatever the player picked: a phone-sized screen with no controller built in.
+function droidPhoneSized() {
+  const d = S.droidDev || {};
   if (d.pad) return false;
   return (Number(d.sw) || Math.min(screen.width, screen.height)) < 600;
 }
