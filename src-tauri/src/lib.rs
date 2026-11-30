@@ -11121,6 +11121,8 @@ pub fn run() {
             });
             // Achievements: what the website said about this account last time.
             ach::init(&app.state::<App>().dir);
+            // ...and whatever an earlier run couldn't send goes now.
+            ach::sync_at_start(app.handle());
             #[cfg(windows)]
             watch_outside(app.handle().clone());
             if let Some(w) = app.get_webview_window("main") {
