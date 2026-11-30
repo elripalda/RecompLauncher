@@ -13,7 +13,7 @@ const RES = 'src-tauri/gen/android/app/src/main/res';
 
 test('a phone opens its own Big Picture mode; a tablet, a handheld and Android TV get the big-screen one', () => {
   const line = tv.split('\n').find((l) => l.includes('const phoneBp = '));
-  const fn = app.match(/^function droidPhone\(\) \{[^]*?^\}/m)[0];
+  const fn = app.match(/^function droidPhone\(\) \{[^]*?^\}/m)[0] + app.match(/^function droidPhoneSized\(\) \{[^]*?^\}/m)[0];
   const pick = (touch, os, dev, short = 393) => vm.runInNewContext(`${fn}; ${line}; phoneBp()`, { S: { droidDev: dev }, screen: { width: short, height: 873 }, android: () => os === 'android', touchHere: () => touch, window: { phoneBp: { name: 'phone' } } });
   assert.deepEqual(pick(true, 'android', { sw: 393, pad: false }), { name: 'phone' });
   assert.deepEqual(pick(true, 'android', null), { name: 'phone' });

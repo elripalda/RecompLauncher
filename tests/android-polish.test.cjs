@@ -53,3 +53,9 @@ test('Full Big Picture on a phone opens a game with a fade, not the camera flyin
   assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
   assert.match(tv, /old\.animate\(\[\{ opacity: 1 \}, \{ opacity: 0 \}\], \{ duration: 180/);
 });
+
+test('Out of Full Big Picture on a phone, a controller brings the phone\'s own Big Picture back', () => {
+  const app = read('ui/app.js');
+  assert.match(tv, /if \(\(S\.settings\.ui \|\| \{\}\)\.bp_style === 'full' && droidPhoneSized\(\)\) saveUi\(\{ bp_style: null \}, true\)/);
+  assert.match(app, /^function droidPhoneSized\(\) \{/m);
+});
