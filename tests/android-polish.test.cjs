@@ -65,3 +65,13 @@ test('Phone covers: a console band the site marks to push sits above the art, no
   assert.match(css, /\.ph-cover\.cvl-push>img:not\(\.cvl\)\{top:calc\(var\(--cvl-h\) \* 100%\)/);
   assert.match(css, /\.ph-jump img\.bg\{[^}]*object-position:50% 28%\}/);
 });
+
+test('Catalog has a Sort button in the phone layout and in its Big Picture mode, kept for next time', () => {
+  for (const k of ['popular', 'new', 'updated', 'played', 'az']) assert.match(phone, new RegExp(`\\['${k}', N_\\('`));
+  assert.match(phone, /sort: \(\) => \(SORTS\.some\(\(\[k\]\) => k === ui\(\)\.phone_sort\) \? ui\(\)\.phone_sort : 'popular'\)/);
+  assert.match(phone, /const az = sortList\(all\);/);
+  assert.match(phone, /secHead\(t\('All Games'\), sortBtn\)/);
+  assert.match(phone, /case 'sort-pick': await save\('phone_sort', b\.dataset\.k\);/);
+  assert.match(phone, /let list = sortList\(pool\(\)\);/);
+  assert.match(phone, /data-bp="sort" data-key="sort"/);
+});

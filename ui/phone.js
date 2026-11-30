@@ -14,6 +14,17 @@
   // ---------- what the player chose (kept with the settings) ----------
   const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), soon: N_('Coming Soon'), settings: N_('Settings') };
   const TAB_SHORT = { soon: N_('Soon') };
+  // Catalog's order (Sort), in the phone layout and its Big Picture mode alike, kept for next time.
+  const SORTS = [['popular', N_('Popular')], ['new', N_('Newest')], ['updated', N_('Recently Updated')], ['played', N_('Most Played')], ['az', N_('Alphabetical')]];
+  const sortName = (k = pref.sort()) => t((SORTS.find((s) => s[0] === k) || SORTS[0])[1]);
+  function sortList(list, k = pref.sort()) {
+    const out = [...list];
+    if (k === 'new') return out.sort(byNew);
+    if (k === 'updated') return out.sort(byUpdated);
+    if (k === 'played') return out.sort((x, y) => (Number(y.players) || 0) - (Number(x.players) || 0) || byDl(x, y));
+    if (k === 'az') return out.sort((x, y) => x.name.localeCompare(y.name));
+    return out.sort(byDl);
+  }
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
@@ -36,6 +47,7 @@
     solid: () => ui().phone_solid === true,
     theme: () => (ui().theme === 'light' ? 'light' : ui().oled ? 'oled' : 'dark'),
     libview: () => (ui().phone_libview === 'list' ? 'list' : 'grid'),
+    sort: () => (SORTS.some(([k]) => k === ui().phone_sort) ? ui().phone_sort : 'popular'),
     padTv: () => ui().pad_tv !== false,
     lite: () => ui().phone_lite === true,
     still: () => ui().phone_still === true,
@@ -99,6 +111,7 @@
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
     notes: '<path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/>',
+    sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
   };
   const ic = (k, cls = '') => `<svg class="ph-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
@@ -306,15 +319,16 @@
     const all = pool(), cons = consoles(), top = ranked();
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Catalog'))}</h1><p class="ph-vs">${esc(tf('{games} across {consoles}', { games: tn(all.length, '1 game', '{n} games'), consoles: tn(cons.length, '1 console', '{n} consoles') }))}</p></header>`;
     if (!all.length) return head + (gate() || empty('catalog', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('No games yet'))));
-    const az = [...all].sort((x, y) => x.name.localeCompare(y.name));
+    const az = sortList(all);
     // All games come in a few rows at a time as the page scrolls down (moreGames), not all at once.
     const shown = az.slice(0, P.allN);
+    const sortBtn = `<button type="button" class="ph-sortb ph-press" data-act="sort" data-key="sortb" aria-label="${esc(t('Sort'))}">${ic('sort', 's')}${esc(sortName())}</button>`;
     const tail = shown.length < az.length ? `<div class="ph-gridmore" data-key="allmore"><span class="ph-spin"></span></div>` : '';
     return `${head}
       <div class="ph-padx" data-key="find" style="margin-top:6px"><button type="button" class="ph-sfield ph-press" data-act="search">${ic('search')}<span>${esc(t('Search games, consoles, developers'))}</span></button></div>
       <section class="ph-sec" data-key="cons">${secHead(t('Consoles'), `<button type="button" data-sub="cons">${esc(t('See All'))}</button>`)}<div class="ph-cons">${cons.slice(0, 4).map((c) => conTile(c)).join('')}</div></section>
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1 })).join('')}</section>
-      <section class="ph-sec" data-key="all">${secHead(t('All Games'))}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
+      <section class="ph-sec" data-key="all">${secHead(t('All Games'), sortBtn)}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
   }
 
   // ---------- Library ----------
@@ -901,6 +915,12 @@
     P.readme = id;
     const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r)}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
     sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="project" data-id="${esc(a.id)}" style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>`);
+  }
+  // Catalog's Sort: the orders to pick from, the one in use ticked.
+  function sortSheet() {
+    const cur = pref.sort();
+    const item = ([k, name]) => `<button type="button" class="ph-step ph-press${k === cur ? ' on' : ''}" data-close="1" data-act="sort-pick" data-k="${k}"><b class="ph-grow">${esc(t(name))}</b>${k === cur ? ic('check', 's') : ''}</button>`;
+    sheet(`<p class="ph-eyebrow">${esc(t('Sort'))}</p>${SORTS.map(item).join('')}`);
   }
   function langSheet() {
     const cur = ui().lang || 'auto';
@@ -1616,6 +1636,8 @@
         return refresh();
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
+      case 'sort': return sortSheet();
+      case 'sort-pick': await save('phone_sort', b.dataset.k); P.allN = ALL_STEP; return drawView('catalog');
       case 'libview': await save('phone_libview', pref.libview() === 'grid' ? 'list' : 'grid'); return drawView('library');
       case 'signin': return window.signIn && window.signIn(false);
       case 'signup': return window.signIn && window.signIn(true);
@@ -2073,7 +2095,7 @@
     return mine.concat(ranked().filter((a) => !have.has(a.id))).slice(0, 24);
   }
   function bpPool() {
-    let list = [...pool()].sort((x, y) => x.name.localeCompare(y.name));
+    let list = sortList(pool());
     if (bp.con) list = list.filter((a) => a.origin === bp.con);
     const q = (bp.q || '').trim().toLowerCase();
     if (q) list = list.filter((a) => [a.name, a.game, conName(a), devName(a)].join(' ').toLowerCase().includes(q));
@@ -2142,7 +2164,7 @@
       const cons = consoles();
       const chip = (k, name) => `<button type="button" class="ph-chip ph-press${(bp.con || '') === k ? ' on' : ''}" data-bp="con" data-k="${esc(k)}" data-key="con:${esc(k)}">${k ? conDot(k) : ''}${esc(name)}</button>`;
       head = `<div class="ph-bphead" data-key="ch"><h2>${esc(t('Catalog'))}</h2><span class="ph-mut">${esc(tn(list.length, '1 game', '{n} games'))}</span><span class="ph-grow"></span><label class="ph-bpq">${ic('search', 's')}<input type="search" enterkeyhint="search" data-key="q" placeholder="${esc(t('Search games, consoles, developers'))}" value="${esc(bp.q || '')}"></label></div>
-        <div class="ph-bpchips2" data-key="cons">${chip('', t('All'))}${cons.map((c) => chip(c.k, c.name)).join('')}</div>`;
+        <div class="ph-bpchips2" data-key="cons"><button type="button" class="ph-chip ph-press ph-bpsort" data-bp="sort" data-key="sort" aria-label="${esc(tf('Sort: {how}', { how: sortName() }))}">${ic('sort', 's')}${esc(sortName())}</button><span class="ph-bpbar"></span>${chip('', t('All'))}${cons.map((c) => chip(c.k, c.name)).join('')}</div>`;
     }
     const none = lib ? t('Your games show up here once you install one.') : pool().length ? t('Nothing matches that.') : t('Loading…');
     const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
@@ -2519,6 +2541,14 @@
       case 'back': return bpBack();
       case 'game': return bpGame(d.id);
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
+      // Sort: each press moves to the next order (a controller has no list to drop down).
+      case 'sort': {
+        const i = SORTS.findIndex(([k]) => k === pref.sort());
+        buzz('tab');
+        await save('phone_sort', SORTS[(i + 1) % SORTS.length][0]);
+        bp.n = BP_STEP;
+        return bpDraw();
+      }
       case 'glyphs': {
         const i = GLYPHS.findIndex(([k]) => k === (ui().tv_glyphs || ''));
         buzz();
