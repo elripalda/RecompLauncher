@@ -82,3 +82,12 @@ test('Phone Big Picture with a controller: a list never skips a row, and up stay
   assert.match(phone, /return lined && near <= bestGap \+ 24 \? lined : best;/);
   assert.match(phone, /let best = dir === 'up' && !bar\(cur\) \? bpNext\(all\.filter\(\(b\) => !bar\(b\)\), cur, r, dir\) : null;/);
 });
+
+test('Full Big Picture on a phone: Smaller, Medium and Larger are steps around Auto, and Home fits a short screen', () => {
+  assert.match(tv, /const PHONE_SIZES = \{ small: \[1840, 1035\], medium: PHONE, large: \[1480, 832\] \};/);
+  assert.match(tv, /if \(android\(\) && Math\.min\(innerWidth, innerHeight\) < 600\) return PHONE_SIZES\[k\] \|\| PHONE;/);
+  assert.match(tv, /st\.classList\.toggle\('short', H < 1000\);/);
+  const tvcss = read('ui/tv.css');
+  assert.match(tvcss, /\.tv-home1 \.tv-hero>\*\{flex-shrink:0\}/);
+  assert.match(tvcss, /\.tv-stage\.short \.tv-h1\{font-size:64px\}/);
+});
