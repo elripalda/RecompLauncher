@@ -91,3 +91,13 @@ test('Full Big Picture on a phone: Smaller, Medium and Larger are steps around A
   assert.match(tvcss, /\.tv-home1 \.tv-hero>\*\{flex-shrink:0\}/);
   assert.match(tvcss, /\.tv-stage\.short \.tv-h1\{font-size:64px\}/);
 });
+
+test('Phone Big Picture has Cover Flow in the Library, shared with the full Big Picture mode\'s Library View', () => {
+  assert.match(phone, /const flowOn = \(\) => ui\(\)\.tv_view === 'flow';/);
+  assert.match(phone, /if \(flow && list\.length\) return bpFlowHTML\(list, head\);/);
+  assert.match(phone, /case 'flow': if \(performance\.now\(\) - \(bp\.swiped \|\| 0\) < 350\) return; return d\.id === bp\.flow \? bpGame\(d\.id\) : bpFlowGo\(Number\(d\.i\)\);/);
+  assert.match(phone, /if \(cur && cur\.classList\.contains\('ph-fc'\) && !P\.sheet\) \{ bpFlowGo\(/);
+  assert.match(phone, /box\.addEventListener\('pointerdown', bpFlowDown, \{ passive: true \}\);/);
+  assert.match(phone, /data-bp="libview" data-key="s-lv"/);
+  assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*transition:transform \.42s/);
+});

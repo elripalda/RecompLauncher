@@ -2158,8 +2158,10 @@
     const list = bpGrid(), shown = list.slice(0, bp.n);
     let head = '';
     if (lib) {
-      const n = Object.keys(S.library).length;
-      head = `<div class="ph-bphead" data-key="lh"><h2>${esc(t('Library'))}</h2><span class="ph-mut">${esc(tn(n, '1 game', '{n} games'))}</span></div>`;
+      const n = Object.keys(S.library).length, flow = flowOn();
+      const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(flow ? 'layers' : 'library', 's')}${esc(flow ? t('Cover Flow') : t('Grid'))}</button>`;
+      head = `<div class="ph-bphead" data-key="lh"><h2>${esc(t('Library'))}</h2><span class="ph-mut">${esc(tn(n, '1 game', '{n} games'))}</span>${list.length ? `<span class="ph-grow"></span>${view}` : ''}</div>`;
+      if (flow && list.length) return bpFlowHTML(list, head);
     } else {
       const cons = consoles();
       const chip = (k, name) => `<button type="button" class="ph-chip ph-press${(bp.con || '') === k ? ' on' : ''}" data-bp="con" data-k="${esc(k)}" data-key="con:${esc(k)}">${k ? conDot(k) : ''}${esc(name)}</button>`;
@@ -2170,6 +2172,57 @@
     const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
     return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a))).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
+  }
+  // Library as Cover Flow (Library View, shared with the full Big Picture mode): the covers in a row
+  // turned toward the one in the middle, its name under it and its art behind. Only transforms move.
+  const flowOn = () => ui().tv_view === 'flow';
+  function bpFlowAt(list) { const i = list.findIndex((a) => a.id === bp.flow); return i < 0 ? 0 : i; }
+  function flowPose(d) {
+    const a = Math.abs(d), s = Math.sign(d);
+    if (!a) return 'transform:none;z-index:60';
+    return `transform:translateX(${s * (82 + (a - 1) * 44)}%) translateZ(${-110 - (a - 1) * 30}px) rotateY(${-s * 52}deg);z-index:${60 - a}${a > 7 ? ';visibility:hidden' : ''}`;
+  }
+  const flowCap = (a) => `<b dir="auto">${esc(a.name)}</b><small>${libLine(a)}</small>`;
+  function bpFlowHTML(list, head) {
+    const at = bpFlowAt(list);
+    bp.flow = list[at].id;
+    const box = (a, i) => `<button type="button" class="ph-fc${i === at ? ' f' : ''}" data-bp="flow" data-id="${esc(a.id)}" data-i="${i}" data-key="f:${esc(a.id)}" aria-label="${esc(a.name)}" style="${flowPose(i - at)}">${coverBox(a, isBusy(a) ? 'dim' : '', '', 240)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}</button>`;
+    return `<div class="ph-bpscroll ph-bpflow" data-key="flow:${bp.tab}">${head}<div class="ph-flow" data-key="fl"><div class="ph-flowrow">${list.map(box).join('')}</div></div><div class="ph-flowcap" data-key="cap">${flowCap(list[at])}</div></div>`;
+  }
+  // To the i-th cover: the row turns to it, its name and art come up.
+  function bpFlowGo(i) {
+    const list = mineList();
+    if (!list.length) return;
+    const j = Math.max(0, Math.min(list.length - 1, i));
+    if (list[j].id === bp.flow) return buzz('bump');
+    bp.flow = list[j].id;
+    bp.f = 'f:' + bp.flow;
+    const row = el.bpin && $('.ph-flowrow', el.bpin);
+    if (row) for (const b of row.children) { const d = Number(b.dataset.i) - j; b.setAttribute('style', flowPose(d)); b.classList.toggle('f', !d); }
+    const cap = el.bpin && $('.ph-flowcap', el.bpin);
+    if (cap) cap.innerHTML = flowCap(list[j]);
+    buzz('tick');
+    bpBg(list[j]);
+    bpLight(false);
+  }
+  // A swipe across Cover Flow turns through the covers, about half a cover's width a step.
+  function bpFlowDown(e) {
+    const flow = bp && e.target.closest && e.target.closest('.ph-flow');
+    if (!flow) return;
+    const x0 = e.clientX, at0 = bpFlowAt(mineList()), w = (($('.ph-fc.f', flow) || {}).offsetWidth || 120) * 0.5;
+    let moved = false;
+    const move = (ev) => {
+      const n = Math.round((x0 - ev.clientX) / w);
+      if (!n && !moved) return;
+      moved = true;
+      bp.swiped = performance.now();
+      const list = mineList(), j = Math.max(0, Math.min(list.length - 1, at0 + n));
+      if (list[j] && list[j].id !== bp.flow) bpFlowGo(j);
+    };
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); if (moved && bp) bp.swiped = performance.now(); };
+    addEventListener('pointermove', move, { passive: true });
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
   }
   // Downloads: what's coming down now, then the updates ready for the player's games.
   function bpDownloads() {
@@ -2276,6 +2329,7 @@
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
       ${head('covers', t('Covers and Names'))}
+      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', flowOn() ? t('Cover Flow') : t('Grid'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
       ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
@@ -2352,7 +2406,7 @@
     if (!bp || !el.bpin || bp.busy) return;
     // What players say about each game (once an hour at most), for the score under its name.
     wantCounts();
-    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : '');
+    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : k === 'library' && flowOn() ? bp.flow : '');
     paint(el.bpin, bpHTML());
     el.bp.classList.toggle('dim', !art || !!bp.menu || bp.low);
     el.bp.classList.toggle('pad', bp.pad);
@@ -2383,7 +2437,7 @@
     const k = bpTabKey();
     if (k === 'home') return pick('.ph-bpshelf .f') || pick('.ph-cta button');
     if (k === 'catalog') return pick('.ph-bpgrid button') || pick('.ph-bpchips2 .on');
-    return pick('.ph-bpgrid button,.ph-bpset .ph-bprow button,.ph-bpset button.ph-bprow,.ph-bplist button,.ph-bplist [data-f]') || pick('.ph-bptabs .on');
+    return pick('.ph-fc.f,.ph-bpgrid button,.ph-bpset .ph-bprow button,.ph-bpset button.ph-bprow,.ph-bplist button,.ph-bplist [data-f]') || pick('.ph-bptabs .on');
   }
   function bpLight(scroll) {
     const all = bpItems(), sheetOn = !!P.sheet;
@@ -2438,9 +2492,9 @@
     }
     // Nothing more that way: a soft bump in the hand, as a console's menus have.
     if (!best) return buzz('bump');
-    for (const sel of ['.ph-bpshelf', '.ph-bptabs', '.ph-bpline', '.ph-bpchips2', '.ph-sg']) {
+    for (const sel of ['.ph-bpshelf', '.ph-bptabs', '.ph-bpline', '.ph-bpchips2', '.ph-sg', '.ph-flowrow']) {
       const box = best.closest(sel);
-      if (box && !cur.closest(sel)) best = $(sel === '.ph-bpshelf' || sel === '.ph-bpline' ? '.f' : '.on', box) || best;
+      if (box && !cur.closest(sel)) best = $(sel === '.ph-bpshelf' || sel === '.ph-bpline' || sel === '.ph-flowrow' ? '.f' : '.on', box) || best;
     }
     buzz('tick');
     bpFocus(best);
@@ -2558,6 +2612,9 @@
       case 'exit': return bpLeave();
       case 'back': return bpBack();
       case 'game': return bpGame(d.id);
+      // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.
+      case 'flow': if (performance.now() - (bp.swiped || 0) < 350) return; return d.id === bp.flow ? bpGame(d.id) : bpFlowGo(Number(d.i));
+      case 'libview': buzz('tab'); await save('tv_view', flowOn() ? null : 'flow'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).
       case 'sort': {
@@ -2586,7 +2643,12 @@
     if (!was || (kind && kind !== bp.kind)) { bp.kind = kind || k; bpDraw(); }
     const cur = bpItems().find((x) => x.classList.contains('ph-bpon'));
     switch (b) {
-      case 'up': case 'down': case 'left': case 'right': bpMove(b); break;
+      case 'left': case 'right':
+        // Cover Flow turns a cover at a time, and bumps at either end.
+        if (cur && cur.classList.contains('ph-fc') && !P.sheet) { bpFlowGo(Number(cur.dataset.i) + (b === 'right' ? 1 : -1)); break; }
+        bpMove(b);
+        break;
+      case 'up': case 'down': bpMove(b); break;
       case 'a':
         if (!cur) { bpLight(true); break; }
         if (cur.matches('input')) { cur.focus(); break; }
@@ -2644,6 +2706,7 @@
     const box = document.createElement('div');
     box.className = 'ph-bp cover';
     box.innerHTML = '<div class="ph-bpbg"></div><i class="sc1"></i><i class="sc2"></i><div class="ph-bpin"></div>';
+    box.addEventListener('pointerdown', bpFlowDown, { passive: true });
     // Under the start-up screen, when it's still up.
     el.ui.insertBefore(box, el.boot);
     Object.assign(el, { bp: box, bpbg: box.firstChild, bpin: box.lastChild });
