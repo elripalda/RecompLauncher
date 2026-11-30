@@ -8282,7 +8282,7 @@ async function loadAllShots() {
 const shotList = () => (S.allShots || []).filter((x) => !S.shotsGame || x.id === S.shotsGame);
 const when = (ts) => new Date(ts * 1000).toLocaleString(curLocale(), timeOpts({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
 
-// Achievements: the page itself is in achievements.js (testers, and the alpha page for everyone else).
+// Achievements: the page itself is in achievements.js (players, and the intro page for everyone signed out).
 function pageAchievements() { return window.achPage ? window.achPage() : ''; }
 
 // Coming Soon: every recomp the catalog announces before its first release, newest first. Not only
