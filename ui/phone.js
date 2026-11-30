@@ -2421,20 +2421,13 @@
   function bpMove(dir) {
     const all = bpItems(), cur = all.find((b) => b.classList.contains('ph-bpon'));
     if (!cur) return bpLight(true);
-    const r = cur.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const r = cur.getBoundingClientRect();
     const flat = dir === 'left' || dir === 'right';
-    let best = null, score = Infinity;
-    for (const b of all) {
-      if (b === cur) continue;
-      const q = b.getBoundingClientRect();
-      const dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
-      const ahead = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
-      if (ahead <= 4) continue;
-      // A row's neighbours come before anything further off to the side.
-      const off = flat ? Math.max(0, Math.abs(dy) - (q.height + r.height) / 4) : Math.max(0, Math.abs(dx) - (q.width + r.width) / 4);
-      const s = ahead + off * 3;
-      if (s < score) { score = s; best = b; }
-    }
+    // Up from the page stays on it while there's more of it above: the bar over it (the tabs, Back)
+    // comes once the page has nothing more that way, even with the page scrolled up under the bar.
+    const bar = (b) => !!b.closest('.ph-bptop');
+    let best = dir === 'up' && !bar(cur) ? bpNext(all.filter((b) => !bar(b)), cur, r, dir) : null;
+    if (!best) best = bpNext(all, cur, r, dir);
     // Further than a screen away, or nothing at all: a long page scrolls a step first.
     const sc = cur.closest('.ph-bpscroll,.ph-sheet,.rows');
     const far = best && sc && !flat && Math.abs(best.getBoundingClientRect().top - r.top) > sc.getBoundingClientRect().height * 0.9;
@@ -2445,12 +2438,37 @@
     }
     // Nothing more that way: a soft bump in the hand, as a console's menus have.
     if (!best) return buzz('bump');
-    for (const sel of ['.ph-bpshelf', '.ph-bptabs', '.ph-bpline', '.ph-bpchips2']) {
+    for (const sel of ['.ph-bpshelf', '.ph-bptabs', '.ph-bpline', '.ph-bpchips2', '.ph-sg']) {
       const box = best.closest(sel);
-      if (box && !cur.closest(sel)) best = $(sel === '.ph-bptabs' || sel === '.ph-bpchips2' ? '.on' : '.f', box) || best;
+      if (box && !cur.closest(sel)) best = $(sel === '.ph-bpshelf' || sel === '.ph-bpline' ? '.f' : '.on', box) || best;
     }
     buzz('tick');
     bpFocus(best);
+  }
+  // The next thing from `cur` (its box `r`) that way, out of `list`.
+  function bpNext(list, cur, r, dir) {
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, flat = dir === 'left' || dir === 'right';
+    let best = null, score = Infinity, bestGap = 0, lined = null, near = Infinity, wide = 0;
+    for (const b of list) {
+      if (b === cur) continue;
+      const q = b.getBoundingClientRect();
+      const dx = q.left + q.width / 2 - cx, dy = q.top + q.height / 2 - cy;
+      const ahead = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
+      if (ahead <= 4) continue;
+      // In line with the one in focus (under or over it, or beside it in its row): the closest of
+      // those is next, edge to edge, so a list never skips a row because its switch sits off to the
+      // side while the full-width row after it lines up better.
+      const across = flat ? Math.min(r.bottom, q.bottom) - Math.max(r.top, q.top) : Math.min(r.right, q.right) - Math.max(r.left, q.left);
+      const gap = Math.max(0, dir === 'down' ? q.top - r.bottom : dir === 'up' ? r.top - q.bottom : dir === 'right' ? q.left - r.right : r.left - q.right);
+      // About as close: the one more in line with it (a wide box over a small button beside it).
+      if (across > 1 && (gap < near - 16 || (Math.abs(gap - near) <= 16 && across > wide))) { near = gap; wide = across; lined = b; }
+      // Otherwise a row's neighbours come before anything further off to the side.
+      const off = flat ? Math.max(0, Math.abs(dy) - (q.height + r.height) / 4) : Math.max(0, Math.abs(dx) - (q.width + r.width) / 4);
+      const s = ahead + off * 3;
+      if (s < score) { score = s; best = b; bestGap = gap; }
+    }
+    // Unless it's much further than the nearest thing that way (a page's Back, high above a panel beside it).
+    return lined && near <= bestGap + 24 ? lined : best;
   }
   // ---------- the sections and pages ----------
   // From one page to the next: a still copy of the page that's going stays where it was and fades,
