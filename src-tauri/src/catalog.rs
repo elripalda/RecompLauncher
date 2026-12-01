@@ -313,6 +313,20 @@ pub async fn catalog_refresh(http: &reqwest::Client, dir: &Path) -> Result<Fetch
     Ok(f)
 }
 
+// ---------- PC Discovery (Android) ----------
+
+/// The PC list on a phone, for PC Discovery (a switch in the phone's Settings): the recomps that
+/// play on a computer, to look through and save. Kept in its own file, never mixed into the
+/// phone's own list (what it installs and updates by), and asked for at most once an hour.
+fn pc_list_file(dir: &Path) -> PathBuf {
+    dir.join("cache/pc-discovery.json")
+}
+
+pub async fn pc_list(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
+    let fresh = if force { 0 } else { LIST_FRESH };
+    cached(http, &format!("{}/pc-catalog.json", base()), pc_list_file(dir), fresh, crate::net::LONGER, force, list_ok).await
+}
+
 // ---------- recomps the player added by their GitHub link ----------
 
 fn mine_file(dir: &Path) -> PathBuf {

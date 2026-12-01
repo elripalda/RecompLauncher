@@ -379,6 +379,17 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-stats span{font-size:11.5px;color:var(--mut)}
 .ph-cta{display:flex;gap:10px;align-items:center}
 .ph-cta .ph-btn.pri{flex:1;min-width:0}
+/* PC Discovery: a computer's game. Where Install would be, where it plays; beside a game in a list,
+   a quiet PC mark instead of Get. And the Catalog's Phone | PC choice. */
+.ph-onpc{flex:1;min-width:0;height:50px;border-radius:999px;background:var(--p2);border:1px solid var(--edge2);display:flex;align-items:center;gap:12px;padding:0 20px}
+.ph-onpc .ph-ic{width:20px;height:20px;color:var(--acc)}
+.ph-onpc b{font:700 14.5px var(--ff);line-height:1.2}
+.ph-onpc small{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-gb.pc{display:flex;gap:4px;background:transparent;border-color:transparent;color:var(--mut);font-size:12px}
+.ph-gb.pc .ph-ic{width:15px;height:15px}
+.ph-catsys{margin-top:6px}
+.ph-catsys .ph-sg button .ph-ic{width:17px;height:17px}
+.ph-pcnote{margin:10px 2px 0;font-size:12.5px;line-height:1.45;color:var(--mut)}
 .ph-dl{flex:1;min-width:0;height:50px;border-radius:999px;background:var(--p2);border:1px solid var(--edge2);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 20px;font:700 14.5px var(--ff);animation:ph-dlin 420ms var(--soft)}
 .ph-dl.mid{justify-content:center}
 @keyframes ph-dlin{from{transform:scaleX(.9);opacity:.5}to{transform:none;opacity:1}}

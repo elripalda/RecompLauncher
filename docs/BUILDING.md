@@ -211,7 +211,7 @@ On Android there's no desktop view. There are two layouts instead:
   Settings: Account, Appearance, Covers and names (Covers Only `hide_names`, Console Labels on
   Covers `cover_labels`, Show Game Names `game_names`, Show Game Media `game_media`: the desktop's own
   settings), Menu bar, Big Picture (style, size), Catalog and updates (Hide AI-assisted Recomps,
-  Refresh Catalog, Check for Game Updates, Check for Launcher Updates, Bring Your Own Recomps),
+  PC Discovery, Refresh Catalog, Check for Game Updates, Check for Launcher Updates, Bring Your Own Recomps),
   Reviews (Ask After Playing, Your Reviews), Storage, Accessibility, Help and privacy (Report a
   Problem, the two sharing switches), Start over (Reset settings, Run first-time setup again), About.
   Big Picture's Settings has the same rows. Check for Launcher Updates reads `version.json`'s
@@ -219,6 +219,14 @@ On Android there's no desktop view. There are two layouts instead:
   it over this one. Bring Your Own Recomps runs the Library check now: any listed game installed
   some other way (a download, another app) joins the Library. Report a Problem sends
   `beta_feedback` with the area `Android`, and the game's log when one is picked.
+  PC Discovery (`pc_discovery`, off at first): the Catalog gets a Phone | PC choice, and PC lists
+  the recomps that play on a computer, with their consoles, sort and pages; search shows them under
+  On PC. They come from `pc-catalog.json` (`pc_list`, kept as `cache/pc-discovery.json`, never mixed
+  into the phone's own list) and are joined to the window's catalog marked `pc_only` (`pcMix` in
+  `phone.js`), so a page, Save and reviews work as for any game. Nothing installs them: the page
+  says Plays on PC with its systems, and Save puts it in the account's Library for the PC
+  launcher. A game the phone has shows once, as its phone version; a PC game's versions once, as
+  the website's pick.
   First-time setup (`ftsOpen`, when `setup_done` is false): Welcome, Allow installing games, Back up
   your saves (All files access), Games already on this phone, the two sharing switches, the account
   (sign-in opens the browser), done. No language step (the phone's) and no "how will you play". Big
