@@ -174,7 +174,7 @@ On Android there's no desktop view. There are two layouts instead:
   to Home, and from Home puts the launcher in the background.
   The design is drawn for a phone about 433 points wide. A narrower phone scales it down; a tablet
   (or anything whose short side is over 560) draws it bigger in proportion, up to 1.7 times, so
-  words, buttons and covers keep their size against the screen. Settings, Display size (XS to XL,
+  words, buttons and covers keep their size against the screen. Settings, Display size (90%, 100% or 110%,
   `phone_size`) scales it from there, and Big Picture size (`phone_bp_size`) does the same for the
   phone's Big Picture mode. The screen is drawn with CSS `zoom`, not a scaled picture of it, so text
   and edges stay sharp (`rin()` reads boxes in the design's own pixels). Android tells the page

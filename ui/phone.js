@@ -30,20 +30,23 @@
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
-  // Display size: two steps smaller and two bigger than the design (S and L as they were).
-  const SIZES = { xs: 0.8, s: 0.82 / 0.9, m: 1, l: 1 / 0.9, xl: 1.22 };
-  const SIZE_KEYS = ['xs', 's', 'm', 'l', 'xl'];
-  const SIZE_LABELS = ['XS', 'S', 'M', 'L', 'XL'];
+  // Display size: a step either side of the design, named by how big it draws. A step further
+  // (80% and 122%) was too small to use, or pushed the menu off the bottom of the screen: a size
+  // saved as one of those is the nearest step.
+  const SIZES = { s: 0.9, m: 1, l: 1.1 };
+  const SIZE_KEYS = ['s', 'm', 'l'];
+  const SIZE_LABELS = ['90%', '100%', '110%'];
+  const sizeKey = (k) => (SIZES[k] ? k : k === 'xs' ? 's' : k === 'xl' ? 'l' : 'm');
   const THEMES = ['dark', 'oled', 'light'];
   const ui = () => (S.settings && S.settings.ui) || {};
   const pref = {
     tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : TABS_FIRST; },
     labels: () => ui().phone_labels === true,
     haptics: () => ui().phone_haptics !== false,
-    size: () => (SIZES[ui().phone_size] ? ui().phone_size : 'm'),
+    size: () => sizeKey(ui().phone_size),
     // Big Picture has its own size, and its own look: Phone (made for this screen) or Full (the
     // big-screen one tablets and PCs have). Unset, the device decides (app.js droidPhone).
-    bpSize: () => (SIZES[ui().phone_bp_size] ? ui().phone_bp_size : 'm'),
+    bpSize: () => sizeKey(ui().phone_bp_size),
     bpStyle: () => (ui().bp_style === 'full' ? 'full' : ui().bp_style === 'phone' ? 'phone' : window.droidPhone && !droidPhone() ? 'full' : 'phone'),
     bold: () => ui().phone_bold === true,
     solid: () => ui().phone_solid === true,
@@ -518,7 +521,7 @@
       <div class="ph-setcols" data-key="cols">
       <div class="ph-panel ph-set" data-key="look"><h3>${esc(t('Appearance'))}</h3>
         ${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(tc('Dark|theme')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
-        ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:190px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
+        ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
         ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
         ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}</div>
       <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
@@ -531,7 +534,7 @@
         ${Object.keys(TABS).map(tabRow).join('')}</div>
       <div class="ph-panel ph-set" data-key="bp"><h3>${esc(t('Big Picture Mode'))}</h3>
         ${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
-        ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:190px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
+        ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:204px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
         ${srow(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), sw('bpstart', !!S.settings.start_in_tv))}
         ${srow(t('When a Controller Connects'), t('Ask each time, switch to the controller view, or keep the phone view and use the controller in it.'), `<div class="ph-pick" style="width:230px">${seg('padmode', [esc(t('Ask')), esc(t('Controller')), esc(t('Phone'))], PAD_MODES.indexOf(pref.padMode()))}</div>`)}
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
