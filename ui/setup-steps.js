@@ -21,8 +21,9 @@ function discRows(own) {
   return discs.length && copy ? [copy, ...discs] : discs;
 }
 
-// The rows, with where each one's file came from (how): 'found' (the folder scan), 'prev' (kept
-// from before this window opened), 'shared' (keys kept on this PC), or '' (picked just now).
+// The rows, with where each one's file came from (how): 'found' (the folder scan), 'kin' (the copy
+// and update another installed version of the game was set up with), 'prev' (kept from before this
+// window opened), 'shared' (keys kept on this PC), or '' (picked just now).
 function stepsRows(id, su, ns) {
   const rows = namedInputRows(su).map((r) => Object.assign({}, r));
   const picked = ns.picked || {};
@@ -34,7 +35,17 @@ function stepsRows(id, su, ns) {
   game.extensions = game.file ? fm.exts : [];
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
   else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
+  else if (!game.path && (S.kin || {})[id]) fromKin(id, game, rows, ns);
   return rows;
+}
+// The copy another version was set up with fills the empty copy box, and its update the empty
+// update row, each tagged with that version's name. Nothing is kept until Set Up (stepsRun).
+function fromKin(id, game, rows, ns) {
+  // The version's own name as the Library has it, not the game's (Show Game Names).
+  const kin = S.kin[id], from = (S.library[kin.from] || {}).name || kin.from;
+  Object.assign(game, { path: kin.path, how: 'kin', from });
+  const update = rows.find((r) => r.id === 'update' && !r.legacy && !r.path);
+  if (update && kin.update && !(ns.kinOff || {}).update) Object.assign(update, { path: kin.update, how: 'kin', from });
 }
 
 // What the window shows and what Set Up waits for, worked out once per draw.
@@ -64,6 +75,7 @@ function stepsModel(id, su, ns) {
 
 const ssTag = (r) => {
   if (r.how === 'found') return `<span class="ss-src">${esc(t('Found in your folders'))}</span>`;
+  if (r.how === 'kin') return `<span class="ss-src prev">${esc(tf('Used for {name}', { name: r.from }))}</span>`;
   if (r.how === 'prev') return `<span class="ss-src prev">${esc(t('Used last time'))}</span>`;
   if (r.how === 'shared') return `<span class="ss-src shared">${esc(t('Already on this PC'))}</span>`;
   return '';
@@ -244,6 +256,8 @@ async function stepsAction(id, act, input, ns) {
   }
   const verb = { file: 'file', folder: 'folder', clear: 'clear', 'remove-key': 'remove-key', 'remove-confirm': 'remove-confirm', 'cancel-remove': 'cancel-remove', 'dlss-on': 'dlss-on', 'dlss-off': 'dlss-off', 'dlss-retry': 'dlss-retry' }[act];
   if (!verb) return;
+  // An update that came from another version isn't kept yet: Remove only takes it off this screen.
+  if (verb === 'clear' && row && row.how === 'kin') { ns.kinOff = Object.assign({}, ns.kinOff, { [input]: true }); return; }
   const before = row && row.path;
   await namedInputsAction(id, verb, input, ns);
   const after = stepsRows(id, S.setup[id], ns).find((r) => r.id === input);
@@ -277,6 +291,10 @@ async function stepsRun(id, ns, saving) {
   if (m.blocked) return null;
   ns.error = '';
   await saving;
+  // The update that came with another version's copy: kept now, as if picked here.
+  for (const r of m.rows.filter((x) => x.how === 'kin' && !x.legacy)) {
+    try { await invoke('setup_input_set', { id, input: r.id, path: r.path, pending: true }); } catch (e) { ns.error = String(e && e.message ? e.message : e); return null; }
+  }
   // The copy first, named inputs or not: it's only on this screen until Set Up (#374).
   const game = m.own.find((r) => r.legacy && r.id === 'game');
   if (game && game.path) return { copy: game.path };

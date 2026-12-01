@@ -36,7 +36,7 @@ const S = {
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), settingUp: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
-  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, easy: new Set(), easyAll: new Set(), shelf: {}, slide: 0, lq: '',
+  cat: null, offline: false, kin: {}, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, easy: new Set(), easyAll: new Set(), shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
   lib: { sel: null, filter: 'all', sort: 'played' },
@@ -3460,8 +3460,17 @@ async function loadSetup(id) {
   if (S.setup[id] === 'loading') return;
   S.setup[id] = 'loading';
   try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
+  await loadKin(id);
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// A game that wants the player's copy and has none yet, while another version of it is installed:
+// the copy (and update) that version was set up with, for its setup to start from (setup-steps.js).
+async function loadKin(id) {
+  const su = S.setup[id], a = byId(id);
+  delete S.kin[id];
+  if (!su || !su.kind || su.copy || !a || !otherInstalled(a).length) return;
+  try { S.kin[id] = await invoke('kin_copy', { id }); } catch (e) { /* setup asks for the copy as usual */ }
 }
 // A game page's data changed: redraw its tabs and body, not its banner.
 function refreshGame() {
@@ -3664,6 +3673,8 @@ async function setupModal(id) {
   if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
   const su = S.setup[id];
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
+  // The copy another installed version was set up with, offered in the copy box.
+  await loadKin(id);
   closeSetup(true);
   // Every game's files, whatever its profile asks for, are chosen in the same steps (setup-steps.js).
   // A note (a build that went missing) shows as the window's error line.
