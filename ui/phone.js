@@ -1610,14 +1610,32 @@
     };
     check();
   }
+  // The wall goes once Home is drawn with the games and the pictures on its first screen are in (or
+  // after a moment at most), so Home is there whole as the wall fades, not filling in a section at a time.
   function endBoot() {
-    const b = el.boot, v = viewEl(P.tab);
+    if (P.booted) return;
     P.booted = true;
-    // The first time on this phone (or Run first-time setup again): a few steps before Home.
-    if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
-    b.classList.add('out');
-    if (v) { v.classList.remove('enter'); void v.offsetWidth; v.classList.add('enter'); }
-    setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 700);
+    const b = el.boot;
+    fresh(P.tab);
+    const v = viewEl(P.tab), pics = v ? firstScreen(v) : [];
+    Promise.race([Promise.all(pics.map(pictureIn)), wait(1200)]).then(() => requestAnimationFrame(() => {
+      // The first time on this phone (or Run first-time setup again): a few steps before Home.
+      if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
+      b.classList.add('out');
+      setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 700);
+    }));
+  }
+  // The pictures a page shows on the screen right now.
+  function firstScreen(v) {
+    const h = window.innerHeight, w = window.innerWidth;
+    return [...v.querySelectorAll('img')].filter((i) => { const r = i.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < h && r.right > 0 && r.left < w; });
+  }
+  // Settles once a picture has loaded and decoded, or couldn't be fetched.
+  function pictureIn(i) {
+    i.loading = 'eager';
+    const decoded = () => (i.decode ? i.decode().catch(() => {}) : Promise.resolve());
+    if (i.complete) return decoded();
+    return new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }).then(decoded);
   }
 
   // ---------- taps ----------

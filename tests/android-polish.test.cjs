@@ -137,3 +137,11 @@ test('Which games are installed is asked off the screen\'s thread, once, so the 
   const rd = apk.slice(apk.indexOf('fun read(invoke: Invoke)'), apk.indexOf('fun installed(invoke: Invoke)'));
   assert.match(rd, /offScreen\(invoke\) \{/);
 });
+
+test('Start-up: Home is there whole when the wall fades, its first screen\'s pictures in, no sections rising one by one', () => {
+  const end = phone.slice(phone.indexOf('function endBoot()'), phone.indexOf('function firstScreen('));
+  assert.match(end, /Promise\.race\(\[Promise\.all\(pics\.map\(pictureIn\)\), wait\(1200\)\]\)/);
+  assert.match(end, /fresh\(P\.tab\);/);
+  assert.ok(!/classList\.add\('enter'\)/.test(end));
+  assert.match(phone, /function pictureIn\(i\) \{\n    i\.loading = 'eager';/);
+});
