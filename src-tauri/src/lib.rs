@@ -282,8 +282,20 @@ fn str_of<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-/// Where a game's backups go: beside it, in its library's .backups folder.
-pub(crate) fn backups_dir(g: &Installed) -> PathBuf {
+/// Where a game's backups go (the copies of its saves in `saves` inside): beside it, in its
+/// library's .backups folder. A game kept anywhere else (a folder the player brought it in from,
+/// Program Files, a read-only drive) can sit where the launcher may not write, so its backups go
+/// in the launcher's own folder, which it always can.
+pub(crate) fn backups_dir(app_dir: &Path, g: &Installed) -> PathBuf {
+    if library::in_library(&g.path) {
+        return beside_backups(g);
+    }
+    app_dir.join("backups").join(&g.id)
+}
+
+/// The .backups folder beside a game's folder: a library game's, and where every game's were
+/// kept before (saves::move_all brings them from there).
+pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
@@ -714,7 +726,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // An update: keep a copy of its saves in its folder first (only the known save folders).
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
-        let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(p));
+        let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
         let _ = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
     }
 
@@ -1869,13 +1881,10 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         if use_there != Some(true) {
             return Err(Error::Msg(format!("SAME_THERE|{}", dest.display())));
         }
-        let old_b = backups_dir(&g);
         let mut out = g.clone();
         out.path = dest;
         out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
-        if old_b.is_dir() && !backups_dir(&out).exists() {
-            let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
-        }
+        move_backups(&st.dir, &g, &out);
         st.lib.lock().unwrap().installed.insert(id.clone(), out.clone());
         st.save();
         trail::note(format!("{id}: uses the copy already at {} (the old folder stays at {})", out.path.display(), g.path.display()));
@@ -1901,17 +1910,27 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         e => e,
     })?;
     // Its backups go with it (its {data}, caches and all, is inside its folder and went too).
-    let old_b = backups_dir(&g);
     let mut out = g.clone();
     out.path = dest;
     out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
-    if old_b.is_dir() {
-        let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
-    }
+    move_backups(&st.dir, &g, &out);
     st.lib.lock().unwrap().installed.insert(id.clone(), out.clone());
     st.save();
     let _ = app.emit("move", json!({"id": id, "done": 1, "total": 1, "finished": true}));
     Ok(out)
+}
+
+/// A moved game's backups (the copies of its saves inside) go where they belong now: along to its
+/// new library, into the launcher's folder when it leaves the libraries, back when it joins one.
+/// Ones that can't move stay where they were, said in the log.
+fn move_backups(app_dir: &Path, was: &Installed, now: &Installed) {
+    let (from, to) = (backups_dir(app_dir, was), backups_dir(app_dir, now));
+    if from == to || !from.is_dir() {
+        return;
+    }
+    if let Err(e) = manage::move_dir(&from, &to, &|_, _| {}) {
+        trail::note(format!("{}: its backups stayed in {} ({e})", now.id, from.display()));
+    }
 }
 
 /// A folder that already holds this game's files: its program at the same place inside, or, when
@@ -1931,7 +1950,7 @@ fn holds_same_game(g: &Installed, dest: &Path) -> bool {
 #[tauri::command(async)]
 fn backups(st: State<'_, App>, id: String) -> Res<Vec<manage::Backup>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    Ok(manage::list_backups(&backups_dir(&g)))
+    Ok(manage::list_backups(&backups_dir(&st.dir, &g)))
 }
 
 #[tauri::command]
@@ -1944,7 +1963,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
     if spots.is_empty() {
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
-    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &backups_dir(&g), 5)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let bdir = backups_dir(&st.dir, &g);
+    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
 #[tauri::command]
@@ -1956,7 +1976,7 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
-    let file = backups_dir(&g).join(&name);
+    let file = backups_dir(&st.dir, &g).join(&name);
     tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
@@ -9932,6 +9952,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let mut l = st.lib.lock().unwrap();
     let told = l.settings.tray_told;
     let discord_was = l.settings.discord;
+    let libs_were = l.settings.all_libraries();
     // The saves folder changes only through its own button (the copies move with it).
     let save_dir = l.settings.save_dir.clone();
     // The proxy changes only through its own command (its password is sealed there).
@@ -9948,6 +9969,14 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
     l.save(&st.dir)?;
+    // A library added or taken off the list: the backups of the games in it go where they belong
+    // now (into the library, or the launcher's folder), each checked before the old one goes.
+    let libs = l.settings.all_libraries();
+    if libs != libs_were {
+        library::set_libraries(libs);
+        let (d, installed) = (st.dir.clone(), l.installed.values().cloned().collect::<Vec<Installed>>());
+        std::thread::spawn(move || saves::gather(&d, &installed));
+    }
     drop(l);
     // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
     if discord_now != discord_was {
@@ -11211,6 +11240,7 @@ pub fn run() {
             // its library. Copies kept in the launcher's folder before go there (once: they're
             // moved), and any made beside a game while the player's folder was away go to it.
             saves::set_root(lib.settings.save_dir.clone());
+            library::set_libraries(lib.settings.all_libraries());
             {
                 let d = dir.clone();
                 let installed: Vec<Installed> = lib.installed.values().cloned().collect();

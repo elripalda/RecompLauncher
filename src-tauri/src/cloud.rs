@@ -722,7 +722,8 @@ fn copies_dir(st: &App, id: &str) -> PathBuf {
 }
 
 /// The folder the Saves page shows for the copies: the player's, else the library's .backups,
-/// where each game's copies sit beside the backups made before its updates.
+/// where each game's copies sit beside the backups made before its updates (a game kept outside
+/// the libraries has its own in the launcher's folder: Open Backups on its Saves tab shows them).
 pub fn shown_root(st: &App) -> PathBuf {
     match saves::chosen_root() {
         Some(p) if p.is_dir() => p,
@@ -1168,13 +1169,12 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     Ok(copy)
 }
 
-/// The copy after a session couldn't be written. A fixed text, so the window can translate it.
 const NOT_COPIED: &str = "Your save couldn't be copied after you played, so it didn't go to the cloud. If the folder its copies go in can't be written to, pick a Backup Folder on the Saves page, then try again.";
+const NOT_COPIED: &str = "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.";
 
 /// A copy that couldn't be written is kept as the game's problem: its page says why instead of
-/// "Waiting to upload" for good. A game added from the player's own folder keeps its copies
-/// beside that folder, which can be somewhere protected (Program Files, a read-only drive). The
-/// next copy that's made clears it.
+/// "Waiting to upload" for good: a drive that's full or read-only, or a Backup Folder the player
+/// picked that can't be written to. The next copy that's made clears it.
 fn note_copy(dir: &Path, id: &str, g: &Installed, failed: Option<&Error>) {
     let mut s = saves::state(dir, id);
     let was = s.problem.as_ref().is_some_and(|p| p.kind == "copy");
@@ -2182,7 +2182,8 @@ pub async fn saves_open(app: AppHandle, id: String) -> Res<()> {
 }
 
 /// Where the launcher keeps this game's save copies (the backups folder the player picked, or
-/// beside the game in its library's .backups folder): not where the game itself saves.
+/// saves::dir_of: beside the game in its library, or the launcher's folder): not where the game
+/// itself saves.
 #[tauri::command]
 pub async fn saves_open_backups(app: AppHandle, id: String) -> Res<()> {
     let st = app.state::<App>();
@@ -3073,9 +3074,11 @@ mod status_tests {
         let d = tmp("not-copied");
         let app = d.join("app");
         sign_in_for_tests(&app, "A");
-        // A game added from a folder of the player's: its copies go beside that folder.
-        let protected = d.join("protected");
-        let inst = protected.join("game");
+        // The folder the copies go in can't be written to (a full or read-only drive): a game kept
+        // outside the libraries has its copies in the launcher's folder.
+        let inst = d.join("mine").join("game");
+        let protected = app.join("backups");
+        std::fs::create_dir_all(&protected).unwrap();
         std::fs::create_dir_all(inst.join("save")).unwrap();
         std::fs::write(inst.join("save/slot.sav"), "a save").unwrap();
         let game = Installed { id: "g".into(), path: inst, files_in_place: true, ..Default::default() };
