@@ -1901,7 +1901,8 @@
     if (idleDraw || !stale.size) return;
     idleDraw = whenIdle(() => {
       idleDraw = 0;
-      if (!P.on || bp) return;
+      // The tabs out of sight wait for the wall to be gone too (endBoot).
+      if (!P.on || bp || P.fading) return;
       const near = [P.tab, ...neighbours()].find((k) => stale.has(k)) || [...stale][0];
       if (near) drawView(near);
       drawLater();
@@ -1977,6 +1978,7 @@
   // Everything on screen, brought up to date in place.
   function refresh() {
     if (!P.on) return;
+    if (P.fading) { P.held = true; return; }
     pcMix();
     // Big Picture mode covers the phone layout: only it is drawn again, the rest once it closes.
     if (bp) return bpDraw();
@@ -2106,8 +2108,18 @@
     Promise.race([Promise.all(pics.map(pictureIn)), wait(1200)]).then(() => requestAnimationFrame(() => {
       // The first time on this phone (or Run first-time setup again): a few steps before Home.
       if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
+      // While the wall fades, nothing is drawn again: what came in meanwhile (the trending list, the
+      // saves, the achievements) redrew Home under the fade, and on a phone that was the stutter
+      // as the wall gave way. It's drawn once, after.
+      P.fading = true;
       b.classList.add('out');
-      setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 700);
+      setTimeout(() => {
+        b.hidden = true;
+        b.innerHTML = '';
+        P.fading = false;
+        if (P.held) { P.held = false; refresh(); }
+        drawLater();
+      }, 700);
     }));
   }
   // The pictures a page shows on the screen right now.
