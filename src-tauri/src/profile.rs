@@ -2671,7 +2671,7 @@ fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
 
 pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     let folder = p.is_dir();
-    // A game packed in an archive: unpacked first (set_game_copy does that for .7z and .zip).
+    // A game packed in an archive: unpacked first (set_game_copy does that for .7z, .zip and .rar).
     if let Some(ext) = packed(g, p) {
         return Err(format!("That's a compressed file (.{ext}). Unpack it first with 7-Zip or Windows, then pick the game file inside it."));
     }

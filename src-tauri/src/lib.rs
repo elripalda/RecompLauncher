@@ -6290,9 +6290,9 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
 }
 
 /// A file picked for an input, as it's kept, or why not: the update's own check for an update;
-/// for the main file and any file that says how to tell it's the right one, a .7z or .zip unpacked
-/// first, a folder one level off put right, then the copy's checks. Any other file only has to be
-/// the kind the input takes. The one picked before, picked again, was checked then.
+/// for the main file and any file that says how to tell it's the right one, a .7z, .zip or .rar
+/// unpacked first, a folder one level off put right, then the copy's checks. Any other file only
+/// has to be the kind the input takes. The one picked before, picked again, was checked then.
 fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, path: PathBuf) -> Result<PathBuf, String> {
     if inputs::picked(g, &i.id).as_ref() == Some(&path) {
         return Ok(path);
@@ -6310,7 +6310,7 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     }
     let need = i.as_copy();
     let mut copy = path;
-    if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip")) {
+    if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip" | "rar")) {
         copy = unpack_copy(st, &need, &copy)?;
     }
     // A folder one level off (the one around the game's files, or one inside them): the right one
@@ -11844,6 +11844,25 @@ mod tests {
         // The same one, set up before (an adopted game inside the player's copy): not checked again.
         g.setup_inputs.insert("game".into(), game.clone());
         assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, game.clone()).unwrap(), game);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A ROM picked in a .rar is unpacked beside it and the file inside is used, as for a .7z or
+    /// .zip. Free tools can't make a .rar, so the sample is the unrar crate's own test archive
+    /// (data/version.rar from unrar 0.5.8, MIT or Apache-2.0): one 11-byte file named VERSION.
+    #[test]
+    fn take_pick_unpacks_a_rom_picked_in_a_rar() {
+        let (d, game) = take_pick_dir("rar");
+        let st = app_in(&d, Library::default());
+        let packed = d.join("My Games/Game (USA).rar");
+        std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
+        std::fs::write(&packed, include_bytes!("../testdata/version.rar")).unwrap();
+        let mut p: crate::profile::Profile = serde_json::from_value(serde_json::json!({ "format": 1, "game": { "kind": "file", "label": "Your ROM" }, "start": { "program": ["g"] } })).unwrap();
+        p.lift_game();
+        let g = Installed { path: game, ..Default::default() };
+        let rom = super::take_pick(&st, &p, p.main_input().unwrap(), &g, packed).unwrap();
+        assert_eq!(rom, d.join("My Games/Game (USA)/VERSION"));
+        assert_eq!(std::fs::read(&rom).unwrap().len(), 11);
         let _ = std::fs::remove_dir_all(&d);
     }
 
