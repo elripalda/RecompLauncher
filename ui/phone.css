@@ -911,10 +911,12 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 #phone.ph-padnav .ph-padon{outline:3px solid var(--acc);outline-offset:3px;scroll-margin:96px 24px 120px}
 #phone:not(.ph-padnav) .ph-padon{outline:0}
 /* Library as Cover Flow: the row is drawn in 3D around the cover in the middle. */
-.ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important;--fw:calc(min(50vh, 340px) / 1.5)}
+/* The cover in the middle fits the room left between the heading and the name, with space for the
+   controller's ring: a bigger Big Picture size, or a short screen, makes it smaller, never cut off. */
+.ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important}
 .ph-bpflow .ph-bphead{flex:none}
-.ph-flow{position:relative;flex:1;min-height:0;perspective:900px;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
-.ph-flowrow{position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d}
+.ph-flow{position:relative;flex:1;min-height:0;container-type:size;perspective:900px;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
+.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d}
 .ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;transition:transform .42s cubic-bezier(.2,.8,.2,1);will-change:transform}
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
 .ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
