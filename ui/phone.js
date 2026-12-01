@@ -381,7 +381,7 @@
     return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null)).join('')}</div></section>`;
   }
   // A row of Home and its See All page: its name, its games in order, and the line under each one.
-  const verLine = (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '');
+  const verLine = (a) => esc(a.version ? verText(a.version) : '');
   function rowList(k) {
     const all = pool();
     if (k.startsWith('genre:')) { const g = k.slice(6); return { name: t(GENRES[g] || ''), list: all.filter((a) => a.genre === g).sort(byDl), sub: null }; }
@@ -788,7 +788,7 @@
       <div class="ph-gph">${img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>
       <div class="ph-gpb">
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${a.origin ? `<span class="ph-tag">${conDot(a.origin)}${esc(conName(a))}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
-        ${stats.length ? `<div class="ph-stats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
+        ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
@@ -1173,7 +1173,7 @@
     el.sheet.style.transform = '';
     el.scrim.classList.remove('on');
   }
-  const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
+  const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
   function menuSheet(id) {
     const a = appOf(id);
@@ -2549,7 +2549,7 @@
       ['cont', t('Continue Playing'), played, (a) => esc(playedFor(S.library[a.id]))],
       ['trend', t('Trending This Week'), ranked(), null],
       ['saved', t('Saved for Later'), saved, null],
-      ['upd', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '')],
+      ['upd', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? verText(a.version) : '')],
       ['new', t('Just Added'), [...all].sort(byNew), null],
       ['pop', t('Popular on Android'), [...all].sort(byDl), null],
     ];
@@ -2744,7 +2744,7 @@
     if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
     if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
-    return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
+    return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
   // Settings: the phone layout's, and the big-screen Big Picture mode's, that matter on a phone.
   function bpSettings() {
