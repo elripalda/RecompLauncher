@@ -86,12 +86,14 @@ fn proton_passes_copy(copy: Option<&Path>, windows_build: bool, args: &[String],
     args.iter().chain(env.iter().map(|(_, v)| v)).any(|a| a.contains(&wine) || a.contains(&*copy.to_string_lossy()))
 }
 
-/// Ours named one save folder (no patterns), and the player hasn't picked their own.
+/// Ours named one save folder (no patterns), and the player hasn't picked their own. Kept as it's
+/// written ({install}/saves), like every save place, so it follows the game when it moves and
+/// lines up on another PC.
 fn save_folder(g: &Installed, p: &Profile) -> Option<String> {
     if g.save_place.is_some() || p.saves.len() != 1 || p.saves[0].contains('*') {
         return None;
     }
-    Some(crate::saves::resolve_for(&p.saves[0], g).to_string_lossy().into_owned())
+    Some(p.saves[0].clone())
 }
 
 fn quoted(s: &str) -> String {
@@ -198,7 +200,11 @@ mod tests {
         let p = ours(serde_json::json!({ "format": 1, "saves": ["{install}/saves"] }), Origin::Store);
         let m = plan(&game(&d), &p, None, false).unwrap();
         assert_eq!(m.exe, None);
-        assert_eq!(m.save_place, Some(d.join("saves").to_string_lossy().into_owned()));
+        assert_eq!(m.save_place.as_deref(), Some("{install}/saves"));
+        // Moved to another drive, the save folder is the new folder's.
+        let mut moved = game(&d.join("elsewhere"));
+        moved.save_place = m.save_place.clone();
+        assert_eq!(crate::saves::resolve_for(moved.save_place.as_deref().unwrap(), &moved), d.join("elsewhere").join("saves"));
         let _ = BTreeMap::<String, usize>::new();
         let _ = std::fs::remove_dir_all(&d);
     }
