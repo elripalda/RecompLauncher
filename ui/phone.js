@@ -770,7 +770,7 @@
   // (the website's ach_open, the usual), signing in is all it takes; signed out, the website can't
   // say, so that's assumed. Closed, testers sign up on the PC's Achievements page.
   function achLine(signed, st, pending) {
-    if (!signed) return t('Sign in to start earning achievements.');
+    if (!signed) return t('Sign in to start unlocking achievements.');
     if (pending) return t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.');
     return st.open === false ? t('Sign up as a tester on the Achievements page on your PC.') : t('Loading…');
   }

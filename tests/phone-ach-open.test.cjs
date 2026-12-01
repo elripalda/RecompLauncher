@@ -11,7 +11,7 @@ const body = phone.match(/^ {2}function achLine\(signed, st, pending\) \{[\s\S]*
 const achLine = new Function('t', `${body} return achLine;`)((s) => s);
 
 test('signed out: sign in, that\'s all', () => {
-  assert.equal(achLine(false, {}, false), 'Sign in to start earning achievements.');
+  assert.equal(achLine(false, {}, false), 'Sign in to start unlocking achievements.');
 });
 
 test('signed in while they\'re open: the page is on its way', () => {
