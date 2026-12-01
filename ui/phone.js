@@ -203,10 +203,13 @@
     const have = new Set(chart.map((a) => a.id));
     return chart.concat([...all].sort((x, y) => (Number(y.players) || 0) - (Number(x.players) || 0) || byDl(x, y)).filter((a) => !have.has(a.id)).slice(0, TOP - chart.length));
   }
-  // The line under a game in a list: its console, then how many play it.
-  function listLine(a) {
+  // The line under a game in a list: its console, then the number the list is ranked by:
+  // downloads (Popular, and most rows), or how many play it (Most Played). Players under a list
+  // ranked by downloads made the order look wrong.
+  function listLine(a, by = pref.sort() === 'played' ? 'players' : 'dl') {
     const n = Number(a.players) || 0;
-    const who = n > 0 ? tn(n, '1 player', '{n} players') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
+    const pl = n > 0 ? tn(n, '1 player', '{n} players') : '', dl = a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : '';
+    const who = by === 'players' ? pl || dl : dl || pl;
     return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), who].filter(Boolean).join(' · '))}`;
   }
   // What a download is doing right now, in a few words.
@@ -761,7 +764,7 @@
   function subHTML(s) {
     if (s.t === 'con') {
       const c = consoles().find((x) => x.k === s.k) || { k: s.k, name: originName(s.k), list: [] };
-      return `<span class="ph-spglow" style="--c:${conColor(c.k)}"></span>${subHead(c.name, tn(c.list.length, '1 game', '{n} games'), c.k)}<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px">${c.list.map((a) => card(a)).join('')}</div></div>`;
+      return `<span class="ph-spglow" style="--c:${conColor(c.k)}"></span>${subHead(c.name, tn(c.list.length, '1 game', '{n} games'), c.k)}<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px">${c.list.map((a) => card(a, listLine(a, 'dl'))).join('')}</div></div>`;
     }
     if (s.t === 'cons') {
       const cons = consoles();
