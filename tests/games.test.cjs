@@ -75,6 +75,20 @@ test('a game\'s own project picture comes with it', () => {
   assert.equal(c.ids.get('cogbox--gow1').project_cover, '/g1-p.jpg');
 });
 
+test('an installed series shows the art the catalog has now, not the art it had at start', () => {
+  // The core's list of an installed recomp's games is read as the window opens; covers added on the
+  // website later come with the catalog, and showed as the recomp's cover for every game until a restart.
+  const c = ctx();
+  install(c);
+  c.S.gameSets.cogbox.games = COG.games.map((g) => ({ id: g.id, name: g.name, args: g.args }));
+  const now = Object.assign({}, COG, { games: COG.games.map((g) => Object.assign({}, g, { cover: '/' + g.id + '.jpg' })) });
+  c.ids = new Map([['cogbox', now]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow3').cover, '/gow3.jpg');
+  assert.equal(c.ids.get('cogbox--gow3').project_cover, '');
+  assert.equal(c.ids.get('cogbox--gow1').menuPick, false, 'what plays is still the core\'s list');
+});
+
 test('a game takes the recomp\'s game picture, not one the player set for the recomp', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', Object.assign({}, COG, { hero: 'local:C:/c/mine.jpg', _hero: '/cogh.jpg' })]]);
