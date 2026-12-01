@@ -1337,7 +1337,7 @@ const OLD_WORDS: [&str; 4] = ["classic", "legacy", "old", "fallback"];
 const QUICK_WORDS: [&str; 3] = ["play", "quick", "direct"];
 
 /// The version of find_exe's rules. Raise it when they pick better, and installs picked by older
-/// rules get looked at again on their next Play (own_setup::pending).
+/// rules get looked at again on their next Play (repick::look_again).
 pub const EXE_RULES: u8 = 22;
 
 /// Words in the name of a program that comes with a game but is one of its tools: a translator,
@@ -1480,31 +1480,21 @@ fn is_linux_script(p: &Path) -> bool {
     p.extension().map(|e| e.eq_ignore_ascii_case("sh")).unwrap_or(false)
 }
 
-/// Words in the name of a program that has to run once before the game: its installer, or the
-/// first-time setup that unpacks the game's files from the player's copy.
+/// Words in the name of an installer or a first-time setup program.
 const SETUP_WORDS: [&str; 9] = ["setup", "install", "installer", "unpack", "firstrun", "instalar", "instalador", "installation", "instalacja"];
 /// Installers that come with a game but aren't for it: runtimes, drivers and uninstallers.
 const NOT_A_SETUP: [&str; 14] = ["unins", "uninstall", "uninstaller", "vc", "vcredist", "redist", "dxsetup", "directx", "dotnet", "netfx", "webview2", "vulkan", "driver", "runtime"];
 
-/// The program in a release that has to run before the game can, relative to `dir`. With no game
-/// program (`game` None) it's the release's own installer (MaddenNFL08-Recompiled-Setup.exe), which
-/// puts the game somewhere else. Beside a game program, it's a first-time setup made for that game
-/// (Tenkaichi3Decomp-setup.exe next to Tenkaichi3Decomp.exe), or one named only "Setup".
 /// A Windows Installer package (.msi).
 pub fn is_msi(p: &Path) -> bool {
     p.extension().map(|e| e.eq_ignore_ascii_case("msi")).unwrap_or(false)
 }
 
-pub fn find_setup(dir: &Path, os: &str, game: Option<&Path>) -> Option<PathBuf> {
-    // A release that's a Windows Installer package: that's its setup.
-    if os == "windows" {
-        let mut msi: Vec<PathBuf> = fs::read_dir(dir).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.is_file() && is_msi(p)).collect();
-        msi.sort();
-        if let Some(p) = msi.into_iter().next().and_then(|p| p.strip_prefix(dir).ok().map(Path::to_path_buf)) {
-            return Some(p);
-        }
-    }
-    let game_t: Vec<String> = game.and_then(|g| g.file_stem()).and_then(|s| s.to_str()).map(tokens).unwrap_or_default();
+/// The installer or setup program in a download, relative to `dir`: a Windows Installer package,
+/// or a program named like one (MaddenNFL08-Recompiled-Setup.exe, "Instalar …"), in the folder or
+/// one down. RecompLauncher never runs it (lib.rs, own_program): with no game program beside it,
+/// the download has nothing to play.
+pub fn find_installer(dir: &Path) -> Option<PathBuf> {
     let mut best: Option<(usize, PathBuf)> = None;
     let mut stack = vec![(dir.to_path_buf(), 0usize)];
     while let Some((d, depth)) = stack.pop() {
@@ -1521,24 +1511,8 @@ pub fn find_setup(dir: &Path, os: &str, game: Option<&Path>) -> Option<PathBuf> 
                 }
                 continue;
             }
-            if mac_metadata(&p) || !(is_program(&p, os) || (os == "windows" && is_script(&p))) {
-                continue;
-            }
-            let t = tokens(p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
-            if !t.iter().any(|x| SETUP_WORDS.contains(&x.as_str())) || t.iter().any(|x| NOT_A_SETUP.iter().any(|n| x == n || x.starts_with("unins"))) {
-                continue;
-            }
-            if game.is_some() {
-                // Beside a game, only a setup named for that program (Tenkaichi3Decomp-setup next
-                // to Tenkaichi3Decomp), or plain Setup. BotW-Native-Setup next to BotWLauncher
-                // installs the same thing somewhere else: not needed.
-                let only_setup = t.iter().all(|x| SETUP_WORDS.contains(&x.as_str()));
-                let for_it = t.iter().filter(|x| !SETUP_WORDS.contains(&x.as_str())).all(|x| game_t.contains(x));
-                if !only_setup && !for_it {
-                    continue;
-                }
-            }
-            if best.as_ref().map(|(b, _)| depth < *b).unwrap_or(true) {
+            let shallower = best.as_ref().map(|(b, _)| depth < *b).unwrap_or(true);
+            if shallower && is_installer_file(&p) {
                 best = Some((depth, p));
             }
         }
@@ -1546,7 +1520,23 @@ pub fn find_setup(dir: &Path, os: &str, game: Option<&Path>) -> Option<PathBuf> 
     best.and_then(|(_, p)| p.strip_prefix(dir).ok().map(Path::to_path_buf))
 }
 
-/// Whether a program's name says it's an installer or first-time setup (see find_setup).
+/// An installer's file: a Windows Installer package, or a program (a Windows one too, on Linux)
+/// named like a setup that isn't a runtime's installer or an uninstaller.
+fn is_installer_file(p: &Path) -> bool {
+    if mac_metadata(p) {
+        return false;
+    }
+    if is_msi(p) {
+        return true;
+    }
+    let program = is_program(p, "windows") || is_program(p, crate::assets::os_now());
+    let t = tokens(p.file_stem().and_then(|s| s.to_str()).unwrap_or(""));
+    let named_setup = t.iter().any(|x| SETUP_WORDS.contains(&x.as_str()));
+    let not_ours = t.iter().any(|x| NOT_A_SETUP.iter().any(|n| x == n || x.starts_with("unins")));
+    program && named_setup && !not_ours
+}
+
+/// Whether a program's name says it's an installer or first-time setup (see find_installer).
 pub fn looks_like_setup(p: &Path) -> bool {
     // A Windows Installer package is always one.
     if is_msi(p) {
@@ -2126,12 +2116,11 @@ mod tests {
     }
 
     #[test]
-    fn a_macs_metadata_file_is_never_the_setup() {
+    fn a_macs_metadata_file_is_never_the_installer() {
         let d = tmp("appledouble-setup");
-        put(&d.join("Game.exe"), 2_000_000);
         put(&d.join("Game-setup.exe"), 1_000_000);
         mac_metadata_beside(&d.join("Game-setup.exe"));
-        assert_eq!(find_setup(&d, "windows", Some(Path::new("Game.exe"))), Some(PathBuf::from("Game-setup.exe")));
+        assert_eq!(find_installer(&d), Some(PathBuf::from("Game-setup.exe")));
     }
 
     #[test]
@@ -2702,12 +2691,12 @@ mod tests {
 
     #[test]
     fn installers_in_other_languages_and_diagnostic_scripts() {
-        // An installer named in Portuguese is the setup, not the game.
+        // An installer named in Portuguese is an installer, not the game.
         let d = tmp("gowhd");
         sparse(&d.join("Instalar God of War Collection.exe"), 4_000_000);
         let names = ["God of War Collection (VitaRT)", "GOD-OF-WAR-HD-COLLECTION", "God of War Collection"];
         assert!(find_exe(&d, "windows", &names).is_none());
-        assert_eq!(find_setup(&d, "windows", None).unwrap(), PathBuf::from("Instalar God of War Collection.exe"));
+        assert_eq!(find_installer(&d).unwrap(), PathBuf::from("Instalar God of War Collection.exe"));
         assert!(looks_like_setup(Path::new("Instalador Juego.exe")));
         // A start script for diagnostics isn't how the game starts.
         let d = tmp("monado");
@@ -2718,10 +2707,10 @@ mod tests {
     }
 
     #[test]
-    fn a_windows_installer_package_is_the_setup() {
+    fn a_windows_installer_package_is_an_installer() {
         let d = tmp("msi");
         sparse(&d.join("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"), 9_000_000);
-        assert_eq!(find_setup(&d, "windows", None).unwrap(), PathBuf::from("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"));
+        assert_eq!(find_installer(&d).unwrap(), PathBuf::from("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"));
         assert!(looks_like_setup(Path::new("OpenGOAL-Launcher_2.11.2_x64_en-US.msi")));
         assert!(find_game_exe(&d, "windows", &["OpenGOAL Launcher"]).is_none());
         assert_eq!(crate::assets::kind("OpenGOAL-Launcher_2.11.2_x64_en-US.msi"), Some("msi"));
@@ -2732,7 +2721,7 @@ mod tests {
     }
 
     #[test]
-    fn picks_the_launcher_and_its_setup() {
+    fn picks_the_launcher_not_its_tools_or_setup() {
         // CTR Nitro-Fueled: the launcher on top, the much bigger engine in bin.
         let d = tmp("octr");
         sparse(&d.join("bin/sacredfire.exe"), 165_566_464);
@@ -2742,20 +2731,19 @@ mod tests {
         sparse(&d.join("python/python.exe"), 106_208);
         let names = ["CTR Nitro-Fueled Online", "OCTR-NitroFueled-PC", "Crash Team Racing Nitro-Fueled"];
         assert_eq!(find_exe(&d, "windows", &names).unwrap(), PathBuf::from("Crash\u{2122} Team Racing Nitro-Fueled.exe"));
-        assert!(find_setup(&d, "windows", Some(Path::new("x.exe"))).is_none());
-        // Tenkaichi 3: the game, and the setup that has to run first.
+        assert!(find_installer(&d).is_none());
+        // Tenkaichi 3: the game, not the setup beside it.
         let d = tmp("bt3");
         sparse(&d.join("Tenkaichi3Decomp.exe"), 7_492_097);
         sparse(&d.join("Tenkaichi3Decomp-setup.exe"), 1_550_430);
         let exe = find_exe(&d, "windows", &["Tenkaichi 3 Decomp", "Tenkaichi3Decomp"]).unwrap();
         assert_eq!(exe, PathBuf::from("Tenkaichi3Decomp.exe"));
-        assert_eq!(find_setup(&d, "windows", Some(&exe)).unwrap(), PathBuf::from("Tenkaichi3Decomp-setup.exe"));
-        // Madden NFL 08: only an installer. It's never the game, it's the setup.
+        // Madden NFL 08: only an installer. It's never the game.
         let d = tmp("madden");
         sparse(&d.join("MaddenNFL08-Recompiled-Setup.exe"), 3_000_000);
         let names = ["Madden NFL 08 Recompiled", "MaddenNFL08-Recompiled", "Madden NFL 08"];
         assert!(find_exe(&d, "windows", &names).is_none());
-        assert_eq!(find_setup(&d, "windows", None).unwrap(), PathBuf::from("MaddenNFL08-Recompiled-Setup.exe"));
+        assert_eq!(find_installer(&d).unwrap(), PathBuf::from("MaddenNFL08-Recompiled-Setup.exe"));
         // Where it installs: the launch script goes ahead of the program.
         let d = tmp("madden-dist");
         sparse(&d.join("dist/madden08.exe"), 90_000_000);
@@ -2772,7 +2760,6 @@ mod tests {
         sparse(&d.join("BotW-Native-Setup.exe"), 3_519_943);
         let exe = find_exe(&d, "windows", &["BotW Native", "BotW-Native", "The Legend of Zelda: Breath of the Wild"]).unwrap();
         assert_eq!(exe, PathBuf::from("BotWLauncher.exe"));
-        assert!(find_setup(&d, "windows", Some(&exe)).is_none());
         // inFAMOUS Second Son: its launcher, not the classic one or the quick-play program.
         let d = tmp("iss");
         sparse(&d.join("inFAMOUS Second Son (classic).exe"), 2_887_589);
@@ -2786,12 +2773,12 @@ mod tests {
         sparse(&d.join("VCSLauncher.exe"), 80_896);
         sparse(&d.join("INSTALL_TEXTURE_PACK.bat"), 2055);
         assert_eq!(find_exe(&d, "windows", &["Vice City Stories Recomp", "vice-city-stories-recomp"]).unwrap(), PathBuf::from("VCSLauncher.exe"));
-        // Runtimes that come along aren't the game's setup.
+        // Runtimes that come along aren't an installer for the game.
         let d = tmp("redist");
         sparse(&d.join("Game.exe"), 9_000_000);
         sparse(&d.join("vc_redist.x64.exe"), 9_000_000);
         sparse(&d.join("DirectX/DXSETUP.exe"), 500_000);
-        assert!(find_setup(&d, "windows", Some(Path::new("Game.exe"))).is_none());
+        assert!(find_installer(&d).is_none());
     }
 
     #[test]

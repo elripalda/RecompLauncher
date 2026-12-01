@@ -213,10 +213,6 @@ pub fn bring_in(st: &App, id: &str, image: &Path) -> Result<Brought, Error> {
     }
     let target = if in_place { g.path.clone() } else { new_folder(&default_lib, &next) };
     next.path = target.clone();
-    // A setup that was the AppImage is nothing to run anymore.
-    if next.setup.as_deref().is_some_and(|s| g.path.join(s) == image) {
-        next.setup = None;
-    }
     if in_place {
         put_in_place(st, &g, next, image, &staged, &staging)?;
     } else {

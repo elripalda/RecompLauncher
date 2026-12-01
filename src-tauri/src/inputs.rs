@@ -45,9 +45,6 @@ pub struct Input {
     /// The one known file (an update): checked when it's picked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
-    /// From the catalog's boot profile only: the game's own setup takes it (crate::profile::GameCopy).
-    #[serde(skip)]
-    pub for_setup: bool,
     /// From the catalog's boot profile only: its check is a common file, not this game's alone.
     #[serde(skip)]
     pub generic: bool,
@@ -85,7 +82,6 @@ impl Input {
             name: self.name.clone(),
             extract: self.extract.clone(),
             generic: self.generic,
-            for_setup: self.for_setup,
             contains: self.contains.clone(),
             update: None,
         }
@@ -133,7 +129,6 @@ impl Input {
             into: g.into.clone(),
             name: g.name.clone(),
             extract: g.extract.clone(),
-            for_setup: g.for_setup,
             generic: g.generic,
             lifted: true,
             ..Default::default()

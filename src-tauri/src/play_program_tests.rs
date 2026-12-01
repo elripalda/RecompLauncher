@@ -1,0 +1,147 @@
+//! What Play starts for a game whose developer doesn't say what starts it (own_program), and what a
+//! shortcut straight to it runs (direct_start): a download that's only an installer is never run,
+//! and a game set up by an earlier launcher's installer support still starts.
+
+use super::*;
+
+const INSTALLER: &str = "This release is an installer. Run its setup from Open Its Folder, then choose the game's program with Set Game Executable.";
+
+fn folder(tag: &str, files: &[&str]) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("rl-play-program-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    for f in files {
+        let p = d.join("game").join(f);
+        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+        std::fs::write(p, b"MZ").unwrap();
+    }
+    d
+}
+
+/// A game in the Library, its program picked by the launcher's current rules.
+fn game(d: &Path, exe: Option<PathBuf>) -> Installed {
+    Installed { id: "hopper".into(), name: "Hopper".into(), path: d.join("game"), exe, exe_rules: install::EXE_RULES, setup_checked: true, ..Default::default() }
+}
+
+fn refusal(r: Res<PathBuf>) -> String {
+    match r {
+        Err(Error::Msg(m)) => m,
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_download_thats_only_a_setup_program_is_not_run() {
+    let d = folder("setup-exe", &["Hopper-Setup.exe"]);
+    let g = game(&d, None);
+    assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_download_thats_only_a_windows_installer_package_is_not_run() {
+    let d = folder("msi", &["Hopper_1.2_x64_en-US.msi"]);
+    let g = game(&d, None);
+    assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_setup_program_left_as_the_games_program_is_not_run() {
+    let d = folder("setup-picked", &["Hopper-Setup.exe"]);
+    let g = game(&d, Some(PathBuf::from("Hopper-Setup.exe")));
+    assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_shortcut_to_a_download_thats_only_an_installer_goes_through_the_launcher() {
+    let d = folder("setup-shortcut", &["Hopper-Setup.exe"]);
+    let g = game(&d, None);
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    assert!(direct_start(&st, "hopper", &g).is_none());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_portable_game_with_a_setup_beside_it_starts_its_program() {
+    let d = folder("beside", &["hopper.exe", "Hopper-Setup.exe"]);
+    let g = game(&d, Some(PathBuf::from("hopper.exe")));
+    assert_eq!(own_program(&g).unwrap(), PathBuf::from("hopper.exe"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_game_with_no_program_found_and_no_installer_asks_the_player() {
+    let d = folder("nothing", &["readme.txt"]);
+    let g = game(&d, None);
+    assert!(refusal(own_program(&g)).starts_with("PICK_EXE|"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Set up by an earlier launcher that ran its installer: the program it found where the installer
+/// put the game (an absolute path), with only the installer left in the game's folder.
+#[test]
+fn a_game_an_earlier_installer_put_elsewhere_still_starts() {
+    let d = folder("installed-elsewhere", &["Hopper-Setup.exe"]);
+    let elsewhere = d.join("Program Files").join("Hopper").join("hopper.exe");
+    std::fs::create_dir_all(elsewhere.parent().unwrap()).unwrap();
+    std::fs::write(&elsewhere, b"MZ").unwrap();
+    let g = game(&d, Some(elsewhere.clone()));
+    assert_eq!(own_program(&g).unwrap(), elsewhere);
+    // Play joins it to the game's folder, which leaves an absolute path as it is.
+    assert_eq!(g.path.join(own_program(&g).unwrap()), elsewhere);
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    assert_eq!(direct_start(&st, "hopper", &g).map(|(exe, _)| exe), Some(elsewhere));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A managed game builds on the player's PC with the program it ships (LostOdysseyRecomp's way),
+/// declared as `prepare` and `start` in its recomplauncher.json: that program runs, even named
+/// like a setup. The rule for downloads that are only an installer is for games the launcher picks
+/// the program of.
+#[test]
+fn a_managed_games_own_program_runs_even_named_like_a_setup() {
+    let d = folder("managed", &["Hopper-Setup.exe"]);
+    let manifest = serde_json::json!({
+        "format": 1,
+        "prepare": { "program": ["Hopper-Setup.exe"], "args": ["--prepare"] },
+        "start": { "program": ["Hopper-Setup.exe"], "args": ["--play"] }
+    });
+    std::fs::write(d.join("game").join("recomplauncher.json"), manifest.to_string()).unwrap();
+    let g = Installed { proton: true, ..game(&d, None) };
+    assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    let (exe, args) = direct_start(&st, "hopper", &g).expect("its own start");
+    assert_eq!(exe, d.join("game").join("Hopper-Setup.exe"));
+    assert_eq!(args, vec!["--play".to_string()]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A listing that's only an installer: the player runs its setup themselves, then picks the game it
+/// installed (outside the game's folder) with Set Game Executable. Play starts that program from
+/// then on, and the launcher never picks again over it.
+#[test]
+fn a_program_the_player_picks_outside_the_folder_starts_with_play() {
+    let d = folder("picked-outside", &["Hopper-Setup.exe"]);
+    let installed = d.join("Program Files").join("Hopper").join("hopper.exe");
+    std::fs::create_dir_all(installed.parent().unwrap()).unwrap();
+    std::fs::write(&installed, b"MZ").unwrap();
+    let g = game(&d, None);
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let picked = set_program(&st, "hopper", &installed.to_string_lossy()).unwrap();
+    assert_eq!((picked.exe.clone(), picked.exe_rules), (Some(installed.clone()), u8::MAX));
+    assert_eq!(own_program(&picked).unwrap(), installed);
+    repick::look_again(&st, "hopper", &picked);
+    let kept = st.lib.lock().unwrap().installed.get("hopper").and_then(|r| r.exe.clone());
+    assert_eq!(kept, Some(installed));
+    let _ = std::fs::remove_dir_all(&d);
+}

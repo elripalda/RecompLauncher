@@ -621,13 +621,6 @@ pub async fn adopt_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
     let p = PathBuf::from(&path);
     let os = crate::assets::os_now();
     let mut out = vec![];
-    // Games in the Library waiting for the program their own installer built (it put the game in a
-    // folder the launcher didn't know): found in the folder picked, they're connected to it.
-    let look = if p.is_dir() { p.clone() } else { p.parent().map(Path::to_path_buf).unwrap_or_default() };
-    for (id, folder, exe) in crate::own_setup::attach_built(&st, &look) {
-        let name = st.lib.lock().unwrap().installed.get(&id).map(|g| g.name.clone()).unwrap_or_default();
-        out.push(Found { id, name, path: folder, exe: exe.file_name().map(PathBuf::from), tag: String::new(), from: "linked".into(), have: true, ..Default::default() });
-    }
     let other = if is_library(&p) { Some(p.clone()) } else { p.parent().filter(|d| is_library(d)).map(Path::to_path_buf) };
     if let Some(root) = other {
         out.extend(from_library(&cat, &root, os).into_iter().filter(|f| !f.missing));
@@ -688,10 +681,7 @@ pub async fn adopt_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
         return Err(Error::Msg("That isn't there.".into()));
     }
     let have: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
-    let linked: Vec<PathBuf> = out.iter().filter(|f| f.from == "linked").map(|f| f.path.clone()).collect();
     mark(&mut out, &have);
-    // Connected just now: shown as in the Library, once.
-    out.retain(|f| f.from == "linked" || !linked.contains(&f.path));
     Ok(out)
 }
 
@@ -934,8 +924,6 @@ pub(crate) fn move_listing_in(st: &App, cat: &Value, from: &str, to: &str) -> Re
         next.size = k.size;
         next.verified = k.verified;
         next.files = k.files.clone();
-        next.setup = k.setup.clone();
-        next.setup_done = k.setup_done;
         next.cloud = k.cloud;
     }
     {
@@ -969,8 +957,6 @@ fn associated_game(g: &Installed, id: &str, entry: Option<&Value>) -> Installed 
     // These describe files supplied by the previous project's release. Treat the files as
     // the player's own until an explicit installation supplies a new manifest.
     next.files.clear();
-    next.setup = None;
-    next.setup_done = false;
     next.setup_checked = true;
     // Remote saves belong to the old project. Keep local backups, and ask before using the
     // new project's cloud saves instead of silently uploading to a different namespace.
