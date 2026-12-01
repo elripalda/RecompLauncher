@@ -49,6 +49,11 @@ class PackagesArgs {
   var pkgs: Array<String> = arrayOf()
 }
 
+@InvokeArg
+class TextArgs {
+  var text: String = ""
+}
+
 // The games' own apps: what's in a downloaded APK, installing and updating it through Android's
 // installer, opening it, uninstalling it, and which are installed. Called from src-tauri/src/android.rs.
 @TauriPlugin
@@ -190,6 +195,20 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     val out = JSObject()
     out.put("granted", filesGranted())
     invoke.resolve(out)
+  }
+
+  // Easy Setup: the player's own copies of their games, as the launcher found them in shared storage
+  // (a JSON list of {path, name, size}). Android's file picker offers them under RecompLauncher
+  // (CopiesProvider), so a game that asks for its file gets the copy from there.
+  @Command
+  fun offerCopies(invoke: Invoke) {
+    val args = invoke.parseArgs(TextArgs::class.java)
+    try {
+      CopiesProvider.offer(activity, args.text)
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "The list couldn't be kept.")
+    }
   }
 
   // Installs (or updates) the APK through Android's own installer, which asks the player to
