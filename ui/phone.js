@@ -917,10 +917,10 @@
     }
     setTimeout(() => { if (!P.stack.length) { gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = ''; } }, 470);
     void a;
-    // The tab it uncovers is brought up to date now if it changed meanwhile; the rest wait until the
-    // page has gone, so nothing heavy runs while it slides away.
-    fresh(P.tab);
-    setTimeout(() => { if (!P.stack.length) refresh(); }, 480);
+    // The tab it uncovers is drawn again once the page has gone, and only if something changed
+    // meanwhile (it's marked stale then; the pages over it were kept up to date all along). Once, and
+    // never while the page slides away: drawing it twice, once mid-slide, made closing stutter.
+    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); } }, 480);
   }
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
