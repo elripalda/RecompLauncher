@@ -36,6 +36,11 @@ body.tv-on #app{visibility:hidden}
 .tv-stage.narrow .tv-nav{justify-self:center}
 .tv-stage.narrow .tv-tab{padding:0 18px}
 .tv-stage.narrow .tv-wm,html.droid .tv-wm{display:none}
+/* Android: the side margins make room for the camera hole (--cut, set by tv.js), which the
+   backdrop reaches under. */
+html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
+html.droid .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut,0px));right:calc(56px + var(--cut,0px))}
+html.droid .tv-rail{right:calc(18px + var(--cut,0px))}
 /* Phones and tablets: the page's top and bottom edges are cut straight instead of faded. The fade is
    a mask over the whole moving page, redrawn on every frame of a drag, and a phone's graphics chip
    (or an emulator's) feels it. The focused game's glow is blurred less, as on Linux. */
