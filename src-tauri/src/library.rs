@@ -774,6 +774,26 @@ pub fn same_path(a: &Path, b: &Path) -> bool {
     n(a) == n(b)
 }
 
+/// The player's library folders (Settings → Library), kept here so every place that decides where a
+/// game's backups go reads the same list without a lock on the whole library.
+static LIBRARIES: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Vec::new());
+
+pub fn set_libraries(libs: Vec<PathBuf>) {
+    *LIBRARIES.write().unwrap() = libs;
+}
+
+/// Tests add their own library: each one's is a folder of its own, so they never clash.
+#[cfg(test)]
+pub fn add_library_for_tests(lib: &Path) {
+    LIBRARIES.write().unwrap().push(lib.to_path_buf());
+}
+
+/// A game's folder right inside one of the player's libraries, where the launcher made it.
+pub fn in_library(game: &Path) -> bool {
+    let Some(parent) = game.parent() else { return false };
+    LIBRARIES.read().unwrap().iter().any(|l| same_path(l, parent))
+}
+
 /// A folder that holds more than one thing of the player's: a drive, their home folder, Downloads,
 /// Desktop, Documents and the like, or a library itself. Never taken as one game's folder, so
 /// never moved or deleted as one.
