@@ -2524,9 +2524,13 @@ async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) ->
 /// The program Play starts for a game whose developer doesn't say what starts it: the one the
 /// launcher picked (or the player did), relative to the game's folder or, for a game an earlier
 /// launcher's installer support put somewhere else, absolute. RecompLauncher plays recomps that come
-/// as portable files: a download that's only an installer or setup program is never run.
+/// as portable files: a download that's only an installer or setup program is never run unless the
+/// player picked it themselves.
 pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
-    let setup_picked = g.exe.as_ref().is_some_and(|e| !e.is_absolute() && install::looks_like_setup(e));
+    // A setup the launcher left as the program (an earlier one, on the release's own installer) is
+    // refused; the player's own pick is theirs, whatever it's called.
+    let players_pick = g.exe_rules == u8::MAX;
+    let setup_picked = !players_pick && g.exe.as_ref().is_some_and(|e| !e.is_absolute() && install::looks_like_setup(e));
     let only_an_installer = g.exe.is_none() && install::find_installer(&g.path).is_some();
     if setup_picked || only_an_installer {
         return Err(Error::Msg("This release is an installer. Run its setup from Open Its Folder, then choose the game's program with Set Game Executable.".into()));

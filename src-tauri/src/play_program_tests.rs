@@ -46,10 +46,20 @@ fn a_download_thats_only_a_windows_installer_package_is_not_run() {
 }
 
 #[test]
-fn a_setup_program_left_as_the_games_program_is_not_run() {
+fn a_setup_the_launcher_left_as_the_program_is_not_run() {
     let d = folder("setup-picked", &["Hopper-Setup.exe"]);
     let g = game(&d, Some(PathBuf::from("Hopper-Setup.exe")));
     assert_eq!(refusal(own_program(&g)), INSTALLER);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The player picked it themselves with Set Game Executable: a program named like a setup is theirs
+/// to start (some recomps' real program has a name like that).
+#[test]
+fn a_program_named_like_a_setup_the_player_picked_starts() {
+    let d = folder("setup-player-picked", &["Hopper-Setup.exe"]);
+    let g = Installed { exe_rules: u8::MAX, ..game(&d, Some(PathBuf::from("Hopper-Setup.exe"))) };
+    assert_eq!(own_program(&g).unwrap(), PathBuf::from("Hopper-Setup.exe"));
     let _ = std::fs::remove_dir_all(&d);
 }
 
