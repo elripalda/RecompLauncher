@@ -10816,11 +10816,11 @@ fn single_instance<R: tauri::Runtime>() -> tauri_plugin_single_instance::Builder
 #[cfg(desktop)]
 static LAUNCHED_WHILE_STARTING: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
 
-/// Keeps a second launch for later when the launcher's state isn't made yet: everything it does
-/// needs it. True when kept.
+/// Keeps a second launch for later when the launcher's state isn't made yet (`managed` false):
+/// everything it does needs it. True when kept.
 #[cfg(desktop)]
-fn kept_for_later<R: tauri::Runtime>(app: &tauri::AppHandle<R>, argv: &[String]) -> bool {
-    if app.try_state::<App>().is_some() {
+fn kept_for_later(managed: bool, argv: &[String]) -> bool {
+    if managed {
         return false;
     }
     LAUNCHED_WHILE_STARTING.lock().unwrap().push(argv.to_vec());
@@ -10836,7 +10836,8 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         app.exit(0);
         return;
     }
-    if kept_for_later(app, &argv) {
+    let managed = app.try_state::<App>().is_some();
+    if kept_for_later(managed, &argv) {
         return;
     }
     match play_arg(&argv) {
@@ -11442,12 +11443,13 @@ pub fn run() {
 mod second_launch_tests {
     use super::*;
 
+    // Not through Tauri's mock app: its code needs Common Controls v6, which only the launcher's
+    // own program gets (tauri-build links the Windows manifest into binaries, not test programs),
+    // so on Windows the test program wouldn't start.
     #[test]
     fn a_second_launch_before_the_launchers_state_is_made_waits_for_the_page() {
-        // Tauri's mock app, with no state managed: as on Windows while the window is being made.
-        let app = tauri::test::mock_app();
         let argv = vec!["recomplauncher".to_string(), "--play".to_string(), "some-game".to_string()];
-        assert!(kept_for_later(app.handle(), &argv));
+        assert!(kept_for_later(false, &argv));
         assert_eq!(std::mem::take(&mut *LAUNCHED_WHILE_STARTING.lock().unwrap()), vec![argv]);
     }
 }

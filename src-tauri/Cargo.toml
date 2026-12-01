@@ -80,8 +80,6 @@ sdl3-sys = { version = "=0.7.2", default-features = false, features = ["build-fr
 [dev-dependencies]
 # DwarFS AppImages for appimage.rs's tests (never part of the launcher itself).
 dwarfs-enc = { version = "0.1", default-features = false, features = ["zstd"] }
-# Tauri's mock app, for tests of what runs before the launcher's state is made.
-tauri = { version = "2", features = ["test"] }
 
 [target.'cfg(windows)'.dependencies]
 # On Windows SDL is built without the C runtime (as SDL's own releases are): its CMake would
