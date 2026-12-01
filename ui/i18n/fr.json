@@ -3757,5 +3757,7 @@
  "In Your Cloud": "Dans votre cloud",
  "Put these back from RecompLauncher on your PC.": "Restaurez-les depuis RecompLauncher sur votre PC.",
  "Install this game on the phone to put one back.": "Installez ce jeu sur le téléphone pour en restaurer une.",
- "On by itself on this phone.": "Activé automatiquement sur ce téléphone."
+ "On by itself on this phone.": "Activé automatiquement sur ce téléphone.",
+ "Add Found Games to the Library": "Ajouter les jeux trouvés à la bibliothèque",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Activé : les recomps des jeux trouvés vont dans votre bibliothèque, prêts à être configurés. Désactivé : ils apparaissent dans Accueil, et vous ajoutez ceux que vous voulez."
 }

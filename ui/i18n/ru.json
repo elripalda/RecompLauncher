@@ -3758,5 +3758,7 @@
  "PC": "ПК",
  "Put these back from RecompLauncher on your PC.": "Их можно восстановить в RecompLauncher на ПК.",
  "Install this game on the phone to put one back.": "Установите эту игру на телефон, чтобы восстановить сохранение.",
- "On by itself on this phone.": "Включён автоматически на этом телефоне."
+ "On by itself on this phone.": "Включён автоматически на этом телефоне.",
+ "Add Found Games to the Library": "Добавлять найденные игры в библиотеку",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Вкл.: рекомпиляции найденных игр попадают в библиотеку, готовые к настройке. Выкл.: они показываются на главной, а вы добавляете те, что хотите."
 }

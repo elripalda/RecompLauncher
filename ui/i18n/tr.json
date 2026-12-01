@@ -3757,5 +3757,7 @@
  "In Your Cloud": "Bulutunda",
  "Put these back from RecompLauncher on your PC.": "Bunları PC'ndeki RecompLauncher'dan geri yükle.",
  "Install this game on the phone to put one back.": "Birini geri yüklemek için bu oyunu telefona yükle.",
- "On by itself on this phone.": "Bu telefonda kendiliğinden açık."
+ "On by itself on this phone.": "Bu telefonda kendiliğinden açık.",
+ "Add Found Games to the Library": "Bulunan Oyunları Kitaplığa Ekle",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Açık: Bulduğu oyunların recomp'ları Kitaplığınıza girer, kurulmaya hazır. Kapalı: Ana sayfada görünürler ve istediklerinizi siz eklersiniz."
 }
