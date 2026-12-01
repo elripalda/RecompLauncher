@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
+import android.view.OrientationEventListener
 import android.view.WindowManager
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -56,11 +57,47 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       // screens instead of the spinning snapshot of a half-drawn page.
       val w = activity.window
       w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE }
-      activity.requestedOrientation =
-        if (args.landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+      if (args.landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else release()
       // Turning the phone by hand afterwards rotates as usual.
       w.decorView.postDelayed({ w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE } }, 2000)
       invoke.resolve()
+    }
+  }
+
+  // Back to the phone layout, which turns with the phone. Android only turns a window when the phone
+  // itself turns, so a phone lying flat (or held upright all along) stayed sideways after Big
+  // Picture mode until it was turned. The phone's own tilt says how to start: sideways if it's held
+  // sideways, upright otherwise (flat counts as upright), then it turns with the phone again.
+  private fun release() {
+    val free = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    if (activity.resources.configuration.smallestScreenWidthDp >= 600) {
+      activity.requestedOrientation = free
+      return
+    }
+    var done = false
+    var tilt: OrientationEventListener? = null
+    val settle = { held: Int ->
+      if (!done) {
+        done = true
+        tilt?.disable()
+        val sideways = held in 45..135 || held in 225..315
+        if (sideways) {
+          activity.requestedOrientation = free
+        } else {
+          activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+          activity.window.decorView.postDelayed({ if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) activity.requestedOrientation = free }, 1200)
+        }
+      }
+    }
+    val l = object : OrientationEventListener(activity) {
+      override fun onOrientationChanged(o: Int) { activity.runOnUiThread { settle(o) } }
+    }
+    tilt = l
+    if (l.canDetectOrientation()) {
+      l.enable()
+      activity.window.decorView.postDelayed({ settle(OrientationEventListener.ORIENTATION_UNKNOWN) }, 300)
+    } else {
+      settle(OrientationEventListener.ORIENTATION_UNKNOWN)
     }
   }
 
