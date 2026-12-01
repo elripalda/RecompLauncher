@@ -26,5 +26,5 @@ test('closed: on the list, or sign up on a PC', () => {
 
 test('the phone never says apply or desktop view', () => {
   assert.doesNotMatch(phone, /apply to be a tester|desktop view/i);
-  assert.equal((phone.match(/achLine\(signed, st, pending\)/g) || []).length, 3, 'both pages use it');
+  assert.equal((phone.match(/achLine\(signed, st, pending\)/g) || []).length, 4, 'both pages and a game\'s page use it');
 });

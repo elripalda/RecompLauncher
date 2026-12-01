@@ -87,3 +87,9 @@ test('a PC game is never offered to install, and says where it plays', () => {
   // The phone's own lists never take them (pool keeps to what installs here).
   assert.match(phone, /list: oneEach\(visible\(\)\.filter\(\(a\) => forOS\(a\) && !a\.soon\)\)/);
 });
+
+test('switched off for now: no switch in Settings, and a phone that had it on shows its own games', () => {
+  assert.match(phone, /const PC_DISCOVERY = false;/);
+  assert.match(phone, /const pcOn = \(\) => PC_DISCOVERY && /);
+  assert.match(phone, /\$\{PC_DISCOVERY \? srow\(t\('PC Discovery'\)/);
+});

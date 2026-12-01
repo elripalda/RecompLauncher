@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -20,6 +21,19 @@ class MainActivity : TauriActivity() {
   private var lightBars = false
   // Called when the room at the edges changes (ScreenPlugin tells the page).
   var onInsets: (() -> Unit)? = null
+  // The page. Android gives a view focus only on the first touch, and a controller's buttons and
+  // stick reach only the view with focus, so a player who picked up a controller first (a handheld,
+  // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
+  // it's made, and again whenever the window comes back to the front.
+  private var web: WebView? = null
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    web = webView
+    webView.isFocusableInTouchMode = true
+    // Once it's in the window: a view that isn't there yet can't take focus.
+    webView.post { webView.requestFocus() }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -58,7 +72,10 @@ class MainActivity : TauriActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) showBars()
+    if (hasFocus) {
+      showBars()
+      web?.let { if (!it.hasFocus()) it.requestFocus() }
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

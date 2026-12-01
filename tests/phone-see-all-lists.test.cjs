@@ -12,7 +12,7 @@ test('each row of Home has its own See All list', () => {
   const home = body('viewHome');
   assert.doesNotMatch(home, /data-tab="catalog">\$\{esc\(t\('See All'\)\)\}/);
   assert.match(home, /data-sub="list" data-k="\$\{k\}"/);
-  assert.match(home, /\['popular', 'updated', 'new'(, 'played')?\]\.map/);
+  assert.match(home, /\['popular', 'easy', 'updated', 'new'(, 'played')?\]\.map/);
 });
 
 test('the lists are the rows themselves, in the same order', () => {
