@@ -640,6 +640,39 @@ body.phone-on .signin-qr{display:none}
 
 /* ---------- Reviews (a game's page, Big Picture mode, and their sheets) ---------- */
 .ph-revbox:empty{display:none}
+/* A game's achievements */
+.ph-achbox:empty{display:none}
+.ph-ach{padding:16px;display:flex;flex-direction:column;gap:12px}
+.ph-ach h2{font-size:17px}
+.ph-ach .acts{gap:8px}
+.ph-ach .acts .ph-btn{height:42px;font-size:14px;padding:0 16px;flex:1}
+.ph-achn{font:600 14px var(--ff)}
+.ph-achsum{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.ph-achsum b{font:800 22px/1 var(--ff);letter-spacing:-.01em}
+.ph-achsum small{font-size:12.5px;color:var(--mut)}
+.ph-achbar{height:6px;border-radius:99px;background:var(--p3);overflow:hidden}
+.ph-achbar i{display:block;height:100%;border-radius:inherit;background:var(--acc)}
+.ph-achbar.gold i{background:#f5c84b}
+.ph-achwin{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(180,192,210,.12);color:var(--fg)}
+.ph-achwin.gold{background:rgba(245,200,75,.14);color:#f5c84b}
+.ph-achwin b{font-size:15px}
+.ph-achwin small{font-size:12px;color:var(--mut)}
+.ph-achl{display:flex;flex-direction:column}
+.ph-achrow{display:flex;align-items:flex-start;gap:12px;padding:10px 0}
+.ph-achrow+.ph-achrow{border-top:1px solid var(--edge)}
+.ph-achrow>.ph-ic{flex:none;margin-top:1px;color:var(--dim)}
+.ph-achrow.got>.ph-ic{color:#f5c84b;fill:#f5c84b}
+.ph-achrow b{font-size:14px}
+.ph-achrow:not(.got) b{color:var(--mut)}
+.ph-achrow small{display:block;font-size:12px;line-height:1.4;color:var(--mut);margin-top:2px}
+.ph-achrow em{font-style:normal;font-size:12px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ph-achpr{display:block;height:4px;margin-top:6px;border-radius:99px;background:var(--p3);overflow:hidden}
+.ph-achpr i{display:block;height:100%;background:var(--acc)}
+#phone[data-theme="light"] .ph-achwin.gold,#phone[data-theme="light"] .ph-achrow.got>.ph-ic{color:#a87400;fill:#d9a514}
+#phone[data-theme="light"] .ph-achbar.gold i{background:#d9a514}
+.ph-sheet .ph-achwin{margin-top:14px}
+.ph-sheet .ph-achsum{margin-top:16px}
+.ph-sheet .ph-achbar{margin:10px 0 6px}
 .ph-rev{padding:16px;display:flex;flex-direction:column;gap:12px}
 .ph-rev h2{font-size:17px}
 .ph-rev .acts{gap:8px;flex-wrap:wrap}
