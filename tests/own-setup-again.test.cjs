@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
@@ -33,9 +34,39 @@ test('Run Setup Again is gone while the game runs, or installs or updates', () =
   assert.doesNotMatch(rows({ setup: 'HookshotBuilder.exe' }, { job: true }), /own-setup/);
 });
 
-test('a setup that asks for the copy opens the picker Play opens', () => {
-  const run = fn(app, 'runOwnSetup');
-  assert.match(run, /\/\^NEED_COPY\\|\/\.test\(/);
-  assert.match(run, /delete S\.setup\[id\]; return setupModal\(id\);/);
-  assert.match(fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8'), /run: \(\) => window\.runOwnSetup\(id\)/);
+// Run Setup Again's button, run with invoke answering as the backend does.
+async function runAgain(answer) {
+  const seen = { setupModal: [], fail: [] };
+  const c = vm.createContext({
+    S: { setup: { g: { inputs: [] }, other: { inputs: [] } } },
+    invoke: async (cmd, args) => { seen.invoke = [cmd, { ...args }]; if (answer) throw answer; },
+    setupModal: (id) => { seen.setupModal.push(id); },
+    fail: (e) => { seen.fail.push(e); },
+    window: {},
+  });
+  vm.runInContext(`${fn(app, 'runOwnSetup')}\nthis.runOwnSetup = runOwnSetup;`, c);
+  await c.runOwnSetup('g');
+  return { seen, S: c.S };
+}
+
+test('a setup that asks for the copy opens the picker Play opens', async () => {
+  const { seen, S } = await runAgain(new Error('NEED_COPY|Your Hookshot disc image.'));
+  assert.deepEqual(seen.invoke, ['run_own_setup', { id: 'g' }]);
+  assert.deepEqual(seen.setupModal, ['g']);
+  assert.equal('g' in S.setup, false);
+  assert.equal('other' in S.setup, true);
+  assert.deepEqual(seen.fail, []);
+});
+
+test('any other answer from Run Setup Again is shown as an error', async () => {
+  const err = 'Close the game first.';
+  const { seen, S } = await runAgain(err);
+  assert.deepEqual(seen.fail, [err]);
+  assert.deepEqual(seen.setupModal, []);
+  assert.equal('g' in S.setup, true);
+});
+
+test('a setup that opens has nothing more to ask', async () => {
+  const { seen } = await runAgain(null);
+  assert.deepEqual(seen, { setupModal: [], fail: [], invoke: ['run_own_setup', { id: 'g' }] });
 });
