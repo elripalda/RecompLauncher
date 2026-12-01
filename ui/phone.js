@@ -30,6 +30,10 @@
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
+  // A tab taken off the menu still opens from a link to it (Account's Saves), as a page over the
+  // tabs, as Achievements does from Home's trophy. The Library's panes swipe, so it isn't one.
+  const TAB_PAGES = ['saves', 'ach'];
+  const asPage = (k) => TAB_PAGES.includes(k) && !pref.tabs().includes(k);
   // Display size: a step either side of the design, named by how big it draws. A step further
   // (80% and 122%) was too small to use, or pushed the menu off the bottom of the screen: a size
   // saved as one of those is the nearest step.
@@ -636,8 +640,10 @@
     if (x.found) return t('Saves found, copied after you play');
     return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
   }
-  function viewSaves() {
-    const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Saves'))}</h1><p class="ph-vs">${esc(t('After every session the launcher keeps a copy. Restore an older one any time.'))}</p></header>`;
+  const savesLine = () => t('After every session the launcher keeps a copy. Restore an older one any time.');
+  // As a page (asPage), the page's own header takes the place of the tab's.
+  function viewSaves(page) {
+    const head = page ? '' : `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Saves'))}</h1><p class="ph-vs">${esc(savesLine())}</p></header>`;
     const o = S.savesAll;
     if (!o) { savesLoad(); return head + `<div class="ph-row ph-padx" style="gap:12px;padding-top:26px"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>`; }
     const acc = S.account || {};
@@ -1106,6 +1112,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
+    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in">${viewSaves(true)}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
@@ -1939,6 +1946,7 @@
     placeInd(idx());
   }
   function go(k, anim = true) {
+    if (asPage(k)) return openSub({ t: k });
     // Downloads without a tab of its own lives in the Library.
     if (!pref.tabs().includes(k)) {
       if (k !== 'downloads') return;
@@ -2359,6 +2367,8 @@
     if (b === el.mini) { if (P.stack.length) closeGame(true); closeSub(true); return go('downloads'); }
     if (d.tab) {
       if (P.stack.length) closeGame(true);
+      // Off the menu: a page over the one it was opened from, so Back goes there.
+      if (asPage(d.tab)) return openSub({ t: d.tab });
       closeSub(true);
       // The tab already showing: back to its top, as phone apps do.
       if (d.tab === P.tab) { const v = viewEl(P.tab); if (v) v.scrollTo({ top: 0, behavior: 'smooth' }); return; }
@@ -2474,6 +2484,10 @@
     // Big Picture mode: fingers tap and scroll; the controller's highlight steps aside.
     if (bp) { G = null; if (bp.pad) { bp.pad = false; bpDraw(); } return; }
     if (!P.on || e.target.closest('input')) return;
+    // The phone layout too: a ring left on a button by a controller or keyboard went once the finger
+    // tapped another button, but stayed through swipes and scrolls.
+    const f = document.activeElement;
+    if (f && f.matches('button') && root.contains(f)) f.blur();
     const t0 = e.target, u = el.ui.getBoundingClientRect();
     G = { x: e.clientX, y: e.clientY, at: performance.now(), ax: null, hs: t0.closest('.ph-hs,.ph-hero'), sheet: t0.closest('.ph-sheet'), layer: t0.closest('.ph-gp,.ph-sp'), inPager: !!t0.closest('.ph-pager'), inLib: !!t0.closest('.ph-lp') };
     if (G.layer) G.edge = (e.clientX - u.left) / P.z - parseFloat(getComputedStyle(root).getPropertyValue('--pnl')) < 32;
@@ -2822,11 +2836,28 @@
       right: `<button type="button" class="ph-ibtn solid ph-press" data-act="backup" data-id="${esc(x.id)}" data-key="svb:${esc(x.id)}" aria-label="${esc(t('Back Up Now'))}"${busy(x.id) ? ' disabled' : ''}>${ic('up', 's')}</button>`,
     }).replace(`data-open="${esc(x.id)}"`, `data-act="copies" data-id="${esc(x.id)}"`);
     const quiet = (x) => lrow(x.a, { sub: esc(noSavesLine(x)), right: '' });
-    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}
-      ${withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : ''}
-      ${rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : ''}
-      ${!known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : ''}
-    </div></div>`;
+    const list = withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : '';
+    const later = rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : '';
+    const none = !known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : '';
+    const inCloud = acc.signedIn ? bpCloud() : '';
+    // In the same order as the phone layout's Saves (viewSaves).
+    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}${list}${known.length ? inCloud + later : none + inCloud}</div></div>`;
+  }
+  // What's in the cloud (cloudSection), as Big Picture's rows. A row opens the same sheet: a PC's
+  // copies only shown, a phone's with Restore when the game is here.
+  function bpCloud() {
+    cloudLoad(false);
+    const r = CL.list, list = r ? cloudGames(r) : [];
+    const head = `<div class="ph-bphead" data-key="svc"><h2>${esc(t('In Your Cloud'))}</h2>${list.length ? `<span class="ph-mut">${esc(tn(list.length, '1 game', '{n} games'))}</span>` : ''}</div>`;
+    const note = (html) => `<div class="ph-bpempty" data-f data-key="svcnote">${html}</div>`;
+    if (!r) return head + note(`<span class="ph-spin"></span><span>${esc(t('Loading…'))}</span>`);
+    if (!list.length) return head + note(`${ic('cloud')}<span>${esc(r.error ? t('Can\'t be reached right now') : t('Nothing in the cloud yet'))}</span>`);
+    const row = (e) => {
+      const a = appOf(e.id), n = e.pc.length + e.phone.length;
+      const sub = esc([tf('Last saved {when}', { when: ago(e.newest) }), tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
+      return `<div class="ph-lrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-lmain ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${sub}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span></button></div>`;
+    };
+    return head + list.map(row).join('');
   }
   function bpAch() {
     const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
