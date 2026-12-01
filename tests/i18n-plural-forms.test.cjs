@@ -45,3 +45,33 @@ test('a single form is kept for every count', async () => {
   assert.equal(tf('Disc {n}', { n: 2 }), 'Диск 2');
   assert.equal(tf('Disc {n}', { n: 5 }), 'Диск 5');
 });
+
+// tools/launcher-i18n.py --check on a small copy of the tree: one counted label on the reviewed
+// single-form list, one counted sentence that isn't.
+test('the check takes one form only for the texts on the single-form list', (t) => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-check-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const put = (f, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, f)), { recursive: true });
+    fs.writeFileSync(path.join(root, f), text);
+  };
+  put('tools/launcher-i18n.py', fs.readFileSync(path.join(__dirname, '../tools/launcher-i18n.py'), 'utf8'));
+  put('tools/i18n-single-form.json', JSON.stringify(['Disc {n}']));
+  put('ui/a.js', "tf('Disc {n}', { n }); tf('{n} games', { n });");
+  put('ui/looks.json', '{"looks": []}');
+  fs.mkdirSync(path.join(root, 'src-tauri/src'), { recursive: true });
+  put('ui/i18n/pl.json', JSON.stringify({ 'Disc {n}': 'Dysk {n}', '{n} games': '{n} gier' }));
+  put('ui/i18n/ru.json', JSON.stringify({ 'Disc {n}': 'Диск {n}', '{n} games': '{n} игра|{n} игры|{n} игр' }));
+  put('ui/i18n/uk.json', JSON.stringify({ 'Disc {n}': 'Диск {n}', '{n} games': '{n} ігор' }));
+  const py = process.platform === 'win32' ? 'python' : 'python3';
+  const r = spawnSync(py, [path.join(root, 'tools/launcher-i18n.py'), '--check'], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  if (r.error) return t.skip(`${py} not found`);
+  assert.equal(r.status, 1);
+  const lines = r.stdout.trim().split(/\r?\n/).sort();
+  assert.deepEqual(lines, [
+    "pl: 1 forms, wants 3: '{n} games' -> '{n} gier'",
+    "uk: 1 forms, wants 3: '{n} games' -> '{n} ігор'",
+  ]);
+});
