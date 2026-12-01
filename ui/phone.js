@@ -60,12 +60,24 @@
     // A controller's first press in the phone layout: Ask (the default), switch to the controller
     // view (Big Picture), or keep the phone view and move around it with the controller.
     padMode: () => (ui().pad_tv === true ? 'bp' : ui().pad_tv === false ? 'phone' : 'ask'),
-    lite: () => ui().phone_lite === true,
+    // On or off when the player chose; never chosen, it's on by itself for an older phone (weakPhone).
+    lite: () => (typeof ui().phone_lite === 'boolean' ? ui().phone_lite : weakPhone()),
     still: () => ui().phone_still === true,
     contrast: () => ui().phone_contrast === true,
   };
   // Optimization mode: flat (no blurs, glows or shadows) and no moving extras, for older phones.
   const lite = () => pref.lite();
+  // An older or smaller phone, where blurs and moving extras cost more than they give: Android counts
+  // it as low on memory, or it has under 5 GB or 4 cores or fewer (android_device). Elsewhere the
+  // page's own guess at its memory. Phones like a Galaxy S24 (8 GB, 8 cores) aren't.
+  function weakPhone() {
+    const d = S.droidDev || {};
+    if (d.low === true) return true;
+    const ram = Number(d.ram) || 0, cores = Number(d.cores) || Number(navigator.hardwareConcurrency) || 0;
+    if (ram) return ram < 5000 || (cores > 0 && cores <= 4);
+    const mem = Number(navigator.deviceMemory) || 0;
+    return (mem > 0 && mem <= 2) || (cores > 0 && cores <= 4);
+  }
   // Movement kept to the least: Optimization mode, Reduce motion, or the phone's own setting.
   const still = () => pref.lite() || pref.still() || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
@@ -747,6 +759,9 @@
   const viewDownloads = () => `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Downloads'))}</h1><p class="ph-vs">${esc(t('Downloads keep going while you browse.'))}</p></header>${paneDownloads()}`;
 
   // ---------- Settings ----------
+  // Optimization Mode's line says when it came on by itself, so a player who wonders why it's flat
+  // knows; turning it off (or on) is theirs from then on.
+  const liteLine = () => t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.') + (typeof ui().phone_lite !== 'boolean' && weakPhone() ? ' ' + t('On by itself on this phone.') : '');
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
@@ -800,7 +815,7 @@
         ${srow(t('High Contrast'), t('Stronger text and edges'), sw('contrast', pref.contrast()))}
         ${srow(t('Reduce Transparency'), t('Solid menus and buttons instead of see-through ones'), sw('solid', pref.solid()))}
         ${srow(t('Reduce Motion'), t('Pages change without sliding or zooming'), sw('still', pref.still() || pref.lite(), pref.lite()))}
-        ${srow(t('Optimization Mode'), t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.'), sw('lite', pref.lite()))}</div>
+        ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}</div>
       <div class="ph-panel ph-set" data-key="help"><h3>${esc(t('Help and Privacy'))}</h3>
         ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
@@ -2956,7 +2971,7 @@
       ${row(t('High Contrast'), t('Stronger text and edges'), 'contrast', pref.contrast())}
       ${row(t('Reduce Transparency'), t('Solid menus and buttons instead of see-through ones'), 'solid', pref.solid())}
       ${row(t('Reduce Motion'), t('Pages change without sliding or zooming'), 'still', pref.still() || pref.lite(), pref.lite())}
-      ${row(t('Optimization Mode'), t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.'), 'lite', pref.lite())}
+      ${row(t('Optimization Mode'), liteLine(), 'lite', pref.lite())}
       ${head('help', t('Help and Privacy'))}
       ${go('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report" data-key="s-rep"')}
       ${row(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), 'usage', !!S.settings.share_usage)}
