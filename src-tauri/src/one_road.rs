@@ -66,7 +66,9 @@ pub fn plan(g: &Installed, p: &Profile, copy: Option<&Path>, windows_build: bool
     }
     let (exe, args) = p.command_for(&g.path, copy, &g.picks, windows_build).ok_or(NO_PROGRAM)?;
     let env = p.env_vars(&g.path, copy);
-    if proton_passes_copy(copy, windows_build, &args, &env) {
+    // Every file the player picked, their copy among them.
+    let mut picked = copy.into_iter().chain(p.input_paths.values().map(PathBuf::as_path));
+    if picked.any(|f| proton_passes_copy(Some(f), windows_build, &args, &env)) {
         return Err(PROTON.into());
     }
     if args.iter().chain(env.iter().map(|(_, v)| v)).any(|a| a.contains('"')) {
@@ -203,6 +205,17 @@ mod tests {
         let copy = d.join("disc.iso");
         let p = ours(serde_json::json!({ "format": 1, "start": { "program": ["game.exe"], "args": ["--iso", "{game}"] } }), Origin::Store);
         assert!(plan(&game(&d), &p, Some(&copy), true).unwrap_err().contains("Proton"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // Not only the copy: any file the player picked, such as a DLC, is passed the Windows way too.
+    #[cfg(unix)]
+    #[test]
+    fn proton_games_that_pass_another_picked_file_are_set_up_again() {
+        let d = dir_with("proton-dlc", "game.exe");
+        let mut p = ours(serde_json::json!({ "format": 1, "start": { "program": ["game.exe"], "args": ["--dlc={input:dlc}"] } }), Origin::Store);
+        p.input_paths.insert("dlc".into(), d.join("dlc.pak"));
+        assert!(plan(&game(&d), &p, None, true).unwrap_err().contains("Proton"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

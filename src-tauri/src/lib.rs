@@ -6087,15 +6087,19 @@ fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSe
 fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    profile::find_for(g, &entry).map(|mut p| {
-        p.windows_build = Some(is_windows_build(g));
-        // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
-        inputs::prepare(&mut p, dlss::applies(&st.dir));
-        p.input_paths = inputs::available(&p, g, &st.dir);
-        p.slider_vals = g.slider_vals.clone();
-        p.add_screen_choices(screen_now());
-        p
-    })
+    profile::find_for(g, &entry).map(|p| as_played(p, g, &st.dir))
+}
+
+/// A game's profile as Play uses it: the files the player picked and the sliders they moved filled
+/// in, for this PC (`dir`: the launcher's data folder, where shared keys and DLSS are kept).
+fn as_played(mut p: profile::Profile, g: &Installed, dir: &Path) -> profile::Profile {
+    p.windows_build = Some(is_windows_build(g));
+    // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
+    inputs::prepare(&mut p, dlss::applies(dir));
+    p.input_paths = inputs::available(&p, g, dir);
+    p.slider_vals = g.slider_vals.clone();
+    p.add_screen_choices(screen_now());
+    p
 }
 
 /// The main monitor's size in pixels, for Match My Screen: read when the launcher starts, when a
@@ -8330,7 +8334,7 @@ fn move_to_one_road(st: &App, cat: &Value) {
     for id in ids {
         let Some(entry) = catalog::app(cat, &id).filter(|e| one_road::ours_to_move(e)) else { continue };
         let Some(planned) = st.lib.lock().unwrap().installed.get(&id).cloned() else { continue };
-        let Some(outcome) = one_road_outcome(&planned, entry) else { continue };
+        let Some(outcome) = one_road_outcome(&planned, entry, &st.dir) else { continue };
         let mut l = st.lib.lock().unwrap();
         let Some(g) = l.installed.get_mut(&id) else { continue };
         // An install, update or move landed while it was planned: next time, from what's there then.
@@ -8366,7 +8370,7 @@ fn move_to_one_road(st: &App, cat: &Value) {
 /// One game's move to one road, or None when it can't be looked at right now: its folder's drive
 /// is out, or the copy the player picked is on a drive that's out. It's tried again on the next
 /// catalog load, never kept as a reason to set it up again.
-fn one_road_outcome(g: &Installed, entry: &Value) -> Option<Result<one_road::Moved, String>> {
+fn one_road_outcome(g: &Installed, entry: &Value, dir: &Path) -> Option<Result<one_road::Moved, String>> {
     if !g.path.is_dir() {
         return None;
     }
@@ -8375,6 +8379,9 @@ fn one_road_outcome(g: &Installed, entry: &Value) -> Option<Result<one_road::Mov
     if p.main_input().and_then(|m| g.setup_inputs.get(&m.id)).is_some_and(|c| !c.exists()) {
         return None;
     }
+    // As Play starts it: without the files the player picked filled in, every argument that names
+    // one would be left out of the launch options.
+    let p = as_played(p, g, dir);
     let copy = inputs::main_path(&p, g);
     Some(one_road::plan(g, &p, copy.as_deref(), is_windows_build(g)))
 }
@@ -13985,10 +13992,10 @@ mod one_road_move_tests {
         let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": [PROG], "args": ["--fast"] } } });
         let g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
         // First load: the drive is out, so nothing is decided and nothing is kept.
-        assert!(one_road_outcome(&g, &entry).is_none());
+        assert!(one_road_outcome(&g, &entry, &d).is_none());
         // Next load: it's back, and it moves.
         with_program(&d);
-        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        let m = one_road_outcome(&g, &entry, &d).unwrap().unwrap();
         assert_eq!((m.exe, m.args.as_str()), (Some(PathBuf::from(PROG)), "--fast"));
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -14001,10 +14008,25 @@ mod one_road_move_tests {
         let disc = d.join("out").join("disc.iso");
         let mut g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
         g.setup_inputs.insert("game".into(), disc.clone());
-        assert!(one_road_outcome(&g, &entry).is_none(), "not taken for a game the player hasn't set up");
+        assert!(one_road_outcome(&g, &entry, &d).is_none(), "not taken for a game the player hasn't set up");
         std::fs::create_dir_all(disc.parent().unwrap()).unwrap();
         std::fs::write(&disc, b"x").unwrap();
-        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        let m = one_road_outcome(&g, &entry, &d).unwrap().unwrap();
+        assert_eq!(launch_options::parse(&m.args).unwrap().args, vec!["--iso".to_string(), disc.to_string_lossy().into_owned()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_moved_games_launch_options_keep_the_files_its_arguments_name() {
+        let d = folder("input");
+        with_program(&d);
+        let disc = d.join("disc.iso");
+        std::fs::write(&disc, b"x").unwrap();
+        let input = json!({ "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": ["iso"] }] });
+        let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "inputs": [input], "start": { "program": [PROG], "args": ["--iso", "{input:game}"] } } });
+        let mut g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
+        g.setup_inputs.insert("game".into(), disc.clone());
+        let m = one_road_outcome(&g, &entry, &d).unwrap().unwrap();
         assert_eq!(launch_options::parse(&m.args).unwrap().args, vec!["--iso".to_string(), disc.to_string_lossy().into_owned()]);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -14018,7 +14040,7 @@ mod one_road_move_tests {
         let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": [PROG], "args": ["--iso", "{game}"] }, "game": { "kind": "iso" }, "saves": ["{install}/saves"] } });
         let mut g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
         g.setup_inputs.insert("game".into(), disc.clone());
-        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        let m = one_road_outcome(&g, &entry, &d).unwrap().unwrap();
         g.args = m.args;
         g.save_place = m.save_place;
         // What move_game does with the record once the folder is copied to another drive.
