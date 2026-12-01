@@ -156,7 +156,10 @@
   const pageArt = (a) => heroUrl(a, a && a.hero ? screenW() : 60);
   // With Console Labels on Covers, the console's band across the top, as on a real game box. A band
   // the site marks to push the art down sits above the picture rather than over its top (app.js).
-  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}</span>`;
+  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
+  // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
+  // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
+  const easyDot = (a) => (a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t('Easy Setup'))}">${DISC_S}</span>` : '');
   // A big cover that opens with a smaller copy already on screen (the one just tapped), so it never
   // shows empty, and takes the sharp one once that has loaded and decoded.
   const shownFirst = (sharp, ...smaller) => (SEEN.has(sharp) ? sharp : smaller.find((u) => u && SEEN.has(u)) || sharp);
@@ -388,6 +391,8 @@
       return { name: tf('Because You Played {name}', { name: top.name }), list: same.concat(near), sub: null };
     }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
+    // Every game Easy Setup works for on Android, so players can see which ones take their own copy.
+    if (k === 'easy') return { name: t('Easy Setup'), list: all.filter((a) => needsCopy(a) && !a.soon).sort(byDl), sub: null };
     if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
     return { name: t('Popular on Android'), list: [...all].sort(byDl), sub: null };
   }
@@ -420,7 +425,7 @@
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
+      ${['popular', 'easy', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
       ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
       ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
   }

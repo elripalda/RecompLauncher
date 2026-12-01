@@ -133,6 +133,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* A game with no picture (or one that can't be fetched) shows its name. */
 .ph-cover i{position:absolute;inset:0;display:flex;align-items:flex-end;padding:9px;font:700 12px/1.25 var(--ff);font-style:normal;color:var(--mut)}
+/* Easy Setup: a small green disc in the corner, sized to the cover. */
+.ph-cover .ph-easy{position:absolute;left:6%;bottom:5%;z-index:2;width:clamp(14px,19%,26px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:rgba(6,11,21,.78);box-shadow:0 0 0 1px rgba(62,224,143,.45);color:#3ee08f;pointer-events:none}
+.ph-cover .ph-easy svg{width:62%;height:62%}
 .ph-cover.dim img{filter:brightness(.45)}
 .ph-gcard{display:block;width:108px;min-width:0}
 .ph-gcard .ph-gname{margin-top:7px}
