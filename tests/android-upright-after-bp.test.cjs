@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const kt = fs.readFileSync(path.join(__dirname, '..', 'src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ScreenPlugin.kt'), 'utf8');
+const kt = fs.readFileSync(path.join(__dirname, '..', 'src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ScreenPlugin.kt'), 'utf8').replace(/\r\n/g, '\n');
 
 test('the phone layout starts upright unless the phone is held sideways', () => {
   assert.match(kt, /if \(args\.landscape\) activity\.requestedOrientation = ActivityInfo\.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else release\(\)/);
