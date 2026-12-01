@@ -86,3 +86,17 @@ test('a console whose ROMs can come in a zip takes them in a 7z too', () => {
   assert.ok(zipped.length > 1);
   for (const exts of zipped) assert.ok(exts.includes('7z'), exts.join(','));
 });
+
+test('a console whose ROMs can come in a zip takes them in a rar too, and its tags show it', () => {
+  const table = app.match(/^const SYSTEM_EXTS = \[[^]*?^\];/m)[0];
+  const tags = app.match(/^const fmtTags = .*$/m)[0];
+  const c = vm.createContext({ esc: (s) => s });
+  vm.runInContext(`${table}; ${tags}; this.rows = SYSTEM_EXTS.map(([re, exts]) => [re.source, exts, fmtTags(exts)]);`, c);
+  // Arcade sets are read packed, as .zip or .7z, by the emulator itself: a .rar set isn't one.
+  const zipped = c.rows.filter(([re, exts]) => exts.includes('zip') && !re.includes('arcade'));
+  assert.ok(zipped.length > 1);
+  for (const [, exts, html] of zipped) {
+    assert.ok(exts.includes('rar'), exts.join(','));
+    assert.ok(html.includes('<span class="fmt">.rar</span>'), html);
+  }
+});
