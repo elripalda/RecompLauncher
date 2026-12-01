@@ -139,8 +139,8 @@ test('Before you play doesn\'t ask a self-managed install for the player\'s copy
   assert.match(rows, /const selfRun = !!\(su && su\.own_program\);/);
   assert.match(rows, /const askCopy = !selfRun && !building && feedsCopy\(a\);/);
   assert.match(rows, /if \(cs && askCopy\) rows\.push\(/);
-  assert.match(rows, /else if \(a\.needs && askCopy\) rows\.push\(/);
-  assert.match(rows, /if \(su && su\.needs && askCopy\) rows\.push\(\.\.\.otherFileRows\(id, su\)\);/);
+  assert.match(rows, /else if \(a\.needs && askCopy\) \{/);
+  assert.match(rows, /if \(su && su\.needs && askCopy\) rows\.push\(\.\.\.otherFileRows\(su\)\);/);
 });
 
 test('Before you play doesn\'t ask for the copy while the game builds', () => {

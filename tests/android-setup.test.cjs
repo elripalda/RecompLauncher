@@ -15,7 +15,7 @@ function context(os) {
     TURNKEY_HOW: ['copy'], needsSetup: () => false, builtinBoot: () => ({}),
     t: (s) => s, tf: (s) => s, esc: String,
     status: () => 'get', buildWaits: () => false, copyState: () => null, setupStatus: () => null, copyNotNeeded: () => false,
-    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', pickBtn: () => '', otherFileRows: () => [], systemRows: () => [],
+    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [], systemRows: () => [],
   });
   vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
   return c;

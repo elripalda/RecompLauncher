@@ -1627,8 +1627,6 @@ const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg 
 
 // Before playing: is everything this recomp needs here? Your copy of the game, the graphics
 // driver, the processor, the Windows runtime, and room on the drive.
-// The found copy isn't the right one: the player picks theirs.
-const fixBtn = (id) => `<button type="button" class="btn sm" data-act="found-fix" data-id="${esc(id)}">${esc(t('Not This One'))}</button>`;
 // Everything found for a game (its discs, update and extra content), loaded once per scan.
 async function loadCopies(id) {
   S.copyFiles = S.copyFiles || {};
@@ -1648,7 +1646,8 @@ function copyLine(id) {
   const gap = c && c.missing_discs.length ? ' · ' + tn(c.missing_discs.length, 'Disc {list} is missing', 'Discs {list} are missing').replace('{list}', c.missing_discs.join(', ')) : '';
   return `<button type="button" class="linkish copy-line" data-act="copies" data-id="${esc(id)}">${esc(t('Game detected'))} · ${esc(tn(n, '1 file found', '{n} files found'))}${esc(gap)}</button>`;
 }
-const pickBtn = (id) => `<button type="button" class="btn sm" data-act="found-fix" data-id="${esc(id)}">${esc(t('Choose Your Copy'))}</button>`;
+// Nothing found: "Not found", opening the same list, where Choose Another… points the game at a copy.
+const missLine = (id) => `<button type="button" class="linkish copy-line" data-act="copies" data-id="${esc(id)}">${esc(t('Not found'))}</button>`;
 // The player's copy as Before you play shows it: the file it's set up with (none yet: '') and the
 // formats to ask for. The copy is the game's main input (`copy`); its other files are rows of their
 // own (otherFileRows). Set up before and only due a new build (a new release): its copy is set up.
@@ -1659,15 +1658,17 @@ function copyState(id, su) {
 }
 // The game's other files on Before you play, each as Easy Setup lists it: its update, more discs,
 // keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here.
-function otherFileRows(id, su) {
+// Before you play only says where each stands. Easy Setup (the game's main button) and the Manage
+// tab are where they're picked: a second way in here only confused players, and could start a setup
+// beside one already running.
+function otherFileRows(su) {
   return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path ? true : null,
-    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : '',
-    fix: r.path ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
+    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : t('Not set up yet'), todo: !r.path, fix: '' }));
 }
-// Its last build was stopped partway: Before you play says so, with Set Up to build it again.
+// Its last build was stopped partway: Before you play says so, and the main button sets it up again.
 const BUILD_CUT = N_("Its last build didn't finish. Set it up again before you play.");
-function cutRow(id) {
-  return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Set it up'))}</button>` };
+function cutRow() {
+  return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: '' };
 }
 function readyRows(a) {
   const id = a.id, g = S.library[id], pc = S.pc || {}, rows = [];
@@ -1685,17 +1686,19 @@ function readyRows(a) {
   // (or, after an update, built again from what its setup step kept)
   const builtOnly = !!(cs && !cs.file && st && ((st.ready && st.reason === 'built') || copyNotNeeded(id)));
   if (builtOnly && askCopy) rows.push({ k: t('Your copy of the game'), v: true, d: copyGoneText(id), fix: '' });
-  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file ? true : own ? null : null,
-    d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : t('Insert it once and the launcher sets the game up for you.'), html: !cs.file && own ? copyLine(id) : '',
-    tags: cs.file || own ? '' : fmtTags(cs.exts),
-    fix: cs.file ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(own ? t('Set it up') : t('Insert it'))}</button>` });
+  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file ? true : null,
+    d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : su.copy ? t('Not set up yet') : t('Not found'), html: !cs.file && own ? copyLine(id) : '',
+    tags: cs.file || own ? '' : fmtTags(cs.exts), todo: !cs.file, fix: '' });
   else if (!g && S.easy.has(id) && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : null,
     d: own ? t('It\'s set up for you after it installs.') : t('You insert it after it installs, and the launcher sets the game up.'), html: own ? copyLine(id) : '', tags: own ? '' : fmtTags(copyFormats(id).exts), fix: '' });
-  else if (a.needs && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : g && g.last_played ? true : null,
-    d: own ? '' : g && g.last_played ? t('Set up the first time you played') : t('Not found'), html: own ? copyLine(id) : '',
-    fix: own || (g && g.last_played) ? '' : pickBtn(id) });
-  if (su && su.needs && askCopy) rows.push(...otherFileRows(id, su));
-  if (st && st.detail === 'cut' && askCopy) rows.push(cutRow(id));
+  else if (a.needs && askCopy) {
+    const played = !!(g && g.last_played);
+    rows.push({ k: t('Your copy of the game'), v: own || played ? true : null,
+      d: !own && played ? t('Set up the first time you played') : '', html: own ? copyLine(id) : played ? '' : missLine(id),
+      todo: !own && !played, fix: '' });
+  }
+  if (su && su.needs && askCopy) rows.push(...otherFileRows(su));
+  if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   // Android: what a PC needs for a game (its graphics driver, processor, runtimes, drive) says
   // nothing about a phone. Android itself refuses an app the device can't run.
   if (S.os === 'android') return rows;
@@ -1751,7 +1754,8 @@ const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|
 function readyCard(a) {
   const rows = readyRows(a);
   if (!rows.length) return '';
-  const bad = rows.filter((r) => r.v === false || (r.v === null && r.fix)).length;
+  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does it).
+  const bad = rows.filter((r) => r.v === false || r.todo).length;
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map((r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`).join('')}</div>`;
 }
@@ -8845,18 +8849,6 @@ async function copiesModal(id) {
   }, t('Your Copy of the Game'));
 }
 
-async function fixFound(id) {
-  const p = await pickFile(copyPickOpts(id)).catch(fail);
-  const path = p && (typeof p === 'string' ? p : p.path);
-  if (!path) return;
-  const drop = Object.assign({}, ((S.settings.ui || {}).found_drop) || {});
-  if (drop[id]) drop[id] = drop[id].filter((d) => d !== path);
-  await saveUi({ found_fix: Object.assign({}, ((S.settings.ui || {}).found_fix) || {}, { [id]: path }), found_drop: drop }, true);
-  await loadOwned();
-  render(true);
-  toast(tf('It uses {file} from now on.', { file: baseName(path) }));
-}
-
 // What a program's exit code means, when it's one of the usual Windows ones.
 function codeMeaning(code, secs) {
   const c = Number(code);
@@ -10119,7 +10111,6 @@ async function act(el, e) {
     case 'rom-remove': await saveSettings({ rom_dirs: (S.settings.rom_dirs || []).filter((d) => d !== el.dataset.path) }); return scanRoms();
     case 'rom-scan': return scanRoms();
     case 'rom-emus': return emuFolders();
-    case 'found-fix': return fixFound(id);
     case 'copies': return copiesModal(id);
     case 'tv': return window.enterTV && window.enterTV();
     case 'star': return starModal();

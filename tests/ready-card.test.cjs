@@ -8,7 +8,7 @@ const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([
 // Before you play's copy row, from what game_setup says (copyFormats stands in for the console's formats).
 const copyState = (su) => new Function('copyFormats', `${fn(app, 'copyState')}; return copyState;`)(() => ({ exts: ['gb', 'gbc', 'zip'] }))('g', su);
 // Its other files' rows.
-const otherFileRows = (su) => new Function('tf', 'baseName', 'esc', 't', `${fn(app, 'otherFileRows')}; return otherFileRows;`)((s, o) => s.replace('{file}', o.file), (p) => p.split('/').pop(), (x) => x, (x) => x)('g', su);
+const otherFileRows = (su) => new Function('tf', 'baseName', 'esc', 't', `${fn(app, 'otherFileRows')}; return otherFileRows;`)((s, o) => s.replace('{file}', o.file), (p) => p.split('/').pop(), (x) => x, (x) => x)(su);
 
 const rom = ['gba', 'zip', '7z'];
 const keys = { id: 'keys', label: 'Your prod.keys', path: 'C:/keys/prod.keys', active: true, optional: false, shared: 'switch.prod-keys', runtime: false };
@@ -57,5 +57,20 @@ test('the update is a row with the game\'s other files, asked for until it\'s pi
   assert.equal(rows.length, 1);
   assert.equal(rows[0].k, 'Your 1.02 update');
   assert.equal(rows[0].v, null);
-  assert.match(rows[0].fix, /data-act="setup"/);
+  // Still a thing to do, but picked in Easy Setup (the main button), not from the card.
+  assert.equal(rows[0].todo, true);
+  assert.equal(rows[0].fix, '');
+});
+
+// The card only says where each file stands: setting the game up is the main button's and the
+// Manage tab's, never a second button here (it confused players and could start a setup mid-build).
+test('Before you play has no button that sets the game up or picks its copy', () => {
+  const card = ['readyRows', 'otherFileRows', 'cutRow', 'readyCard'].map((n) => fn(app, n)).join('\n');
+  assert.doesNotMatch(card, /data-act="setup"/);
+  assert.doesNotMatch(card, /found-fix/);
+});
+
+test('a copy not set up yet still counts as a thing to do on Before you play', () => {
+  assert.match(fn(app, 'readyCard'), /const bad = rows\.filter\(\(r\) => r\.v === false \|\| r\.todo\)\.length;/);
+  assert.match(fn(app, 'readyRows'), /todo: !cs\.file, fix: ''/);
 });
