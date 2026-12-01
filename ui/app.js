@@ -859,6 +859,9 @@ function applyCover(a, id) {
   return a;
 }
 const byId = (id) => applyCover(index().ids.get(id), id);
+// A version's own name (Longshot), also with Show Game Names on, where every version is called
+// after the game. A name the player gave that one version stays.
+const ownName = (v) => ((S.settings.ui || {}).names || {})[v.id] || (v._name !== undefined ? v._name : v.name);
 // A game in the Library the catalog doesn't have (added by the player, a local build).
 const libApp = (g) => byId(g.id) || { id: g.id, name: ((S.settings.ui || {}).names || {})[g.id] || ((S.settings.ui || {}).game_names && g.game) || g.name, game: g.game || '', repo: g.repo, systems: [S.os], cover: g.cover_file ? 'local:' + g.cover_file : '', hero: g.hero_file ? 'local:' + g.hero_file : '', logo: g.logo_file ? 'local:' + g.logo_file : '', icon: g.icon_file ? 'local:' + g.icon_file : '' };
 // The developer behind a recomp, when they have an account: { slug, name, verified, avatar }.
@@ -1143,31 +1146,16 @@ function betterNote(a) {
   const to = betterOf(a);
   if (!to) return '';
   const g = verGroup(a);
-  return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(g.why || tf('{name} is the version of {game} most players should use now.', { name: to.name, game: g.name }))}</span>
-    <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: to.name }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
+  return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(g.why || tf('{name} is the version of {game} most players should use now.', { name: ownName(to), game: g.name }))}</span>
+    <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: ownName(to) }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
 }
-// Switching: the new version installs beside the old one; once it's in, the launcher offers to
-// uninstall the old one (the player says yes). What happens to saves is said before anything starts.
+// A Better Version Is Out: the same question as installing any other version of a game that's
+// installed (askSwitch, account.js), about the version whose page it's on. Beta 46 asked its own
+// question here, then offered to uninstall the old one once the new one was in.
 async function betterGo(from, to) {
-  const a = byId(from), b = byId(to), g = verGroup(a);
-  if (!a || !b || !g) return;
-  const saves = g.saves === 'same' ? t('Your saves work in it. With Share Saves Between Versions on, the launcher copies them over.')
-    : g.saves === 'no' ? tf('Saves from {old} don\'t work in {name}. They stay where they are, so keep {old} if you need them.', { old: a.name, name: b.name })
-      : tf('Saves from {old} may not work in {name}. They stay where they are either way.', { old: a.name, name: b.name });
-  const v = await ask(tf('Switch to {name}?', { name: b.name }), `<p>${esc(tf('{name} installs next to {old}. When it\'s in, the launcher asks whether to uninstall {old}.', { name: b.name, old: a.name }))}</p><p class="muted">${esc(saves)}</p>`,
-    [{ label: tf('Install {name}', { name: b.name }), icon: 'down', v: 'go', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
-  if (v !== 'go') return;
-  await saveUi({ switch_from: Object.assign({}, (S.settings.ui || {}).switch_from || {}, { [to]: from }) }, true);
-  return startInstall(to);
-}
-// The new version is in: offered to take out the old one.
-async function betterDone(to) {
-  const from = (((S.settings.ui || {}).switch_from) || {})[to];
-  if (!from) return;
-  const rest = Object.assign({}, (S.settings.ui || {}).switch_from || {});
-  delete rest[to];
-  await saveUi({ switch_from: rest }, true);
-  if (S.library[from] && S.library[to] && !S.running.has(from)) confirmUninstall(from);
+  if (!byId(from) || !byId(to)) return;
+  if (!(await askSwitch(to, from))) return;
+  return startInstall(to, undefined, undefined, false, true);
 }
 async function moveListing(from, to) {
   if (S.running.has(from) || S.jobs[from]) return toast(t('Close the game and wait for its downloads first.'), true);
@@ -1618,6 +1606,8 @@ function supportCard(a) {
 
 // The other versions of this game that are installed too.
 const otherInstalled = (a) => { const g = a && a.title && index().titles.get(a.title); return g ? g.every.filter((v) => v.id !== a.id && S.library[v.id]) : []; };
+// The Play button's menu: this version and the other installed ones, each by its own name.
+const playPicks = (a) => [a, ...otherInstalled(a)].map((v) => ({ act: 'play', id: v.id, label: tf('Play {name}', { name: ownName(v) }), icon: 'play' }));
 // A checkmark, a warning, or (null) a grey "don't know".
 const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="${esc(t('Yes'))}"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>`
   : v === null ? `<span class="mark maybe" title="${esc(t('Not sure'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Not sure'))}"><path d="M7 12h10"/></svg></span>`
@@ -2720,7 +2710,7 @@ function verRow(v, cur, g) {
   const ic = verIcon(v);
   return `<button type="button" class="vm-row${here ? ' on' : ''}${rec ? ' rec' : ''}${inst ? ' inst' : ''}" role="option" aria-selected="${here}" data-act="ver-go" data-id="${esc(v.id)}">
     <span class="v-ic">${ic ? pic(ic, '', 'loading="lazy"') : ''}</span>
-    <span class="v-txt"><span class="v-n"><b>${esc(v.name)}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${rec && g.why ? `<small class="v-why" title="${esc(g.why)}">${esc(g.why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
+    <span class="v-txt"><span class="v-n"><b>${esc(ownName(v))}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${rec && g.why ? `<small class="v-why" title="${esc(g.why)}">${esc(g.why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
     <span class="v-os">${os.map((k) => `<span title="${esc(OS_NAME[k])}">${osIcon(k)}</span>`).join('')}</span>
     <span class="v-dl"><b>${esc(v.downloads ? fmtN(v.downloads) : '—')}</b><small>${esc(t('downloads'))}</small></span></button>`;
 }
@@ -7585,7 +7575,7 @@ async function packInstalled(id, name, games, open) {
   const ready = su && (su.inputs?.length ? su.inputs_ready : su.copy);
   if (su && su.needs && !ready) setupModal(from);
 }
-async function startInstall(id, dir, tag, anyway) {
+async function startInstall(id, dir, tag, anyway, asked) {
   // A game of a recomp that carries several: the recomp installs (once), whichever game it's from.
   const from = subOf(id) ? id : '';
   id = parentId(id);
@@ -7596,6 +7586,9 @@ async function startInstall(id, dir, tag, anyway) {
     if (!(await confirmPack(id, pack))) return;
     (S.packFrom = S.packFrom || {})[id] = from;
   }
+  // Another version of this game is installed: switch to this one completely, or keep both.
+  // Asked once, before where it goes. asked: A Better Version Is Out asked already.
+  if (dir === undefined && !S.library[id] && !tag && !anyway && !asked && !(await askSwitch(id))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
@@ -9937,7 +9930,7 @@ async function act(el, e) {
     case 'libf': S.lib.filter = el.dataset.f; return updateLibrary();
     case 'ver-menu': return verMenu(el);
     case 'follow': return toggleFollow(el.dataset.dev);
-    case 'play-pick': { const a = byId(id); return menu(el, [a, ...otherInstalled(a)].map((v) => ({ act: 'play', id: v.id, label: tf('Play {name}', { name: v.name }), icon: 'play' }))); }
+    case 'play-pick': return menu(el, playPicks(byId(id)));
     case 'great': S.find.great = !S.find.great; return updateDiscover();
     case 'deck-f': S.find.deckgreat = !S.find.deckgreat; return updateDiscover();
     case 'note-x': return closeNote(el.dataset.n);
@@ -10699,7 +10692,6 @@ T.event.listen('install', ({ payload: p }) => {
       // A paused update was for the version this download replaced.
       if (S.held) delete S.held[id];
       // Switched to a better version: once it's in, the old one is offered for uninstall.
-      if ((((S.settings.ui || {}).switch_from) || {})[id]) refreshState().then(() => betterDone(id));
       // A game the launcher sets up: straight on to its copy, unless it already has one.
       const busy = SU.el || (window.tvSetupBusy && window.tvSetupBusy());
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.

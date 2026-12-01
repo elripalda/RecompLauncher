@@ -82,8 +82,10 @@ test('a better version of a game is suggested only when the catalog says so, and
   S.settings.ui.better_off = {};
   S.library.new = { id: 'new' };
   assert.equal(betterOf(ids.old), null);
-  // Switching never uninstalls by itself: the old one is offered once the new one is in.
-  assert.match(app, /if \(S\.library\[from\] && S\.library\[to\] && !S\.running\.has\(from\)\) confirmUninstall\(from\);/);
+  // Switching asks the same question as installing any other version, about the version whose
+  // page it's on. The old one goes only when the player chose Switch Completely, on the new one's
+  // first start, once its saves and shortcuts came along (switch-versions.test.cjs).
+  assert.match(app, /if \(!\(await askSwitch\(to, from\)\)\) return;\n  return startInstall\(to, undefined, undefined, false, true\);/);
 });
 
 test("a setup step's options show as switches on Extras, a license one off until the player turns it on", () => {

@@ -322,6 +322,26 @@ const SHARE_SAVES = N_('Share saves between versions');
 const SHARE_SAVES_HELP = N_('Ask before copying a newer save from another installed version.');
 const saveShareTitle = (id) => !subOf(id) && verGroup(byId(id))?.id;
 const saveShareOn = (title) => ((S.settings.ui || {}).save_share_titles || []).includes(title);
+// Bring Saves Over: another installed version's saves copied into this one when the player asks,
+// through the same saves_share as the offer before Play. What this one had is copied first, and
+// Put Back (S.putBack: that copy's name, until the launcher closes) brings it back.
+const BRING_SAVES = N_('Saves from another version');
+const BRING_SAVES_HELP = N_('Copy the saves of another installed version into this one. What it has now is backed up first.');
+// Said every time saves go from one version to another: the launcher can copy them, but whether a
+// version reads another's saves is up to the two projects.
+const NOT_SUPPORTED = N_('Not officially supported');
+const NOT_SUPPORTED_TEXT = N_('Moving saves between versions isn\'t something RecompLauncher supports. They\'re different projects, and a version may not read another one\'s saves, or may break them. Your saves here are backed up first.');
+const notSupportedNote = () => `<div class="md-alert warning share-warn" role="note"><b>${esc(t(NOT_SUPPORTED))}</b><p>${esc(t(NOT_SUPPORTED_TEXT))}</p></div>`;
+// The same over Big Picture's choices, with the question's title.
+const notSupportedHead = (title) => `<h3>${esc(title)}</h3><p class="tv-sreq-p"><b>${esc(t(NOT_SUPPORTED))}</b> · ${esc(t(NOT_SUPPORTED_TEXT))}</p>`;
+// The other installed versions of this game, when the catalog doesn't say their saves don't work
+// in each other (verGroup's saves: same, maybe or no).
+function otherVersions(id) {
+  const g = saveShareTitle(id) && verGroup(byId(id));
+  if (!g || g.saves === 'no') return [];
+  return g.list.filter((v) => v.id !== id && S.library[v.id]);
+}
+S.putBack = {};
 async function toggleSaveShare(title) {
   const current = (S.settings.ui || {}).save_share_titles || [];
   await saveUi({ save_share_titles: current.includes(title) ? current.filter((x) => x !== title) : [...current, title] }, true);
@@ -546,7 +566,51 @@ function historyCard(id, s, g, unknown) {
 function savesSettingsCard(id) {
   const shareTitle = saveShareTitle(id);
   if (!shareTitle) return '';
-  return `<div class="card"><h3 style="margin-bottom:6px">${esc(t('Settings'))}</h3><div class="set-row"><div class="k"><b>${esc(t(SHARE_SAVES))}</b><span>${esc(t(SHARE_SAVES_HELP))}</span></div><button type="button" class="switch" role="switch" aria-checked="${saveShareOn(shareTitle)}" aria-label="${esc(t(SHARE_SAVES))}" data-act="saves-share" data-id="${esc(id)}"></button></div></div>`;
+  return `<div class="card"><h3 style="margin-bottom:6px">${esc(t('Settings'))}</h3><div class="set-row"><div class="k"><b>${esc(t(SHARE_SAVES))}</b><span>${esc(t(SHARE_SAVES_HELP))}</span></div><button type="button" class="switch" role="switch" aria-checked="${saveShareOn(shareTitle)}" aria-label="${esc(t(SHARE_SAVES))}" data-act="saves-share" data-id="${esc(id)}"></button></div>${bringRow(id)}</div>`;
+}
+// Bring Saves Over, and Put Back once saves came over.
+function bringRow(id) {
+  if (!otherVersions(id).length) return '';
+  const off = S.running.has(id) ? ' disabled' : '';
+  const back = S.putBack[id] ? `<button type="button" class="btn sm" data-act="saves-putback" data-id="${esc(id)}"${off}>${esc(t('Put Back'))}</button>` : '';
+  const help = S.putBack[id] ? tf('The saves from {name} are in this version now. Put Back brings back the ones it had.', { name: S.putBack[id].from }) : t(BRING_SAVES_HELP);
+  return `<div class="set-row"><div class="k"><b>${esc(t(BRING_SAVES))}</b><span>${esc(help)}</span></div><span class="acts">${back}<button type="button" class="btn sm" data-act="saves-bring" data-id="${esc(id)}"${off}>${esc(t('Bring Saves Over'))}</button></span></div>`;
+}
+// From the Saves tab (desktop or Big Picture): which version, when more than one is installed,
+// then what comes over and the warning, then a yes.
+async function bringSaves(id) {
+  const others = otherVersions(id);
+  let from = others[0];
+  if (!from) return;
+  if (others.length > 1) {
+    const v = await ask(t('Bring saves from which version?'), '', others.map((x) => ({ label: S.library[x.id].name, v: x.id })).concat([{ label: t('Cancel'), v: null, last: true }]));
+    from = others.find((x) => x.id === v);
+    if (!from) return;
+  }
+  let offer;
+  try { offer = await invoke('saves_share', { id, from: from.id, selection: null }); } catch (e) { return fail(e); }
+  if (!offer) return;
+  const current = offer.destinationWhen == null ? t('No save yet') : whenText(offer.destinationWhen);
+  const theirs = whenText(offer.sourceWhen);
+  const cards = `<div class="pick-two"><div class="pick-card"><b>${esc(t('This version'))}</b><span>${esc(current)}</span></div><div class="pick-card"><b>${esc(offer.name)}</b><span>${esc(theirs)}</span></div></div>`;
+  const title = tf('Bring your saves from {name}?', { name: offer.name });
+  const picked = await ask(title, cards + notSupportedNote(),
+    [{ label: t('Cancel'), v: null, focus: true }, { label: t('Bring them over'), sub: theirs, v: 'yes', main: true }], false, notSupportedHead(title));
+  if (picked !== 'yes') return;
+  let r;
+  try { r = await invoke('saves_share', { id, from: from.id, selection: offer.selection }); } catch (e) { return fail(e); }
+  if (r && r.kept) S.putBack[id] = { name: r.kept, from: offer.name };
+  savesChanged(id);
+  toast(tf('Your saves from {name} are here now.', { name: offer.name }));
+}
+// Undoes Bring Saves Over: the copy of this version's saves made just before goes back.
+async function putBack(id) {
+  const p = S.putBack[id];
+  if (!p) return;
+  try { await invoke('saves_restore', { id, name: p.name }); } catch (e) { return fail(e); }
+  delete S.putBack[id];
+  savesChanged(id);
+  toast(t('The saves this version had are back.'));
 }
 
 // Where the game keeps its saves. A folder its developer (or RecompLauncher) named is only shown,
@@ -965,8 +1029,99 @@ async function ask(title, text, buttons, cards, tvHead) {
     new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
   });
 }
+// ---------- switching completely to another version ----------
+// Installing a version of a game while another one is installed asks once: switch to it
+// completely, or keep both. Every way in asks the same (Install, the versions menu, A Better
+// Version Is Out), on the desktop and in Big Picture. A switch waits in switch_completely ({new id:
+// old id}) until the new one's first start, so the old one stays until the new one is installed and
+// set up. Beta 46's switch_from meant something else (ask to uninstall once it's in): not reused.
+const switchFrom = (id) => ((S.settings.ui || {}).switch_completely || {})[id] || null;
+async function setSwitch(id, from) {
+  const all = Object.assign({}, (S.settings.ui || {}).switch_completely || {});
+  if (from) all[id] = from;
+  else delete all[id];
+  await saveUi({ switch_completely: all }, true);
+}
+// false: the player closed the question, so nothing installs. prefer: the version to switch from
+// (the one A Better Version Is Out was on); otherwise the one played last.
+async function askSwitch(id, prefer) {
+  const a = byId(id);
+  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
+  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const old = others.find((v) => v.id === prefer) || others[0];
+  if (!old) return true;
+  // The versions' own names: with Show Game Names on, both would be called after the game.
+  const words = { old: ownName(old), name: ownName(a) };
+  const noSaves = (verGroup(a) || {}).saves === 'no';
+  const how = noSaves ? tf('Switch completely: when you first start {name}, the shortcuts of {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}, so they stay in its backups. Keep both: play either one.', words)
+    : tf('Switch completely: when you first start {name}, your saves from {old} come along, its shortcuts move to {name}, and {old} is uninstalled. If they can\'t come along, {old} stays. Keep both: play either one, and bring saves over from the Saves tab any time.', words);
+  const title = tf('Switch from {old} to {name}?', words);
+  const head = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(how)}</p>${noSaves ? '' : `<p class="tv-sreq-p"><b>${esc(t(NOT_SUPPORTED))}</b> · ${esc(t(NOT_SUPPORTED_TEXT))}</p>`}`;
+  const v = await ask(title, `<p>${esc(how)}</p>${noSaves ? '' : notSupportedNote()}`,
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true },
+      { label: t('Switch completely'), sub: noSaves ? tf('{old} is uninstalled', words) : tf('Saves come along, then {old} is uninstalled', words), v: 'switch', main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, v === 'switch' ? old.id : null);
+  return true;
+}
+const errText = (e) => String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
+// Nothing to bring is fine for a switch: the old version had no saves yet, or the same ones.
+const NOTHING_TO_BRING = ['The other version has no saves the launcher can bring over yet.', 'Both versions already have the same save.'];
+// The saves of the version switched from, through saves_share (the same path as Bring Saves Over).
+// -> '' when they came along or there was nothing to bring, else why not.
+async function switchSaves(id, from) {
+  let offer;
+  try { offer = await invoke('saves_share', { id, from, selection: null }); } catch (e) { return NOTHING_TO_BRING.includes(errText(e)) ? '' : errText(e); }
+  if (!offer) return '';
+  try { await invoke('saves_share', { id, from, selection: offer.selection }); } catch (e) { return errText(e); }
+  savesChanged(id);
+  return '';
+}
+// The first start after switching completely: the saves come along (unless the catalog says they
+// don't work in this version), the shortcuts move, then the old version is uninstalled. When its
+// saves or shortcuts can't come along, it stays, so nothing is lost with it. false: don't start.
+async function finishSwitch(id) {
+  const from = switchFrom(id);
+  await setSwitch(id, null);
+  const old = S.library[from];
+  if (!old) return true;
+  const words = { old: old.name, name: (S.library[id] || {}).name || id };
+  if (S.running.has(from)) { toast(tf('{old} stays installed: it\'s still running.', words), true); return true; }
+  toast(tf('Switching from {old} to {name}…', words));
+  if ((verGroup(byId(id)) || {}).saves !== 'no') {
+    const why = await switchSaves(id, from);
+    if (why) { toast(tf('{old} stays installed: its saves couldn\'t come along.', words) + ' ' + t(why), true); return true; }
+  }
+  // The new shortcuts are made before the old ones go (move_shortcuts): if that fails, both stay.
+  try { await invoke('move_shortcuts', { from, to: id }); } catch (e) { toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + t(errText(e)), true); return true; }
+  await switchUninstall(from, words);
+  return true;
+}
+// Uninstalls the version switched from, the way the desktop's Uninstall does with its usual ticks:
+// its folder goes, a copy of its saves is kept first, and its own uninstaller runs when it has one.
+async function switchUninstall(from, words) {
+  const old = S.library[from];
+  // One more copy of its saves as they are now, with the launcher's backups.
+  try { await invoke('saves_backup', { id: from }); } catch (e) { /* the copy from its last session is there */ }
+  if (old.installer) toast(tf('{name}\'s uninstaller is opening. Finish it there.', { name: old.name }));
+  S.uninstalling.add(from);
+  let r = {};
+  try { r = (await invoke('uninstall', { id: from, deleteFiles: true, runUninstaller: !!old.installer, keepSaves: true })) || {}; } catch (e) { S.uninstalling.delete(from); await refreshState(); render(true); return fail(e); }
+  S.uninstalling.delete(from);
+  if (window.usageUninstall) window.usageUninstall(from);
+  if (window.keepOut) await window.keepOut(from);
+  delete S.updates[from];
+  await refreshState();
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  toast(tf('{old} is uninstalled. You\'re on {name} now.', words));
+  if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
+}
 async function beforePlay(id) {
   if (!(await beforeCloudPlay(id))) return false;
+  // Switching completely, as the player said when it was installed: no more questions.
+  if (switchFrom(id)) return finishSwitch(id);
   const title = saveShareTitle(id);
   if (!title || !saveShareOn(title)) return true;
   let offer;
@@ -975,11 +1130,12 @@ async function beforePlay(id) {
   const current = offer.destinationWhen == null ? t('No save yet') : whenText(offer.destinationWhen);
   const newer = whenText(offer.sourceWhen);
   const compatibility = t('Copy only if both versions support the same save format.');
-  const picked = await ask(tf('Use the newer save from {name}?', { name: offer.name }),
-    `<div class="pick-two"><div class="pick-card"><b>${esc(t('This version'))}</b><span>${esc(current)}</span></div><div class="pick-card"><b>${esc(offer.name)}</b><span>${esc(newer)}</span></div></div><p>${esc(compatibility)} ${esc(t('If you copy it, the current save is backed up first.'))}</p>`,
+  const question = tf('Use the newer save from {name}?', { name: offer.name });
+  const picked = await ask(question,
+    `<div class="pick-two"><div class="pick-card"><b>${esc(t('This version'))}</b><span>${esc(current)}</span></div><div class="pick-card"><b>${esc(offer.name)}</b><span>${esc(newer)}</span></div></div><p>${esc(compatibility)} ${esc(t('If you copy it, the current save is backed up first.'))}</p>${notSupportedNote()}`,
     [{ label: t('Keep saves separate'), sub: current, v: 'keep', focus: true },
       { label: t('Copy the newer save'), sub: `${newer} · ${compatibility}`, v: 'copy', main: true },
-      { label: t('Turn off sharing'), v: 'off', last: true }]);
+      { label: t('Turn off sharing'), v: 'off', last: true }], false, notSupportedHead(question));
   if (picked == null) return false;
   if (picked === 'off' && saveShareOn(title)) await toggleSaveShare(title);
   if (picked === 'copy') {
@@ -1149,6 +1305,18 @@ window.accountAct = async (act, el) => {
     case 'saves-share': {
       const title = saveShareTitle(id);
       if (title) await toggleSaveShare(title);
+      return refreshGame();
+    }
+    case 'saves-bring': {
+      el.disabled = true;
+      await bringSaves(id);
+      el.disabled = false;
+      return refreshGame();
+    }
+    case 'saves-putback': {
+      el.disabled = true;
+      await putBack(id);
+      el.disabled = false;
       return refreshGame();
     }
     case 'saves-now': {
