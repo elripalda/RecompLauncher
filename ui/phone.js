@@ -332,7 +332,7 @@
     return `<button type="button" class="ph-con ph-press" data-con="${esc(c.k)}" data-key="c:${esc(c.k)}" style="--c:${conColor(c.k)}"><span class="glow"></span>${pics}<span class="k">${conDot(c.k, true)}<b>${esc(c.name)}</b>${count}</span></button>`;
   }
   function viewCatalog() {
-    const all = pool(), cons = consoles(), top = ranked();
+    const all = pool(), cons = consoles();
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Catalog'))}</h1><p class="ph-vs">${esc(tf('{games} across {consoles}', { games: tn(all.length, '1 game', '{n} games'), consoles: tn(cons.length, '1 console', '{n} consoles') }))}</p></header>`;
     if (!all.length) return head + (gate() || empty('catalog', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('No games yet'))));
     const az = sortList(all);
@@ -343,7 +343,6 @@
     return `${head}
       <div class="ph-padx" data-key="find" style="margin-top:6px"><button type="button" class="ph-sfield ph-press" data-act="search">${ic('search')}<span>${esc(t('Search games, consoles, developers'))}</span></button></div>
       <section class="ph-sec" data-key="cons">${secHead(t('Consoles'), `<button type="button" data-sub="cons">${esc(t('See All'))}</button>`)}<div class="ph-cons">${cons.slice(0, 4).map((c) => conTile(c)).join('')}</div></section>
-      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</section>
       <section class="ph-sec" data-key="all">${secHead(t('All Games'), sortBtn)}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
   }
 
