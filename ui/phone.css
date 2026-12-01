@@ -637,8 +637,10 @@ body.phone-on .signin-qr{display:none}
 .ph-boot .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:40px}
 .ph-boot svg{animation:ph-mark 900ms 250ms var(--spring) both}
 @keyframes ph-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-.ph-boot .w{font-size:27px;text-shadow:0 2px 18px rgba(11,18,32,.9);animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
-@keyframes ph-word{from{opacity:0;letter-spacing:.3em}to{opacity:1;letter-spacing:.01em}}
+/* The name settles in by moving, not by its letter spacing: spacing is laid out again every frame, so
+   the name hitched whenever the start-up work below it was busy. */
+.ph-boot .w{font-size:27px;letter-spacing:.01em;text-shadow:0 2px 18px rgba(11,18,32,.9);animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes ph-word{from{opacity:0;transform:scaleX(1.3)}to{opacity:1;transform:none}}
 /* The loading bar and its words (not .ld: that marks a picture that has loaded). */
 .ph-bootbar{position:absolute;left:50%;bottom:calc(17% + 30px + var(--sb));width:140px;height:4px;margin-left:-70px;border-radius:99px;background:rgba(244,248,252,.12);overflow:hidden}
 .ph-land .ph-bootbar{bottom:calc(14% + 26px)}
