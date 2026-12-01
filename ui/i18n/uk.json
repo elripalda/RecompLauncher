@@ -3727,5 +3727,22 @@
  "Remove From Library": "Прибрати з бібліотеки",
  "Sign in to start unlocking achievements.": "Увійди, щоб почати відкривати досягнення.",
  "Sign up as a tester on the Achievements page on your PC.": "Запишися в тестувальники на сторінці «Досягнення» на ПК.",
- "{name} is in your Library now.": "{name} тепер у твоїй бібліотеці."
+ "{name} is in your Library now.": "{name} тепер у твоїй бібліотеці.",
+ "1 copy found on this phone": "На цьому телефоні знайдено 1 копію",
+ "Allow Access": "Дозволити доступ",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "Дозволь доступ до файлів, і лаунчер пошукає твої копії на цьому телефоні.",
+ "For {games}": "Для: {games}",
+ "How It Works": "Як це працює",
+ "No copies of the Catalog's games on this phone yet.": "На цьому телефоні ще немає копій ігор з «Каталогу».",
+ "None found on this phone yet": "На цьому телефоні ще нічого не знайдено",
+ "On this phone": "На цьому телефоні",
+ "Press Look Again to look for your copies on this phone.": "Натисни «Пошукати знову», щоб знайти свої копії на цьому телефоні.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "Деяким іграм потрібна твоя власна копія оригінальної гри, наприклад її ROM. Тримай її будь-де на цьому телефоні: лаунчер її знайде, а коли гра попросить файл, вибери RecompLauncher у меню вікна вибору файлів.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "Цій грі потрібна твоя власна копія {game}. Дозволь доступ до файлів, і лаунчер пошукає її на цьому телефоні.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "Цій грі потрібна твоя власна копія {game}. Поклади її будь-де на цьому телефоні, потім натисни «Пошукати знову».",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "Коли гра попросить файл, відкрий меню у вікні вибору файлів і вибери RecompLauncher.",
+ "Your Copy Is Ready": "Твоя копія готова",
+ "Your Game Copies": "Твої копії ігор",
+ "Your own copies of games, for the games that ask for them": "Твої власні копії ігор, для ігор, яким вони потрібні",
+ "{n} copies found on this phone": "На цьому телефоні знайдено {n} копію|На цьому телефоні знайдено {n} копії|На цьому телефоні знайдено {n} копій"
 }

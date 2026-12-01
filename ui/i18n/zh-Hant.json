@@ -3727,5 +3727,22 @@
  "Remove From Library": "從收藏庫移除",
  "Sign in to start unlocking achievements.": "登入即可開始解鎖成就。",
  "Sign up as a tester on the Achievements page on your PC.": "在電腦上的成就頁面報名成為測試者。",
- "{name} is in your Library now.": "{name} 已在您的收藏庫中。"
+ "{name} is in your Library now.": "{name} 已在您的收藏庫中。",
+ "1 copy found on this phone": "在這支手機上找到 1 份副本",
+ "Allow Access": "允許存取",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "允許存取您的檔案，啟動器就會在這支手機上尋找您的副本。",
+ "For {games}": "適用於 {games}",
+ "How It Works": "運作方式",
+ "No copies of the Catalog's games on this phone yet.": "這支手機上還沒有目錄中遊戲的副本。",
+ "None found on this phone yet": "這支手機上還沒找到",
+ "On this phone": "在這支手機上",
+ "Press Look Again to look for your copies on this phone.": "按重新尋找，在這支手機上尋找您的副本。",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "有些遊戲需要您自己的原版遊戲副本，例如它的 ROM。把它放在這支手機上的任何位置：啟動器會找到它；當遊戲要求選擇檔案時，在檔案選擇器的選單中選擇 RecompLauncher。",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "這款遊戲需要您自己的 {game} 副本。允許存取您的檔案，啟動器就會在這支手機上尋找它。",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "這款遊戲需要您自己的 {game} 副本。把它放在這支手機上的任何位置，然後按重新尋找。",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "當遊戲要求選擇檔案時，開啟檔案選擇器中的選單並選擇 RecompLauncher。",
+ "Your Copy Is Ready": "您的副本已就緒",
+ "Your Game Copies": "您的遊戲副本",
+ "Your own copies of games, for the games that ask for them": "您自己的遊戲副本，供需要它們的遊戲使用",
+ "{n} copies found on this phone": "在這支手機上找到 {n} 份副本"
 }

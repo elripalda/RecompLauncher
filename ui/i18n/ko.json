@@ -3727,5 +3727,22 @@
  "Remove From Library": "라이브러리에서 제거",
  "Sign in to start unlocking achievements.": "로그인하고 업적 달성을 시작하세요.",
  "Sign up as a tester on the Achievements page on your PC.": "PC의 업적 페이지에서 테스터로 등록하세요.",
- "{name} is in your Library now.": "{name}이(가) 라이브러리에 추가되었습니다."
+ "{name} is in your Library now.": "{name}이(가) 라이브러리에 추가되었습니다.",
+ "1 copy found on this phone": "이 휴대폰에서 사본 1개를 찾았습니다",
+ "Allow Access": "접근 허용",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "파일 접근을 허용하면 런처가 이 휴대폰에서 게임 사본을 찾습니다.",
+ "For {games}": "대상: {games}",
+ "How It Works": "작동 방식",
+ "No copies of the Catalog's games on this phone yet.": "이 휴대폰에 아직 카탈로그 게임의 사본이 없습니다.",
+ "None found on this phone yet": "이 휴대폰에서 아직 찾지 못함",
+ "On this phone": "이 휴대폰",
+ "Press Look Again to look for your copies on this phone.": "다시 찾기를 눌러 이 휴대폰에서 게임 사본을 찾으세요.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "일부 게임은 원본 게임의 내 사본(예: ROM)이 필요합니다. 이 휴대폰 어디에 두어도 됩니다. 런처가 찾아 주고, 게임이 파일을 요청하면 파일 선택기 메뉴에서 RecompLauncher를 고르세요.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "이 게임에는 {game}의 내 사본이 필요합니다. 파일 접근을 허용하면 런처가 이 휴대폰에서 찾습니다.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "이 게임에는 {game}의 내 사본이 필요합니다. 이 휴대폰 어디에든 둔 다음 다시 찾기를 누르세요.",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "게임이 파일을 요청하면 파일 선택기의 메뉴를 열고 RecompLauncher를 고르세요.",
+ "Your Copy Is Ready": "게임 사본 준비됨",
+ "Your Game Copies": "내 게임 사본",
+ "Your own copies of games, for the games that ask for them": "게임이 요청할 때 쓰는 내 게임 사본",
+ "{n} copies found on this phone": "이 휴대폰에서 사본 {n}개를 찾았습니다"
 }

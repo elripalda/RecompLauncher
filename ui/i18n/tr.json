@@ -3727,5 +3727,22 @@
  "Remove From Library": "Kitaplıktan Kaldır",
  "Sign in to start unlocking achievements.": "Başarım açmaya başlamak için oturum aç.",
  "Sign up as a tester on the Achievements page on your PC.": "Bilgisayarında Başarımlar sayfasından test kullanıcısı olarak kaydol.",
- "{name} is in your Library now.": "{name} artık Kitaplığında."
+ "{name} is in your Library now.": "{name} artık Kitaplığında.",
+ "1 copy found on this phone": "Bu telefonda 1 kopya bulundu",
+ "Allow Access": "Erişime İzin Ver",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "Dosyalarına erişime izin ver, başlatıcı bu telefonda kopyalarını arasın.",
+ "For {games}": "{games} için",
+ "How It Works": "Nasıl Çalışır",
+ "No copies of the Catalog's games on this phone yet.": "Bu telefonda henüz Katalog'daki oyunların kopyası yok.",
+ "None found on this phone yet": "Bu telefonda henüz bulunamadı",
+ "On this phone": "Bu telefonda",
+ "Press Look Again to look for your copies on this phone.": "Bu telefonda kopyalarını aramak için Yeniden ara'ya bas.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "Bazı oyunlar, orijinal oyunun kendi kopyana (ör. ROM'una) ihtiyaç duyar. Onu bu telefonda herhangi bir yerde tut: başlatıcı bulur ve bir oyun dosyasını istediğinde dosya seçicinin menüsünden RecompLauncher'ı seç.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "Bu oyun için kendi {game} kopyan gerekiyor. Dosyalarına erişime izin ver, başlatıcı onu bu telefonda arasın.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "Bu oyun için kendi {game} kopyan gerekiyor. Onu bu telefonda herhangi bir yere koy, sonra Yeniden ara'ya bas.",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "Oyun dosyasını istediğinde dosya seçicideki menüyü aç ve RecompLauncher'ı seç.",
+ "Your Copy Is Ready": "Kopyan Hazır",
+ "Your Game Copies": "Oyun Kopyaların",
+ "Your own copies of games, for the games that ask for them": "İsteyen oyunlar için kendi oyun kopyaların",
+ "{n} copies found on this phone": "Bu telefonda {n} kopya bulundu"
 }

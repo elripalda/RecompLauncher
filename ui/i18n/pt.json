@@ -3727,5 +3727,22 @@
  "Remove From Library": "Remover da Biblioteca",
  "Sign in to start unlocking achievements.": "Inicia sessão para começar a desbloquear conquistas.",
  "Sign up as a tester on the Achievements page on your PC.": "Inscreve-te como testador na página Conquistas no teu PC.",
- "{name} is in your Library now.": "{name} já está na tua Biblioteca."
+ "{name} is in your Library now.": "{name} já está na tua Biblioteca.",
+ "1 copy found on this phone": "1 cópia encontrada neste telemóvel",
+ "Allow Access": "Permitir acesso",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "Permite o acesso aos teus ficheiros e o launcher procura as tuas cópias neste telemóvel.",
+ "For {games}": "Para {games}",
+ "How It Works": "Como funciona",
+ "No copies of the Catalog's games on this phone yet.": "Ainda não há cópias dos jogos do Catálogo neste telemóvel.",
+ "None found on this phone yet": "Nenhuma encontrada neste telemóvel ainda",
+ "On this phone": "Neste telemóvel",
+ "Press Look Again to look for your copies on this phone.": "Toca em Procurar de novo para procurar as tuas cópias neste telemóvel.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "Alguns jogos precisam da tua própria cópia do jogo original, como a sua ROM. Guarda-a em qualquer lugar deste telemóvel: o launcher encontra-a e, quando um jogo pedir o ficheiro, escolhe RecompLauncher no menu do seletor de ficheiros.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "Este jogo precisa da tua própria cópia de {game}. Permite o acesso aos teus ficheiros e o launcher procura-a neste telemóvel.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "Este jogo precisa da tua própria cópia de {game}. Coloca-a em qualquer lugar deste telemóvel e toca em Procurar de novo.",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "Quando o jogo pedir o ficheiro, abre o menu do seletor de ficheiros e escolhe RecompLauncher.",
+ "Your Copy Is Ready": "A tua cópia está pronta",
+ "Your Game Copies": "As tuas cópias de jogos",
+ "Your own copies of games, for the games that ask for them": "As tuas próprias cópias de jogos, para os jogos que as pedem",
+ "{n} copies found on this phone": "{n} cópias encontradas neste telemóvel"
 }

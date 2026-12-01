@@ -3727,5 +3727,22 @@
  "Remove From Library": "Uit bibliotheek verwijderen",
  "Sign in to start unlocking achievements.": "Meld je aan om prestaties vrij te spelen.",
  "Sign up as a tester on the Achievements page on your PC.": "Meld je aan als tester op de pagina Prestaties op je pc.",
- "{name} is in your Library now.": "{name} staat nu in je bibliotheek."
+ "{name} is in your Library now.": "{name} staat nu in je bibliotheek.",
+ "1 copy found on this phone": "1 exemplaar gevonden op deze telefoon",
+ "Allow Access": "Toegang geven",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "Geef toegang tot je bestanden en de launcher zoekt je exemplaren op deze telefoon.",
+ "For {games}": "Voor {games}",
+ "How It Works": "Zo werkt het",
+ "No copies of the Catalog's games on this phone yet.": "Nog geen exemplaren van games uit de Catalogus op deze telefoon.",
+ "None found on this phone yet": "Nog niets gevonden op deze telefoon",
+ "On this phone": "Op deze telefoon",
+ "Press Look Again to look for your copies on this phone.": "Tik op Opnieuw zoeken om je exemplaren op deze telefoon te zoeken.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "Sommige games hebben je eigen exemplaar van de originele game nodig, zoals de ROM. Zet het ergens op deze telefoon: de launcher vindt het, en als een game om zijn bestand vraagt, kies je RecompLauncher in het menu van de bestandskiezer.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "Deze game heeft je eigen exemplaar van {game} nodig. Geef toegang tot je bestanden en de launcher zoekt het op deze telefoon.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "Deze game heeft je eigen exemplaar van {game} nodig. Zet het ergens op deze telefoon en tik dan op Opnieuw zoeken.",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "Als de game om zijn bestand vraagt, open je het menu in de bestandskiezer en kies je RecompLauncher.",
+ "Your Copy Is Ready": "Je exemplaar is klaar",
+ "Your Game Copies": "Je game-exemplaren",
+ "Your own copies of games, for the games that ask for them": "Je eigen exemplaren van games, voor de games die erom vragen",
+ "{n} copies found on this phone": "{n} exemplaren gevonden op deze telefoon"
 }

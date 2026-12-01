@@ -3727,5 +3727,22 @@
  "Remove From Library": "إزالة من المكتبة",
  "Sign in to start unlocking achievements.": "سجّل الدخول لتبدأ فتح الإنجازات.",
  "Sign up as a tester on the Achievements page on your PC.": "سجّل كمختبِر في صفحة الإنجازات على جهاز الكمبيوتر.",
- "{name} is in your Library now.": "أصبحت {name} في مكتبتك الآن."
+ "{name} is in your Library now.": "أصبحت {name} في مكتبتك الآن.",
+ "1 copy found on this phone": "عُثر على نسخة واحدة على هذا الهاتف",
+ "Allow Access": "السماح بالوصول",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "اسمح بالوصول إلى ملفاتك وسيبحث المشغل عن نسخك على هذا الهاتف.",
+ "For {games}": "لـ {games}",
+ "How It Works": "طريقة العمل",
+ "No copies of the Catalog's games on this phone yet.": "لا توجد نسخ من ألعاب «الكتالوج» على هذا الهاتف بعد.",
+ "None found on this phone yet": "لم يُعثر على شيء على هذا الهاتف بعد",
+ "On this phone": "على هذا الهاتف",
+ "Press Look Again to look for your copies on this phone.": "اضغط «البحث مرة أخرى» للبحث عن نسخك على هذا الهاتف.",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "تحتاج بعض الألعاب إلى نسختك الخاصة من اللعبة الأصلية، مثل ملف ROM الخاص بها. احتفظ بها في أي مكان على هذا الهاتف: سيجدها المشغل، وعندما تطلب اللعبة ملفها، اختر RecompLauncher من قائمة منتقي الملفات.",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "تحتاج هذه اللعبة إلى نسختك الخاصة من {game}. اسمح بالوصول إلى ملفاتك وسيبحث عنها المشغل على هذا الهاتف.",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "تحتاج هذه اللعبة إلى نسختك الخاصة من {game}. ضعها في أي مكان على هذا الهاتف، ثم اضغط «البحث مرة أخرى».",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "عندما تطلب اللعبة ملفها، افتح القائمة في منتقي الملفات واختر RecompLauncher.",
+ "Your Copy Is Ready": "نسختك جاهزة",
+ "Your Game Copies": "نسخ ألعابك",
+ "Your own copies of games, for the games that ask for them": "نسخك الخاصة من الألعاب، للألعاب التي تطلبها",
+ "{n} copies found on this phone": "عُثر على نسختين على هذا الهاتف|عُثر على {n} نسخ على هذا الهاتف|عُثر على {n} نسخة على هذا الهاتف|عُثر على {n} نسخة على هذا الهاتف"
 }

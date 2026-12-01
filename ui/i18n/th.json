@@ -3727,5 +3727,22 @@
  "Remove From Library": "นำออกจากคลัง",
  "Sign in to start unlocking achievements.": "ลงชื่อเข้าใช้เพื่อเริ่มปลดล็อกความสำเร็จ",
  "Sign up as a tester on the Achievements page on your PC.": "สมัครเป็นผู้ทดสอบที่หน้าความสำเร็จบนพีซีของคุณ",
- "{name} is in your Library now.": "{name} อยู่ในคลังของคุณแล้ว"
+ "{name} is in your Library now.": "{name} อยู่ในคลังของคุณแล้ว",
+ "1 copy found on this phone": "พบสำเนา 1 รายการในโทรศัพท์เครื่องนี้",
+ "Allow Access": "อนุญาตการเข้าถึง",
+ "Allow access to your files and the launcher looks for your copies on this phone.": "อนุญาตให้เข้าถึงไฟล์ของคุณ แล้วตัวเปิดเกมจะหาสำเนาของคุณในโทรศัพท์เครื่องนี้",
+ "For {games}": "สำหรับ {games}",
+ "How It Works": "วิธีการทำงาน",
+ "No copies of the Catalog's games on this phone yet.": "ยังไม่มีสำเนาของเกมในแคตตาล็อกในโทรศัพท์เครื่องนี้",
+ "None found on this phone yet": "ยังไม่พบในโทรศัพท์เครื่องนี้",
+ "On this phone": "ในโทรศัพท์เครื่องนี้",
+ "Press Look Again to look for your copies on this phone.": "กดค้นหาอีกครั้งเพื่อหาสำเนาของคุณในโทรศัพท์เครื่องนี้",
+ "Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker's menu.": "บางเกมต้องใช้สำเนาเกมต้นฉบับของคุณเอง เช่น ROM ของเกม เก็บไว้ที่ไหนก็ได้ในโทรศัพท์เครื่องนี้ ตัวเปิดเกมจะหาเจอ และเมื่อเกมขอไฟล์ ให้เลือก RecompLauncher ในเมนูของตัวเลือกไฟล์",
+ "This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.": "เกมนี้ต้องใช้สำเนา {game} ของคุณเอง อนุญาตให้เข้าถึงไฟล์ แล้วตัวเปิดเกมจะหาในโทรศัพท์เครื่องนี้",
+ "This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.": "เกมนี้ต้องใช้สำเนา {game} ของคุณเอง วางไว้ที่ไหนก็ได้ในโทรศัพท์เครื่องนี้ แล้วกดค้นหาอีกครั้ง",
+ "When the game asks for its file, open the menu in the file picker and choose RecompLauncher.": "เมื่อเกมขอไฟล์ ให้เปิดเมนูในตัวเลือกไฟล์แล้วเลือก RecompLauncher",
+ "Your Copy Is Ready": "สำเนาของคุณพร้อมแล้ว",
+ "Your Game Copies": "สำเนาเกมของคุณ",
+ "Your own copies of games, for the games that ask for them": "สำเนาเกมของคุณเอง สำหรับเกมที่ต้องใช้",
+ "{n} copies found on this phone": "พบสำเนา {n} รายการในโทรศัพท์เครื่องนี้"
 }
