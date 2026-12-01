@@ -976,6 +976,7 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-achnote{font-size:12.5px;line-height:1.45;margin:10px var(--or) 0 var(--ol)}
 .ph-achsign{margin:0 var(--or) 0 var(--ol);width:calc(100% - var(--ol) - var(--or))}
 .ph-achf>.ph-ic{color:#f5c84b;flex:none}
+.ph-achlb{padding:2px 16px}
 .ph-achlb>div{display:flex;align-items:center;gap:12px;padding:10px 4px;font-size:14px}
 .ph-achlb>div+div{border-top:1px solid var(--edge)}
 .ph-achlb span{width:26px;color:var(--mut);font-variant-numeric:tabular-nums}
