@@ -149,6 +149,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-ibtn.glass{background:rgba(11,18,32,.62);color:#F4F8FC;border:1px solid rgba(255,255,255,.14)}
 .ph-ibtn.solid{background:var(--p2);border:1px solid var(--edge2)}
 .ph-ibtn.on{color:var(--acc)}
+/* Saved: the bookmark fills in, so it reads at a glance and not only by its colour. */
+[data-act="save"].on svg path{fill:currentColor}
 .ph-panel{background:var(--p2);border:1px solid var(--edge);border-radius:22px}
 .ph-bar{display:block;height:5px;border-radius:99px;background:var(--p3);overflow:hidden}
 .ph-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#34F2E8,#377BB6);transition:width 220ms linear}
