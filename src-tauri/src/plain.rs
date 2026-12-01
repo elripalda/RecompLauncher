@@ -38,10 +38,13 @@ pub fn drive_problem(dir: &Path) -> Option<String> {
 }
 
 /// Whether a program made in `dir` keeps its run permission and a link to it can be made there:
-/// tried with two throwaway files, removed after.
+/// tried with two throwaway files, removed after. Each try has names of its own, so two installs
+/// or updates checking one library at once don't remove each other's files.
 fn keeps_programs(dir: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
-    let name = format!(".recomplauncher-drive-test-{}", std::process::id());
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TRIES: AtomicU64 = AtomicU64::new(0);
+    let name = format!(".recomplauncher-drive-test-{}-{}", std::process::id(), TRIES.fetch_add(1, Ordering::Relaxed));
     let file = dir.join(&name);
     let link = dir.join(format!("{name}-link"));
     let tried = || -> std::io::Result<bool> {
@@ -341,6 +344,28 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         assert!(keeps_programs(&d));
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_checks_at_once_in_one_folder_both_pass_and_leave_it_clean() {
+        let d = std::env::temp_dir().join(format!("rl-plain-drive-twice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for _ in 0..50 {
+            let start = std::sync::Barrier::new(2);
+            let check = || {
+                start.wait();
+                keeps_programs(&d)
+            };
+            let (a, b) = std::thread::scope(|s| {
+                let a = s.spawn(check);
+                let b = s.spawn(check);
+                (a.join().unwrap(), b.join().unwrap())
+            });
+            assert!(a && b);
+            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
