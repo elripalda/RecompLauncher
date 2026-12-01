@@ -192,7 +192,11 @@
   // from the phone's own, and are joined to the catalog here marked pc_only, so their pages,
   // search and Save work as any game's; nothing installs them. A game the phone has shows once,
   // as its phone version, and a PC game with several versions once, as the website's pick.
-  const pcOn = () => !!ui().pc_discovery;
+  // Switched off for now: a fuller PC mode (the PC's own library, its updates, installs sent to it)
+  // takes its place later. Its switch stays out of Settings, and a phone that had it on goes back to
+  // the phone's own games.
+  const PC_DISCOVERY = false;
+  const pcOn = () => PC_DISCOVERY && !!ui().pc_discovery;
   const pcView = () => pcOn() && !!P.pcCat;
   const PCX = { data: null, asked: false, failed: false };
   function pcLoad(force) {
@@ -700,7 +704,7 @@
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
       <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
         ${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
-        ${srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn()))}
+        ${PC_DISCOVERY ? srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn())) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
