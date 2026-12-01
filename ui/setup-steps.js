@@ -120,27 +120,41 @@ function ssPickBtns(r, busy) {
   return file + folder;
 }
 
+// The file the game's setup step said isn't right (`wrong-input <id> <reason>`), while it's still
+// the one picked: choosing another clears it. The project's own reason, else a plain one.
+function ssWrong(r, ns) {
+  const w = ns.wrong;
+  if (!w || w.id !== r.id || !r.path || r.path !== w.path) return '';
+  return w.reason || t('Its setup says this isn\'t the right one.');
+}
+
 // The one big box, for a game that needs one thing: three lines whatever its state (what it is,
 // the file or what to choose, and where it came from or the formats it takes).
 function ssBox(id, su, ns, r, title) {
   const on = !!r.path;
+  const wrong = ssWrong(r, ns);
   const line = on ? baseName(r.path) : r.label;
-  const meta = on ? ssTag(r) : ssEmptyMeta(r);
-  const icon = on ? CHECK : r.file ? DISC_L : SS_FOLDER;
-  return `<div class="ss-box${on ? ' on' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(on ? r.path : r.label)}">${esc(line)}</span></div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
+  const meta = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : on ? ssTag(r) : ssEmptyMeta(r);
+  const icon = wrong ? SS_WARN : on ? CHECK : r.file ? DISC_L : SS_FOLDER;
+  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(on ? r.path : r.label)}">${esc(line)}</span></div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
 }
 
 // A compact row: discs, keys, updates, add-ons. Remove keeps its place while the row is empty.
+// Its project's help line (where to find it, what it's for) sits under its label.
 function ssRow(r, ns) {
   // Held in the player's .nup: shown as in, and choosing a file still overrides it.
   const on = !!r.path || !!r.included;
+  const wrong = ssWrong(r, ns);
   const sub = r.included ? ssIncluded(r) : on ? (r.shared ? t('Kept once on this PC for every game that needs it') : baseName(r.path)) : r.legacy || ssFolderOnly(r) ? '' : ssFmts(r) ? '' : t('Not chosen yet');
   const fmts = on ? '' : ssFolderOnly(r) ? ssFolderHint(r) : ssFmts(r) ? `<span class="fmts">${ssFmts(r)}</span>` : '';
   const canRemove = r.optional || (r.shared && !r.legacy);
   const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${r.path && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
   // A shared key's path is the launcher's private copy: never shown, not even as a tooltip.
   const tip = r.shared ? '' : ` title="${esc(r.path || '')}"`;
-  return `<div class="ss-row${on ? ' on' : ''}${r.optional ? ' opt' : ''}"><span class="st">${CHECK}</span><div class="k"><b>${esc(r.label)}</b><div class="line">${sub ? `<span${tip}>${esc(sub)}</span>` : ''}${fmts}${on ? ssTag(r) : ''}</div></div><div class="acts">${ssPickBtns(r, ns.busy)}${rm}</div></div>`;
+  const help = r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '';
+  const bad = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : '';
+  const tag = on && !wrong ? ssTag(r) : '';
+  return `<div class="ss-row${on ? ' on' : ''}${r.optional ? ' opt' : ''}${wrong ? ' bad' : ''}"><span class="st">${wrong ? SS_WARN : CHECK}</span><div class="k"><b>${esc(r.label)}</b>${help}<div class="line">${sub ? `<span${tip}>${esc(sub)}</span>` : ''}${fmts}${tag}</div>${bad}</div><div class="acts">${ssPickBtns(r, ns.busy)}${rm}</div></div>`;
 }
 
 // Extras: the setup step's options (switches; one with a license starts off and the player turns
@@ -198,7 +212,9 @@ function stepsView(id, su, ns, game) {
     status = m.missing.length ? tn(m.missing.length, 'Choose 1 more file to go on.', 'Choose {n} more files to go on.') : t('Everything it needs is here.');
   } else if (m.cur.id === 'addons') {
     head = t('Add-ons');
-    lead = t('Updates and DLC you have. All optional, and you can add them later.');
+    // A file only its project asks for (role other) isn't an update or DLC: said without naming them.
+    const others = m.addons.some((r) => r.role === 'other');
+    lead = others ? t('Files you have for it. All optional, and you can add them later.') : t('Updates and DLC you have. All optional, and you can add them later.');
     body = `<div class="ss-rows">${m.addons.map((r) => ssRow(r, ns)).join('')}</div>`;
     status = tf('{added} of {total} added.', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length });
   } else {
@@ -316,4 +332,47 @@ async function stepsRun(id, ns, saving) {
   if (game && game.path) return { copy: game.path };
   if ((su.inputs || []).length) return { inputs: true };
   return m.kept ? { kept: true } : null;
+}
+
+// The copy in the box (picked here, dropped, or found in the folders) tells the core which files
+// its format asks for (a format's `requires`: keys, a firmware folder) before Set Up keeps it, so
+// their rows show now. Sent once per change; the window redraws with the rows it gets back.
+async function stepsCopySync(id, ns, redraw) {
+  const su = S.setup[id];
+  if (!su || su === 'loading' || !su.kind) return;
+  const game = stepsRows(id, su, ns).find((r) => r.legacy && r.id === 'game');
+  // A copy kept from before is the core's already.
+  const copy = game && game.path && game.how !== 'prev' ? game.path : '';
+  if (copy === (ns.sentCopy || '')) return;
+  ns.sentCopy = copy;
+  try {
+    // After the window's opening has cleared what an earlier window left.
+    if (typeof setupClosing !== 'undefined') await setupClosing;
+    await invoke('setup_window_copy', { id, path: copy });
+    S.setup[id] = await invoke('game_setup', { id });
+  } catch (e) { return; }
+  redraw();
+}
+
+// A setup that failed because its step said one of its files is wrong
+// (`WRONG_INPUT|<id>|<reason>`, then the failure as it reads without it): { id, reason, rest }.
+function stepsWrong(text) {
+  const m = /^WRONG_INPUT\|([^|\n]*)\|([^\n]*)(?:\n([\s\S]*))?$/.exec(String(text || ''));
+  return m ? { id: m[1], reason: m[2].trim(), rest: m[3] || '' } : null;
+}
+
+// Back to the steps, on the step with that file's row, marked wrong with the step's reason. Every
+// other pick stays as it was; choosing another file for that row clears the mark. False when the
+// window has no such row, or the failure isn't one (it's shown as any other).
+function stepsMarkWrong(id, ns, text) {
+  const w = stepsWrong(text);
+  if (!w) return false;
+  const m = stepsModel(id, S.setup[id] || {}, ns);
+  const row = m.rows.find((r) => r.id === w.id);
+  if (!row || !row.path) return false;
+  ns.wrong = { id: row.id, reason: w.reason, path: row.path };
+  ns.busy = false;
+  const step = m.addons.includes(row) ? 'addons' : 'game';
+  ns.at = Math.max(0, m.steps.findIndex((s) => s.id === step));
+  return true;
 }

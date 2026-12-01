@@ -3721,5 +3721,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} slaat eenvoudig instellen over: het wordt geïnstalleerd zoals het is, en je stelt het op je eigen manier in.",
  "Update included in your .nup": "Update zit in je .nup",
  "DLC included in your .nup": "DLC zit in je .nup",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Je test je conceptlijst uit de List Builder. Ontgrendelingen hier tellen niet mee voor je punten en verdwijnen als het testen stopt."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Je test je conceptlijst uit de List Builder. Ontgrendelingen hier tellen niet mee voor je punten en verdwijnen als het testen stopt.",
+ "Files you have for it. All optional, and you can add them later.": "Bestanden die je ervoor hebt. Allemaal optioneel, en je kunt ze later toevoegen.",
+ "Its setup says this isn't the right one.": "De setup zegt dat dit niet het juiste bestand is.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Een invoer met rol other wordt ongecontroleerd doorgegeven: geen check, dumps, extract, sha256 of contains."
 }

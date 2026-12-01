@@ -13768,15 +13768,18 @@ mod prepare_env_tests {
         let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
             { "id": "base", "label": "Your game", "formats": [{ "type": "file" }] },
             { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] },
-            { "id": "keys", "label": "prod.keys", "role": "key", "shared": "switch.prod-keys" }
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+            { "id": "common", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key" }
         ]})).unwrap();
         let failed = "Its setup step stopped with code 1.\nNope";
         assert_eq!(super::named_wrong(super::wrong_input("firmware", "Empty.", failed), &p), format!("WRONG_INPUT|firmware|Empty.\n{failed}"));
+        // Switch keys are a file picked for this game too.
+        assert_eq!(super::named_wrong(super::wrong_input("keys", "Not prod.keys.", failed), &p), format!("WRONG_INPUT|keys|Not prod.keys.\n{failed}"));
         // The copy is the box on the setup screen.
         assert_eq!(super::named_wrong(super::wrong_input("base", "Not an NSP.", failed), &p), format!("WRONG_INPUT|game|Not an NSP.\n{failed}"));
-        // Unknown ids, and shared keys (not this game's own file), read as any failure.
+        // Unknown ids, and a shared key (not this game's own file), read as any failure.
         assert_eq!(super::named_wrong(super::wrong_input("typo", "x", failed), &p), failed);
-        assert_eq!(super::named_wrong(super::wrong_input("keys", "x", failed), &p), failed);
+        assert_eq!(super::named_wrong(super::wrong_input("common", "x", failed), &p), failed);
         assert_eq!(super::named_wrong(failed.to_string(), &p), failed);
     }
 }

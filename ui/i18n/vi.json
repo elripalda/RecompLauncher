@@ -3841,5 +3841,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} bỏ qua thiết lập dễ dàng: trò chơi được cài nguyên bản, và bạn tự thiết lập theo cách của mình.",
  "Update included in your .nup": "Bản cập nhật đã có trong tệp .nup của bạn",
  "DLC included in your .nup": "DLC đã có trong tệp .nup của bạn",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Bạn đang thử bản nháp danh sách từ List Builder. Thành tựu mở khóa ở đây không tính vào điểm và sẽ bị xóa khi dừng thử."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Bạn đang thử bản nháp danh sách từ List Builder. Thành tựu mở khóa ở đây không tính vào điểm và sẽ bị xóa khi dừng thử.",
+ "Files you have for it. All optional, and you can add them later.": "Các tệp bạn có cho trò chơi này. Tất cả đều tùy chọn, và bạn có thể thêm sau.",
+ "Its setup says this isn't the right one.": "Phần thiết lập của nó cho biết đây không phải tệp đúng.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Đầu vào có vai trò other được chuyển đi mà không kiểm tra: không có check, dumps, extract, sha256 hay contains."
 }

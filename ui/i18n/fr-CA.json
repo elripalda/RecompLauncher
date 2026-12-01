@@ -1597,5 +1597,9 @@
  "Open a game's Easy Setup as soon as it finishes downloading": "Ouvrir la configuration facile d'un jeu dès la fin de son téléchargement",
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} ignore la configuration facile: il s’installe tel quel, et vous le configurez à votre façon.",
  "Update included in your .nup": "Mise à jour incluse dans ton .nup",
- "DLC included in your .nup": "DLC inclus dans ton .nup"
+ "DLC included in your .nup": "DLC inclus dans ton .nup",
+ "Files you have for it. All optional, and you can add them later.": "Les fichiers que vous avez pour lui. Tous facultatifs, et vous pouvez les ajouter plus tard.",
+ "Its setup says this isn't the right one.": "Sa configuration indique que ce n’est pas le bon fichier.",
+ "Format dependencies must name a required shared key input, or an input with role other, in this profile.": "Les dépendances de format doivent nommer une entrée de clé partagée obligatoire, ou une entrée de rôle other, de ce profil.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Une entrée de rôle other est transmise sans vérification : pas de check, dumps, extract, sha256 ni contains."
 }

@@ -1072,6 +1072,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .ni-tv.ss .ss-row .st{width:36px;height:36px}
 .ni-tv.ss .ss-row .k b{font-size:23px}
 .ni-tv.ss .ss-row .line>span:not(.ss-src):not(.fmts){font-size:19px}
+.ni-tv.ss .ss-row .ss-help,.ni-tv.ss .ss-bad{font-size:19px}
 .ni-tv.ss .ss-row .acts .btn{min-width:130px}
 .ni-tv.ss .ss-row .acts .rm{min-width:56px;width:56px}
 .ni-tv.ss .su-opt{font-size:22px;padding:18px 16px;border-radius:16px}

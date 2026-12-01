@@ -879,6 +879,12 @@ body.light .ss-src.prev{color:#1f5f99}
 /* Remove keeps its place while the row is empty, so the buttons beside it stay put. */
 .ss-row .acts .rm{min-width:34px;width:34px;padding:0}
 .ss-row:not(.on) .rm{visibility:hidden}
+/* A project's help line under a row's label, and the file its setup step said is wrong. */
+.ss-row .ss-help{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.ss-bad{font-size:12px;font-weight:600;color:var(--bad);overflow-wrap:anywhere}
+.ss-row.bad .st{border:0;background:rgba(255,122,122,.14);color:var(--bad)}
+.ss-box.bad{border-color:rgba(255,122,122,.45);background:rgba(255,122,122,.06)}
+.ss-box.bad .ss-ic{background:rgba(255,122,122,.16);color:var(--bad)}
 .ss-opts{display:flex;flex-direction:column;flex:none}
 .ss-opts .su-opt{padding:10px 0}
 .ss-opts .su-opt.off{opacity:.5;cursor:default}

@@ -1634,7 +1634,7 @@ function copyState(id, su) {
 // player's .nup holds (Row::included) is in, said as Easy Setup says it.
 function otherFileRows(id, su) {
   return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path || r.included ? true : null,
-    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : '',
+    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : r.help || '',
     fix: r.path || r.included ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
 }
 // Its last build was stopped partway: Before you play says so, with Set Up to build it again.
@@ -3703,7 +3703,7 @@ function ssDraw() {
   const f = (was && $(was, box)) || $('.ss-foot .btn.main:not([disabled])', box) || $('.su-r button:not([disabled])', box) || $('.su-x', box);
   if (f) f.focus({ preventScroll: true });
   runtimeFetch(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
-  stepsHolds(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
+  stepsCopySync(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
 }
 // A control's selector, to find it again after a redraw.
 function ssFocusKey(el) {
@@ -4138,6 +4138,9 @@ async function suAfterCopy() {
 // setup step printed last, on lines of their own. The launcher's line is translated (with the
 // step's code in it); the step's own words stay as it printed them.
 function setupFail(text) {
+  // A file its step said is wrong, where no Easy Setup window shows that row: its reason first.
+  const wrong = stepsWrong(text);
+  if (wrong) return Object.assign(setupFail(wrong.rest), wrong.reason ? { head: wrong.reason } : {});
   const [head, ...printed] = String(text || '').split('\n');
   const coded = /^Its setup step stopped with code (.+?)\.(?: (.+))?$/.exec(head);
   if (!coded) return { head: t(head), printed, step: false };
@@ -4191,7 +4194,14 @@ function suPump() {
   clearTimeout(SU.timer);
   while (SU.q.length) {
     const ev = SU.q[0];
-    if (ev.step === 'error') { SU.q = []; SU.stage = 'error'; SU.err = ev.text; profileSaid(SU.id, 'files', false, ev.text); return suDraw(); }
+    if (ev.step === 'error') {
+      SU.q = [];
+      profileSaid(SU.id, 'files', false, ev.text);
+      // Its step said one of the files is wrong: back to that row, to choose another.
+      if (SU.named && stepsMarkWrong(SU.id, SU.named, ev.text)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
+      SU.stage = 'error'; SU.err = ev.text;
+      return suDraw();
+    }
     const cur = SU_ORDER.indexOf(SU.step), next = SU_ORDER.indexOf(ev.step);
     if (next > cur) {
       const wait = 700 - (Date.now() - SU.at);

@@ -3721,5 +3721,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} ignore la configuration facile : il s’installe tel quel, et vous le configurez à votre façon.",
  "Update included in your .nup": "Mise à jour incluse dans ton .nup",
  "DLC included in your .nup": "DLC inclus dans ton .nup",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Vous testez votre brouillon de liste depuis List Builder. Les déblocages ici ne comptent pas dans vos points et disparaissent à la fin du test."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Vous testez votre brouillon de liste depuis List Builder. Les déblocages ici ne comptent pas dans vos points et disparaissent à la fin du test.",
+ "Files you have for it. All optional, and you can add them later.": "Les fichiers que vous avez pour lui. Tous facultatifs, et vous pouvez les ajouter plus tard.",
+ "Its setup says this isn't the right one.": "Sa configuration indique que ce n’est pas le bon fichier.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Une entrée de rôle other est transmise sans vérification : pas de check, dumps, extract, sha256 ni contains."
 }
