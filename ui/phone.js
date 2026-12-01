@@ -12,8 +12,8 @@
   if (!root) return;
 
   // ---------- what the player chose (kept with the settings) ----------
-  const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), soon: N_('Coming Soon'), settings: N_('Settings') };
-  const TAB_SHORT = { soon: N_('Soon') };
+  const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), ach: N_('Achievements'), soon: N_('Coming Soon'), settings: N_('Settings') };
+  const TAB_SHORT = { soon: N_('Soon'), ach: N_('Trophies') };
   const PAD_MODES = ['ask', 'bp', 'phone'];
   const PAD_NAMES = { ask: N_('Ask'), bp: N_('Controller View'), phone: N_('Phone View') };
   // Catalog's order (Sort), in the phone layout and its Big Picture mode alike, kept for next time.
@@ -121,6 +121,7 @@
     sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
   };
+  ICON.ach = ICON.trophy;
   const ic = (k, cls = '') => `<svg class="ph-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
@@ -382,7 +383,7 @@
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
     return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
-      <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
+      ${pref.tabs().includes('ach') ? '' : `<button type="button" class="ph-ibtn glass ph-press" data-sub="ach" aria-label="${esc(t('Achievements'))}">${ic('trophy', 's')}</button>`}<button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
@@ -639,7 +640,9 @@
         ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}</div></div>`;
   }
 
-  const VIEW = { home: viewHome, catalog: viewCatalog, library: viewLibrary, downloads: viewDownloads, saves: viewSaves, soon: viewSoon, settings: viewSettings };
+  // Achievements as a tab of its own, when it's picked for the menu (Settings, Menu Bar).
+  const viewAch = () => `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Achievements'))}</h1></header><div class="ph-in" data-key="ach">${achHTML()}</div>`;
+  const VIEW = { home: viewHome, catalog: viewCatalog, library: viewLibrary, downloads: viewDownloads, saves: viewSaves, ach: viewAch, soon: viewSoon, settings: viewSettings };
 
   // ---------- a game's page ----------
   // The main button for a game: Install, the download's progress, Update, Play.
