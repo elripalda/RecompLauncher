@@ -332,6 +332,15 @@ pub async fn send(rb: reqwest::RequestBuilder, url: &str, player: bool) -> Resul
 /// `send`, where some statuses are a normal answer and not trouble: the Android list's 403 (signed
 /// out, or not a tester) mustn't make the whole site rest.
 pub async fn send_allowing(rb: reqwest::RequestBuilder, url: &str, player: bool, normal: &[u16]) -> Result<reqwest::Response, crate::Error> {
+    send_checked(rb, None, url, player, normal).await
+}
+
+/// `send` for a body that's a stream, with the caller's spare copy of it (see ech::send_with_spare).
+pub async fn send_with_spare(rb: reqwest::RequestBuilder, spare: reqwest::RequestBuilder, url: &str, player: bool) -> Result<reqwest::Response, crate::Error> {
+    send_checked(rb, Some(spare), url, player, &[]).await
+}
+
+async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::RequestBuilder>, url: &str, player: bool, normal: &[u16]) -> Result<reqwest::Response, crate::Error> {
     if !forced() && resting(url, player) {
         if busy() && is_api(&key(url)) {
             return Err(crate::Error::Net(format!("{} is busy, retrying in {}s. Using what's saved on this PC.", host(url), wait_left(url).max(1))));
@@ -342,7 +351,7 @@ pub async fn send_allowing(rb: reqwest::RequestBuilder, url: &str, player: bool,
     let started = Instant::now();
     // With its name hidden (Encrypted Client Hello) when the usual way is blocked by name, or as
     // Settings → Networking says (ech.rs).
-    match crate::ech::send(rb).await {
+    match crate::ech::send_with_spare(rb, spare).await {
         Ok(r) => {
             let code = r.status().as_u16();
             if trouble_status(code) && !normal.contains(&code) {
