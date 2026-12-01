@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Jeden z jej argumentów zawiera cudzysłów, którego opcje uruchamiania nie mogą przechować.",
  "Its program is outside the game's folder.": "Jej program jest poza folderem gry.",
  "How it starts can't be written as launch options exactly.": "Sposobu, w jaki się uruchamia, nie da się dokładnie zapisać jako opcji uruchamiania.",
+ "Its saves can't be kept as one folder in its Saves tab.": "Jej zapisów nie da się zachować jako jednego folderu na karcie Zapisy.",
  "In Your Cloud": "W Twojej chmurze",
  "Put these back from RecompLauncher on your PC.": "Przywrócisz je w RecompLauncherze na swoim PC.",
  "Install this game on the phone to put one back.": "Zainstaluj tę grę na telefonie, aby przywrócić zapis."

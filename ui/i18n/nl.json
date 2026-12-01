@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Een van de argumenten bevat een aanhalingsteken, dat startopties niet kunnen bevatten.",
  "Its program is outside the game's folder.": "Het programma staat buiten de map van de game.",
  "How it starts can't be written as launch options exactly.": "Hoe het start, kan niet precies als startopties geschreven worden.",
+ "Its saves can't be kept as one folder in its Saves tab.": "De opgeslagen games kunnen niet als één map op het tabblad Opgeslagen games worden bewaard.",
  "In Your Cloud": "In je cloud",
  "Put these back from RecompLauncher on your PC.": "Zet deze terug vanuit RecompLauncher op je pc.",
  "Install this game on the phone to put one back.": "Installeer deze game op de telefoon om er een terug te zetten."

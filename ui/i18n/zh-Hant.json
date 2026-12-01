@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "它的某個參數裡有引號，啟動選項無法儲存。",
  "Its program is outside the game's folder.": "它的程式在遊戲資料夾之外。",
  "How it starts can't be written as launch options exactly.": "它的啟動方式無法準確寫成啟動選項。",
+ "Its saves can't be kept as one folder in its Saves tab.": "無法把它的存檔保留為「存檔」分頁中的一個資料夾。",
  "In Your Cloud": "你的雲端",
  "PC": "電腦",
  "Put these back from RecompLauncher on your PC.": "請在電腦上的 RecompLauncher 中還原。",

@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "อาร์กิวเมนต์ตัวหนึ่งมีเครื่องหมายคำพูด ซึ่งตัวเลือกการเปิดเกมเก็บไม่ได้",
  "Its program is outside the game's folder.": "โปรแกรมของเกมอยู่นอกโฟลเดอร์ของเกม",
  "How it starts can't be written as launch options exactly.": "วิธีเปิดเกมนี้เขียนเป็นตัวเลือกการเปิดเกมให้ตรงทุกอย่างไม่ได้",
+ "Its saves can't be kept as one folder in its Saves tab.": "เก็บเซฟของเกมนี้เป็นโฟลเดอร์เดียวในแท็บเซฟไม่ได้",
  "In Your Cloud": "บนคลาวด์ของคุณ",
  "Put these back from RecompLauncher on your PC.": "กู้คืนรายการเหล่านี้ได้จาก RecompLauncher บน PC ของคุณ",
  "Install this game on the phone to put one back.": "ติดตั้งเกมนี้บนโทรศัพท์เพื่อกู้คืน"

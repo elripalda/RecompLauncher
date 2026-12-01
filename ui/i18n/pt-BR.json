@@ -3744,6 +3744,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Um dos argumentos tem aspas, que as opções de inicialização não conseguem guardar.",
  "Its program is outside the game's folder.": "O programa está fora da pasta do jogo.",
  "How it starts can't be written as launch options exactly.": "O jeito como ele inicia não pode ser escrito exatamente como opções de inicialização.",
+ "Its saves can't be kept as one folder in its Saves tab.": "Os dados salvos não podem ser mantidos como uma única pasta na aba Dados salvos.",
  "In Your Cloud": "Na sua nuvem",
  "Put these back from RecompLauncher on your PC.": "Restaure pelo RecompLauncher no seu PC.",
  "Install this game on the phone to put one back.": "Instale este jogo no celular para restaurar um."

@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Uno dei suoi argomenti contiene una virgoletta, che le opzioni di avvio non possono contenere.",
  "Its program is outside the game's folder.": "Il suo programma è fuori dalla cartella del gioco.",
  "How it starts can't be written as launch options exactly.": "Il modo in cui si avvia non si può scrivere esattamente come opzioni di avvio.",
+ "Its saves can't be kept as one folder in its Saves tab.": "I suoi salvataggi non possono essere tenuti in un'unica cartella nella sua scheda Salvataggi.",
  "In Your Cloud": "Nel tuo cloud",
  "Put these back from RecompLauncher on your PC.": "Ripristinali da RecompLauncher sul tuo PC.",
  "Install this game on the phone to put one back.": "Installa questo gioco sul telefono per ripristinarne uno."

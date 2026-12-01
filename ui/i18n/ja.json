@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "引数のひとつに引用符が含まれていて、起動オプションでは扱えません。",
  "Its program is outside the game's folder.": "プログラムがゲームのフォルダーの外にあります。",
  "How it starts can't be written as launch options exactly.": "起動のしかたを起動オプションとして正確に書けません。",
+ "Its saves can't be kept as one folder in its Saves tab.": "セーブデータを「セーブデータ」タブの 1 つのフォルダーとして残せません。",
  "In Your Cloud": "あなたのクラウド",
  "Put these back from RecompLauncher on your PC.": "これらはPCのRecompLauncherから復元します。",
  "Install this game on the phone to put one back.": "復元するには、このゲームをスマホにインストールしてください。"

@@ -3754,6 +3754,7 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Bağımsız değişkenlerinden biri tırnak işareti içeriyor; başlatma seçenekleri bunu taşıyamaz.",
  "Its program is outside the game's folder.": "Programı oyunun klasörünün dışında.",
  "How it starts can't be written as launch options exactly.": "Nasıl başladığı başlatma seçenekleri olarak birebir yazılamıyor.",
+ "Its saves can't be kept as one folder in its Saves tab.": "Kayıtları, Kayıtlar sekmesinde tek bir klasör olarak tutulamıyor.",
  "In Your Cloud": "Bulutunda",
  "Put these back from RecompLauncher on your PC.": "Bunları PC'ndeki RecompLauncher'dan geri yükle.",
  "Install this game on the phone to put one back.": "Birini geri yüklemek için bu oyunu telefona yükle."

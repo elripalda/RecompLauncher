@@ -43,6 +43,7 @@ pub const PROTON: &str = "Through Proton, the path to your copy would be kept th
 pub const QUOTE: &str = "One of its arguments has a quote in it, which launch options can't hold.";
 pub const OUTSIDE: &str = "Its program is outside the game's folder.";
 pub const INEXACT: &str = "How it starts can't be written as launch options exactly.";
+pub const SAVES: &str = "Its saves can't be kept as one folder in its Saves tab.";
 
 /// How `p` (ours) started the game, as the player's own settings. Err: why it can't be moved exactly.
 pub fn plan(g: &Installed, p: &Profile, copy: Option<&Path>, windows_build: bool) -> Result<Moved, String> {
@@ -57,6 +58,11 @@ pub fn plan(g: &Installed, p: &Profile, copy: Option<&Path>, windows_build: bool
         return Err(HAS_VARS.into());
     }
     let save_place = save_folder(g, p);
+    // Ours named its saves in a way the Saves tab's one folder can't hold (several folders, or a
+    // pattern). Moved, the game would have no save places: no backups, no cloud saves.
+    if save_place.is_none() && g.save_place.is_none() && !p.saves.is_empty() {
+        return Err(SAVES.into());
+    }
     let Some(_) = p.start.as_ref() else {
         // Ours never chose what to start: Play already runs the game's own program.
         return Ok(Moved { exe: None, args: existing.to_string(), save_place });
@@ -203,6 +209,32 @@ mod tests {
         let copy = d.join("disc.iso");
         let p = ours(serde_json::json!({ "format": 1, "start": { "program": ["game.exe"], "args": ["--iso", "{game}"] } }), Origin::Store);
         assert!(plan(&game(&d), &p, Some(&copy), true).unwrap_err().contains("Proton"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ours_with_several_save_folders_isnt_moved() {
+        let d = dir_with("several-saves", "game.exe");
+        let p = ours(serde_json::json!({ "format": 1, "saves": ["{install}/a", "{install}/b"] }), Origin::Store);
+        assert_eq!(plan(&game(&d), &p, None, false).unwrap_err(), SAVES);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn ours_with_a_save_pattern_isnt_moved() {
+        let d = dir_with("save-pattern", "game.exe");
+        let p = ours(serde_json::json!({ "format": 1, "saves": ["{install}/saves/*.sav"] }), Origin::Store);
+        assert_eq!(plan(&game(&d), &p, None, false).unwrap_err(), SAVES);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_folder_the_player_picked_lets_it_move_whatever_ours_named() {
+        let d = dir_with("own-saves", "game.exe");
+        let p = ours(serde_json::json!({ "format": 1, "saves": ["{install}/a", "{install}/b"] }), Origin::Store);
+        let mut g = game(&d);
+        g.save_place = Some("{install}/mine".into());
+        assert_eq!(plan(&g, &p, None, false).unwrap().save_place, None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
