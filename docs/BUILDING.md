@@ -332,10 +332,22 @@ that isn't updated. Styles that an older engine doesn't know need a plain versio
 `tv.css` ends with one for every colour-mixing rule (a test checks none is missing), and
 `phone.css` has one for shapes. Settings → About in the phone layout shows the engine's version.
 
-The launcher sets nothing up for an Android game: no Easy Setup, no Game Settings, no checks of
-the PC's parts. A game there is an app of its own, and Android keeps its files out of every other
-app's reach, so the launcher can't put the player's copy where the game reads it. Play opens the
-game, and the game asks for what it needs itself (`profile::find` gives no profile on Android).
+The launcher doesn't set an Android game up from the inside: no Game Settings, no checks of the
+PC's parts. A game there is an app of its own, and Android keeps its files out of every other app's
+reach, so the launcher can't put the player's copy where the game reads it. Play opens the game,
+and the game asks for what it needs itself (`profile::find` gives no profile on Android).
+
+Easy Setup on Android works with that: the game asks, and the player's copy is a tap away. Once
+All files access is allowed, the launcher looks through shared storage (every folder but `Android`
+and hidden ones) for game files, and matches them to the Android list's games the way the PC's
+Your Games are matched (`phone_copies.rs` on `roms.rs`; `android_copies`, the last look kept in
+`cache/phone-copies.json`). The files it finds are offered in Android's file picker under
+RecompLauncher (`CopiesProvider.kt`, a `DocumentsProvider`), read-only and straight from where they
+are; only the picker can list them, and a game gets the one file the player picks. A game's page
+shows its copy, and a game whose project sets up the player's copy on PC (the catalog's
+`support.easy_setup`) says it needs one until it's found, with Look Again (or Allow Access).
+Settings, Easy Setup, Your Game Copies lists every copy and the games it's for. The first look runs
+when a page wants one; after that, Look Again.
 
 Its game list is the website's Android list (`/api/pc.php?a=android`: the same shape as
 `pc-catalog.json`, with each game's Android download), not `pc-catalog.json`. While Android is

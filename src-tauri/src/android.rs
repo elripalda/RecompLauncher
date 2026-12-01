@@ -322,6 +322,39 @@ pub fn files_access() -> Res<Value> {
     Ok(json!({ "granted": granted }))
 }
 
+/// Easy Setup: the player's own copies of the list's games, found in shared storage
+/// (`phone_copies`), as `{access, looked, files: [{path, name, folder, size, region, games}]}`.
+/// `look`: look through the phone again; otherwise the last look, kept on disk. Each look is handed
+/// to Android's file picker (`CopiesProvider.kt`), so a game that asks for its file gets the copy
+/// from there. `access` is false until the player allows All files access (nothing can be found
+/// without it), `looked` false until the first look.
+pub async fn copies(st: &App, look: bool) -> Res<Value> {
+    let kept = st.dir.join("cache/phone-copies.json");
+    let access = tokio::task::spawn_blocking(files_access).await.map_err(|e| Error::Msg(e.to_string()))?.ok().and_then(|v| v.get("granted").and_then(Value::as_bool)).unwrap_or(false);
+    let root = crate::saves::storage().filter(|_| access);
+    let Some(root) = root.filter(|_| look) else {
+        let last = std::fs::read(&kept).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let files = last.as_ref().and_then(|v| v.get("files")).cloned().filter(Value::is_array);
+        return Ok(json!({ "access": access, "looked": files.is_some(), "files": files.unwrap_or_else(|| json!([])) }));
+    };
+    let cat = list_on_disk(st);
+    let files = tokio::task::spawn_blocking(move || {
+        let found = crate::phone_copies::look(&root);
+        crate::phone_copies::copies(&cat, &found, &root)
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?;
+    let out = json!({ "files": files });
+    if let Some(d) = kept.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&kept, out.to_string());
+    // What Android's file picker offers under RecompLauncher: these files, and only these.
+    let offer = json!({ "text": json!(files.iter().map(|c| json!({ "path": c.path, "name": c.name, "size": c.size })).collect::<Vec<_>>()).to_string() });
+    let _ = call_async::<Value>("offerCopies", offer).await;
+    Ok(json!({ "access": true, "looked": true, "files": files }))
+}
+
 /// Opens Android's All files access page for the launcher.
 pub fn ask_files_access() -> Res<Value> {
     call("askFilesAccess", json!({}))

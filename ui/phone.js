@@ -526,6 +526,61 @@
     const save = (a) => `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${esc(a.id)}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
     return head + list.map((a) => lrow(a, { right: save(a) })).join('');
   }
+  // ---------- Easy Setup: the player's own copies of their games ----------
+  // Found anywhere on the phone (android_copies, phone_copies.rs) and offered in Android's file
+  // picker under RecompLauncher (CopiesProvider.kt). The games are apps of their own that the
+  // launcher can't set up from the inside, so a game that needs its file asks for it there and the
+  // copy is a tap away. A game whose project sets up the player's copy on a PC (the website's
+  // support.easy_setup) needs one, and its page says so until a copy is found.
+  const CP = { files: null, access: null, looked: false, busy: false, asked: false };
+  async function cpLoad(look) {
+    if (CP.busy || S.os !== 'android') return;
+    CP.busy = !!look;
+    if (look) soon();
+    try {
+      const r = await invoke('android_copies', { look: !!look });
+      Object.assign(CP, { files: Array.isArray(r && r.files) ? r.files : [], access: !!(r && r.access), looked: !!(r && r.looked) });
+    } catch (e) { if (look) toast(String(e), true); }
+    CP.busy = false;
+    soon();
+  }
+  // A look through the phone the first time something wants one (a game that needs a copy, the
+  // copies page), once a session; Look Again for the rest.
+  const copyWant = () => { if (!CP.looked && !CP.asked && !CP.busy && CP.access !== false) { CP.asked = true; cpLoad(true); } };
+  const copiesOf = (id) => (CP.files || []).filter((c) => Array.isArray(c.games) && c.games.includes(id));
+  const needsCopy = (a) => !!(a && a.support && a.support.easy_setup);
+  const copyBtn = () => CP.access === false
+    ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
+    : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
+  // On a game's page: the copy that's ready for it, or what it needs.
+  function copyBox(a) {
+    if (!a || a.pc_only || a.local || a.soon) return '';
+    const mine = copiesOf(a.id), id = esc(a.id);
+    if (mine.length) {
+      const c = mine[0];
+      return `<div class="ph-panel ph-note ph-copy ok" data-key="copy:${id}"><span class="ib">${ic('check', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy Is Ready'))}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small><small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small></span></div>`;
+    }
+    if (!needsCopy(a)) return '';
+    const game = a.game || a.name;
+    const line = CP.access === false
+      ? tf('This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.', { game })
+      : tf('This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.', { game });
+    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small><span class="ph-row">${copyBtn()}</span></span></div>`;
+  }
+  const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
+  // Settings > Your Game Copies: every copy found, and the games it's for.
+  function copiesHTML() {
+    const list = CP.files || [];
+    const how = `<div class="ph-panel ph-note ph-copyhow"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('How It Works'))}</b><small>${esc(t('Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker\'s menu.'))}</small></span></div>`;
+    const row = (c) => {
+      const games = (c.games || []).map(appOf).filter(Boolean), a = games[0];
+      return `<div class="ph-srow" data-key="cp:${esc(c.path)}"><span class="thumb">${a ? img(coverUrl(a, 60)) : ''}</span><div class="t"><b dir="auto">${esc(c.name)}</b><span>${esc([c.folder || t('On this phone'), c.size ? fmtB(c.size) : ''].filter(Boolean).join(' · '))}</span>${games.length ? `<span>${esc(tf('For {games}', { games: games.map((g) => g.name).join(', ') }))}</span>` : ''}</div></div>`;
+    };
+    const empty = CP.access === false ? t('Allow access to your files and the launcher looks for your copies on this phone.')
+      : CP.looked ? t('No copies of the Catalog\'s games on this phone yet.') : t('Press Look Again to look for your copies on this phone.');
+    return subHead(t('Your Game Copies'), copiesLine()) + `<div class="ph-in" style="padding-bottom:40px"><div class="ph-padx">${how}<div class="ph-row ph-copyacts" data-key="cpacts">${copyBtn()}</div>${list.length ? '' : `<p class="ph-mut ph-copyempty" data-key="cpnone">${esc(empty)}</p>`}</div>${list.length ? `<div class="ph-panel ph-set" data-key="cplist">${list.map(row).join('')}</div>` : ''}</div>`;
+  }
+
   // ---------- Saves: the copies kept after each game, and cloud saves ----------
   // Android keeps every app's own folders to itself: only games that keep their saves in the phone's
   // shared storage (the catalog's android_saves) can be copied, and only once the player allows All
@@ -536,6 +591,8 @@
     let now = P.files;
     try { const r = await invoke('android_files_access'); now = !!r.granted; if (r.device) P.model = r.device; } catch (e) { /* asked again next time */ }
     if (now !== P.files) { P.files = now; S.savesAll = null; soon(); }
+    // Allowed just now, for Easy Setup: the look it was waiting for.
+    if (now && CP.access === false) { CP.access = null; CP.asked = true; cpLoad(true); }
   }
   function svBadge(x) {
     if (x.state === 'conflict') return `<span class="ph-svb warn">${esc(t('Sync Now'))}</span>`;
@@ -651,6 +708,8 @@
       <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
         ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
+      ${S.os === 'android' ? `<div class="ph-panel ph-set" data-key="ezs"><h3>${esc(t('Easy Setup'))}</h3>
+        ${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}</div>` : ''}
       ${mine.length ? `<div class="ph-panel ph-set" data-key="stor"><h3>${esc(t('Storage'))}</h3><div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
         ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}</div>` : ''}
       <div class="ph-panel ph-set" data-key="ease"><h3>${esc(t('Accessibility'))}</h3>
@@ -716,6 +775,7 @@
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
+        <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         ${playBox(a)}
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
@@ -777,6 +837,7 @@
   function openGame(id, from) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
+    if (needsCopy(a) && !a.pc_only) copyWant();
     buzz('open');
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
@@ -951,6 +1012,7 @@
       return subHead(L.name, tn(L.list.length, '1 game', '{n} games')) + `<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px" data-key="list">${shown.map((a) => card(a, L.sub ? L.sub(a) : null)).join('')}</div>${tail}</div>`;
     }
     if (s.t === 'account') return accountHTML();
+    if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
@@ -1748,6 +1810,7 @@
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
+    for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     drawMini();
     applyLook();
@@ -1940,6 +2003,7 @@
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
       case 'byo-add': return byoAdd(b);
+      case 'copy-look': CP.asked = true; return cpLoad(true);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
       case 'rep-k': case 'rep-g':
@@ -2114,6 +2178,7 @@
     if (d.lang) return setLanguage(d.lang).then(() => { buildPager(); drawNav(); });
     if (d.sub) {
       if (P.stack.length) closeGame(true);
+      if (d.sub === 'copies') copyWant();
       return openSub(d.k ? { t: d.sub, k: d.k } : { t: d.sub });
     }
     if (d.con) { closeSearch(); return openSub({ t: 'con', k: d.con }); }
@@ -3157,6 +3222,8 @@
     drawNav();
     drawMini();
     filesCheck();
+    // Easy Setup's last look, for the game pages (a new look waits until something needs one).
+    if (CP.files === null) setTimeout(() => cpLoad(false), 3000);
     if (!P.booted) boot();
     if (pcOn()) setTimeout(() => pcLoad(), 4000);
   }
