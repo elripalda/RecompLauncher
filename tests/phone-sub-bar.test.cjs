@@ -12,7 +12,7 @@ test('the page header carries its name for the bar', () => {
 
 test('the bar shows once the page is scrolled', () => {
   assert.match(js, /function subBar\(\) \{ el\.sp\.classList\.toggle\('up', el\.sp\.scrollTop > 40\); \}/);
-  assert.match(js, /if \(n === el\.sp\) subBar\(\);\r?\n\s*if \(still\(\)\) return;/);
+  assert.match(js, /if \(n === el\.sp\) \{? ?subBar\(\);[^\n]*\r?\n(?:\s*if \(n\.id === 'ph-v-home'\)[^\n]*\r?\n)?\s*if \(still\(\)\) return;/);
   // Opening a page or going back sets it straight away, even with no scroll to report it.
   assert.ok((js.match(/subBar\(\);/g) || []).length >= 4);
 });
