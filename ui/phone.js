@@ -203,6 +203,15 @@
     const have = new Set(chart.map((a) => a.id));
     return chart.concat([...all].sort((x, y) => (Number(y.players) || 0) - (Number(x.players) || 0) || byDl(x, y)).filter((a) => !have.has(a.id)).slice(0, TOP - chart.length));
   }
+  // The line under a game in the chart: its console, then how it moved since last week (what the
+  // chart is ranked by, players this week). Ones that fill it up to ten: how many play them.
+  function trendSub(a) {
+    const e = (trendList(pool()).find((x) => x.a.id === a.id) || {}).e;
+    if (!e) return listLine(a);
+    const last = Number(e.last) || 0, rank = Number(e.rank) || 0;
+    const move = S.trend && S.trend.first ? '' : e.move === 'up' && last > rank ? `▲ ${fmtNum(last - rank)}` : e.move === 'down' && last && rank > last ? `▼ ${fmtNum(rank - last)}` : e.move === 'new' ? t('New Entry') : e.move === 're' ? t('Re-entry') : t('Same as last week');
+    return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), move].filter(Boolean).join(' · '))}`;
+  }
   // The line under a game in a list: its console, then how many play it.
   function listLine(a) {
     const n = Number(a.players) || 0;
@@ -331,7 +340,7 @@
     return `${head}
       <div class="ph-padx" data-key="find" style="margin-top:6px"><button type="button" class="ph-sfield ph-press" data-act="search">${ic('search')}<span>${esc(t('Search games, consoles, developers'))}</span></button></div>
       <section class="ph-sec" data-key="cons">${secHead(t('Consoles'), `<button type="button" data-sub="cons">${esc(t('See All'))}</button>`)}<div class="ph-cons">${cons.slice(0, 4).map((c) => conTile(c)).join('')}</div></section>
-      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1 })).join('')}</section>
+      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</section>
       <section class="ph-sec" data-key="all">${secHead(t('All Games'), sortBtn)}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
   }
 
@@ -374,9 +383,12 @@
     const one = (a) => lrow(a, { sub: esc([a.version ? tf('Version {v}', { v: verText(a.version) }) : '', sizeOf(a)].filter(Boolean).join(' · ')), right: `<button type="button" class="ph-btn pri sm ph-press" data-act="update" data-id="${esc(a.id)}">${esc(t('Update'))}</button>` });
     return `<div class="ph-libh"><span class="ph-mut">${esc(tn(ups.length, '1 update ready', '{n} updates ready'))}</span>${ups.length > 1 ? `<button type="button" class="ph-btn sec sm ph-press" data-act="update-all">${esc(t('Update All'))}</button>` : ''}</div>${ups.map(one).join('')}`;
   }
+  // Saved games this device can get: the ones Saved for Later lists, and the number Account shows.
+  // The saved list itself is the account's, from every system (a PC's saves too).
+  const savedHere = () => savedItems().map((x) => x.a).filter((a) => a && !a.soon && forOS(a));
   function paneGames() {
     const mine = mineList();
-    const savedList = savedItems().map((x) => x.a).filter((a) => !a.soon && forOS(a));
+    const savedList = savedHere();
     if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && S.library[a.id].last_played && a.hero && !isBusy(a));
     const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(S.library[last.id]))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
@@ -449,7 +461,9 @@
     const list = withSaves.length ? `<section class="ph-sec ph-svsec" data-key="svh">${secHead(t('Games'))}${withSaves.map(row).join('')}</section>` : '';
     const later = rest.length ? `<section class="ph-sec ph-svsec" data-key="svq">${secHead(t('No saves yet'))}${rest.map(quiet).join('')}</section>` : '';
     const none = !known.length ? empty('saves', esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))) : '';
-    const away = out ? `<p class="ph-mut ph-padx ph-svout" data-key="out">${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</p>` : '';
+    // Which ones, a tap away: the count alone left the player guessing.
+    const awayNames = games.filter((x) => x.known === false).map((x) => x.a.name).sort((x, y) => x.localeCompare(y));
+    const away = out ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(awayNames.join(', '))}</p></details>` : '';
     return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + later + none + away;
   }
   // A game's copies, on this phone and in the cloud; one tapped asks before it's put back.
@@ -586,6 +600,7 @@
         ${playBox(a)}
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
+        ${bpAchGame(a)}
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
         ${tags.length ? `<div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}
@@ -730,6 +745,33 @@
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
   const subHead = (title, sub, dotKey) => `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="subback" aria-label="${esc(t('Back'))}">${ic('back')}</button><b class="ph-ptt" aria-hidden="true">${esc(title)}</b></div><header class="ph-sbh"><div class="ph-col ph-grow"><h1 class="ph-disp">${dotKey ? conDot(dotKey, true) : ''}${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
+  // Achievements on the phone: the same as Big Picture's tab (the player's profile, Beaten and
+  // Mastered games, recent unlocks, the leaderboard; what it is for everyone else), drawn for the
+  // phone. Before, only Big Picture had it.
+  function achHTML() {
+    const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
+    const signed = !!(S.account && S.account.signedIn), star = ic('star', 's');
+    if (!pg.tester) {
+      const st = pg.status || {}, app = st.application, pending = signed && app && app.status === 'pending';
+      const feats = [[t('Unlocks While You Play'), t('Achievements pop up in the corner the moment you earn them, right over your recomp.')], [t('Your Profile and Rating'), t('Every achievement adds to your points and rank, on every PC you play on.')], [t('Leaderboards'), t('See how you stack up against other players, overall and game by game. Only Ranked unlocks count.')]];
+      const line = !signed ? t('Sign in, then apply to be a tester on the Achievements page in the desktop view.') : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.') : t('Apply to be a tester on the Achievements page in the desktop view.');
+      return `<p class="ph-mut ph-achlead">${esc(t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}</p>
+        <div class="ph-panel ph-set">${feats.map(([h, d]) => `<div class="ph-srow ph-achf">${star}<div class="t"><b>${esc(h)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
+        <p class="ph-mut ph-achlead">${esc(line)}</p>${signed ? '' : `<button type="button" class="ph-btn pri wide ph-press ph-achsign" data-act="signin">${esc(t('Sign In'))}</button>`}`;
+    }
+    const p = pg.profile || {}, u = (S.account && S.account.user) || {};
+    const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+    const ms = (p.mastered || []).map((m) => Object.assign({ kind: 'm' }, m));
+    const done = ms.concat((p.beaten || []).filter((b) => !ms.some((m) => m.id === b.id)).map((b) => Object.assign({ kind: 'b' }, b)));
+    const recent = (p.recent || []).slice(0, 8), rows = (pg.board || []).slice(0, 10);
+    const gm = (m) => { const a = appOf(m.id) || { id: m.id, name: m.name || m.id, cover: m.cover }; return card(a, esc(m.kind === 'm' ? t('Mastered') : t('Beaten'))); };
+    return `<div class="ph-panel ph-acct"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
+        <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
+      <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
+      <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
+      <section class="ph-sec">${secHead(t('Recent Unlocks'))}${recent.length ? `<div class="ph-panel ph-set">${recent.map((r) => `<button type="button" class="ph-srow ph-press ph-achf" data-open="${esc(r.game)}">${star}<div class="t"><b>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</b><span>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}</section>
+      ${rows.length ? `<section class="ph-sec">${secHead(t('Leaderboard'))}<div class="ph-panel ph-achlb">${rows.map((r) => `<div class="${r.username === u.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div></section>` : ''}`;
+  }
   function accountHTML() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     if (!user) {
@@ -740,7 +782,7 @@
     const face = user.avatar ? img(user.avatar) : esc((user.username || '?').slice(0, 1).toUpperCase());
     const mr = S.myReports, reviews = mr && Array.isArray(mr.list) ? mr.list.length : Array.isArray(mr) ? mr.length : 0;
     // Each number opens what it counts.
-    const stats = [[Object.keys(S.library).length, t('games'), 'data-tab="library"'], [Object.keys(saved()).length, t('saved'), 'data-tab="library"'], [reviews, t('reviews'), 'data-act="my-revs"']];
+    const stats = [[Object.keys(S.library).length, t('games'), 'data-tab="library"'], [savedHere().length, t('saved'), 'data-tab="library"'], [reviews, t('reviews'), 'data-act="my-revs"']];
     const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024, pct = Math.min(100, Math.round((used / quota) * 100));
     const all = ui().cloud_all === true;
     const link = (icon, title, sub, attr) => `<button type="button" class="ph-srow ph-press" ${attr}>${ic(icon, 's')}<div class="t"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
@@ -748,10 +790,11 @@
       <div class="ph-stats">${stats.map(([v, k, attr]) => `<button type="button" class="ph-press" ${attr}><b>${fmtNum(v)}</b><span>${esc(k)}</span></button>`).join('')}</div></div>`;
     const cloud = `<div class="ph-panel ph-set"><h3>${esc(t('Cloud Saves'))}</h3>
       <div class="ph-space"><div class="ph-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
-      <div class="ph-srow"><div class="t"><b>${esc(t('Back Up Every Game'))}</b><span>${esc(all ? t('On. Cloud saves are activated for all games. Turning it off disables cloud saves for every game. Saves stay intact.') : t('Off. Cloud saves are only active for the games you turn on in their Manage tab. Turning it on activates them for every game.'))}</span></div>${sw('cloudall', all)}</div>
+      <div class="ph-srow"><div class="t"><b>${esc(t('Back Up Every Game'))}</b><span>${esc(all ? t('After you play, a copy goes to your account') : t('Off. Saves stay on this phone.'))}</span></div>${sw('cloudall', all)}</div>
       <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('This Phone\'s Name'))}</b><span>${esc(t('Shown next to the saves this phone makes, so you can tell your devices apart. Leave it empty to use the phone\'s own name.'))}</span></div></div>
       <div class="ph-devin"><input id="ph-devname" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(ui().device_name || '')}" placeholder="${esc(P.model || t('Phone Name'))}" aria-label="${esc(t('This Phone\'s Name'))}"><button type="button" class="ph-btn sec ph-press" data-act="dev-save">${esc(t('Save'))}</button></div></div>`;
     const more = `<div class="ph-panel ph-set"><h3>${esc(t('Shortcuts'))}</h3>
+      ${link('trophy', t('Achievements'), t('Your profile, recent unlocks and the leaderboard'), 'data-sub="ach"')}
       ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}
       ${link('saves', t('Saves'), t('Back them up, or restore an older one'), 'data-tab="saves"')}
       ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
@@ -768,8 +811,9 @@
       return subHead(t('Consoles'), tn(cons.length, '1 console', '{n} consoles')) + `<div class="ph-in"><div class="ph-cons list">${cons.map((c) => conTile(c, true)).join('')}</div></div>`;
     }
     if (s.t === 'account') return accountHTML();
+    if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     const top = ranked();
-    return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1 })).join('')}</div></div>`;
+    return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
   // All consoles: the row nearest the middle stands out, with a light tick as each one passes.
   function consFlow(tick) {
@@ -788,6 +832,16 @@
     if (tick && best !== consFlow.i) buzz('tick');
     consFlow.i = best;
   }
+  // A page that slid in from the side: its pictures on screen load now. They were off to the side
+  // when it was drawn, and the WebView doesn't look at lazy pictures again until the page scrolls,
+  // so the first screen of Consoles showed empty tiles until a scroll away and back.
+  function wakePics(box) {
+    const h = window.innerHeight, w = window.innerWidth;
+    for (const i of box.querySelectorAll('img[loading="lazy"]')) {
+      const r = i.getBoundingClientRect();
+      if (r.width && r.bottom > 0 && r.top < h * 1.5 && r.right > 0 && r.left < w) i.loading = 'eager';
+    }
+  }
   // One page inside a tab pushes the next straight in (or pops back): a copy of the page that's
   // leaving slides away while the new one slides over, so the tab underneath never shows through.
   // Scrolled down a page, a solid bar with the page's name comes in behind the back button, so the list
@@ -795,7 +849,7 @@
   function subBar() { el.sp.classList.toggle('up', el.sp.scrollTop > 40); }
   function subSwap(dir) {
     const sp = el.sp, s = P.subs[P.subs.length - 1], y = sp.scrollTop, E = 'cubic-bezier(.22,1,.36,1)';
-    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); subBar(); requestAnimationFrame(() => consFlow()); return; }
+    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); subBar(); requestAnimationFrame(() => { consFlow(); wakePics(sp); }); return; }
     const ghost = sp.cloneNode(true);
     ghost.removeAttribute('id');
     ghost.style.cssText = 'pointer-events:none;transform:none;z-index:' + (dir > 0 ? 30 : 31);
@@ -805,6 +859,7 @@
     sp.scrollTop = dir > 0 ? 0 : (s.y || 0);
     subBar();
     requestAnimationFrame(() => consFlow());
+    setTimeout(() => wakePics(sp), dir > 0 ? 560 : 480);
     if (dir > 0) {
       sp.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 540, easing: E });
       ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-22%)', opacity: 0.4 }], { duration: 540, easing: E, fill: 'forwards' }).onfinish = () => ghost.remove();
@@ -831,7 +886,7 @@
     sp.style.transition = 'transform 560ms var(--soft)';
     sp.style.transform = 'none';
     depth();
-    setTimeout(() => consFlow(), 580);
+    setTimeout(() => { consFlow(); wakePics(sp); }, 580);
   }
   function closeSub(all) {
     const sp = el.sp;
@@ -871,6 +926,8 @@
     P.search = false;
     el.so.classList.remove('on');
     if (q) q.blur();
+    // Once it has faded out, the old results go, so they never flash up the next time search opens.
+    setTimeout(() => { if (!P.search) el.so.innerHTML = ''; }, 300);
   }
 
   // ---------- sheets ----------
@@ -962,11 +1019,13 @@
     return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
   // The score as an app store has it: this version's once three or more said, else every version's.
+  // This version's says every version's beside it, as the game page on a PC does: its count and
+  // score differ from All Reviews' and the Versions list's, which are every version's.
   function revScore(rep) {
     const sc = scoreOf(rep.counts, rep.latest), r = sc.r, p = r.pct('runs');
     const what = sc.cur ? tf('This version ({v})', { v: sc.v }) : t('say it plays great');
     const bar = ['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('');
-    return `<div class="ph-revs"><b class="${rvTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="ph-col ph-grow"><span>${esc(what)}</span><small>${esc(tn(r.n, '1 review', '{n} reviews'))}</small></div></div><div class="ph-revbar">${bar}</div>`;
+    return `<div class="ph-revs"><b class="${rvTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="ph-col ph-grow"><span>${esc(what)}</span><small>${esc([tn(r.n, '1 review', '{n} reviews'), sc.cur ? tf('All versions: {pct}%', { pct: sc.all.pct('runs') }) : ''].filter(Boolean).join(' · '))}</small></div></div><div class="ph-revbar">${bar}</div>`;
   }
   function revSay(a) {
     if (!S.library[a.id]) return '';
@@ -1822,13 +1881,16 @@
       return;
     }
     if (key === 'padmode') { P.padChoice = ''; return save('pad_tv', i === 0 ? null : i === 1); }
+    // Shown at once, saved after: the setting is the window's as soon as it's set, and waiting for
+    // the save first left the old layout up for a few seconds, under taps meant for the new one.
     if (key === 'theme') {
-      await saveUi({ theme: THEMES[i] === 'light' ? 'light' : 'dark', oled: THEMES[i] === 'oled' }, true);
+      const saving = saveUi({ theme: THEMES[i] === 'light' ? 'light' : 'dark', oled: THEMES[i] === 'oled' }, true);
       paintTheme();
-      return applyLook();
+      applyLook();
+      return saving;
     }
-    if (key === 'size') { await save('phone_size', SIZE_KEYS[i]); fit(); }
-    if (key === 'bpsize') { await save('phone_bp_size', SIZE_KEYS[i]); fit(); }
+    if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
+    if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawView('settings'); }
   }
 
@@ -2331,6 +2393,7 @@
     return `<div class="ph-bpscroll" data-key="ach"><div class="ph-bplist">
       <div class="ph-bphead" data-key="ah"><h2>${esc(u.username || t('Tester'))}</h2><span class="ph-tag acc">${esc(t('Tester'))}</span></div>
       <div class="ph-panel ph-bpstats" data-f data-key="aprof">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
+      <p class="ph-bpnote" data-f data-key="anote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <div class="ph-bphead" data-key="adh"><h2>${esc(t('Beaten and Mastered'))}</h2></div>
       ${done.length ? `<div class="ph-bpline" data-key="adl">${done.map(gm).join('')}</div>` : `<p class="ph-bpnote" data-f data-key="adn">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}
       <div class="ph-bphead" data-key="arh"><h2>${esc(t('Recent Unlocks'))}</h2></div>

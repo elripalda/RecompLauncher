@@ -120,6 +120,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-land .ph-nav button,.ph-land .ph-nav.nolab button,.ph-land .ph-ind,.ph-land .ph-nav.nolab .ph-ind{width:60px;height:56px}
 .ph-land .ph-deep .ph-nav,.ph-land .ph-side .ph-nav{transform:translateY(-50%) translateX(160%)}
 .ph-land.ph-flip .ph-deep .ph-nav,.ph-land.ph-flip .ph-side .ph-nav{transform:translateY(-50%) translateX(-160%)}
+/* Sideways on the tabs, the menu is a bar down one side, so a row of covers stops a little short of the bar, in
+   line with its heading's right edge, instead of running under it (no cover ever rests half behind it). Game
+   pages hide the bar, so their rows keep the full width. */
+.ph-land:not(.ph-flip) .ph-view .ph-hs{margin-right:calc(var(--nvr) + 12px);padding-right:calc(4px + var(--pnr))}
+.ph-land.ph-flip .ph-view .ph-hs{margin-left:calc(var(--nvl) + 12px);padding-left:calc(4px + var(--pnl));scroll-padding-left:calc(4px + var(--pnl))}
 
 /* ---------- covers, tags, buttons ---------- */
 /* A cover's height comes from its own width (never from a row around it, which older Android web
@@ -149,6 +154,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-ibtn.glass{background:rgba(11,18,32,.62);color:#F4F8FC;border:1px solid rgba(255,255,255,.14)}
 .ph-ibtn.solid{background:var(--p2);border:1px solid var(--edge2)}
 .ph-ibtn.on{color:var(--acc)}
+/* Saved: the bookmark fills in, so it reads at a glance and not only by its colour. */
+[data-act="save"].on svg path{fill:currentColor}
 .ph-panel{background:var(--p2);border:1px solid var(--edge);border-radius:22px}
 .ph-bar{display:block;height:5px;border-radius:99px;background:var(--p3);overflow:hidden}
 .ph-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#34F2E8,#377BB6);transition:width 220ms linear}
@@ -444,8 +451,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 }
 
 /* ---------- search ---------- */
-/* Over everything, nearly solid: a full-screen blur costs too much on a phone. */
-.ph-so{position:absolute;inset:0;z-index:35;background:rgba(var(--bgc),.97);overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
+/* Over everything and solid, so the page under it never shows through (a full-screen blur costs too much on a phone). */
+.ph-so{position:absolute;inset:0;z-index:35;background:rgb(var(--bgc));overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
 .ph-so.on{opacity:1;pointer-events:auto}
 .ph-sobar{display:flex;gap:10px;align-items:center;padding:0 var(--or) 0 var(--ol);transform:translateY(-14px) scale(.94);transform-origin:80% 0;transition:transform 520ms var(--soft)}
 .ph-so.on .ph-sobar{transform:none}
@@ -514,6 +521,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svb.ok{color:var(--acc);border-color:var(--acc);background:var(--accbg)}
 .ph-svb.warn{color:#d9952a;border-color:rgba(245,184,61,.55)}
 .ph-svout{font-size:12.5px;line-height:1.45;margin-top:18px}
+.ph-svout summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.ph-svout summary::-webkit-details-marker{display:none}
+.ph-svout p{margin:8px 0 0;color:var(--fg)}
 .ph-view .ph-set[data-key="auto"]{margin-top:10px}
 
 /* A README as its developer wrote it. */
@@ -541,8 +551,8 @@ body.phone-on .signin-two{grid-template-columns:1fr}
 body.phone-on .signin-qr{display:none}
 
 /* ---------- the system's edges: nothing readable sits under the clock or the camera ---------- */
-/* A soft shadow only as tall as the clock bar, so it never covers a heading, the search bar or a button. */
-.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgba(var(--bgc),.97) 0%,rgba(var(--bgc),.94) 58%,rgba(var(--bgc),.6) 80%,rgba(var(--bgc),0) 100%)}
+/* Solid behind the clock, so text scrolled up never shows under it, then a short fade only 10px tall, so it never covers a heading, the search bar or a button. */
+.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgb(var(--bgc)) 0,rgb(var(--bgc)) var(--pt),rgba(var(--bgc),0) 100%)}
 .ph-land .ph-safe-t{height:calc(var(--pt) + 12px);background:linear-gradient(rgba(var(--bgc),.7) 0%,rgba(var(--bgc),0) 100%)}
 .ph-safe-s{display:none;position:absolute;top:0;bottom:0;left:0;width:calc(var(--pnl) + var(--pnr) + 14px);z-index:90;pointer-events:none;background:linear-gradient(90deg,rgb(var(--bgc)) 0%,rgba(var(--bgc),.92) 62%,rgba(var(--bgc),0) 100%)}
 .ph-land.ph-cam .ph-safe-s{display:block}
@@ -955,3 +965,15 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 }
 /* Support Us (About): the heart in the website's pink. */
 .ph-srow[data-act="kofi"]>svg,.ph-bprow[data-act="kofi"]>svg{color:#FF5E7A}
+
+/* ---------- achievements (phone) ---------- */
+.ph-achlead{font-size:13.5px;line-height:1.5;margin:4px var(--or) 14px var(--ol)}
+.ph-achnote{font-size:12.5px;line-height:1.45;margin:10px var(--or) 0 var(--ol)}
+.ph-achsign{margin:0 var(--or) 0 var(--ol);width:calc(100% - var(--ol) - var(--or))}
+.ph-achf>.ph-ic{color:#f5c84b;flex:none}
+.ph-achlb>div{display:flex;align-items:center;gap:12px;padding:10px 4px;font-size:14px}
+.ph-achlb>div+div{border-top:1px solid var(--edge)}
+.ph-achlb span{width:26px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ph-achlb b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-achlb em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.ph-achlb .you b{color:var(--acc)}
