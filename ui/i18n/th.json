@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "ผ่าน Proton พาธไปยังสำเนาของคุณจะถูกเก็บแบบ Windows ซึ่งจะใช้ไม่ได้เมื่อย้ายคลังหรือสำเนาของคุณ",
  "One of its arguments has a quote in it, which launch options can't hold.": "อาร์กิวเมนต์ตัวหนึ่งมีเครื่องหมายคำพูด ซึ่งตัวเลือกการเปิดเกมเก็บไม่ได้",
  "Its program is outside the game's folder.": "โปรแกรมของเกมอยู่นอกโฟลเดอร์ของเกม",
- "How it starts can't be written as launch options exactly.": "วิธีเปิดเกมนี้เขียนเป็นตัวเลือกการเปิดเกมให้ตรงทุกอย่างไม่ได้"
+ "How it starts can't be written as launch options exactly.": "วิธีเปิดเกมนี้เขียนเป็นตัวเลือกการเปิดเกมให้ตรงทุกอย่างไม่ได้",
+ "On by itself on this phone.": "เปิดอัตโนมัติบนโทรศัพท์เครื่องนี้"
 }

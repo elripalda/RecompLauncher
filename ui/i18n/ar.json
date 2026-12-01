@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "عبر Proton سيُحفظ مسار نسختك بطريقة Windows، وهذا يتعطل عند نقل المكتبة أو نسختك.",
  "One of its arguments has a quote in it, which launch options can't hold.": "أحد معاملاتها يحتوي على علامة اقتباس، ولا يمكن لخيارات التشغيل حملها.",
  "Its program is outside the game's folder.": "برنامجها خارج مجلد اللعبة.",
- "How it starts can't be written as launch options exactly.": "لا يمكن كتابة طريقة تشغيلها كخيارات تشغيل بدقة."
+ "How it starts can't be written as launch options exactly.": "لا يمكن كتابة طريقة تشغيلها كخيارات تشغيل بدقة.",
+ "On by itself on this phone.": "يعمل تلقائيًا على هذا الهاتف."
 }

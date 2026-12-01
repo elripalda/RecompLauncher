@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "通过 Proton 时，你的副本路径会按 Windows 的方式保存，一旦游戏库或副本移动就会失效。",
  "One of its arguments has a quote in it, which launch options can't hold.": "它的某个参数里有引号，启动选项无法保存。",
  "Its program is outside the game's folder.": "它的程序在游戏文件夹之外。",
- "How it starts can't be written as launch options exactly.": "它的启动方式无法准确写成启动选项。"
+ "How it starts can't be written as launch options exactly.": "它的启动方式无法准确写成启动选项。",
+ "On by itself on this phone.": "已在此手机上自动开启。"
 }

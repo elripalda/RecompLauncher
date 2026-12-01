@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Przez Protona ścieżka do twojej kopii byłaby zapisana po windowsowemu, co przestaje działać po przeniesieniu biblioteki lub kopii.",
  "One of its arguments has a quote in it, which launch options can't hold.": "Jeden z jej argumentów zawiera cudzysłów, którego opcje uruchamiania nie mogą przechować.",
  "Its program is outside the game's folder.": "Jej program jest poza folderem gry.",
- "How it starts can't be written as launch options exactly.": "Sposobu, w jaki się uruchamia, nie da się dokładnie zapisać jako opcji uruchamiania."
+ "How it starts can't be written as launch options exactly.": "Sposobu, w jaki się uruchamia, nie da się dokładnie zapisać jako opcji uruchamiania.",
+ "On by itself on this phone.": "Włączony automatycznie na tym telefonie."
 }

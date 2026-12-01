@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Proton 経由では、コピーへのパスが Windows 形式で保存され、ライブラリやコピーを移動すると使えなくなります。",
  "One of its arguments has a quote in it, which launch options can't hold.": "引数のひとつに引用符が含まれていて、起動オプションでは扱えません。",
  "Its program is outside the game's folder.": "プログラムがゲームのフォルダーの外にあります。",
- "How it starts can't be written as launch options exactly.": "起動のしかたを起動オプションとして正確に書けません。"
+ "How it starts can't be written as launch options exactly.": "起動のしかたを起動オプションとして正確に書けません。",
+ "On by itself on this phone.": "このスマホでは自動でオンになっています。"
 }

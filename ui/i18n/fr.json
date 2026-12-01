@@ -3753,5 +3753,6 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Avec Proton, le chemin de votre copie serait gardé à la manière de Windows, ce qui casse dès que la bibliothèque ou votre copie est déplacée.",
  "One of its arguments has a quote in it, which launch options can't hold.": "L'un de ses arguments contient un guillemet, que les options de lancement ne peuvent pas contenir.",
  "Its program is outside the game's folder.": "Son programme est en dehors du dossier du jeu.",
- "How it starts can't be written as launch options exactly.": "Sa façon de démarrer ne peut pas s'écrire exactement en options de lancement."
+ "How it starts can't be written as launch options exactly.": "Sa façon de démarrer ne peut pas s'écrire exactement en options de lancement.",
+ "On by itself on this phone.": "Activé automatiquement sur ce téléphone."
 }
