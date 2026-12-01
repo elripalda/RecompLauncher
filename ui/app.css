@@ -2978,7 +2978,7 @@ body.light .sbadge,body.light .svs{--sb-ok:#127a45;--sb-warn:#9a6200;--sb-bad:#c
 .sbadge .sb-ok,.svs.sb-ok{--c:var(--sb-ok)}.sbadge .sb-cy,.svs.sb-cy{--c:var(--cyan)}.sbadge .sb-warn,.svs.sb-warn{--c:var(--sb-warn)}.sbadge .sb-bad,.svs.sb-bad{--c:var(--sb-bad)}.sbadge .sb-dim,.svs.sb-dim{--c:var(--dim)}
 .sbadge-line{display:inline-flex;align-items:center;gap:7px;font:700 13.5px Figtree,sans-serif;color:var(--c);white-space:nowrap;cursor:default}
 .sbadge-line svg{flex:none}
-.sbadge-line small{font-weight:500;font-size:12.5px;color:var(--muted)}
+.sbadge-line small{font-weight:500;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .sbadge-line small::before{content:"· "}
 .sb-spin{animation:sbspin 1.1s linear infinite;transform-origin:12px 13px}
 .sb-bob{animation:sbbob 1.2s ease-in-out infinite}
@@ -2995,7 +2995,7 @@ body.light .pick-newer{color:#127a45}
 .svs-ico{flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:14px;color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
 .svs .k{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
 .svs .k b{font-size:17px;color:var(--c)}
-.svs .k b small{font-size:13.5px;font-weight:500;color:var(--muted)}
+.svs .k b small{font-size:13.5px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
 .svs .k span{font-size:13.5px;color:var(--dim)}
 .svs .k>small{font-size:12.5px;color:var(--muted)}
 .svs .acts{flex:none}
