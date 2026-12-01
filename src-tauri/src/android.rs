@@ -113,6 +113,46 @@ fn package_of(st: &App, id: &str) -> Res<String> {
     catalog::app(&cat, id).map(|e| str_of(e, "android_package").to_string()).filter(|p| !p.is_empty()).ok_or_else(|| Error::Msg("The website's list has no Android app for this game.".into()))
 }
 
+/// Said when the player said no (or went back) at Android's "Install this app?".
+const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
+
+/// What's kept of a download whose install was cancelled: which file, from which release.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    asset: String,
+    tag: String,
+    file: std::path::PathBuf,
+    sha256: String,
+    verified: bool,
+}
+
+fn kept_note(cache: &std::path::Path, id: &str) -> std::path::PathBuf {
+    cache.join(format!("{}.kept.json", library::folder_name(id)))
+}
+
+fn keep_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, got: &install::Downloaded) {
+    let k = Kept { asset: asset.into(), tag: tag.into(), file: got.file.clone(), sha256: got.sha256.clone(), verified: got.verified };
+    if let Ok(j) = serde_json::to_vec(&k) {
+        let _ = std::fs::write(kept_note(cache, id), j);
+    }
+}
+
+/// The kept download for this release's file, if it's still whole. The install checks it against
+/// the list again (`apk_mismatch`), as it does a fresh one.
+fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size: u64) -> Option<install::Downloaded> {
+    let note = kept_note(cache, id);
+    let k: Kept = serde_json::from_slice(&std::fs::read(&note).ok()?).ok()?;
+    let whole = k.asset == asset && crate::same_tag(&k.tag, tag) && k.file.starts_with(cache) && std::fs::metadata(&k.file).map(|m| size == 0 || m.len() == size).unwrap_or(false);
+    if !whole {
+        let _ = std::fs::remove_file(&note);
+        if k.file.starts_with(cache) {
+            let _ = std::fs::remove_file(&k.file);
+        }
+        return None;
+    }
+    Some(install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified })
+}
+
 /// Downloads the game's APK, checks it, and has Android install it (or update it). Called from
 /// `do_install` in place of the PC's unpacking.
 /// `want`: an older release the player picked (Updates), else the one the list has.
@@ -143,7 +183,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     }
     let cache = st.dir.join("cache/apk");
     std::fs::create_dir_all(&cache)?;
-    let got = install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?;
+    // A download whose install was cancelled at Android's question is kept: Get again goes
+    // straight to that question instead of downloading the game again.
+    let got = match kept_download(&cache, id, &asset.name, &tag, asset.size) {
+        Some(k) => {
+            crate::trail::note(format!("Install {id} (Android): using the download kept from a cancelled install"));
+            k
+        }
+        None => install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?,
+    };
     let cleanup = |e: Error| {
         let _ = std::fs::remove_file(&got.file);
         e
@@ -159,7 +207,13 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
     let r: Res<Value> = call_async("install", json!({ "path": path })).await;
+    if let Err(Error::Cancelled) = r {
+        keep_download(&cache, id, &asset.name, &tag, &got);
+        crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
+        return Err(Error::Msg(INSTALL_CANCELLED.into()));
+    }
     let _ = std::fs::remove_file(&got.file);
+    let _ = std::fs::remove_file(kept_note(&cache, id));
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
     // empty in the launcher's own library folder.
