@@ -1169,7 +1169,7 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     Ok(copy)
 }
 
-const NOT_COPIED: &str = "Your save couldn't be copied after you played, so it didn't go to the cloud. If the folder its copies go in can't be written to, pick a Backup Folder on the Saves page, then try again.";
+/// The copy after a session couldn't be written. A fixed text, so the window can translate it.
 const NOT_COPIED: &str = "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.";
 
 /// A copy that couldn't be written is kept as the game's problem: its page says why instead of
