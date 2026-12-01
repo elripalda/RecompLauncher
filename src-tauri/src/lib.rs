@@ -9519,14 +9519,28 @@ fn run_program(st: State<'_, App>, id: String, rel: String) -> Res<()> {
 /// builds the game again, say (#266). It runs as on the first Play, which finds the game it made.
 #[tauri::command(async)]
 fn run_own_setup(app: AppHandle, st: State<'_, App>, id: String) -> Res<()> {
-    if let Some(why) = files_busy(&st, &id) {
-        return Err(Error::Msg(why.into()));
-    }
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    let setup = own_setup_in(&g).ok_or_else(|| Error::Msg("Its setup program is missing. Reinstall the game.".into()))?;
+    let (g, setup) = own_setup_again(&st, &id)?;
     // A setup that takes the player's copy gets the one they picked, as on Play.
     let copy = profile_of(&st, &id, &g).and_then(|p| p.main_input().filter(|i| i.for_setup).and_then(|m| inputs::picked(&g, &m.id)));
     own_setup::run(&app, &id, &g, &setup, copy.as_deref())
+}
+
+/// The game and its own setup, when that can open again now: not while the game (or another
+/// program from its folder) runs, nor while it's installed, updated, moved or uninstalled, since
+/// the setup writes over its files.
+fn own_setup_again(st: &App, id: &str) -> Res<(Installed, PathBuf)> {
+    if let Some(why) = files_busy(st, id) {
+        return Err(Error::Msg(why.into()));
+    }
+    if st.jobs.lock().unwrap().contains_key(id) {
+        return Err(Error::Msg(MOVING.into()));
+    }
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    if st.running.lock().unwrap().contains_key(id) || marker_fresh(&playing_file(&st.dir, id)) || still_running_in(&g.path) {
+        return Err(Error::Msg("Close the game first.".into()));
+    }
+    let setup = own_setup_in(&g).ok_or_else(|| Error::Msg("Its setup program is missing. Reinstall the game.".into()))?;
+    Ok((g, setup))
 }
 
 /// The setup program the launcher found in a game's own folder, while it's still there.
@@ -10906,6 +10920,12 @@ fn marker_alive(f: &Path) -> bool {
     alive
 }
 
+/// A playing marker that says its game is running now: its process is there, and it was touched
+/// in the last 90 seconds.
+fn marker_fresh(f: &Path) -> bool {
+    marker_alive(f) && std::fs::metadata(f).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() < 90).unwrap_or(false)
+}
+
 fn process_alive(pid: u32) -> bool {
     #[cfg(target_os = "linux")]
     return Path::new(&format!("/proc/{pid}")).exists();
@@ -10948,7 +10968,7 @@ fn wait_for_play(args: &[String]) -> bool {
         std::thread::spawn(move || h.serve());
     }
     let file = playing_file(&dir, &id);
-    let fresh = |f: &Path| marker_alive(f) && std::fs::metadata(f).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() < 90).unwrap_or(false);
+    let fresh = marker_fresh;
     // Setting a game up, a cloud save and a Look can come first: up to five minutes.
     let until = std::time::Instant::now() + std::time::Duration::from_secs(300);
     while !fresh(&file) {
@@ -13188,6 +13208,39 @@ mod tests {
         let outside = d.join("HookshotBuilder.exe").to_string_lossy().to_string();
         assert_eq!(own_setup_in(&with(&outside)), None);
         assert_eq!(own_setup_in(&Installed { path: d.clone(), ..Default::default() }), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn its_own_setup_doesnt_open_again_while_the_game_runs_or_updates() {
+        let d = fresh_dir("own-setup-busy");
+        std::fs::create_dir_all(d.join("g")).unwrap();
+        std::fs::write(d.join("g/HookshotBuilder.exe"), b"MZ").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), Installed { id: "g".into(), path: d.join("g"), setup: Some(PathBuf::from("HookshotBuilder.exe")), ..Default::default() });
+        let st = app_in(&d, lib);
+        let refused = |st: &App| match own_setup_again(st, "g") {
+            Err(Error::Msg(m)) => m,
+            Ok(_) => panic!("expected a refusal"),
+            Err(e) => panic!("expected a refusal, got {e:?}"),
+        };
+        assert_eq!(own_setup_again(&st, "g").unwrap().1, d.join("g/HookshotBuilder.exe"));
+        // Played from this launcher.
+        let (tx, _rx) = tokio::sync::oneshot::channel();
+        st.running.lock().unwrap().insert("g".into(), tx);
+        assert_eq!(refused(&st), "Close the game first.");
+        st.running.lock().unwrap().clear();
+        // Played from another one (a shortcut): its playing marker, as Play reads it.
+        let marker = playing_file(&d, "g");
+        std::fs::create_dir_all(marker.parent().unwrap()).unwrap();
+        std::fs::write(&marker, std::process::id().to_string()).unwrap();
+        assert_eq!(refused(&st), "Close the game first.");
+        std::fs::remove_file(&marker).unwrap();
+        // Installing or updating.
+        st.jobs.lock().unwrap().insert("g".into(), Arc::new(AtomicBool::new(false)));
+        assert_eq!(refused(&st), MOVING);
+        st.jobs.lock().unwrap().clear();
+        assert!(own_setup_again(&st, "g").is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 
