@@ -2453,12 +2453,17 @@
   root.addEventListener('touchend', unband, { passive: true, capture: true });
   root.addEventListener('touchcancel', unband, { passive: true, capture: true });
 
-  // Android's Back: the nearest thing closes, then Home, then out of the app (false).
+  // The page on top, in the order they stack: a game's page over the search (a game opened from its
+  // results), the search over a console's page, that over the tabs.
+  const topPage = () => (P.stack.length ? el.gp : P.search ? el.so : P.subs.length ? el.sp : null);
+  // Android's Back: the nearest thing closes, then Home, then out of the app (false). A game opened
+  // from search goes back to the results, which close on the next press.
   function back() {
     if (P.sheet) { closeSheet(); return true; }
-    if (P.search) { closeSearch(); return true; }
-    if (P.stack.length) { backGame(); return true; }
-    if (P.subs.length) { closeSub(); return true; }
+    const top = topPage();
+    if (top === el.gp) { backGame(); return true; }
+    if (top === el.so) { closeSearch(); return true; }
+    if (top === el.sp) { closeSub(); return true; }
     if (P.tab !== 'home') { go('home'); return true; }
     return false;
   }
@@ -3285,7 +3290,7 @@
   // Where the controller is now: the sheet when one is up, else the page on top, and the tabs.
   function padScope() {
     if (P.sheet) return [el.sheet];
-    const page = P.search ? el.so : P.stack.length ? el.gp : P.subs.length ? el.sp : $('#ph-v-' + P.tab, root);
+    const page = topPage() || $('#ph-v-' + P.tab, root);
     return [page, el.nav, el.mini].filter(Boolean);
   }
   const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter((b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length);
