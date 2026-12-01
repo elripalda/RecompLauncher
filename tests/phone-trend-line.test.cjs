@@ -9,7 +9,7 @@ const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8')
 
 test('chart games say how they moved, the ones that fill it up say how many play them', () => {
   const fn = phone.match(/function trendSub\(a\) \{[^]*?\n  \}\n/)[0];
-  assert.match(fn, /if \(!e\) return listLine\(a\);/);
+  assert.match(fn, /if \(!e\) return listLine\(a, 'players'\);/);
   assert.match(fn, /e\.move === 'up' && last > rank/);
   assert.match(fn, /t\('Same as last week'\)/);
 });
