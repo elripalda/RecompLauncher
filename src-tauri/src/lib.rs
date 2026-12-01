@@ -4265,7 +4265,10 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         let out = setup_output_file(job.dir, job.id);
         let done = run_prepare(&pr, &g.path, handed.as_deref(), &extra, &report, stopped, &writing, out.as_ref());
         // Built from what it kept and that didn't work: the player's copy builds it.
-        done.map_err(|e| if job.from_kept { kept_failed(&e) } else { e })?;
+        // A file the step said is wrong is asked for again; anything else built from what it kept
+        // asks for the copy.
+        let done = done.map_err(|e| named_wrong(e, p));
+        done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
     }
     if stopped() {
         return Err("Stopped.".into());
@@ -5031,6 +5034,27 @@ fn without_codes(line: &str) -> String {
 
 /// A setup step that stopped with an error code: the launcher's line, then what it printed last
 /// on lines of their own. The UI translates the first line and shows the rest as it was printed.
+/// How a failed setup step that said one of its inputs is wrong comes back: `WRONG_INPUT|<id>|<reason>`
+/// on a line of its own, then the failure as it reads without it. Easy Setup marks that row wrong.
+const WRONG_INPUT: &str = "WRONG_INPUT|";
+
+fn wrong_input(id: &str, reason: &str, failed: &str) -> String {
+    format!("{WRONG_INPUT}{id}|{reason}\n{failed}")
+}
+
+/// A wrong input is kept only when it names a file the player picks for this game (the copy is
+/// said as `game`, its box on the setup screen). Any other id is dropped: the failure reads as before.
+fn named_wrong(e: String, p: &profile::Profile) -> String {
+    let Some(rest) = e.strip_prefix(WRONG_INPUT) else { return e };
+    let (line, failed) = rest.split_once('\n').unwrap_or((rest, ""));
+    let (id, reason) = line.split_once('|').unwrap_or((line, ""));
+    if !p.inputs.iter().any(|i| i.id == id && i.picked()) {
+        return failed.to_string();
+    }
+    let main = p.main_input().is_some_and(|m| m.id == id);
+    wrong_input(if main { "game" } else { id }, reason, failed)
+}
+
 fn step_failed(code: &str, said: &str) -> String {
     let head = format!("Its setup step stopped with code {code}.");
     with_said(&head, said)
@@ -5269,6 +5293,8 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let mut heard = Instant::now();
     // How far its last progress line said it was, kept on the bar while a hand-off builds.
     let pct_said = std::cell::Cell::new(0.0f32);
+    // The last input it said is wrong (`wrong-input <id> <reason>`): when it then fails, that's why.
+    let wrong_said: std::cell::RefCell<Option<(String, String)>> = std::cell::RefCell::new(None);
     let read = |said: &mut LastSaid, too_long: &mut bool, heard: &mut Instant| {
         while let Ok(l) = rx.try_recv() {
             *heard = Instant::now();
@@ -5277,7 +5303,12 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 let _ = writeln!(f, "{}", without_codes(&l));
             }
             let mut w = l.splitn(3, ' ');
-            if w.next() == Some("progress") {
+            let first = w.next();
+            if first == Some("wrong-input") {
+                if let Some(id) = w.next().map(str::trim).filter(|id| !id.is_empty()) {
+                    *wrong_said.borrow_mut() = Some((id.to_string(), plain_line(w.next().unwrap_or(""))));
+                }
+            } else if first == Some("progress") {
                 let pct = w.next().and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 1.0);
                 pct_said.set(pct);
                 report(pct, w.next().unwrap_or("").trim().to_string());
@@ -5367,6 +5398,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             let code = s.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into());
             let said = said.text();
             trail::note(format!("Setup step stopped with code {code}; it said last: {}", said.replace('\n', " | ")));
+            if let Some((id, reason)) = wrong_said.take() {
+                return Err(wrong_input(&id, &reason, &step_failed(&code, &said)));
+            }
             if cfg!(windows) && too_long {
                 return Err(setup_temp::too_long_with(&said));
             }
@@ -13689,6 +13723,61 @@ mod prepare_env_tests {
         assert!(!dir.join("temp.txt").exists(), "the step didn't run");
         assert!(dir.join(setup_temp::FOLDER).join("release.txt").is_file());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A step that prints `lines` and exits with `code`.
+    fn sayer(dir: &Path, lines: &[&str], code: i32) -> profile::Prepare {
+        #[cfg(windows)]
+        let (name, script) = ("say.bat", format!("@echo off\r\n{}exit /b {code}\r\n", lines.iter().map(|l| format!("echo {l}\r\n")).collect::<String>()));
+        #[cfg(not(windows))]
+        let (name, script) = ("say.sh", format!("#!/bin/sh\n{}exit {code}\n", lines.iter().map(|l| format!("echo '{l}'\n")).collect::<String>()));
+        std::fs::write(dir.join(name), script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        profile::Prepare { program: vec![name.into()], ..Default::default() }
+    }
+
+    #[test]
+    fn a_step_that_says_an_input_is_wrong_and_fails_names_it() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-wrong-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = sayer(&dir, &["Reading the firmware", "wrong-input firmware No .nca files in that folder."], 2);
+        let e = run_prepare(&pr, &dir, None, &[], &|_, _| {}, &|| false, &|| {}, None).unwrap_err();
+        let (first, failed) = e.split_once('\n').unwrap();
+        assert_eq!(first, "WRONG_INPUT|firmware|No .nca files in that folder.");
+        assert_eq!(failed, "Its setup step stopped with code 2.\nReading the firmware", "the line itself isn't one of the last lines shown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_step_that_says_an_input_is_wrong_but_works_is_fine() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-wrong-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = sayer(&dir, &["wrong-input firmware Not that one."], 0);
+        assert!(run_prepare(&pr, &dir, None, &[], &|_, _| {}, &|| false, &|| {}, None).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_input_counts_only_for_a_file_the_player_picks() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "base", "label": "Your game", "formats": [{ "type": "file" }] },
+            { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "shared": "switch.prod-keys" }
+        ]})).unwrap();
+        let failed = "Its setup step stopped with code 1.\nNope";
+        assert_eq!(super::named_wrong(super::wrong_input("firmware", "Empty.", failed), &p), format!("WRONG_INPUT|firmware|Empty.\n{failed}"));
+        // The copy is the box on the setup screen.
+        assert_eq!(super::named_wrong(super::wrong_input("base", "Not an NSP.", failed), &p), format!("WRONG_INPUT|game|Not an NSP.\n{failed}"));
+        // Unknown ids, and shared keys (not this game's own file), read as any failure.
+        assert_eq!(super::named_wrong(super::wrong_input("typo", "x", failed), &p), failed);
+        assert_eq!(super::named_wrong(super::wrong_input("keys", "x", failed), &p), failed);
+        assert_eq!(super::named_wrong(failed.to_string(), &p), failed);
     }
 }
 

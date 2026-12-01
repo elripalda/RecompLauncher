@@ -206,12 +206,28 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, a file
   only a format of the copy asks for isn't asked for either: your step builds from what it kept.
 - **Your setup checks it.** The launcher hands it over unchecked, so a wrong file or folder is
-  yours to refuse.
+  yours to refuse: print `wrong-input <id> <reason>` and exit with a code other than 0 (below).
 
 Use it for one file or folder your project needs that no other role covers. **Never** for the
 game itself, a disc, DLC or an update (`game`, `disc`, `dlc`, `update`), nor for keys (role `key`):
 those have their own roles, checks and steps. And never to have the launcher fetch or keep
 anything for several games: that's a shared type, and the list is closed.
+
+### Saying which file is wrong
+
+A setup step that finds one of its files wrong prints, before it exits with a code other than 0:
+
+```sh
+echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
+exit 1
+```
+
+`<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
+Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
+keeps every other pick, and lets the player choose again. It works for any input the player picks
+(the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
+with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
+step that exits with 0 is set up, whatever it printed.
 
 ## Four discs and three optional DLC files
 
