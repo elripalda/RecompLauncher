@@ -35,7 +35,7 @@ jobs:
           - os: windows-latest
             bundles: nsis
             artifacts: src-tauri/target/release/bundle/nsis/*.exe
-          - os: macos-15
+          - os: macos-26
             bundles: app,dmg
             artifacts: artifacts/*
 

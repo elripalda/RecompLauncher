@@ -117,7 +117,7 @@ test('on Android any controller button switches from the phone layout to Big Pic
 });
 
 // A phone or tablet: its own Big Picture mode (phone.js) takes the controller instead.
-function phone(on, padTv = true) {
+function phone(on, layout = false) {
   const got = [];
   const c = vm.createContext({
     S: { os: 'android', settings: {} },
@@ -126,7 +126,7 @@ function phone(on, padTv = true) {
     lastPad: { b: '', t: 0 },
     performance: { now: () => 10000 },
     document: { hasFocus: () => true, querySelector: () => null },
-    window: { phonePadTv: () => padTv },
+    window: layout ? { phoneOn: () => true, phonePad: (b) => got.push(`phone:${b}`) } : {},
     phoneBp: () => ({ on: () => on, enter: (byPad) => got.push(`enter:${byPad}`), pad: (b) => got.push(`pad:${b}`) }),
     enter: () => got.push('big-screen'),
     got,
@@ -147,8 +147,8 @@ test('the phone\'s Big Picture mode gets every button while it is open', () => {
   assert.deepEqual(c.got, ['pad:up', 'pad:a', 'pad:b', 'pad:rb']);
 });
 
-test('on a phone with Open with a controller off, a button leaves the phone layout alone', () => {
-  const c = phone(false, false);
+test('on a phone with the phone layout up, the press goes to it (it asks, switches or keeps the phone view)', () => {
+  const c = phone(false, true);
   c.pad('a');
-  assert.deepEqual(c.got, []);
+  assert.deepEqual(c.got, ['phone:a']);
 });
