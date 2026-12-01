@@ -449,7 +449,9 @@
     const list = withSaves.length ? `<section class="ph-sec ph-svsec" data-key="svh">${secHead(t('Games'))}${withSaves.map(row).join('')}</section>` : '';
     const later = rest.length ? `<section class="ph-sec ph-svsec" data-key="svq">${secHead(t('No saves yet'))}${rest.map(quiet).join('')}</section>` : '';
     const none = !known.length ? empty('saves', esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))) : '';
-    const away = out ? `<p class="ph-mut ph-padx ph-svout" data-key="out">${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</p>` : '';
+    // Which ones, a tap away: the count alone left the player guessing.
+    const awayNames = games.filter((x) => x.known === false).map((x) => x.a.name).sort((x, y) => x.localeCompare(y));
+    const away = out ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(awayNames.join(', '))}</p></details>` : '';
     return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + later + none + away;
   }
   // A game's copies, on this phone and in the cloud; one tapped asks before it's put back.
@@ -748,7 +750,7 @@
       <div class="ph-stats">${stats.map(([v, k, attr]) => `<button type="button" class="ph-press" ${attr}><b>${fmtNum(v)}</b><span>${esc(k)}</span></button>`).join('')}</div></div>`;
     const cloud = `<div class="ph-panel ph-set"><h3>${esc(t('Cloud Saves'))}</h3>
       <div class="ph-space"><div class="ph-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
-      <div class="ph-srow"><div class="t"><b>${esc(t('Back Up Every Game'))}</b><span>${esc(all ? t('On. Cloud saves are activated for all games. Turning it off disables cloud saves for every game. Saves stay intact.') : t('Off. Cloud saves are only active for the games you turn on in their Manage tab. Turning it on activates them for every game.'))}</span></div>${sw('cloudall', all)}</div>
+      <div class="ph-srow"><div class="t"><b>${esc(t('Back Up Every Game'))}</b><span>${esc(all ? t('After you play, a copy goes to your account') : t('Off. Saves stay on this phone.'))}</span></div>${sw('cloudall', all)}</div>
       <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('This Phone\'s Name'))}</b><span>${esc(t('Shown next to the saves this phone makes, so you can tell your devices apart. Leave it empty to use the phone\'s own name.'))}</span></div></div>
       <div class="ph-devin"><input id="ph-devname" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(ui().device_name || '')}" placeholder="${esc(P.model || t('Phone Name'))}" aria-label="${esc(t('This Phone\'s Name'))}"><button type="button" class="ph-btn sec ph-press" data-act="dev-save">${esc(t('Save'))}</button></div></div>`;
     const more = `<div class="ph-panel ph-set"><h3>${esc(t('Shortcuts'))}</h3>
