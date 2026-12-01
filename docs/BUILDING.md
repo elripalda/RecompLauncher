@@ -306,7 +306,12 @@ from the catalog's `android_saves` (set per game on the website), each starting 
 away anything else). Android doesn't say when a game closes, so Play marks the session open and the
 copy is made when the launcher is back in front (`android_back`, which finishes open sessions the
 way the PC's play watcher does). Phone copies go to the account under the cloud id `<id>.android`,
-apart from a PC's copies of the same game, since the two keep different files. Before Play the
+apart from a PC's copies of the same game, since the two usually keep different files. A game whose
+catalog entry has `android_saves_shared` (Phone and PC share saves, ticked on the website when both
+builds save the same files in the same number of folders, in the same order) uses its plain `<id>`
+on the phone too, so the phone and a PC restore each other's copies: restore puts the copy's first
+folder's files in this device's first save folder, and so on, and refuses a copy from the other kind
+of device whose folders don't line up (`made_elsewhere` in `saves.rs`). Before Play the
 cloud check works as on a PC; without All files access the game just plays with the phone's save.
 
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it

@@ -672,9 +672,19 @@ fn catalog_saves(entry: &Value, android: bool) -> Vec<String> {
 
 /// The game's name in cloud saves. A phone's copies go under `<id>.android`, apart from a PC's: the
 /// Android build of a game keeps other files in other places, and a PC restoring them (or a phone
-/// restoring a PC's) would put them where they don't belong.
-fn cloud_id(id: &str) -> String {
-    cloud_id_for(id, cfg!(target_os = "android"))
+/// restoring a PC's) would put them where they don't belong. Not for a game whose catalog entry says
+/// its phone and PC builds share saves (`android_saves_shared`): the phone uses the PC's copies, and
+/// restore puts each of the copy's save folders in this device's folder at the same place in the list.
+fn cloud_id(st: &App, id: &str) -> String {
+    let android = cfg!(target_os = "android");
+    let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(shares_saves);
+    cloud_id_for(id, android && !shared)
+}
+
+/// Its Android build saves the same files as its PC build, in the same folders in the same order.
+/// Only with the Android save folders named: without them the phone has nothing to share.
+fn shares_saves(entry: &Value) -> bool {
+    entry.get("android_saves_shared").and_then(Value::as_bool) == Some(true) && !catalog_saves(entry, true).is_empty()
 }
 
 fn cloud_id_for(id: &str, android: bool) -> String {
@@ -761,7 +771,7 @@ pub struct CloudCopy {
 }
 
 async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
-    let v = get(app, &[("a", "saves"), ("game", &cloud_id(id))]).await?;
+    let v = get(app, &[("a", "saves"), ("game", &cloud_id(&app.state::<App>(), id))]).await?;
     let list: Vec<CloudCopy> = serde_json::from_value(v.get("versions").cloned().unwrap_or(json!([]))).unwrap_or_default();
     let mut list = list;
     list.sort_by(|a, b| b.made.cmp(&a.made));
@@ -954,7 +964,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     let req = st
         .http
         .put(&url)
-        .query(&[("a", "save-put"), ("game", &cloud_id(id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
+        .query(&[("a", "save-put"), ("game", &cloud_id(&st, id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
         .header("Content-Type", "application/zip")
         .body(body)
@@ -1223,7 +1233,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
     let req = st
         .http
         .get(&url)
-        .query(&[("a", "save-get"), ("game", &cloud_id(id)), ("v", &c.v)])
+        .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
         .timeout(std::time::Duration::from_secs(300));
     let r = crate::net::send(req, &save_url("save-get"), true).await?;
@@ -2024,7 +2034,7 @@ pub async fn saves_cloud_delete(app: AppHandle, id: String, v: String) -> Res<()
     if !deletable(&list, &v) {
         return Err(Error::Msg("The newest cloud save stays: the next PC you play on brings it in.".into()));
     }
-    let r = post(&app, "save-delete", json!({"game": cloud_id(&id), "v": v}), true).await?;
+    let r = post(&app, "save-delete", json!({"game": cloud_id(&app.state::<App>(), &id), "v": v}), true).await?;
     if let (Some(used), Some(quota)) = (r.get("used").and_then(Value::as_u64), r.get("quota").and_then(Value::as_u64)) {
         room_now(used, quota);
     }
@@ -3080,5 +3090,14 @@ mod android_tests {
     fn a_phone_keeps_its_cloud_copies_apart_from_a_pcs() {
         assert_eq!(cloud_id_for("srb2kart", false), "srb2kart");
         assert_eq!(cloud_id_for("srb2kart", true), "srb2kart.android");
+    }
+
+    #[test]
+    fn a_game_shares_phone_and_pc_saves_only_when_its_entry_says_so_and_names_phone_folders() {
+        assert!(shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/srb2kart"]})));
+        assert!(!shares_saves(&json!({"android_saves": ["{storage}/srb2kart"]})));
+        assert!(!shares_saves(&json!({"android_saves_shared": true})));
+        assert!(!shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/Android/data/com.x"]})));
+        assert!(!shares_saves(&json!({"android_saves_shared": "yes", "android_saves": ["{storage}/srb2kart"]})));
     }
 }
