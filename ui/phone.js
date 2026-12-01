@@ -30,6 +30,10 @@
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
+  // A tab taken off the menu still opens from a link to it (Account's Saves), as a page over the
+  // tabs, as Achievements does from Home's trophy. The Library's panes swipe, so it isn't one.
+  const TAB_PAGES = ['saves', 'ach'];
+  const asPage = (k) => TAB_PAGES.includes(k) && !pref.tabs().includes(k);
   // Display size: a step either side of the design, named by how big it draws. A step further
   // (80% and 122%) was too small to use, or pushed the menu off the bottom of the screen: a size
   // saved as one of those is the nearest step.
@@ -624,8 +628,10 @@
     if (x.found) return t('Saves found, copied after you play');
     return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
   }
-  function viewSaves() {
-    const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Saves'))}</h1><p class="ph-vs">${esc(t('After every session the launcher keeps a copy. Restore an older one any time.'))}</p></header>`;
+  const savesLine = () => t('After every session the launcher keeps a copy. Restore an older one any time.');
+  // As a page (asPage), the page's own header takes the place of the tab's.
+  function viewSaves(page) {
+    const head = page ? '' : `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Saves'))}</h1><p class="ph-vs">${esc(savesLine())}</p></header>`;
     const o = S.savesAll;
     if (!o) { savesLoad(); return head + `<div class="ph-row ph-padx" style="gap:12px;padding-top:26px"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>`; }
     const acc = S.account || {};
@@ -1091,6 +1097,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
+    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in">${viewSaves(true)}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
@@ -1924,6 +1931,7 @@
     placeInd(idx());
   }
   function go(k, anim = true) {
+    if (asPage(k)) return openSub({ t: k });
     // Downloads without a tab of its own lives in the Library.
     if (!pref.tabs().includes(k)) {
       if (k !== 'downloads') return;
@@ -2344,6 +2352,8 @@
     if (b === el.mini) { if (P.stack.length) closeGame(true); closeSub(true); return go('downloads'); }
     if (d.tab) {
       if (P.stack.length) closeGame(true);
+      // Off the menu: a page over the one it was opened from, so Back goes there.
+      if (asPage(d.tab)) return openSub({ t: d.tab });
       closeSub(true);
       // The tab already showing: back to its top, as phone apps do.
       if (d.tab === P.tab) { const v = viewEl(P.tab); if (v) v.scrollTo({ top: 0, behavior: 'smooth' }); return; }
