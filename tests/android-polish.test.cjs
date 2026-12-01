@@ -127,3 +127,13 @@ test('Phone Big Picture has a Saves section: copies to restore, back up now, and
   assert.match(phone, /\.replace\(`data-open="\$\{esc\(x\.id\)\}"`, `data-act="copies" data-id="\$\{esc\(x\.id\)\}"`\)/);
   assert.match(phone, /data-act="backup" data-id="\$\{esc\(x\.id\)\}" data-key="svb:/);
 });
+
+test('Which games are installed is asked off the screen\'s thread, once, so the start-up wall keeps moving', () => {
+  const apk = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ApkPlugin.kt');
+  const body = apk.slice(apk.indexOf('fun installed(invoke: Invoke)'), apk.indexOf('private fun offScreen'));
+  assert.match(body, /offScreen\(invoke\) \{/);
+  assert.match(body, /pm\.getInstalledPackages\(0\)\.map \{ it\.packageName \}\.filter \{ it in want \}/);
+  assert.match(apk, /private fun offScreen\(invoke: Invoke, work: \(\) -> Unit\) \{\r?\n    Thread \{/);
+  const rd = apk.slice(apk.indexOf('fun read(invoke: Invoke)'), apk.indexOf('fun installed(invoke: Invoke)'));
+  assert.match(rd, /offScreen\(invoke\) \{/);
+});

@@ -70,36 +70,58 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     try { pm.getPackageInfo(pkg, flags()) } catch (e: PackageManager.NameNotFoundException) { null }
 
   // What a downloaded APK is: its package, version and signing certificates.
+  // Reading a whole APK takes a moment: off the screen's thread, like everything that asks the
+  // package manager about more than one app.
   @Command
   fun read(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
-    val info = pm.getPackageArchiveInfo(args.path, flags())
-    if (info == null) {
-      invoke.reject("That file isn't an Android app.")
-      return
+    offScreen(invoke) {
+      val info = pm.getPackageArchiveInfo(args.path, flags())
+      if (info == null) {
+        invoke.reject("That file isn't an Android app.")
+        return@offScreen
+      }
+      val out = JSObject()
+      out.put("pkg", info.packageName)
+      out.put("versionCode", versionCode(info))
+      out.put("versionName", info.versionName ?: "")
+      out.put("sigs", signers(info).joinToString(","))
+      invoke.resolve(out)
     }
-    val out = JSObject()
-    out.put("pkg", info.packageName)
-    out.put("versionCode", versionCode(info))
-    out.put("versionName", info.versionName ?: "")
-    out.put("sigs", signers(info).joinToString(","))
-    invoke.resolve(out)
   }
 
   // Which of these are installed: package -> {versionCode, versionName, sigs}.
+  // The catalog lists hundreds of games: the device's apps are listed once and only the ones it has
+  // are looked up (with their signatures), off the screen's thread. Asked one by one on it, the
+  // phone couldn't draw a frame until every one had answered, so the start-up wall stood still.
   @Command
   fun installed(invoke: Invoke) {
     val args = invoke.parseArgs(PackagesArgs::class.java)
-    val out = JSObject()
-    for (pkg in args.pkgs) {
-      val info = installedInfo(pkg) ?: continue
-      val one = JSObject()
-      one.put("versionCode", versionCode(info))
-      one.put("versionName", info.versionName ?: "")
-      one.put("sigs", signers(info).joinToString(","))
-      out.put(pkg, one)
+    offScreen(invoke) {
+      val want = args.pkgs.toHashSet()
+      val here = try {
+        pm.getInstalledPackages(0).map { it.packageName }.filter { it in want }
+      } catch (e: Exception) {
+        args.pkgs.toList()
+      }
+      val out = JSObject()
+      for (pkg in here) {
+        val info = installedInfo(pkg) ?: continue
+        val one = JSObject()
+        one.put("versionCode", versionCode(info))
+        one.put("versionName", info.versionName ?: "")
+        one.put("sigs", signers(info).joinToString(","))
+        out.put(pkg, one)
+      }
+      invoke.resolve(out)
     }
-    invoke.resolve(out)
+  }
+
+  // Runs the work on its own thread; a failure is the command's answer, never a crash.
+  private fun offScreen(invoke: Invoke, work: () -> Unit) {
+    Thread {
+      try { work() } catch (e: Exception) { invoke.reject(e.message ?: "Android couldn't answer.") }
+    }.start()
   }
 
   // Whether the launcher may install apps yet, without opening anything (first-time setup and the
