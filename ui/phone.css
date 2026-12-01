@@ -582,7 +582,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svout summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
 .ph-svout summary::-webkit-details-marker{display:none}
 .ph-svout p{margin:8px 0 0;color:var(--fg)}
-.ph-view .ph-set[data-key="auto"]{margin-top:10px}
+.ph-view .ph-set[data-key="auto"],.ph-sp .ph-set[data-key="auto"]{margin-top:10px}
 
 /* A README as its developer wrote it. */
 .ph-md{margin-top:12px;font-size:14px;line-height:1.55;color:var(--mut);user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
