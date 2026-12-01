@@ -114,3 +114,8 @@ test('A controller in the phone layout: a prompt to switch views, or the phone v
   assert.match(css, /#phone\.ph-padnav \.ph-padon\{outline:3px solid var\(--acc\)/);
   assert.match(phone, /window\.phonePad = phonePad;/);
 });
+
+test('Start-up: the wall of covers shows once its covers have decoded, and is plain to see', () => {
+  assert.match(phone, /Promise\.race\(\[Promise\.all\(first\), wait\(350\)\]\)\.then\(\(\) => requestAnimationFrame\(\(\) => w\.classList\.add\('on'\)\)\);/);
+  assert.match(css, /\.ph-wall\.on\{opacity:\.52\}/);
+});

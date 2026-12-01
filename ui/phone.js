@@ -1588,12 +1588,15 @@
       for (let c = 0; c < 7; c++) {
         const set = [];
         for (let i = 0; i < 5; i++) set.push(urls[(c * 3 + i * 4) % urls.length]);
-        const pics = set.concat(set).map((u) => `<img src="${esc(u)}" alt="" draggable="false">`).join('');
+        const pics = set.concat(set).map((u) => `<img src="${esc(u)}" alt="" draggable="false" decoding="async">`).join('');
         cols += `<div class="c" style="animation-duration:${11 + (c % 3) * 2.5}s;animation-delay:-${(c * 2.7).toFixed(1)}s">${pics}</div>`;
       }
       const w = $('.ph-wall', b);
       w.innerHTML = cols;
-      requestAnimationFrame(() => w.classList.add('on'));
+      // Shown once its first covers have decoded (or after a moment at most), so it never fades in
+      // as empty boxes and is already moving when it does.
+      const first = [...w.querySelectorAll('img')].slice(0, 12).map((i) => (i.decode ? i.decode().catch(() => {}) : Promise.resolve()));
+      Promise.race([Promise.all(first), wait(350)]).then(() => requestAnimationFrame(() => w.classList.add('on')));
     };
     const fresh = () => pool().filter((a) => a.cover).sort(byDl).slice(0, 20).map((a) => coverUrl(a, 60));
     if (Array.isArray(last) && !lite()) wall(last.filter((u) => typeof u === 'string'));

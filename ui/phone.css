@@ -546,20 +546,20 @@ body.phone-on .signin-qr{display:none}
 /* ---------- starting up ---------- */
 .ph-boot{position:absolute;inset:0;z-index:100;background:#0B1220;color:#F4F8FC;overflow:hidden;transition:opacity 520ms,transform 620ms var(--ease)}
 .ph-boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
-.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg);opacity:0;transition:opacity 900ms ease}
-.ph-wall.on{opacity:.34}
+.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg);opacity:0;transition:opacity 420ms ease}
+.ph-wall.on{opacity:.52}
 .ph-wall .c{flex:none;width:118px;display:flex;flex-direction:column;gap:14px;animation:ph-up 12s linear infinite;will-change:transform}
 .ph-wall .c:nth-child(even){animation-name:ph-down}
 .ph-wall .c img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#141f33}
 @keyframes ph-up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 @keyframes ph-down{from{transform:translateY(-50%)}to{transform:translateY(0)}}
-.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(60% 42% at 50% 47%,rgba(11,18,32,.5) 0%,rgba(11,18,32,.82) 60%,#0B1220 100%)}
+.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(75% 55% at 50% 47%,rgba(11,18,32,.42) 0%,rgba(11,18,32,.7) 62%,rgba(11,18,32,.9) 100%)}
 .ph-boot .glow{position:absolute;left:50%;top:44%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:radial-gradient(circle,rgba(52,242,232,.36) 0%,rgba(55,123,182,.18) 45%,rgba(11,18,32,0) 70%);animation:ph-glow 2.4s ease-in-out infinite}
 @keyframes ph-glow{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:.9;transform:scale(1.1)}}
 .ph-boot .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:40px}
 .ph-boot svg{animation:ph-mark 900ms 250ms var(--spring) both}
 @keyframes ph-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-.ph-boot .w{font-size:27px;animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
+.ph-boot .w{font-size:27px;text-shadow:0 2px 18px rgba(11,18,32,.9);animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
 @keyframes ph-word{from{opacity:0;letter-spacing:.3em}to{opacity:1;letter-spacing:.01em}}
 /* The loading bar and its words (not .ld: that marks a picture that has loaded). */
 .ph-bootbar{position:absolute;left:50%;bottom:calc(17% + 30px + var(--sb));width:140px;height:4px;margin-left:-70px;border-radius:99px;background:rgba(244,248,252,.12);overflow:hidden}
