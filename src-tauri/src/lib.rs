@@ -1497,6 +1497,27 @@ fn android_played(st: State<'_, App>, id: String, secs: u64) -> Res<()> {
     }
 }
 
+/// Android, Bring Your Own Recomps: the apps on the phone the player can add to the Library.
+#[tauri::command]
+async fn android_apps() -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::apps().await;
+    #[cfg(not(target_os = "android"))]
+    Ok(json!([]))
+}
+
+/// Android, Bring Your Own Recomps: one of the phone's apps into the Library. Gives its id.
+#[tauri::command]
+async fn android_add_app(st: State<'_, App>, pkg: String) -> Res<String> {
+    #[cfg(target_os = "android")]
+    return android::add_app(&st, &pkg).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (st, pkg);
+        Err(Error::Msg("Only on Android.".into()))
+    }
+}
+
 /// Android: the launcher to the background, as the back button does in other apps.
 #[tauri::command(async)]
 fn android_to_back() -> Res<()> {
@@ -11332,7 +11353,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_install_allowed, download_limits, installer::installer_run, installer::installer_cancel, installer::installer_check, installer::installer_done,
+            take_link, ui_ready, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits, installer::installer_run, installer::installer_cancel, installer::installer_check, installer::installer_done,
             emulator_folders,
             games_rom_folder,
             add_github,

@@ -217,7 +217,10 @@ On Android there's no desktop view. There are two layouts instead:
   Big Picture's Settings has the same rows. Check for Launcher Updates reads `version.json`'s
   `android` entry (`url`, `version`, `notes`); the APK downloads in the browser and Android installs
   it over this one. Bring Your Own Recomps runs the Library check now: any listed game installed
-  some other way (a download, another app) joins the Library. Report a Problem sends
+  some other way (a download, another app) joins the Library. It also lists the phone's other apps
+  (`android_apps`, launcher icons, system apps left out); Add puts one in the Library as
+  `android:<package>` (`android_add_app`) with a cover and icon drawn from its icon. It opens by
+  that package, leaves the Library when it's uninstalled, and Remove From Library leaves the app. Report a Problem sends
   `beta_feedback` with the area `Android`, and the game's log when one is picked.
   PC Discovery (`pc_discovery`, off at first): the Catalog gets a Phone | PC choice, and PC lists
   the recomps that play on a computer, with their consoles, sort and pages; search shows them under
@@ -294,8 +297,10 @@ edges are cut straight (no mask over the moving page), the focused game's glow i
 wide cards fetch art sized for the screen (`wideArt`) and fewer full-size backdrops are kept
 ready. Which way the window
 turns follows the layout: Big Picture mode only sideways, the phone layout as the phone is held and
-as its rotation lock says (`ScreenPlugin.kt`). Nothing is drawn under the camera hole
-(`MainActivity.kt`).
+as its rotation lock says (`ScreenPlugin.kt`). Both layouts get the whole window, the camera
+hole's side too (`MainActivity.kt`), and keep their words and buttons clear of it: the phone layout
+from `android_insets`, Big Picture mode by widening its side margins by the hole's size (`--cut` on
+the stage, `readCut` in `tv.js`), so its backdrop fills the screen instead of a black strip.
 
 The app icon is an adaptive icon (`mipmap-anydpi-v26`): a transparent mark inside the middle
 66dp every launcher shape keeps, over a dark gradient, plus a one-colour version for themed icons.
