@@ -120,6 +120,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-land .ph-nav button,.ph-land .ph-nav.nolab button,.ph-land .ph-ind,.ph-land .ph-nav.nolab .ph-ind{width:60px;height:56px}
 .ph-land .ph-deep .ph-nav,.ph-land .ph-side .ph-nav{transform:translateY(-50%) translateX(160%)}
 .ph-land.ph-flip .ph-deep .ph-nav,.ph-land.ph-flip .ph-side .ph-nav{transform:translateY(-50%) translateX(-160%)}
+/* Sideways on the tabs, the menu is a bar down one side, so a row of covers stops a little short of the bar, in
+   line with its heading's right edge, instead of running under it (no cover ever rests half behind it). Game
+   pages hide the bar, so their rows keep the full width. */
+.ph-land:not(.ph-flip) .ph-view .ph-hs{margin-right:calc(var(--nvr) + 12px);padding-right:calc(4px + var(--pnr))}
+.ph-land.ph-flip .ph-view .ph-hs{margin-left:calc(var(--nvl) + 12px);padding-left:calc(4px + var(--pnl));scroll-padding-left:calc(4px + var(--pnl))}
 
 /* ---------- covers, tags, buttons ---------- */
 /* A cover's height comes from its own width (never from a row around it, which older Android web
