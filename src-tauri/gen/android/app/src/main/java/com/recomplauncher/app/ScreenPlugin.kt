@@ -39,11 +39,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   private var page: WebView? = null
 
   // When the room at the edges changes (the phone turned, the bars came or went), the page is
-  // told to ask for the new sizes.
+  // told to ask for the new sizes: the phone layout, or Big Picture mode (tv.js).
   override fun load(webView: WebView) {
     page = webView
     main?.onInsets = {
-      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets()", null) }
+      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets();window.tvInsets&&window.tvInsets()", null) }
     }
   }
 
@@ -102,7 +102,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   // The phone layout draws under the clock bar and beside the camera hole; Big Picture mode hides
-  // the bars and keeps clear of the hole.
+  // the bars. Both keep their words and buttons clear of the hole themselves.
   @Command
   fun edges(invoke: Invoke) {
     val args = invoke.parseArgs(EdgesArgs::class.java)
