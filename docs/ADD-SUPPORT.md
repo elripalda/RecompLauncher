@@ -40,7 +40,7 @@ For raw copies, put the file name after
 
    Then fix what's broken and add what's missing. Keep the developer's file and their values,
    change only what needs changing, and don't rewrite it. If it's complete and correct, say so, and
-   only go on for the Recomp Standards.
+   go on from step 5.
 3. **Write `recomplauncher.json`** with every part that fits. Start it with
    `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"`.
    - Easy Setup (`start`, and `game` or named inputs of role `game` or `disc`): the player picks
@@ -53,7 +53,10 @@ For raw copies, put the file name after
      progress lines, and the known good copies of the game. In DEVELOPERS.md: "Preparation and
      verification", and "Vendor SDKs the build needs" for DLSS and the like.
    - **The setup step runs again after every new release.** When the game is already set up, it
-     must finish without asking for the player's copy again. A step that was cancelled must not
+     must finish without asking for the player's copy again: when the build is current, print
+     `progress 1 Already built` and exit with 0. To build again without the copy, use
+     `keeps_copy`, and write the copy as one argument (`--game={input:game}`, not
+     `"--game", "{input:game}"`). A step that was cancelled must not
      leave it stuck: the launcher ends its whole process tree, so a `finally` or a lock folder
      never gets cleaned up. Clean up a leftover run when the step starts. In DEVELOPERS.md:
      "Preparation and verification".
