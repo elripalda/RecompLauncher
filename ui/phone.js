@@ -866,6 +866,8 @@
     P.search = false;
     el.so.classList.remove('on');
     if (q) q.blur();
+    // Once it has faded out, the old results go, so they never flash up the next time search opens.
+    setTimeout(() => { if (!P.search) el.so.innerHTML = ''; }, 300);
   }
 
   // ---------- sheets ----------
