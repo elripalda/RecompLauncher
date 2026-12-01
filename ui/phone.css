@@ -511,6 +511,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svb.ok{color:var(--acc);border-color:var(--acc);background:var(--accbg)}
 .ph-svb.warn{color:#d9952a;border-color:rgba(245,184,61,.55)}
 .ph-svout{font-size:12.5px;line-height:1.45;margin-top:18px}
+.ph-svout summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.ph-svout summary::-webkit-details-marker{display:none}
+.ph-svout p{margin:8px 0 0;color:var(--fg)}
 .ph-view .ph-set[data-key="auto"]{margin-top:10px}
 
 /* A README as its developer wrote it. */
