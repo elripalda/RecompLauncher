@@ -61,6 +61,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* Covers Only: the covers without their names under them. */
 #phone.ph-bare .ph-gcard>.ph-gname,#phone.ph-bare .ph-gcard>.ph-gsub,#phone.ph-bare .ph-bpc>.ph-gname,#phone.ph-bare .ph-bpc>.ph-gsub,#phone.ph-bare .ph-gcard .ph-gname,#phone.ph-bare .ph-gcard .ph-gsub{display:none}
 /* Console Labels on Covers: the band the site keeps for each console, laid over the cover's top. */
+.ph-cover.cvl-push>img:not(.cvl){top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .ph-cover img.cvl{position:absolute;inset:auto;left:50%;top:calc(var(--cvl-y,0) * 100%);width:calc(var(--cvl-s,1) * 100%);height:auto;object-fit:fill;transform:translateX(-50%);z-index:1;pointer-events:none}
 
 /* ---------- the tabs' pages ---------- */
@@ -89,6 +90,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sech{display:flex;align-items:baseline;justify-content:space-between;margin:0 var(--gr) 12px var(--gl)}
 .ph-sech h2{font:700 18px var(--ff)}
 .ph-sech button{font:600 13px var(--ff);color:var(--acc);min-height:32px}
+.ph-sortb{display:inline-flex;align-items:center;gap:6px;align-self:center;padding:0 12px;border-radius:999px;background:var(--p2);box-shadow:0 0 0 1px var(--edge2)}
+.ph-sortb .ph-ic{width:16px;height:16px}
 /* A row that swipes sideways. */
 /* A row that scrolls sideways only: overflow-x alone would let it scroll up and down inside too (the
    chart's big numbers reach past its top), cutting off its top under a finger. */
@@ -108,7 +111,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-nav button.on{color:var(--fg)}
 .ph-nav button .ph-ic{transition:transform 420ms var(--spring)}
 .ph-nav button.on .ph-ic{transform:scale(1.1);color:var(--acc)}
-.ph-ind{position:absolute;left:6px;top:6px;width:66px;height:54px;border-radius:999px;background:var(--indic);box-shadow:inset 0 1px 0 var(--glasshi);transition:transform 520ms var(--soft)}
+.ph-ind{position:absolute;inset-inline-start:6px;top:6px;width:66px;height:54px;border-radius:999px;background:var(--indic);box-shadow:inset 0 1px 0 var(--glasshi);transition:transform 520ms var(--soft)}
 .ph-nav.nolab .ph-ind{width:70px;height:50px}
 .ph-nav.drag .ph-ind{transition:none}
 .ph-deep .ph-nav,.ph-side .ph-nav{transform:translateX(-50%) translateY(170%);opacity:0;pointer-events:none}
@@ -117,6 +120,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-land .ph-nav button,.ph-land .ph-nav.nolab button,.ph-land .ph-ind,.ph-land .ph-nav.nolab .ph-ind{width:60px;height:56px}
 .ph-land .ph-deep .ph-nav,.ph-land .ph-side .ph-nav{transform:translateY(-50%) translateX(160%)}
 .ph-land.ph-flip .ph-deep .ph-nav,.ph-land.ph-flip .ph-side .ph-nav{transform:translateY(-50%) translateX(-160%)}
+/* Sideways on the tabs, the menu is a bar down one side, so a row of covers stops a little short of the bar, in
+   line with its heading's right edge, instead of running under it (no cover ever rests half behind it). Game
+   pages hide the bar, so their rows keep the full width. */
+.ph-land:not(.ph-flip) .ph-view .ph-hs{margin-right:calc(var(--nvr) + 12px);padding-right:calc(4px + var(--pnr))}
+.ph-land.ph-flip .ph-view .ph-hs{margin-left:calc(var(--nvl) + 12px);padding-left:calc(4px + var(--pnl));scroll-padding-left:calc(4px + var(--pnl))}
 
 /* ---------- covers, tags, buttons ---------- */
 /* A cover's height comes from its own width (never from a row around it, which older Android web
@@ -125,6 +133,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* A game with no picture (or one that can't be fetched) shows its name. */
 .ph-cover i{position:absolute;inset:0;display:flex;align-items:flex-end;padding:9px;font:700 12px/1.25 var(--ff);font-style:normal;color:var(--mut)}
+/* Easy Setup: a small green disc in the corner, sized to the cover. */
+.ph-cover .ph-easy{position:absolute;left:6%;bottom:5%;z-index:2;width:clamp(14px,19%,26px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:rgba(6,11,21,.78);box-shadow:0 0 0 1px rgba(62,224,143,.45);color:#3ee08f;pointer-events:none}
+.ph-cover .ph-easy svg{width:62%;height:62%}
 .ph-cover.dim img{filter:brightness(.45)}
 .ph-gcard{display:block;width:108px;min-width:0}
 .ph-gcard .ph-gname{margin-top:7px}
@@ -146,6 +157,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-ibtn.glass{background:rgba(11,18,32,.62);color:#F4F8FC;border:1px solid rgba(255,255,255,.14)}
 .ph-ibtn.solid{background:var(--p2);border:1px solid var(--edge2)}
 .ph-ibtn.on{color:var(--acc)}
+/* Saved: the bookmark fills in, so it reads at a glance and not only by its colour. */
+[data-act="save"].on svg path{fill:currentColor}
 .ph-panel{background:var(--p2);border:1px solid var(--edge);border-radius:22px}
 .ph-bar{display:block;height:5px;border-radius:99px;background:var(--p3);overflow:hidden}
 .ph-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#34F2E8,#377BB6);transition:width 220ms linear}
@@ -203,21 +216,23 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-dots i{width:6px;height:6px;border-radius:9px;background:var(--edge2);transition:width 380ms var(--soft),background 250ms}
 .ph-dots i.on{width:20px;background:var(--acc)}
 .ph-wide{width:236px;height:128px;border-radius:20px;position:relative;overflow:hidden;box-shadow:0 0 0 1px var(--edge);background:var(--p3);color:#F4F8FC}
-.ph-wide img.bg,.ph-jump img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* Wide art on a short card keeps its upper part (faces, the title), not just its middle. */
+.ph-wide img.bg,.ph-jump img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 28%}
 .ph-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,0) 25%,rgba(11,18,32,.93) 100%)}
 .ph-wide .foot{position:absolute;left:14px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px}
 .ph-wide .ph-gname{font-size:15px;font-weight:700}
 .ph-wide .ph-gsub{color:rgba(244,248,252,.78);font-size:11.5px}
 .ph-playdot{width:38px;height:38px;border-radius:99px;display:grid;place-items:center;background:#F4F8FC;color:#0B1220;flex:none}
 .ph-rk{display:flex;align-items:flex-end}
-.ph-rk .num{font:900 92px/0.74 Archivo,Figtree,sans-serif;font-stretch:90%;color:transparent;-webkit-text-stroke:2px var(--dim);margin-right:-14px;letter-spacing:-.06em;min-width:44px;text-align:right}
+.ph-rk .num{font:900 92px/0.74 Archivo,Figtree,sans-serif;font-stretch:90%;color:transparent;-webkit-text-stroke:2px var(--dim);margin-right:-8px;letter-spacing:-.06em;min-width:44px;text-align:right}
 .ph-rk:nth-child(1) .num{-webkit-text-stroke-color:var(--acc)}
 .ph-rk .ph-cover{width:98px}
 /* The download in progress, floating above the menu: a tap opens Downloads. */
-.ph-mini{position:absolute;left:50%;bottom:calc(var(--nb) + 85px);width:300px;margin-left:-150px;height:54px;padding:0 14px 0 8px;display:flex;align-items:center;gap:12px;border-radius:999px;z-index:19;transform:translateY(220%) scale(.9);opacity:0;pointer-events:none;transition:transform 560ms var(--soft),opacity 240ms}
-.ph-mini.on{transform:none;opacity:1;pointer-events:auto}
+/* Out of sight it's hidden too, once it has slid away, so screen readers don't read an old download. */
+.ph-mini{position:absolute;left:50%;bottom:calc(var(--nb) + 85px);width:300px;margin-left:-150px;height:54px;padding:0 14px 0 8px;display:flex;align-items:center;gap:12px;border-radius:999px;z-index:19;transform:translateY(220%) scale(.9);opacity:0;pointer-events:none;visibility:hidden;transition:transform 560ms var(--soft),opacity 240ms,visibility 0s 560ms}
+.ph-mini.on{transform:none;opacity:1;pointer-events:auto;visibility:visible;transition-delay:0s}
 .ph-land .ph-mini{bottom:16px}
-.ph-deep .ph-mini{transform:translateY(220%);opacity:0;pointer-events:none}
+.ph-deep .ph-mini{transform:translateY(220%);opacity:0;pointer-events:none;visibility:hidden;transition-delay:0s,0s,560ms}
 .ph-side .ph-mini{bottom:calc(var(--sb) + 26px)}
 .ph-mini .pic{position:relative;flex:none;width:40px;height:40px;border-radius:99px;overflow:hidden;background:var(--p3)}
 .ph-mini .pic img{width:100%;height:100%;object-fit:cover;filter:brightness(.6)}
@@ -230,7 +245,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sfield input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--fg);font:500 15px var(--ff);outline:none;user-select:text;-webkit-user-select:text}
 .ph-sfield input::-webkit-search-cancel-button{display:none}
 .ph-sg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px;border-radius:999px;background:var(--p3)}
-.ph-sg .th{position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / var(--n));border-radius:999px;background:var(--fg);transform:translateX(calc(var(--i) * 100%));transition:transform 480ms var(--soft);box-shadow:0 4px 12px -4px var(--shadow)}
+[dir=rtl] .ph-sg{--sx:-1}
+.ph-sg .th{position:absolute;inset-inline-start:4px;top:4px;bottom:4px;width:calc((100% - 8px) / var(--n));border-radius:999px;background:var(--fg);transform:translateX(calc(var(--i) * 100% * var(--sx,1)));transition:transform 480ms var(--soft);box-shadow:0 4px 12px -4px var(--shadow)}
 .ph-sg button{position:relative;z-index:1;height:34px;padding:0 12px;font:600 13px var(--ff);color:var(--mut);transition:color 260ms;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .ph-sg button.on{color:var(--bg)}
 .ph-sg.big{background:var(--p2);border:1px solid var(--edge)}
@@ -326,6 +342,16 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* The back button floats over the page's top; it takes no room, so the picture starts at the very top. */
 .ph-ptop{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;gap:8px;padding:0 var(--or) 0 calc(var(--ol) - 8px);height:0}
 .ph-ptop>*{margin-top:calc(var(--pt) + 12px)}
+/* Scrolled down a page, a solid bar with the page's name comes in behind the back button (phone.js subBar), so
+   the list never runs under the button. */
+.ph-ptop::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:0;height:calc(var(--pt) + 64px);background:rgb(var(--bgc));box-shadow:0 1px 0 var(--edge);opacity:0;transition:opacity 200ms;pointer-events:none}
+.ph-ptop>.ph-ptt{position:absolute;left:calc(var(--ol) + 50px);right:var(--or);top:0;margin-top:calc(var(--pt) + 12px);line-height:44px;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity 200ms;pointer-events:none}
+.ph-sp.up .ph-ptop::before,.ph-sp.up .ph-ptt{opacity:1}
+/* Right to left: the back button is on the right, so the title keeps clear of that side; back and
+   row arrows point the other way (ic marks them ph-dir). */
+[dir=rtl] .ph-ptop{padding:0 calc(var(--or) - 8px) 0 var(--ol)}
+[dir=rtl] .ph-ptop>.ph-ptt{left:var(--ol);right:calc(var(--or) + 50px)}
+[dir=rtl] .ph-ic.ph-dir{transform:scaleX(-1)}
 /* The picture fades into the page with a gradient laid over it, not a mask: masks are slow on older
    phones' graphics, and some draw the picture over the page beneath it. */
 .ph-gph{position:relative;z-index:0;height:400px;overflow:hidden}
@@ -355,8 +381,24 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-stats b{font-size:16px;line-height:1.35;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-stats b.long{font-size:12px}
 .ph-stats span{font-size:11.5px;color:var(--mut)}
+/* A game's numbers: each a quarter of the row however many it has, so pages look alike, and a long
+   version (a nightly's tag) on two lines instead of cut off. */
+.ph-gstats{justify-content:center}
+.ph-gstats>div{flex:0 0 25%;padding:0 4px}
+.ph-gstats b.long{white-space:normal;word-break:break-all;text-align:center;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .ph-cta{display:flex;gap:10px;align-items:center}
 .ph-cta .ph-btn.pri{flex:1;min-width:0}
+/* PC Discovery: a computer's game. Where Install would be, where it plays; beside a game in a list,
+   a quiet PC mark instead of Get. And the Catalog's Phone | PC choice. */
+.ph-onpc{flex:1;min-width:0;height:50px;border-radius:999px;background:var(--p2);border:1px solid var(--edge2);display:flex;align-items:center;gap:12px;padding:0 20px}
+.ph-onpc .ph-ic{width:20px;height:20px;color:var(--acc)}
+.ph-onpc b{font:700 14.5px var(--ff);line-height:1.2}
+.ph-onpc small{font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-gb.pc{display:flex;gap:4px;background:transparent;border-color:transparent;color:var(--mut);font-size:12px}
+.ph-gb.pc .ph-ic{width:15px;height:15px}
+.ph-catsys{margin-top:6px}
+.ph-catsys .ph-sg button .ph-ic{width:17px;height:17px}
+.ph-pcnote{margin:10px 2px 0;font-size:12.5px;line-height:1.45;color:var(--mut)}
 .ph-dl{flex:1;min-width:0;height:50px;border-radius:999px;background:var(--p2);border:1px solid var(--edge2);position:relative;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:0 20px;font:700 14.5px var(--ff);animation:ph-dlin 420ms var(--soft)}
 .ph-dl.mid{justify-content:center}
 @keyframes ph-dlin{from{transform:scaleX(.9);opacity:.5}to{transform:none;opacity:1}}
@@ -370,6 +412,18 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-note .ib{width:36px;height:36px;border-radius:99px;display:grid;place-items:center;background:var(--accbg);color:var(--acc);flex:none}
 .ph-note b{display:block;font-size:13.5px}
 .ph-note small{display:block;font-size:12.5px;line-height:1.4;color:var(--mut)}
+/* Easy Setup: a game's copy, ready or still needed, and the copies page. */
+.ph-copybox:empty{display:none}
+.ph-copy{align-items:flex-start}
+.ph-copy .ib{margin-top:2px}
+.ph-copy.ok .ib{background:rgba(61,220,151,.16);color:#3ddc97}
+.ph-copy small+small{margin-top:4px}
+.ph-copy .ph-copywhat{color:var(--fg);font-weight:600}
+.ph-copy .ph-row{margin-top:10px}
+.ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
+.ph-copyhow{align-items:flex-start;margin-top:4px}
+.ph-copyacts{margin:12px 0}
+.ph-copyempty{font-size:13px;line-height:1.45;padding:4px 2px}
 .ph-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .ph-about h2{font-size:17px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
 .ph-score{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font:600 11.5px var(--ff);color:var(--mut)}
@@ -394,7 +448,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-facts>div{padding:11px 0;display:flex;flex-direction:column;gap:3px;min-width:0}
 .ph-facts>div:nth-child(n+3){border-top:1px solid var(--edge)}
 .ph-facts span{font-size:11.5px;color:var(--mut)}
-.ph-facts b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Long values (a developer's full name) wrap rather than being cut off with no way to read them. */
+.ph-facts b{font-size:14px;overflow-wrap:anywhere}
 .ph-more{margin:0 calc(-1 * var(--or)) 0 calc(-1 * var(--ol))}
 .ph-more .ph-sech{margin:0 var(--or) 12px var(--ol)}
 .ph-more .ph-hs{padding:0 var(--or) 6px var(--ol);scroll-padding-left:var(--ol)}
@@ -405,6 +460,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sbh{position:relative;display:flex;align-items:center;min-height:calc(var(--pt) + 66px);padding:calc(var(--pt) + 12px) var(--or) 8px calc(var(--ol) + 50px)}
 .ph-sbh h1{font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-sbh .ph-dot{margin-right:8px;vertical-align:middle}
+[dir=rtl] .ph-sbh{padding-left:var(--ol);padding-right:calc(var(--or) + 50px)}
+[dir=rtl] .ph-sbh .ph-dot{margin-right:0;margin-left:8px}
 .ph-sbh small{font-size:12.5px;color:var(--mut)}
 .ph-spglow{position:absolute;left:0;right:0;top:0;height:230px;opacity:.38;pointer-events:none;background:radial-gradient(80% 100% at 15% 0%,var(--c),transparent 70%)}
 .ph-acct{padding:20px 16px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
@@ -435,8 +492,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 }
 
 /* ---------- search ---------- */
-/* Over everything, nearly solid: a full-screen blur costs too much on a phone. */
-.ph-so{position:absolute;inset:0;z-index:35;background:rgba(var(--bgc),.97);overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
+/* Over everything and solid, so the page under it never shows through (a full-screen blur costs too much on a phone). */
+.ph-so{position:absolute;inset:0;z-index:35;background:rgb(var(--bgc));overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
 .ph-so.on{opacity:1;pointer-events:auto}
 .ph-sobar{display:flex;gap:10px;align-items:center;padding:0 var(--or) 0 var(--ol);transform:translateY(-14px) scale(.94);transform-origin:80% 0;transition:transform 520ms var(--soft)}
 .ph-so.on .ph-sobar{transform:none}
@@ -460,6 +517,14 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-grab{width:40px;height:5px;border-radius:9px;background:var(--edge2);margin:10px auto 0;animation:none !important}
 .ph-eyebrow{font:700 11px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-top:18px}
 .ph-sheet h2.ph-disp{font-size:22px;line-height:1.15;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Bring Your Own Recomps: recomps it found, then the phone's other apps, each with Add. */
+.ph-byoh{font:800 17px var(--ff);margin-top:16px}
+.ph-byop{font-size:13px;line-height:1.45;margin:4px 0 10px}
+.ph-byolist{padding-top:2px;padding-bottom:2px;margin-bottom:24px}
+.ph-byorow .thumb{width:40px;height:40px;border-radius:10px;background:none}
+.ph-byorow .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-byoin{display:flex;align-items:center;gap:5px;font:700 13px var(--ff);color:var(--acc);flex:none}
+.ph-byowait{display:grid;place-items:center;padding:30px 0 40px}
 .ph-shead{display:flex;align-items:center;gap:12px;padding:16px 0 10px;border-bottom:1px solid var(--edge)}
 .ph-shead .thumb{width:40px;height:60px;border-radius:8px;overflow:hidden;background:var(--p3);flex:none}
 .ph-shead .thumb img{width:100%;height:100%;object-fit:cover}
@@ -498,6 +563,16 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svrow>button:first-child{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left}
 .ph-svrow .ph-cover{width:46px;border-radius:10px;flex:none}
 .ph-svrow .ph-gsub{font-size:11.5px}
+.ph-clcov{width:46px;aspect-ratio:2/3;border-radius:10px;flex:none;display:grid;place-items:center;background:var(--p3);color:var(--mut)}
+.ph-clcov.sm{width:100%;height:100%;border-radius:0}
+.ph-cltags{gap:6px;flex-wrap:wrap}
+.ph-clload{gap:12px;padding-top:6px;padding-bottom:6px}
+.ph-cltags .ph-svb .ph-ic{width:12px;height:12px}
+.ph-cleye{display:flex;align-items:center;gap:6px}
+.ph-cleye .ph-ic{width:13px;height:13px}
+.ph-clstep{color:var(--fg)}
+.ph-clstep>.ph-ic{color:var(--mut)}
+.ph-clnote{font-size:12.5px;line-height:1.45;margin:6px 0 4px}
 .ph-svm{align-items:flex-end;gap:2px;flex:none}
 .ph-svm b{font-size:12.5px;white-space:nowrap}
 .ph-svm small{color:var(--mut);font-size:11px}
@@ -505,7 +580,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svb.ok{color:var(--acc);border-color:var(--acc);background:var(--accbg)}
 .ph-svb.warn{color:#d9952a;border-color:rgba(245,184,61,.55)}
 .ph-svout{font-size:12.5px;line-height:1.45;margin-top:18px}
-.ph-view .ph-set[data-key="auto"]{margin-top:10px}
+.ph-svout summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
+.ph-svout summary::-webkit-details-marker{display:none}
+.ph-svout p{margin:8px 0 0;color:var(--fg)}
+.ph-view .ph-set[data-key="auto"],.ph-sp .ph-set[data-key="auto"]{margin-top:10px}
 
 /* A README as its developer wrote it. */
 .ph-md{margin-top:12px;font-size:14px;line-height:1.55;color:var(--mut);user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}
@@ -532,8 +610,8 @@ body.phone-on .signin-two{grid-template-columns:1fr}
 body.phone-on .signin-qr{display:none}
 
 /* ---------- the system's edges: nothing readable sits under the clock or the camera ---------- */
-/* A soft shadow only as tall as the clock bar, so it never covers a heading, the search bar or a button. */
-.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgba(var(--bgc),.97) 0%,rgba(var(--bgc),.94) 58%,rgba(var(--bgc),.6) 80%,rgba(var(--bgc),0) 100%)}
+/* Solid behind the clock, so text scrolled up never shows under it, then a short fade only 10px tall, so it never covers a heading, the search bar or a button. */
+.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgb(var(--bgc)) 0,rgb(var(--bgc)) var(--pt),rgba(var(--bgc),0) 100%)}
 .ph-land .ph-safe-t{height:calc(var(--pt) + 12px);background:linear-gradient(rgba(var(--bgc),.7) 0%,rgba(var(--bgc),0) 100%)}
 .ph-safe-s{display:none;position:absolute;top:0;bottom:0;left:0;width:calc(var(--pnl) + var(--pnr) + 14px);z-index:90;pointer-events:none;background:linear-gradient(90deg,rgb(var(--bgc)) 0%,rgba(var(--bgc),.92) 62%,rgba(var(--bgc),0) 100%)}
 .ph-land.ph-cam .ph-safe-s{display:block}
@@ -542,21 +620,28 @@ body.phone-on .signin-qr{display:none}
 /* ---------- starting up ---------- */
 .ph-boot{position:absolute;inset:0;z-index:100;background:#0B1220;color:#F4F8FC;overflow:hidden;transition:opacity 520ms,transform 620ms var(--ease)}
 .ph-boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
-.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg);opacity:0;transition:opacity 900ms ease}
-.ph-wall.on{opacity:.34}
+/* The wall is never see-through itself: opacity on it would make the phone draw all seven moving columns into
+   one extra screen-sized picture every frame, more than a phone's web view keeps up with, so it stood still.
+   It is dimmed by the veil over it instead (the same look as at 52%), and shown by fading out the veil's
+   solid cover. */
+.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg)}
+.ph-boot .veil::before{content:"";position:absolute;inset:0;background:#0B1220;transition:opacity 420ms ease}
+.ph-wall.on~.veil::before{opacity:0}
 .ph-wall .c{flex:none;width:118px;display:flex;flex-direction:column;gap:14px;animation:ph-up 12s linear infinite;will-change:transform}
 .ph-wall .c:nth-child(even){animation-name:ph-down}
 .ph-wall .c img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#141f33}
 @keyframes ph-up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 @keyframes ph-down{from{transform:translateY(-50%)}to{transform:translateY(0)}}
-.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(60% 42% at 50% 47%,rgba(11,18,32,.5) 0%,rgba(11,18,32,.82) 60%,#0B1220 100%)}
+.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(75% 55% at 50% 47%,rgba(11,18,32,.42) 0%,rgba(11,18,32,.7) 62%,rgba(11,18,32,.9) 100%) rgba(11,18,32,.48)}
 .ph-boot .glow{position:absolute;left:50%;top:44%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:radial-gradient(circle,rgba(52,242,232,.36) 0%,rgba(55,123,182,.18) 45%,rgba(11,18,32,0) 70%);animation:ph-glow 2.4s ease-in-out infinite}
 @keyframes ph-glow{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:.9;transform:scale(1.1)}}
 .ph-boot .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:40px}
 .ph-boot svg{animation:ph-mark 900ms 250ms var(--spring) both}
 @keyframes ph-mark{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-.ph-boot .w{font-size:27px;animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
-@keyframes ph-word{from{opacity:0;letter-spacing:.3em}to{opacity:1;letter-spacing:.01em}}
+/* The name settles in by moving, not by its letter spacing: spacing is laid out again every frame, so
+   the name hitched whenever the start-up work below it was busy. */
+.ph-boot .w{font-size:27px;letter-spacing:.01em;text-shadow:0 2px 18px rgba(11,18,32,.9);animation:ph-word 900ms 550ms cubic-bezier(.2,.8,.2,1) both}
+@keyframes ph-word{from{opacity:0;transform:scaleX(1.3)}to{opacity:1;transform:none}}
 /* The loading bar and its words (not .ld: that marks a picture that has loaded). */
 .ph-bootbar{position:absolute;left:50%;bottom:calc(17% + 30px + var(--sb));width:140px;height:4px;margin-left:-70px;border-radius:99px;background:rgba(244,248,252,.12);overflow:hidden}
 .ph-land .ph-bootbar{bottom:calc(14% + 26px)}
@@ -578,6 +663,39 @@ body.phone-on .signin-qr{display:none}
 
 /* ---------- Reviews (a game's page, Big Picture mode, and their sheets) ---------- */
 .ph-revbox:empty{display:none}
+/* A game's achievements */
+.ph-achbox:empty{display:none}
+.ph-ach{padding:16px;display:flex;flex-direction:column;gap:12px}
+.ph-ach h2{font-size:17px}
+.ph-ach .acts{gap:8px}
+.ph-ach .acts .ph-btn{height:42px;font-size:14px;padding:0 16px;flex:1}
+.ph-achn{font:600 14px var(--ff)}
+.ph-achsum{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+.ph-achsum b{font:800 22px/1 var(--ff);letter-spacing:-.01em}
+.ph-achsum small{font-size:12.5px;color:var(--mut)}
+.ph-achbar{height:6px;border-radius:99px;background:var(--p3);overflow:hidden}
+.ph-achbar i{display:block;height:100%;border-radius:inherit;background:var(--acc)}
+.ph-achbar.gold i{background:#f5c84b}
+.ph-achwin{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(180,192,210,.12);color:var(--fg)}
+.ph-achwin.gold{background:rgba(245,200,75,.14);color:#f5c84b}
+.ph-achwin b{font-size:15px}
+.ph-achwin small{font-size:12px;color:var(--mut)}
+.ph-achl{display:flex;flex-direction:column}
+.ph-achrow{display:flex;align-items:flex-start;gap:12px;padding:10px 0}
+.ph-achrow+.ph-achrow{border-top:1px solid var(--edge)}
+.ph-achrow>.ph-ic{flex:none;margin-top:1px;color:var(--dim)}
+.ph-achrow.got>.ph-ic{color:#f5c84b;fill:#f5c84b}
+.ph-achrow b{font-size:14px}
+.ph-achrow:not(.got) b{color:var(--mut)}
+.ph-achrow small{display:block;font-size:12px;line-height:1.4;color:var(--mut);margin-top:2px}
+.ph-achrow em{font-style:normal;font-size:12px;color:var(--mut);white-space:nowrap;font-variant-numeric:tabular-nums}
+.ph-achpr{display:block;height:4px;margin-top:6px;border-radius:99px;background:var(--p3);overflow:hidden}
+.ph-achpr i{display:block;height:100%;background:var(--acc)}
+#phone[data-theme="light"] .ph-achwin.gold,#phone[data-theme="light"] .ph-achrow.got>.ph-ic{color:#a87400;fill:#d9a514}
+#phone[data-theme="light"] .ph-achbar.gold i{background:#d9a514}
+.ph-sheet .ph-achwin{margin-top:14px}
+.ph-sheet .ph-achsum{margin-top:16px}
+.ph-sheet .ph-achbar{margin:10px 0 6px}
 .ph-rev{padding:16px;display:flex;flex-direction:column;gap:12px}
 .ph-rev h2{font-size:17px}
 .ph-rev .acts{gap:8px;flex-wrap:wrap}
@@ -645,21 +763,33 @@ body.phone-on .signin-qr{display:none}
 @keyframes ph-bpin{from{opacity:0;transform:scale(1.03)}to{opacity:1;transform:none}}
 /* While the screen turns (in or out), only the dark shows: the art and the page wait, then come in. */
 .ph-bp.cover .ph-bpbg,.ph-bp.cover .ph-bpin,.ph-bp.cover .sc1,.ph-bp.cover .sc2{opacity:0;transition:opacity 180ms ease-in}
-.ph-bp:not(.cover) .ph-bpin{animation:ph-bpin 420ms var(--ease) both}
+.ph-bp:not(.cover) .ph-bpin{animation:ph-bpin 420ms var(--ease) backwards}
 .ph-bp.out{z-index:95;animation:none}
 #phone.ph-bpon .ph-safe-t,#phone.ph-bpon .ph-safe-s{display:none}
-.ph-bpbg{position:absolute;inset:0;transition:opacity 360ms,filter 360ms}
+.ph-bpbg{position:absolute;inset:0;transition:opacity 360ms}
 .ph-bpbg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%}
 .ph-bpbg img.ld{animation:ph-bpbg 640ms ease both}
 .ph-bpbg img.blur{filter:blur(26px) saturate(1.3);transform:scale(1.25)}
 @keyframes ph-bpbg{from{opacity:0}to{opacity:1}}
-.ph-bp.dim .ph-bpbg{opacity:.25;filter:blur(18px)}
+/* Dimmed by fading only: blurring a full-screen picture on every change made scrolling stutter. */
+.ph-bp.dim .ph-bpbg{opacity:.18}
 .ph-bp .sc1,.ph-bp .sc2{position:absolute;inset:0;pointer-events:none}
 .ph-bp .sc1{background:linear-gradient(90deg,var(--bg) 0%,rgba(11,18,32,.86) 30%,rgba(11,18,32,.2) 68%,rgba(11,18,32,0) 100%)}
 .ph-bp .sc2{background:linear-gradient(180deg,rgba(11,18,32,.6) 0%,rgba(11,18,32,0) 24%,rgba(11,18,32,0) 44%,rgba(11,18,32,.96) 80%)}
 .ph-bpin{position:absolute;inset:0}
 /* The top: the sections (or Back), the controller's buttons, and the way out. */
-.ph-bptop{position:absolute;top:calc(var(--pt) + 12px);left:var(--ol);right:var(--or);display:flex;gap:10px;align-items:center;z-index:3}
+.ph-bptop{position:absolute;top:calc(var(--pt) + 12px);left:var(--ol);right:var(--or);display:flex;gap:10px;align-items:center;z-index:4}
+/* The shade under the top bar: what scrolls up goes dark and soft behind it instead of running into
+   the tabs and buttons. Light over a page's art, darker once the page has moved (.sct). */
+.ph-bpshade{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 86px);z-index:3;pointer-events:none;background:linear-gradient(180deg,rgba(11,18,32,.9) 0%,rgba(11,18,32,.62) 52%,rgba(11,18,32,0) 100%);opacity:.55;transition:opacity 260ms ease}
+body .ph-bp .ph-bpshade{-webkit-backdrop-filter:blur(12px) !important;backdrop-filter:blur(12px) !important;-webkit-mask-image:linear-gradient(180deg,#000 55%,transparent);mask-image:linear-gradient(180deg,#000 55%,transparent)}
+.ph-bp.sct .ph-bpshade,.ph-bp.dim .ph-bpshade{opacity:1}
+body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+/* Pulled past its top or end, a page's content stretches (phone.js bandTo), never its box. */
+.ph-bpscroll[style*="--band"]>*{translate:0 var(--band)}
+/* The page that's going, as it fades (phone.js bpTurn): nothing on it plays its way in again. */
+.ph-bpghost{pointer-events:none;overflow:hidden !important}
+.ph-bpghost,.ph-bpghost *{animation:none !important;transition:none !important}
 .ph-bptabs{display:flex;align-items:center;gap:6px}
 .ph-bptabs .in{position:relative;display:flex;padding:4px;border-radius:999px;background:var(--glass2);border:1px solid rgba(255,255,255,.12)}
 .ph-bptabs .th{position:absolute;left:4px;top:4px;bottom:4px;width:44px;border-radius:999px;background:#F4F8FC;transition:transform 460ms var(--soft),width 460ms var(--soft)}
@@ -777,6 +907,27 @@ body.phone-on .signin-qr{display:none}
 .ph-bpchips2::-webkit-scrollbar{display:none}
 .ph-bpchips2 .ph-chip{flex:none;background:var(--glass2)}
 .ph-bpchips2 .ph-chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* A controller in the phone layout: a clear ring on what A presses, clear of the bars. */
+#phone.ph-padnav .ph-padon{outline:3px solid var(--acc);outline-offset:3px;scroll-margin:96px 24px 120px}
+#phone:not(.ph-padnav) .ph-padon{outline:0}
+/* Library as Cover Flow: the row is drawn in 3D around the cover in the middle. */
+/* The cover in the middle fits the room left between the heading and the name, with space for the
+   controller's ring: a bigger Big Picture size, or a short screen, makes it smaller, never cut off. */
+.ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important}
+.ph-bpflow .ph-bphead{flex:none}
+.ph-flow{position:relative;flex:1;min-height:0;container-type:size;perspective:900px;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
+.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d}
+.ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;transition:transform .42s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
+.ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
+.ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
+.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
+.ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
+.ph-flowcap b{display:block;font:700 17px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-flowcap small{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}
+.ph-bpview .ph-ic{width:16px;height:16px;color:var(--acc)}
+.ph-bpsort .ph-ic{width:16px;height:16px;color:var(--acc)}
+.ph-bpbar{flex:none;width:1px;margin:6px 2px;background:var(--edge2)}
 .ph-bpfeats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:14px}
 .ph-bpfeats .ph-panel{padding:16px;background:rgba(20,31,51,.92)}
 .ph-bpfeats .ph-ic{color:#f5c84b}
@@ -835,7 +986,7 @@ body.phone-on .signin-qr{display:none}
 #phone.ph-lite .ph-bp .ph-bpbg img.blur{filter:none;transform:none}
 /* Performance mode has no shadows: the rings are outlines instead. */
 #phone.ph-lite .ph-bpshelf button.f,#phone.ph-lite .ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{outline:3px solid #34F2E8;outline-offset:2px}
-#phone.ph-lite .ph-bp.dim .ph-bpbg{filter:none;opacity:.15}
+#phone.ph-lite .ph-bp.dim .ph-bpbg{opacity:.14}
 
 /* ---------- Accessibility (Settings) ---------- */
 /* Performance mode: flat. No frosted glass, glows, shadows or moving backdrops, for older phones. */
@@ -915,3 +1066,19 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 }
 /* Support Us (About): the heart in the website's pink. */
 .ph-srow[data-act="kofi"]>svg,.ph-bprow[data-act="kofi"]>svg{color:#FF5E7A}
+
+/* ---------- achievements (phone) ---------- */
+.ph-achlead{font-size:13.5px;line-height:1.5;margin:4px var(--or) 14px var(--ol)}
+.ph-achnote{font-size:12.5px;line-height:1.45;margin:10px var(--or) 0 var(--ol)}
+.ph-achsign{margin:0 var(--or) 0 var(--ol);width:calc(100% - var(--ol) - var(--or))}
+.ph-achf>.ph-ic{color:#f5c84b;flex:none}
+/* The profile and the leaderboard keep the same gap from the screen's edges as the other panels. */
+.ph-achme,.ph-achlb{width:calc(100% - var(--gl) - var(--gr));margin-left:var(--gl);margin-right:var(--gr)}
+.ph-achme{margin-top:6px}
+.ph-achlb{padding:2px 16px}
+.ph-achlb>div{display:flex;align-items:center;gap:12px;padding:10px 4px;font-size:14px}
+.ph-achlb>div+div{border-top:1px solid var(--edge)}
+.ph-achlb span{width:26px;color:var(--mut);font-variant-numeric:tabular-nums}
+.ph-achlb b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-achlb em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
+.ph-achlb .you b{color:var(--acc)}
