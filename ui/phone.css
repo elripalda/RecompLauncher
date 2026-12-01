@@ -409,6 +409,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-copy .ib{margin-top:2px}
 .ph-copy.ok .ib{background:rgba(61,220,151,.16);color:#3ddc97}
 .ph-copy small+small{margin-top:4px}
+.ph-copy .ph-copywhat{color:var(--fg);font-weight:600}
 .ph-copy .ph-row{margin-top:10px}
 .ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
 .ph-copyhow{align-items:flex-start;margin-top:4px}

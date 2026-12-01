@@ -565,7 +565,15 @@
     const line = CP.access === false
       ? tf('This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.', { game })
       : tf('This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.', { game });
-    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small><span class="ph-row">${copyBtn()}</span></span></div>`;
+    const what = copyWhat(a);
+    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}<span class="ph-row">${copyBtn()}</span></span></div>`;
+  }
+  // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
+  // image (.iso or .rvz)…"), else the launcher's line for that kind of copy (setupGuide in app.js).
+  function copyWhat(a) {
+    const said = ((a.launcher || {}).game || {}).label || ((a.boot || {}).files || {}).what || '';
+    if (said && !/no game data/i.test(said)) return String(said);
+    return typeof setupGuide === 'function' ? setupGuide(a) : '';
   }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
