@@ -58,7 +58,8 @@ fn variable(word: &str) -> Result<(String, String), String> {
 
 /// Launch options after the game's folder moves from `from` to `to`: a place inside the old folder
 /// (a disc the player keeps there, written by the move to one road) becomes the same place in the
-/// new one. Only the whole folder name counts, so `D:\Games\Foo` never touches `D:\Games\FooBar`.
+/// new one. Only the whole folder name counts, at the start of a word or of its value after the first
+/// `=`, so `/Games/Foo` never touches `/Games/FooBar` or `/backup/Games/Foo`.
 /// Text that names no place inside the old folder stays exactly as the player wrote it.
 pub fn rebase(text: &str, from: &std::path::Path, to: &std::path::Path) -> String {
     let (f, t) = (from.to_string_lossy().into_owned(), to.to_string_lossy().into_owned());
@@ -68,9 +69,11 @@ pub fn rebase(text: &str, from: &std::path::Path, to: &std::path::Path) -> Strin
     }
     // A word that is the old folder, or starts with it and a separator, possibly after NAME= or --flag=.
     let fix = |w: &str| -> Option<String> {
-        let i = w.find(f.as_str())?;
-        let after = &w[i + f.len()..];
-        (after.is_empty() || after.starts_with(['/', '\\'])).then(|| format!("{}{t}{after}", &w[..i]))
+        let at = |i: usize| -> Option<String> {
+            let after = w[i..].strip_prefix(f.as_str())?;
+            (after.is_empty() || after.starts_with(['/', '\\'])).then(|| format!("{}{t}{after}", &w[..i]))
+        };
+        at(0).or_else(|| w.find('=').and_then(|e| at(e + 1)))
     };
     let env: Vec<(String, String)> = o.env.iter().map(|(k, v)| (k.clone(), fix(v).unwrap_or_else(|| v.clone()))).collect();
     let args: Vec<String> = o.args.iter().map(|a| fix(a).unwrap_or_else(|| a.clone())).collect();
@@ -102,6 +105,12 @@ mod tests {
         assert_eq!(parse(&moved).unwrap(), Options { env: vec![("DISC".into(), "/new drive/Games/Foo/d.iso".into())], args: vec!["--root=/new drive/Games/Foo".into()] });
         // Another folder that starts the same, and text with nothing of the old folder, stay as written.
         assert_eq!(rebase("--iso /old/Games/FooBar/d.iso", from, to), "--iso /old/Games/FooBar/d.iso");
+        // A different place whose path only ends with the old folder's stays as written too.
+        assert_eq!(
+            rebase("--iso /backup/old/Games/Foo/d.iso --root=/mnt/old/Games/Foo", from, to),
+            "--iso /backup/old/Games/Foo/d.iso --root=/mnt/old/Games/Foo"
+        );
+        assert_eq!(rebase("DISC=/backup/old/Games/Foo %command%", from, to), "DISC=/backup/old/Games/Foo %command%");
         assert_eq!(rebase("  --fullscreen   -v", from, to), "  --fullscreen   -v");
     }
 
