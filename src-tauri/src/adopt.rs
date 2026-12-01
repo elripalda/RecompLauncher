@@ -1046,6 +1046,7 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     if new != old { l.project_aliases.insert(old.to_string(), new.clone()); }
     if let Some(mods) = l.mods.remove(old) { l.mods.insert(new.clone(), mods); }
     if let Some(art) = l.arts.remove(old) { l.arts.insert(new.clone(), art); }
+    l.move_shortcut_records(old, &new);
     l.seen_versions.remove(old);
     crate::rename_id(&mut l.settings.ui, old, &new);
     if let Err(err) = l.save(&st.dir) {
