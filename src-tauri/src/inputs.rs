@@ -198,6 +198,12 @@ pub struct Row {
     pub off: bool,
     /// The game's release has its own file at the destination: that one is used, never replaced.
     pub ships: bool,
+    /// Not picked, and the player's .nup holds it (its update, its DLC): nothing to choose, its
+    /// {input:...} arguments are left out, and the project's setup reads it from the .nup (held).
+    pub included: bool,
+    /// For an included update: its version number as the .nup's table has it. Shown, never
+    /// matched against the update the project names.
+    pub included_version: Option<u32>,
 }
 
 const ROLES: [&str; 6] = ["game", "disc", "dlc", "update", "key", "runtime"];
@@ -324,8 +330,42 @@ fn matches(f: &Format, path: &Path) -> bool {
 fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
     g.setup_inputs.get(&i.id).filter(|p| i.formats.iter().any(|f| matches(f, p)))
 }
+/// What the player's copy holds besides the base game, when the game input takes a .nup (by its
+/// extension, or by `check.nup_build_id`) and the copy is one: a project that takes a .nup reads
+/// its titles itself. Read from the package's title table only, never by its name.
+fn held(p: &Profile, g: &Installed) -> Option<crate::nup::Contents> {
+    let main = p.main_input()?;
+    let by_extension = main.formats.iter().any(|f| f.kind == "file" && f.extensions.iter().any(|e| e.eq_ignore_ascii_case("nup")));
+    if !by_extension && main.check.nup_build_id.is_empty() {
+        return None;
+    }
+    let copy = main_path(p, g)?;
+    if !copy.is_file() {
+        return None;
+    }
+    crate::nup::contents_of_package(&copy)
+}
+
+/// Whether the .nup holds this row's file, so it isn't asked for: Some (with an update's version)
+/// when it does. Never for a row the launcher places in the game's folder or checks against one
+/// known file (`into`, `destination`, `name`, `sha256`): the game reads that file, not the .nup.
+/// DLC only when the .nup has at least as many DLC titles as the profile has DLC rows: with fewer,
+/// which ones it holds can't be told from the table.
+fn from_nup(i: &Input, held: &crate::nup::Contents, dlc_rows: usize) -> Option<Option<u32>> {
+    let own_file = !i.into.trim().is_empty() || !i.destination.is_empty() || !i.name.is_empty() || !i.sha256.is_empty();
+    if !i.picked() || own_file {
+        return None;
+    }
+    match i.role.as_str() {
+        "update" => held.update.map(Some),
+        "dlc" if held.dlc > 0 && held.dlc >= dlc_rows => Some(None),
+        _ => None,
+    }
+}
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
     validate(p)?;
+    let held = held(p, g);
+    let dlc_rows = p.inputs.iter().filter(|i| i.role == "dlc" && i.picked()).count();
     let dependencies: BTreeSet<&str> = p.inputs.iter().filter(|i| i.shared.is_empty()).filter_map(|i| selected(i, g).map(|path| (i, path)))
         .flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
     // Referenced keys are conditional; unreferenced required keys are unconditional.
@@ -338,16 +378,19 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
         let ships = runtime && !i.destination.is_empty() && g.input_staged.get(&i.id) != Some(&i.destination) && g.path.join(&i.destination).is_file();
         let path = if runtime { (!off && !ships).then(|| crate::dlss::current(dir)).flatten() }
             else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
+        // A file picked for it wins over the one in the .nup.
+        let in_nup = if path.is_none() { held.as_ref().and_then(|h| from_nup(i, h, dlc_rows)) } else { None };
         Row { id: i.id.clone(), label: i.label.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
             file: !runtime && (!i.shared.is_empty() || i.formats.iter().any(|f| f.kind == "file")), folder: i.formats.iter().any(|f| f.kind == "folder"),
-            extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships }
+            extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships,
+            included: in_nup.is_some(), included_version: in_nup.flatten() }
     }).collect())
 }
 pub fn resolve(p: &Profile, g: &Installed, dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut paths = BTreeMap::new();
     for r in rows(p, g, dir)?.into_iter().filter(|r| r.active) {
         if let Some(path) = r.path { paths.insert(r.id, path); }
-        else if !r.optional && !r.runtime { return Err(format!("Choose {} before continuing.", r.label)); }
+        else if !r.optional && !r.runtime && !r.included { return Err(format!("Choose {} before continuing.", r.label)); }
     }
     Ok(paths)
 }
@@ -752,5 +795,128 @@ mod tests {
         });
         assert!(!has_temp, "Temporary .recomplauncher-input file was not cleaned up!");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    const BASE: u64 = 0x0100_f430_08c4_4000;
+
+    /// A Switch game that takes a .nup (or an .nsp with keys), with an update and DLC as their own
+    /// rows, the way projects that read a .nup's titles declare them. `update` is the update row.
+    fn nup_profile(update: serde_json::Value) -> Profile {
+        serde_json::from_value(serde_json::json!({ "start": { "program": ["g.exe"] },
+            "prepare": { "program": ["setup.exe"], "args": ["--game={input:game}", "--update={input:update}", "--dlc={input:dlc}"] }, "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+            update,
+            { "id": "dlc", "label": "DLC", "role": "dlc", "optional": true, "formats": [{ "type": "file", "extensions": ["nsp"] }] },
+            { "id": "keys", "label": "Switch keys", "role": "key", "shared": "switch.prod-keys" }
+        ]})).unwrap()
+    }
+    fn update_row(optional: bool) -> serde_json::Value {
+        serde_json::json!({ "id": "update", "label": "The update", "role": "update", "optional": optional, "formats": [{ "type": "file", "extensions": ["nsp"] }] })
+    }
+    /// The game picked as a .nup holding these titles (id, version).
+    fn with_nup(titles: &[(u64, u32)]) -> (Installed, PathBuf) {
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup");
+        fs::write(&nup, crate::nup::tests::titles(titles)).unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        (g, dir)
+    }
+    fn row<'a>(rows: &'a [Row], id: &str) -> &'a Row {
+        rows.iter().find(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn a_nup_with_its_update_and_dlc_fills_those_rows() {
+        let p = nup_profile(update_row(true));
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 393216), (BASE + 0x1002, 0)]);
+        let rows = rows(&p, &g, &dir).unwrap();
+        let (update, dlc) = (row(&rows, "update"), row(&rows, "dlc"));
+        assert!(update.included && update.path.is_none());
+        assert_eq!(update.included_version, Some(393216));
+        assert!(dlc.included && dlc.included_version.is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_base_only_nup_fills_nothing() {
+        let p = nup_profile(update_row(true));
+        let (g, dir) = with_nup(&[(BASE, 0)]);
+        let rows = rows(&p, &g, &dir).unwrap();
+        assert!(!row(&rows, "update").included && !row(&rows, "dlc").included);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_required_update_in_the_nup_does_not_block_and_its_argument_is_left_out() {
+        let p = nup_profile(update_row(false));
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let paths = resolve(&p, &g, &dir).unwrap();
+        assert!(!paths.contains_key("update"));
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert_eq!(args.len(), 1, "only --game is passed: {args:?}");
+        assert!(args[0].starts_with("--game="));
+        // Not in the .nup: still asked for.
+        let (g, dir2) = with_nup(&[(BASE, 0)]);
+        assert!(resolve(&p, &g, &dir2).is_err());
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
+    }
+
+    #[test]
+    fn a_file_picked_for_the_row_wins_over_the_nup() {
+        let p = nup_profile(update_row(true));
+        let (mut g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let file = dir.join("update.nsp");
+        fs::write(&file, b"update").unwrap();
+        g.setup_inputs.insert("update".into(), file.clone());
+        let rows = rows(&p, &g, &dir).unwrap();
+        assert_eq!(row(&rows, "update").path.as_ref(), Some(&file));
+        assert!(!row(&rows, "update").included);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_nsp_copy_or_a_game_that_takes_no_nup_fills_nothing() {
+        // The same titles in a file picked as an .nsp copy: only a game input that takes .nup counts.
+        let mut p = nup_profile(update_row(false));
+        let (mut g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"PFS0").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(!row(&rows(&p, &g, &dir).unwrap(), "update").included);
+        let (g, dir2) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        p.inputs[0].formats.retain(|f| !f.extensions.contains(&"nup".to_string()));
+        p.inputs[0].formats.push(Format { kind: "file".into(), extensions: vec!["xci".into()], ..Default::default() });
+        assert!(!row(&rows(&p, &g, &dir2).unwrap(), "update").included);
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
+    }
+
+    #[test]
+    fn an_update_for_one_known_file_or_placed_in_the_game_is_never_claimed() {
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        for rule in [serde_json::json!({ "sha256": "ab".repeat(32) }), serde_json::json!({ "name": "update.nsp" }), serde_json::json!({ "into": "updates" })] {
+            let mut update = update_row(false);
+            for (k, v) in rule.as_object().unwrap() { update[k] = v.clone(); }
+            let p = nup_profile(update);
+            assert!(!row(&rows(&p, &g, &dir).unwrap(), "update").included, "{rule}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn several_dlc_rows_are_filled_only_when_the_nup_has_as_many_dlc() {
+        let mut p = nup_profile(update_row(true));
+        let mut dlc2 = p.inputs[2].clone();
+        dlc2.id = "dlc2".into();
+        p.inputs.insert(3, dlc2);
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE + 0x1001, 0)]);
+        let rows1 = rows(&p, &g, &dir).unwrap();
+        assert!(!row(&rows1, "dlc").included && !row(&rows1, "dlc2").included, "one DLC for two rows: can't tell which");
+        let (g, dir2) = with_nup(&[(BASE, 0), (BASE + 0x1001, 0), (BASE + 0x1002, 0)]);
+        let rows2 = rows(&p, &g, &dir2).unwrap();
+        assert!(row(&rows2, "dlc").included && row(&rows2, "dlc2").included);
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
     }
 }
