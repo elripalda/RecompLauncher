@@ -1,6 +1,8 @@
 package com.recomplauncher.app
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.HapticFeedbackConstants
@@ -129,11 +131,20 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   // What kind of screen this is: the smaller side in dp (600 and up is a tablet), and whether a
   // controller is built in (a handheld like a Retroid or an Odin), which a plugged-in or Bluetooth
-  // one is not.
+  // one is not. And how much the phone has to give: its memory in MB, whether Android counts it as
+  // a low-memory phone, and its processor cores, so the phone layout can go easy on older phones.
   @Command
   fun device(invoke: Invoke) {
     val ret = JSObject()
     ret.put("sw", activity.resources.configuration.smallestScreenWidthDp)
+    val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (am != null) {
+      val mem = ActivityManager.MemoryInfo()
+      am.getMemoryInfo(mem)
+      ret.put("ram", mem.totalMem / (1024 * 1024))
+      ret.put("low", am.isLowRamDevice)
+    }
+    ret.put("cores", Runtime.getRuntime().availableProcessors())
     var pad = false
     for (id in InputDevice.getDeviceIds()) {
       val d = InputDevice.getDevice(id) ?: continue
