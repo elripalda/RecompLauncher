@@ -251,6 +251,18 @@ pub struct Installed {
     /// one from the catalog is applied on the next Play.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub boot_hash: String,
+    /// The move to one road (one_road.rs), done once: "moved" (it's the player's own now, with what
+    /// our profile did kept in its launch options), or "again: <why>" (left as it was; set up again
+    /// once the catalog stops carrying our profile).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub one_road: String,
+    /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
+    /// pinned to this release), kept while the catalog is at this release: once a newer release is
+    /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_file: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ours_file: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same
     /// file, unchanged since, doesn't read it all again (a Switch 2 package is over 20 GB).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -305,7 +317,7 @@ fn half() -> u8 {
 pub struct Settings {
     /// Where new games go.
     pub library_dir: PathBuf,
-    /// Settings → Network: "off", "system" (or empty, the default) or "custom", with the custom
+    /// Settings → Networking: "off", "system" (or empty, the default) or "custom", with the custom
     /// address, its user, and its password sealed (secret::seal), never stored in the clear.
     #[serde(default)]
     pub proxy: String,
@@ -315,6 +327,9 @@ pub struct Settings {
     pub proxy_user: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub proxy_pass: String,
+    /// Settings → Networking, Hide the Site's Name: "" (Automatic), "always" or "never" (ech.rs).
+    #[serde(default)]
+    pub hide_name: String,
     #[serde(default)]
     pub hide_ai: bool,
     /// Look for updates when the launcher opens.
@@ -453,6 +468,7 @@ impl Default for Settings {
             proxy_url: String::new(),
             proxy_user: String::new(),
             proxy_pass: String::new(),
+            hide_name: String::new(),
             hide_ai: false,
             check_updates: true,
             keep_downloads: false,
