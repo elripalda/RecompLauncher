@@ -1289,10 +1289,14 @@
         [t('Leaderboards'), t('See how you stack up against other players, overall and game by game. Only Ranked unlocks count.'), '<path d="M6 20V11M12 20V4M18 20v-7"/>'],
       ];
       const cards = feats.map(([h, d, ic]) => `<div class="tv-ach-card"><span class="ic" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg></span><b>${esc(h)}</b><p>${esc(d)}</p></div>`).join('');
-      const line = !signed ? t('Sign in, then apply to be a tester on the Achievements page in the desktop view.') : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.') : t('Apply to be a tester on the Achievements page in the desktop view.');
+      // Open beta (the website's `open`, on unless it says false): anyone signed in gets in, so there's nothing to sign up for.
+      const closed = st.open === false;
+      const line = !signed ? (closed ? t('Sign in, then sign up as a tester on the Achievements page in the desktop view.') : t('Sign in to start unlocking achievements.'))
+        : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.')
+        : closed ? t('Sign up as a tester on the Achievements page in the desktop view.') : t('Loading…');
       const acts = signed ? '' : btn('ach-in', 'signin', esc(t('Sign in')), { cls: 'main', g: 'a' });
       return `${backdrop(null)}${bar()}
-        ${region(`<div class="tv-ach">${pageHead(t('Achievements'), t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}<span class="tv-ach-pill">${esc(pending ? t('On the List') : t('Alpha'))}</span>
+        ${region(`<div class="tv-ach">${pageHead(t('Achievements'), t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}<span class="tv-ach-pill">${esc(pending ? t('On the List') : t('Beta'))}</span>
           <p class="tv-ach-ok" data-f data-key="ach-line">${esc(line)}</p>
           <div class="tv-ach-cards">${cards}</div>
           ${acts ? `<div class="tv-acts">${acts}</div>` : ''}</div>`)}
