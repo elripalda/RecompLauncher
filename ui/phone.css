@@ -556,14 +556,19 @@ body.phone-on .signin-qr{display:none}
 /* ---------- starting up ---------- */
 .ph-boot{position:absolute;inset:0;z-index:100;background:#0B1220;color:#F4F8FC;overflow:hidden;transition:opacity 520ms,transform 620ms var(--ease)}
 .ph-boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
-.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg);opacity:0;transition:opacity 420ms ease}
-.ph-wall.on{opacity:.52}
+/* The wall is never see-through itself: opacity on it would make the phone draw all seven moving columns into
+   one extra screen-sized picture every frame, more than a phone's web view keeps up with, so it stood still.
+   It is dimmed by the veil over it instead (the same look as at 52%), and shown by fading out the veil's
+   solid cover. */
+.ph-wall{position:absolute;inset:-35% -45%;display:flex;gap:14px;justify-content:center;transform:rotate(-12deg)}
+.ph-boot .veil::before{content:"";position:absolute;inset:0;background:#0B1220;transition:opacity 420ms ease}
+.ph-wall.on~.veil::before{opacity:0}
 .ph-wall .c{flex:none;width:118px;display:flex;flex-direction:column;gap:14px;animation:ph-up 12s linear infinite;will-change:transform}
 .ph-wall .c:nth-child(even){animation-name:ph-down}
 .ph-wall .c img{display:block;width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:12px;background:#141f33}
 @keyframes ph-up{from{transform:translateY(0)}to{transform:translateY(-50%)}}
 @keyframes ph-down{from{transform:translateY(-50%)}to{transform:translateY(0)}}
-.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(75% 55% at 50% 47%,rgba(11,18,32,.42) 0%,rgba(11,18,32,.7) 62%,rgba(11,18,32,.9) 100%)}
+.ph-boot .veil{position:absolute;inset:0;background:radial-gradient(75% 55% at 50% 47%,rgba(11,18,32,.42) 0%,rgba(11,18,32,.7) 62%,rgba(11,18,32,.9) 100%) rgba(11,18,32,.48)}
 .ph-boot .glow{position:absolute;left:50%;top:44%;width:300px;height:300px;margin:-150px 0 0 -150px;border-radius:50%;background:radial-gradient(circle,rgba(52,242,232,.36) 0%,rgba(55,123,182,.18) 45%,rgba(11,18,32,0) 70%);animation:ph-glow 2.4s ease-in-out infinite}
 @keyframes ph-glow{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:.9;transform:scale(1.1)}}
 .ph-boot .mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding-bottom:40px}
