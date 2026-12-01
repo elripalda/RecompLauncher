@@ -221,7 +221,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-wide .ph-gsub{color:rgba(244,248,252,.78);font-size:11.5px}
 .ph-playdot{width:38px;height:38px;border-radius:99px;display:grid;place-items:center;background:#F4F8FC;color:#0B1220;flex:none}
 .ph-rk{display:flex;align-items:flex-end}
-.ph-rk .num{font:900 92px/0.74 Archivo,Figtree,sans-serif;font-stretch:90%;color:transparent;-webkit-text-stroke:2px var(--dim);margin-right:-2px;padding-right:6px;letter-spacing:-.06em;min-width:44px;text-align:right}
+.ph-rk .num{font:900 92px/0.74 Archivo,Figtree,sans-serif;font-stretch:90%;color:transparent;-webkit-text-stroke:2px var(--dim);margin-right:-8px;letter-spacing:-.06em;min-width:44px;text-align:right}
 .ph-rk:nth-child(1) .num{-webkit-text-stroke-color:var(--acc)}
 .ph-rk .ph-cover{width:98px}
 /* The download in progress, floating above the menu: a tap opens Downloads. */
