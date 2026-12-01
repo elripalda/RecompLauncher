@@ -34,11 +34,14 @@ game has separate work to do before Play, like importing assets or recompiling f
 dump. Verification works with either.
 
 Game pages have a Launcher Support box. Each feature in it is marked as coming from your own
-`recomplauncher.json`, from RecompLauncher, or not there yet. A file that is only in your repo
-doesn't reach players, except on a Forgejo or Gitea server (see
-[Where the file goes](#where-the-file-goes)). Only what the launcher can use counts: a file that
+`recomplauncher.json`, from RecompLauncher, or not there yet. Only the file in your release counts
+(see [Where the file goes](#where-the-file-goes)): one that is only in your repo doesn't reach
+players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
-needs `start` with `game` (or a required game input), and Verified Copies needs `game.dumps` or
+needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
+isn't a shared key, never one without `start` (the cases are in
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
+test against), and Verified Copies needs `game.dumps` or
 `game.check.ids`, not only a `check.file`. When everything you can control comes from
 your own file, the box says Full Support. A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
@@ -160,12 +163,25 @@ The launcher uses the first one it finds:
    type-2 AppImage. It belongs to that exact build and takes precedence over an adjacent file.
 2. **Your release folder.** Put `recomplauncher.json` at the top of your release zip, next to your
    executable. It also provides a fallback for AppImages without valid embedded metadata.
-3. **The catalog.** If you can't ship it, send it to us and we'll add it to your entry on
-   recomplauncher.com.
-4. **Your repo, on a Forgejo or Gitea server.** For a project hosted there, the launcher also reads
-   `recomplauncher.json` from the top of the repo's default branch
-   (`https://{server}/api/v1/repos/{owner}/{name}/raw/recomplauncher.json`) when neither of the
-   above has one. For example, `git.example.dev/studio/game` with the file next to its README.
+3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
+   releases and carries it, so players see what your game does before they download it. It's
+   used for exactly that release: an older install that shipped without a file never gets a
+   newer release's.
+
+A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
+your release. Only your release's file is credited to your project ("From the project" in Launcher
+Support).
+
+For a game whose project won't ship a file (it declined, or it no longer updates), the store can
+turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
+release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
+never anything you wrote. Launcher Support marks those parts as RecompLauncher's.
+
+The Easy Setup tag (and the Easy Setup filter and rows) shows on a game the launcher sets up from
+your own file, or from a profile the store turned on by hand for it. A game still set up from an
+older profile of the store's sets up the same way, without the tag. The launcher works all of this
+out in one place, the same before and after install, and both of its windows (desktop and Big
+Picture) only show its answer.
 
 ### AppImages
 
@@ -220,8 +236,12 @@ from that folder: see [Your AppImage has to run unpacked](#your-appimage-has-to-
   do. Anything else your `AppRun` sets up, it doesn't get: set it in `start.env`, or link your
   program with an rpath of `$ORIGIN/lib`. Naming the AppImage is safer: name a program inside it
   only when that program runs on its own, and developer tools warn when you do.
-- Links inside your AppImage are kept when they stay inside it. A link to an absolute path or out
-  of the AppImage (`../../`) is left out, and the launcher's log names it.
+- Links inside your AppImage are kept as links, with their targets exactly as you packed them,
+  the way `unsquashfs` and `--appimage-extract` keep them. That includes a link to an absolute path
+  or out of the AppImage (`../../`), for example a Nix-built AppImage's `entrypoint` into the
+  `/nix/store` its `AppRun` mounts. The launcher's log names them. A link like that only works if
+  your `AppRun` brings along what it points at. Unpacking never writes through a link, and
+  uninstalling, moving, updating or sizing the game takes the link itself, never what it points at.
 - If your AppImage won't unpack (an old type-1 image, or a damaged one), the launcher installs your
   release's tarball instead, when it has one. Without one,
   the install stops and tells the player why. It never falls back to running the AppImage.
@@ -877,6 +897,19 @@ settings are written. It runs again whenever the player changes their copy.
   echo "Install them, then press Set Up again: https://example.com/dkb-recomp#linux"
   exit 1
   ```
+- **A step may hand off.** Your step can start the build in another program and exit with 0
+  before that program is done, like a setup window that starts its builder and closes. When
+  something the step started still runs and the files of `done` haven't all been written again
+  on this run (the last build's files, still there before an update's build, don't count), the
+  launcher keeps waiting, with "Still building…" and the last line printed under the step, for as
+  long as what's left prints a line or uses the CPU at least once every 10 minutes. The game is
+  set up once every file of `done` is written again, even if a helper of yours keeps running. A
+  step that finds the game already built and prints `progress 1 Already built` isn't waited for.
+  If what it started ends, or does nothing for 10 minutes, first, the player sees "Its setup
+  step's program finished, but the files it was building never appeared." with the last lines it
+  printed. Cancel ends everything the step started. Without `done` the launcher can't tell when
+  the build is over, so the step counts as finished as soon as its own program exits: list `done`
+  if you hand off.
 - Write what you make to `{data}` (pass it in `args`, or read `RECOMPLAUNCHER_DATA`), and have your
   own launcher use the same place when it's given that path, so both stay in step.
 - It gets `RECOMPLAUNCHER=1`, `RECOMPLAUNCHER_VERSION` and `RECOMPLAUNCHER_DATA`, like the game.
@@ -890,8 +923,9 @@ settings are written. It runs again whenever the player changes their copy.
   }
   ```
 - `TMPDIR`, `TEMP` and `TMP` point to `{install}/.recomplauncher-tmp`, a folder the launcher makes
-  empty for each run, on the game's drive, and takes away when the step ends, however it ends. Put
-  only scratch files there. The game itself, when Play starts it, gets the system's own temp folder.
+  empty for each run, on the game's drive, and takes away when the step ends, however it ends
+  (when something it started still runs, the folder stays for it until the next run). Put only
+  scratch files there. The game itself, when Play starts it, gets the system's own temp folder.
 - The step starts only with at least 1 GB free on the game's drive; otherwise the player is asked
   to free some up first.
 - On Linux and the Steam Deck, a Windows program (`.exe`, `.bat`) runs through the same Proton the

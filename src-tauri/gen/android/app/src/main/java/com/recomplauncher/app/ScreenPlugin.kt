@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
+import android.view.OrientationEventListener
 import android.view.WindowManager
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -38,11 +39,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   private var page: WebView? = null
 
   // When the room at the edges changes (the phone turned, the bars came or went), the page is
-  // told to ask for the new sizes.
+  // told to ask for the new sizes: the phone layout, or Big Picture mode (tv.js).
   override fun load(webView: WebView) {
     page = webView
     main?.onInsets = {
-      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets()", null) }
+      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets();window.tvInsets&&window.tvInsets()", null) }
     }
   }
 
@@ -56,16 +57,52 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       // screens instead of the spinning snapshot of a half-drawn page.
       val w = activity.window
       w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE }
-      activity.requestedOrientation =
-        if (args.landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+      if (args.landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else release()
       // Turning the phone by hand afterwards rotates as usual.
       w.decorView.postDelayed({ w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE } }, 2000)
       invoke.resolve()
     }
   }
 
+  // Back to the phone layout, which turns with the phone. Android only turns a window when the phone
+  // itself turns, so a phone lying flat (or held upright all along) stayed sideways after Big
+  // Picture mode until it was turned. The phone's own tilt says how to start: sideways if it's held
+  // sideways, upright otherwise (flat counts as upright), then it turns with the phone again.
+  private fun release() {
+    val free = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    if (activity.resources.configuration.smallestScreenWidthDp >= 600) {
+      activity.requestedOrientation = free
+      return
+    }
+    var done = false
+    var tilt: OrientationEventListener? = null
+    val settle = { held: Int ->
+      if (!done) {
+        done = true
+        tilt?.disable()
+        val sideways = held in 45..135 || held in 225..315
+        if (sideways) {
+          activity.requestedOrientation = free
+        } else {
+          activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+          activity.window.decorView.postDelayed({ if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) activity.requestedOrientation = free }, 1200)
+        }
+      }
+    }
+    val l = object : OrientationEventListener(activity) {
+      override fun onOrientationChanged(o: Int) { activity.runOnUiThread { settle(o) } }
+    }
+    tilt = l
+    if (l.canDetectOrientation()) {
+      l.enable()
+      activity.window.decorView.postDelayed({ settle(OrientationEventListener.ORIENTATION_UNKNOWN) }, 300)
+    } else {
+      settle(OrientationEventListener.ORIENTATION_UNKNOWN)
+    }
+  }
+
   // The phone layout draws under the clock bar and beside the camera hole; Big Picture mode hides
-  // the bars and keeps clear of the hole.
+  // the bars. Both keep their words and buttons clear of the hole themselves.
   @Command
   fun edges(invoke: Invoke) {
     val args = invoke.parseArgs(EdgesArgs::class.java)
@@ -109,21 +146,31 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(ret)
   }
 
-  // A light tick under the finger. Android itself leaves it out when the player turned touch
-  // feedback off.
+  // A tick under the finger (or in the hand, with a controller). Each kind has its own feel where the
+  // phone has it (Android 14 added finer ones), else the nearest older one. Android itself leaves it
+  // out when the player turned touch feedback off.
   @Command
   fun haptic(invoke: Invoke) {
     val args = invoke.parseArgs(HapticArgs::class.java)
-    val ok = if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
-    val kind = when (args.kind) {
-      "tick" -> HapticFeedbackConstants.CLOCK_TICK
-      "ok" -> ok
-      else -> HapticFeedbackConstants.VIRTUAL_KEY
-    }
+    val kind = hapticOf(args.kind, Build.VERSION.SDK_INT)
     activity.runOnUiThread {
       (page ?: activity.window.decorView).performHapticFeedback(kind)
       invoke.resolve()
     }
+  }
+
+  // tick: the highlight moves. tab: another section. open/back: a page opens or closes. on/off: a
+  // switch. ok: Play, a download done. bump: nothing more that way. tap: anything else.
+  private fun hapticOf(kind: String, sdk: Int): Int = when (kind) {
+    "tick" -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+    "tab" -> if (sdk >= 34) HapticFeedbackConstants.SEGMENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+    "open" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE else HapticFeedbackConstants.CONTEXT_CLICK
+    "back" -> if (sdk >= 34) HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE else HapticFeedbackConstants.CLOCK_TICK
+    "on" -> if (sdk >= 34) HapticFeedbackConstants.TOGGLE_ON else HapticFeedbackConstants.VIRTUAL_KEY
+    "off" -> if (sdk >= 34) HapticFeedbackConstants.TOGGLE_OFF else HapticFeedbackConstants.VIRTUAL_KEY
+    "ok" -> if (sdk >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+    "bump" -> if (sdk >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS
+    else -> HapticFeedbackConstants.VIRTUAL_KEY
   }
 
   // Back on the phone layout's Home: the launcher goes to the background, as other apps do.
