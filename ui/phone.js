@@ -1817,13 +1817,16 @@
       return;
     }
     if (key === 'padmode') { P.padChoice = ''; return save('pad_tv', i === 0 ? null : i === 1); }
+    // Shown at once, saved after: the setting is the window's as soon as it's set, and waiting for
+    // the save first left the old layout up for a few seconds, under taps meant for the new one.
     if (key === 'theme') {
-      await saveUi({ theme: THEMES[i] === 'light' ? 'light' : 'dark', oled: THEMES[i] === 'oled' }, true);
+      const saving = saveUi({ theme: THEMES[i] === 'light' ? 'light' : 'dark', oled: THEMES[i] === 'oled' }, true);
       paintTheme();
-      return applyLook();
+      applyLook();
+      return saving;
     }
-    if (key === 'size') { await save('phone_size', SIZE_KEYS[i]); fit(); }
-    if (key === 'bpsize') { await save('phone_bp_size', SIZE_KEYS[i]); fit(); }
+    if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
+    if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawView('settings'); }
   }
 
