@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
+const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8').replace(/\r\n/g, '\n');
 const body = (name) => phone.match(new RegExp(`function ${name}\\([^)]*\\) \\{[^]*?\\n  \\}\\n`))[0];
 
 function genresOf(library, apps) {
