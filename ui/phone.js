@@ -2469,6 +2469,10 @@
     // Big Picture mode: fingers tap and scroll; the controller's highlight steps aside.
     if (bp) { G = null; if (bp.pad) { bp.pad = false; bpDraw(); } return; }
     if (!P.on || e.target.closest('input')) return;
+    // The phone layout too: a ring left on a button by a controller or keyboard went once the finger
+    // tapped another button, but stayed through swipes and scrolls.
+    const f = document.activeElement;
+    if (f && f.matches('button') && root.contains(f)) f.blur();
     const t0 = e.target, u = el.ui.getBoundingClientRect();
     G = { x: e.clientX, y: e.clientY, at: performance.now(), ax: null, hs: t0.closest('.ph-hs,.ph-hero'), sheet: t0.closest('.ph-sheet'), layer: t0.closest('.ph-gp,.ph-sp'), inPager: !!t0.closest('.ph-pager'), inLib: !!t0.closest('.ph-lp') };
     if (G.layer) G.edge = (e.clientX - u.left) / P.z - parseFloat(getComputedStyle(root).getPropertyValue('--pnl')) < 32;
