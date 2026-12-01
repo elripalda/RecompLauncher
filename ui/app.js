@@ -1911,7 +1911,9 @@ function homeMaybe() { if (Date.now() - homeAt > 60 * 1000) homeSync(); }
 // (a row newer than the list) put back after the row it usually follows. Hidden rows stay out.
 function homePlan(home) {
   const rowsOnly = HOME_ROWS.filter((k) => k[0] !== '@');
-  if (!home) return HOME_ROWS.map((k) => (k[0] === '@' ? { k: 'spot', slot: k.slice(1) } : { k: 'row', id: k }));
+  // No list, or something that isn't one (Beta 70 kept other data under S.home by mistake): the
+  // built-in order, so Home still draws.
+  if (!home || !Array.isArray(home.items)) return HOME_ROWS.map((k) => (k[0] === '@' ? { k: 'spot', slot: k.slice(1) } : { k: 'row', id: k }));
   const known = (x) => x && (x.k === 'box' || x.k === 'banner' || (x.k === 'row' && rowsOnly.includes(x.id)));
   const plan = home.items.filter(known);
   const named = new Set([...plan.filter((x) => x.k === 'row').map((x) => x.id), ...(Array.isArray(home.hide) ? home.hide : [])]);
