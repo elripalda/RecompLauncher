@@ -44,6 +44,16 @@ It backs up a game's saves before every update. You can also back up, restore an
 
 Only if you say yes. The first time you open it, the launcher asks whether to share anonymous usage stats: when it's open and which recomps are being played, under a random ID that isn't linked to you. You can change it any time in **Settings > General**.
 
+## Does it talk to Cloudflare or Google?
+
+Only when your network blocks the launcher's sites (recomplauncher.com and recompstore.com) by their name, the way some school and office firewalls do. The launcher then hides the name, as browsers do: it asks Cloudflare's DNS service (cloudflare-dns.com), or Google's (dns.google) if that doesn't answer, for the site's key, and connects with it. That question names only the site, nothing about you or your games. On a network that doesn't block the sites, nothing is asked.
+
+You choose this in **Settings > Networking > Hide the Site's Name**:
+
+- **Automatic** (the default): the usual connection first. Only when that's blocked does the launcher ask for the key and try again with the name hidden. If that works, it keeps doing so until it closes or the PC moves to another network.
+- **Always**: the name is hidden from the start, so the key is asked for when the launcher first reaches its sites.
+- **Never**: the name is never hidden and Cloudflare and Google are never asked. On a network that blocks the sites, the launcher then shows Offline.
+
 ## Windows says "Windows protected your PC". Is it safe?
 
 Yes. Windows shows that for newer apps it hasn't seen many times yet. The installer is code-signed, and each release lists its file's SHA-256 so you can check you have the real one. Click **More info**, then **Run anyway**.
@@ -53,6 +63,12 @@ Yes. Windows shows that for newer apps it hasn't seen many times yet. The instal
 On the game's **Manage** tab, under **Launch options**. Text you type there is added after everything else when the game starts, like `--fullscreen`. Put a setting with spaces in quotes.
 
 To set environment variables too, write them before `%command%`, the way Steam does: `PROTON_LOG=1 MY_GAME_DATA="D:\My Games\data" %command% --fullscreen`. Everything before `%command%` has to be `NAME=value`; everything after it is passed to the game. Names starting with `RECOMPLAUNCHER` are the launcher's own and can't be set. Desktop shortcuts can't carry variables, so a game with variables in its launch options starts through the launcher.
+
+## Why does a game I set up with Easy Setup now say Set Up by You?
+
+Easy Setup now comes from each game's own project: the setup file its developer ships in the release (and, for the few games that really need one, a profile of RecompLauncher's made for that release). Many games used to be set up with a profile RecompLauncher wrote itself. When that profile stops being used, the launcher moves what it did into your own settings once: the program it starts, its launch options and its save folder. The game plays the same, and it's yours to change on its **Manage** tab.
+
+A few games can't be moved exactly (a recomp with several games, or a start the launcher can't write as launch options). Those say **Set it up again** in **Troubleshoot**, with the reason: pick its program and set it up the way its project explains.
 
 ## A game crashes or looks wrong. Who do I tell?
 
