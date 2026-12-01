@@ -197,7 +197,9 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
   game only.
 - **Shown only when needed:** a format's [`requires`](#requires-an-input-shown-only-for-some-files)
   can name it. Above, the firmware row shows only while an NSP or a NUP is picked (in the box too,
-  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out.
+  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out. Launchers from
+  before role `other` refuse a file with a required one, and one that names an optional one in
+  `requires`.
 - A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
   Add-ons. It's a row on the setup screen (desktop and Big Picture) and on Before you play.
 - Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.

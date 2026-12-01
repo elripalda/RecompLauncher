@@ -1093,7 +1093,7 @@ mod tests {
     }
     #[test]
     fn a_skipped_input_is_taken_out_of_requires_and_the_file_still_loads() {
-        let mut p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+        let mut p: Profile = serde_json::from_value(serde_json::json!({ "start": { "program": ["g.exe"], "args": ["--fw={input:fw}"] }, "inputs": [
             { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["fw", "keys"] }] },
             { "id": "fw", "label": "A newer kind of file", "role": "future", "optional": true, "formats": [{ "type": "folder" }] },
             { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
