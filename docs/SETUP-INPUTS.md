@@ -157,6 +157,50 @@ options `game` had, so anything `game` did, an input does too:
 
 A field the launcher doesn't know is ignored, so an input written for a newer launcher still reads.
 
+## An update or DLC in the player's .nup
+
+A Switch `.nup` can hold the base game together with its update and DLC. When your game input
+accepts .nup and the player's .nup holds the update or DLC, those rows show as included and their
+`{input:...}` arguments are left out: your setup reads them from the .nup. You write nothing extra
+for this:
+
+```json
+{
+  "inputs": [
+    { "id": "game", "label": "Your game (.nup, or .nsp with keys)",
+      "formats": [{ "type": "file", "extensions": ["nup"] },
+                  { "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "update", "label": "Game update 2.0.0 or newer (.nsp)", "role": "update", "optional": true,
+      "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true,
+      "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "keys", "label": "Nintendo Switch prod.keys", "role": "key", "shared": "switch.prod-keys" }
+  ],
+  "prepare": { "program": ["setup.exe"],
+    "args": ["--game={input:game}", "--update={input:update}", "--dlc={input:dlc}"] }
+}
+```
+
+- "Accepts .nup" means a `file` format that lists `nup`, or `check.nup_build_id` on the game input.
+  An .nsp, an .xci or a folder never fills these rows.
+- The launcher reads only the .nup's title table (no keys, nothing extracted): an update is the
+  base game's id at a higher version (or the id with `0x800`), DLC are ids in the game's add-on
+  range (the base id plus `0x1000`).
+- The update row says "Update v393216 included in your .nup": the version number as the table has
+  it. That's shown, never matched against the update your label names. If you need one exact
+  update, give the game input `check.nup_build_id` (the build the update makes) or let your setup
+  step check it.
+- The DLC row says "DLC included in your .nup", without naming the DLC. With several DLC rows,
+  they're all included only when the .nup holds at least as many DLC titles as you have DLC rows;
+  with fewer, none are, since the table doesn't say which is which.
+- A row the launcher places or checks against one file (`into`, `destination`, `name`, `sha256`)
+  is never included: the game reads that file, not the .nup.
+- **A required update the .nup holds doesn't hold Set Up back**, and `--update={input:update}` is
+  left out as for an empty optional input. So a setup step that takes a .nup must read the update
+  and DLC from it when their arguments aren't there, and fail with a plain message if what it
+  needs isn't in it either. Your setup step stays the final check.
+- The player can still choose a file for an included row; that file is used and passed instead.
+
 ## File placement
 
 Use `destination`, e.g. `"keys/prod.keys"` or `"content/disc1.iso"`, only when the project requires

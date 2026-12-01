@@ -406,6 +406,9 @@ Which input for which file:
    selected" count all go by role `disc`.
 3. **DLC:** `"role": "dlc"`, `"optional": true`, one input per package (`dlc1`, `dlc2`, ...).
 4. **An update:** `"role": "update"`, usually with `into` and `name` (where the game reads it).
+   When your game input accepts `.nup` and the player's .nup holds the update or DLC, those rows
+   show as included and their `{input:...}` arguments are left out, even for a required update:
+   your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
 5. **Keys:** a `shared` input (`switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`), never
    a file of the game's own the player picks.
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
