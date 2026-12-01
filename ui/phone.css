@@ -397,6 +397,17 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-note .ib{width:36px;height:36px;border-radius:99px;display:grid;place-items:center;background:var(--accbg);color:var(--acc);flex:none}
 .ph-note b{display:block;font-size:13.5px}
 .ph-note small{display:block;font-size:12.5px;line-height:1.4;color:var(--mut)}
+/* Easy Setup: a game's copy, ready or still needed, and the copies page. */
+.ph-copybox:empty{display:none}
+.ph-copy{align-items:flex-start}
+.ph-copy .ib{margin-top:2px}
+.ph-copy.ok .ib{background:rgba(61,220,151,.16);color:#3ddc97}
+.ph-copy small+small{margin-top:4px}
+.ph-copy .ph-row{margin-top:10px}
+.ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
+.ph-copyhow{align-items:flex-start;margin-top:4px}
+.ph-copyacts{margin:12px 0}
+.ph-copyempty{font-size:13px;line-height:1.45;padding:4px 2px}
 .ph-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .ph-about h2{font-size:17px;margin-bottom:6px;display:flex;align-items:center;gap:10px}
 .ph-score{margin-left:auto;display:inline-flex;align-items:center;gap:7px;font:600 11.5px var(--ff);color:var(--mut)}

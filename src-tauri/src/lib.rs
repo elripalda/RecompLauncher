@@ -78,6 +78,7 @@ pub mod sysneeds;
 mod test_control;
 mod emus;
 pub mod roms;
+pub mod phone_copies;
 pub mod saves;
 pub mod setup_temp;
 pub mod shortcuts;
@@ -1388,6 +1389,20 @@ fn android_files_access() -> Res<Value> {
     return android::files_access();
     #[cfg(not(target_os = "android"))]
     Ok(json!({ "granted": true }))
+}
+
+/// Android, Easy Setup: the player's own copies of the list's games found on the phone, offered
+/// in Android's file picker (`android::copies`). `look`: look through the phone again. Never on a
+/// PC, whose Easy Setup is the game's own.
+#[tauri::command]
+async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::copies(&st, look).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (st, look);
+        Ok(json!({ "access": false, "looked": false, "files": [] }))
+    }
 }
 
 /// Android: opens Android's All files access page for the launcher.
@@ -11335,6 +11350,7 @@ pub fn run() {
             take_link, ui_ready, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_install_allowed, download_limits, installer::installer_run, installer::installer_cancel, installer::installer_check, installer::installer_done,
             emulator_folders,
             games_rom_folder,
+            android_copies,
             add_github,
             github_lookup,
             github_art,
