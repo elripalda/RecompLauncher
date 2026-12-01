@@ -794,9 +794,9 @@
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         ${playBox(a)}
+        <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
-        ${bpAchGame(a)}
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
         ${tags.length ? `<div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}
@@ -1224,6 +1224,82 @@
   // played, the version, the player's words and any answer from the developer. Writing one needs an
   // account; names never show with them.
   const RV_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck', android: 'Android' };
+  // ---------- a game's achievements ----------
+  // Every game with a list on the website shows it on its page: how many are the player's, the first
+  // few, and all of them in a sheet. Signed out (or not in yet), how many there are and how to start.
+  // The list and the unlocks come from the core (ach_game) and are kept in the achievements window's
+  // own copy (achTV.A), so the PC-style pages and this one never disagree.
+  const ACH_FIRST = 4;
+  const achAT = () => window.achTV || null;
+  // The website's entry for a game with achievements: how many, and their points.
+  const achSet = (id) => { const AT = achAT(); return AT ? (AT.A.list || []).find((g) => g && g.id === id) || null : null; };
+  function achData(id) {
+    const AT = achAT();
+    if (!AT || !AT.A.allowed) return null;
+    const A = AT.A;
+    if (A.games[id] === undefined) {
+      A.games[id] = null;
+      invoke('ach_game', { id, fresh: true }).then((r) => { A.games[id] = r; soon(); }, () => { A.games[id] = { allowed: false }; });
+    }
+    const d = A.games[id];
+    return d && d.allowed !== false ? d : null;
+  }
+  // A game's achievements as the page shows them: the counted ones (bonus ones after), and a list
+  // that came without names (an Xbox 360 game's own) by the numbers unlocked.
+  function achParts(d) {
+    const AT = achAT();
+    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    const main = list.filter((x) => !AT.isBonus(x)), bonus = list.filter((x) => AT.isBonus(x));
+    const have = new Set((d.unlocked || []).map(Number));
+    const rows = main.length ? main : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
+    const of = main.length || Math.max(rows.length, Number(d.count) || 0);
+    const got = main.length ? main.filter((x) => have.has(Number(x.id))).length : have.size;
+    // Mastered is the core's own count against today's list, not the website's award, which stays
+    // once given even after a list grows: one achievement unlocked of a list that has more since
+    // isn't Mastered here.
+    const mine = d.mine || {}, mastered = !!d.mastered;
+    return { rows, bonus, have, of, got, mastered, beaten: !mastered && !!mine.beaten, pct: of ? Math.round((got / of) * 100) : 0 };
+  }
+  function achRow(x, d, have, full) {
+    const AT = achAT(), id = Number(x.id), got = have.has(id), pts = Number(x.points) || 0;
+    const pr = !got && (d.progress || {})[id];
+    const bar = pr && pr.target ? `<span class="ph-achpr"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></span><small>${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</small>` : '';
+    const rate = full ? (((d.mine || {}).rarity || {})[id] || {}).rate : null;
+    const rare = rate != null ? AT.rarityText(rate) : '';
+    return `<div class="ph-achrow${got ? ' got' : ''}">${ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
+  }
+  function achSum(p, d) {
+    return `<div class="ph-achsum"><b>${esc(tf('{n} of {total}', { n: p.got, total: p.of }))}</b>${d.total ? `<small>${esc(tf('{n} of {total} points', { n: fmtN(d.points || 0), total: fmtN(d.total) }))}</small>` : ''}</div><div class="ph-achbar${p.mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div>`;
+  }
+  const achWin = (p) => (p.mastered || p.beaten ? `<div class="ph-achwin${p.mastered ? ' gold' : ''}">${ic('trophy', 's')}<span class="ph-col"><b>${esc(p.mastered ? t('Mastered') : t('Beaten'))}</b><small>${esc(p.mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</small></span></div>` : '');
+  function achBox(a) {
+    const AT = achAT();
+    if (!AT || !a || a.pc_only || a.soon) return '';
+    const set = achSet(a.id), d = achData(a.id), id = esc(a.id);
+    const head = `<h2>${esc(t('Achievements'))}</h2>`;
+    if (!d) {
+      if (!set) return '';
+      const signed = !!(S.account && S.account.signedIn), st = AT.A.status || {};
+      const pending = signed && st.application && st.application.status === 'pending';
+      const count = `<p class="ph-achn">${esc(tf('{n} achievements · {pts} pts', { n: fmtN(Number(set.achievements) || 0), pts: fmtN(Number(set.points) || 0) }))}</p>`;
+      const line = AT.A.allowed ? t('Loading…') : achLine(signed, st, pending);
+      return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${count}<p class="ph-mut">${esc(line)}</p>${signed ? '' : `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="signin">${esc(t('Sign In'))}</button></div>`}</div>`;
+    }
+    const p = achParts(d);
+    if (!p.of && !set) return '';
+    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}">${esc(t('See All'))}</button></div>` : '';
+    return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${achWin(p)}${achSum(p, d)}<div class="ph-achl">${p.rows.slice(0, ACH_FIRST).map((x) => achRow(x, d, p.have, false)).join('')}</div>${more}</div>`;
+  }
+  // Every achievement of a game, with how rare each one is.
+  function achAllSheet(id) {
+    const a = appOf(id), d = achData(id);
+    if (!a || !d) return;
+    const p = achParts(d);
+    const bonus = p.bonus.length ? `<p class="ph-eyebrow" style="margin-top:18px">${esc(t('Bonus'))}</p><div class="ph-achl">${p.bonus.map((x) => achRow(x, d, p.have, true)).join('')}</div>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${achWin(p)}${achSum(p, d)}
+      <div class="ph-achl">${p.rows.map((x) => achRow(x, d, p.have, true)).join('')}</div>${bonus}
+      <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
+  }
   const rvTone = (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low');
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
@@ -1830,6 +1906,7 @@
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
+    for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     drawMini();
     applyLook();
@@ -2039,6 +2116,7 @@
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
+      case 'ach-all': return achAllSheet(id);
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);
@@ -2708,7 +2786,7 @@
   }
   // A game's achievements, on its page: how far the player is and the list (testers only).
   function bpAchGame(a) {
-    const AT = window.achTV, d = AT && AT.game(a.id);
+    const AT = window.achTV, d = AT && achData(a.id);
     const list = d && d.allowed !== false && d.list && Array.isArray(d.list.achievements) ? d.list.achievements.filter((x) => !AT.isBonus(x)) : [];
     if (!list.length) return '';
     const have = new Set((d.unlocked || []).map(Number)), got = list.filter((x) => have.has(Number(x.id))).length;
@@ -3388,6 +3466,12 @@
     soon();
   });
   T.event.listen('game', () => soon());
+  // New unlocks or a new list for a game whose achievements are showing.
+  T.event.listen('ach-changed', ({ payload }) => {
+    const id = payload && payload.game, AT = achAT();
+    if (!id || !AT || AT.A.games[id] === undefined) return;
+    invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
+  });
   // A copy made or sent after a game: the Saves tab reads the numbers again.
   for (const ev of ['saves', 'save-sync']) T.event.listen(ev, () => { S.savesAll = null; soon(); });
   // Back from Android's settings page: All files access may have just been allowed.
