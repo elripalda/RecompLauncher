@@ -124,7 +124,12 @@
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
   };
   ICON.ach = ICON.trophy;
-  const ic = (k, cls = '') => `<svg class="ph-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+  // Right to left (Arabic): the tabs and the Library's panes run the other way across the screen, so
+  // each move along them is mirrored. 1, or -1 when the page reads right to left.
+  const sx = () => (document.documentElement.dir === 'rtl' ? -1 : 1);
+  // Arrows that point along the reading direction (back, and the chevron that opens a row) turn round
+  // when the page reads right to left.
+  const ic = (k, cls = '') => `<svg class="ph-ic ${cls}${k === 'back' || k === 'chev' ? ' ph-dir' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
   const RANK_COLORS = ['#f5c518', '#c0c8d4', '#d08a4e'];
@@ -510,7 +515,7 @@
     const count = (c) => (c ? `<span class="ph-cnt">${c}</span>` : '');
     return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Library'))}</h1><p class="ph-vs">${esc(sub)}</p></header>
       <div class="ph-padx" data-key="seg" style="margin-top:6px">${seg('lib', [esc(t('Games')), esc(t('Downloads')) + count(dls), esc(t('Updates')) + count(ups)], P.libi, true)}</div>
-      <div class="ph-lpw" data-key="panes"><div class="ph-lp" id="ph-lp" style="transform:translateX(${-P.libi * 100}%)"><div>${paneGames()}</div><div>${paneDownloads()}</div><div>${paneUpdates()}</div></div></div>`;
+      <div class="ph-lpw" data-key="panes"><div class="ph-lp" id="ph-lp" style="transform:translateX(${-P.libi * 100 * sx()}%)"><div>${paneGames()}</div><div>${paneDownloads()}</div><div>${paneUpdates()}</div></div></div>`;
   }
 
   // ---------- Coming Soon and Downloads, as tabs of their own ----------
@@ -521,6 +526,61 @@
     const save = (a) => `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${esc(a.id)}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
     return head + list.map((a) => lrow(a, { right: save(a) })).join('');
   }
+  // ---------- Easy Setup: the player's own copies of their games ----------
+  // Found anywhere on the phone (android_copies, phone_copies.rs) and offered in Android's file
+  // picker under RecompLauncher (CopiesProvider.kt). The games are apps of their own that the
+  // launcher can't set up from the inside, so a game that needs its file asks for it there and the
+  // copy is a tap away. A game whose project sets up the player's copy on a PC (the website's
+  // support.easy_setup) needs one, and its page says so until a copy is found.
+  const CP = { files: null, access: null, looked: false, busy: false, asked: false };
+  async function cpLoad(look) {
+    if (CP.busy || S.os !== 'android') return;
+    CP.busy = !!look;
+    if (look) soon();
+    try {
+      const r = await invoke('android_copies', { look: !!look });
+      Object.assign(CP, { files: Array.isArray(r && r.files) ? r.files : [], access: !!(r && r.access), looked: !!(r && r.looked) });
+    } catch (e) { if (look) toast(String(e), true); }
+    CP.busy = false;
+    soon();
+  }
+  // A look through the phone the first time something wants one (a game that needs a copy, the
+  // copies page), once a session; Look Again for the rest.
+  const copyWant = () => { if (!CP.looked && !CP.asked && !CP.busy && CP.access !== false) { CP.asked = true; cpLoad(true); } };
+  const copiesOf = (id) => (CP.files || []).filter((c) => Array.isArray(c.games) && c.games.includes(id));
+  const needsCopy = (a) => !!(a && a.support && a.support.easy_setup);
+  const copyBtn = () => CP.access === false
+    ? `<button type="button" class="ph-btn sec sm ph-press" data-act="files" data-key="cpb">${esc(t('Allow Access'))}</button>`
+    : `<button type="button" class="ph-btn sec sm ph-press" data-act="copy-look" data-key="cpb"${CP.busy ? ' disabled' : ''}>${CP.busy ? `<span class="ph-spin"></span>${esc(t('Looking…'))}` : esc(t('Look Again'))}</button>`;
+  // On a game's page: the copy that's ready for it, or what it needs.
+  function copyBox(a) {
+    if (!a || a.pc_only || a.local || a.soon) return '';
+    const mine = copiesOf(a.id), id = esc(a.id);
+    if (mine.length) {
+      const c = mine[0];
+      return `<div class="ph-panel ph-note ph-copy ok" data-key="copy:${id}"><span class="ib">${ic('check', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy Is Ready'))}</b><small dir="auto">${esc([c.name, c.folder || t('On this phone')].join(' · '))}</small><small>${esc(t('When the game asks for its file, open the menu in the file picker and choose RecompLauncher.'))}</small></span></div>`;
+    }
+    if (!needsCopy(a)) return '';
+    const game = a.game || a.name;
+    const line = CP.access === false
+      ? tf('This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.', { game })
+      : tf('This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.', { game });
+    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small><span class="ph-row">${copyBtn()}</span></span></div>`;
+  }
+  const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
+  // Settings > Your Game Copies: every copy found, and the games it's for.
+  function copiesHTML() {
+    const list = CP.files || [];
+    const how = `<div class="ph-panel ph-note ph-copyhow"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('How It Works'))}</b><small>${esc(t('Some games need your own copy of the original game, like its ROM. Keep it anywhere on this phone: the launcher finds it, and when a game asks for its file, choose RecompLauncher in the file picker\'s menu.'))}</small></span></div>`;
+    const row = (c) => {
+      const games = (c.games || []).map(appOf).filter(Boolean), a = games[0];
+      return `<div class="ph-srow" data-key="cp:${esc(c.path)}"><span class="thumb">${a ? img(coverUrl(a, 60)) : ''}</span><div class="t"><b dir="auto">${esc(c.name)}</b><span>${esc([c.folder || t('On this phone'), c.size ? fmtB(c.size) : ''].filter(Boolean).join(' · '))}</span>${games.length ? `<span>${esc(tf('For {games}', { games: games.map((g) => g.name).join(', ') }))}</span>` : ''}</div></div>`;
+    };
+    const empty = CP.access === false ? t('Allow access to your files and the launcher looks for your copies on this phone.')
+      : CP.looked ? t('No copies of the Catalog\'s games on this phone yet.') : t('Press Look Again to look for your copies on this phone.');
+    return subHead(t('Your Game Copies'), copiesLine()) + `<div class="ph-in" style="padding-bottom:40px"><div class="ph-padx">${how}<div class="ph-row ph-copyacts" data-key="cpacts">${copyBtn()}</div>${list.length ? '' : `<p class="ph-mut ph-copyempty" data-key="cpnone">${esc(empty)}</p>`}</div>${list.length ? `<div class="ph-panel ph-set" data-key="cplist">${list.map(row).join('')}</div>` : ''}</div>`;
+  }
+
   // ---------- Saves: the copies kept after each game, and cloud saves ----------
   // Android keeps every app's own folders to itself: only games that keep their saves in the phone's
   // shared storage (the catalog's android_saves) can be copied, and only once the player allows All
@@ -531,6 +591,8 @@
     let now = P.files;
     try { const r = await invoke('android_files_access'); now = !!r.granted; if (r.device) P.model = r.device; } catch (e) { /* asked again next time */ }
     if (now !== P.files) { P.files = now; S.savesAll = null; soon(); }
+    // Allowed just now, for Easy Setup: the look it was waiting for.
+    if (now && CP.access === false) { CP.access = null; CP.asked = true; cpLoad(true); }
   }
   function svBadge(x) {
     if (x.state === 'conflict') return `<span class="ph-svb warn">${esc(t('Sync Now'))}</span>`;
@@ -646,6 +708,8 @@
       <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
         ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
+      ${S.os === 'android' ? `<div class="ph-panel ph-set" data-key="ezs"><h3>${esc(t('Easy Setup'))}</h3>
+        ${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}</div>` : ''}
       ${mine.length ? `<div class="ph-panel ph-set" data-key="stor"><h3>${esc(t('Storage'))}</h3><div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
         ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}</div>` : ''}
       <div class="ph-panel ph-set" data-key="ease"><h3>${esc(t('Accessibility'))}</h3>
@@ -711,6 +775,7 @@
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
+        <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         ${playBox(a)}
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
@@ -772,6 +837,7 @@
   function openGame(id, from) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
+    if (needsCopy(a) && !a.pc_only) copyWant();
     buzz('open');
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
@@ -946,6 +1012,7 @@
       return subHead(L.name, tn(L.list.length, '1 game', '{n} games')) + `<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px" data-key="list">${shown.map((a) => card(a, L.sub ? L.sub(a) : null)).join('')}</div>${tail}</div>`;
     }
     if (s.t === 'account') return accountHTML();
+    if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
@@ -1686,14 +1753,14 @@
   function placeInd(at) {
     const b = $('button', el.nav), ind = $('.ph-ind', el.nav);
     if (!b || !ind) return;
-    ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth}px)`;
+    ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
   }
   function setPager(anim) {
     // Tabs further than one swipe away skip being laid out and painted until they come near.
     const near = new Set([P.tab, ...neighbours()]);
     for (const v of el.pager.children) v.classList.toggle('far', !near.has(v.id.slice(5)));
     el.pager.classList.toggle('anim', !!anim);
-    el.pager.style.transform = `translateX(${-idx() * 100}%)`;
+    el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
   }
   function drawNav() {
@@ -1743,6 +1810,7 @@
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
+    for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     drawMini();
     applyLook();
@@ -1934,6 +2002,7 @@
       case 'fts-done': return ftsDone();
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
+      case 'copy-look': CP.asked = true; return cpLoad(true);
       case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
@@ -2060,7 +2129,7 @@
       const lp = $('#ph-lp', root);
       P.libi = i;
       lp.classList.add('anim');
-      lp.style.transform = `translateX(${-i * 100}%)`;
+      lp.style.transform = `translateX(${-i * 100 * sx()}%)`;
       return;
     }
     if (key === 'padmode') { P.padChoice = ''; return save('pad_tv', i === 0 ? null : i === 1); }
@@ -2109,6 +2178,7 @@
     if (d.lang) return setLanguage(d.lang).then(() => { buildPager(); drawNav(); });
     if (d.sub) {
       if (P.stack.length) closeGame(true);
+      if (d.sub === 'copies') copyWant();
       return openSub(d.k ? { t: d.sub, k: d.k } : { t: d.sub });
     }
     if (d.con) { closeSearch(); return openSub({ t: 'con', k: d.con }); }
@@ -2240,6 +2310,8 @@
   addEventListener('pointermove', (e) => {
     if (!G) return;
     const dx = (e.clientX - G.x) / P.z, dy = (e.clientY - G.y) / P.z;
+    // Along the tabs and panes: positive is back toward the first one, whichever way the page reads.
+    const lx = dx * sx();
     if (!G.ax) {
       if (Math.hypot(dx, dy) < 7) return;
       clearTimeout(hold);
@@ -2247,7 +2319,7 @@
       if (G.edge && flat && dx > 0) { G.ax = 'back'; G.layer.style.transition = 'none'; el.edge.style.transition = 'none'; }
       else if (G.sheet && !flat && dy > 0 && G.sheet.scrollTop <= 0) { G.ax = 'sheet'; G.sheet.classList.add('drag'); }
       else if (flat && !G.hs && G.inPager && !P.sheet) {
-        const to = P.libi - Math.sign(dx);
+        const to = P.libi - Math.sign(lx);
         // Inside the Library, a swipe moves between its panes first, then on to the next tab.
         if (G.inLib && to >= 0 && to <= 2) { G.ax = 'lib'; $('#ph-lp', root).classList.remove('anim'); }
         else { G.ax = 'pager'; neighbours().forEach(fresh); el.pager.classList.remove('anim'); el.nav.classList.add('drag'); }
@@ -2256,14 +2328,14 @@
     }
     const W = el.ui.offsetWidth, n = pref.tabs().length;
     if (G.ax === 'pager') {
-      const i = idx(), atEnd = (i === 0 && dx > 0) || (i === n - 1 && dx < 0), off = atEnd ? dx * 0.28 : dx, pw = el.pager.clientWidth;
+      const i = idx(), atEnd = (i === 0 && lx > 0) || (i === n - 1 && lx < 0), off = atEnd ? lx * 0.28 : lx, pw = el.pager.clientWidth;
       G.off = off;
-      el.pager.style.transform = `translateX(${-i * pw + off}px)`;
+      el.pager.style.transform = `translateX(${(-i * pw + off) * sx()}px)`;
       placeInd(Math.max(-0.15, Math.min(n - 0.85, i - off / pw)));
     } else if (G.ax === 'lib') {
       const lp = $('#ph-lp', root);
-      G.off = dx;
-      lp.style.transform = `translateX(${-P.libi * lp.clientWidth + dx}px)`;
+      G.off = lx;
+      lp.style.transform = `translateX(${(-P.libi * lp.clientWidth + lx) * sx()}px)`;
     } else if (G.ax === 'back') {
       const d = Math.max(0, dx);
       G.d = d;
@@ -2292,7 +2364,7 @@
       const lp = $('#ph-lp', root), o = g.off || 0, box = $('[data-sg="lib"]', root);
       if (Math.abs(o) > lp.clientWidth * 0.2 || (fast && Math.abs(o) > 30)) P.libi = Math.max(0, Math.min(2, P.libi - Math.sign(o)));
       lp.classList.add('anim');
-      lp.style.transform = `translateX(${-P.libi * 100}%)`;
+      lp.style.transform = `translateX(${-P.libi * 100 * sx()}%)`;
       box.style.setProperty('--i', P.libi);
       box.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === P.libi));
       buzz();
@@ -3150,6 +3222,8 @@
     drawNav();
     drawMini();
     filesCheck();
+    // Easy Setup's last look, for the game pages (a new look waits until something needs one).
+    if (CP.files === null) setTimeout(() => cpLoad(false), 3000);
     if (!P.booted) boot();
     if (pcOn()) setTimeout(() => pcLoad(), 4000);
   }
