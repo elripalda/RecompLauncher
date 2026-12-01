@@ -141,6 +141,16 @@
   // the way it measures a scaled one (Chrome 128 and newer): boxes in the screen's pixels.
   const engine = Number((/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1]) || 0;
   const zoomed = () => android() && engine >= 128;
+  // Android: the camera hole. The window reaches under it, so the backdrop fills the screen, and the
+  // page's side margins grow by its size instead (--cut, in the stage's pixels; the same on both
+  // sides, so the page stays centred whichever way the phone is turned).
+  const CUT = { side: 0 };
+  async function readCut() {
+    if (!android()) return;
+    try { const e = await invoke('android_insets'); CUT.side = Math.max(Number(e.left) || 0, Number(e.right) || 0); } catch (e) { return; }
+    fit();
+  }
+  window.tvInsets = () => { if (TV.on) readCut(); };
   function fit() {
     const st = stage();
     if (!st) return;
@@ -155,6 +165,7 @@
     st.style.width = W + 'px';
     st.style.height = H + 'px';
     st.style.setProperty('--H', H + 'px');
+    st.style.setProperty('--cut', CUT.side ? Math.ceil(CUT.side / k) + 'px' : '0px');
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);
@@ -256,6 +267,7 @@
     await wait(160);
     root.classList.remove('tv-cover');
     boot();
+    readCut();
   }
   async function leave() {
     // Android has no desktop view: out of Big Picture is the phone layout (phone.js), on a touch screen.
