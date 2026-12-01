@@ -101,3 +101,16 @@ test('Phone Big Picture has Cover Flow in the Library, shared with the full Big 
   assert.match(phone, /data-bp="libview" data-key="s-lv"/);
   assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*transition:transform \.42s/);
 });
+
+test('A controller in the phone layout: a prompt to switch views, or the phone view with a highlight', () => {
+  assert.match(phone, /padMode: \(\) => \(ui\(\)\.pad_tv === true \? 'bp' : ui\(\)\.pad_tv === false \? 'phone' : 'ask'\),/);
+  assert.match(phone, /if \(want === 'ask'\) \{ padAsk\(\); return true; \}/);
+  assert.match(phone, /data-act="pad-bp">[^`]*Switch to Controller View/);
+  assert.match(phone, /data-act="pad-phone"[^`]*Keep Phone View/);
+  assert.match(phone, /if \(P\.padKeep\) await save\('pad_tv', k === 'bp'\);/);
+  // The highlight scrolls only the rows and page around it, never the pages side by side.
+  assert.match(phone, /function padShow\(b\) \{/);
+  assert.ok(!/ph-padon[^\n]*scrollIntoView/.test(phone));
+  assert.match(css, /#phone\.ph-padnav \.ph-padon\{outline:3px solid var\(--acc\)/);
+  assert.match(phone, /window\.phonePad = phonePad;/);
+});

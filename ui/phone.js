@@ -14,6 +14,8 @@
   // ---------- what the player chose (kept with the settings) ----------
   const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), soon: N_('Coming Soon'), settings: N_('Settings') };
   const TAB_SHORT = { soon: N_('Soon') };
+  const PAD_MODES = ['ask', 'bp', 'phone'];
+  const PAD_NAMES = { ask: N_('Ask'), bp: N_('Controller View'), phone: N_('Phone View') };
   // Catalog's order (Sort), in the phone layout and its Big Picture mode alike, kept for next time.
   const SORTS = [['popular', N_('Popular')], ['new', N_('Newest')], ['updated', N_('Recently Updated')], ['played', N_('Most Played')], ['az', N_('Alphabetical')]];
   const sortName = (k = pref.sort()) => t((SORTS.find((s) => s[0] === k) || SORTS[0])[1]);
@@ -48,7 +50,9 @@
     theme: () => (ui().theme === 'light' ? 'light' : ui().oled ? 'oled' : 'dark'),
     libview: () => (ui().phone_libview === 'list' ? 'list' : 'grid'),
     sort: () => (SORTS.some(([k]) => k === ui().phone_sort) ? ui().phone_sort : 'popular'),
-    padTv: () => ui().pad_tv !== false,
+    // A controller's first press in the phone layout: Ask (the default), switch to the controller
+    // view (Big Picture), or keep the phone view and move around it with the controller.
+    padMode: () => (ui().pad_tv === true ? 'bp' : ui().pad_tv === false ? 'phone' : 'ask'),
     lite: () => ui().phone_lite === true,
     still: () => ui().phone_still === true,
     contrast: () => ui().phone_contrast === true,
@@ -507,7 +511,7 @@
         ${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
         ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:190px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
         ${srow(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), sw('bpstart', !!S.settings.start_in_tv))}
-        ${srow(t('Open with a Controller'), t('Switches when you press a button on one'), sw('padtv', pref.padTv()))}
+        ${srow(t('When a Controller Connects'), t('Ask each time, switch to the controller view, or keep the phone view and use the controller in it.'), `<div class="ph-pick" style="width:230px">${seg('padmode', [esc(t('Ask')), esc(t('Controller')), esc(t('Phone'))], PAD_MODES.indexOf(pref.padMode()))}</div>`)}
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
       <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
         ${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
@@ -877,6 +881,7 @@
   }
   function closeSheet() {
     P.sheet = false;
+    P.asking = false;
     P.rv = P.rvAll = null;
     el.sheet.classList.remove('on', 'drag', 'ph-rvsheet');
     if (bp && !bp.busy) bpLight(false);
@@ -1655,6 +1660,16 @@
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();
+      case 'padmode-roll': { const k = PAD_MODES[(PAD_MODES.indexOf(pref.padMode()) + 1) % PAD_MODES.length]; buzz(); P.padChoice = ''; await save('pad_tv', k === 'ask' ? null : k === 'bp'); return bp ? bpDraw() : null; }
+      // The controller prompt's answers, kept for next time when the player asks.
+      case 'pad-bp': case 'pad-phone': {
+        const k = b.dataset.act === 'pad-bp' ? 'bp' : 'phone';
+        P.padChoice = k;
+        P.asking = false;
+        if (P.padKeep) await save('pad_tv', k === 'bp');
+        if (k === 'bp') return toTV();
+        return padNav('start');
+      }
       case 'fts-next': buzz(); P.fts = Math.min(FTS.length - 1, P.fts + 1); return ftsDraw();
       case 'fts-back': buzz(); P.fts = Math.max(0, P.fts - 1); return ftsDraw();
       case 'fts-done': return ftsDone();
@@ -1749,6 +1764,7 @@
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
     if (key === 'padtv') return save('pad_tv', on);
+    if (key === 'padkeep') { P.padKeep = on; b.setAttribute('aria-checked', String(on)); return; }
     if (key === 'padstick') return saveSettings({ pad_stick: on }, true);
     if (key === 'bpstart') return saveSettings({ start_in_tv: on }, true);
     if (key === 'lite' || key === 'still' || key === 'contrast') {
@@ -1779,6 +1795,7 @@
       lp.style.transform = `translateX(${-i * 100}%)`;
       return;
     }
+    if (key === 'padmode') { P.padChoice = ''; return save('pad_tv', i === 0 ? null : i === 1); }
     if (key === 'theme') {
       await saveUi({ theme: THEMES[i] === 'light' ? 'light' : 'dark', oled: THEMES[i] === 'oled' }, true);
       paintTheme();
@@ -2324,7 +2341,7 @@
       ${go('tv', t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), 'data-act="bpstyle-roll" data-key="s-style"', pref.bpStyle() === 'full' ? t('Full') : t('Phone'))}
       ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
       ${row(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), 'bpstart', !!S.settings.start_in_tv)}
-      ${row(t('Open with a Controller'), t('Switches when you press a button on one'), 'padtv', pref.padTv())}
+      ${go('pad', t('When a Controller Connects'), t('In the phone view: ask, switch to this view, or keep the phone view.'), 'data-act="padmode-roll" data-key="s-pad"', t(PAD_NAMES[pref.padMode()]))}
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
@@ -2828,7 +2845,111 @@
   window.phoneOn = () => P.on;
   window.phoneBack = back;
   // Whether a controller's button press should switch to Big Picture mode (Settings, here).
-  window.phonePadTv = () => pref.padTv();
+  window.phonePadTv = () => pref.padMode() === 'bp';
+
+  // ---------- a controller in the phone layout ----------
+  // A controller's press while the phone layout is up (tv.js). Ask: a prompt to switch to the
+  // controller view or keep this one. Controller View: Big Picture. Phone View: the controller moves a
+  // highlight around this layout, as in Big Picture (the d-pad, A, B, LB and RB for the tabs).
+  const padWant = () => P.padChoice || pref.padMode();
+  function phonePad(b) {
+    if (!P.on) return false;
+    if (P.asking) return padNav(b);
+    const want = padWant();
+    if (b === 'menu-hold' && want !== 'bp') return true;
+    if (want === 'bp') { toTV(); return true; }
+    if (want === 'ask') { padAsk(); return true; }
+    return padNav(b);
+  }
+  // Android tells the page about a controller once a button on it is pressed.
+  function phonePadHello() {
+    if (!P.on || P.asking) return;
+    const want = padWant();
+    if (want === 'bp') toTV();
+    else if (want === 'ask') padAsk();
+  }
+  function padAsk() {
+    if (P.asking) return;
+    P.asking = true;
+    P.padKeep = false;
+    buzz('open');
+    sheet(`<span class="ph-ei" style="margin:10px 0 6px">${ic('pad')}</span><h2 class="ph-disp">${esc(t('Controller Connected'))}</h2>
+      <p class="ph-mut" style="line-height:1.5;margin:8px 0 18px">${esc(t('Switch to the controller view, made for playing from the couch, or keep the phone view and move around it with your controller.'))}</p>
+      <button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="pad-bp">${ic('tv', 's')}${esc(t('Switch to Controller View'))}</button>
+      <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="pad-phone" style="margin-top:10px">${ic('phone', 's')}${esc(t('Keep Phone View'))}</button>
+      <div class="ph-srow" style="margin-top:14px"><span class="ph-col ph-grow"><b>${esc(t('Remember My Choice'))}</b><small>${esc(t('You can change it in Settings.'))}</small></span>${sw('padkeep', false)}</div>`);
+    // The controller moves around the prompt from its first button.
+    requestAnimationFrame(() => padNav('start'));
+  }
+  // Where the controller is now: the sheet when one is up, else the page on top, and the tabs.
+  function padScope() {
+    if (P.sheet) return [el.sheet];
+    const page = P.search ? el.so : P.stack.length ? el.gp : P.subs.length ? el.sp : $('#ph-v-' + P.tab, root);
+    return [page, el.nav, el.mini].filter(Boolean);
+  }
+  const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter((b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length);
+  function padLight(b) {
+    for (const x of root.querySelectorAll('.ph-padon')) if (x !== b) x.classList.remove('ph-padon');
+    if (!b) return;
+    b.classList.add('ph-padon');
+    padShow(b);
+  }
+  // Into view: each row or page around it that scrolls (and only those, never the pages side by
+  // side), clear of the bars over the page.
+  function padShow(b) {
+    const how = still() ? 'auto' : 'smooth', r = b.getBoundingClientRect();
+    for (let n = b.parentElement; n && n !== root; n = n.parentElement) {
+      const cs = getComputedStyle(n), box = n.getBoundingClientRect();
+      if (/auto|scroll/.test(cs.overflowX) && n.scrollWidth > n.clientWidth + 2) {
+        const dx = r.left < box.left + 16 ? r.left - box.left - 16 : r.right > box.right - 16 ? r.right - box.right + 16 : 0;
+        if (dx) n.scrollBy({ left: dx, behavior: how });
+      }
+      if (/auto|scroll/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 2) {
+        const top = box.top + 96, bottom = box.bottom - 120;
+        const dy = r.top < top ? r.top - top : r.bottom > bottom ? Math.min(r.bottom - bottom, r.top - top) : 0;
+        if (dy) n.scrollBy({ top: dy, behavior: how });
+        break;
+      }
+    }
+  }
+  function padNav(b) {
+    root.classList.add('ph-padnav');
+    const all = padItems(), cur = all.find((x) => x.classList.contains('ph-padon'));
+    if (b === 'start' || !cur) {
+      if (b !== 'start' && !['up', 'down', 'left', 'right'].includes(b)) return true;
+      padLight(all.find((x) => !x.closest('.ph-nav')) || all[0]);
+      return true;
+    }
+    switch (b) {
+      case 'up': case 'down': case 'left': case 'right': {
+        // The page first, then the tabs once the page has nothing more that way (they float over it).
+        const side = (x) => !!x.closest('.ph-nav,.ph-mini'), r = cur.getBoundingClientRect();
+        const next = (!side(cur) && bpNext(all.filter((x) => !side(x)), cur, r, b)) || bpNext(all, cur, r, b);
+        if (next) { buzz('tick'); padLight(next); break; }
+        // Nothing more that way: a long page scrolls a step, else a soft bump.
+        const sc = cur.closest('.ph-view,.ph-gp,.ph-sp,.ph-so,.ph-sheet');
+        if (sc && (b === 'up' || b === 'down') && sc.scrollHeight > sc.clientHeight + 2) sc.scrollBy({ top: (b === 'down' ? 1 : -1) * sc.clientHeight * 0.6, behavior: still() ? 'auto' : 'smooth' });
+        else buzz('bump');
+        break;
+      }
+      case 'a': if (cur.matches('input')) cur.focus(); else cur.click(); setTimeout(() => padLight(padItems().find((x) => x.classList.contains('ph-padon')) || null), 0); break;
+      case 'b': if (P.asking) { closeSheet(); P.asking = false; P.padChoice = P.padChoice || 'phone'; } else back(); requestAnimationFrame(() => padNav('start')); break;
+      case 'x': case 'y': { const id = cur.dataset.open || cur.dataset.id; if (id && appOf(id) && !P.sheet) menuSheet(id); requestAnimationFrame(() => padNav('start')); break; }
+      case 'lb': case 'rb': {
+        if (P.sheet || P.stack.length || P.subs.length || P.search) break;
+        const tabs = pref.tabs(), i = tabs.indexOf(P.tab);
+        buzz('tab');
+        go(tabs[(i + (b === 'rb' ? 1 : tabs.length - 1)) % tabs.length]);
+        requestAnimationFrame(() => padNav('start'));
+        break;
+      }
+      // Menu: straight to the controller view.
+      case 'menu': toTV(); break;
+    }
+    return true;
+  }
+  window.phonePad = phonePad;
+  window.phonePadHello = phonePadHello;
 
   // Keep the pages current while things happen elsewhere.
   const phases = {};

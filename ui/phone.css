@@ -793,6 +793,9 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpchips2::-webkit-scrollbar{display:none}
 .ph-bpchips2 .ph-chip{flex:none;background:var(--glass2)}
 .ph-bpchips2 .ph-chip.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+/* A controller in the phone layout: a clear ring on what A presses, clear of the bars. */
+#phone.ph-padnav .ph-padon{outline:3px solid var(--acc);outline-offset:3px;scroll-margin:96px 24px 120px}
+#phone:not(.ph-padnav) .ph-padon{outline:0}
 /* Library as Cover Flow: the row is drawn in 3D around the cover in the middle. */
 .ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important;--fw:calc(min(50vh, 340px) / 1.5)}
 .ph-bpflow .ph-bphead{flex:none}
