@@ -8255,6 +8255,13 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
     Ok(f)
 }
 
+/// PC Discovery on a phone: the PC list (catalog::pc_list), which the phone layout shows beside its
+/// own games when the player switched it on.
+#[tauri::command]
+async fn pc_list(st: State<'_, App>, force: bool) -> Res<Value> {
+    Ok(catalog::pc_list(&st.http, &st.dir, force).await?.data)
+}
+
 /// Forgejo projects' own recomplauncher.json, read in the background when it isn't on disk yet or
 /// is old (`force`: the player pressed Refresh). The window hears when one came or changed
 /// ("profiles-fresh"), so Easy Setup shows for it.
@@ -11356,7 +11363,7 @@ pub fn run() {
             forget_game,
             remove_github,
             take_options_asked,
-            get_state, get_catalog, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
+            get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,

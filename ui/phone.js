@@ -177,6 +177,60 @@
     poolMemo = Object.assign(k, { list: oneEach(visible().filter((a) => forOS(a) && !a.soon)).map((a) => byId(a.id) || a) });
     return poolMemo.list;
   };
+  // ---------- PC Discovery ----------
+  // A switch in Settings: the Catalog gets a Phone | PC choice, and PC lists the recomps that play
+  // on a computer, to look through, read about and save (a saved game follows the account to
+  // RecompLauncher on the computer). They come from the PC list (pc_list in lib.rs), kept apart
+  // from the phone's own, and are joined to the catalog here marked pc_only, so their pages,
+  // search and Save work as any game's; nothing installs them. A game the phone has shows once,
+  // as its phone version, and a PC game with several versions once, as the website's pick.
+  const pcOn = () => !!ui().pc_discovery;
+  const pcView = () => pcOn() && !!P.pcCat;
+  const PCX = { data: null, asked: false, failed: false };
+  function pcLoad(force) {
+    if (!pcOn() || (PCX.asked && !force)) return;
+    PCX.asked = true;
+    PCX.failed = false;
+    invoke('pc_list', { force: !!force }).then((d) => { PCX.data = d; pcMix(); soon(); }, () => { PCX.asked = false; PCX.failed = !PCX.data; soon(); });
+  }
+  // The PC list joined to the catalog, or taken out again once switched off. The catalog is a new
+  // object after each refresh, so it's joined again then.
+  function pcMix() {
+    const cat = S.cat;
+    if (!cat) return;
+    const want = pcOn() && PCX.data && Array.isArray(PCX.data.apps) ? PCX.data : null;
+    const was = cat.pcMix;
+    if ((was ? was.data : null) === want) return;
+    if (was) { cat.apps = cat.apps.filter((a) => !a.pc_only); cat.developers = was.developers; cat.origins = was.origins; delete cat.pcMix; }
+    if (!want) return;
+    const have = new Set(cat.apps.map((a) => a.id));
+    const add = want.apps.filter((a) => a && a.id && !have.has(a.id) && !a.soon && !a.custom).map((a) => Object.assign({}, a, { pc_only: true }));
+    const mine = new Map(add.map((a) => [a.id, a]));
+    for (const ti of want.titles || []) {
+      const ids = ti.pc || [], vers = ids.map((id) => mine.get(id)).filter(Boolean);
+      if (!vers.length) continue;
+      const pick = String(ti.pick || '').replace(/^pc:/, '');
+      const lead = ids.some((id) => have.has(id)) ? null : vers.find((a) => a.id === pick) || [...vers].sort(byDl)[0];
+      for (const a of vers) if (a !== lead) a.pc_alt = true;
+    }
+    const devs = new Set((cat.developers || []).map((d) => d && d.slug)), cons = new Set((cat.origins || []).map((o) => o.id));
+    cat.pcMix = { data: want, developers: cat.developers, origins: cat.origins };
+    cat.developers = [...(cat.developers || []), ...(want.developers || []).filter((d) => d && d.slug && !devs.has(d.slug))];
+    cat.origins = [...(cat.origins || []), ...(want.origins || []).filter((o) => o && o.id && !cons.has(o.id))];
+    cat.apps = [...cat.apps, ...add];
+  }
+  let pcMemo = null;
+  const pcPool = () => {
+    pcMix();
+    const k = { idx: index(), hid: hiddenSet(), ai: !!S.settings.hide_ai };
+    if (pcMemo && pcMemo.idx === k.idx && pcMemo.hid === k.hid && pcMemo.ai === k.ai) return pcMemo.list;
+    pcMemo = Object.assign(k, { list: visible().filter((a) => a.pc_only && !a.pc_alt && !a.soon).map((a) => byId(a.id) || a) });
+    return pcMemo.list;
+  };
+  // The Catalog's games: the phone's, or the PC's with PC chosen.
+  const catPool = () => (pcView() ? pcPool() : pool());
+  // Where a PC game plays: Windows, Linux, Mac.
+  const pcWhere = (a) => runsOn(a).map((k) => OS_NAME[k]).join(', ') || 'PC';
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
   const conName = (a) => originName(a.origin) || '';
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
@@ -187,9 +241,9 @@
   const isBusy = (a) => stateOf(a) === 'busy';
   const jobOf = (id) => S.jobs[id] || (S.paused || {})[id];
   // The consoles that have games here, the fullest first: [{ k, name, list }].
-  function consoles() {
+  function consoles(list = pool()) {
     const by = new Map();
-    for (const a of pool()) {
+    for (const a of list) {
       if (!a.origin) continue;
       if (!by.has(a.origin)) by.set(a.origin, []);
       by.get(a.origin).push(a);
@@ -248,6 +302,7 @@
       case 'installed': case 'running': return `<button type="button" class="ph-gb op ph-press" data-act="play" data-id="${id}">${esc(t('Open'))}</button>`;
       case 'get': return `<button type="button" class="ph-gb ph-press" data-act="install" data-id="${id}">${esc(t('Get'))}</button>`;
       case 'uninstalling': case 'settingup': return '<span class="ph-gb"><span class="ph-spin s"></span></span>';
+      case 'nobuild': return a.pc_only ? `<span class="ph-gb pc" title="${esc(pcWhere(a))}">${ic('tv', 's')}PC</span>` : '';
       default: return '';
     }
   }
@@ -342,15 +397,21 @@
     return `<button type="button" class="ph-con ph-press" data-con="${esc(c.k)}" data-key="c:${esc(c.k)}" style="--c:${conColor(c.k)}"><span class="glow"></span>${pics}<span class="k">${conDot(c.k, true)}<b>${esc(c.name)}</b>${count}</span></button>`;
   }
   function viewCatalog() {
-    const all = pool(), cons = consoles();
+    const all = catPool(), cons = consoles(all), pc = pcView();
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Catalog'))}</h1><p class="ph-vs">${esc(tf('{games} across {consoles}', { games: tn(all.length, '1 game', '{n} games'), consoles: tn(cons.length, '1 console', '{n} consoles') }))}</p></header>`;
-    if (!all.length) return head + (gate() || empty('catalog', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('No games yet'))));
+    // With PC Discovery on: the phone's games or the PC's.
+    const sys = pcOn() ? `<div class="ph-padx ph-catsys" data-key="sys"><div class="ph-pick">${seg('catsys', [`${ic('phone', 's')}${esc(t('Phone'))}`, `${ic('tv', 's')}PC`], pc ? 1 : 0, true)}</div></div>` : '';
+    if (!all.length) {
+      const why = pc ? empty('tv', esc(PCX.failed ? t("Can't reach recomplauncher.com right now.") : t('Loading…'))) : gate() || empty('catalog', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('No games yet')));
+      return head + sys + why;
+    }
     const az = sortList(all);
     // All games come in a few rows at a time as the page scrolls down (moreGames), not all at once.
     const shown = az.slice(0, P.allN);
     const sortBtn = `<button type="button" class="ph-sortb ph-press" data-act="sort" data-key="sortb" aria-label="${esc(t('Sort'))}">${ic('sort', 's')}${esc(sortName())}</button>`;
     const tail = shown.length < az.length ? `<div class="ph-gridmore" data-key="allmore"><span class="ph-spin"></span></div>` : '';
-    return `${head}
+    return `${head}${sys}
+      ${pc ? `<div class="ph-padx" data-key="pcnote"><p class="ph-pcnote">${esc(t('These play on a computer. Save one and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.'))}</p></div>` : ''}
       <div class="ph-padx" data-key="find" style="margin-top:6px"><button type="button" class="ph-sfield ph-press" data-act="search">${ic('search')}<span>${esc(t('Search games, consoles, developers'))}</span></button></div>
       <section class="ph-sec" data-key="cons">${secHead(t('Consoles'), `<button type="button" data-sub="cons">${esc(t('See All'))}</button>`)}<div class="ph-cons">${cons.slice(0, 4).map((c) => conTile(c)).join('')}</div></section>
       <section class="ph-sec" data-key="all">${secHead(t('All Games'), sortBtn)}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
@@ -547,6 +608,7 @@
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
       <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
         ${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
+        ${srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn()))}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
@@ -593,6 +655,7 @@
     if (st === 'uninstalling') return `<div class="ph-dl mid"><span class="ph-spin"></span><span>${esc(t('Uninstalling…'))}</span></div>`;
     if (st === 'soon') return `<button type="button" class="ph-btn pri" disabled>${esc(t('Coming Soon'))}</button>${saveBtn}`;
     if (st === 'get') return `<button type="button" class="ph-btn pri ph-press" data-act="install" data-id="${id}">${ic('downloads', 's')}${esc([t('Install'), sizeOf(a)].filter(Boolean).join(' · '))}</button>${saveBtn}`;
+    if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
     return `<button type="button" class="ph-btn pri" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] || 'Android' }))}</button>`;
   }
   function gameHTML(a) {
@@ -615,6 +678,7 @@
         ${stats.length ? `<div class="ph-stats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
+        ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         ${playBox(a)}
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
@@ -821,11 +885,11 @@
   }
   function subHTML(s) {
     if (s.t === 'con') {
-      const c = consoles().find((x) => x.k === s.k) || { k: s.k, name: originName(s.k), list: [] };
+      const c = consoles(s.pc ? pcPool() : pool()).find((x) => x.k === s.k) || { k: s.k, name: originName(s.k), list: [] };
       return `<span class="ph-spglow" style="--c:${conColor(c.k)}"></span>${subHead(c.name, tn(c.list.length, '1 game', '{n} games'), c.k)}<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px">${c.list.map((a) => card(a, listLine(a, 'dl'))).join('')}</div></div>`;
     }
     if (s.t === 'cons') {
-      const cons = consoles();
+      const cons = consoles(s.pc ? pcPool() : pool());
       return subHead(t('Consoles'), tn(cons.length, '1 console', '{n} consoles')) + `<div class="ph-in"><div class="ph-cons list">${cons.map((c) => conTile(c, true)).join('')}</div></div>`;
     }
     if (s.t === 'list') {
@@ -895,6 +959,8 @@
   function openSub(s) {
     const sp = el.sp;
     buzz();
+    // A console's games, from the Catalog with PC chosen (or a page opened from there): its PC games.
+    if ((s.t === 'con' || s.t === 'cons') && s.pc == null) s.pc = P.subs.length ? !!P.subs[P.subs.length - 1].pc : P.tab === 'catalog' && !P.search && pcView();
     if (P.subs.length) {
       P.subs[P.subs.length - 1].y = sp.scrollTop;
       P.subs.push(s);
@@ -933,8 +999,10 @@
     }
     const hay = (a) => `${a.name} ${a.game || ''} ${devName(a)} ${conName(a)} ${GENRES[a.genre] || ''}`;
     const found = pool().filter((a) => sMatch(hay(a), q)).sort(byDl);
-    if (!found.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
-    return `<p class="n">${esc(tn(found.length, '1 result', '{n} results'))}</p><div class="ph-in">${found.slice(0, 60).map((a) => lrow(a)).join('')}</div>`;
+    const onPc = pcOn() ? pcPool().filter((a) => sMatch(hay(a), q)).sort(byDl) : [];
+    if (!found.length && !onPc.length) return `<div class="ph-in">${empty('search', esc(t('Nothing matches that. Try a game, a console or a developer.')))}</div>`;
+    const pcPart = onPc.length ? `<h2>${esc(t('On PC'))}</h2><div class="ph-in">${onPc.slice(0, 30).map((a) => lrow(a)).join('')}</div>` : '';
+    return `<p class="n">${esc(tn(found.length + onPc.length, '1 result', '{n} results'))}</p>${found.length ? `<div class="ph-in">${found.slice(0, 60).map((a) => lrow(a)).join('')}</div>` : ''}${pcPart}`;
   }
   function openSearch() {
     const so = el.so;
@@ -1520,6 +1588,7 @@
   function drawView(k) {
     const v = viewEl(k);
     if (!v) return;
+    pcMix();
     stale.delete(k);
     paint(v, (VIEW[k] || viewHome)());
     // A tall screen shows the end of All games without a scroll: the next rows come in right away.
@@ -1583,6 +1652,7 @@
   // Everything on screen, brought up to date in place.
   function refresh() {
     if (!P.on) return;
+    pcMix();
     // Big Picture mode covers the phone layout: only it is drawn again, the rest once it closes.
     if (bp) return bpDraw();
     // Only what's on screen now: the tab showing (none while a game's page covers the tabs).
@@ -1737,7 +1807,7 @@
       case 'subback': return closeSub();
       case 'search': return openSearch();
       case 'search-close': return closeSearch();
-      case 'search-cons': closeSearch(); return openSub({ t: 'cons' });
+      case 'search-cons': closeSearch(); return openSub({ t: 'cons', pc: false });
       case 'install': buzz(); await startInstall(id); return refresh();
       case 'update': buzz(); await updateGame(id); return refresh();
       case 'update-all': buzz(); for (const a of updatesList()) await updateGame(a.id); return refresh();
@@ -1817,6 +1887,7 @@
         S.refreshedAt = Date.now();
         toast(t('Getting the newest list…'));
         await loadCatalog(true);
+        if (pcOn()) pcLoad(true);
         if (typeof androidSync === 'function') await androidSync();
         S.rels = {};
         toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('The Catalog is up to date.'));
@@ -1888,6 +1959,13 @@
     if (key === 'cvl' || key === 'gnames' || key === 'gmedia') { await saveUi({ [{ cvl: 'cover_labels', gnames: 'game_names', gmedia: 'game_media' }[key]]: on }, true); return refresh(); }
     if (key === 'usage' || key === 'stats') return saveSettings({ [key === 'usage' ? 'share_usage' : 'share_stats']: on, data_asked: true }, true);
     if (key === 'hideai') { await saveSettings({ hide_ai: on }, true); return refresh(); }
+    if (key === 'pcdisc') {
+      await saveUi({ pc_discovery: on }, true);
+      if (on) pcLoad(); else P.pcCat = false;
+      pcMix();
+      for (const k of pref.tabs()) stale.add(k);
+      return refresh();
+    }
     if (key === 'revask') return window.setReviewAsk && window.setReviewAsk(on);
     if (key === 'revnever') return window.setReviewAsk && window.setReviewAsk(!on);
     if (key === 'cloudall') { await setCloudAll(on); return refresh(); }
@@ -1912,6 +1990,15 @@
       paintTheme();
       applyLook();
       return saving;
+    }
+    if (key === 'catsys') {
+      P.pcCat = i === 1;
+      P.allN = ALL_STEP;
+      if (P.pcCat) pcLoad();
+      const v = viewEl('catalog');
+      drawView('catalog');
+      if (v) { v.scrollTop = 0; wakePics(v); }
+      return;
     }
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
@@ -2021,7 +2108,7 @@
 
   // The next rows of All games, once the page is near its end. A screenful stays ready below.
   function moreGames(n) {
-    if (P.allN >= pool().length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.5) return;
+    if (P.allN >= catPool().length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.5) return;
     P.allN += ALL_STEP;
     drawView('catalog');
   }
@@ -2976,6 +3063,7 @@
     drawMini();
     filesCheck();
     if (!P.booted) boot();
+    if (pcOn()) setTimeout(() => pcLoad(), 4000);
   }
   function leave() {
     P.on = false;
