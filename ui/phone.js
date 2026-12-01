@@ -800,11 +800,21 @@
     if (tick && best !== consFlow.i) buzz('tick');
     consFlow.i = best;
   }
+  // A page that slid in from the side: its pictures on screen load now. They were off to the side
+  // when it was drawn, and the WebView doesn't look at lazy pictures again until the page scrolls,
+  // so the first screen of Consoles showed empty tiles until a scroll away and back.
+  function wakePics(box) {
+    const h = window.innerHeight, w = window.innerWidth;
+    for (const i of box.querySelectorAll('img[loading="lazy"]')) {
+      const r = i.getBoundingClientRect();
+      if (r.width && r.bottom > 0 && r.top < h * 1.5 && r.right > 0 && r.left < w) i.loading = 'eager';
+    }
+  }
   // One page inside a tab pushes the next straight in (or pops back): a copy of the page that's
   // leaving slides away while the new one slides over, so the tab underneath never shows through.
   function subSwap(dir) {
     const sp = el.sp, s = P.subs[P.subs.length - 1], y = sp.scrollTop, E = 'cubic-bezier(.22,1,.36,1)';
-    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); requestAnimationFrame(() => consFlow()); return; }
+    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); requestAnimationFrame(() => { consFlow(); wakePics(sp); }); return; }
     const ghost = sp.cloneNode(true);
     ghost.removeAttribute('id');
     ghost.style.cssText = 'pointer-events:none;transform:none;z-index:' + (dir > 0 ? 30 : 31);
@@ -813,6 +823,7 @@
     sp.innerHTML = subHTML(s);
     sp.scrollTop = dir > 0 ? 0 : (s.y || 0);
     requestAnimationFrame(() => consFlow());
+    setTimeout(() => wakePics(sp), dir > 0 ? 560 : 480);
     if (dir > 0) {
       sp.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 540, easing: E });
       ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateX(-22%)', opacity: 0.4 }], { duration: 540, easing: E, fill: 'forwards' }).onfinish = () => ghost.remove();
@@ -838,7 +849,7 @@
     sp.style.transition = 'transform 560ms var(--soft)';
     sp.style.transform = 'none';
     depth();
-    setTimeout(() => consFlow(), 580);
+    setTimeout(() => { consFlow(); wakePics(sp); }, 580);
   }
   function closeSub(all) {
     const sp = el.sp;
