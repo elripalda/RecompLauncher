@@ -562,6 +562,16 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svrow>button:first-child{display:flex;align-items:center;gap:12px;flex:1;min-width:0;text-align:left}
 .ph-svrow .ph-cover{width:46px;border-radius:10px;flex:none}
 .ph-svrow .ph-gsub{font-size:11.5px}
+.ph-clcov{width:46px;aspect-ratio:2/3;border-radius:10px;flex:none;display:grid;place-items:center;background:var(--p3);color:var(--mut)}
+.ph-clcov.sm{width:100%;height:100%;border-radius:0}
+.ph-cltags{gap:6px;flex-wrap:wrap}
+.ph-clload{gap:12px;padding-top:6px;padding-bottom:6px}
+.ph-cltags .ph-svb .ph-ic{width:12px;height:12px}
+.ph-cleye{display:flex;align-items:center;gap:6px}
+.ph-cleye .ph-ic{width:13px;height:13px}
+.ph-clstep{color:var(--fg)}
+.ph-clstep>.ph-ic{color:var(--mut)}
+.ph-clnote{font-size:12.5px;line-height:1.45;margin:6px 0 4px}
 .ph-svm{align-items:flex-end;gap:2px;flex:none}
 .ph-svm b{font-size:12.5px;white-space:nowrap}
 .ph-svm small{color:var(--mut);font-size:11px}

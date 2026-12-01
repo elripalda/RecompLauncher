@@ -3873,5 +3873,8 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Qua Proton, đường dẫn tới bản sao của bạn sẽ được lưu theo kiểu Windows, và sẽ hỏng ngay khi thư viện hoặc bản sao bị di chuyển.",
  "One of its arguments has a quote in it, which launch options can't hold.": "Một đối số của nó có dấu ngoặc kép, thứ mà tùy chọn khởi chạy không chứa được.",
  "Its program is outside the game's folder.": "Chương trình của nó nằm ngoài thư mục trò chơi.",
- "How it starts can't be written as launch options exactly.": "Cách nó khởi động không thể viết chính xác thành tùy chọn khởi chạy."
+ "How it starts can't be written as launch options exactly.": "Cách nó khởi động không thể viết chính xác thành tùy chọn khởi chạy.",
+ "In Your Cloud": "Trên đám mây của bạn",
+ "Put these back from RecompLauncher on your PC.": "Khôi phục các bản này từ RecompLauncher trên PC của bạn.",
+ "Install this game on the phone to put one back.": "Cài trò chơi này trên điện thoại để khôi phục một bản."
 }

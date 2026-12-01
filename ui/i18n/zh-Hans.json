@@ -3753,5 +3753,9 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "通过 Proton 时，你的副本路径会按 Windows 的方式保存，一旦游戏库或副本移动就会失效。",
  "One of its arguments has a quote in it, which launch options can't hold.": "它的某个参数里有引号，启动选项无法保存。",
  "Its program is outside the game's folder.": "它的程序在游戏文件夹之外。",
- "How it starts can't be written as launch options exactly.": "它的启动方式无法准确写成启动选项。"
+ "How it starts can't be written as launch options exactly.": "它的启动方式无法准确写成启动选项。",
+ "In Your Cloud": "你的云端",
+ "PC": "电脑",
+ "Put these back from RecompLauncher on your PC.": "请在电脑上的 RecompLauncher 中恢复。",
+ "Install this game on the phone to put one back.": "在手机上安装此游戏即可恢复。"
 }
