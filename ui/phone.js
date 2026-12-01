@@ -2102,8 +2102,8 @@
   // art over a shelf of covers, and rows under it), Library, Catalog, Downloads, Achievements and
   // Settings, a game's full page (reviews, what it is, its README, notes and updates) and its menu.
   // Drawn over the phone layout, which waits underneath as it was.
-  const BP_TABS = [['home', N_('Home')], ['library', N_('Library')], ['catalog', N_('Catalog')], ['downloads', N_('Downloads')], ['ach', N_('Achievements')], ['settings', N_('Settings')]];
-  const BP_ICON = { home: 'home', library: 'library', catalog: 'catalog', downloads: 'downloads', ach: 'trophy', settings: 'settings' };
+  const BP_TABS = [['home', N_('Home')], ['library', N_('Library')], ['catalog', N_('Catalog')], ['downloads', N_('Downloads')], ['saves', N_('Saves')], ['ach', N_('Achievements')], ['settings', N_('Settings')]];
+  const BP_ICON = { home: 'home', library: 'library', catalog: 'catalog', downloads: 'downloads', saves: 'saves', ach: 'trophy', settings: 'settings' };
   const BP_STEP = 36;
   const GLYPHS = [['', N_('Automatic')], ['xbox', 'Xbox'], ['ps', 'PlayStation'], ['nintendo', 'Nintendo'], ['steam', 'Steam']];
   const bpTabKey = () => BP_TABS[bp.tab][0];
@@ -2257,6 +2257,32 @@
   }
   // Achievements: the player's profile, Beaten and Mastered games, recent unlocks and the
   // leaderboard for testers; what it is and how to join for everyone else.
+  // Saves: the copies kept after each session and cloud saves, as the phone layout's Saves tab has them.
+  // A game opens its copies (restore one); the arrow backs it up now.
+  function bpSaves() {
+    const o = S.savesAll, acc = S.account || {};
+    const head = `<div class="ph-bphead" data-key="svh"><h2>${esc(t('Saves'))}</h2><span class="ph-mut">${esc(t('After every session the launcher keeps a copy. Restore an older one any time.'))}</span></div>`;
+    if (!o) { savesLoad(); return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}<div class="ph-bpempty" data-f data-key="svload"><span class="ph-spin"></span><span>${esc(t('Loading…'))}</span></div></div></div>`; }
+    const known = (o.games || []).map((x) => ({ ...x, a: appOf(x.id) })).filter((x) => x.a && x.known !== false);
+    const withSaves = known.filter((x) => x.copies).sort((x, y) => ((y.newest || {}).when || 0) - ((x.newest || {}).when || 0));
+    const rest = known.filter((x) => !x.copies);
+    const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024;
+    const access = known.length && P.files === false ? `<button type="button" class="ph-bprow ph-press" data-act="files" data-key="sv-acc">${ic('key', 's')}<span class="ph-col ph-grow"><span>${esc(t('Allow All Files Access'))}</span><small>${esc(t('Android asks first. Allow it once and the launcher can copy your games\' saves.'))}</small></span></button>` : '';
+    const cloud = acc.signedIn
+      ? `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(t('Back Up to the Cloud'))}</span><small>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</small></span>${sw('cloudall', ui().cloud_all === true)}</div>`
+      : `<button type="button" class="ph-bprow ph-press" data-act="signin" data-key="sv-in">${ic('cloud', 's')}<span class="ph-col ph-grow"><span>${esc(t('Cloud Saves'))}</span><small>${esc(t('Sign in to keep your saves in the cloud.'))}</small></span><b class="val">${esc(t('Sign In'))}</b></button>`;
+    const busy = (id) => !!(S.running && S.running.has && S.running.has(id));
+    const row = (x) => lrow(x.a, {
+      sub: `${esc([tf('Last saved {when}', { when: ago((x.newest || {}).when) }), tn(x.copies, '1 copy', '{n} copies'), fmtB(x.size)].filter(Boolean).join(' · '))} ${svBadge(x)}`,
+      right: `<button type="button" class="ph-ibtn solid ph-press" data-act="backup" data-id="${esc(x.id)}" data-key="svb:${esc(x.id)}" aria-label="${esc(t('Back Up Now'))}"${busy(x.id) ? ' disabled' : ''}>${ic('up', 's')}</button>`,
+    }).replace(`data-open="${esc(x.id)}"`, `data-act="copies" data-id="${esc(x.id)}"`);
+    const quiet = (x) => lrow(x.a, { sub: esc(x.found ? t('Saves found, copied after you play') : t('Not played yet')), right: '' });
+    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}
+      ${withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : ''}
+      ${rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : ''}
+      ${!known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : ''}
+    </div></div>`;
+  }
   function bpAch() {
     const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
     const signed = !!(S.account && S.account.signedIn);
@@ -2397,6 +2423,7 @@
     else if (k === 'home') body = bpHome();
     else if (k === 'downloads') body = bpDownloads();
     else if (k === 'ach') body = bpAch();
+    else if (k === 'saves') body = bpSaves();
     else if (k === 'settings') body = bpSettings();
     else body = bpGridHTML();
     return top + body;

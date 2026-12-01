@@ -119,3 +119,11 @@ test('Start-up: the wall of covers shows once its covers have decoded, and is pl
   assert.match(phone, /Promise\.race\(\[Promise\.all\(first\), wait\(350\)\]\)\.then\(\(\) => requestAnimationFrame\(\(\) => w\.classList\.add\('on'\)\)\);/);
   assert.match(css, /\.ph-wall\.on\{opacity:\.52\}/);
 });
+
+test('Phone Big Picture has a Saves section: copies to restore, back up now, and cloud saves', () => {
+  assert.match(phone, /\['saves', N_\('Saves'\)\]/);
+  assert.match(phone, /else if \(k === 'saves'\) body = bpSaves\(\);/);
+  assert.match(phone, /function bpSaves\(\) \{/);
+  assert.match(phone, /\.replace\(`data-open="\$\{esc\(x\.id\)\}"`, `data-act="copies" data-id="\$\{esc\(x\.id\)\}"`\)/);
+  assert.match(phone, /data-act="backup" data-id="\$\{esc\(x\.id\)\}" data-key="svb:/);
+});
