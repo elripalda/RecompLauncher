@@ -2907,6 +2907,9 @@
   function setPanel(el) {
     const p = $('#tv-setpanel', root);
     if (!p || !el) return;
+    // Anything outside the list (the section's tab, as the page opens by a tap or a click) has
+    // nothing to describe: the first setting shows, rather than an empty panel.
+    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', root) || el;
     const su = S.setup[TV.arg] || {}, k = el.dataset.gset;
     let html, preview = false;
     if (k === '__look' || k === '__amount') {
