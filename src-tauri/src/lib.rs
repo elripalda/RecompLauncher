@@ -2568,7 +2568,7 @@ fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
     match fresh {
         [] => None,
         [a] => Some(("New recomp for a game you own".into(), format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")))),
-        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out. They're on Home.", str_of(a, "name"), rest.len()))),
+        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out.", str_of(a, "name"), rest.len()))),
     }
 }
 
@@ -14099,6 +14099,6 @@ mod new_listings_tests {
         let (title, body) = owned_news(&[&a]).unwrap();
         assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
         let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
-        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out. They're on Home."));
+        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
     }
 }
