@@ -782,12 +782,19 @@
     const ms = (p.mastered || []).map((m) => Object.assign({ kind: 'm' }, m));
     const done = ms.concat((p.beaten || []).filter((b) => !ms.some((m) => m.id === b.id)).map((b) => Object.assign({ kind: 'b' }, b)));
     const recent = (p.recent || []).slice(0, 8), rows = (pg.board || []).slice(0, 10);
-    const gm = (m) => { const a = appOf(m.id) || { id: m.id, name: m.name || m.id, cover: m.cover }; return card(a, esc(m.kind === 'm' ? t('Mastered') : t('Beaten'))); };
+    // A game played on a PC that this phone's list doesn't have opens its page on the website.
+    const web = (id) => `data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}"`;
+    const gm = (m) => {
+      const a = appOf(m.id), sub = esc(m.kind === 'm' ? t('Mastered') : t('Beaten'));
+      if (a) return card(a, sub);
+      const b = { id: m.id, name: m.name || m.id, cover: m.cover };
+      return `<button type="button" class="ph-gcard ph-press" ${web(m.id)} data-key="g:${esc(m.id)}">${coverBox(b)}<span class="ph-gname">${esc(b.name)}</span><span class="ph-gsub">${sub}</span></button>`;
+    };
     return `<div class="ph-panel ph-acct"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
         <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
       <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
-      <section class="ph-sec">${secHead(t('Recent Unlocks'))}${recent.length ? `<div class="ph-panel ph-set">${recent.map((r) => `<button type="button" class="ph-srow ph-press ph-achf" data-open="${esc(r.game)}">${star}<div class="t"><b>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</b><span>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}</section>
+      <section class="ph-sec">${secHead(t('Recent Unlocks'))}${recent.length ? `<div class="ph-panel ph-set">${recent.map((r) => `<button type="button" class="ph-srow ph-press ph-achf" ${appOf(r.game) ? `data-open="${esc(r.game)}"` : web(r.game)}>${star}<div class="t"><b>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</b><span>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}</section>
       ${rows.length ? `<section class="ph-sec">${secHead(t('Leaderboard'))}<div class="ph-panel ph-achlb">${rows.map((r) => `<div class="${r.username === u.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div></section>` : ''}`;
   }
   function accountHTML() {
