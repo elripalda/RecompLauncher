@@ -957,11 +957,13 @@
     return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
   // The score as an app store has it: this version's once three or more said, else every version's.
+  // This version's says every version's beside it, as the game page on a PC does: its count and
+  // score differ from All Reviews' and the Versions list's, which are every version's.
   function revScore(rep) {
     const sc = scoreOf(rep.counts, rep.latest), r = sc.r, p = r.pct('runs');
     const what = sc.cur ? tf('This version ({v})', { v: sc.v }) : t('say it plays great');
     const bar = ['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('');
-    return `<div class="ph-revs"><b class="${rvTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="ph-col ph-grow"><span>${esc(what)}</span><small>${esc(tn(r.n, '1 review', '{n} reviews'))}</small></div></div><div class="ph-revbar">${bar}</div>`;
+    return `<div class="ph-revs"><b class="${rvTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="ph-col ph-grow"><span>${esc(what)}</span><small>${esc([tn(r.n, '1 review', '{n} reviews'), sc.cur ? tf('All versions: {pct}%', { pct: sc.all.pct('runs') }) : ''].filter(Boolean).join(' · '))}</small></div></div><div class="ph-revbar">${bar}</div>`;
   }
   function revSay(a) {
     if (!S.library[a.id]) return '';
