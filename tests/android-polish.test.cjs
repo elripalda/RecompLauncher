@@ -133,7 +133,7 @@ test('Which games are installed is asked off the screen\'s thread, once, so the 
   const body = apk.slice(apk.indexOf('fun installed(invoke: Invoke)'), apk.indexOf('private fun offScreen'));
   assert.match(body, /offScreen\(invoke\) \{/);
   assert.match(body, /pm\.getInstalledPackages\(0\)\.map \{ it\.packageName \}\.filter \{ it in want \}/);
-  assert.match(apk, /private fun offScreen\(invoke: Invoke, work: \(\) -> Unit\) \{\n    Thread \{/);
+  assert.match(apk, /private fun offScreen\(invoke: Invoke, work: \(\) -> Unit\) \{\r?\n    Thread \{/);
   const rd = apk.slice(apk.indexOf('fun read(invoke: Invoke)'), apk.indexOf('fun installed(invoke: Invoke)'));
   assert.match(rd, /offScreen\(invoke\) \{/);
 });
