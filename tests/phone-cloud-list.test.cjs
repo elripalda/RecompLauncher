@@ -55,3 +55,11 @@ test('the core asks for the list only on Android', () => {
   assert.match(lib, /android_copies,\s*android_cloud_saves,/);
   assert.match(cloud, /pub async fn account_saves\(app: &AppHandle\) -> Res<Value> \{\s*let v = get\(app, &\[\("a", "saves"\)\]\)\.await\?;/);
 });
+
+test("a PC game the phone doesn't list shows the cover the website gives", () => {
+  const [e] = cloudGames({ games: [{ game: 'pcgame', name: 'PC Game', cover: 'https://x/c.jpg', versions: [{ v: 'a', made: 1, size: 1 }] }] });
+  assert.equal(e.cover, 'https://x/c.jpg');
+  assert.equal(cloudGames({ games: [{ game: 'g', name: 'G', versions: [{ v: 'a', made: 1, size: 1 }] }] })[0].cover, '');
+  assert.match(phone, /const cloudArt = \(e\) => \{ const a = appOf\(e\.id\) \|\| \(e\.cover \? \{ id: e\.id, name: cloudName\(e\), cover: e\.cover \} : null\);/);
+  assert.equal((phone.match(/\$\{cloudArt\(e\)\}/g) || []).length, 2);
+});

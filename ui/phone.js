@@ -694,8 +694,9 @@
       if (!g || typeof g.game !== 'string' || !Array.isArray(g.versions) || !g.versions.length) continue;
       const phone = g.game.endsWith('.android'), id = phone ? g.game.slice(0, -8) : g.game;
       let e = by.get(id);
-      if (!e) by.set(id, (e = { id, name: '', pc: [], phone: [], newest: 0, size: 0 }));
+      if (!e) by.set(id, (e = { id, name: '', cover: '', pc: [], phone: [], newest: 0, size: 0 }));
       if (!e.name || !phone) e.name = String(g.name || '').replace(/ \(Android\)$/, '');
+      if (!e.cover && typeof g.cover === 'string') e.cover = g.cover;
       for (const v of g.versions) {
         (phone ? e.phone : e.pc).push(v);
         e.newest = Math.max(e.newest, Number(v.made) || 0);
@@ -705,6 +706,9 @@
     return [...by.values()].sort((x, y) => y.newest - x.newest);
   }
   const cloudName = (e) => { const a = appOf(e.id); return a ? a.name : e.name || e.id; };
+  // The game's cover: this phone's listing, else the one the website gives for a PC game (its
+  // catalog cover), else a cloud.
+  const cloudArt = (e) => { const a = appOf(e.id) || (e.cover ? { id: e.id, name: cloudName(e), cover: e.cover } : null); return a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`; };
   const cloudTags = (e) => (e.pc.length ? `<span class="ph-svb">${ic('pc', 'xs')}${esc(t('PC'))}</span>` : '') + (e.phone.length ? `<span class="ph-svb ok">${ic('phone', 'xs')}${esc(t('Phone'))}</span>` : '');
   function cloudSection() {
     cloudLoad(false);
@@ -713,7 +717,7 @@
     const list = cloudGames(r);
     if (r.error && !list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Can\'t be reached right now'))}</p></section>`;
     if (!list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Nothing in the cloud yet'))}</p></section>`;
-    const row = (e) => { const a = appOf(e.id), n = e.pc.length + e.phone.length; return `<div class="ph-panel ph-svrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px;min-width:0"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${esc(tf('Last saved {when}', { when: ago(e.newest) }))}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span><span class="ph-col ph-svm"><b>${esc(tn(n, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(e.size))}</small></span></button></div>`; };
+    const row = (e) => { const n = e.pc.length + e.phone.length; return `<div class="ph-panel ph-svrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${cloudArt(e)}<span class="ph-col ph-grow" style="gap:4px;min-width:0"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${esc(tf('Last saved {when}', { when: ago(e.newest) }))}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span><span class="ph-col ph-svm"><b>${esc(tn(n, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(e.size))}</small></span></button></div>`; };
     return `<section class="ph-sec ph-svsec" data-key="svc">${top}${list.map(row).join('')}</section>`;
   }
   // One game's cloud copies. A PC's are only shown; this phone's go back like any copy (Restore),
@@ -724,7 +728,8 @@
     const a = appOf(id), here = ((S.savesAll || {}).games || []).some((x) => x.id === id);
     const n = e.pc.length + e.phone.length;
     const headLine = esc([tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
-    const head = `<div class="ph-shead"><span class="thumb">${a ? img(coverUrl(a, 60)) : `<span class="ph-clcov sm">${ic('cloud', 's')}</span>`}</span><div class="ph-col ph-grow"><b dir="auto">${esc(cloudName(e))}</b><small>${headLine}</small></div></div>`;
+    const pic = a || (e.cover ? { cover: e.cover } : null);
+    const head = `<div class="ph-shead"><span class="thumb">${pic ? img(coverUrl(pic, 60)) : `<span class="ph-clcov sm">${ic('cloud', 's')}</span>`}</span><div class="ph-col ph-grow"><b dir="auto">${esc(cloudName(e))}</b><small>${headLine}</small></div></div>`;
     const inner = (c, icon) => `${ic(icon, 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(c.made))}</b><small class="ph-mut" dir="auto">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span>`;
     const view = (c, icon) => `<div class="ph-step ph-clstep">${inner(c, icon)}</div>`;
     const take = (c) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" data-v="${esc(c.v)}">${inner(c, 'phone')}<span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
@@ -1901,7 +1906,8 @@
     if (idleDraw || !stale.size) return;
     idleDraw = whenIdle(() => {
       idleDraw = 0;
-      if (!P.on || bp) return;
+      // The tabs out of sight wait for the wall to be gone too (endBoot).
+      if (!P.on || bp || P.fading) return;
       const near = [P.tab, ...neighbours()].find((k) => stale.has(k)) || [...stale][0];
       if (near) drawView(near);
       drawLater();
@@ -1977,6 +1983,7 @@
   // Everything on screen, brought up to date in place.
   function refresh() {
     if (!P.on) return;
+    if (P.fading) { P.held = true; return; }
     pcMix();
     // Big Picture mode covers the phone layout: only it is drawn again, the rest once it closes.
     if (bp) return bpDraw();
@@ -2106,8 +2113,18 @@
     Promise.race([Promise.all(pics.map(pictureIn)), wait(1200)]).then(() => requestAnimationFrame(() => {
       // The first time on this phone (or Run first-time setup again): a few steps before Home.
       if (S.os === 'android' && !S.settings.setup_done && !bp) setTimeout(() => ftsOpen(), 450);
+      // While the wall fades, nothing is drawn again: what came in meanwhile (the trending list, the
+      // saves, the achievements) redrew Home under the fade, and on a phone that was the stutter
+      // as the wall gave way. It's drawn once, after.
+      P.fading = true;
       b.classList.add('out');
-      setTimeout(() => { b.hidden = true; b.innerHTML = ''; }, 700);
+      setTimeout(() => {
+        b.hidden = true;
+        b.innerHTML = '';
+        P.fading = false;
+        if (P.held) { P.held = false; refresh(); }
+        drawLater();
+      }, 700);
     }));
   }
   // The pictures a page shows on the screen right now.
@@ -2853,9 +2870,9 @@
     if (!r) return head + note(`<span class="ph-spin"></span><span>${esc(t('Loading…'))}</span>`);
     if (!list.length) return head + note(`${ic('cloud')}<span>${esc(r.error ? t('Can\'t be reached right now') : t('Nothing in the cloud yet'))}</span>`);
     const row = (e) => {
-      const a = appOf(e.id), n = e.pc.length + e.phone.length;
+      const n = e.pc.length + e.phone.length;
       const sub = esc([tf('Last saved {when}', { when: ago(e.newest) }), tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
-      return `<div class="ph-lrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-lmain ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${sub}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span></button></div>`;
+      return `<div class="ph-lrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-lmain ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${cloudArt(e)}<span class="ph-col ph-grow" style="gap:4px"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${sub}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span></button></div>`;
     };
     return head + list.map(row).join('');
   }
