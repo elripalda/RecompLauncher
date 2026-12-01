@@ -308,6 +308,14 @@
     if (!list.length) return '';
     return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null)).join('')}</div></section>`;
   }
+  // A row of Home and its See All page: its name, its games in order, and the line under each one.
+  const verLine = (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '');
+  function rowList(k) {
+    const all = pool();
+    if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
+    if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
+    return { name: t('Popular on Android'), list: [...all].sort(byDl), sub: null };
+  }
   function viewHome() {
     const all = pool();
     if (!all.length) {
@@ -315,7 +323,8 @@
       return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher</h1></header>${why}${continueRow()}`;
     }
     const feats = featured(), top = ranked();
-    const seeAll = `<button type="button" data-tab="catalog">${esc(t('See All'))}</button>`;
+    // Each row's See All opens that row's whole list.
+    const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
     return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
       <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
@@ -323,9 +332,7 @@
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${row('popular', t('Popular on Android'), [...all].sort(byDl), null, seeAll)}
-      ${row('updated', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : ''), seeAll)}
-      ${row('new', t('Just Added'), [...all].sort(byNew), null, seeAll)}`;
+      ${['popular', 'updated', 'new'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}`;
   }
 
   // ---------- Catalog ----------
@@ -821,6 +828,12 @@
       const cons = consoles();
       return subHead(t('Consoles'), tn(cons.length, '1 console', '{n} consoles')) + `<div class="ph-in"><div class="ph-cons list">${cons.map((c) => conTile(c, true)).join('')}</div></div>`;
     }
+    if (s.t === 'list') {
+      // A row's whole list, a few rows at a time as the page scrolls down (moreList).
+      const L = rowList(s.k), shown = L.list.slice(0, s.n || ALL_STEP);
+      const tail = shown.length < L.list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : '';
+      return subHead(L.name, tn(L.list.length, '1 game', '{n} games')) + `<div class="ph-in"><div class="ph-grid long" style="padding-top:8px;padding-bottom:40px" data-key="list">${shown.map((a) => card(a, L.sub ? L.sub(a) : null)).join('')}</div>${tail}</div>`;
+    }
     if (s.t === 'account') return accountHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     const top = ranked();
@@ -897,7 +910,7 @@
     sp.style.transition = 'transform 560ms var(--soft)';
     sp.style.transform = 'none';
     depth();
-    setTimeout(() => { consFlow(); wakePics(sp); }, 580);
+    setTimeout(() => { consFlow(); wakePics(sp); moreList(); }, 580);
   }
   function closeSub(all) {
     const sp = el.sp;
@@ -1928,7 +1941,7 @@
     if (d.lang) return setLanguage(d.lang).then(() => { buildPager(); drawNav(); });
     if (d.sub) {
       if (P.stack.length) closeGame(true);
-      return openSub({ t: d.sub });
+      return openSub(d.k ? { t: d.sub, k: d.k } : { t: d.sub });
     }
     if (d.con) { closeSearch(); return openSub({ t: 'con', k: d.con }); }
     if (d.open) return bp ? bpGame(d.open) : openGame(d.open, b);
@@ -1988,7 +2001,7 @@
       }
       if (n.id === 'ph-v-catalog') return moreGames(n);
       if (n.classList.contains('ph-bpscroll')) { if (bp) bpScrolled(n); return bpMore(n); }
-      if (n === el.sp) subBar();
+      if (n === el.sp) { subBar(); moreList(); }
       if (still()) return;
       if (n.id === 'ph-v-home') {
         const y = Math.min(n.scrollTop, 500);
@@ -2011,6 +2024,16 @@
     if (P.allN >= pool().length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.5) return;
     P.allN += ALL_STEP;
     drawView('catalog');
+  }
+
+  // The next rows of a See All list, once its page is near the end.
+  function moreList() {
+    const s = P.subs[P.subs.length - 1], n = el.sp;
+    if (!s || s.t !== 'list' || (s.n || ALL_STEP) >= rowList(s.k).list.length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.5) return;
+    s.n = (s.n || ALL_STEP) + ALL_STEP;
+    const y = n.scrollTop;
+    paint(n, subHTML(s));
+    n.scrollTop = y;
   }
 
   // ---------- swipes: between tabs, back from the edge, a sheet pulled down, a long press ----------
