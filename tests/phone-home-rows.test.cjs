@@ -26,7 +26,7 @@ test('kinds of game with a few games get a row, the ones played most first', () 
 
 test('Home shows the played row and a few kinds, and more as it scrolls', () => {
   const home = body('viewHome');
-  assert.match(home, /\['popular', 'updated', 'new', 'played'\]/);
+  assert.match(home, /\['popular', 'easy', 'updated', 'new', 'played'\]/);
   assert.match(home, /genres\.slice\(0, P\.homeN\)/);
   assert.match(home, /seeAll\('genre:' \+ g\)/);
   assert.match(body('moreRows'), /P\.homeN \+= HOME_STEP/);
@@ -37,4 +37,10 @@ test('Because You Played leaves out the game itself and games already here', () 
   const rl = body('rowList');
   assert.match(rl, /const like = \(a\) => a\.id !== top\.id && !haveAny\(a\);/);
   assert.match(rl, /tf\('Because You Played \{name\}', \{ name: top\.name \}\)/);
+});
+
+test('an Easy Setup row lists every game that takes the player\'s own copy, and their covers carry the disc', () => {
+  assert.match(phone, /if \(k === 'easy'\) return \{ name: t\('Easy Setup'\), list: all\.filter\(\(a\) => needsCopy\(a\) && !a\.soon\)\.sort\(byDl\)/);
+  assert.match(phone, /const easyDot = \(a\) => \(a && !a\.pc_only && !a\.soon && needsCopy\(a\) \?/);
+  assert.match(phone, /\$\{coverLabel\(a\)\}\$\{easyDot\(a\)\}<\/span>/);
 });
