@@ -439,8 +439,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 }
 
 /* ---------- search ---------- */
-/* Over everything, nearly solid: a full-screen blur costs too much on a phone. */
-.ph-so{position:absolute;inset:0;z-index:35;background:rgba(var(--bgc),.97);overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
+/* Over everything and solid, so the page under it never shows through (a full-screen blur costs too much on a phone). */
+.ph-so{position:absolute;inset:0;z-index:35;background:rgb(var(--bgc));overflow-y:auto;overscroll-behavior:contain;padding:calc(var(--pt) + 12px) 0 calc(40px + var(--sb));opacity:0;pointer-events:none;transition:opacity 260ms;scrollbar-width:none}
 .ph-so.on{opacity:1;pointer-events:auto}
 .ph-sobar{display:flex;gap:10px;align-items:center;padding:0 var(--or) 0 var(--ol);transform:translateY(-14px) scale(.94);transform-origin:80% 0;transition:transform 520ms var(--soft)}
 .ph-so.on .ph-sobar{transform:none}
@@ -536,8 +536,8 @@ body.phone-on .signin-two{grid-template-columns:1fr}
 body.phone-on .signin-qr{display:none}
 
 /* ---------- the system's edges: nothing readable sits under the clock or the camera ---------- */
-/* A soft shadow only as tall as the clock bar, so it never covers a heading, the search bar or a button. */
-.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgba(var(--bgc),.97) 0%,rgba(var(--bgc),.94) 58%,rgba(var(--bgc),.6) 80%,rgba(var(--bgc),0) 100%)}
+/* Solid behind the clock, so text scrolled up never shows under it, then a short fade only 10px tall, so it never covers a heading, the search bar or a button. */
+.ph-safe-t{position:absolute;left:0;right:0;top:0;height:calc(var(--pt) + 10px);z-index:90;pointer-events:none;background:linear-gradient(rgb(var(--bgc)) 0,rgb(var(--bgc)) var(--pt),rgba(var(--bgc),0) 100%)}
 .ph-land .ph-safe-t{height:calc(var(--pt) + 12px);background:linear-gradient(rgba(var(--bgc),.7) 0%,rgba(var(--bgc),0) 100%)}
 .ph-safe-s{display:none;position:absolute;top:0;bottom:0;left:0;width:calc(var(--pnl) + var(--pnr) + 14px);z-index:90;pointer-events:none;background:linear-gradient(90deg,rgb(var(--bgc)) 0%,rgba(var(--bgc),.92) 62%,rgba(var(--bgc),0) 100%)}
 .ph-land.ph-cam .ph-safe-s{display:block}
