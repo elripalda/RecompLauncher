@@ -32,3 +32,10 @@ test('Run Setup Again is gone while the game runs, or installs or updates', () =
   assert.doesNotMatch(rows({ setup: 'HookshotBuilder.exe' }, { running: true }), /own-setup/);
   assert.doesNotMatch(rows({ setup: 'HookshotBuilder.exe' }, { job: true }), /own-setup/);
 });
+
+test('a setup that asks for the copy opens the picker Play opens', () => {
+  const run = fn(app, 'runOwnSetup');
+  assert.match(run, /\/\^NEED_COPY\\|\/\.test\(/);
+  assert.match(run, /delete S\.setup\[id\]; return setupModal\(id\);/);
+  assert.match(fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8'), /run: \(\) => window\.runOwnSetup\(id\)/);
+});

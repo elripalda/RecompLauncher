@@ -3365,10 +3365,7 @@ fn start_game_with_monitor_context(
         }
         if let Some(setup) = own_setup::pending_for_play(&st, id, &g) {
             // A setup that takes the player's copy (an ISO dropped on install.bat): asked for first.
-            let copy = match prof.as_ref().filter(|p| p.main_input().is_some_and(|i| i.for_setup)) {
-                Some(p) => copy_for_setup(&g, p)?,
-                None => None,
-            };
+            let copy = copy_for_own_setup(&g, prof.as_ref())?;
             return own_setup::run(app, id, &g, &setup, copy.as_deref());
         }
     }
@@ -9520,8 +9517,8 @@ fn run_program(st: State<'_, App>, id: String, rel: String) -> Res<()> {
 #[tauri::command(async)]
 fn run_own_setup(app: AppHandle, st: State<'_, App>, id: String) -> Res<()> {
     let (g, setup) = own_setup_again(&st, &id)?;
-    // A setup that takes the player's copy gets the one they picked, as on Play.
-    let copy = profile_of(&st, &id, &g).and_then(|p| p.main_input().filter(|i| i.for_setup).and_then(|m| inputs::picked(&g, &m.id)));
+    // A setup that takes the player's copy gets the one they picked, or asks for it, as on Play.
+    let copy = copy_for_own_setup(&g, profile_of(&st, &id, &g).as_ref())?;
     own_setup::run(&app, &id, &g, &setup, copy.as_deref())
 }
 
@@ -9541,6 +9538,14 @@ fn own_setup_again(st: &App, id: &str) -> Res<(Installed, PathBuf)> {
     }
     let setup = own_setup_in(&g).ok_or_else(|| Error::Msg("Its setup program is missing. Reinstall the game.".into()))?;
     Ok((g, setup))
+}
+
+/// The copy a game's own setup takes, for a setup that takes one (`copy_for_setup`): none otherwise.
+fn copy_for_own_setup(g: &Installed, prof: Option<&profile::Profile>) -> Res<Option<PathBuf>> {
+    match prof.filter(|p| p.main_input().is_some_and(|i| i.for_setup)) {
+        Some(p) => copy_for_setup(g, p),
+        None => Ok(None),
+    }
 }
 
 /// The setup program the launcher found in a game's own folder, while it's still there.
@@ -13241,6 +13246,28 @@ mod tests {
         assert_eq!(refused(&st), MOVING);
         st.jobs.lock().unwrap().clear();
         assert!(own_setup_again(&st, "g").is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn its_own_setup_asks_for_the_copy_it_takes_as_on_play() {
+        let d = fresh_dir("own-setup-copy");
+        let g = Installed { path: d.clone(), ..Default::default() };
+        let takes = |for_setup: bool| profile::Profile { inputs: vec![inputs::Input { id: "game".into(), label: "Your Hookshot disc image.".into(), role: "game".into(), for_setup, ..Default::default() }], ..Default::default() };
+        // None picked, and none in place: asked for, the way Play asks.
+        match copy_for_own_setup(&g, Some(&takes(true))) {
+            Err(Error::Msg(m)) => assert_eq!(m, "NEED_COPY|Your Hookshot disc image."),
+            other => panic!("expected NEED_COPY, got {other:?}"),
+        }
+        // Picked: the setup gets it.
+        let iso = d.join("hookshot.iso");
+        std::fs::write(&iso, b"x").unwrap();
+        let mut picked = g.clone();
+        picked.setup_inputs.insert("game".into(), iso.clone());
+        assert_eq!(copy_for_own_setup(&picked, Some(&takes(true))).unwrap(), Some(iso));
+        // A setup that doesn't take it, or no profile: started without one.
+        assert_eq!(copy_for_own_setup(&g, Some(&takes(false))).unwrap(), None);
+        assert_eq!(copy_for_own_setup(&g, None).unwrap(), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -7888,9 +7888,13 @@ async function playGame2(id, program) {
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep playing it'))}</button><button type="button" class="btn" data-x="both">${esc(t('Play Both'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Close it and play'))}</button></div>`, (x, close) => { if (x.dataset.x === 'yes') { close(); go2(true); } if (x.dataset.x === 'both') { close(); go2(false); } }, t('Switch games'));
 }
 
-// Run Setup Again, from the Manage tab and Big Picture's sheet.
+// Run Setup Again (Manage, and Big Picture's sheet): a setup that takes the player's copy asks for it
+// when none is picked, with the same picker Play opens.
 async function runOwnSetup(id) {
-  try { await invoke('run_own_setup', { id }); } catch (err) { fail(err); }
+  try { await invoke('run_own_setup', { id }); } catch (err) {
+    if (/^NEED_COPY\|/.test(String(err && err.message ? err.message : err))) { delete S.setup[id]; return setupModal(id); }
+    fail(err);
+  }
 }
 window.runOwnSetup = runOwnSetup;
 
