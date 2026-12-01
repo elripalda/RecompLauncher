@@ -67,7 +67,9 @@
 
   // P: where the player is. stack: game pages open (the last shows). subs: pages inside a tab.
   const ALL_STEP = 30;
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP };
+  // Home's rows of a kind of game (Shooters, Racing…) come in a few at a time as it scrolls down.
+  const HOME_STEP = 3;
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -370,9 +372,32 @@
   const verLine = (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '');
   function rowList(k) {
     const all = pool();
+    if (k.startsWith('genre:')) { const g = k.slice(6); return { name: t(GENRES[g] || ''), list: all.filter((a) => a.genre === g).sort(byDl), sub: null }; }
+    if (k === 'played') {
+      // More like the game played longest on this phone: its kind of game, then its console.
+      const top = mostPlayed();
+      if (!top) return { name: '', list: [], sub: null };
+      const like = (a) => a.id !== top.id && !haveAny(a);
+      const same = all.filter((a) => like(a) && top.genre && a.genre === top.genre).sort(byDl);
+      const near = all.filter((a) => like(a) && a.origin === top.origin && !same.includes(a)).sort(byDl);
+      return { name: tf('Because You Played {name}', { name: top.name }), list: same.concat(near), sub: null };
+    }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
     if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
     return { name: t('Popular on Android'), list: [...all].sort(byDl), sub: null };
+  }
+  // The game played longest on this phone.
+  function mostPlayed() {
+    const g = Object.values(S.library).filter((x) => (x.played_secs || 0) > 0).sort((x, y) => (y.played_secs || 0) - (x.played_secs || 0))[0];
+    return g ? libApp(g) : null;
+  }
+  // Kinds of game with enough games for a row: the ones played most on this phone first, then the
+  // biggest.
+  function homeGenres() {
+    const mine = {}, n = {};
+    for (const g of Object.values(S.library)) { const a = libApp(g); if (a && a.genre) mine[a.genre] = (mine[a.genre] || 0) + (g.played_secs || 0); }
+    for (const a of pool()) if (GENRES[a.genre]) n[a.genre] = (n[a.genre] || 0) + 1;
+    return Object.keys(n).filter((g) => n[g] >= 4).sort((x, y) => (mine[y] || 0) - (mine[x] || 0) || n[y] - n[x]);
   }
   function viewHome() {
     const all = pool();
@@ -380,7 +405,7 @@
       const why = S.listGate ? gate() : empty('home', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('Loading…')));
       return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher</h1></header>${why}${continueRow()}`;
     }
-    const feats = featured(), top = ranked();
+    const feats = featured(), top = ranked(), genres = homeGenres();
     // Each row's See All opens that row's whole list.
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
@@ -390,7 +415,9 @@
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'updated', 'new'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}`;
+      ${['popular', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
+      ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
+      ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
   }
 
   // ---------- Catalog ----------
@@ -2135,6 +2162,7 @@
       if (n.id === 'ph-v-catalog') return moreGames(n);
       if (n.classList.contains('ph-bpscroll')) { if (bp) bpScrolled(n); return bpMore(n); }
       if (n === el.sp) { subBar(); moreList(); }
+      if (n.id === 'ph-v-home') moreRows(n);
       if (still()) return;
       if (n.id === 'ph-v-home') {
         const y = Math.min(n.scrollTop, 500);
@@ -2159,6 +2187,12 @@
     drawView('catalog');
   }
 
+  // Home's next rows, once it's scrolled near its end.
+  function moreRows(n) {
+    if (P.homeN >= homeGenres().length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.2) return;
+    P.homeN += HOME_STEP;
+    drawView('home');
+  }
   // The next rows of a See All list, once its page is near the end.
   function moreList() {
     const s = P.subs[P.subs.length - 1], n = el.sp;
