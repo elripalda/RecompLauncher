@@ -862,13 +862,21 @@
   // Achievements on the phone: the same as Big Picture's tab (the player's profile, Beaten and
   // Mastered games, recent unlocks, the leaderboard; what it is for everyone else), drawn for the
   // phone. Before, only Big Picture had it.
+  // What the Achievements page says to a player who isn't in yet. While they're open to everyone
+  // (the website's ach_open, the usual), signing in is all it takes; signed out, the website can't
+  // say, so that's assumed. Closed, testers sign up on the PC's Achievements page.
+  function achLine(signed, st, pending) {
+    if (!signed) return t('Sign in to start earning achievements.');
+    if (pending) return t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.');
+    return st.open === false ? t('Sign up as a tester on the Achievements page on your PC.') : t('Loading…');
+  }
   function achHTML() {
     const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
     const signed = !!(S.account && S.account.signedIn), star = ic('star', 's');
     if (!pg.tester) {
       const st = pg.status || {}, app = st.application, pending = signed && app && app.status === 'pending';
       const feats = [[t('Unlocks While You Play'), t('Achievements pop up in the corner the moment you earn them, right over your recomp.')], [t('Your Profile and Rating'), t('Every achievement adds to your points and rank, on every PC you play on.')], [t('Leaderboards'), t('See how you stack up against other players, overall and game by game. Only Ranked unlocks count.')]];
-      const line = !signed ? t('Sign in, then apply to be a tester on the Achievements page in the desktop view.') : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.') : t('Apply to be a tester on the Achievements page in the desktop view.');
+      const line = achLine(signed, st, pending);
       return `<p class="ph-mut ph-achlead">${esc(t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}</p>
         <div class="ph-panel ph-set">${feats.map(([h, d]) => `<div class="ph-srow ph-achf">${star}<div class="t"><b>${esc(h)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
         <p class="ph-mut ph-achlead">${esc(line)}</p>${signed ? '' : `<button type="button" class="ph-btn pri wide ph-press ph-achsign" data-act="signin">${esc(t('Sign In'))}</button>`}`;
@@ -2577,9 +2585,9 @@
     if (!pg.tester) {
       const st = pg.status || {}, app = st.application, pending = signed && app && app.status === 'pending';
       const feats = [[t('Unlocks While You Play'), t('Achievements pop up in the corner the moment you earn them, right over your recomp.')], [t('Your Profile and Rating'), t('Every achievement adds to your points and rank, on every PC you play on.')], [t('Leaderboards'), t('See how you stack up against other players, overall and game by game. Only Ranked unlocks count.')]];
-      const line = !signed ? t('Sign in, then apply to be a tester on the Achievements page in the desktop view.') : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.') : t('Apply to be a tester on the Achievements page in the desktop view.');
+      const line = achLine(signed, st, pending);
       return `<div class="ph-bpscroll" data-key="ach"><div class="ph-bplist">
-        <div class="ph-bphead" data-key="ah"><h2>${esc(t('Achievements'))}</h2><span class="ph-tag acc">${esc(pending ? t('On the List') : t('Alpha'))}</span></div>
+        <div class="ph-bphead" data-key="ah"><h2>${esc(t('Achievements'))}</h2><span class="ph-tag acc">${esc(pending ? t('On the List') : st.open === false ? t('Alpha') : t('Beta'))}</span></div>
         <p class="ph-mut ph-bplead">${esc(t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}</p>
         <div class="ph-bpfeats">${feats.map(([h, d], i) => `<div class="ph-panel" data-f data-key="af:${i}">${star}<b>${esc(h)}</b><p>${esc(d)}</p></div>`).join('')}</div>
         <p class="ph-bpnote" data-f data-key="aline">${esc(line)}</p>
