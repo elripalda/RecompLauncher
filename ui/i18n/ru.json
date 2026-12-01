@@ -3762,6 +3762,6 @@
  "On by itself on this phone.": "Включён автоматически на этом телефоне.",
  "Add Found Games to the Library": "Добавлять найденные игры в библиотеку",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Вкл.: рекомпиляции найденных игр попадают в библиотеку, готовые к настройке. Выкл.: они показываются на главной, а вы добавляете те, что хотите.",
- "Update v{version} included in your .nup": "Обновление v{version} уже есть в твоём .nup",
+ "Update included in your .nup": "Обновление уже есть в твоём .nup",
  "DLC included in your .nup": "DLC уже есть в твоём .nup"
 }

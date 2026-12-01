@@ -43,7 +43,6 @@ function stepsRows(id, su, ns) {
     if (r === game) continue;
     const h = held.find((x) => x.id === r.id);
     r.included = !!(h && h.included);
-    r.included_version = h ? h.included_version : null;
   }
   return rows;
 }
@@ -62,8 +61,9 @@ async function stepsHolds(id, ns, redraw) {
 
 // A row the player's .nup already holds (Row::included): what to say instead of asking for it.
 function ssIncluded(r) {
-  // The version number as the .nup's table has it: shown, never presented as the one asked for.
-  if (r.role === 'update') return tf('Update v{version} included in your .nup', { version: r.included_version });
+  // Never its version: the table's number isn't the one players know, and isn't checked against
+  // the update the row names.
+  if (r.role === 'update') return t('Update included in your .nup');
   return t('DLC included in your .nup');
 }
 

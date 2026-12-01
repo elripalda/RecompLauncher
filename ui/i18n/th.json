@@ -3761,6 +3761,6 @@
  "On by itself on this phone.": "เปิดอัตโนมัติบนโทรศัพท์เครื่องนี้",
  "Add Found Games to the Library": "เพิ่มเกมที่พบลงในคลัง",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "เปิด: Recomp ของเกมที่พบจะเข้าไปในคลังของคุณ พร้อมตั้งค่า ปิด: จะแสดงที่หน้าแรก และคุณเลือกเพิ่มเองตามต้องการ",
- "Update v{version} included in your .nup": "อัปเดต v{version} อยู่ในไฟล์ .nup ของคุณแล้ว",
+ "Update included in your .nup": "อัปเดตอยู่ในไฟล์ .nup ของคุณแล้ว",
  "DLC included in your .nup": "DLC อยู่ในไฟล์ .nup ของคุณแล้ว"
 }

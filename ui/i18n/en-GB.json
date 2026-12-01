@@ -382,6 +382,6 @@
  "Never": "Never",
  "Hide the Site's Name": "Hide the Site's Name",
  "For networks that block the launcher's sites by name. To hide the name, the launcher can ask Cloudflare and Google for the site's key. Automatic does that only when the usual way is blocked.": "For networks that block the launcher's sites by name. To hide the name, the launcher can ask Cloudflare and Google for the site's key. Automatic does that only when the usual way is blocked.",
- "Update v{version} included in your .nup": "Update v{version} included in your .nup",
+ "Update included in your .nup": "Update included in your .nup",
  "DLC included in your .nup": "DLC included in your .nup"
 }

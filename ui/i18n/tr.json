@@ -3761,6 +3761,6 @@
  "On by itself on this phone.": "Bu telefonda kendiliğinden açık.",
  "Add Found Games to the Library": "Bulunan Oyunları Kitaplığa Ekle",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Açık: Bulduğu oyunların recomp'ları Kitaplığınıza girer, kurulmaya hazır. Kapalı: Ana sayfada görünürler ve istediklerinizi siz eklersiniz.",
- "Update v{version} included in your .nup": "Güncelleme v{version} .nup dosyanda var",
+ "Update included in your .nup": "Güncelleme .nup dosyanda var",
  "DLC included in your .nup": "DLC .nup dosyanda var"
 }

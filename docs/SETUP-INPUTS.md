@@ -186,8 +186,9 @@ for this:
 - The launcher reads only the .nup's title table (no keys, nothing extracted): an update is the
   base game's id at a higher version (or the id with `0x800`), DLC are ids in the game's add-on
   range (the base id plus `0x1000`).
-- The update row says "Update v393216 included in your .nup": the version number as the table has
-  it. That's shown, never matched against the update your label names. If you need one exact
+- The update row says "Update included in your .nup", with no version. The table's version is a
+  title version (393216), not the one players know (2.0.2), so it only goes in the launcher's log,
+  and it's never matched against the update your label names. If you need one exact
   update, give the game input `check.nup_build_id` (the build the update makes) or let your setup
   step check it.
 - The DLC row says "DLC included in your .nup", without naming the DLC. With several DLC rows,

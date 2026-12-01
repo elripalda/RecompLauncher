@@ -201,9 +201,6 @@ pub struct Row {
     /// Not picked, and the player's .nup holds it (its update, its DLC): nothing to choose, its
     /// {input:...} arguments are left out, and the project's setup reads it from the .nup (held).
     pub included: bool,
-    /// For an included update: its version number as the .nup's table has it. Shown, never
-    /// matched against the update the project names.
-    pub included_version: Option<u32>,
 }
 
 const ROLES: [&str; 6] = ["game", "disc", "dlc", "update", "key", "runtime"];
@@ -343,23 +340,34 @@ fn held(p: &Profile, g: &Installed) -> Option<crate::nup::Contents> {
     if !copy.is_file() {
         return None;
     }
-    crate::nup::contents_of_package(&copy)
+    let held = crate::nup::contents_of_package(&copy)?;
+    note_held(&copy, &held);
+    Some(held)
 }
 
-/// Whether the .nup holds this row's file, so it isn't asked for: Some (with an update's version)
-/// when it does. Never for a row the launcher places in the game's folder or checks against one
+/// What a .nup holds, in the trail once per package and contents. The update's version is the
+/// table's title version (393216, not the 2.0.2 players know), so it's for reading a log only.
+fn note_held(copy: &Path, held: &crate::nup::Contents) {
+    static SAID: std::sync::Mutex<Option<BTreeSet<String>>> = std::sync::Mutex::new(None);
+    let line = format!("Setup: {} holds title {:016x}, update version {:?}, {} DLC", copy.display(), held.base, held.update, held.dlc);
+    if SAID.lock().unwrap().get_or_insert_with(BTreeSet::new).insert(line.clone()) {
+        crate::trail::note(line);
+    }
+}
+
+/// Whether the .nup holds this row's file, so it isn't asked for. Never for a row the launcher places in the game's folder or checks against one
 /// known file (`into`, `destination`, `name`, `sha256`): the game reads that file, not the .nup.
 /// DLC only when the .nup has at least as many DLC titles as the profile has DLC rows: with fewer,
 /// which ones it holds can't be told from the table.
-fn from_nup(i: &Input, held: &crate::nup::Contents, dlc_rows: usize) -> Option<Option<u32>> {
+fn from_nup(i: &Input, held: &crate::nup::Contents, dlc_rows: usize) -> bool {
     let own_file = !i.into.trim().is_empty() || !i.destination.is_empty() || !i.name.is_empty() || !i.sha256.is_empty();
     if !i.picked() || own_file {
-        return None;
+        return false;
     }
     match i.role.as_str() {
-        "update" => held.update.map(Some),
-        "dlc" if held.dlc > 0 && held.dlc >= dlc_rows => Some(None),
-        _ => None,
+        "update" => held.update.is_some(),
+        "dlc" => held.dlc > 0 && held.dlc >= dlc_rows,
+        _ => false,
     }
 }
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
@@ -379,11 +387,11 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
         let path = if runtime { (!off && !ships).then(|| crate::dlss::current(dir)).flatten() }
             else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
         // A file picked for it wins over the one in the .nup.
-        let in_nup = if path.is_none() { held.as_ref().and_then(|h| from_nup(i, h, dlc_rows)) } else { None };
+        let in_nup = if path.is_none() { held.as_ref().is_some_and(|h| from_nup(i, h, dlc_rows)) } else { false };
         Row { id: i.id.clone(), label: i.label.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
             file: !runtime && (!i.shared.is_empty() || i.formats.iter().any(|f| f.kind == "file")), folder: i.formats.iter().any(|f| f.kind == "folder"),
             extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships,
-            included: in_nup.is_some(), included_version: in_nup.flatten() }
+            included: in_nup }
     }).collect())
 }
 pub fn resolve(p: &Profile, g: &Installed, dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
@@ -832,8 +840,7 @@ mod tests {
         let rows = rows(&p, &g, &dir).unwrap();
         let (update, dlc) = (row(&rows, "update"), row(&rows, "dlc"));
         assert!(update.included && update.path.is_none());
-        assert_eq!(update.included_version, Some(393216));
-        assert!(dlc.included && dlc.included_version.is_none());
+        assert!(dlc.included);
         fs::remove_dir_all(dir).unwrap();
     }
 
