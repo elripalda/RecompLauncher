@@ -600,6 +600,7 @@
         ${playBox(a)}
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
+        ${bpAchGame(a)}
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
         ${tags.length ? `<div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}
@@ -744,6 +745,33 @@
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
   const subHead = (title, sub, dotKey) => `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="subback" aria-label="${esc(t('Back'))}">${ic('back')}</button></div><header class="ph-sbh"><div class="ph-col ph-grow"><h1 class="ph-disp">${dotKey ? conDot(dotKey, true) : ''}${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
+  // Achievements on the phone: the same as Big Picture's tab (the player's profile, Beaten and
+  // Mastered games, recent unlocks, the leaderboard; what it is for everyone else), drawn for the
+  // phone. Before, only Big Picture had it.
+  function achHTML() {
+    const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
+    const signed = !!(S.account && S.account.signedIn), star = ic('star', 's');
+    if (!pg.tester) {
+      const st = pg.status || {}, app = st.application, pending = signed && app && app.status === 'pending';
+      const feats = [[t('Unlocks While You Play'), t('Achievements pop up in the corner the moment you earn them, right over your recomp.')], [t('Your Profile and Rating'), t('Every achievement adds to your points and rank, on every PC you play on.')], [t('Leaderboards'), t('See how you stack up against other players, overall and game by game. Only Ranked unlocks count.')]];
+      const line = !signed ? t('Sign in, then apply to be a tester on the Achievements page in the desktop view.') : pending ? t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.') : t('Apply to be a tester on the Achievements page in the desktop view.');
+      return `<p class="ph-mut ph-achlead">${esc(t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'))}</p>
+        <div class="ph-panel ph-set">${feats.map(([h, d]) => `<div class="ph-srow ph-achf">${star}<div class="t"><b>${esc(h)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
+        <p class="ph-mut ph-achlead">${esc(line)}</p>${signed ? '' : `<button type="button" class="ph-btn pri wide ph-press ph-achsign" data-act="signin">${esc(t('Sign In'))}</button>`}`;
+    }
+    const p = pg.profile || {}, u = (S.account && S.account.user) || {};
+    const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+    const ms = (p.mastered || []).map((m) => Object.assign({ kind: 'm' }, m));
+    const done = ms.concat((p.beaten || []).filter((b) => !ms.some((m) => m.id === b.id)).map((b) => Object.assign({ kind: 'b' }, b)));
+    const recent = (p.recent || []).slice(0, 8), rows = (pg.board || []).slice(0, 10);
+    const gm = (m) => { const a = appOf(m.id) || { id: m.id, name: m.name || m.id, cover: m.cover }; return card(a, esc(m.kind === 'm' ? t('Mastered') : t('Beaten'))); };
+    return `<div class="ph-panel ph-acct"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
+        <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
+      <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
+      <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
+      <section class="ph-sec">${secHead(t('Recent Unlocks'))}${recent.length ? `<div class="ph-panel ph-set">${recent.map((r) => `<button type="button" class="ph-srow ph-press ph-achf" data-open="${esc(r.game)}">${star}<div class="t"><b>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</b><span>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}</section>
+      ${rows.length ? `<section class="ph-sec">${secHead(t('Leaderboard'))}<div class="ph-panel ph-achlb">${rows.map((r) => `<div class="${r.username === u.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div></section>` : ''}`;
+  }
   function accountHTML() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     if (!user) {
@@ -766,6 +794,7 @@
       <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('This Phone\'s Name'))}</b><span>${esc(t('Shown next to the saves this phone makes, so you can tell your devices apart. Leave it empty to use the phone\'s own name.'))}</span></div></div>
       <div class="ph-devin"><input id="ph-devname" type="text" maxlength="40" autocomplete="off" spellcheck="false" value="${esc(ui().device_name || '')}" placeholder="${esc(P.model || t('Phone Name'))}" aria-label="${esc(t('This Phone\'s Name'))}"><button type="button" class="ph-btn sec ph-press" data-act="dev-save">${esc(t('Save'))}</button></div></div>`;
     const more = `<div class="ph-panel ph-set"><h3>${esc(t('Shortcuts'))}</h3>
+      ${link('trophy', t('Achievements'), t('Your profile, recent unlocks and the leaderboard'), 'data-sub="ach"')}
       ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}
       ${link('saves', t('Saves'), t('Back them up, or restore an older one'), 'data-tab="saves"')}
       ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
@@ -782,6 +811,7 @@
       return subHead(t('Consoles'), tn(cons.length, '1 console', '{n} consoles')) + `<div class="ph-in"><div class="ph-cons list">${cons.map((c) => conTile(c, true)).join('')}</div></div>`;
     }
     if (s.t === 'account') return accountHTML();
+    if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
@@ -2357,6 +2387,7 @@
     return `<div class="ph-bpscroll" data-key="ach"><div class="ph-bplist">
       <div class="ph-bphead" data-key="ah"><h2>${esc(u.username || t('Tester'))}</h2><span class="ph-tag acc">${esc(t('Tester'))}</span></div>
       <div class="ph-panel ph-bpstats" data-f data-key="aprof">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
+      <p class="ph-bpnote" data-f data-key="anote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <div class="ph-bphead" data-key="adh"><h2>${esc(t('Beaten and Mastered'))}</h2></div>
       ${done.length ? `<div class="ph-bpline" data-key="adl">${done.map(gm).join('')}</div>` : `<p class="ph-bpnote" data-f data-key="adn">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}
       <div class="ph-bphead" data-key="arh"><h2>${esc(t('Recent Unlocks'))}</h2></div>
