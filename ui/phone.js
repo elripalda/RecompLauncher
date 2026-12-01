@@ -203,6 +203,15 @@
     const have = new Set(chart.map((a) => a.id));
     return chart.concat([...all].sort((x, y) => (Number(y.players) || 0) - (Number(x.players) || 0) || byDl(x, y)).filter((a) => !have.has(a.id)).slice(0, TOP - chart.length));
   }
+  // The line under a game in the chart: its console, then how it moved since last week (what the
+  // chart is ranked by, players this week). Ones that fill it up to ten: how many play them.
+  function trendSub(a) {
+    const e = (trendList(pool()).find((x) => x.a.id === a.id) || {}).e;
+    if (!e) return listLine(a);
+    const last = Number(e.last) || 0, rank = Number(e.rank) || 0;
+    const move = S.trend && S.trend.first ? '' : e.move === 'up' && last > rank ? `▲ ${fmtNum(last - rank)}` : e.move === 'down' && last && rank > last ? `▼ ${fmtNum(rank - last)}` : e.move === 'new' ? t('New Entry') : e.move === 're' ? t('Re-entry') : t('Same as last week');
+    return `${a.origin ? conDot(a.origin) + ' ' : ''}${esc([conName(a), move].filter(Boolean).join(' · '))}`;
+  }
   // The line under a game in a list: its console, then how many play it.
   function listLine(a) {
     const n = Number(a.players) || 0;
@@ -331,7 +340,7 @@
     return `${head}
       <div class="ph-padx" data-key="find" style="margin-top:6px"><button type="button" class="ph-sfield ph-press" data-act="search">${ic('search')}<span>${esc(t('Search games, consoles, developers'))}</span></button></div>
       <section class="ph-sec" data-key="cons">${secHead(t('Consoles'), `<button type="button" data-sub="cons">${esc(t('See All'))}</button>`)}<div class="ph-cons">${cons.slice(0, 4).map((c) => conTile(c)).join('')}</div></section>
-      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1 })).join('')}</section>
+      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}${top.slice(0, 5).map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</section>
       <section class="ph-sec" data-key="all">${secHead(t('All Games'), sortBtn)}<div class="ph-grid long">${shown.map((a) => card(a)).join('')}</div>${tail}</section>`;
   }
 
@@ -769,7 +778,7 @@
     }
     if (s.t === 'account') return accountHTML();
     const top = ranked();
-    return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1 })).join('')}</div></div>`;
+    return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
   // All consoles: the row nearest the middle stands out, with a light tick as each one passes.
   function consFlow(tick) {
