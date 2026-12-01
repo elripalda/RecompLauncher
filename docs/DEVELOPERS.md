@@ -576,6 +576,13 @@ or when the launcher brings back their cloud save because the new place is empty
 
 This only follows places your file or the catalog names, not ones the launcher noticed on its own.
 
+Saying where also lets players who have another recomp of the same game installed bring its saves
+into yours (Share Saves Between Versions, or Bring Saves Over on the Saves tab). That works when both
+keep their saves in one place, and the launcher tells players it isn't officially supported: it only
+helps when both recomps read the same kind of save. A folder a player put in place of the other
+recomp's named one goes to the same folder inside yours: `{local}/hookshot/save` to
+`{local}/longshot/save`, not into `{local}/longshot` next to whatever else is there.
+
 ### `games`: several games in one release
 
 A release that carries a whole series lists its games. Players see each one as a game of its own:

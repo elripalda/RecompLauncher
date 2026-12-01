@@ -1397,24 +1397,145 @@ pub fn share_pair(spot: &Spot, g: &Installed, mut source: ShareFile) -> Option<(
     Some((source, target))
 }
 
-pub fn newer_save(source: &ShareFile, target: &ShareFile) -> bool {
-    lower(&source.path) != lower(&target.path) && source.hash != target.hash && source.modified > target.modified
+/// Two saves at different places that aren't the same.
+pub fn differs(source: &ShareFile, target: &ShareFile) -> bool {
+    lower(&source.path) != lower(&target.path) && source.hash != target.hash
 }
 
-pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: &ShareFile, target: &ShareFile) -> Result<(), Error> {
+pub fn newer_save(source: &ShareFile, target: &ShareFile) -> bool {
+    differs(source, target) && source.modified > target.modified
+}
+
+// ---------- which place of one version goes to which of another ----------
+
+/// Where one version keeps its saves now (the player's own folder, when they put one in place of
+/// the named one), and the places its developer or the catalog named.
+pub struct Places<'a> {
+    pub now: &'a [Spot],
+    pub named: &'a [Spot],
+    pub g: &'a Installed,
+}
+
+/// The folder a template starts from: `{local}`, `{install}`, `{documents}`...
+fn base_of(template: &str) -> &str {
+    template.split(['/', '\\']).next().unwrap_or_default()
+}
+
+/// A folder the player picked inside a place someone named, as that place's index and the path
+/// inside it: `{local}/hookshot/save` is `{local}/hookshot` and `save`.
+fn inside_named(pick: &Spot, p: &Places) -> Option<(usize, PathBuf)> {
+    let path = resolve_for(&pick.template, p.g);
+    p.named.iter().enumerate().filter(|(_, n)| !n.template.contains('*')).find_map(|(k, named)| {
+        let sub = path.strip_prefix(resolve_for(&named.template, p.g)).ok()?;
+        Some((k, sub.to_path_buf()))
+    })
+}
+
+/// The other version's named place that matches the k-th of this one: the one in the same spot
+/// in its list when it starts from the same folder, else the only one that does.
+fn counterpart<'a>(named: &Spot, k: usize, other: &'a [Spot]) -> Option<&'a Spot> {
+    let base = base_of(&named.template);
+    let alike = |s: &&Spot| base_of(&s.template) == base && !s.template.contains('*');
+    if let Some(same) = other.get(k).filter(alike) {
+        return Some(same);
+    }
+    let mut found = other.iter().filter(alike);
+    let one = found.next()?;
+    found.next().is_none().then_some(one)
+}
+
+/// The same folder inside another version's named place.
+fn same_inside(named: &Spot, sub: &Path) -> Spot {
+    let base = named.template.trim_end_matches(['/', '\\']);
+    let sub = sub.to_string_lossy().replace('\\', "/");
+    let template = if sub.is_empty() { base.to_string() } else { format!("{base}/{sub}") };
+    Spot { template, from: "player" }
+}
+
+/// The player's folder on one side, matched to the same folder inside the other side's matching
+/// named place. None when it isn't inside a named place, or the other side has no match for it.
+fn same_folder_there(pick: &Spot, side: &Places, other: &[Spot]) -> Option<Spot> {
+    let (k, sub) = inside_named(pick, side)?;
+    Some(same_inside(counterpart(&side.named[k], k, other)?, &sub))
+}
+
+/// Which place of another version (`from`) shares its save with which place of this one (`to`).
+/// Both keep their saves in one place. Versions of one game often name theirs alike
+/// (`{local}/hookshot`, `{local}/longshot`). When the player put a folder inside the named one in
+/// its place on one side (the saves, away from a toolchain beside them), the other side gets the
+/// same folder inside its own: `{local}/hookshot/save` goes to `{local}/longshot/save`, not into
+/// `{local}/longshot`. Otherwise place to place, as before.
+pub fn share_spots(from: &Places, to: &Places) -> Option<(Spot, Spot)> {
+    let ([a], [b]) = (from.now, to.now) else { return None };
+    let (a_picked, b_picked) = (a.from == "player", b.from == "player");
+    if a_picked && !b_picked {
+        if let Some(there) = same_folder_there(a, from, to.named) {
+            return Some((a.clone(), there));
+        }
+    }
+    if b_picked && !a_picked {
+        if let Some(here) = same_folder_there(b, to, from.named) {
+            return Some((here, b.clone()));
+        }
+    }
+    Some((a.clone(), b.clone()))
+}
+
+/// Where a shared save goes in this version: the place it's copied into (`spot`, which can be a
+/// folder inside one its developer named, see share_spots), and the places this version keeps its
+/// saves in (`keep`). The copy made first is of `keep`, like every other copy of its saves, so
+/// Restore on its Saves tab puts them back where they were.
+pub struct ShareInto<'a> {
+    pub spot: &'a Spot,
+    pub keep: &'a [Spot],
+    pub g: &'a Installed,
+}
+
+impl<'a> ShareInto<'a> {
+    /// Into the one place this version keeps its saves in.
+    pub fn alone(spot: &'a Spot, g: &'a Installed) -> ShareInto<'a> {
+        ShareInto { spot, keep: std::slice::from_ref(spot), g }
+    }
+}
+
+/// Where a save sits in a copy made of `keep`: the place's index, and its path inside the place
+/// (a place that is the file itself: the file's name).
+fn held_at(keep: &[Spot], g: &Installed, path: &Path, is_dir: bool) -> Option<(usize, String)> {
+    keep.iter().enumerate().find_map(|(k, s)| {
+        let place = resolve_for(&s.template, g);
+        if lower(&place) == lower(path) {
+            let rel = if is_dir { String::new() } else { path.file_name()?.to_string_lossy().into_owned() };
+            return Some((k, rel));
+        }
+        let sub = path.strip_prefix(&place).ok()?;
+        Some((k, sub.to_string_lossy().replace('\\', "/")))
+    })
+}
+
+/// Copies another version's save (`source`) over this one's (`target`), after a copy of this one's
+/// saves is made and checked. `manual`: the player asked for it (Bring Saves Over), so the other
+/// save needn't be the newer one. -> the name of that copy (None: this version had no save yet),
+/// for Put Back.
+pub fn share_save(app_dir: &Path, id: &str, into: &ShareInto, source: &ShareFile, target: &ShareFile, manual: bool) -> Result<Option<String>, Error> {
+    let (spot, g) = (into.spot, into.g);
     let changed = || Error::Msg("The saves changed. Check them again before copying.".into());
-    if !newer_save(source, target) || share_file(spot, g, Some(source)).as_ref() != Some(target) {
+    let wanted = if manual { differs(source, target) } else { newer_save(source, target) };
+    if !wanted || share_file(spot, g, Some(source)).as_ref() != Some(target) {
         return Err(changed());
     }
+    let not_kept = || Error::Msg("The existing save could not be backed up. It was kept in place.".into());
     // Check the contents of the recovery copy before replacing the live save.
+    let mut kept_as = None;
     if target.modified.is_some() {
-        backup(app_dir, id, std::slice::from_ref(spot), g)?;
+        backup(app_dir, id, into.keep, g)?;
         let saved = list(app_dir, id, g).into_iter().next().ok_or_else(changed)?;
-        let zip_path = dir_of(app_dir, id, g).join(saved.name);
+        let zip_path = dir_of(app_dir, id, g).join(&saved.name);
+        kept_as = Some(saved.name);
+        let (k, rel) = held_at(into.keep, g, &target.path, target.is_dir).ok_or_else(not_kept)?;
         if !target.is_dir {
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
-            let entry = format!("0/{}", target.path.file_name().unwrap().to_string_lossy());
+            let entry = format!("{k}/{rel}");
             let mut copy = Vec::new();
             zip.by_name(&entry).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut copy)?;
             if copy.len() as u64 > MAX_FILE || hex::encode(Sha256::digest(&copy)) != target.hash {
@@ -1424,12 +1545,17 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             let man = read_manifest(&zip_path).ok_or_else(changed)?;
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
-            if man.hash != target.hash || set_hash(&man.files) != target.hash {
-                return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+            // The target's files in the copy: those of its place, under its folder when it's a
+            // folder inside the place.
+            let inside = |f: &&FileInfo| f.spot == k && (rel.is_empty() || f.rel.starts_with(&format!("{rel}/")));
+            let held: Vec<&FileInfo> = man.files.iter().filter(inside).collect();
+            let as_target: Vec<FileInfo> = held.iter().map(|f| FileInfo { spot: 0, rel: f.rel[if rel.is_empty() { 0 } else { rel.len() + 1 }..].to_string(), size: f.size, sha256: f.sha256.clone() }).collect();
+            if set_hash(&as_target) != target.hash {
+                return Err(not_kept());
             }
-            for file in &man.files {
+            for file in held {
                 let mut bytes = Vec::new();
-                let name = format!("0/{}", file.rel);
+                let name = format!("{k}/{}", file.rel);
                 zip.by_name(&name).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
                 if bytes.len() as u64 != file.size || hex::encode(Sha256::digest(&bytes)) != file.sha256 {
                     return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
@@ -1446,6 +1572,10 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // A folder inside the named place that isn't there yet (its first save): made now.
+        if let Some(parent) = target.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         let temp = target.path.with_file_name(format!(".recomplauncher-save-{}-{n}.tmp", std::process::id()));
         let mut file = fs::File::create_new(&temp)?;
         let staged = (|| -> Result<(), Error> {
@@ -1536,7 +1666,7 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
     let mut s = state(app_dir, id);
     s.pending = None;
     set_state_saves_replaced(app_dir, id, &s);
-    Ok(())
+    Ok(kept_as)
 }
 
 #[cfg(test)]
@@ -1906,6 +2036,148 @@ mod tests {
         assert_eq!(s.iter().map(|x| (x.template.as_str(), x.from)).collect::<Vec<_>>(), vec![("{install}/save", "developer")]);
     }
 
+    fn named(t: &str) -> Spot {
+        Spot { template: t.into(), from: "developer" }
+    }
+
+    fn picked(t: &str) -> Spot {
+        Spot { template: t.into(), from: "player" }
+    }
+
+    fn save_at(path: &Path, data: &[u8], seconds: u64) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, data).unwrap();
+        fs::File::options().write(true).open(path).unwrap().set_modified(UNIX_EPOCH + std::time::Duration::from_secs(seconds)).unwrap();
+    }
+
+    #[test]
+    fn a_folder_picked_inside_a_named_place_shares_with_the_same_folder_in_the_other_version() {
+        let d = tmp("share-spots-picked");
+        let (from, to) = (game(&d.join("hookshot")), game(&d.join("longshot")));
+        let (from_named, to_named) = ([named("{install}/local")], [named("{install}/local")]);
+        let now = [picked("{install}/local/save")];
+        let a = Places { now: &now, named: &from_named, g: &from };
+        let b = Places { now: &to_named, named: &to_named, g: &to };
+        let (there, here) = share_spots(&a, &b).unwrap();
+        assert_eq!((there.template.as_str(), here.template.as_str()), ("{install}/local/save", "{install}/local/save"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_picked_folder_finds_its_place_when_the_other_version_lists_them_in_another_order() {
+        let d = tmp("share-spots-order");
+        let (from, to) = (game(&d.join("hookshot")), game(&d.join("longshot")));
+        let from_named = [named("{local}/hookshot"), named("{install}/user")];
+        let to_named = [named("{install}/user"), named("{local}/longshot")];
+        let now = [picked("{local}/hookshot/save")];
+        let to_now = [named("{local}/longshot")];
+        let a = Places { now: &now, named: &from_named, g: &from };
+        let b = Places { now: &to_now, named: &to_named, g: &to };
+        assert_eq!(share_spots(&a, &b).unwrap().1.template, "{local}/longshot/save");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn this_versions_picked_folder_takes_from_the_same_folder_in_the_other_version() {
+        let d = tmp("share-spots-here");
+        let (from, to) = (game(&d.join("hookshot")), game(&d.join("longshot")));
+        let (from_named, to_named) = ([named("{local}/hookshot")], [named("{local}/longshot")]);
+        let to_now = [picked("{local}/longshot/save")];
+        let a = Places { now: &from_named, named: &from_named, g: &from };
+        let b = Places { now: &to_now, named: &to_named, g: &to };
+        assert_eq!(share_spots(&a, &b).unwrap().0.template, "{local}/hookshot/save");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn named_places_share_place_to_place() {
+        let d = tmp("share-spots-plain");
+        let (from, to) = (game(&d.join("a")), game(&d.join("b")));
+        let (one, two) = ([named("{install}/saves")], [named("{install}/save")]);
+        let pair = share_spots(&Places { now: &one, named: &one, g: &from }, &Places { now: &two, named: &two, g: &to }).unwrap();
+        assert_eq!((pair.0.template.as_str(), pair.1.template.as_str()), ("{install}/saves", "{install}/save"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn versions_with_more_than_one_save_place_dont_share() {
+        let d = tmp("share-spots-many");
+        let (from, to) = (game(&d.join("a")), game(&d.join("b")));
+        let (one, two) = ([named("{install}/saves")], [named("{install}/a"), named("{install}/b")]);
+        assert!(share_spots(&Places { now: &one, named: &one, g: &from }, &Places { now: &two, named: &two, g: &to }).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_shared_into_a_folder_inside_the_named_place_leaves_whats_beside_it_and_puts_back() {
+        let d = tmp("share-inside");
+        let (from, to) = (game(&d.join("hookshot")), game(&d.join("longshot")));
+        save_at(&from.path.join("local/save/slot.sav"), b"theirs", 2000);
+        save_at(&to.path.join("local/save/slot.sav"), b"mine", 1000);
+        // The developer's place holds a toolchain beside the saves.
+        save_at(&to.path.join("local/tool/build.cfg"), b"toolchain", 500);
+        let (from_named, to_named) = ([named("{install}/local")], [named("{install}/local")]);
+        let now = [picked("{install}/local/save")];
+        let a = Places { now: &now, named: &from_named, g: &from };
+        let b = Places { now: &to_named, named: &to_named, g: &to };
+        let (there, here) = share_spots(&a, &b).unwrap();
+        let source = share_file(&there, &from, None).unwrap();
+        let (source, target) = share_pair(&here, &to, source).unwrap();
+        let into = ShareInto { spot: &here, keep: &to_named, g: &to };
+        let kept = share_save(&d, "longshot", &into, &source, &target, false).unwrap().unwrap();
+        assert_eq!(fs::read(to.path.join("local/save/slot.sav")).unwrap(), b"theirs");
+        assert_eq!(fs::read(to.path.join("local/tool/build.cfg")).unwrap(), b"toolchain");
+        // Put Back: the copy made first is of the developer's place, like every other copy.
+        restore(&d, "longshot", &dir_of(&d, "longshot", &to).join(kept), &to_named, &to).unwrap();
+        assert_eq!(fs::read(to.path.join("local/save/slot.sav")).unwrap(), b"mine");
+        assert_eq!(fs::read(to.path.join("local/tool/build.cfg")).unwrap(), b"toolchain");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_shared_into_a_folder_not_there_yet_makes_it() {
+        let d = tmp("share-new-folder");
+        let (from, to) = (game(&d.join("hookshot")), game(&d.join("longshot")));
+        save_at(&from.path.join("local/save/slot.sav"), b"theirs", 2000);
+        let (from_named, to_named) = ([named("{install}/local")], [named("{install}/local")]);
+        let now = [picked("{install}/local/save")];
+        let (there, here) = share_spots(&Places { now: &now, named: &from_named, g: &from }, &Places { now: &to_named, named: &to_named, g: &to }).unwrap();
+        let (source, target) = share_pair(&here, &to, share_file(&there, &from, None).unwrap()).unwrap();
+        let kept = share_save(&d, "longshot", &ShareInto { spot: &here, keep: &to_named, g: &to }, &source, &target, false).unwrap();
+        assert_eq!(kept, None);
+        assert_eq!(fs::read(to.path.join("local/save/slot.sav")).unwrap(), b"theirs");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn bring_saves_over_copies_an_older_save_but_the_offer_before_play_doesnt() {
+        let d = tmp("share-manual");
+        let (from, to) = (game(&d.join("a")), game(&d.join("b")));
+        let spot = named("{install}/saves/slot.sav");
+        save_at(&from.path.join("saves/slot.sav"), b"older", 1000);
+        save_at(&to.path.join("saves/slot.sav"), b"newer", 2000);
+        let source = share_file(&spot, &from, None).unwrap();
+        let target = share_file(&spot, &to, Some(&source)).unwrap();
+        assert!(share_save(&d, "b", &ShareInto::alone(&spot, &to), &source, &target, false).is_err());
+        assert!(share_save(&d, "b", &ShareInto::alone(&spot, &to), &source, &target, true).unwrap().is_some());
+        assert_eq!(fs::read(to.path.join("saves/slot.sav")).unwrap(), b"older");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_same_save_isnt_brought_over() {
+        let d = tmp("share-same");
+        let (from, to) = (game(&d.join("a")), game(&d.join("b")));
+        let spot = named("{install}/saves/slot.sav");
+        save_at(&from.path.join("saves/slot.sav"), b"same", 1000);
+        save_at(&to.path.join("saves/slot.sav"), b"same", 2000);
+        let source = share_file(&spot, &from, None).unwrap();
+        let target = share_file(&spot, &to, Some(&source)).unwrap();
+        assert!(!differs(&source, &target));
+        assert!(share_save(&d, "b", &ShareInto::alone(&spot, &to), &source, &target, true).is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn sharing_keeps_the_previous_save_and_the_source() {
         let d = tmp("sharing-copy");
@@ -1925,7 +2197,7 @@ mod tests {
         let folder_source = share_file(&folder, &source, None).unwrap();
         let (paired_from, paired_to) = share_pair(&spot, &target, folder_source).unwrap();
         assert_eq!((&paired_from, &paired_to), (&from, &to));
-        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        share_save(&d, "target", &ShareInto::alone(&spot, &target), &from, &to, false).unwrap();
         assert_eq!(fs::read(&from.path).unwrap(), b"new");
         assert_eq!(fs::read(&to.path).unwrap(), b"new");
         assert_eq!(share_file(&spot, &target, Some(&from)).unwrap().modified, from.modified);
@@ -1969,7 +2241,7 @@ mod tests {
         assert!(to.is_dir);
         assert!(newer_save(&from, &to));
 
-        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        share_save(&d, "target", &ShareInto::alone(&spot, &target), &from, &to, false).unwrap();
         assert_eq!(fs::read(tgt_dir.join("account.sav")).unwrap(), b"account-new");
         assert_eq!(fs::read(tgt_dir.join("slot_00/progress.sav")).unwrap(), b"progress-new");
         assert!(!tgt_dir.join("deleted.sav").exists());
@@ -2001,7 +2273,7 @@ mod tests {
         assert_eq!(to.modified, None);
         assert!(newer_save(&from, &to));
 
-        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        share_save(&d, "target", &ShareInto::alone(&spot, &target), &from, &to, false).unwrap();
         assert_eq!(fs::read(tgt_dir.join("account.sav")).unwrap(), b"account-new");
         assert_eq!(fs::read(tgt_dir.join("slot_00/progress.sav")).unwrap(), b"progress-new");
 
@@ -2026,7 +2298,7 @@ mod tests {
         let from = share_file(&spot, &source, None).unwrap();
         let to = share_file(&spot, &target, Some(&from)).unwrap();
         fs::write(target.path.join("settings.ini"), b"local settings").unwrap();
-        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        share_save(&d, "target", &ShareInto::alone(&spot, &target), &from, &to, false).unwrap();
         assert_eq!(fs::read(to.path.join("0.sav")).unwrap(), [1]);
         assert!(!to.path.join("1.sav").exists());
         assert_eq!(fs::read(target.path.join("settings.ini")).unwrap(), b"local settings");
@@ -2059,7 +2331,7 @@ mod tests {
 
         let from = share_file(&spot, &source, None).unwrap();
         let to = share_file(&spot, &target, Some(&from)).unwrap();
-        assert!(share_save(&d, "target", &spot, &target, &from, &to).is_err());
+        assert!(share_save(&d, "target", &ShareInto::alone(&spot, &target), &from, &to, false).is_err());
         assert_eq!(fs::read(to.path.join("slot.sav")).unwrap(), b"old");
         let _ = fs::remove_dir_all(&d);
     }
@@ -2079,7 +2351,7 @@ mod tests {
         let from = share_file(&from_spot, &source, None).unwrap();
         let to = share_file(&to_spot, &target, Some(&from)).unwrap();
         fs::write(&from.path, b"changed").unwrap();
-        assert!(share_save(&d, "target", &to_spot, &target, &from, &to).is_err());
+        assert!(share_save(&d, "target", &ShareInto::alone(&to_spot, &target), &from, &to, false).is_err());
         assert_eq!(fs::read(&to.path).unwrap(), b"old");
         let _ = fs::remove_dir_all(&d);
     }

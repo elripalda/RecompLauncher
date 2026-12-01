@@ -40,6 +40,8 @@ The Windows default is a short folder near the top of the drive because some gam
 
 It backs up a game's saves before every update. You can also back up, restore and turn on cloud saves per game from the game's **Saves** tab.
 
+Have another version of the same game installed (another recomp of it)? Its **Saves** tab has **Bring Saves Over**, which copies that version's saves into this one. What this one had is backed up first, and **Put Back** brings it back. Moving saves between versions isn't officially supported: they're different projects, and it only works when both read the same kind of save.
+
 ## Does it collect data?
 
 Only if you say yes. The first time you open it, the launcher asks whether to share anonymous usage stats: when it's open and which recomps are being played, under a random ID that isn't linked to you. You can change it any time in **Settings > General**.
