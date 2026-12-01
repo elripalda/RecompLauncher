@@ -487,6 +487,14 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-grab{width:40px;height:5px;border-radius:9px;background:var(--edge2);margin:10px auto 0;animation:none !important}
 .ph-eyebrow{font:700 11px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-top:18px}
 .ph-sheet h2.ph-disp{font-size:22px;line-height:1.15;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Bring Your Own Recomps: recomps it found, then the phone's other apps, each with Add. */
+.ph-byoh{font:800 17px var(--ff);margin-top:16px}
+.ph-byop{font-size:13px;line-height:1.45;margin:4px 0 10px}
+.ph-byolist{padding-top:2px;padding-bottom:2px;margin-bottom:24px}
+.ph-byorow .thumb{width:40px;height:40px;border-radius:10px;background:none}
+.ph-byorow .t span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph-byoin{display:flex;align-items:center;gap:5px;font:700 13px var(--ff);color:var(--acc);flex:none}
+.ph-byowait{display:grid;place-items:center;padding:30px 0 40px}
 .ph-shead{display:flex;align-items:center;gap:12px;padding:16px 0 10px;border-bottom:1px solid var(--edge)}
 .ph-shead .thumb{width:40px;height:60px;border-radius:8px;overflow:hidden;background:var(--p3);flex:none}
 .ph-shead .thumb img{width:100%;height:100%;object-fit:cover}
