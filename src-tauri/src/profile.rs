@@ -893,8 +893,7 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
 /// `find` for an installed game. Once the catalog has moved on to a newer release, the copies this
 /// install kept of its own release's file (and of our profile pinned to it) stand in for the
 /// catalog's, so a newer release coming out takes nothing away from it: it's still that release's
-/// file, never another version's. And a game moved to Set Up by You (one_road.rs) never takes a
-/// profile of ours again: it starts with its program and its launch options only.
+/// file, never another version's.
 pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile> {
     let at = entry.get("tag").and_then(Value::as_str).unwrap_or("");
     let kept;
@@ -913,11 +912,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
     } else {
         entry
     };
-    let p = find(&g.path, &g.tag, entry)?;
-    if g.one_road == "moved" && matches!(p.origin, Origin::Store | Origin::Boot) {
-        return None;
-    }
-    Some(p)
+    find(&g.path, &g.tag, entry)
 }
 
 /// What an installed game should keep from the catalog while it's at the game's own release: the
@@ -3802,20 +3797,6 @@ mod tests {
         assert_eq!(p.origin, Origin::Release);
         assert_eq!(p.start.unwrap().program, ["game.exe"]);
         assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
-    }
-
-    #[test]
-    fn a_game_moved_to_set_up_by_you_never_takes_our_profile_again() {
-        let store = serde_json::json!({ "tag": "v1", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"], "args": ["--disc", "{game}"] } } });
-        let mut g = crate::library::Installed { id: "x".into(), tag: "v1".into(), ..Default::default() };
-        assert_eq!(find_for(&g, &store).unwrap().origin, Origin::Store);
-        // Its start is in its launch options now: Play adds nothing of ours, so nothing comes twice.
-        g.one_road = "moved".into();
-        assert!(find_for(&g, &store).is_none());
-        // The project's own file still counts.
-        assert_eq!(find_for(&g, &release_entry()).map(|p| p.origin), None, "another release's file isn't this install's");
-        g.tag = "v2".into();
-        assert_eq!(find_for(&g, &release_entry()).unwrap().origin, Origin::Release);
     }
 
     #[test]

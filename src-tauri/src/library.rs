@@ -251,11 +251,6 @@ pub struct Installed {
     /// one from the catalog is applied on the next Play.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub boot_hash: String,
-    /// The move to one road (one_road.rs), done once: "moved" (it's the player's own now, with what
-    /// our profile did kept in its launch options), or "again: <why>" (left as it was; set up again
-    /// once the catalog stops carrying our profile).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub one_road: String,
     /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
     /// pinned to this release), kept while the catalog is at this release: once a newer release is
     /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
