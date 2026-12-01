@@ -111,7 +111,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-nav button.on{color:var(--fg)}
 .ph-nav button .ph-ic{transition:transform 420ms var(--spring)}
 .ph-nav button.on .ph-ic{transform:scale(1.1);color:var(--acc)}
-.ph-ind{position:absolute;left:6px;top:6px;width:66px;height:54px;border-radius:999px;background:var(--indic);box-shadow:inset 0 1px 0 var(--glasshi);transition:transform 520ms var(--soft)}
+.ph-ind{position:absolute;inset-inline-start:6px;top:6px;width:66px;height:54px;border-radius:999px;background:var(--indic);box-shadow:inset 0 1px 0 var(--glasshi);transition:transform 520ms var(--soft)}
 .ph-nav.nolab .ph-ind{width:70px;height:50px}
 .ph-nav.drag .ph-ind{transition:none}
 .ph-deep .ph-nav,.ph-side .ph-nav{transform:translateX(-50%) translateY(170%);opacity:0;pointer-events:none}
@@ -241,7 +241,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sfield input{flex:1;min-width:0;height:100%;border:0;background:transparent;color:var(--fg);font:500 15px var(--ff);outline:none;user-select:text;-webkit-user-select:text}
 .ph-sfield input::-webkit-search-cancel-button{display:none}
 .ph-sg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:4px;border-radius:999px;background:var(--p3)}
-.ph-sg .th{position:absolute;left:4px;top:4px;bottom:4px;width:calc((100% - 8px) / var(--n));border-radius:999px;background:var(--fg);transform:translateX(calc(var(--i) * 100%));transition:transform 480ms var(--soft);box-shadow:0 4px 12px -4px var(--shadow)}
+[dir=rtl] .ph-sg{--sx:-1}
+.ph-sg .th{position:absolute;inset-inline-start:4px;top:4px;bottom:4px;width:calc((100% - 8px) / var(--n));border-radius:999px;background:var(--fg);transform:translateX(calc(var(--i) * 100% * var(--sx,1)));transition:transform 480ms var(--soft);box-shadow:0 4px 12px -4px var(--shadow)}
 .ph-sg button{position:relative;z-index:1;height:34px;padding:0 12px;font:600 13px var(--ff);color:var(--mut);transition:color 260ms;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
 .ph-sg button.on{color:var(--bg)}
 .ph-sg.big{background:var(--p2);border:1px solid var(--edge)}
@@ -342,6 +343,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-ptop::before{content:"";position:absolute;z-index:-1;left:0;right:0;top:0;height:calc(var(--pt) + 64px);background:rgb(var(--bgc));box-shadow:0 1px 0 var(--edge);opacity:0;transition:opacity 200ms;pointer-events:none}
 .ph-ptop>.ph-ptt{position:absolute;left:calc(var(--ol) + 50px);right:var(--or);top:0;margin-top:calc(var(--pt) + 12px);line-height:44px;font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity 200ms;pointer-events:none}
 .ph-sp.up .ph-ptop::before,.ph-sp.up .ph-ptt{opacity:1}
+/* Right to left: the back button is on the right, so the title keeps clear of that side; back and
+   row arrows point the other way (ic marks them ph-dir). */
+[dir=rtl] .ph-ptop{padding:0 calc(var(--or) - 8px) 0 var(--ol)}
+[dir=rtl] .ph-ptop>.ph-ptt{left:var(--ol);right:calc(var(--or) + 50px)}
+[dir=rtl] .ph-ic.ph-dir{transform:scaleX(-1)}
 /* The picture fades into the page with a gradient laid over it, not a mask: masks are slow on older
    phones' graphics, and some draw the picture over the page beneath it. */
 .ph-gph{position:relative;z-index:0;height:400px;overflow:hidden}
@@ -432,6 +438,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sbh{position:relative;display:flex;align-items:center;min-height:calc(var(--pt) + 66px);padding:calc(var(--pt) + 12px) var(--or) 8px calc(var(--ol) + 50px)}
 .ph-sbh h1{font-size:22px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-sbh .ph-dot{margin-right:8px;vertical-align:middle}
+[dir=rtl] .ph-sbh{padding-left:var(--ol);padding-right:calc(var(--or) + 50px)}
+[dir=rtl] .ph-sbh .ph-dot{margin-right:0;margin-left:8px}
 .ph-sbh small{font-size:12.5px;color:var(--mut)}
 .ph-spglow{position:absolute;left:0;right:0;top:0;height:230px;opacity:.38;pointer-events:none;background:radial-gradient(80% 100% at 15% 0%,var(--c),transparent 70%)}
 .ph-acct{padding:20px 16px 6px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
