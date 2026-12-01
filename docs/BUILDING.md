@@ -217,7 +217,10 @@ On Android there's no desktop view. There are two layouts instead:
   Big Picture's Settings has the same rows. Check for Launcher Updates reads `version.json`'s
   `android` entry (`url`, `version`, `notes`); the APK downloads in the browser and Android installs
   it over this one. Bring Your Own Recomps runs the Library check now: any listed game installed
-  some other way (a download, another app) joins the Library. Report a Problem sends
+  some other way (a download, another app) joins the Library. It also lists the phone's other apps
+  (`android_apps`, launcher icons, system apps left out); Add puts one in the Library as
+  `android:<package>` (`android_add_app`) with a cover and icon drawn from its icon. It opens by
+  that package, leaves the Library when it's uninstalled, and Remove From Library leaves the app. Report a Problem sends
   `beta_feedback` with the area `Android`, and the game's log when one is picked.
   PC Discovery (`pc_discovery`, off at first): the Catalog gets a Phone | PC choice, and PC lists
   the recomps that play on a computer, with their consoles, sort and pages; search shows them under

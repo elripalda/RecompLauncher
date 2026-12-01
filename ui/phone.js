@@ -12,8 +12,8 @@
   if (!root) return;
 
   // ---------- what the player chose (kept with the settings) ----------
-  const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), soon: N_('Coming Soon'), settings: N_('Settings') };
-  const TAB_SHORT = { soon: N_('Soon') };
+  const TABS = { home: N_('Home'), catalog: N_('Catalog'), library: N_('Library'), downloads: N_('Downloads'), saves: N_('Saves'), ach: N_('Achievements'), soon: N_('Coming Soon'), settings: N_('Settings') };
+  const TAB_SHORT = { soon: N_('Soon'), ach: N_('Trophies') };
   const PAD_MODES = ['ask', 'bp', 'phone'];
   const PAD_NAMES = { ask: N_('Ask'), bp: N_('Controller View'), phone: N_('Phone View') };
   // Catalog's order (Sort), in the phone layout and its Big Picture mode alike, kept for next time.
@@ -67,7 +67,9 @@
 
   // P: where the player is. stack: game pages open (the last shows). subs: pages inside a tab.
   const ALL_STEP = 30;
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP };
+  // Home's rows of a kind of game (Shooters, Racing…) come in a few at a time as it scrolls down.
+  const HOME_STEP = 3;
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -121,6 +123,7 @@
     sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
   };
+  ICON.ach = ICON.trophy;
   const ic = (k, cls = '') => `<svg class="ph-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
@@ -232,6 +235,8 @@
   // Where a PC game plays: Windows, Linux, Mac.
   const pcWhere = (a) => runsOn(a).map((k) => OS_NAME[k]).join(', ') || 'PC';
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
+  // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
+  const ownApp = (id) => String(id).startsWith('android:');
   const conName = (a) => originName(a.origin) || '';
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${conColor(k)}"></i>`;
@@ -367,9 +372,32 @@
   const verLine = (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '');
   function rowList(k) {
     const all = pool();
+    if (k.startsWith('genre:')) { const g = k.slice(6); return { name: t(GENRES[g] || ''), list: all.filter((a) => a.genre === g).sort(byDl), sub: null }; }
+    if (k === 'played') {
+      // More like the game played longest on this phone: its kind of game, then its console.
+      const top = mostPlayed();
+      if (!top) return { name: '', list: [], sub: null };
+      const like = (a) => a.id !== top.id && !haveAny(a);
+      const same = all.filter((a) => like(a) && top.genre && a.genre === top.genre).sort(byDl);
+      const near = all.filter((a) => like(a) && a.origin === top.origin && !same.includes(a)).sort(byDl);
+      return { name: tf('Because You Played {name}', { name: top.name }), list: same.concat(near), sub: null };
+    }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
     if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
     return { name: t('Popular on Android'), list: [...all].sort(byDl), sub: null };
+  }
+  // The game played longest on this phone.
+  function mostPlayed() {
+    const g = Object.values(S.library).filter((x) => (x.played_secs || 0) > 0).sort((x, y) => (y.played_secs || 0) - (x.played_secs || 0))[0];
+    return g ? libApp(g) : null;
+  }
+  // Kinds of game with enough games for a row: the ones played most on this phone first, then the
+  // biggest.
+  function homeGenres() {
+    const mine = {}, n = {};
+    for (const g of Object.values(S.library)) { const a = libApp(g); if (a && a.genre) mine[a.genre] = (mine[a.genre] || 0) + (g.played_secs || 0); }
+    for (const a of pool()) if (GENRES[a.genre]) n[a.genre] = (n[a.genre] || 0) + 1;
+    return Object.keys(n).filter((g) => n[g] >= 4).sort((x, y) => (mine[y] || 0) - (mine[x] || 0) || n[y] - n[x]);
   }
   function viewHome() {
     const all = pool();
@@ -377,17 +405,19 @@
       const why = S.listGate ? gate() : empty('home', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('Loading…')));
       return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher</h1></header>${why}${continueRow()}`;
     }
-    const feats = featured(), top = ranked();
+    const feats = featured(), top = ranked(), genres = homeGenres();
     // Each row's See All opens that row's whole list.
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
     return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
-      <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
+      ${pref.tabs().includes('ach') ? '' : `<button type="button" class="ph-ibtn glass ph-press" data-sub="ach" aria-label="${esc(t('Achievements'))}">${ic('trophy', 's')}</button>`}<button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'updated', 'new'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}`;
+      ${['popular', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
+      ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
+      ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
   }
 
   // ---------- Catalog ----------
@@ -669,7 +699,7 @@
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${link('box', t('Bring Your Own Recomps'), t('Finds recomps already installed on this phone and adds them to your Library'), 'data-act="find-recomps"')}</div>
+        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}</div>
       <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
         ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
@@ -698,7 +728,9 @@
         ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}</div></div>`;
   }
 
-  const VIEW = { home: viewHome, catalog: viewCatalog, library: viewLibrary, downloads: viewDownloads, saves: viewSaves, soon: viewSoon, settings: viewSettings };
+  // Achievements as a tab of its own, when it's picked for the menu (Settings, Menu Bar).
+  const viewAch = () => `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Achievements'))}</h1></header><div class="ph-in" data-key="ach">${achHTML()}</div>`;
+  const VIEW = { home: viewHome, catalog: viewCatalog, library: viewLibrary, downloads: viewDownloads, saves: viewSaves, ach: viewAch, soon: viewSoon, settings: viewSettings };
 
   // ---------- a game's page ----------
   // The main button for a game: Install, the download's progress, Update, Play.
@@ -1125,7 +1157,7 @@
     if (!P.stack.includes(a.id)) rows.push(item('chev', t('Details'), `data-open="${eid}"`));
     if (!S.library[a.id] && !a.custom) rows.push(item('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${eid}"`, isSaved(a.id) ? 'on' : ''));
     if (a.repo && !a.local) rows.push(item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
-    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
+    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
     sheet(sheetHead(a) + rows.join(''));
   }
   // The README, asked for as the game's page opens (the launcher keeps a copy for a day).
@@ -1166,7 +1198,8 @@
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
   const rvPill = (v) => `<span class="ph-rv v-${esc(v)}"><i></i>${esc(t(RV_WORD[v] || ''))}</span>`;
-  const reviewable = (a) => !!a && !a.soon && !a.custom && !(S.library[a.id] && S.library[a.id].local);
+  // Games the website lists: one the player added from the phone's own apps has no reviews there.
+  const reviewable = (a) => !!a && !a.soon && !a.custom && !ownApp(a.id) && !(S.library[a.id] && S.library[a.id].local);
   function revLoad(a, force) {
     if (!reviewable(a) || (!force && S.reports[a.id] !== undefined)) return;
     loadReports(a.id, force).then(soon);
@@ -1455,15 +1488,47 @@
       <p class="ph-mut" style="margin:12px 0;line-height:1.5">${esc(t('It downloads in your browser. Open the file when it\'s done and Android installs it over this one. Your games and settings stay.'))}</p>
       <button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="url" data-url="${esc(v.url || '')}">${ic('downloads', 's')}${esc(t('Download the Update'))}</button>`);
   }
-  // Recomps installed some other way (a download, another app) that the store lists: into the Library.
+  // Bring Your Own Recomps. Recomps the store lists that were installed some other way (a download,
+  // another app) join the Library, and any other app on the phone can be added as a game: it opens
+  // from the launcher, its play time is counted, and its cover is drawn from its icon.
   async function findRecomps() {
     buzz();
     const before = new Set(Object.keys(S.library));
+    P.byo = null;
+    P.byoFound = [];
+    sheet(byoHTML());
     await androidSync();
-    const found = Object.keys(S.library).filter((k) => !before.has(k)).map(appOf).filter(Boolean);
-    if (!found.length) return toast(t('No other recomps found on this phone. Ones the store lists show up here as soon as they\'re installed.'));
-    sheet(`<p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p><h2 class="ph-disp">${esc(tn(found.length, 'Found 1 recomp', 'Found {n} recomps'))}</h2><p class="ph-mut" style="margin:6px 0 10px">${esc(t('They\'re in your Library now, and get updates like any other.'))}</p>
-      <div class="ph-verlist">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(conName(a))}</span></span>${ic('chev', 's')}</button>`).join('')}</div>`);
+    P.byoFound = Object.keys(S.library).filter((k) => !before.has(k));
+    let apps = [];
+    try { apps = await invoke('android_apps'); } catch (e) { apps = []; }
+    // The store's own games are found above; the rest, by name.
+    const listed = new Set(pool().map((a) => a.android_package).filter(Boolean));
+    P.byo = (Array.isArray(apps) ? apps : []).filter((x) => x && x.pkg && !listed.has(x.pkg)).sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML());
+    refresh();
+  }
+  function byoHTML() {
+    const found = (P.byoFound || []).map(appOf).filter(Boolean);
+    const recomps = found.length ? `<p class="ph-byoh">${esc(tn(found.length, 'Found 1 recomp', 'Found {n} recomps'))}</p><p class="ph-mut ph-byop">${esc(t('They\'re in your Library now, and get updates like any other.'))}</p>
+      <div class="ph-verlist" data-key="found">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}" data-key="f:${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(conName(a))}</span></span>${ic('chev', 's')}</button>`).join('')}</div>` : '';
+    const row = (x) => {
+      const have = !!S.library['android:' + x.pkg];
+      const pic = x.icon ? `<img src="data:image/png;base64,${esc(x.icon)}" alt="" draggable="false">` : '';
+      return `<div class="ph-srow ph-byorow" data-key="b:${esc(x.pkg)}"><span class="thumb">${pic}</span><div class="t"><b dir="auto">${esc(x.name || x.pkg)}</b><span>${esc(x.pkg)}</span></div>${have ? `<span class="ph-byoin">${ic('check', 's')}${esc(t('Added'))}</span>` : `<button type="button" class="ph-gb ph-press" data-act="byo-add" data-pkg="${esc(x.pkg)}">${esc(t('Add'))}</button>`}</div>`;
+    };
+    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `<div class="ph-panel ph-set ph-byolist" data-key="apps">${P.byo.map(row).join('')}</div>` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
+    return `<div class="ph-byo"><p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p>${recomps}
+      <p class="ph-byoh">${esc(t('Add Another Game'))}</p><p class="ph-mut ph-byop">${esc(t('Any game on this phone can be in your Library: it opens from here and its play time is counted.'))}</p>${list}</div>`;
+  }
+  async function byoAdd(b) {
+    const pkg = b.dataset.pkg;
+    b.disabled = true;
+    buzz();
+    let id = '';
+    try { id = await invoke('android_add_app', { pkg }); } catch (e) { b.disabled = false; return toast(String((e && e.message) || e), true); }
+    try { await refreshState(); } catch (e) { /* the next look */ }
+    toast(tf('{name} is in your Library now.', { name: (appOf(id) || {}).name || pkg }));
+    if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML());
     refresh();
   }
   // Your Reviews: every review the account wrote, newest answers first, each opening its game.
@@ -1925,6 +1990,7 @@
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
       case 'copy-look': CP.asked = true; return cpLoad(true);
+      case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
       case 'rep-k': case 'rep-g':
@@ -2161,6 +2227,7 @@
       if (n.id === 'ph-v-catalog') return moreGames(n);
       if (n.classList.contains('ph-bpscroll')) { if (bp) bpScrolled(n); return bpMore(n); }
       if (n === el.sp) { subBar(); moreList(); }
+      if (n.id === 'ph-v-home') moreRows(n);
       if (still()) return;
       if (n.id === 'ph-v-home') {
         const y = Math.min(n.scrollTop, 500);
@@ -2185,6 +2252,12 @@
     drawView('catalog');
   }
 
+  // Home's next rows, once it's scrolled near its end.
+  function moreRows(n) {
+    if (P.homeN >= homeGenres().length || n.scrollTop + n.clientHeight < n.scrollHeight - n.clientHeight * 1.2) return;
+    P.homeN += HOME_STEP;
+    drawView('home');
+  }
   // The next rows of a See All list, once its page is near the end.
   function moreList() {
     const s = P.subs[P.subs.length - 1], n = el.sp;
@@ -2630,7 +2703,7 @@
     if (a.repo && !a.local) rows.push(row('file', t('Read the README'), `data-readme="${id}"`), row('up', t('Updates'), `data-act="rels" data-id="${id}"`));
     if (!lib && !a.custom) rows.push(row('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${id}"`));
     if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
-    if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
+    if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
@@ -2665,7 +2738,7 @@
       ${go('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat" data-key="s-ref"')}
       ${go('downloads', t('Check for Game Updates'), ups ? tn(ups, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd" data-key="s-upd"')}
       ${go('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd" data-key="s-self"')}
-      ${go('box', t('Bring Your Own Recomps'), t('Finds recomps already installed on this phone and adds them to your Library'), 'data-act="find-recomps" data-key="s-find"')}
+      ${go('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps" data-key="s-find"')}
       ${head('rev', t('Reviews'))}
       ${row(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), 'revask', window.reviewAskOn ? window.reviewAskOn() : true)}
       ${go('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs" data-key="s-myrev"')}

@@ -114,6 +114,9 @@ fn list_on_disk(st: &App) -> Value {
 }
 
 fn package_of(st: &App, id: &str) -> Res<String> {
+    if let Some(pkg) = id.strip_prefix(OWN) {
+        return Ok(pkg.to_string());
+    }
     let cat = list_on_disk(st);
     catalog::app(&cat, id).map(|e| str_of(e, "android_package").to_string()).filter(|p| !p.is_empty()).ok_or_else(|| Error::Msg("The website's list has no Android app for this game.".into()))
 }
@@ -360,8 +363,11 @@ pub fn ask_files_access() -> Res<Value> {
 /// Android's own Uninstall question. The game leaves the Library now; if the player said no, the
 /// next look at what's installed (`sync`) puts it back.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
-    let pkg = package_of(st, id)?;
-    call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+    // An app the player added themselves only leaves the Library: it was on the phone before.
+    if !id.starts_with(OWN) {
+        let pkg = package_of(st, id)?;
+        call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+    }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         let _ = std::fs::remove_dir(&g.path);
     }
@@ -375,7 +381,10 @@ pub fn sync(st: &App) -> bool {
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
-    let pkgs: Vec<String> = by_pkg.keys().cloned().collect();
+    // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
+    let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
+    let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
+    pkgs.extend(own.iter().cloned());
     if pkgs.is_empty() {
         return false;
     }
@@ -418,10 +427,71 @@ pub fn sync(st: &App) -> bool {
             changed = true;
         }
     }
+    for pkg in &own {
+        if !on_device.contains_key(pkg) {
+            if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
+                let _ = std::fs::remove_dir(&g.path);
+            }
+            changed = true;
+        }
+    }
     drop(l);
     if changed {
         st.save();
     }
     changed
+}
+
+/// The start of the id an app the player added from the phone's own apps has in the Library
+/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+pub const OWN: &str = "android:";
+
+/// Bring Your Own Recomps: every app with an icon on the phone's home screen, as
+/// `[{pkg, name, icon}]` (the icon a small PNG in base64).
+pub async fn apps() -> Res<Value> {
+    let v: Value = call_async("apps", json!({})).await?;
+    Ok(v.get("apps").cloned().unwrap_or_else(|| json!([])))
+}
+
+/// Adds an app on the phone to the Library as a game: its own name, and a cover and icon drawn
+/// from its icon (the player can change them like any other game's). Gives its id.
+pub async fn add_app(st: &App, pkg: &str) -> Res<String> {
+    let v: Value = call_async("appArt", json!({ "pkg": pkg })).await?;
+    let id = format!("{OWN}{pkg}");
+    let covers = st.dir.join("covers");
+    std::fs::create_dir_all(&covers)?;
+    let base = library::folder_name(&id);
+    let picture = |kind: &str| -> Option<std::path::PathBuf> {
+        use base64::Engine as _;
+        let b = base64::engine::general_purpose::STANDARD.decode(str_of(&v, kind)).ok().filter(|b| !b.is_empty())?;
+        let file = covers.join(format!("{base}-{kind}.png"));
+        std::fs::write(&file, b).ok()?;
+        Some(file)
+    };
+    let (cover, icon) = (picture("cover"), picture("icon"));
+    let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
+    let folder = lib_dir.join(&base);
+    let _ = std::fs::create_dir_all(&folder);
+    let name = match str_of(&v, "name") {
+        "" => pkg.to_string(),
+        n => n.to_string(),
+    };
+    let mut l = st.lib.lock().unwrap();
+    if !l.installed.contains_key(&id) {
+        l.put(&id, Installed {
+            id: id.clone(),
+            name,
+            path: folder,
+            installed_at: library::now(),
+            updated_at: library::now(),
+            setup_checked: true,
+            cover_file: cover,
+            icon_file: icon,
+            ..Default::default()
+        });
+    }
+    drop(l);
+    st.save();
+    Ok(id)
 }
 

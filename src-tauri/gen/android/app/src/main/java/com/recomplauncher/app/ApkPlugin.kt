@@ -6,20 +6,31 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.util.Base64
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
@@ -294,5 +305,85 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(i)
     invoke.resolve()
+  }
+
+  // Bring Your Own Recomps: every app with an icon on the phone's home screen, as {pkg, name, icon}
+  // (the icon a small PNG in base64), the system's own apps and the launcher left out.
+  @Command
+  fun apps(invoke: Invoke) {
+    offScreen(invoke) {
+      val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      @Suppress("DEPRECATION")
+      val found = pm.queryIntentActivities(main, 0)
+      val list = JSArray()
+      val seen = HashSet<String>()
+      for (r in found) {
+        val ai = r.activityInfo?.applicationInfo ?: continue
+        val pkg = ai.packageName
+        if (pkg == activity.packageName || !seen.add(pkg)) continue
+        val system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (system) continue
+        val one = JSObject()
+        one.put("pkg", pkg)
+        one.put("name", r.loadLabel(pm).toString())
+        one.put("icon", png(square(r.loadIcon(pm), 96)))
+        list.put(one)
+      }
+      val out = JSObject()
+      out.put("apps", list)
+      invoke.resolve(out)
+    }
+  }
+
+  // An app's name, its icon (192 px) and a cover drawn from it (the icon on a background of its own
+  // colours, the shape of a game box), for an app the player adds to the Library.
+  @Command
+  fun appArt(invoke: Invoke) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    offScreen(invoke) {
+      val ai = try { pm.getApplicationInfo(args.pkg, 0) } catch (e: PackageManager.NameNotFoundException) { null }
+      if (ai == null) {
+        invoke.reject("It isn't installed on this device.")
+        return@offScreen
+      }
+      val icon = square(pm.getApplicationIcon(ai), 192)
+      val out = JSObject()
+      out.put("name", pm.getApplicationLabel(ai).toString())
+      out.put("icon", png(icon))
+      out.put("cover", png(cover(icon)))
+      invoke.resolve(out)
+    }
+  }
+
+  private fun square(d: Drawable, size: Int): Bitmap {
+    val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    d.setBounds(0, 0, size, size)
+    d.draw(Canvas(b))
+    return b
+  }
+
+  // 400 x 600: the icon in the middle, over a dark wash of its own average colour.
+  private fun cover(icon: Bitmap): Bitmap {
+    val w = 400
+    val h = 600
+    val avg = Bitmap.createScaledBitmap(icon, 1, 1, true).getPixel(0, 0)
+    val top = Color.rgb(Color.red(avg) * 2 / 3, Color.green(avg) * 2 / 3, Color.blue(avg) * 2 / 3)
+    val bottom = Color.rgb(Color.red(avg) / 5, Color.green(avg) / 5, Color.blue(avg) / 5)
+    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val wash = Paint()
+    wash.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), wash)
+    val side = 224
+    val left = ((w - side) / 2).toFloat()
+    val y = ((h - side) / 2 - 20).toFloat()
+    c.drawBitmap(Bitmap.createScaledBitmap(icon, side, side, true), left, y, Paint(Paint.FILTER_BITMAP_FLAG))
+    return b
+  }
+
+  private fun png(b: Bitmap): String {
+    val out = ByteArrayOutputStream()
+    b.compress(Bitmap.CompressFormat.PNG, 100, out)
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
   }
 }
