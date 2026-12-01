@@ -729,7 +729,7 @@
   }
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
-  const subHead = (title, sub, dotKey) => `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="subback" aria-label="${esc(t('Back'))}">${ic('back')}</button></div><header class="ph-sbh"><div class="ph-col ph-grow"><h1 class="ph-disp">${dotKey ? conDot(dotKey, true) : ''}${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
+  const subHead = (title, sub, dotKey) => `<div class="ph-ptop"><button type="button" class="ph-ibtn glass ph-press" data-act="subback" aria-label="${esc(t('Back'))}">${ic('back')}</button><b class="ph-ptt" aria-hidden="true">${esc(title)}</b></div><header class="ph-sbh"><div class="ph-col ph-grow"><h1 class="ph-disp">${dotKey ? conDot(dotKey, true) : ''}${esc(title)}</h1>${sub ? `<small>${esc(sub)}</small>` : ''}</div></header>`;
   function accountHTML() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     if (!user) {
@@ -790,9 +790,12 @@
   }
   // One page inside a tab pushes the next straight in (or pops back): a copy of the page that's
   // leaving slides away while the new one slides over, so the tab underneath never shows through.
+  // Scrolled down a page, a solid bar with the page's name comes in behind the back button, so the list
+  // never runs under the button.
+  function subBar() { el.sp.classList.toggle('up', el.sp.scrollTop > 40); }
   function subSwap(dir) {
     const sp = el.sp, s = P.subs[P.subs.length - 1], y = sp.scrollTop, E = 'cubic-bezier(.22,1,.36,1)';
-    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); requestAnimationFrame(() => consFlow()); return; }
+    if (still()) { sp.innerHTML = subHTML(s); sp.scrollTop = dir > 0 ? 0 : (s.y || 0); subBar(); requestAnimationFrame(() => consFlow()); return; }
     const ghost = sp.cloneNode(true);
     ghost.removeAttribute('id');
     ghost.style.cssText = 'pointer-events:none;transform:none;z-index:' + (dir > 0 ? 30 : 31);
@@ -800,6 +803,7 @@
     ghost.scrollTop = y;
     sp.innerHTML = subHTML(s);
     sp.scrollTop = dir > 0 ? 0 : (s.y || 0);
+    subBar();
     requestAnimationFrame(() => consFlow());
     if (dir > 0) {
       sp.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 540, easing: E });
@@ -822,6 +826,7 @@
     sp.classList.add('on');
     sp.style.cssText = 'transition:none;transform:translateX(100%)';
     sp.scrollTop = 0;
+    subBar();
     void sp.offsetWidth;
     sp.style.transition = 'transform 560ms var(--soft)';
     sp.style.transform = 'none';
@@ -1910,6 +1915,7 @@
       }
       if (n.id === 'ph-v-catalog') return moreGames(n);
       if (n.classList.contains('ph-bpscroll')) { if (bp) bpScrolled(n); return bpMore(n); }
+      if (n === el.sp) subBar();
       if (still()) return;
       if (n.id === 'ph-v-home') {
         const y = Math.min(n.scrollTop, 500);
