@@ -95,13 +95,18 @@ async fn call_async<T: serde::de::DeserializeOwned + Send + 'static>(cmd: &'stat
     tokio::task::spawn_blocking(move || call(cmd, args)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
-/// Which of these packages are installed, with their version code.
-fn installed(pkgs: &[String]) -> HashMap<String, i64> {
+/// Which of these packages are installed, with their version code. None when Android couldn't say:
+/// that's no answer, never "none of them".
+fn installed(pkgs: &[String]) -> Option<HashMap<String, i64>> {
     if pkgs.is_empty() {
-        return HashMap::new();
+        return Some(HashMap::new());
     }
-    let v: Value = call("installed", json!({ "pkgs": pkgs })).unwrap_or(Value::Null);
-    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.get("versionCode").and_then(Value::as_i64).unwrap_or(0))).collect()).unwrap_or_default()
+    let v: Value = call("installed", json!({ "pkgs": pkgs })).ok()?;
+    installed_from(&v)
+}
+
+fn installed_from(v: &Value) -> Option<HashMap<String, i64>> {
+    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.get("versionCode").and_then(Value::as_i64).unwrap_or(0))).collect())
 }
 
 fn list_on_disk(st: &App) -> Value {
@@ -341,7 +346,12 @@ pub fn sync(st: &App) -> bool {
     if pkgs.is_empty() {
         return false;
     }
-    let on_device = installed(&pkgs);
+    // When Android couldn't list the apps, the Library stays as it is: every game would otherwise
+    // look uninstalled and leave it.
+    let Some(on_device) = installed(&pkgs) else {
+        crate::trail::note("Android sync: Android couldn't list the installed apps, so the Library was left as it is");
+        return false;
+    };
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
