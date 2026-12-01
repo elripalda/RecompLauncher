@@ -175,6 +175,8 @@
     return poolMemo.list;
   };
   const appOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
+  // A game the player added from the phone's own apps (Bring Your Own Recomps), not from the list.
+  const ownApp = (id) => String(id).startsWith('android:');
   const conName = (a) => originName(a.origin) || '';
   const conColor = (k) => CONSOLE_COLORS[k] || CONSOLE_COLORS.other;
   const conDot = (k, big) => `<i class="ph-dot${big ? ' b' : ''}" style="--c:${conColor(k)}"></i>`;
@@ -541,7 +543,7 @@
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${link('box', t('Bring Your Own Recomps'), t('Finds recomps already installed on this phone and adds them to your Library'), 'data-act="find-recomps"')}</div>
+        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}</div>
       <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
         ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
         ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
@@ -973,7 +975,7 @@
     if (!P.stack.includes(a.id)) rows.push(item('chev', t('Details'), `data-open="${eid}"`));
     if (!S.library[a.id] && !a.custom) rows.push(item('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${eid}"`, isSaved(a.id) ? 'on' : ''));
     if (a.repo && !a.local) rows.push(item('globe', t('Open the Project Page'), `data-act="project" data-id="${eid}"`));
-    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
+    if (S.library[a.id] && st !== 'busy' && st !== 'uninstalling') rows.push(item('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${eid}"`, 'red'));
     sheet(sheetHead(a) + rows.join(''));
   }
   // The README, asked for as the game's page opens (the launcher keeps a copy for a day).
@@ -1014,7 +1016,8 @@
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
   const rvPill = (v) => `<span class="ph-rv v-${esc(v)}"><i></i>${esc(t(RV_WORD[v] || ''))}</span>`;
-  const reviewable = (a) => !!a && !a.soon && !a.custom && !(S.library[a.id] && S.library[a.id].local);
+  // Games the website lists: one the player added from the phone's own apps has no reviews there.
+  const reviewable = (a) => !!a && !a.soon && !a.custom && !ownApp(a.id) && !(S.library[a.id] && S.library[a.id].local);
   function revLoad(a, force) {
     if (!reviewable(a) || (!force && S.reports[a.id] !== undefined)) return;
     loadReports(a.id, force).then(soon);
@@ -1303,15 +1306,47 @@
       <p class="ph-mut" style="margin:12px 0;line-height:1.5">${esc(t('It downloads in your browser. Open the file when it\'s done and Android installs it over this one. Your games and settings stay.'))}</p>
       <button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="url" data-url="${esc(v.url || '')}">${ic('downloads', 's')}${esc(t('Download the Update'))}</button>`);
   }
-  // Recomps installed some other way (a download, another app) that the store lists: into the Library.
+  // Bring Your Own Recomps. Recomps the store lists that were installed some other way (a download,
+  // another app) join the Library, and any other app on the phone can be added as a game: it opens
+  // from the launcher, its play time is counted, and its cover is drawn from its icon.
   async function findRecomps() {
     buzz();
     const before = new Set(Object.keys(S.library));
+    P.byo = null;
+    P.byoFound = [];
+    sheet(byoHTML());
     await androidSync();
-    const found = Object.keys(S.library).filter((k) => !before.has(k)).map(appOf).filter(Boolean);
-    if (!found.length) return toast(t('No other recomps found on this phone. Ones the store lists show up here as soon as they\'re installed.'));
-    sheet(`<p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p><h2 class="ph-disp">${esc(tn(found.length, 'Found 1 recomp', 'Found {n} recomps'))}</h2><p class="ph-mut" style="margin:6px 0 10px">${esc(t('They\'re in your Library now, and get updates like any other.'))}</p>
-      <div class="ph-verlist">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(conName(a))}</span></span>${ic('chev', 's')}</button>`).join('')}</div>`);
+    P.byoFound = Object.keys(S.library).filter((k) => !before.has(k));
+    let apps = [];
+    try { apps = await invoke('android_apps'); } catch (e) { apps = []; }
+    // The store's own games are found above; the rest, by name.
+    const listed = new Set(pool().map((a) => a.android_package).filter(Boolean));
+    P.byo = (Array.isArray(apps) ? apps : []).filter((x) => x && x.pkg && !listed.has(x.pkg)).sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML());
+    refresh();
+  }
+  function byoHTML() {
+    const found = (P.byoFound || []).map(appOf).filter(Boolean);
+    const recomps = found.length ? `<p class="ph-byoh">${esc(tn(found.length, 'Found 1 recomp', 'Found {n} recomps'))}</p><p class="ph-mut ph-byop">${esc(t('They\'re in your Library now, and get updates like any other.'))}</p>
+      <div class="ph-verlist" data-key="found">${found.map((a) => `<button type="button" class="ph-lmain ph-press ph-verrow" data-close="1" data-open="${esc(a.id)}" data-key="f:${esc(a.id)}">${coverBox(a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${esc(conName(a))}</span></span>${ic('chev', 's')}</button>`).join('')}</div>` : '';
+    const row = (x) => {
+      const have = !!S.library['android:' + x.pkg];
+      const pic = x.icon ? `<img src="data:image/png;base64,${esc(x.icon)}" alt="" draggable="false">` : '';
+      return `<div class="ph-srow ph-byorow" data-key="b:${esc(x.pkg)}"><span class="thumb">${pic}</span><div class="t"><b dir="auto">${esc(x.name || x.pkg)}</b><span>${esc(x.pkg)}</span></div>${have ? `<span class="ph-byoin">${ic('check', 's')}${esc(t('Added'))}</span>` : `<button type="button" class="ph-gb ph-press" data-act="byo-add" data-pkg="${esc(x.pkg)}">${esc(t('Add'))}</button>`}</div>`;
+    };
+    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `<div class="ph-panel ph-set ph-byolist" data-key="apps">${P.byo.map(row).join('')}</div>` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
+    return `<div class="ph-byo"><p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p>${recomps}
+      <p class="ph-byoh">${esc(t('Add Another Game'))}</p><p class="ph-mut ph-byop">${esc(t('Any game on this phone can be in your Library: it opens from here and its play time is counted.'))}</p>${list}</div>`;
+  }
+  async function byoAdd(b) {
+    const pkg = b.dataset.pkg;
+    b.disabled = true;
+    buzz();
+    let id = '';
+    try { id = await invoke('android_add_app', { pkg }); } catch (e) { b.disabled = false; return toast(String((e && e.message) || e), true); }
+    try { await refreshState(); } catch (e) { /* the next look */ }
+    toast(tf('{name} is in your Library now.', { name: (appOf(id) || {}).name || pkg }));
+    if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML());
     refresh();
   }
   // Your Reviews: every review the account wrote, newest answers first, each opening its game.
@@ -1769,6 +1804,7 @@
       case 'fts-done': return ftsDone();
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
+      case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
       case 'rep-k': case 'rep-g':
@@ -2446,7 +2482,7 @@
     if (a.repo && !a.local) rows.push(row('file', t('Read the README'), `data-readme="${id}"`), row('up', t('Updates'), `data-act="rels" data-id="${id}"`));
     if (!lib && !a.custom) rows.push(row('bookmark', isSaved(a.id) ? t('Remove from Saved') : t('Save for Later'), `data-act="save" data-id="${id}"`));
     if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
-    if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
+    if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
@@ -2481,7 +2517,7 @@
       ${go('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat" data-key="s-ref"')}
       ${go('downloads', t('Check for Game Updates'), ups ? tn(ups, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd" data-key="s-upd"')}
       ${go('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd" data-key="s-self"')}
-      ${go('box', t('Bring Your Own Recomps'), t('Finds recomps already installed on this phone and adds them to your Library'), 'data-act="find-recomps" data-key="s-find"')}
+      ${go('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps" data-key="s-find"')}
       ${head('rev', t('Reviews'))}
       ${row(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), 'revask', window.reviewAskOn ? window.reviewAskOn() : true)}
       ${go('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs" data-key="s-myrev"')}
