@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Bunu Ayarlar'dan değiştirebilirsin.",
  "Your profile, recent unlocks and the leaderboard": "Profilin, son açılanlar ve liderlik tablosu",
  "web engine {n}": "web motoru {n}",
- "{n} games on this phone back up": "Bu telefondaki {n} oyun yedekleniyor"
+ "{n} games on this phone back up": "Bu telefondaki {n} oyun yedekleniyor",
+ "Add Another Game": "Başka Bir Oyun Ekle",
+ "Added": "Eklendi",
+ "Adds recomps and other games on this phone to your Library": "Bu telefondaki recomp'ları ve diğer oyunları Kitaplığına ekler",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Bu telefondaki her oyun Kitaplığında olabilir: buradan açılır ve oynama süresi sayılır.",
+ "Because You Played {name}": "{name} Oynadığın İçin",
+ "No other apps found on this phone.": "Bu telefonda başka uygulama bulunamadı.",
+ "Remove From Library": "Kitaplıktan Kaldır",
+ "Sign in to start unlocking achievements.": "Başarım açmaya başlamak için oturum aç.",
+ "Sign up as a tester on the Achievements page on your PC.": "Bilgisayarında Başarımlar sayfasından test kullanıcısı olarak kaydol.",
+ "{name} is in your Library now.": "{name} artık Kitaplığında."
 }

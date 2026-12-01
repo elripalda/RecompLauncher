@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Podes mudar isto nas Definições.",
  "Your profile, recent unlocks and the leaderboard": "O teu perfil, desbloqueios recentes e a classificação",
  "web engine {n}": "motor web {n}",
- "{n} games on this phone back up": "{n} jogos deste telemóvel fazem cópia de segurança"
+ "{n} games on this phone back up": "{n} jogos deste telemóvel fazem cópia de segurança",
+ "Add Another Game": "Adicionar outro jogo",
+ "Added": "Adicionado",
+ "Adds recomps and other games on this phone to your Library": "Adiciona à tua Biblioteca as recomps e outros jogos deste telemóvel",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Qualquer jogo deste telemóvel pode estar na tua Biblioteca: abre a partir daqui e o tempo de jogo é contado.",
+ "Because You Played {name}": "Porque jogaste {name}",
+ "No other apps found on this phone.": "Não foram encontradas outras apps neste telemóvel.",
+ "Remove From Library": "Remover da Biblioteca",
+ "Sign in to start unlocking achievements.": "Inicia sessão para começar a desbloquear conquistas.",
+ "Sign up as a tester on the Achievements page on your PC.": "Inscreve-te como testador na página Conquistas no teu PC.",
+ "{name} is in your Library now.": "{name} já está na tua Biblioteca."
 }

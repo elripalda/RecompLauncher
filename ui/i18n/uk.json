@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Це можна змінити в налаштуваннях.",
  "Your profile, recent unlocks and the leaderboard": "Твій профіль, нещодавні досягнення й таблиця лідерів",
  "web engine {n}": "веб-рушій {n}|веб-рушій {n}|веб-рушій {n}",
- "{n} games on this phone back up": "{n} гра з цього телефона зберігається в хмару|{n} гри з цього телефона зберігаються в хмару|{n} ігор з цього телефона зберігаються в хмару"
+ "{n} games on this phone back up": "{n} гра з цього телефона зберігається в хмару|{n} гри з цього телефона зберігаються в хмару|{n} ігор з цього телефона зберігаються в хмару",
+ "Add Another Game": "Додати ще гру",
+ "Added": "Додано",
+ "Adds recomps and other games on this phone to your Library": "Додає до бібліотеки рекомпіляції та інші ігри з цього телефона",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Будь-яка гра на цьому телефоні може бути в твоїй бібліотеці: вона відкривається звідси, а час гри враховується.",
+ "Because You Played {name}": "На основі гри {name}",
+ "No other apps found on this phone.": "Інших застосунків на цьому телефоні не знайдено.",
+ "Remove From Library": "Прибрати з бібліотеки",
+ "Sign in to start unlocking achievements.": "Увійди, щоб почати відкривати досягнення.",
+ "Sign up as a tester on the Achievements page on your PC.": "Запишися в тестувальники на сторінці «Досягнення» на ПК.",
+ "{name} is in your Library now.": "{name} тепер у твоїй бібліотеці."
 }

@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Kamu bisa mengubahnya di Pengaturan.",
  "Your profile, recent unlocks and the leaderboard": "Profilmu, pencapaian terbaru, dan papan peringkat",
  "web engine {n}": "mesin web {n}",
- "{n} games on this phone back up": "{n} game di ponsel ini dicadangkan"
+ "{n} games on this phone back up": "{n} game di ponsel ini dicadangkan",
+ "Add Another Game": "Tambah Game Lain",
+ "Added": "Ditambahkan",
+ "Adds recomps and other games on this phone to your Library": "Menambahkan recomp dan game lain di ponsel ini ke Pustaka-mu",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Game apa pun di ponsel ini bisa masuk Pustaka-mu: dibuka dari sini dan waktu bermainnya dihitung.",
+ "Because You Played {name}": "Karena Kamu Memainkan {name}",
+ "No other apps found on this phone.": "Tidak ada aplikasi lain di ponsel ini.",
+ "Remove From Library": "Hapus dari Pustaka",
+ "Sign in to start unlocking achievements.": "Masuk untuk mulai membuka pencapaian.",
+ "Sign up as a tester on the Achievements page on your PC.": "Daftar sebagai penguji di halaman Pencapaian di PC-mu.",
+ "{name} is in your Library now.": "{name} sekarang ada di Pustaka-mu."
 }

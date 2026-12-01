@@ -3837,5 +3837,15 @@
  "You can change it in Settings.": "Bạn có thể đổi trong Cài đặt.",
  "Your profile, recent unlocks and the leaderboard": "Hồ sơ, mở khóa gần đây và bảng xếp hạng",
  "web engine {n}": "công cụ web {n}",
- "{n} games on this phone back up": "{n} trò chơi trên điện thoại này được sao lưu"
+ "{n} games on this phone back up": "{n} trò chơi trên điện thoại này được sao lưu",
+ "Add Another Game": "Thêm trò chơi khác",
+ "Added": "Đã thêm",
+ "Adds recomps and other games on this phone to your Library": "Thêm recomp và các trò chơi khác trên điện thoại này vào Thư viện",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Bất kỳ trò chơi nào trên điện thoại này cũng có thể nằm trong Thư viện: trò chơi mở từ đây và thời gian chơi được tính.",
+ "Because You Played {name}": "Vì bạn đã chơi {name}",
+ "No other apps found on this phone.": "Không tìm thấy ứng dụng nào khác trên điện thoại này.",
+ "Remove From Library": "Xóa khỏi Thư viện",
+ "Sign in to start unlocking achievements.": "Đăng nhập để bắt đầu mở khóa thành tựu.",
+ "Sign up as a tester on the Achievements page on your PC.": "Đăng ký làm người thử nghiệm trên trang Thành tựu trên PC của bạn.",
+ "{name} is in your Library now.": "{name} đã có trong Thư viện."
 }

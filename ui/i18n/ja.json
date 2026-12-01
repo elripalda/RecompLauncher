@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "設定で変更できます。",
  "Your profile, recent unlocks and the leaderboard": "プロフィール、最近の解除、ランキング",
  "web engine {n}": "Web エンジン {n}",
- "{n} games on this phone back up": "このスマホのゲーム{n}本がバックアップされます"
+ "{n} games on this phone back up": "このスマホのゲーム{n}本がバックアップされます",
+ "Add Another Game": "別のゲームを追加",
+ "Added": "追加済み",
+ "Adds recomps and other games on this phone to your Library": "このスマホのリコンパイル版やほかのゲームをライブラリに追加します",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "このスマホのどのゲームもライブラリに入れられます。ここから起動でき、プレイ時間も記録されます。",
+ "Because You Played {name}": "{name}をプレイしたあなたに",
+ "No other apps found on this phone.": "このスマホにほかのアプリは見つかりませんでした。",
+ "Remove From Library": "ライブラリから削除",
+ "Sign in to start unlocking achievements.": "サインインして実績の解除を始めましょう。",
+ "Sign up as a tester on the Achievements page on your PC.": "PC の実績ページでテスターに登録してください。",
+ "{name} is in your Library now.": "{name}をライブラリに追加しました。"
 }

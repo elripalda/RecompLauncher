@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "เปลี่ยนได้ในการตั้งค่า",
  "Your profile, recent unlocks and the leaderboard": "โปรไฟล์ของคุณ การปลดล็อกล่าสุด และลีดเดอร์บอร์ด",
  "web engine {n}": "เว็บเอนจิน {n}",
- "{n} games on this phone back up": "สำรองข้อมูล {n} เกมในโทรศัพท์เครื่องนี้"
+ "{n} games on this phone back up": "สำรองข้อมูล {n} เกมในโทรศัพท์เครื่องนี้",
+ "Add Another Game": "เพิ่มเกมอื่น",
+ "Added": "เพิ่มแล้ว",
+ "Adds recomps and other games on this phone to your Library": "เพิ่ม Recomp และเกมอื่นๆ ในโทรศัพท์เครื่องนี้ลงในคลังของคุณ",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "เกมใดก็ได้ในโทรศัพท์เครื่องนี้อยู่ในคลังของคุณได้ เปิดจากที่นี่และนับเวลาเล่นให้",
+ "Because You Played {name}": "เพราะคุณเล่น {name}",
+ "No other apps found on this phone.": "ไม่พบแอปอื่นในโทรศัพท์เครื่องนี้",
+ "Remove From Library": "นำออกจากคลัง",
+ "Sign in to start unlocking achievements.": "ลงชื่อเข้าใช้เพื่อเริ่มปลดล็อกความสำเร็จ",
+ "Sign up as a tester on the Achievements page on your PC.": "สมัครเป็นผู้ทดสอบที่หน้าความสำเร็จบนพีซีของคุณ",
+ "{name} is in your Library now.": "{name} อยู่ในคลังของคุณแล้ว"
 }

@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Vous pouvez le changer dans les Paramètres.",
  "Your profile, recent unlocks and the leaderboard": "Votre profil, vos déblocages récents et le classement",
  "web engine {n}": "moteur web {n}",
- "{n} games on this phone back up": "{n} jeux de ce téléphone sont sauvegardés"
+ "{n} games on this phone back up": "{n} jeux de ce téléphone sont sauvegardés",
+ "Add Another Game": "Ajouter un autre jeu",
+ "Added": "Ajouté",
+ "Adds recomps and other games on this phone to your Library": "Ajoute à votre bibliothèque les recomps et autres jeux de ce téléphone",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "N'importe quel jeu de ce téléphone peut être dans votre bibliothèque : il s'ouvre d'ici et son temps de jeu est compté.",
+ "Because You Played {name}": "Parce que vous avez joué à {name}",
+ "No other apps found on this phone.": "Aucune autre appli trouvée sur ce téléphone.",
+ "Remove From Library": "Retirer de la bibliothèque",
+ "Sign in to start unlocking achievements.": "Connectez-vous pour commencer à débloquer des succès.",
+ "Sign up as a tester on the Achievements page on your PC.": "Inscrivez-vous comme testeur sur la page Succès sur votre PC.",
+ "{name} is in your Library now.": "{name} est maintenant dans votre bibliothèque."
 }

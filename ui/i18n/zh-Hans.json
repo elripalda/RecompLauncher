@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "你可以在设置中更改。",
  "Your profile, recent unlocks and the leaderboard": "你的个人资料、最近解锁和排行榜",
  "web engine {n}": "网页引擎 {n}",
- "{n} games on this phone back up": "这部手机上有 {n} 款游戏会备份"
+ "{n} games on this phone back up": "这部手机上有 {n} 款游戏会备份",
+ "Add Another Game": "再添加一款游戏",
+ "Added": "已添加",
+ "Adds recomps and other games on this phone to your Library": "把这部手机上的重编译版和其他游戏添加到你的游戏库",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "这部手机上的任何游戏都能放进你的游戏库：从这里打开，并记录游玩时间。",
+ "Because You Played {name}": "因为你玩过 {name}",
+ "No other apps found on this phone.": "这部手机上没有找到其他应用。",
+ "Remove From Library": "从游戏库中移除",
+ "Sign in to start unlocking achievements.": "登录即可开始解锁成就。",
+ "Sign up as a tester on the Achievements page on your PC.": "在电脑上的成就页面报名成为测试者。",
+ "{name} is in your Library now.": "{name} 已在你的游戏库中。"
 }

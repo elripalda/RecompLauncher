@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Je kunt dit wijzigen in Instellingen.",
  "Your profile, recent unlocks and the leaderboard": "Je profiel, recent vrijgespeeld en de ranglijst",
  "web engine {n}": "webengine {n}",
- "{n} games on this phone back up": "{n} games op deze telefoon maken een back-up"
+ "{n} games on this phone back up": "{n} games op deze telefoon maken een back-up",
+ "Add Another Game": "Nog een game toevoegen",
+ "Added": "Toegevoegd",
+ "Adds recomps and other games on this phone to your Library": "Voegt recomps en andere games op deze telefoon toe aan je bibliotheek",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Elke game op deze telefoon kan in je bibliotheek staan: hij opent vanaf hier en je speeltijd wordt bijgehouden.",
+ "Because You Played {name}": "Omdat je {name} speelde",
+ "No other apps found on this phone.": "Geen andere apps gevonden op deze telefoon.",
+ "Remove From Library": "Uit bibliotheek verwijderen",
+ "Sign in to start unlocking achievements.": "Meld je aan om prestaties vrij te spelen.",
+ "Sign up as a tester on the Achievements page on your PC.": "Meld je aan als tester op de pagina Prestaties op je pc.",
+ "{name} is in your Library now.": "{name} staat nu in je bibliotheek."
 }

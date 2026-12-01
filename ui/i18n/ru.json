@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "Это можно изменить в настройках.",
  "Your profile, recent unlocks and the leaderboard": "Ваш профиль, недавние достижения и таблица лидеров",
  "web engine {n}": "веб-движок {n}|веб-движок {n}|веб-движок {n}",
- "{n} games on this phone back up": "{n} игра с этого телефона сохраняется в облако|{n} игры с этого телефона сохраняются в облако|{n} игр с этого телефона сохраняются в облако"
+ "{n} games on this phone back up": "{n} игра с этого телефона сохраняется в облако|{n} игры с этого телефона сохраняются в облако|{n} игр с этого телефона сохраняются в облако",
+ "Add Another Game": "Добавить ещё игру",
+ "Added": "Добавлено",
+ "Adds recomps and other games on this phone to your Library": "Добавляет в библиотеку рекомпиляции и другие игры с этого телефона",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "Любая игра на этом телефоне может быть в вашей библиотеке: она запускается отсюда, а время игры учитывается.",
+ "Because You Played {name}": "Потому что вы играли в {name}",
+ "No other apps found on this phone.": "Других приложений на этом телефоне не найдено.",
+ "Remove From Library": "Убрать из библиотеки",
+ "Sign in to start unlocking achievements.": "Войдите, чтобы начать открывать достижения.",
+ "Sign up as a tester on the Achievements page on your PC.": "Запишитесь в тестировщики на странице «Достижения» на ПК.",
+ "{name} is in your Library now.": "{name} теперь в вашей библиотеке."
 }

@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "يمكنك تغييره في الإعدادات.",
  "Your profile, recent unlocks and the leaderboard": "ملفك الشخصي وآخر الإنجازات المفتوحة ولوحة الصدارة",
  "web engine {n}": "محرك الويب {n}",
- "{n} games on this phone back up": "يُنسخ احتياطيًا لعبتان على هذا الهاتف|يُنسخ احتياطيًا {n} ألعاب على هذا الهاتف|يُنسخ احتياطيًا {n} لعبة على هذا الهاتف|يُنسخ احتياطيًا {n} لعبة على هذا الهاتف"
+ "{n} games on this phone back up": "يُنسخ احتياطيًا لعبتان على هذا الهاتف|يُنسخ احتياطيًا {n} ألعاب على هذا الهاتف|يُنسخ احتياطيًا {n} لعبة على هذا الهاتف|يُنسخ احتياطيًا {n} لعبة على هذا الهاتف",
+ "Add Another Game": "إضافة لعبة أخرى",
+ "Added": "تمت الإضافة",
+ "Adds recomps and other games on this phone to your Library": "يضيف النسخ المعاد تجميعها والألعاب الأخرى على هذا الهاتف إلى مكتبتك",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "يمكن لأي لعبة على هذا الهاتف أن تكون في مكتبتك: تُفتح من هنا ويُحتسب وقت لعبها.",
+ "Because You Played {name}": "لأنك لعبت {name}",
+ "No other apps found on this phone.": "لم يُعثر على تطبيقات أخرى على هذا الهاتف.",
+ "Remove From Library": "إزالة من المكتبة",
+ "Sign in to start unlocking achievements.": "سجّل الدخول لتبدأ فتح الإنجازات.",
+ "Sign up as a tester on the Achievements page on your PC.": "سجّل كمختبِر في صفحة الإنجازات على جهاز الكمبيوتر.",
+ "{name} is in your Library now.": "أصبحت {name} في مكتبتك الآن."
 }

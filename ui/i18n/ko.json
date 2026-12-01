@@ -3717,5 +3717,15 @@
  "You can change it in Settings.": "설정에서 바꿀 수 있습니다.",
  "Your profile, recent unlocks and the leaderboard": "프로필, 최근 달성, 순위표",
  "web engine {n}": "웹 엔진 {n}",
- "{n} games on this phone back up": "이 휴대폰의 게임 {n}개가 백업됩니다"
+ "{n} games on this phone back up": "이 휴대폰의 게임 {n}개가 백업됩니다",
+ "Add Another Game": "다른 게임 추가",
+ "Added": "추가됨",
+ "Adds recomps and other games on this phone to your Library": "이 휴대폰의 리컴프와 다른 게임을 라이브러리에 추가합니다",
+ "Any game on this phone can be in your Library: it opens from here and its play time is counted.": "이 휴대폰의 어떤 게임이든 라이브러리에 넣을 수 있습니다. 여기서 실행되고 플레이 시간이 기록됩니다.",
+ "Because You Played {name}": "{name}을(를) 플레이했다면",
+ "No other apps found on this phone.": "이 휴대폰에서 다른 앱을 찾지 못했습니다.",
+ "Remove From Library": "라이브러리에서 제거",
+ "Sign in to start unlocking achievements.": "로그인하고 업적 달성을 시작하세요.",
+ "Sign up as a tester on the Achievements page on your PC.": "PC의 업적 페이지에서 테스터로 등록하세요.",
+ "{name} is in your Library now.": "{name}이(가) 라이브러리에 추가되었습니다."
 }
