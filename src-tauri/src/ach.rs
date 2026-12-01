@@ -6,6 +6,12 @@
 //! sides send one JSON object per line (format 1). The same channel is meant for the
 //! online hub later, so it knows nothing about achievements beyond `handle`.
 //!
+//! Android: a game is another app, which can't reach the launcher's files or sockets. Its channel
+//! is a TCP port on 127.0.0.1 with a key made for that one start, both in RL_SESSION
+//! (`tcp:<port>:<key>`), which the launcher passes in the intent that opens the game. The game
+//! sends the key as its first line; a connection without it is closed. Android doesn't say when a
+//! game closes, so its session ends when its connection does (or when it never connected).
+//!
 //! Xbox 360 recomps on ReXGlue without the library: their own unlock file is watched instead
 //! (achievements/<TITLE ID>.toml under the game's user data folder).
 //!
@@ -477,7 +483,13 @@ struct Live {
     /// Done once the unlock file was looked at again after the game closed (x360), so the
     /// session's last sync carries what it wrote then.
     rex_done: Option<tokio::sync::oneshot::Receiver<()>>,
-    #[cfg(unix)]
+    /// What RL_SESSION says for this start (Android opens a game that's still running with it).
+    channel: String,
+    /// Android: the key the game's first line has to be.
+    key: Option<String>,
+    /// The game connected (with the key) at least once.
+    ever: bool,
+    #[cfg(all(unix, not(target_os = "android")))]
     socket: Option<PathBuf>,
 }
 
@@ -563,7 +575,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     let voids: Vec<String> = list.as_ref().and_then(|l| l.get("voids")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let voided = voided(s.prof, s.install, &voids);
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let (name, listener) = match open_channel(&session) {
+    let (name, listener, key) = match open_channel(&session) {
         Ok(x) => x,
         Err(e) => {
             crate::trail::note(format!("Achievements {}: no channel ({e})", s.id));
@@ -586,15 +598,27 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     live(|m| {
         m.insert(s.id.to_string(), Live {
             session: session.clone(), name: s.name.into(), version: s.version.into(), paused: None, tx: None, connected: false, hello: None, log: VecDeque::new(), peeks: HashMap::new(), list: list.clone(), voided: voided.clone(),
-            casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None,
-            #[cfg(unix)]
+            casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None, channel: name.clone(), key, ever: false,
+            #[cfg(all(unix, not(target_os = "android")))]
             socket: Some(PathBuf::from(&name)),
         })
     });
-    log_line(s.id, "*", &format!("session {session} on {name}{}", if voided.is_empty() { String::new() } else { format!(" (Casual: {} on)", voided.join(", ")) }));
+    log_line(s.id, "*", &format!("session {session} on {}{}", shown_channel(&name), if voided.is_empty() { String::new() } else { format!(" (Casual: {} on)", voided.join(", ")) }));
     crate::trail::note(format!("Achievements {}: session started", s.id));
     let (a, game) = (app.clone(), s.id.to_string());
     tauri::async_runtime::spawn(serve(a, game, listener, stop_rx));
+    // Android: a game without the library never connects, and nothing says when it closed.
+    #[cfg(target_os = "android")]
+    {
+        let (a, game, sid) = (app.clone(), s.id.to_string(), session.clone());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(NEVER_CONNECTED_SECS)).await;
+            if live(|m| m.get(&game).is_some_and(|l| l.session == sid && !l.ever)) {
+                crate::trail::note(format!("Achievements {game}: the game never connected, session dropped"));
+                abort(&a, &game);
+            }
+        });
+    }
     // The website hears about it now, and every few minutes while it runs.
     let (a, game, sid) = (app.clone(), s.id.to_string(), session.clone());
     let (tick_tx, mut tick_rx) = tokio::sync::oneshot::channel::<()>();
@@ -637,6 +661,20 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     Some(name)
 }
 
+/// What RL_SESSION says for a game whose session is live and connected: Android brings a game
+/// that's still running to the front, and it keeps the channel it was opened with.
+pub fn channel_of(game: &str) -> Option<String> {
+    live(|m| m.get(game).filter(|l| l.connected).map(|l| l.channel.clone()))
+}
+
+/// A channel's name as the log shows it: never the key.
+fn shown_channel(name: &str) -> String {
+    match name.strip_prefix("tcp:").and_then(|r| r.split_once(':')) {
+        Some((port, _)) => format!("127.0.0.1:{port}"),
+        None => name.to_string(),
+    }
+}
+
 /// The game didn't start after all: its session goes without a trace on the website.
 pub fn abort(app: &AppHandle, game: &str) {
     let sid = live(|m| m.get(game).map(|l| l.session.clone()));
@@ -658,7 +696,7 @@ fn end_now(app: &AppHandle, game: &str) -> Option<(String, Option<tokio::sync::o
     for s in l.stop {
         let _ = s.send(());
     }
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     if let Some(p) = &l.socket {
         let _ = std::fs::remove_file(p);
     }
@@ -691,18 +729,54 @@ pub fn end(app: &AppHandle, game: &str) {
 
 #[cfg(windows)]
 type Listener = tokio::net::windows::named_pipe::NamedPipeServer;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 type Listener = tokio::net::UnixListener;
+#[cfg(target_os = "android")]
+type Listener = tokio::net::TcpListener;
+
+/// Android: how long a session waits for its game to connect before it's dropped (a game can sit
+/// in its menus a while before it starts its achievements).
+#[cfg(target_os = "android")]
+const NEVER_CONNECTED_SECS: u64 = 15 * 60;
 
 #[cfg(windows)]
-fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
+fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
     let name = format!(r"\\.\pipe\RecompLauncher-{session}");
     let server = tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).max_instances(2).create(&name)?;
-    Ok((name, server))
+    Ok((name, server, None))
 }
 
-#[cfg(unix)]
-fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
+/// Android: a port on this device only, any free one, and a key for this start.
+#[cfg(target_os = "android")]
+fn open_channel(_session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
+    let l = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+    l.set_nonblocking(true)?;
+    let port = l.local_addr()?.port();
+    let key = channel_key()?;
+    Ok((format!("tcp:{port}:{key}"), tokio::net::TcpListener::from_std(l)?, Some(key)))
+}
+
+/// 32 hex digits from the system's random source: another app on the phone can find the port,
+/// but not this.
+#[cfg(target_os = "android")]
+fn channel_key() -> std::io::Result<String> {
+    use std::io::Read;
+    let mut b = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// The game's first line is the key. Compared in full whatever it holds, so how long a wrong one
+/// took says nothing about the right one.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn same_key(line: &[u8], key: &str) -> bool {
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    let k = key.as_bytes();
+    line.len() == k.len() && line.iter().zip(k).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
     // Short: a socket's path has to fit in about 100 characters (Mac's temp folder is long).
     let dir = std::env::temp_dir().join("RecompLauncher");
     std::fs::create_dir_all(&dir)?;
@@ -714,7 +788,7 @@ fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
     let path = dir.join(format!("{}.sock", &session[..12.min(session.len())]));
     let _ = std::fs::remove_file(&path);
     let l = tokio::net::UnixListener::bind(&path)?;
-    Ok((path.to_string_lossy().into_owned(), l))
+    Ok((path.to_string_lossy().into_owned(), l, None))
 }
 
 /// Waits for the game to connect (it may never), then reads its lines until it goes. A game that
@@ -752,6 +826,12 @@ async fn serve(app: AppHandle, game: String, listener: Listener, mut stop: tokio
             if !talk(&app, &game, conn, &mut stop).await {
                 return;
             }
+            // Android: the game's connection closes when the game does, the only sign of it.
+            #[cfg(target_os = "android")]
+            if live(|m| m.get(&game).is_some_and(|l| l.ever && !l.connected)) {
+                end(&app, &game);
+                return;
+            }
         }
     }
 }
@@ -763,8 +843,21 @@ where
 {
     use tokio::io::AsyncWriteExt;
     let (rd, mut wr) = tokio::io::split(conn);
+    let mut reader = tokio::io::BufReader::new(rd);
+    let mut buf = Vec::new();
+    // Android: the key first, from a game this launcher opened.
+    if let Some(key) = live(|m| m.get(game).and_then(|l| l.key.clone())) {
+        let r = tokio::select! {
+            r = tokio::time::timeout(Duration::from_secs(10), read_line(&mut reader, &mut buf)) => r,
+            _ = &mut *stop => return false,
+        };
+        if !matches!(r, Ok(Ok(n)) if n > 0 && same_key(&buf, &key)) {
+            log_line(game, "!", "a connection without this start's key, closed");
+            return true;
+        }
+    }
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    live(|m| { if let Some(l) = m.get_mut(game) { l.tx = Some(tx); l.connected = true; } });
+    live(|m| { if let Some(l) = m.get_mut(game) { l.tx = Some(tx); l.connected = true; l.ever = true; } });
     log_line(game, "*", "connected");
     let _ = app.emit("ach-log", json!({"game": game}));
     let writer = tauri::async_runtime::spawn(async move {
@@ -774,8 +867,6 @@ where
             }
         }
     });
-    let mut reader = tokio::io::BufReader::new(rd);
-    let mut buf = Vec::new();
     let ended = loop {
         buf.clear();
         let r = tokio::select! {
@@ -2866,6 +2957,23 @@ pub mod rule {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_phone_games_first_line_has_to_be_its_starts_key() {
+        let key = "0123456789abcdef0123456789abcdef";
+        assert!(same_key(key.as_bytes(), key));
+        assert!(same_key(format!("{key}\r").as_bytes(), key));
+        assert!(!same_key(b"0123456789abcdef0123456789abcdee", key));
+        assert!(!same_key(b"0123456789abcdef", key));
+        assert!(!same_key(br#"{"t":"hello"}"#, key));
+        assert!(!same_key(b"", key));
+    }
+
+    #[test]
+    fn the_log_never_shows_a_phone_channels_key() {
+        assert_eq!(shown_channel("tcp:40123:0123456789abcdef0123456789abcdef"), "127.0.0.1:40123");
+        assert_eq!(shown_channel("/tmp/RecompLauncher/abc.sock"), "/tmp/RecompLauncher/abc.sock");
+    }
+
     use super::*;
 
     #[test]
