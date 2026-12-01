@@ -815,15 +815,23 @@ impl Library {
                     Library::default()
                 }
             },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Library::default(),
+            // Not there: maybe set aside by an earlier read in this same run (the launcher reads its
+            // library more than once as it starts), and the window still has to hear about it.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Library { set_aside_to: set_aside_this_run(dir), ..Library::default() },
             Err(e) => {
                 // There, but it can't be read (its permissions, a cloud copy that won't download,
                 // another program holding it): moved aside under a dated name and brought back
                 // below once it reads. Where it can't even be moved, the empty library this
                 // starts with is never saved over it.
                 let aside = dir.join(format!("library.unreadable-{}.json", chrono::Local::now().format("%Y-%m-%d-%H%M%S")));
-                crate::trail::note(format!("library.json couldn't be read ({e}); set aside as {}", aside.display()));
                 let moved = set_aside(&p, &aside);
+                match &moved {
+                    Some(to) => {
+                        crate::trail::note(format!("library.json couldn't be read ({e}); set aside as {}", to.display()));
+                        *SET_ASIDE_THIS_RUN.lock().unwrap() = Some((dir.to_path_buf(), to.clone()));
+                    }
+                    None => crate::trail::note(format!("library.json couldn't be read ({e}) or moved aside; it's left as it is and not saved over")),
+                }
                 Library { unread: moved.is_none(), set_aside_to: moved, ..Library::default() }
             }
         };
@@ -853,6 +861,10 @@ impl Library {
             }
             set_aside(&aside, &dir.join("library.recovered.json"));
             let _ = l.save(dir);
+        }
+        // Brought back just now: there's nothing left to tell the player.
+        if l.set_aside_to.as_ref().is_some_and(|f| !f.is_file()) {
+            l.set_aside_to = None;
         }
         prune_broken(dir);
         l.tidy_paths();
@@ -948,6 +960,15 @@ fn read_library_file(p: &Path) -> std::io::Result<Vec<u8>> {
 fn set_aside(from: &Path, to: &Path) -> Option<PathBuf> {
     let free = if to.exists() { dated(to) } else { to.to_path_buf() };
     std::fs::rename(from, &free).ok().map(|_| free)
+}
+
+/// The data folder whose unreadable library.json was moved aside in this run, and where it went.
+static SET_ASIDE_THIS_RUN: std::sync::Mutex<Option<(PathBuf, PathBuf)>> = std::sync::Mutex::new(None);
+
+/// Where this run moved `dir`'s unreadable library.json, while it's still there to come back.
+fn set_aside_this_run(dir: &Path) -> Option<PathBuf> {
+    let kept = SET_ASIDE_THIS_RUN.lock().unwrap().clone();
+    kept.filter(|(d, to)| d == dir && to.is_file()).map(|(_, to)| to)
 }
 
 /// How many damaged copies with a date in their name are kept. They're the ones that never read
@@ -1383,11 +1404,16 @@ mod tests {
         let aside = set_aside_named(&d, "library.unreadable-");
         assert!(first.installed.is_empty() && !file.exists() && aside.len() == 1, "{aside:?}");
         assert_eq!(first.unread_notice(&d), Some(serde_json::json!({ "kept": true, "file": aside[0] })));
+        // The launcher reads its library more than once as it starts: a later read in the same
+        // run still says where the list went.
+        let second = Library::load(&d);
+        assert_eq!(second.unread_notice(&d), first.unread_notice(&d));
         mode(&aside[0], 0o644);
         let again = Library::load(&d);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(again.installed["z"].tag, "v1");
         assert!(again.settings.setup_done);
+        assert_eq!(again.unread_notice(&d), None);
     }
 
     #[cfg(unix)]
