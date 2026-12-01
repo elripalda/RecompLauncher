@@ -4516,6 +4516,11 @@ fn setup_status() -> HashMap<String, SetupEv> {
 /// leaves the game set up as it was. None: the file was cleared in the window.
 static PENDING: Mutex<Option<HashMap<String, BTreeMap<String, Option<PathBuf>>>>> = Mutex::new(None);
 
+/// The copy in an open Easy Setup window's box (picked, dropped or found), before Set Up checks and
+/// keeps it: only to tell which files its format asks for (a format's `requires`), never kept or
+/// passed. Cleared with the window's picks.
+static WINDOW_COPY: Mutex<Option<HashMap<String, PathBuf>>> = Mutex::new(None);
+
 /// The game's record with the files its open Easy Setup window picked on top.
 fn with_pending(rid: &str, mut g: Installed) -> Installed {
     let all = PENDING.lock().unwrap();
@@ -4535,8 +4540,34 @@ fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
 }
 
 fn clear_pending(rid: &str) {
+    if let Some(m) = WINDOW_COPY.lock().unwrap().as_mut() {
+        m.remove(rid);
+    }
     if let Some(m) = PENDING.lock().unwrap().as_mut() {
         m.remove(rid);
+    }
+}
+
+/// `g` with the copy in the open window's box as its main file, for telling which inputs its format
+/// asks for. The box's copy is the one Set Up uses, so it stands over one picked before.
+fn with_window_copy(rid: &str, p: &profile::Profile, mut g: Installed) -> Installed {
+    let copy = WINDOW_COPY.lock().unwrap().as_ref().and_then(|m| m.get(rid).cloned());
+    if let (Some(main), Some(copy)) = (p.main_input(), copy) {
+        g.setup_inputs.insert(main.id.clone(), copy);
+    }
+    g
+}
+
+/// The copy in Easy Setup's box changed: the files its format asks for follow it. Empty: none.
+#[tauri::command(async)]
+fn setup_window_copy(st: State<'_, App>, id: String, path: String) {
+    let rid = setup_record_id(&st, &id);
+    let mut all = WINDOW_COPY.lock().unwrap();
+    let copies = all.get_or_insert_with(HashMap::new);
+    if path.is_empty() {
+        copies.remove(&rid);
+    } else {
+        copies.insert(rid, PathBuf::from(path));
     }
 }
 
@@ -6338,7 +6369,8 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     let status = if picks_waiting { setup_state::picked_not_set_up() } else { easy_status(&st, &id, &g, &p, sub.as_deref()) };
     let copy = inputs::main_path(&p, &g);
     let system = system_needs(&whole, &g);
-    let rows = inputs::rows(&p, &g, &st.dir).unwrap_or_default();
+    // The copy in the window's box asks for the files its format names, before Set Up keeps it.
+    let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     Some(Setup {
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
@@ -6499,7 +6531,8 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
         None => p.main_input(),
     };
     let declared = declared.cloned().ok_or_else(|| Error::Msg("Unknown setup input.".into()))?;
-    let row = inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?.into_iter().find(|r| r.id == declared.id);
+    let shown = with_window_copy(&rid, &p, g.clone());
+    let row = inputs::rows(&p, &shown, &st.dir).map_err(Error::Msg)?.into_iter().find(|r| r.id == declared.id);
     if !row.is_some_and(|r| r.active) {
         return Err(Error::Msg("That input isn't required by the selected game files.".into()));
     }
@@ -11404,7 +11437,7 @@ pub fn run() {
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, setup_rows_with_copy, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             convert_plan,
             convert_copy,
@@ -11535,6 +11568,28 @@ mod tests {
         assert!(now.inputs.is_empty());
         assert_eq!(now.skipped_inputs, vec!["game".to_string()]);
         assert_eq!(crate::inputs::validate(&now), Ok(()));
+    }
+
+    #[test]
+    fn the_copy_in_the_setup_window_asks_for_what_its_format_requires() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"] }, { "type": "file", "extensions": ["nsp"], "requires": ["firmware"] }] },
+            { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] }
+        ]})).unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-window-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let nsp = dir.join("game.nsp");
+        std::fs::write(&nsp, b"package").unwrap();
+        let g = Installed { path: dir.clone(), ..Default::default() };
+        let firmware = |g: &Installed| crate::inputs::rows(&p, g, &dir).unwrap()[1].active;
+        let rid = "window-copy-test";
+        assert!(!firmware(&super::with_window_copy(rid, &p, g.clone())));
+        super::WINDOW_COPY.lock().unwrap().get_or_insert_with(HashMap::new).insert(rid.into(), nsp);
+        assert!(firmware(&super::with_window_copy(rid, &p, g.clone())), "an NSP in the box asks for the firmware folder before Set Up");
+        assert!(g.setup_inputs.is_empty(), "never kept as a pick");
+        super::clear_pending(rid);
+        assert!(!firmware(&super::with_window_copy(rid, &p, g.clone())), "the window closed: gone");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
