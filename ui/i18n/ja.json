@@ -3760,5 +3760,7 @@
  "Install this game on the phone to put one back.": "復元するには、このゲームをスマホにインストールしてください。",
  "On by itself on this phone.": "このスマホでは自動でオンになっています。",
  "Add Found Games to the Library": "見つけたゲームをライブラリに追加",
- "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "オン：見つけたゲームのリコンパイル版がライブラリに入り、すぐにセットアップできます。オフ：ホームに表示され、欲しいものだけを自分で追加します。"
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "オン：見つけたゲームのリコンパイル版がライブラリに入り、すぐにセットアップできます。オフ：ホームに表示され、欲しいものだけを自分で追加します。",
+ "Update v{version} included in your .nup": "アップデート v{version} は .nup に含まれています",
+ "DLC included in your .nup": "DLC は .nup に含まれています"
 }

@@ -3761,5 +3761,7 @@
  "Install this game on the phone to put one back.": "ثبّت هذه اللعبة على الهاتف لاستعادة إحداها.",
  "On by itself on this phone.": "يعمل تلقائيًا على هذا الهاتف.",
  "Add Found Games to the Library": "إضافة الألعاب المعثور عليها إلى المكتبة",
- "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "عند التشغيل: تدخل النسخ المعاد تجميعها للألعاب التي يجدها إلى مكتبتك، جاهزة للإعداد. عند الإيقاف: تظهر في «الرئيسية»، وتضيف أنت ما تريده منها."
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "عند التشغيل: تدخل النسخ المعاد تجميعها للألعاب التي يجدها إلى مكتبتك، جاهزة للإعداد. عند الإيقاف: تظهر في «الرئيسية»، وتضيف أنت ما تريده منها.",
+ "Update v{version} included in your .nup": "التحديث v{version} موجود في ملف .nup لديك",
+ "DLC included in your .nup": "المحتوى الإضافي موجود في ملف .nup لديك"
 }

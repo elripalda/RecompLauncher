@@ -3760,5 +3760,7 @@
  "Install this game on the phone to put one back.": "Zainstaluj tę grę na telefonie, aby przywrócić zapis.",
  "On by itself on this phone.": "Włączony automatycznie na tym telefonie.",
  "Add Found Games to the Library": "Dodawaj znalezione gry do biblioteki",
- "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Włączone: porty znalezionych gier trafiają do twojej Biblioteki, gotowe do konfiguracji. Wyłączone: pokazują się na stronie głównej, a ty dodajesz te, które chcesz."
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Włączone: porty znalezionych gier trafiają do twojej Biblioteki, gotowe do konfiguracji. Wyłączone: pokazują się na stronie głównej, a ty dodajesz te, które chcesz.",
+ "Update v{version} included in your .nup": "Aktualizacja v{version} jest w twoim pliku .nup",
+ "DLC included in your .nup": "DLC jest w twoim pliku .nup"
 }
