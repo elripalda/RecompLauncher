@@ -1823,6 +1823,7 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         let old_b = backups_dir(&g);
         let mut out = g.clone();
         out.path = dest;
+        out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
         if old_b.is_dir() && !backups_dir(&out).exists() {
             let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
         }
@@ -1854,6 +1855,7 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     let old_b = backups_dir(&g);
     let mut out = g.clone();
     out.path = dest;
+    out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
     if old_b.is_dir() {
         let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
     }
@@ -8241,12 +8243,14 @@ fn move_to_one_road(st: &App, cat: &Value) {
     };
     for id in ids {
         let Some(entry) = catalog::app(cat, &id).filter(|e| one_road::ours_to_move(e)) else { continue };
-        let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { continue };
-        let Some(p) = profile::find_for(&g, entry) else { continue };
-        let copy = inputs::main_path(&p, &g);
-        let outcome = one_road::plan(&g, &p, copy.as_deref(), is_windows_build(&g));
+        let Some(planned) = st.lib.lock().unwrap().installed.get(&id).cloned() else { continue };
+        let Some(outcome) = one_road_outcome(&planned, entry) else { continue };
         let mut l = st.lib.lock().unwrap();
         let Some(g) = l.installed.get_mut(&id) else { continue };
+        // An install, update or move landed while it was planned: next time, from what's there then.
+        if !same_install(g, &planned) {
+            continue;
+        }
         match outcome {
             Ok(m) => {
                 if let Some(exe) = m.exe {
@@ -8271,6 +8275,26 @@ fn move_to_one_road(st: &App, cat: &Value) {
     if changed {
         st.save();
     }
+}
+
+/// One game's move to one road, or None when it can't be looked at right now: its folder's drive
+/// is out, or the copy the player picked is on a drive that's out. It's tried again on the next
+/// catalog load, never kept as a reason to set it up again.
+fn one_road_outcome(g: &Installed, entry: &Value) -> Option<Result<one_road::Moved, String>> {
+    if !g.path.is_dir() {
+        return None;
+    }
+    let p = profile::find_for(g, entry)?;
+    if p.main_input().and_then(|m| g.setup_inputs.get(&m.id)).is_some_and(|c| !c.exists()) {
+        return None;
+    }
+    let copy = inputs::main_path(&p, g);
+    Some(one_road::plan(g, &p, copy.as_deref(), is_windows_build(g)))
+}
+
+/// The record a move was planned from is still the one there (as keep_tag checks).
+fn same_install(now: &Installed, planned: &Installed) -> bool {
+    now.tag == planned.tag && now.path == planned.path && now.args == planned.args && now.exe == planned.exe
 }
 
 #[tauri::command]
@@ -13776,5 +13800,87 @@ mod saved_soon_tests {
     fn nothing_is_told_before_a_catalog_was_seen() {
         let c = cat(json!([{ "id": "a" }]));
         assert!(saved_out_now(&c, &["a".to_string()], &[]).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod one_road_move_tests {
+    use super::*;
+
+    // Off Windows a .exe program goes through Proton, which the move leaves alone.
+    const PROG: &str = if cfg!(windows) { "game.exe" } else { "game" };
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-oneroad-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        d
+    }
+    fn with_program(d: &Path) {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join(PROG), b"MZ").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(d.join(PROG), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_game_whose_drive_is_out_is_tried_again_once_it_is_back() {
+        let d = folder("drive");
+        let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": [PROG], "args": ["--fast"] } } });
+        let g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
+        // First load: the drive is out, so nothing is decided and nothing is kept.
+        assert!(one_road_outcome(&g, &entry).is_none());
+        // Next load: it's back, and it moves.
+        with_program(&d);
+        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        assert_eq!((m.exe, m.args.as_str()), (Some(PathBuf::from(PROG)), "--fast"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_picked_copy_on_a_drive_thats_out_is_tried_again_later() {
+        let d = folder("copy");
+        with_program(&d);
+        let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": [PROG], "args": ["--iso", "{game}"] }, "game": { "kind": "iso" } } });
+        let disc = d.join("out").join("disc.iso");
+        let mut g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
+        g.setup_inputs.insert("game".into(), disc.clone());
+        assert!(one_road_outcome(&g, &entry).is_none(), "not taken for a game the player hasn't set up");
+        std::fs::create_dir_all(disc.parent().unwrap()).unwrap();
+        std::fs::write(&disc, b"x").unwrap();
+        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        assert_eq!(launch_options::parse(&m.args).unwrap().args, vec!["--iso".to_string(), disc.to_string_lossy().into_owned()]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_moved_games_launch_options_and_saves_go_with_it() {
+        let d = folder("move");
+        with_program(&d);
+        let disc = d.join("disc.iso");
+        std::fs::write(&disc, b"x").unwrap();
+        let entry = json!({ "id": "x", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": [PROG], "args": ["--iso", "{game}"] }, "game": { "kind": "iso" }, "saves": ["{install}/saves"] } });
+        let mut g = Installed { id: "x".into(), path: d.clone(), tag: "v1".into(), ..Default::default() };
+        g.setup_inputs.insert("game".into(), disc.clone());
+        let m = one_road_outcome(&g, &entry).unwrap().unwrap();
+        g.args = m.args;
+        g.save_place = m.save_place;
+        // What move_game does with the record once the folder is copied to another drive.
+        let to = std::env::temp_dir().join(format!("rl-oneroad-moved to-{}", std::process::id()));
+        let moved = Installed { path: to.clone(), args: launch_options::rebase(&g.args, &g.path, &to), ..g.clone() };
+        assert_eq!(launch_options::parse(&moved.args).unwrap().args, vec!["--iso".to_string(), to.join("disc.iso").to_string_lossy().into_owned()]);
+        assert_eq!(saves::resolve_for(moved.save_place.as_deref().unwrap(), &moved), to.join("saves"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_move_planned_before_an_update_landed_waits_for_next_time() {
+        let planned = Installed { id: "x".into(), path: PathBuf::from("/g/x"), tag: "v1".into(), args: "--a".into(), ..Default::default() };
+        assert!(same_install(&planned.clone(), &planned));
+        for now in [Installed { tag: "v2".into(), ..planned.clone() }, Installed { path: PathBuf::from("/h/x"), ..planned.clone() }, Installed { args: "--b".into(), ..planned.clone() }, Installed { exe: Some(PathBuf::from("new.exe")), ..planned.clone() }] {
+            assert!(!same_install(&now, &planned));
+        }
     }
 }
