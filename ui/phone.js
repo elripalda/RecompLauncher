@@ -2807,11 +2807,28 @@
       right: `<button type="button" class="ph-ibtn solid ph-press" data-act="backup" data-id="${esc(x.id)}" data-key="svb:${esc(x.id)}" aria-label="${esc(t('Back Up Now'))}"${busy(x.id) ? ' disabled' : ''}>${ic('up', 's')}</button>`,
     }).replace(`data-open="${esc(x.id)}"`, `data-act="copies" data-id="${esc(x.id)}"`);
     const quiet = (x) => lrow(x.a, { sub: esc(noSavesLine(x)), right: '' });
-    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}
-      ${withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : ''}
-      ${rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : ''}
-      ${!known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : ''}
-    </div></div>`;
+    const list = withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : '';
+    const later = rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : '';
+    const none = !known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : '';
+    const inCloud = acc.signedIn ? bpCloud() : '';
+    // In the same order as the phone layout's Saves (viewSaves).
+    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}${list}${known.length ? inCloud + later : none + inCloud}</div></div>`;
+  }
+  // What's in the cloud (cloudSection), as Big Picture's rows. A row opens the same sheet: a PC's
+  // copies only shown, a phone's with Restore when the game is here.
+  function bpCloud() {
+    cloudLoad(false);
+    const r = CL.list, list = r ? cloudGames(r) : [];
+    const head = `<div class="ph-bphead" data-key="svc"><h2>${esc(t('In Your Cloud'))}</h2>${list.length ? `<span class="ph-mut">${esc(tn(list.length, '1 game', '{n} games'))}</span>` : ''}</div>`;
+    const note = (html) => `<div class="ph-bpempty" data-f data-key="svcnote">${html}</div>`;
+    if (!r) return head + note(`<span class="ph-spin"></span><span>${esc(t('Loading…'))}</span>`);
+    if (!list.length) return head + note(`${ic('cloud')}<span>${esc(r.error ? t('Can\'t be reached right now') : t('Nothing in the cloud yet'))}</span>`);
+    const row = (e) => {
+      const a = appOf(e.id), n = e.pc.length + e.phone.length;
+      const sub = esc([tf('Last saved {when}', { when: ago(e.newest) }), tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
+      return `<div class="ph-lrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-lmain ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${sub}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span></button></div>`;
+    };
+    return head + list.map(row).join('');
   }
   function bpAch() {
     const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
