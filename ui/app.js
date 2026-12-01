@@ -2155,7 +2155,10 @@ function showSlide(i) {
 // The hero only moves while the window is really in front. A merely unfocused or covered window
 // (another app on top, the launcher behind a game) leaves it still, so an idle launcher draws no
 // frames. Minimized/hidden is already handled by S.away and document.hidden.
-const windowInFront = () => !document.hidden && document.hasFocus();
+// On Android the launcher is the app on the screen whenever it can be seen at all, but its web view
+// only gets focus with the first touch: going by focus there kept every animation paused until a
+// finger came down, so the start-up wall stood still and pages that slide or fade in just appeared.
+const windowInFront = () => !document.hidden && (document.documentElement.classList.contains('droid') || document.hasFocus());
 // While nothing moves (app.css pauses every animation), one that would end is put at its end: a
 // page drawn now (a download finishing, Home's list coming in) would otherwise stay on its first
 // frame, invisible, until the window is clicked. Looping ones (spinners, the hero) stay paused.
