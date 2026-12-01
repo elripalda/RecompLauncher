@@ -61,6 +61,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.90.0-beta.71" date="2026-12-01">
+      <description>
+        <p>Easy Setup shows one answer everywhere, the Updates tab finds the newest release with a build for what's installed, and Home keeps working after a refresh. First public test of RecompLauncher for Android.</p>
+      </description>
+    </release>
     <release version="0.90.0-beta.70" date="2026-11-28">
       <description>
         <p>Xbox Live Arcade games are found in your game folders, launch options can set variables, setup shows the time left with Run in Background, the launcher gets through networks that block it by name, Steam overlay works from Steam shortcuts on Windows, and fixes for AppImages and crash logs.</p>
