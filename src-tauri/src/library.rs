@@ -352,9 +352,13 @@ pub struct Settings {
     pub asked_location: bool,
     #[serde(default)]
     pub start_in_tv: bool,
-    /// Windows notifications (new recomps for games you own, updates).
+    /// Windows notifications (launcher updates, developers the player follows, saved games that came out).
     #[serde(default = "yes")]
     pub notify: bool,
+    /// Settings → New Recomps for Your Games: a notification when a new recomp comes out for a game
+    /// in the player's ROM folders. Off by default, and only with `notify` on too.
+    #[serde(default)]
+    pub notify_owned: bool,
     /// Back up saves and settings before every update.
     #[serde(default = "yes")]
     pub backup_before_update: bool,
@@ -489,6 +493,7 @@ impl Default for Settings {
             share_stats: false,
             data_asked: false,
             notify: true,
+            notify_owned: false,
             backup_before_update: true,
             save_dir: None,
             tv_size: String::new(),
@@ -978,6 +983,20 @@ mod tests {
         assert!(!super::Settings::default().auto_update_all);
         let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
         assert!(!settings.auto_update_all);
+    }
+
+    #[test]
+    fn new_recomps_for_your_games_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().notify_owned);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","notify":true}"#).unwrap();
+        assert!(!settings.notify_owned);
+    }
+
+    #[test]
+    fn new_recomps_for_your_games_turned_on_stays_on() {
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","notify_owned":true}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.notify_owned);
     }
 
     #[test]

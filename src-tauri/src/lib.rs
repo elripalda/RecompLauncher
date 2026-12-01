@@ -2513,7 +2513,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
         let new_ids: Vec<String> = ids.iter().filter(|i| !l.seen_apps.contains(i)).cloned().collect();
@@ -2522,7 +2522,7 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
     };
     st.save();
     if notify {
@@ -2537,7 +2537,8 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
             }
         }
     }
-    if first_time || new_ids.is_empty() || !notify {
+    // New recomps for games in the player's ROM folders: their own switch, off by default.
+    if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
     let owned = roms::match_catalog(cat, &found);
