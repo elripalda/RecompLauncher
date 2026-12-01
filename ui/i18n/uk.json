@@ -3753,5 +3753,9 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Через Proton шлях до твоєї копії зберігся б у форматі Windows, а він ламається, щойно бібліотека чи копія переїжджають.",
  "One of its arguments has a quote in it, which launch options can't hold.": "Один з її аргументів містить лапки, яких параметри запуску не можуть зберегти.",
  "Its program is outside the game's folder.": "Її програма лежить поза текою гри.",
- "How it starts can't be written as launch options exactly.": "Те, як вона запускається, не можна точно записати параметрами запуску."
+ "How it starts can't be written as launch options exactly.": "Те, як вона запускається, не можна точно записати параметрами запуску.",
+ "In Your Cloud": "У вашій хмарі",
+ "PC": "ПК",
+ "Put these back from RecompLauncher on your PC.": "Їх можна відновити в RecompLauncher на ПК.",
+ "Install this game on the phone to put one back.": "Установіть цю гру на телефон, щоб відновити збереження."
 }

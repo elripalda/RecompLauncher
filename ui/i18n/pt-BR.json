@@ -3743,5 +3743,8 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Pelo Proton, o caminho da sua cópia seria salvo do jeito do Windows, o que quebra quando a biblioteca ou a cópia muda de lugar.",
  "One of its arguments has a quote in it, which launch options can't hold.": "Um dos argumentos tem aspas, que as opções de inicialização não conseguem guardar.",
  "Its program is outside the game's folder.": "O programa está fora da pasta do jogo.",
- "How it starts can't be written as launch options exactly.": "O jeito como ele inicia não pode ser escrito exatamente como opções de inicialização."
+ "How it starts can't be written as launch options exactly.": "O jeito como ele inicia não pode ser escrito exatamente como opções de inicialização.",
+ "In Your Cloud": "Na sua nuvem",
+ "Put these back from RecompLauncher on your PC.": "Restaure pelo RecompLauncher no seu PC.",
+ "Install this game on the phone to put one back.": "Instale este jogo no celular para restaurar um."
 }

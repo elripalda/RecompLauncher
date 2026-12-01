@@ -113,6 +113,7 @@
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     up: '<path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/>',
     phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/>',
     warn: '<path d="M10.3 4.3 2.9 17.4A2 2 0 0 0 4.6 20.4h14.8a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.6v4.2M12 17.2h.01"/>',
@@ -639,7 +640,66 @@
     // Which ones, a tap away: the count alone left the player guessing.
     const awayNames = games.filter((x) => x.known === false).map((x) => x.a.name).sort((x, y) => x.localeCompare(y));
     const away = out ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(awayNames.join(', '))}</p></details>` : '';
-    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + later + none + away;
+    const cloud = acc.signedIn ? cloudSection() : '';
+    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + (known.length ? cloud + later : none + cloud) + away;
+  }
+  // ---------- Saves: what's in the cloud ----------
+  // Everything the account keeps in cloud saves, from every device: this phone's games, and a PC's,
+  // which the phone only shows (they go back on a PC, from RecompLauncher there). A phone's copies
+  // are kept under `<id>.android`, apart from a PC's (cloud.rs, cloud_id). Asked for when Saves
+  // shows, at most once a minute, and again after a copy goes up.
+  const CL = { list: null, busy: false, at: 0, moved: false };
+  function cloudLoad(force) {
+    if (CL.busy || !(S.account || {}).signedIn) return;
+    if (!force && CL.list && Date.now() - CL.at < 60e3) return;
+    CL.busy = true;
+    invoke('android_cloud_saves').then((r) => { CL.list = r && Array.isArray(r.games) ? r : { games: [] }; }, () => { if (!CL.list || CL.list.error) CL.list = { error: true }; })
+      .finally(() => { CL.busy = false; CL.at = Date.now(); soon(); });
+  }
+  // The account's cloud games, one per game, newest first: its PC copies and its phone copies.
+  function cloudGames(r) {
+    const by = new Map();
+    for (const g of r && Array.isArray(r.games) ? r.games : []) {
+      if (!g || typeof g.game !== 'string' || !Array.isArray(g.versions) || !g.versions.length) continue;
+      const phone = g.game.endsWith('.android'), id = phone ? g.game.slice(0, -8) : g.game;
+      let e = by.get(id);
+      if (!e) by.set(id, (e = { id, name: '', pc: [], phone: [], newest: 0, size: 0 }));
+      if (!e.name || !phone) e.name = String(g.name || '').replace(/ \(Android\)$/, '');
+      for (const v of g.versions) {
+        (phone ? e.phone : e.pc).push(v);
+        e.newest = Math.max(e.newest, Number(v.made) || 0);
+        e.size += Number(v.size) || 0;
+      }
+    }
+    return [...by.values()].sort((x, y) => y.newest - x.newest);
+  }
+  const cloudName = (e) => { const a = appOf(e.id); return a ? a.name : e.name || e.id; };
+  const cloudTags = (e) => (e.pc.length ? `<span class="ph-svb">${ic('pc', 'xs')}${esc(t('PC'))}</span>` : '') + (e.phone.length ? `<span class="ph-svb ok">${ic('phone', 'xs')}${esc(t('Phone'))}</span>` : '');
+  function cloudSection() {
+    cloudLoad(false);
+    const r = CL.list, top = secHead(t('In Your Cloud'));
+    if (!r) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<div class="ph-row ph-padx ph-clload" data-key="svcload"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div></section>`;
+    const list = cloudGames(r);
+    if (r.error && !list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Can\'t be reached right now'))}</p></section>`;
+    if (!list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Nothing in the cloud yet'))}</p></section>`;
+    const row = (e) => { const a = appOf(e.id), n = e.pc.length + e.phone.length; return `<div class="ph-panel ph-svrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px;min-width:0"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${esc(tf('Last saved {when}', { when: ago(e.newest) }))}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span><span class="ph-col ph-svm"><b>${esc(tn(n, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(e.size))}</small></span></button></div>`; };
+    return `<section class="ph-sec ph-svsec" data-key="svc">${top}${list.map(row).join('')}</section>`;
+  }
+  // One game's cloud copies. A PC's are only shown; this phone's go back like any copy (Restore),
+  // when the game is on the phone.
+  function cloudSheet(id) {
+    const e = cloudGames(CL.list).find((x) => x.id === id);
+    if (!e) return;
+    const a = appOf(id), here = ((S.savesAll || {}).games || []).some((x) => x.id === id);
+    const n = e.pc.length + e.phone.length;
+    const headLine = esc([tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
+    const head = `<div class="ph-shead"><span class="thumb">${a ? img(coverUrl(a, 60)) : `<span class="ph-clcov sm">${ic('cloud', 's')}</span>`}</span><div class="ph-col ph-grow"><b dir="auto">${esc(cloudName(e))}</b><small>${headLine}</small></div></div>`;
+    const inner = (c, icon) => `${ic(icon, 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(c.made))}</b><small class="ph-mut" dir="auto">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span>`;
+    const view = (c, icon) => `<div class="ph-step ph-clstep">${inner(c, icon)}</div>`;
+    const take = (c) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" data-v="${esc(c.v)}">${inner(c, 'phone')}<span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
+    const pc = e.pc.length ? `<p class="ph-eyebrow ph-cleye">${ic('pc', 'xs')}${esc(t('PC'))}</p>${e.pc.map((c) => view(c, 'pc')).join('')}<p class="ph-mut ph-clnote">${esc(t('Put these back from RecompLauncher on your PC.'))}</p>` : '';
+    const ph = e.phone.length ? `<p class="ph-eyebrow ph-cleye">${ic('phone', 'xs')}${esc(t('Phone'))}</p>${e.phone.map((c) => (here ? take(c) : view(c, 'phone'))).join('')}${here ? '' : `<p class="ph-mut ph-clnote">${esc(t('Install this game on the phone to put one back.'))}</p>`}` : '';
+    sheet(head + ph + pc);
   }
   // A game's copies, on this phone and in the cloud; one tapped asks before it's put back.
   async function copiesSheet(id, pick) {
@@ -2062,6 +2122,7 @@
       case 'tv': return toTV();
       case 'files': buzz(); try { await invoke('android_ask_files_access'); } catch (err) { fail(err); } return filesCheck();
       case 'copies': return copiesSheet(id);
+      case 'cloud-view': return cloudSheet(id);
       case 'restore': return restoreAsk(b);
       case 'restore-go':
         buzz('ok');
@@ -3375,6 +3436,12 @@
   T.event.listen('game', () => soon());
   // A copy made or sent after a game: the Saves tab reads the numbers again.
   for (const ev of ['saves', 'save-sync']) T.event.listen(ev, () => { S.savesAll = null; soon(); });
+  // A copy went up or came down: what's in the cloud is asked for again.
+  T.event.listen('save-sync', ({ payload }) => {
+    const ph = payload && payload.phase;
+    if (ph === 'up' || ph === 'down') CL.moved = true;
+    else if (ph === 'idle' && CL.moved && CL.list) { CL.moved = false; CL.at = 0; soon(); }
+  });
   // Back from Android's settings page: All files access may have just been allowed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && P.on) filesCheck(); });
   window.phoneRefresh = soon;

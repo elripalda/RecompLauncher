@@ -3753,5 +3753,8 @@
  "Through Proton, the path to your copy would be kept the Windows way, which breaks once the library or your copy moves.": "Via Proton zou het pad naar je exemplaar op de Windows-manier bewaard worden, en dat werkt niet meer zodra de bibliotheek of je exemplaar verhuist.",
  "One of its arguments has a quote in it, which launch options can't hold.": "Een van de argumenten bevat een aanhalingsteken, dat startopties niet kunnen bevatten.",
  "Its program is outside the game's folder.": "Het programma staat buiten de map van de game.",
- "How it starts can't be written as launch options exactly.": "Hoe het start, kan niet precies als startopties geschreven worden."
+ "How it starts can't be written as launch options exactly.": "Hoe het start, kan niet precies als startopties geschreven worden.",
+ "In Your Cloud": "In je cloud",
+ "Put these back from RecompLauncher on your PC.": "Zet deze terug vanuit RecompLauncher op je pc.",
+ "Install this game on the phone to put one back.": "Installeer deze game op de telefoon om er een terug te zetten."
 }

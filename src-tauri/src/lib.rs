@@ -1406,6 +1406,19 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
     }
 }
 
+/// Android, the Saves tab: what the account keeps in cloud saves, a PC's copies too, which the
+/// phone only shows (`cloud::account_saves`). Never on a PC, whose Saves page is its own.
+#[tauri::command]
+async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return cloud::account_saves(&app).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        Ok(json!({ "games": [] }))
+    }
+}
+
 /// Android: opens Android's All files access page for the launcher.
 #[tauri::command(async)]
 fn android_ask_files_access() -> Res<Value> {
@@ -11460,6 +11473,7 @@ pub fn run() {
             emulator_folders,
             games_rom_folder,
             android_copies,
+            android_cloud_saves,
             add_github,
             github_lookup,
             github_art,
