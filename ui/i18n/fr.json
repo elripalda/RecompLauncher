@@ -3754,5 +3754,8 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "L'un de ses arguments contient un guillemet, que les options de lancement ne peuvent pas contenir.",
  "Its program is outside the game's folder.": "Son programme est en dehors du dossier du jeu.",
  "How it starts can't be written as launch options exactly.": "Sa façon de démarrer ne peut pas s'écrire exactement en options de lancement.",
+ "In Your Cloud": "Dans votre cloud",
+ "Put these back from RecompLauncher on your PC.": "Restaurez-les depuis RecompLauncher sur votre PC.",
+ "Install this game on the phone to put one back.": "Installez ce jeu sur le téléphone pour en restaurer une.",
  "On by itself on this phone.": "Activé automatiquement sur ce téléphone."
 }

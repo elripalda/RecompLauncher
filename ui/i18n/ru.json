@@ -3754,5 +3754,9 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "В одном из её аргументов есть кавычка, а параметры запуска не могут её хранить.",
  "Its program is outside the game's folder.": "Её программа находится вне папки игры.",
  "How it starts can't be written as launch options exactly.": "То, как она запускается, нельзя точно записать параметрами запуска.",
+ "In Your Cloud": "В вашем облаке",
+ "PC": "ПК",
+ "Put these back from RecompLauncher on your PC.": "Их можно восстановить в RecompLauncher на ПК.",
+ "Install this game on the phone to put one back.": "Установите эту игру на телефон, чтобы восстановить сохранение.",
  "On by itself on this phone.": "Включён автоматически на этом телефоне."
 }

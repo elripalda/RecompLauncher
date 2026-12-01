@@ -125,6 +125,7 @@
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     up: '<path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/>',
     phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+    pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3"/>',
     refresh: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16m0 4v-4h-4"/>',
     warn: '<path d="M10.3 4.3 2.9 17.4A2 2 0 0 0 4.6 20.4h14.8a2 2 0 0 0 1.7-3L13.7 4.3a2 2 0 0 0-3.4 0z"/><path d="M12 9.6v4.2M12 17.2h.01"/>',
@@ -168,7 +169,10 @@
   const pageArt = (a) => heroUrl(a, a && a.hero ? screenW() : 60);
   // With Console Labels on Covers, the console's band across the top, as on a real game box. A band
   // the site marks to push the art down sits above the picture rather than over its top (app.js).
-  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}</span>`;
+  const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
+  // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
+  // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
+  const easyDot = (a) => (a && !a.pc_only && !a.soon && needsCopy(a) ? `<span class="ph-easy" role="img" aria-label="${esc(t('Easy Setup'))}">${DISC_S}</span>` : '');
   // A big cover that opens with a smaller copy already on screen (the one just tapped), so it never
   // shows empty, and takes the sharp one once that has loaded and decoded.
   const shownFirst = (sharp, ...smaller) => (SEEN.has(sharp) ? sharp : smaller.find((u) => u && SEEN.has(u)) || sharp);
@@ -390,7 +394,7 @@
     return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null)).join('')}</div></section>`;
   }
   // A row of Home and its See All page: its name, its games in order, and the line under each one.
-  const verLine = (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '');
+  const verLine = (a) => esc(a.version ? verText(a.version) : '');
   function rowList(k) {
     const all = pool();
     if (k.startsWith('genre:')) { const g = k.slice(6); return { name: t(GENRES[g] || ''), list: all.filter((a) => a.genre === g).sort(byDl), sub: null }; }
@@ -404,6 +408,8 @@
       return { name: tf('Because You Played {name}', { name: top.name }), list: same.concat(near), sub: null };
     }
     if (k === 'updated') return { name: t('Recently Updated'), list: recentlyUpdated(all), sub: verLine };
+    // Every game Easy Setup works for on Android, so players can see which ones take their own copy.
+    if (k === 'easy') return { name: t('Easy Setup'), list: all.filter((a) => needsCopy(a) && !a.soon).sort(byDl), sub: null };
     if (k === 'new') return { name: t('Just Added'), list: [...all].sort(byNew), sub: null };
     return { name: t('Popular on Android'), list: [...all].sort(byDl), sub: null };
   }
@@ -436,7 +442,7 @@
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
+      ${['popular', 'easy', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
       ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
       ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
   }
@@ -581,7 +587,15 @@
     const line = CP.access === false
       ? tf('This game needs your own copy of {game}. Allow access to your files and the launcher looks for it on this phone.', { game })
       : tf('This game needs your own copy of {game}. Put it anywhere on this phone, then press Look Again.', { game });
-    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small><span class="ph-row">${copyBtn()}</span></span></div>`;
+    const what = copyWhat(a);
+    return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}<span class="ph-row">${copyBtn()}</span></span></div>`;
+  }
+  // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
+  // image (.iso or .rvz)…"), else the launcher's line for that kind of copy (setupGuide in app.js).
+  function copyWhat(a) {
+    const said = ((a.launcher || {}).game || {}).label || ((a.boot || {}).files || {}).what || '';
+    if (said && !/no game data/i.test(said)) return String(said);
+    return typeof setupGuide === 'function' ? setupGuide(a) : '';
   }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
@@ -651,7 +665,66 @@
     // Which ones, a tap away: the count alone left the player guessing.
     const awayNames = games.filter((x) => x.known === false).map((x) => x.a.name).sort((x, y) => x.localeCompare(y));
     const away = out ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(awayNames.join(', '))}</p></details>` : '';
-    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + later + none + away;
+    const cloud = acc.signedIn ? cloudSection() : '';
+    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + (known.length ? cloud + later : none + cloud) + away;
+  }
+  // ---------- Saves: what's in the cloud ----------
+  // Everything the account keeps in cloud saves, from every device: this phone's games, and a PC's,
+  // which the phone only shows (they go back on a PC, from RecompLauncher there). A phone's copies
+  // are kept under `<id>.android`, apart from a PC's (cloud.rs, cloud_id). Asked for when Saves
+  // shows, at most once a minute, and again after a copy goes up.
+  const CL = { list: null, busy: false, at: 0, moved: false };
+  function cloudLoad(force) {
+    if (CL.busy || !(S.account || {}).signedIn) return;
+    if (!force && CL.list && Date.now() - CL.at < 60e3) return;
+    CL.busy = true;
+    invoke('android_cloud_saves').then((r) => { CL.list = r && Array.isArray(r.games) ? r : { games: [] }; }, () => { if (!CL.list || CL.list.error) CL.list = { error: true }; })
+      .finally(() => { CL.busy = false; CL.at = Date.now(); soon(); });
+  }
+  // The account's cloud games, one per game, newest first: its PC copies and its phone copies.
+  function cloudGames(r) {
+    const by = new Map();
+    for (const g of r && Array.isArray(r.games) ? r.games : []) {
+      if (!g || typeof g.game !== 'string' || !Array.isArray(g.versions) || !g.versions.length) continue;
+      const phone = g.game.endsWith('.android'), id = phone ? g.game.slice(0, -8) : g.game;
+      let e = by.get(id);
+      if (!e) by.set(id, (e = { id, name: '', pc: [], phone: [], newest: 0, size: 0 }));
+      if (!e.name || !phone) e.name = String(g.name || '').replace(/ \(Android\)$/, '');
+      for (const v of g.versions) {
+        (phone ? e.phone : e.pc).push(v);
+        e.newest = Math.max(e.newest, Number(v.made) || 0);
+        e.size += Number(v.size) || 0;
+      }
+    }
+    return [...by.values()].sort((x, y) => y.newest - x.newest);
+  }
+  const cloudName = (e) => { const a = appOf(e.id); return a ? a.name : e.name || e.id; };
+  const cloudTags = (e) => (e.pc.length ? `<span class="ph-svb">${ic('pc', 'xs')}${esc(t('PC'))}</span>` : '') + (e.phone.length ? `<span class="ph-svb ok">${ic('phone', 'xs')}${esc(t('Phone'))}</span>` : '');
+  function cloudSection() {
+    cloudLoad(false);
+    const r = CL.list, top = secHead(t('In Your Cloud'));
+    if (!r) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<div class="ph-row ph-padx ph-clload" data-key="svcload"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div></section>`;
+    const list = cloudGames(r);
+    if (r.error && !list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Can\'t be reached right now'))}</p></section>`;
+    if (!list.length) return `<section class="ph-sec ph-svsec" data-key="svc">${top}<p class="ph-mut ph-padx">${esc(t('Nothing in the cloud yet'))}</p></section>`;
+    const row = (e) => { const a = appOf(e.id), n = e.pc.length + e.phone.length; return `<div class="ph-panel ph-svrow" data-key="cl:${esc(e.id)}"><button type="button" class="ph-press" data-act="cloud-view" data-id="${esc(e.id)}">${a ? coverBox(a) : `<span class="ph-clcov">${ic('cloud')}</span>`}<span class="ph-col ph-grow" style="gap:4px;min-width:0"><span class="ph-gname" dir="auto">${esc(cloudName(e))}</span><span class="ph-gsub">${esc(tf('Last saved {when}', { when: ago(e.newest) }))}</span><span class="ph-row ph-cltags">${cloudTags(e)}</span></span><span class="ph-col ph-svm"><b>${esc(tn(n, '1 copy', '{n} copies'))}</b><small>${esc(fmtB(e.size))}</small></span></button></div>`; };
+    return `<section class="ph-sec ph-svsec" data-key="svc">${top}${list.map(row).join('')}</section>`;
+  }
+  // One game's cloud copies. A PC's are only shown; this phone's go back like any copy (Restore),
+  // when the game is on the phone.
+  function cloudSheet(id) {
+    const e = cloudGames(CL.list).find((x) => x.id === id);
+    if (!e) return;
+    const a = appOf(id), here = ((S.savesAll || {}).games || []).some((x) => x.id === id);
+    const n = e.pc.length + e.phone.length;
+    const headLine = esc([tn(n, '1 copy', '{n} copies'), fmtB(e.size)].filter(Boolean).join(' · '));
+    const head = `<div class="ph-shead"><span class="thumb">${a ? img(coverUrl(a, 60)) : `<span class="ph-clcov sm">${ic('cloud', 's')}</span>`}</span><div class="ph-col ph-grow"><b dir="auto">${esc(cloudName(e))}</b><small>${headLine}</small></div></div>`;
+    const inner = (c, icon) => `${ic(icon, 's')}<span class="ph-col ph-grow" style="gap:2px"><b>${esc(agoCap(c.made))}</b><small class="ph-mut" dir="auto">${esc([c.device, fmtB(c.size)].filter(Boolean).join(' · '))}</small></span>`;
+    const view = (c, icon) => `<div class="ph-step ph-clstep">${inner(c, icon)}</div>`;
+    const take = (c) => `<button type="button" class="ph-step ph-press" data-act="restore" data-id="${esc(id)}" data-v="${esc(c.v)}">${inner(c, 'phone')}<span class="ph-mut" style="font-size:12.5px">${esc(t('Restore'))}</span></button>`;
+    const pc = e.pc.length ? `<p class="ph-eyebrow ph-cleye">${ic('pc', 'xs')}${esc(t('PC'))}</p>${e.pc.map((c) => view(c, 'pc')).join('')}<p class="ph-mut ph-clnote">${esc(t('Put these back from RecompLauncher on your PC.'))}</p>` : '';
+    const ph = e.phone.length ? `<p class="ph-eyebrow ph-cleye">${ic('phone', 'xs')}${esc(t('Phone'))}</p>${e.phone.map((c) => (here ? take(c) : view(c, 'phone'))).join('')}${here ? '' : `<p class="ph-mut ph-clnote">${esc(t('Install this game on the phone to put one back.'))}</p>`}` : '';
+    sheet(head + ph + pc);
   }
   // A game's copies, on this phone and in the cloud; one tapped asks before it's put back.
   async function copiesSheet(id, pick) {
@@ -790,15 +863,15 @@
       <div class="ph-gph">${img(pageArt(a), wide ? '' : 'blur', 'id="ph-gphimg"')}<div class="tint"></div></div>
       <div class="ph-gpb">
         <div class="ph-gpt full">${coverBox(a, '', 'ph-gpcover', 180, shownFirst(coverUrl(a, 180), coverUrl(a), coverUrl(a, 60)))}<div class="ph-col ph-grow"><div class="tags">${a.origin ? `<span class="ph-tag">${conDot(a.origin)}${esc(conName(a))}</span>` : ''}${GENRES[a.genre] ? `<span class="ph-tag">${esc(t(GENRES[a.genre]))}</span>` : ''}</div><h1 class="ph-disp" dir="auto">${esc(a.name)}</h1><p>${[based, by].filter(Boolean).join(' · ')}</p>${verPillPh(a)}</div></div>
-        ${stats.length ? `<div class="ph-stats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
+        ${stats.length ? `<div class="ph-stats ph-gstats">${stats.map(([v, k]) => `<div><b class="${v.length > 7 ? 'long' : ''}" dir="auto">${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : ''}
         <div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>
         ${a.soon ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(soonNoteText(a))}</p>` : ''}
         ${a.pc_only ? `<p class="ph-mut" style="font-size:13px;line-height:1.45">${esc(S.account && S.account.signedIn ? t('Save it and it\'s in your Library in RecompLauncher on your PC, signed in with the same account.') : t('Sign in, then save it, and it\'s in your Library in RecompLauncher on your PC.'))}</p>` : ''}
         <div class="ph-copybox" data-copy="${id}">${copyBox(a)}</div>
         ${playBox(a)}
+        <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
-        ${bpAchGame(a)}
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
         ${tags.length ? `<div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}
@@ -936,10 +1009,10 @@
     }
     setTimeout(() => { if (!P.stack.length) { gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = ''; } }, 470);
     void a;
-    // The tab it uncovers is brought up to date now if it changed meanwhile; the rest wait until the
-    // page has gone, so nothing heavy runs while it slides away.
-    fresh(P.tab);
-    setTimeout(() => { if (!P.stack.length) refresh(); }, 480);
+    // The tab it uncovers is drawn again once the page has gone, and only if something changed
+    // meanwhile (it's marked stale then; the pages over it were kept up to date all along). Once, and
+    // never while the page slides away: drawing it twice, once mid-slide, made closing stutter.
+    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); } }, 480);
   }
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
@@ -979,7 +1052,7 @@
       const b = { id: m.id, name: m.name || m.id, cover: m.cover };
       return `<button type="button" class="ph-gcard ph-press" ${web(m.id)} data-key="g:${esc(m.id)}">${coverBox(b)}<span class="ph-gname">${esc(b.name)}</span><span class="ph-gsub">${sub}</span></button>`;
     };
-    return `<div class="ph-panel ph-acct"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
+    return `<div class="ph-panel ph-acct ph-achme"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
         <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
       <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
@@ -1175,7 +1248,7 @@
     el.sheet.style.transform = '';
     el.scrim.classList.remove('on');
   }
-  const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
+  const sheetHead = (a) => `<div class="ph-shead"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="ph-col ph-grow"><b>${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div></div>`;
   // A game's quick menu: from its page's dots, or a long press on its cover anywhere.
   function menuSheet(id) {
     const a = appOf(id);
@@ -1226,6 +1299,82 @@
   // played, the version, the player's words and any answer from the developer. Writing one needs an
   // account; names never show with them.
   const RV_SYS = { windows: 'Windows', linux: 'Linux', macos: 'Mac', deck: 'Steam Deck', android: 'Android' };
+  // ---------- a game's achievements ----------
+  // Every game with a list on the website shows it on its page: how many are the player's, the first
+  // few, and all of them in a sheet. Signed out (or not in yet), how many there are and how to start.
+  // The list and the unlocks come from the core (ach_game) and are kept in the achievements window's
+  // own copy (achTV.A), so the PC-style pages and this one never disagree.
+  const ACH_FIRST = 4;
+  const achAT = () => window.achTV || null;
+  // The website's entry for a game with achievements: how many, and their points.
+  const achSet = (id) => { const AT = achAT(); return AT ? (AT.A.list || []).find((g) => g && g.id === id) || null : null; };
+  function achData(id) {
+    const AT = achAT();
+    if (!AT || !AT.A.allowed) return null;
+    const A = AT.A;
+    if (A.games[id] === undefined) {
+      A.games[id] = null;
+      invoke('ach_game', { id, fresh: true }).then((r) => { A.games[id] = r; soon(); }, () => { A.games[id] = { allowed: false }; });
+    }
+    const d = A.games[id];
+    return d && d.allowed !== false ? d : null;
+  }
+  // A game's achievements as the page shows them: the counted ones (bonus ones after), and a list
+  // that came without names (an Xbox 360 game's own) by the numbers unlocked.
+  function achParts(d) {
+    const AT = achAT();
+    const list = d.list && Array.isArray(d.list.achievements) ? d.list.achievements : [];
+    const main = list.filter((x) => !AT.isBonus(x)), bonus = list.filter((x) => AT.isBonus(x));
+    const have = new Set((d.unlocked || []).map(Number));
+    const rows = main.length ? main : (d.unlocks || []).map((u) => ({ id: u.id, title: '', points: 0 }));
+    const of = main.length || Math.max(rows.length, Number(d.count) || 0);
+    const got = main.length ? main.filter((x) => have.has(Number(x.id))).length : have.size;
+    // Mastered is the core's own count against today's list, not the website's award, which stays
+    // once given even after a list grows: one achievement unlocked of a list that has more since
+    // isn't Mastered here.
+    const mine = d.mine || {}, mastered = !!d.mastered;
+    return { rows, bonus, have, of, got, mastered, beaten: !mastered && !!mine.beaten, pct: of ? Math.round((got / of) * 100) : 0 };
+  }
+  function achRow(x, d, have, full) {
+    const AT = achAT(), id = Number(x.id), got = have.has(id), pts = Number(x.points) || 0;
+    const pr = !got && (d.progress || {})[id];
+    const bar = pr && pr.target ? `<span class="ph-achpr"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></span><small>${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</small>` : '';
+    const rate = full ? (((d.mine || {}).rarity || {})[id] || {}).rate : null;
+    const rare = rate != null ? AT.rarityText(rate) : '';
+    return `<div class="ph-achrow${got ? ' got' : ''}">${ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
+  }
+  function achSum(p, d) {
+    return `<div class="ph-achsum"><b>${esc(tf('{n} of {total}', { n: p.got, total: p.of }))}</b>${d.total ? `<small>${esc(tf('{n} of {total} points', { n: fmtN(d.points || 0), total: fmtN(d.total) }))}</small>` : ''}</div><div class="ph-achbar${p.mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div>`;
+  }
+  const achWin = (p) => (p.mastered || p.beaten ? `<div class="ph-achwin${p.mastered ? ' gold' : ''}">${ic('trophy', 's')}<span class="ph-col"><b>${esc(p.mastered ? t('Mastered') : t('Beaten'))}</b><small>${esc(p.mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</small></span></div>` : '');
+  function achBox(a) {
+    const AT = achAT();
+    if (!AT || !a || a.pc_only || a.soon) return '';
+    const set = achSet(a.id), d = achData(a.id), id = esc(a.id);
+    const head = `<h2>${esc(t('Achievements'))}</h2>`;
+    if (!d) {
+      if (!set) return '';
+      const signed = !!(S.account && S.account.signedIn), st = AT.A.status || {};
+      const pending = signed && st.application && st.application.status === 'pending';
+      const count = `<p class="ph-achn">${esc(tf('{n} achievements · {pts} pts', { n: fmtN(Number(set.achievements) || 0), pts: fmtN(Number(set.points) || 0) }))}</p>`;
+      const line = AT.A.allowed ? t('Loading…') : achLine(signed, st, pending);
+      return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${count}<p class="ph-mut">${esc(line)}</p>${signed ? '' : `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="signin">${esc(t('Sign In'))}</button></div>`}</div>`;
+    }
+    const p = achParts(d);
+    if (!p.of && !set) return '';
+    const more = p.rows.length + p.bonus.length > ACH_FIRST ? `<div class="ph-row acts"><button type="button" class="ph-btn sec ph-press" data-act="ach-all" data-id="${id}">${esc(t('See All'))}</button></div>` : '';
+    return `<div class="ph-panel ph-ach" data-key="ach:${id}">${head}${achWin(p)}${achSum(p, d)}<div class="ph-achl">${p.rows.slice(0, ACH_FIRST).map((x) => achRow(x, d, p.have, false)).join('')}</div>${more}</div>`;
+  }
+  // Every achievement of a game, with how rare each one is.
+  function achAllSheet(id) {
+    const a = appOf(id), d = achData(id);
+    if (!a || !d) return;
+    const p = achParts(d);
+    const bonus = p.bonus.length ? `<p class="ph-eyebrow" style="margin-top:18px">${esc(t('Bonus'))}</p><div class="ph-achl">${p.bonus.map((x) => achRow(x, d, p.have, true)).join('')}</div>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Achievements'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${achWin(p)}${achSum(p, d)}
+      <div class="ph-achl">${p.rows.map((x) => achRow(x, d, p.have, true)).join('')}</div>${bonus}
+      <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
+  }
   const rvTone = (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low');
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
@@ -1268,7 +1417,9 @@
     const all = runTally(rep.counts), items = written(rep.items || []);
     const own = mine ? `<div class="ph-revi mine"><div class="top"><b>${esc(t('Your Review'))}</b>${rvPill(mine.verdict)}<small>${esc(mine.version || '')}</small></div>${mine.note ? `<p dir="auto">${esc(mine.note)}</p>` : ''}</div>` : '';
     if (!all.n) {
-      const why = rep.error ? t('Can\'t be reached right now') : S.library[a.id] ? t('Be the first: after you play, say how it ran.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.');
+      // The website answers no for a game it doesn't take reviews for yet (an Android build while
+      // Android is still hidden there): that's no reviews, not a lost connection.
+      const why = rep.error && S.offline ? t('Can\'t be reached right now') : S.library[a.id] ? t('Be the first: after you play, say how it ran.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.');
       return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${own}<p class="ph-mut">${esc(why)}</p>${say ? `<div class="ph-row acts">${say}</div>` : ''}</div>`;
     }
     const more = items.length > 3 ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
@@ -1830,6 +1981,7 @@
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
     for (const box of root.querySelectorAll('[data-rev]')) { const a = appOf(box.dataset.rev); if (a) paint(box, revSection(a)); }
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
+    for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
     drawMini();
     applyLook();
@@ -2039,6 +2191,7 @@
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
+      case 'ach-all': return achAllSheet(id);
       case 'notes': return notesSheet(id);
       case 'vers': return versSheet(id);
       case 'rels': return relsSheet(id);
@@ -2077,6 +2230,7 @@
       case 'tv': return toTV();
       case 'files': buzz(); try { await invoke('android_ask_files_access'); } catch (err) { fail(err); } return filesCheck();
       case 'copies': return copiesSheet(id);
+      case 'cloud-view': return cloudSheet(id);
       case 'restore': return restoreAsk(b);
       case 'restore-go':
         buzz('ok');
@@ -2549,7 +2703,7 @@
       ['cont', t('Continue Playing'), played, (a) => esc(playedFor(S.library[a.id]))],
       ['trend', t('Trending This Week'), ranked(), null],
       ['saved', t('Saved for Later'), saved, null],
-      ['upd', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '')],
+      ['upd', t('Recently Updated'), recentlyUpdated(all), (a) => esc(a.version ? verText(a.version) : '')],
       ['new', t('Just Added'), [...all].sort(byNew), null],
       ['pop', t('Popular on Android'), [...all].sort(byDl), null],
     ];
@@ -2708,7 +2862,7 @@
   }
   // A game's achievements, on its page: how far the player is and the list (testers only).
   function bpAchGame(a) {
-    const AT = window.achTV, d = AT && AT.game(a.id);
+    const AT = window.achTV, d = AT && achData(a.id);
     const list = d && d.allowed !== false && d.list && Array.isArray(d.list.achievements) ? d.list.achievements.filter((x) => !AT.isBonus(x)) : [];
     if (!list.length) return '';
     const have = new Set((d.unlocked || []).map(Number)), got = list.filter((x) => have.has(Number(x.id))).length;
@@ -2744,7 +2898,7 @@
     if (a.repo && !a.local) rows.push(row('globe', t('Open the Project Page'), `data-act="project" data-id="${id}"`));
     if (lib && st !== 'busy' && st !== 'uninstalling') rows.push(row('trash', ownApp(a.id) ? t('Remove From Library') : t('Uninstall'), `data-act="uninstall" data-id="${id}"`, 'red'));
     revLoad(a);
-    return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? 'v' + String(verText(a.version)).replace(/^v/i, '') : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
+    return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
   // Settings: the phone layout's, and the big-screen Big Picture mode's, that matter on a phone.
   function bpSettings() {
@@ -3388,8 +3542,20 @@
     soon();
   });
   T.event.listen('game', () => soon());
+  // New unlocks or a new list for a game whose achievements are showing.
+  T.event.listen('ach-changed', ({ payload }) => {
+    const id = payload && payload.game, AT = achAT();
+    if (!id || !AT || AT.A.games[id] === undefined) return;
+    invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
+  });
   // A copy made or sent after a game: the Saves tab reads the numbers again.
   for (const ev of ['saves', 'save-sync']) T.event.listen(ev, () => { S.savesAll = null; soon(); });
+  // A copy went up or came down: what's in the cloud is asked for again.
+  T.event.listen('save-sync', ({ payload }) => {
+    const ph = payload && payload.phase;
+    if (ph === 'up' || ph === 'down') CL.moved = true;
+    else if (ph === 'idle' && CL.moved && CL.list) { CL.moved = false; CL.at = 0; soon(); }
+  });
   // Back from Android's settings page: All files access may have just been allowed.
   document.addEventListener('visibilitychange', () => { if (!document.hidden && P.on) filesCheck(); });
   window.phoneRefresh = soon;

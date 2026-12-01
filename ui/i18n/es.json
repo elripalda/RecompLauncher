@@ -3754,5 +3754,8 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "Uno de sus argumentos lleva comillas, y las opciones de inicio no pueden contenerlas.",
  "Its program is outside the game's folder.": "Su programa está fuera de la carpeta del juego.",
  "How it starts can't be written as launch options exactly.": "Su forma de iniciarse no se puede escribir exactamente como opciones de inicio.",
+ "In Your Cloud": "En tu nube",
+ "Put these back from RecompLauncher on your PC.": "Se restauran desde RecompLauncher en tu PC.",
+ "Install this game on the phone to put one back.": "Instala este juego en el teléfono para restaurar una.",
  "On by itself on this phone.": "Se activó sola en este teléfono."
 }

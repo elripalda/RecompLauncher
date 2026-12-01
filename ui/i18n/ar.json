@@ -3754,5 +3754,9 @@
  "One of its arguments has a quote in it, which launch options can't hold.": "أحد معاملاتها يحتوي على علامة اقتباس، ولا يمكن لخيارات التشغيل حملها.",
  "Its program is outside the game's folder.": "برنامجها خارج مجلد اللعبة.",
  "How it starts can't be written as launch options exactly.": "لا يمكن كتابة طريقة تشغيلها كخيارات تشغيل بدقة.",
+ "In Your Cloud": "في سحابتك",
+ "PC": "الكمبيوتر",
+ "Put these back from RecompLauncher on your PC.": "استعدها من RecompLauncher على جهاز الكمبيوتر.",
+ "Install this game on the phone to put one back.": "ثبّت هذه اللعبة على الهاتف لاستعادة إحداها.",
  "On by itself on this phone.": "يعمل تلقائيًا على هذا الهاتف."
 }

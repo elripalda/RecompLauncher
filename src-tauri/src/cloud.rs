@@ -771,6 +771,18 @@ async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
     Ok((list, json!({"used": v.get("used"), "quota": v.get("quota")})))
 }
 
+/// Android, the Saves tab: everything the account keeps in cloud saves, from every device, PCs'
+/// copies too (`{games: [{game, name, versions}], used, quota}`). A phone's own games end in
+/// `.android` (`cloud_id`); the rest are a PC's, which the phone only shows.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub async fn account_saves(app: &AppHandle) -> Res<Value> {
+    let v = get(app, &[("a", "saves")]).await?;
+    if let (Some(used), Some(quota)) = (v.get("used").and_then(Value::as_u64), v.get("quota").and_then(Value::as_u64)) {
+        room_now(used, quota);
+    }
+    Ok(json!({ "games": v.get("games").cloned().unwrap_or(json!([])), "used": v.get("used"), "quota": v.get("quota") }))
+}
+
 const SYNC_CONFLICT: &str = "Both save copies changed. Choose one in Saves → Sync Now.";
 
 /// Before Play, the cloud's newer save couldn't be put in place (a save folder that's read-only
