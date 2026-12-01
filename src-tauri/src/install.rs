@@ -63,7 +63,7 @@ pub async fn download_split(
     const CHUNK: u64 = 8 << 20;
     // Does it send parts, and how big is it? One byte asked for says both. Where it ends up after
     // redirects is where every chunk is asked for, so each one doesn't go through them again.
-    let probe = http.get(url).header(reqwest::header::RANGE, "bytes=0-0").timeout(Duration::from_secs(30)).send().await;
+    let probe = crate::ech::send(http.get(url).header(reqwest::header::RANGE, "bytes=0-0").timeout(Duration::from_secs(30))).await;
     let Ok(probe) = probe else { return Ok(None) };
     if probe.status() != reqwest::StatusCode::PARTIAL_CONTENT {
         return Ok(None);
@@ -113,7 +113,8 @@ pub async fn download_split(
                     // The address it landed on, then the first one again if that stops working
                     // (a mirror's link can expire).
                     let ask = if tries < 2 { &first } else { &url };
-                    let r = http.get(ask).header(reqwest::header::RANGE, format!("bytes={at}-{}", to - 1)).timeout(Duration::from_secs(60 * 30)).send().await;
+                    let part = http.get(ask).header(reqwest::header::RANGE, format!("bytes={at}-{}", to - 1)).timeout(Duration::from_secs(60 * 30));
+                    let r = crate::ech::send(part).await;
                     let r = match r {
                         Ok(r) if r.status() == reqwest::StatusCode::PARTIAL_CONTENT => r,
                         other => {
@@ -405,7 +406,9 @@ async fn download_with_api(
         if done > 0 {
             req = req.header(reqwest::header::RANGE, format!("bytes={done}-"));
         }
-        let send = req.send();
+        // The RecompLauncher backup (recomplauncher.com) is asked with its name hidden when the
+        // network blocks it by name (ech.rs); every other server the usual way.
+        let send = crate::ech::send(req);
         tokio::pin!(send);
         let started = Instant::now();
         let r = loop {
@@ -1051,10 +1054,9 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
     let from = if strip_top { root(staging) } else { staging.to_path_buf() };
     #[cfg(target_os = "macos")]
     let from = if strip_top { unwrap_mac_zip(from, staging)? } else { from };
-    // On Linux every game plays from a plain folder: the release's AppImages are unpacked here, so
-    // their files are the game's files from now on.
-    #[cfg(target_os = "linux")]
-    unpack_appimages(&from, staging, k == "appimage")?;
+    // The archive's own links, before any AppImage in it is unpacked: an AppImage's links are kept
+    // as it has them (see appimage::unpack), even one into a /nix/store its AppRun brings along,
+    // which points nowhere until the game runs.
     validate_links(&from, &from)?;
     // Bundles must be self-contained when moved or replaced as a unit.
     for entry in fs::read_dir(&from)? {
@@ -1063,6 +1065,10 @@ fn stage_with(file: &Path, staging: &Path, strip_top: bool) -> Result<Staged, Er
             validate_links(&entry.path(), &entry.path())?;
         }
     }
+    // On Linux every game plays from a plain folder: the release's AppImages are unpacked here, so
+    // their files are the game's files from now on.
+    #[cfg(target_os = "linux")]
+    unpack_appimages(&from, staging, k == "appimage")?;
     let mut files = vec![];
     list(&from, &from, &mut files);
     Ok(Staged { root: from, files })
@@ -1109,7 +1115,7 @@ pub fn stage_appimage(image: &Path, staging: &Path) -> Result<Staged, Error> {
         let _ = fs::remove_dir_all(staging);
         return Err(Error::Msg(format!("{APPIMAGE_UNPACK}{name}: {e}")));
     }
-    validate_links(staging, staging)?;
+    // Its links stay as the AppImage has them (see appimage::unpack): not checked as an archive's.
     let mut files = vec![];
     list(staging, staging, &mut files);
     Ok(Staged { root: staging.to_path_buf(), files })
@@ -2262,6 +2268,19 @@ mod tests {
     }
 
     #[test]
+    fn a_rom_in_a_7z_unpacks_like_one_in_a_zip() {
+        let d = tmp("rom7z");
+        let src = d.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("Game (USA).sfc"), b"ROM").unwrap();
+        let packed = d.join("Game (USA).7z");
+        sevenz_rust::compress_to_path(&src, &packed).unwrap();
+        let target = d.join("Game (USA)");
+        unpack(&packed, &target, &d.join("st")).unwrap();
+        assert_eq!(fs::read(target.join("Game (USA).sfc")).unwrap(), b"ROM");
+    }
+
+    #[test]
     fn tar_gz_unpacks() {
         let d = tmp("tgz");
         let tpath = d.join("Game-Linux.tar.gz");
@@ -2365,6 +2384,33 @@ mod tests {
         assert!(staged.files.contains(&PathBuf::from("usr/bin/game")));
         assert!(!staged.files.iter().any(|f| f.to_string_lossy().ends_with(".AppImage")));
         assert_eq!(find_exe(&staged.root, "linux", &["Game"]), Some(PathBuf::from("AppRun")));
+    }
+
+    /// Links that point nowhere until the game runs (a Nix AppImage's AppRun mounts its own
+    /// /nix/store) are the game's files: neither left out nor dropped as pointing nowhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_release_appimages_links_into_its_own_store_are_kept() {
+        let d = tmp("stage-nix-appimage");
+        let image = d.join("Game-x86_64.AppImage");
+        fs::write(&image, crate::appimage::tests::nix_image()).unwrap();
+        let staged = stage(&image, &d.join("st")).unwrap();
+        let entrypoint = fs::read_link(staged.root.join("entrypoint")).unwrap();
+        assert_eq!(entrypoint, Path::new(crate::appimage::tests::NIX_ENTRYPOINT));
+        assert_eq!(fs::read_link(staged.root.join("lib/libgi.so")).unwrap(), Path::new("libgi.so.1"));
+        assert!(staged.files.contains(&PathBuf::from("lib/libgi.so")));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_appimage_brought_in_keeps_its_links_into_its_own_store() {
+        let d = tmp("bring-in-nix-appimage");
+        let image = d.join("Game-x86_64.AppImage");
+        fs::write(&image, crate::appimage::tests::nix_image()).unwrap();
+        let staged = stage_appimage(&image, &d.join("st")).unwrap();
+        let entrypoint = fs::read_link(staged.root.join("entrypoint")).unwrap();
+        assert_eq!(entrypoint, Path::new(crate::appimage::tests::NIX_ENTRYPOINT));
+        assert_eq!(fs::read_link(staged.root.join("lib/libgi.so")).unwrap(), Path::new("libgi.so.1"));
     }
 
     #[cfg(target_os = "linux")]

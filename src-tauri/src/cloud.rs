@@ -655,7 +655,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     let cat = crate::cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let profile_saves = crate::profile::find(&g.path, &g.repo, &entry).map(|p| p.saves).unwrap_or_default();
+    let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
     named_spots(profile_saves, catalog_saves(&entry, false), g)
 }
 
@@ -769,6 +769,18 @@ async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
         room_now(used, quota);
     }
     Ok((list, json!({"used": v.get("used"), "quota": v.get("quota")})))
+}
+
+/// Android, the Saves tab: everything the account keeps in cloud saves, from every device, PCs'
+/// copies too (`{games: [{game, name, versions}], used, quota}`). A phone's own games end in
+/// `.android` (`cloud_id`); the rest are a PC's, which the phone only shows.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub async fn account_saves(app: &AppHandle) -> Res<Value> {
+    let v = get(app, &[("a", "saves")]).await?;
+    if let (Some(used), Some(quota)) = (v.get("used").and_then(Value::as_u64), v.get("quota").and_then(Value::as_u64)) {
+        room_now(used, quota);
+    }
+    Ok(json!({ "games": v.get("games").cloned().unwrap_or(json!([])), "used": v.get("used"), "quota": v.get("quota") }))
 }
 
 const SYNC_CONFLICT: &str = "Both save copies changed. Choose one in Saves → Sync Now.";

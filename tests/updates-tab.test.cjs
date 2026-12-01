@@ -91,3 +91,39 @@ test('with no store version, the pill goes on the newest release that is not a p
   const c = updatesTab(() => new Promise(() => {}));
   assert.equal(c.latestRel({ version: '' }, withPre), 'v0.1.12');
 });
+
+// The production listener for a launcher event (`T.event.listen('<name>', ...)`), with the window's
+// helpers it calls given by the test. A finished download of a game that was installed already,
+// not an installer nor an Easy Setup game: the plainest way through it.
+function eventListener(name, S) {
+  const src = app.match(new RegExp(`^T\\.event\\.listen\\('${name}', [^]*?^\\}\\);`, 'm'))[0];
+  let listener;
+  const c = vm.createContext({
+    S,
+    T: { event: { listen: (_, f) => { listener = f; } } },
+    DLSPD: {}, ENDED: {}, SU: {}, window: {},
+    document: { body: { classList: { contains: () => false } } },
+    setTimeout: () => {}, pumpUpdates: () => {}, loadDlHist: () => {}, loadNews: () => {},
+    byId: () => ({ name: 'Game' }), autoInstall: () => true, isInstallerApp: () => false,
+    toast: () => {}, tf: (s) => s, unpackedText: () => '', render: () => {}, refreshState: async () => {},
+  });
+  vm.runInContext(src, c);
+  return listener;
+}
+
+// What the Updates tab was told while the game was its Windows build through Proton: only the
+// Windows releases have a build for it.
+const forWindowsBuild = { offered: null, checked: 'windows-v1.9.8.6', builds: ['windows-v1.9.8.6', 'windows-v1.9.8.2'] };
+const game = () => ({ jobs: {}, recent: [], library: { [id]: {} }, updates: {}, mods: {}, setup: {}, settings: {}, easy: new Set(), updInfo: { [id]: forWindowsBuild } });
+
+test('a finished install (another version or build) has the Updates tab ask again', () => {
+  const S = game();
+  eventListener('install', S)({ payload: { id, phase: 'done' } });
+  assert.equal(S.updInfo[id], undefined);
+});
+
+test('an AppImage brought in has the Updates tab ask again', async () => {
+  const S = game();
+  await eventListener('unpacked', S)({ payload: { id } });
+  assert.equal(S.updInfo[id], undefined);
+});
