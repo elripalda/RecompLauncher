@@ -3278,15 +3278,17 @@ mod tests {
         assert_eq!(rule::eval(&r, &read).ok().unwrap()["true"], json!(true));
     }
 
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     #[test]
     fn the_channel_takes_a_game_and_reads_its_lines() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async {
             let sid = new_session_id();
             assert_eq!(sid.len(), 16);
-            let (name, listener) = open_channel(&sid).unwrap();
+            let (name, listener, key) = open_channel(&sid).unwrap();
             assert!(name.len() < 100);
+            // A PC channel is a socket only this user can reach: no key to send first.
+            assert!(key.is_none());
             let client = tokio::spawn({
                 let name = name.clone();
                 async move {
