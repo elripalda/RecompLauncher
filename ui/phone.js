@@ -121,7 +121,12 @@
     sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
   };
-  const ic = (k, cls = '') => `<svg class="ph-ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+  // Right to left (Arabic): the tabs and the Library's panes run the other way across the screen, so
+  // each move along them is mirrored. 1, or -1 when the page reads right to left.
+  const sx = () => (document.documentElement.dir === 'rtl' ? -1 : 1);
+  // Arrows that point along the reading direction (back, and the chevron that opens a row) turn round
+  // when the page reads right to left.
+  const ic = (k, cls = '') => `<svg class="ph-ic ${cls}${k === 'back' || k === 'chev' ? ' ph-dir' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
   const RANK_COLORS = ['#f5c518', '#c0c8d4', '#d08a4e'];
@@ -419,7 +424,7 @@
     const count = (c) => (c ? `<span class="ph-cnt">${c}</span>` : '');
     return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Library'))}</h1><p class="ph-vs">${esc(sub)}</p></header>
       <div class="ph-padx" data-key="seg" style="margin-top:6px">${seg('lib', [esc(t('Games')), esc(t('Downloads')) + count(dls), esc(t('Updates')) + count(ups)], P.libi, true)}</div>
-      <div class="ph-lpw" data-key="panes"><div class="ph-lp" id="ph-lp" style="transform:translateX(${-P.libi * 100}%)"><div>${paneGames()}</div><div>${paneDownloads()}</div><div>${paneUpdates()}</div></div></div>`;
+      <div class="ph-lpw" data-key="panes"><div class="ph-lp" id="ph-lp" style="transform:translateX(${-P.libi * 100 * sx()}%)"><div>${paneGames()}</div><div>${paneDownloads()}</div><div>${paneUpdates()}</div></div></div>`;
   }
 
   // ---------- Coming Soon and Downloads, as tabs of their own ----------
@@ -1544,14 +1549,14 @@
   function placeInd(at) {
     const b = $('button', el.nav), ind = $('.ph-ind', el.nav);
     if (!b || !ind) return;
-    ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth}px)`;
+    ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
   }
   function setPager(anim) {
     // Tabs further than one swipe away skip being laid out and painted until they come near.
     const near = new Set([P.tab, ...neighbours()]);
     for (const v of el.pager.children) v.classList.toggle('far', !near.has(v.id.slice(5)));
     el.pager.classList.toggle('anim', !!anim);
-    el.pager.style.transform = `translateX(${-idx() * 100}%)`;
+    el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
   }
   function drawNav() {
@@ -1908,7 +1913,7 @@
       const lp = $('#ph-lp', root);
       P.libi = i;
       lp.classList.add('anim');
-      lp.style.transform = `translateX(${-i * 100}%)`;
+      lp.style.transform = `translateX(${-i * 100 * sx()}%)`;
       return;
     }
     if (key === 'padmode') { P.padChoice = ''; return save('pad_tv', i === 0 ? null : i === 1); }
@@ -2072,6 +2077,8 @@
   addEventListener('pointermove', (e) => {
     if (!G) return;
     const dx = (e.clientX - G.x) / P.z, dy = (e.clientY - G.y) / P.z;
+    // Along the tabs and panes: positive is back toward the first one, whichever way the page reads.
+    const lx = dx * sx();
     if (!G.ax) {
       if (Math.hypot(dx, dy) < 7) return;
       clearTimeout(hold);
@@ -2079,7 +2086,7 @@
       if (G.edge && flat && dx > 0) { G.ax = 'back'; G.layer.style.transition = 'none'; el.edge.style.transition = 'none'; }
       else if (G.sheet && !flat && dy > 0 && G.sheet.scrollTop <= 0) { G.ax = 'sheet'; G.sheet.classList.add('drag'); }
       else if (flat && !G.hs && G.inPager && !P.sheet) {
-        const to = P.libi - Math.sign(dx);
+        const to = P.libi - Math.sign(lx);
         // Inside the Library, a swipe moves between its panes first, then on to the next tab.
         if (G.inLib && to >= 0 && to <= 2) { G.ax = 'lib'; $('#ph-lp', root).classList.remove('anim'); }
         else { G.ax = 'pager'; neighbours().forEach(fresh); el.pager.classList.remove('anim'); el.nav.classList.add('drag'); }
@@ -2088,14 +2095,14 @@
     }
     const W = el.ui.offsetWidth, n = pref.tabs().length;
     if (G.ax === 'pager') {
-      const i = idx(), atEnd = (i === 0 && dx > 0) || (i === n - 1 && dx < 0), off = atEnd ? dx * 0.28 : dx, pw = el.pager.clientWidth;
+      const i = idx(), atEnd = (i === 0 && lx > 0) || (i === n - 1 && lx < 0), off = atEnd ? lx * 0.28 : lx, pw = el.pager.clientWidth;
       G.off = off;
-      el.pager.style.transform = `translateX(${-i * pw + off}px)`;
+      el.pager.style.transform = `translateX(${(-i * pw + off) * sx()}px)`;
       placeInd(Math.max(-0.15, Math.min(n - 0.85, i - off / pw)));
     } else if (G.ax === 'lib') {
       const lp = $('#ph-lp', root);
-      G.off = dx;
-      lp.style.transform = `translateX(${-P.libi * lp.clientWidth + dx}px)`;
+      G.off = lx;
+      lp.style.transform = `translateX(${(-P.libi * lp.clientWidth + lx) * sx()}px)`;
     } else if (G.ax === 'back') {
       const d = Math.max(0, dx);
       G.d = d;
@@ -2124,7 +2131,7 @@
       const lp = $('#ph-lp', root), o = g.off || 0, box = $('[data-sg="lib"]', root);
       if (Math.abs(o) > lp.clientWidth * 0.2 || (fast && Math.abs(o) > 30)) P.libi = Math.max(0, Math.min(2, P.libi - Math.sign(o)));
       lp.classList.add('anim');
-      lp.style.transform = `translateX(${-P.libi * 100}%)`;
+      lp.style.transform = `translateX(${-P.libi * 100 * sx()}%)`;
       box.style.setProperty('--i', P.libi);
       box.querySelectorAll('button').forEach((b, k) => b.classList.toggle('on', k === P.libi));
       buzz();
