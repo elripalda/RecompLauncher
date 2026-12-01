@@ -97,7 +97,7 @@ jobs:
             os: ubuntu-24.04
             bundles: deb,appimage
           - name: Mac
-            os: macos-15
+            os: macos-26
             bundles: app,dmg
 
     steps:

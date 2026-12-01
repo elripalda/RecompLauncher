@@ -63,8 +63,8 @@ The platform configuration also makes `npm run build` produce an app and disk im
 The deployment target is macOS 11; this is a build target, not a claim that every older macOS
 release has been tested. Intel launcher builds are not part of this initial support.
 
-The **PR checks** workflow tests and builds on an Apple Silicon `macos-15` runner.
-Its `installers-macos-15` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
+The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runner.
+Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
 14 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
 `ditto` to preserve the application's links and permissions.
@@ -355,7 +355,7 @@ the app's log into the job's log (`.github/scripts/android-smoke.sh`).
 
 The `PR checks` GitHub Actions workflow runs the Rust and UI tests and builds installers on
 Windows, Linux and macOS for every pull request, pushes to `main`, and manual runs. Download
-the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-15` artifact from
+the `installers-windows-latest`, `installers-ubuntu-24.04` or `installers-macos-26` artifact from
 a successful workflow run for the NSIS `.exe`, Linux `.deb` and `.AppImage`, or Mac app ZIP
 and `.dmg` packages. The Mac job builds natively on Apple Silicon, using the default
 `src-tauri/target/release/bundle/` output path before staging its artifacts. Artifacts
@@ -367,7 +367,7 @@ on Arch Linux for these events. Manual runs retain `installers-arch-x86_64` for 
 days. Release builds include the package in the draft; updates use `pacman -U`.
 
 A repository administrator must require `Build and test (windows-latest)`,
-`Build and test (ubuntu-24.04)` and `Build and test (macos-15)` in the target branch's ruleset
+`Build and test (ubuntu-24.04)` and `Build and test (macos-26)` in the target branch's ruleset
 to block merging when any platform check fails. The workflow alone does not enforce merge restrictions.
 
 ## How it's put together
