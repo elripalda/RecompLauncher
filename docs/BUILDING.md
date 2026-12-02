@@ -162,6 +162,15 @@ The release build is optimized and stripped (about a third of the old debug buil
 builds sign it with the machine's debug key (`build.gradle.kts`); the workflow keeps that key
 between runs, so a new test APK installs over the last one.
 
+Releases (from 0.95 Beta 1) are signed with RecompLauncher's own key instead: `release.yml` passes it
+in as `RL_ANDROID_KEYSTORE` (from the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`
+secrets; alias `recomplauncher`, key password the same as the keystore's). Android only installs
+an update signed with the same key as the installed app, so that key never changes. A test APK
+and a release are signed differently: going from one to the other means uninstalling first.
+Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.1 is
+9500001, 0.95.0-beta.2 is 9500002, 0.95.0 is 9500999. The release APK is
+`RecompLauncher_<version>_arm64.apk`.
+
 On Android there's no desktop view. There are two layouts instead:
 
 - **The phone layout** (`ui/phone.js`, `ui/phone.css`) when no controller is in use: an app made for
