@@ -12597,7 +12597,8 @@ mod tests {
             }
         }
         std::fs::write(game.join("recomplauncher.json"), serde_json::json!({ "format": 1, "start": { "program": [theirs], "args": ["--fast"] } }).to_string()).unwrap();
-        let g = Installed { id: "g".into(), name: "G".into(), path: game.clone(), exe: Some(PathBuf::from(mine)), args: "--windowed".into(), ..Default::default() };
+        // Its program already settled by this version's rules, like any game the player set up.
+        let g = Installed { id: "g".into(), name: "G".into(), path: game.clone(), exe: Some(PathBuf::from(mine)), args: "--windowed".into(), setup_checked: true, exe_rules: install::EXE_RULES, ..Default::default() };
         let mut lib = Library::default();
         lib.installed.insert("g".into(), g.clone());
         let st = app_in(&d, lib);
