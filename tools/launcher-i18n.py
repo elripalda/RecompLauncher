@@ -12,7 +12,9 @@ The English comes from t('…'), tf('…'), tn(n, '…', '…') and N_('…') in
 data-t in ui/*.html, the looks in ui/looks.json and the fixed messages the core shows (Rust string
 literals given back as errors). A translation goes in ui/i18n/<code>.json as {"English": "text"}.
 Texts with {n} in them take one form per count in Polish, Russian and Ukrainian
-("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form.
+("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form. Polish,
+Russian and Ukrainian give a single form only for the texts in tools/i18n-single-form.json: labels
+whose words don't change with the count ("Disc {n}", "Covers ({n})").
 """
 import html.parser
 import json
@@ -26,6 +28,9 @@ CODES = ['en-GB', 'es', 'es-419', 'fr', 'fr-CA', 'pt', 'pt-BR', 'it', 'de', 'nl'
          'vi', 'id', 'th', 'ar', 'ja', 'zh-Hans', 'zh-Hant', 'ko']
 BASE = {'en-GB': 'en', 'es-419': 'es', 'fr-CA': 'fr', 'pt-BR': 'pt'}
 FORMS = {'pl': 3, 'ru': 3, 'uk': 3, 'ar': 4}
+# Counted texts that read right with one form in any language. Reviewed: add a text only when its
+# words don't agree with the count, so "{n} gier" as one form still gets caught.
+SINGLE_FORM = os.path.join(ROOT, 'tools', 'i18n-single-form.json')
 
 LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
 
@@ -142,6 +147,7 @@ def coded(en):
 def check():
     eng, plural = strings()
     have = set(eng)
+    single = set(json.load(open(SINGLE_FORM, encoding='utf-8')))
     bad = 0
     for code in CODES:
         try:
@@ -160,8 +166,10 @@ def check():
                 print(f'{code}: not text: {en!r}')
                 bad += 1
                 continue
+            # A text the launcher doesn't show anymore can't show wrong: it's only listed.
             if en not in have:
                 print(f'{code}: no longer used: {en!r}')
+                continue
             parts = tr.split('|')
             want = FORMS.get(base, 1) if en in plural else 1
             code_prefix = coded(en)
@@ -170,11 +178,16 @@ def check():
             if code_prefix and parts[0] != code_prefix:
                 print(f'{code}: starts {parts[0]!r}, wants {code_prefix!r}: {en!r} -> {tr!r}')
                 bad += 1
-            if len(parts) != want and not (en in plural and base == 'ar' and len(parts) == 1):
+            # One form is fine when the sentence doesn't agree with the count ("Disc {n}",
+            # "Updates ready: {n}"): pickForm leaves a text without bars as it is. Only the reviewed
+            # texts in SINGLE_FORM get that (Arabic, as before, for any text).
+            one_ok = en in plural and len(parts) == 1 and (base == 'ar' or en in single)
+            if len(parts) != want and not one_ok:
                 print(f'{code}: {len(parts)} forms, wants {want}: {en!r} -> {tr!r}')
                 bad += 1
             for p in parts:
-                if holes(p) != holes(en) and not (en in plural and holes(p) == []):
+                # A form can say the count in its words and leave {n} out (Arabic's dual).
+                if holes(p) != holes(en) and not (en in plural and holes(p) == [h for h in holes(en) if h != 'n']):
                     print(f'{code}: placeholders {holes(p)} vs {holes(en)}: {en!r} -> {tr!r}')
                     bad += 1
     return bad
