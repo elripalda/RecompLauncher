@@ -2953,6 +2953,7 @@
  "The game was removed during setup.": "游戏在设置过程中被移除了。",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "游戏的文件夹有自己的 ReShade 设置，因此启动器的着色器已关闭。要使用着色器，请将 ReShade 从文件夹中移除。",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "此游戏的云存档已暂停：它的存档文件夹太大，无法查找。请在“存档位置”中选择它的存档文件夹以重新开启。",
+ "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "游玩后无法复制你的存档，所以它没有上传到云端。请确认存放副本的磁盘有空间且可以写入（“打开备份”会显示它们的位置），然后重试。",
  "The installer isn't there anymore. Use Update again to download it.": "安装程序已不存在。请再次使用“更新”来下载它。",
  "The launcher's window isn't open.": "启动器的窗口没有打开。",
  "The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.": "左摇杆可以像方向键一样在启动器中移动。如果你的摇杆漂移，或者你把它当鼠标用，请关闭此项；方向键仍然可用。",
@@ -3758,5 +3759,9 @@
  "PC": "电脑",
  "Put these back from RecompLauncher on your PC.": "请在电脑上的 RecompLauncher 中恢复。",
  "Install this game on the phone to put one back.": "在手机上安装此游戏即可恢复。",
- "On by itself on this phone.": "已在此手机上自动开启。"
+ "On by itself on this phone.": "已在此手机上自动开启。",
+ "Add Found Games to the Library": "将找到的游戏加入游戏库",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "开启：找到的游戏的重编译版本会加入你的游戏库，随时可以设置。关闭：它们显示在主页上，由你自己添加想要的。",
+ "Update included in your .nup": "你的 .nup 已包含更新",
+ "DLC included in your .nup": "你的 .nup 已包含 DLC"
 }

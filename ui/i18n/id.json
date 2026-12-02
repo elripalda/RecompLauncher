@@ -2953,6 +2953,7 @@
  "The game was removed during setup.": "Game dihapus saat penyiapan.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Folder game punya pengaturan ReShade sendiri, jadi shader launcher dimatikan. Keluarkan ReShade dari folder untuk memakai shader.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Save cloud untuk game ini dijeda: folder save-nya terlalu besar untuk dicari. Pilih folder save-nya di Lokasi save untuk menyalakannya lagi.",
+ "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Save-mu tidak bisa disalin setelah bermain, jadi tidak masuk ke cloud. Pastikan drive tempat salinannya disimpan masih punya ruang dan bisa ditulisi (Buka cadangan menunjukkan letaknya), lalu coba lagi.",
  "The installer isn't there anymore. Use Update again to download it.": "Installer-nya sudah tidak ada. Pakai Perbarui lagi untuk mengunduhnya.",
  "The launcher's window isn't open.": "Jendela launcher tidak terbuka.",
  "The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.": "Stik kiri bergerak di launcher seperti d-pad. Matikan jika stikmu drift atau kamu memakainya sebagai mouse; d-pad tetap berfungsi.",
@@ -3757,5 +3758,9 @@
  "In Your Cloud": "Di cloud-mu",
  "Put these back from RecompLauncher on your PC.": "Pulihkan dari RecompLauncher di PC-mu.",
  "Install this game on the phone to put one back.": "Pasang game ini di ponsel untuk memulihkan salah satunya.",
- "On by itself on this phone.": "Aktif otomatis di ponsel ini."
+ "On by itself on this phone.": "Aktif otomatis di ponsel ini.",
+ "Add Found Games to the Library": "Tambahkan game yang ditemukan ke pustaka",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Nyala: recomp untuk game yang ditemukan masuk ke Pustaka-mu, siap disiapkan. Mati: muncul di Beranda, dan kamu menambahkan yang kamu mau.",
+ "Update included in your .nup": "Pembaruan sudah ada di .nup kamu",
+ "DLC included in your .nup": "DLC sudah ada di .nup kamu"
 }

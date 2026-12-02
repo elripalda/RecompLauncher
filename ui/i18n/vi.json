@@ -2953,6 +2953,7 @@
  "The game was removed during setup.": "Trò chơi đã bị gỡ trong khi thiết lập.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Thư mục của trò chơi có cài đặt ReShade riêng, nên shader của trình khởi chạy đang tắt. Hãy lấy ReShade ra khỏi thư mục để dùng shader.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Dữ liệu lưu đám mây của trò chơi này đang tạm dừng: thư mục lưu quá lớn để tìm. Hãy chọn thư mục lưu ở mục Nơi lưu để bật lại.",
+ "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Không sao chép được dữ liệu lưu sau khi bạn chơi, nên nó chưa được đưa lên đám mây. Hãy kiểm tra ổ đĩa chứa các bản sao còn chỗ trống và ghi được (Mở bản sao lưu cho biết chúng ở đâu), rồi thử lại.",
  "The installer isn't there anymore. Use Update again to download it.": "Trình cài đặt không còn nữa. Hãy dùng Cập nhật lần nữa để tải xuống.",
  "The launcher's window isn't open.": "Cửa sổ của trình khởi chạy chưa mở.",
  "The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.": "Cần trái di chuyển trong trình khởi chạy giống phím hướng. Hãy tắt nếu cần bị trôi hoặc bạn dùng nó như chuột; phím hướng vẫn hoạt động.",
@@ -3877,5 +3878,9 @@
  "In Your Cloud": "Trên đám mây của bạn",
  "Put these back from RecompLauncher on your PC.": "Khôi phục các bản này từ RecompLauncher trên PC của bạn.",
  "Install this game on the phone to put one back.": "Cài trò chơi này trên điện thoại để khôi phục một bản.",
- "On by itself on this phone.": "Tự bật trên điện thoại này."
+ "On by itself on this phone.": "Tự bật trên điện thoại này.",
+ "Add Found Games to the Library": "Thêm trò chơi tìm thấy vào thư viện",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Bật: bản recomp của các trò chơi tìm thấy được thêm vào Thư viện, sẵn sàng thiết lập. Tắt: chúng hiện ở Trang chủ, và bạn tự thêm những cái bạn muốn.",
+ "Update included in your .nup": "Bản cập nhật đã có trong tệp .nup của bạn",
+ "DLC included in your .nup": "DLC đã có trong tệp .nup của bạn"
 }

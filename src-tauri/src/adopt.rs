@@ -1017,8 +1017,11 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     let next = associated_game(&g, &new, entry);
     // Library ids also key this PC's save notes and looks. Rename them before committing the
     // library; reject collisions, and roll back if moving data or saving the library fails.
-    // The save copies move after (see below).
-    let copies = (crate::saves::dir_of(&st.dir, old, &g), crate::saves::dir_of(&st.dir, &new, &next));
+    // The save copies and the backups kept by id (a game outside the libraries) move after (see below).
+    let copies = [
+        (crate::saves::dir_of(&st.dir, old, &g), crate::saves::dir_of(&st.dir, &new, &next)),
+        (crate::backups_dir(&st.dir, &g), crate::backups_dir(&st.dir, &next)),
+    ];
     let mut dirs = vec![
         (st.dir.join("saves").join(old), st.dir.join("saves").join(&new)),
         (st.dir.join("looks").join(old), st.dir.join("looks").join(&new)),
@@ -1058,10 +1061,9 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     // checked before its original goes, and they join any copies already there; ones that can't
     // move stay where they were, where nothing is lost.
     drop(l);
-    if copies.0 != copies.1 {
-        if let Err(err) = crate::saves::move_copies(std::slice::from_ref(&copies)) {
-            crate::trail::note(format!("{new}: its save copies stayed in {} ({err})", copies.0.display()));
-        }
+    let pairs: Vec<(PathBuf, PathBuf)> = copies.into_iter().filter(|(from, to)| from != to).collect();
+    if let Err(err) = crate::saves::move_copies(&pairs) {
+        crate::trail::note(format!("{new}: its save copies and backups stayed where they were ({err})"));
     }
     Ok(next)
 }
