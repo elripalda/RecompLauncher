@@ -40,7 +40,7 @@ const MAX_LINE: usize = 1 << 20;
 // ---------- who may use it ----------
 
 /// 0 not known yet, 1 a tester, 2 not (or nobody's signed in). Everything but the Achievements
-/// page itself (which everyone sees, as the alpha page) is for testers.
+/// page itself (which everyone sees, as the intro page) is for testers.
 static ACCESS: AtomicU8 = AtomicU8::new(0);
 /// The website's last a=status answer (kept for offline use).
 static STATUS: Mutex<Option<Value>> = Mutex::new(None);
@@ -2346,7 +2346,7 @@ pub async fn ach_profile(app: AppHandle) -> Res<Value> {
     Ok(v)
 }
 
-/// Every game with a list (a=games). Everyone sees these (the alpha page shows a few), so it's
+/// Every game with a list (a=games). Everyone sees these (the intro page shows a few), so it's
 /// asked with the account's token when there is one, and without when there isn't.
 #[tauri::command]
 pub async fn ach_games(app: AppHandle) -> Res<Value> {

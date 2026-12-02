@@ -2648,7 +2648,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 @media (max-width:900px){.ach-lbs{grid-template-columns:minmax(0,1fr)}.ach-lbs>.card:last-child:nth-child(odd) .ach-lb-top{columns:1}}
 
 
-/* ---------- Achievements page (testers, and the alpha page) ---------- */
+/* ---------- Achievements page (players, and the intro page) ---------- */
 .achp{--gold:#f2c14e;display:flex;flex-direction:column;gap:26px;max-width:1100px}
 .achp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
 .achp-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
