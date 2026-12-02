@@ -3724,5 +3724,8 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "List Builder의 초안 목록을 테스트하는 중입니다. 여기서 잠금 해제한 것은 포인트에 포함되지 않으며, 테스트가 끝나면 사라집니다.",
  "Files you have for it. All optional, and you can add them later.": "이 게임용으로 가진 파일입니다. 모두 선택 사항이며 나중에 추가할 수 있습니다.",
  "Its setup says this isn't the right one.": "설정에서 이 파일이 올바른 파일이 아니라고 합니다.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "역할이 other인 입력은 확인 없이 전달됩니다: check, dumps, extract, sha256, contains를 쓸 수 없습니다."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "역할이 other인 입력은 확인 없이 전달됩니다: check, dumps, extract, sha256, contains를 쓸 수 없습니다.",
+ "Copy Logs": "로그 복사",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "문제가 생겼을 때 개발자에게 붙여 넣을 수 있는 런처의 최근 동작 기록",
+ "Nothing logged yet.": "아직 기록된 내용이 없습니다."
 }

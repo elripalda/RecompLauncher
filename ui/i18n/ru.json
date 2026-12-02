@@ -3725,5 +3725,8 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Вы тестируете черновик списка из List Builder. Открытые здесь достижения не идут в ваши очки и исчезнут, когда тест закончится.",
  "Files you have for it. All optional, and you can add them later.": "Файлы, которые у вас для неё есть. Все необязательны, их можно добавить позже.",
  "Its setup says this isn't the right one.": "Её установка сообщает, что это не тот файл.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Ввод с ролью other передаётся без проверки: без check, dumps, extract, sha256 и contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Ввод с ролью other передаётся без проверки: без check, dumps, extract, sha256 и contains.",
+ "Copy Logs": "Скопировать журнал",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "Что лаунчер делал в последнее время — чтобы вставить для разработчика, если что-то пошло не так",
+ "Nothing logged yet.": "Пока ничего не записано."
 }

@@ -3724,5 +3724,8 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Estás a testar o teu rascunho da List Builder. Os desbloqueios aqui não contam para os teus pontos e desaparecem quando o teste terminar.",
  "Files you have for it. All optional, and you can add them later.": "Ficheiros que tens para ele. Todos opcionais, e podes adicioná-los mais tarde.",
  "Its setup says this isn't the right one.": "A sua configuração diz que este não é o ficheiro certo.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Uma entrada com a função other é passada sem verificação: sem check, dumps, extract, sha256 nem contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Uma entrada com a função other é passada sem verificação: sem check, dumps, extract, sha256 nem contains.",
+ "Copy Logs": "Copiar registos",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "O que o launcher fez recentemente, para colar ao programador quando algo corre mal",
+ "Nothing logged yet.": "Ainda nada registado."
 }

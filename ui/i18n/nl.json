@@ -3724,5 +3724,8 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Je test je conceptlijst uit de List Builder. Ontgrendelingen hier tellen niet mee voor je punten en verdwijnen als het testen stopt.",
  "Files you have for it. All optional, and you can add them later.": "Bestanden die je ervoor hebt. Allemaal optioneel, en je kunt ze later toevoegen.",
  "Its setup says this isn't the right one.": "De setup zegt dat dit niet het juiste bestand is.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Een invoer met rol other wordt ongecontroleerd doorgegeven: geen check, dumps, extract, sha256 of contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Een invoer met rol other wordt ongecontroleerd doorgegeven: geen check, dumps, extract, sha256 of contains.",
+ "Copy Logs": "Logboek kopiëren",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "Wat de launcher onlangs deed, om te plakken voor de ontwikkelaar als er iets misgaat",
+ "Nothing logged yet.": "Nog niets gelogd."
 }

@@ -3725,5 +3725,8 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "你正在測試 List Builder 中的草稿清單。這裡的解鎖不計入你的積分，測試結束後會被清除。",
  "Files you have for it. All optional, and you can add them later.": "你為它準備的檔案。全部可選，之後也可以加入。",
  "Its setup says this isn't the right one.": "它的安裝程式說這不是正確的檔案。",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "角色為 other 的輸入會不經檢查直接傳遞：不能有 check、dumps、extract、sha256 或 contains。"
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "角色為 other 的輸入會不經檢查直接傳遞：不能有 check、dumps、extract、sha256 或 contains。",
+ "Copy Logs": "複製日誌",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "啟動器最近的操作紀錄，出問題時可貼給開發者",
+ "Nothing logged yet.": "目前沒有紀錄。"
 }
