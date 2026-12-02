@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "แสดงแอปอื่นๆ ({n})",
  "Copy Logs": "คัดลอกบันทึก",
  "What the launcher did lately, to paste for the developer when something goes wrong": "สิ่งที่ตัวเปิดเกมทำล่าสุด สำหรับวางให้ผู้พัฒนาเมื่อมีปัญหา",
- "Nothing logged yet.": "ยังไม่มีบันทึก"
+ "Nothing logged yet.": "ยังไม่มีบันทึก",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "การติดตั้งหยุดลงโดยไม่คาดคิด ลองอีกครั้ง และหากเกิดขึ้นอีก ให้รายงานพร้อมแนบไฟล์ launcher-trail.log"
 }

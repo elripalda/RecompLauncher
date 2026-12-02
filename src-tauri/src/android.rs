@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
 static APK: OnceLock<Handle> = OnceLock::new();
@@ -165,9 +165,7 @@ fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size
 /// `do_install` in place of the PC's unpacking.
 /// `want`: an older release the player picked (Updates), else the one the list has.
 pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
-    let report = |p: Progress| {
-        let _ = app.emit("install", p);
-    };
+    let report = |p: Progress| crate::tell_install(app, p);
     report(Progress::new(id, "prepare", 0, 0));
     let cat = crate::getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
     let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg("This game isn't listed anymore.".into()))?.clone();

@@ -11,7 +11,7 @@ const autoInstallSrc = app.match(/^const autoInstall = .*$/m)[0];
 // The Updates page also draws Update All Games Automatically.
 const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
 // The part of the download-finished handler that decides what opens next.
-const doneHandler = app.slice(app.indexOf("T.event.listen('install'"), app.indexOf("T.event.listen('game'"));
+const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
 function settingsContext(settings, setTab = 'updates') {
   const c = vm.createContext({

@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "その他のアプリを表示（{n}）",
  "Copy Logs": "ログをコピー",
  "What the launcher did lately, to paste for the developer when something goes wrong": "問題が起きたときに開発者へ貼り付けられる、ランチャーの最近の動作記録",
- "Nothing logged yet.": "まだ記録はありません。"
+ "Nothing logged yet.": "まだ記録はありません。",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "インストールが予期せず停止しました。もう一度お試しください。再び起きる場合は、launcher-trail.log を添付して報告してください。"
 }

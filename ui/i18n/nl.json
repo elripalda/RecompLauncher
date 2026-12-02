@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "Andere apps tonen ({n})",
  "Copy Logs": "Logboek kopiëren",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Wat de launcher onlangs deed, om te plakken voor de ontwikkelaar als er iets misgaat",
- "Nothing logged yet.": "Nog niets gelogd."
+ "Nothing logged yet.": "Nog niets gelogd.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "De installatie is onverwacht gestopt. Probeer het opnieuw, en als het weer gebeurt, meld het dan met launcher-trail.log als bijlage."
 }

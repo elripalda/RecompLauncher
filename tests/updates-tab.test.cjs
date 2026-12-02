@@ -93,15 +93,17 @@ test('with no store version, the pill goes on the newest release that is not a p
   assert.equal(c.latestRel({ version: '' }, withPre), 'v0.1.12');
 });
 
-// The production listener for a launcher event (`T.event.listen('<name>', ...)`), with the window's
-// helpers it calls given by the test. A finished download of a game that was installed already,
-// not an installer nor an Easy Setup game: the plainest way through it.
+// The production listener for a launcher event (`T.event.listen('<name>', ...)`, or `onInstall(...)`
+// for 'install', which every page hears through), with the window's helpers it calls given by the
+// test. A finished download of a game that was installed already, not an installer nor an Easy
+// Setup game: the plainest way through it.
 function eventListener(name, S) {
-  const src = app.match(new RegExp(`^T\\.event\\.listen\\('${name}', [^]*?^\\}\\);`, 'm'))[0];
+  const head = name === 'install' ? 'onInstall\\(' : `T\\.event\\.listen\\('${name}', `;
+  const src = app.match(new RegExp(`^${head}[^]*?^\\}\\);`, 'm'))[0];
   let listener;
   const c = vm.createContext({
     S,
-    T: { event: { listen: (_, f) => { listener = f; } } },
+    T: { event: { listen: (_, f) => { listener = f; } } }, onInstall: (f) => { listener = f; },
     DLSPD: {}, ENDED: {}, SU: {}, window: {},
     document: { body: { classList: { contains: () => false } } },
     setTimeout: () => {}, pumpUpdates: () => {}, loadDlHist: () => {}, loadNews: () => {},

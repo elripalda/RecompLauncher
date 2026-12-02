@@ -3740,5 +3740,6 @@
  "Show Other Apps ({n})": "Показати інші застосунки ({n})",
  "Copy Logs": "Скопіювати журнал",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Що лаунчер робив останнім часом — щоб вставити для розробника, якщо щось пішло не так",
- "Nothing logged yet.": "Поки нічого не записано."
+ "Nothing logged yet.": "Поки нічого не записано.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Встановлення несподівано зупинилося. Спробуйте ще раз, а якщо це повториться, повідомте про проблему й додайте launcher-trail.log."
 }

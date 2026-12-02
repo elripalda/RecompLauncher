@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "Diğer Uygulamaları Göster ({n})",
  "Copy Logs": "Günlükleri Kopyala",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Başlatıcının son yaptıkları, bir şey ters gittiğinde geliştiriciye yapıştırmak için",
- "Nothing logged yet.": "Henüz kayıt yok."
+ "Nothing logged yet.": "Henüz kayıt yok.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Kurulum beklenmedik şekilde durdu. Tekrar dene, yine olursa launcher-trail.log dosyasını ekleyerek bildir."
 }
