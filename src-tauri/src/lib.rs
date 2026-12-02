@@ -4865,7 +4865,7 @@ fn kept_failed(said: &str) -> String {
     let (head, printed) = said.split_once('\n').unwrap_or((said, ""));
     let head = head.trim_end();
     let stop = if head.ends_with(['.', '!', '?']) { "" } else { "." };
-    let line = format!("{head}{stop} Choose your copy of the game to build it from that.");
+    let line = format!("{head}{stop} You can also choose your copy of the game to build it from that.");
     if printed.is_empty() {
         return line;
     }
@@ -13581,8 +13581,8 @@ mod tests {
     #[test]
     fn a_build_from_what_was_kept_that_fails_asks_for_the_copy_in_a_sentence_of_its_own() {
         let said = "Its setup step stopped with code 3.\nnothing kept";
-        assert_eq!(kept_failed(said), "Its setup step stopped with code 3. Choose your copy of the game to build it from that.\nnothing kept");
-        assert_eq!(kept_failed("It stopped. "), "It stopped. Choose your copy of the game to build it from that.");
+        assert_eq!(kept_failed(said), "Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.\nnothing kept");
+        assert_eq!(kept_failed("It stopped. "), "It stopped. You can also choose your copy of the game to build it from that.");
     }
 
     #[test]
