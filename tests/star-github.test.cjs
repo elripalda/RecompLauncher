@@ -101,18 +101,59 @@ test('the window thanks the player only once the page opened', async () => {
   }
 });
 
-test('Settings > About always has the banner, and it opens the same window', () => {
-  const { api } = load({ setup_done: true, ui: { star_done: 1 } });
-  assert.match(api.starBanner(), /data-act="star"/);
-  assert.match(app, /\+ starBanner\(\)/);
-  assert.match(app, /case 'star': return starModal\(\);/);
+// A function out of a source file, by name (indent: a function inside tv.js's closure).
+const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
+
+test('Settings > About always has the banner, and it opens the same window', async () => {
+  for (const ui of [{}, { star_done: 1 }, { star_hide: 1 }]) {
+    const settings = { setup_done: true, library_dir: 'C:\\Recomp Library', ui };
+    const { api } = load(settings);
+    let opened = 0;
+    const c = vm.createContext({
+      S: { os: 'windows', arch: 'x64', version: '1.0.0', settings, libs: [], library: {}, owned: {}, roms: [], ids: {}, setTab: 'about', view: 'settings' },
+      t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
+      tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
+      tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
+      LANGS: [['en', 'English']], systemLang: () => 'en', langName: () => 'English',
+      SET_SECTIONS: [['about', 'About']], SET_ICONS: {}, DL_LIMITS: [0], OS_NAME: { windows: 'Windows' },
+      okMark: () => '', ownedGames: () => [], homePinned: () => false, bgMode: () => '', setClock: () => {},
+      autoInstall: () => false, autoUpdateAll: () => false, verName: String, discordUrl: () => '',
+      KOFI: 'https://ko-fi.com/recomp', HEART: '', DISCORD: '',
+      starBanner: api.starBanner, starModal: () => { opened++; },
+    });
+    c.window = c;
+    for (const k of ['clockRow', 'hideNameItem', 'monitorPicked', 'monitorName', 'launchboxRow', 'portableRow', 'geRow', 'networkGroup', 'selfUpdatesGroup']) c[k] = () => '';
+    vm.runInContext(fn(app, 'pageSettings') + fn(app, 'act'), c);
+    const html = c.pageSettings();
+    const at = html.indexOf('<div class="star-banner">');
+    assert.ok(at > html.indexOf('>About<') && at < html.indexOf('>Support<'), 'between About and Support');
+    assert.match(html.slice(at), /^<div class="star-banner">[^]*?<button type="button" class="btn star-go" data-act="star">/);
+    await c.act({ dataset: { act: 'star' } });
+    assert.equal(opened, 1);
+  }
 });
 
-test('Big Picture has Star on GitHub in Settings > About, reachable with the pad', () => {
+test('Big Picture has Star on GitHub in Settings > About, reachable with the pad', async () => {
   const tv = read('tv.js');
-  const about = tv.slice(tv.indexOf("${head(t('About'))}"), tv.indexOf('data-key="s:support"'));
-  assert.match(about, /<button type="button" class="tv-item tv-star" data-f data-key="s:star" data-tvact="star">/);
-  assert.match(tv, /case 'star': return starSheet\(\);/);
+  let opened = 0;
+  const c = vm.createContext({
+    S: { os: 'windows', settings: {}, libs: [], library: {}, owned: {}, steam: false },
+    TV: {}, t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
+    tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
+    backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
+    homePinned: () => false, bgMode: () => '', langName: () => 'English',
+    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
+    monitorPicked: () => '', monitorName: () => '', touchHere: () => false, sfx: () => {},
+    starSheet: () => { opened++; },
+  });
+  c.window = c;
+  vm.runInContext(fn(tv, 'pageSettings', '  ') + fn(tv, 'activate', '  '), c);
+  const html = c.pageSettings();
+  const about = html.slice(html.indexOf('<h3 class="tv-lh">About</h3>'), html.indexOf('data-key="s:support"'));
+  // data-f: the pad can land on it.
+  assert.match(about, /<button type="button" class="tv-item tv-star" data-f data-key="s:star" data-tvact="star">[^]*Star on GitHub/);
+  await c.activate({ dataset: { tvact: 'star', key: 's:star' }, closest: () => null });
+  assert.equal(opened, 1);
 });
 
 test('Big Picture\'s Star on GitHub sheet goes through the same starOpen, and thanks only once the page opened', async () => {
