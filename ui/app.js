@@ -3474,7 +3474,19 @@ function showTab(k) {
   $$('.tabs-in button').forEach((b) => { const on = b.dataset.tab === k; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
   moveTabPill();
   body.classList.remove('still');
-  body.innerHTML = gameBody(a);
+  const next = document.createElement('template');
+  next.innerHTML = gameBody(a);
+  const rail = body.lastElementChild, to = next.content.lastElementChild;
+  // The column beside the tabs stays where it is and changes in place: only the tab's own part
+  // comes in fresh. Drawn again, the whole column slid in on every tab.
+  if (rail && to && body.children.length > 1 && next.content.children.length > 1 && rail.classList.contains('stack') && to.classList.contains('stack')) {
+    to.remove();
+    morphNode(rail, to);
+    while (body.firstChild !== rail) body.removeChild(body.firstChild);
+    body.insertBefore(next.content, rail);
+  } else {
+    body.replaceChildren(next.content);
+  }
   fitTitles(body);
   paintLooks();
 }
