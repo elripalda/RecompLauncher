@@ -213,7 +213,7 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .qpw .qp{pointer-events:auto}
 .poster{position:relative;width:100%;aspect-ratio:2/3;border-radius:16px;overflow:hidden;background:var(--card2);box-shadow:0 10px 24px -14px rgba(0,0,0,.8),inset 0 0 0 1px rgba(244,248,252,.05);transition:transform .32s var(--ease),box-shadow .32s var(--ease);z-index:1}
 .poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
-.poster .ph{position:absolute;inset:0;display:grid;place-items:center;padding:14px;text-align:center;font:700 semi-expanded 15px Archivo,sans-serif;color:var(--dim);background:linear-gradient(100deg,var(--card2) 30%,var(--card3) 50%,var(--card2) 70%) 0 0/300% 100%;animation:shimmer 1.6s linear infinite}
+.poster .ph{position:absolute;inset:0;display:grid;place-items:center;padding:14px;text-align:center;font:700 semi-expanded 15px Archivo,sans-serif;color:var(--dim);background:linear-gradient(100deg,var(--card2) 30%,var(--card3) 50%,var(--card2) 70%) 0 0/300% 100%}
 @keyframes shimmer{from{background-position:100% 0}to{background-position:0 0}}
 .tile .glow{position:absolute;z-index:0;left:8%;right:8%;top:5%;aspect-ratio:2/3;border-radius:20px;background-size:cover;background-position:center;filter:blur(26px) saturate(1.6);opacity:0;transform:scale(.9);transition:opacity .35s var(--ease),transform .35s var(--ease);pointer-events:none}
 .tile:hover .glow,.tile:focus-within .glow,.tile.on .glow{opacity:.55;transform:scale(1)}
@@ -1998,8 +1998,10 @@ body.nonames .tile .t,body.nonames .tile .s,body.nonames .tile .trow{display:non
 /* Settings → Big Picture mode: the sidebar's own button hidden (the settings page keeps its button). */
 body.no-tv-btn .side-foot .nav[data-act="tv"]{display:none}
 
-/* A cover placeholder only shimmers while there is no picture; under a picture it would repaint for nothing. */
-.ph:has(~ img),img ~ .ph{animation:none!important}
+/* A cover placeholder shimmers only while its picture is on its way (or the row is still loading).
+   A game with no picture, or one whose picture couldn't be had, shows its name standing still:
+   a shimmer that never ends redraws the window all the time and keeps the PC busy for nothing. */
+.poster .ph:has(~ img:not(.ld)),.ghost .ph{animation:shimmer 1.6s linear infinite}
 
 /* Setup Required: yellow, so it reads as "do this first" next to the cyan Play. */
 .btn.main.warn{background:#f5c518;border-color:#f5c518;color:#1a1400;box-shadow:0 10px 30px -10px rgba(245,197,24,.55)}
