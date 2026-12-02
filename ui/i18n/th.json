@@ -3730,6 +3730,8 @@
  "Files you have for it. All optional, and you can add them later.": "ไฟล์ที่คุณมีสำหรับเกมนี้ ทั้งหมดเป็นตัวเลือก และเพิ่มทีหลังได้",
  "Its setup says this isn't the right one.": "การตั้งค่าของเกมบอกว่านี่ไม่ใช่ไฟล์ที่ถูกต้อง",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "อินพุตที่มีบทบาท other จะถูกส่งต่อโดยไม่ตรวจสอบ: ไม่มี check, dumps, extract, sha256 หรือ contains",
+ "Other Apps": "แอปอื่นๆ",
+ "Show Other Apps ({n})": "แสดงแอปอื่นๆ ({n})",
  "Copy Logs": "คัดลอกบันทึก",
  "What the launcher did lately, to paste for the developer when something goes wrong": "สิ่งที่ตัวเปิดเกมทำล่าสุด สำหรับวางให้ผู้พัฒนาเมื่อมีปัญหา",
  "Nothing logged yet.": "ยังไม่มีบันทึก"

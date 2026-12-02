@@ -3730,6 +3730,8 @@
  "Files you have for it. All optional, and you can add them later.": "このゲーム用に持っているファイルです。すべて任意で、あとから追加できます。",
  "Its setup says this isn't the right one.": "セットアップによると、これは正しいファイルではありません。",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "ロール other の入力は確認されずに渡されます：check、dumps、extract、sha256、contains は使えません。",
+ "Other Apps": "その他のアプリ",
+ "Show Other Apps ({n})": "その他のアプリを表示（{n}）",
  "Copy Logs": "ログをコピー",
  "What the launcher did lately, to paste for the developer when something goes wrong": "問題が起きたときに開発者へ貼り付けられる、ランチャーの最近の動作記録",
  "Nothing logged yet.": "まだ記録はありません。"

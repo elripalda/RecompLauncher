@@ -3730,6 +3730,8 @@
  "Files you have for it. All optional, and you can add them later.": "Dateien, die du dafür hast. Alle optional, und du kannst sie später hinzufügen.",
  "Its setup says this isn't the right one.": "Sein Setup meldet, dass das nicht die richtige Datei ist.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Eine Eingabe mit der Rolle other wird ungeprüft weitergegeben: kein check, dumps, extract, sha256 oder contains.",
+ "Other Apps": "Andere Apps",
+ "Show Other Apps ({n})": "Andere Apps anzeigen ({n})",
  "Copy Logs": "Protokolle kopieren",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Was der Launcher zuletzt getan hat, zum Einfügen für den Entwickler, wenn etwas schiefgeht",
  "Nothing logged yet.": "Noch nichts protokolliert."

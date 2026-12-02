@@ -3730,6 +3730,8 @@
  "Files you have for it. All optional, and you can add them later.": "Bunun için sahip olduğun dosyalar. Hepsi isteğe bağlı, sonra da ekleyebilirsin.",
  "Its setup says this isn't the right one.": "Kurulumu bunun doğru dosya olmadığını söylüyor.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "other rolündeki bir girdi denetlenmeden iletilir: check, dumps, extract, sha256 veya contains olmaz.",
+ "Other Apps": "Diğer Uygulamalar",
+ "Show Other Apps ({n})": "Diğer Uygulamaları Göster ({n})",
  "Copy Logs": "Günlükleri Kopyala",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Başlatıcının son yaptıkları, bir şey ters gittiğinde geliştiriciye yapıştırmak için",
  "Nothing logged yet.": "Henüz kayıt yok."

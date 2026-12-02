@@ -3850,6 +3850,8 @@
  "Files you have for it. All optional, and you can add them later.": "Các tệp bạn có cho trò chơi này. Tất cả đều tùy chọn, và bạn có thể thêm sau.",
  "Its setup says this isn't the right one.": "Phần thiết lập của nó cho biết đây không phải tệp đúng.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Đầu vào có vai trò other được chuyển đi mà không kiểm tra: không có check, dumps, extract, sha256 hay contains.",
+ "Other Apps": "Ứng dụng khác",
+ "Show Other Apps ({n})": "Hiện ứng dụng khác ({n})",
  "Copy Logs": "Sao chép nhật ký",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Những gì trình khởi chạy làm gần đây, để dán cho nhà phát triển khi có sự cố",
  "Nothing logged yet.": "Chưa có gì được ghi lại."
