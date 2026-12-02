@@ -1692,6 +1692,7 @@
     const before = new Set(Object.keys(S.library));
     P.byo = null;
     P.byoFound = [];
+    P.byoAll = false;
     sheet(byoHTML());
     await androidSync();
     P.byoFound = Object.keys(S.library).filter((k) => !before.has(k));
@@ -1712,7 +1713,14 @@
       const pic = x.icon ? `<img src="data:image/png;base64,${esc(x.icon)}" alt="" draggable="false">` : '';
       return `<div class="ph-srow ph-byorow" data-key="b:${esc(x.pkg)}"><span class="thumb">${pic}</span><div class="t"><b dir="auto">${esc(x.name || x.pkg)}</b><span>${esc(x.pkg)}</span></div>${have ? `<span class="ph-byoin">${ic('check', 's')}${esc(t('Added'))}</span>` : `<button type="button" class="ph-gb ph-press" data-act="byo-add" data-pkg="${esc(x.pkg)}">${esc(t('Add'))}</button>`}</div>`;
     };
-    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `<div class="ph-panel ph-set ph-byolist" data-key="apps">${P.byo.map(row).join('')}</div>` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
+    // Games first (the apps that tell Android they're games); the phone's other apps only when asked
+    // for, since some games don't say so.
+    const games = (P.byo || []).filter((x) => x.game), rest = (P.byo || []).filter((x) => !x.game);
+    const panel = (l, key) => `<div class="ph-panel ph-set ph-byolist" data-key="${key}">${l.map(row).join('')}</div>`;
+    const more = !rest.length ? '' : P.byoAll || !games.length
+      ? `${games.length ? `<p class="ph-byoh ph-byoother">${esc(t('Other Apps'))}</p>` : ''}${panel(rest, 'rest')}`
+      : `<button type="button" class="ph-btn sec wide ph-press ph-byomore" data-act="byo-all" data-key="more">${esc(tf('Show Other Apps ({n})', { n: rest.length }))}</button>`;
+    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `${games.length ? panel(games, 'apps') : ''}${more}` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
     return `<div class="ph-byo"><p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p>${recomps}
       <p class="ph-byoh">${esc(t('Add Another Game'))}</p><p class="ph-mut ph-byop">${esc(t('Any game on this phone can be in your Library: it opens from here and its play time is counted.'))}</p>${list}</div>`;
   }
@@ -2200,6 +2208,7 @@
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
       case 'copy-look': CP.asked = true; return cpLoad(true);
+      case 'byo-all': P.byoAll = true; buzz(); if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML()); return;
       case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);

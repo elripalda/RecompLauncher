@@ -3725,5 +3725,7 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "你正在测试 List Builder 中的草稿列表。这里的解锁不计入你的积分，测试结束后会被清除。",
  "Files you have for it. All optional, and you can add them later.": "你为它准备的文件。全部可选，之后也可以添加。",
  "Its setup says this isn't the right one.": "它的安装程序说这不是正确的文件。",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "角色为 other 的输入会不经检查直接传递：不能有 check、dumps、extract、sha256 或 contains。"
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "角色为 other 的输入会不经检查直接传递：不能有 check、dumps、extract、sha256 或 contains。",
+ "Other Apps": "其他应用",
+ "Show Other Apps ({n})": "显示其他应用（{n}）"
 }

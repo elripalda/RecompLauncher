@@ -3724,5 +3724,7 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "List Builderの下書きリストをテスト中です。ここでの解除はポイントに加算されず、テストを終えると消えます。",
  "Files you have for it. All optional, and you can add them later.": "このゲーム用に持っているファイルです。すべて任意で、あとから追加できます。",
  "Its setup says this isn't the right one.": "セットアップによると、これは正しいファイルではありません。",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "ロール other の入力は確認されずに渡されます：check、dumps、extract、sha256、contains は使えません。"
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "ロール other の入力は確認されずに渡されます：check、dumps、extract、sha256、contains は使えません。",
+ "Other Apps": "その他のアプリ",
+ "Show Other Apps ({n})": "その他のアプリを表示（{n}）"
 }

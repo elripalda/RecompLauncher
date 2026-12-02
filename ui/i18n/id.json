@@ -3724,5 +3724,7 @@
  "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Kamu sedang menguji draf daftarmu dari List Builder. Achievement yang terbuka di sini tidak dihitung ke poinmu, dan akan hilang saat uji berakhir.",
  "Files you have for it. All optional, and you can add them later.": "File yang kamu punya untuknya. Semuanya opsional, dan kamu bisa menambahkannya nanti.",
  "Its setup says this isn't the right one.": "Penyiapannya mengatakan ini bukan file yang tepat.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Input dengan peran other diteruskan tanpa diperiksa: tanpa check, dumps, extract, sha256 atau contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Input dengan peran other diteruskan tanpa diperiksa: tanpa check, dumps, extract, sha256 atau contains.",
+ "Other Apps": "Aplikasi Lain",
+ "Show Other Apps ({n})": "Tampilkan Aplikasi Lain ({n})"
 }

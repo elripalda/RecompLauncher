@@ -335,6 +335,10 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         val one = JSObject()
         one.put("pkg", pkg)
         one.put("name", r.loadLabel(pm).toString())
+        // Says it's a game (Android 8 and newer), or flagged as one the older way.
+        @Suppress("DEPRECATION")
+        val game = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ai.category == ApplicationInfo.CATEGORY_GAME) || (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        one.put("game", game)
         one.put("icon", png(square(r.loadIcon(pm), 96)))
         list.put(one)
       }

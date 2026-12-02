@@ -3713,5 +3713,7 @@
  "DLC included in your .nup": "DLC incluido en tu .nup",
  "Files you have for it. All optional, and you can add them later.": "Archivos que tienes para él. Todos opcionales, y puedes agregarlos más tarde.",
  "Its setup says this isn't the right one.": "Su configuración dice que este no es el archivo correcto.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Una entrada con el rol other se pasa sin comprobar: sin check, dumps, extract, sha256 ni contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Una entrada con el rol other se pasa sin comprobar: sin check, dumps, extract, sha256 ni contains.",
+ "Other Apps": "Otras apps",
+ "Show Other Apps ({n})": "Mostrar otras apps ({n})"
 }
