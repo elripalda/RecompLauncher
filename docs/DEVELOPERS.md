@@ -747,7 +747,9 @@ Each entry is a file the launcher may edit before every start.
 
 - `id`: a name settings use to point at it. Defaults to `"main"`.
 - `format`: `"toml"`, `"ini"` or `"json"`. TOML and INI are edited line by line, so comments,
-  order and keys the launcher doesn't know about stay as they are.
+  order and keys the launcher doesn't know about stay as they are. New keys copy your file's
+  style (`key=value` or `key = value`); a new INI file gets `key=value`, a new TOML file
+  `key = value`.
 - `file`: where it is (see Paths).
 - `game_path`: the key that holds the path to the player's copy. Written on every start.
 - `ensure`: keys set only when they're missing or empty.
