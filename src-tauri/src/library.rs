@@ -251,6 +251,18 @@ pub struct Installed {
     /// one from the catalog is applied on the next Play.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub boot_hash: String,
+    /// The move to one road (one_road.rs), done once: "moved" (it's the player's own now, with what
+    /// our profile did kept in its launch options), or "again: <why>" (left as it was; set up again
+    /// once the catalog stops carrying our profile).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub one_road: String,
+    /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
+    /// pinned to this release), kept while the catalog is at this release: once a newer release is
+    /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_file: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ours_file: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same
     /// file, unchanged since, doesn't read it all again (a Switch 2 package is over 20 GB).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -760,6 +772,26 @@ impl Settings {
 pub fn same_path(a: &Path, b: &Path) -> bool {
     let n = |x: &Path| x.to_string_lossy().replace('\\', "/").trim_end_matches('/').to_lowercase();
     n(a) == n(b)
+}
+
+/// The player's library folders (Settings → Library), kept here so every place that decides where a
+/// game's backups go reads the same list without a lock on the whole library.
+static LIBRARIES: std::sync::RwLock<Vec<PathBuf>> = std::sync::RwLock::new(Vec::new());
+
+pub fn set_libraries(libs: Vec<PathBuf>) {
+    *LIBRARIES.write().unwrap() = libs;
+}
+
+/// Tests add their own library: each one's is a folder of its own, so they never clash.
+#[cfg(test)]
+pub fn add_library_for_tests(lib: &Path) {
+    LIBRARIES.write().unwrap().push(lib.to_path_buf());
+}
+
+/// A game's folder right inside one of the player's libraries, where the launcher made it.
+pub fn in_library(game: &Path) -> bool {
+    let Some(parent) = game.parent() else { return false };
+    LIBRARIES.read().unwrap().iter().any(|l| same_path(l, parent))
 }
 
 /// A folder that holds more than one thing of the player's: a drive, their home folder, Downloads,
