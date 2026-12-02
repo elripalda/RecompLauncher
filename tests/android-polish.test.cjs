@@ -117,7 +117,10 @@ test('A controller in the phone layout: a prompt to switch views, or the phone v
 
 test('Start-up: the wall of covers shows once its covers have decoded, and is plain to see', () => {
   assert.match(phone, /Promise\.race\(\[Promise\.all\(first\), wait\(350\)\]\)\.then\(\(\) => requestAnimationFrame\(\(\) => w\.classList\.add\('on'\)\)\);/);
-  assert.match(css, /\.ph-wall\.on\{opacity:\.52\}/);
+  // Dimmed by the veil (as at 52%), never by opacity on the moving wall itself, and shown by fading the veil's cover.
+  assert.match(css, /\.ph-boot \.veil\{[^}]*\) rgba\(11,18,32,\.48\)\}/);
+  assert.match(css, /\.ph-wall\.on~\.veil::before\{opacity:0\}/);
+  assert.doesNotMatch(css, /\.ph-wall(\.on)?\{[^}]*opacity/);
 });
 
 test('Phone Big Picture has a Saves section: copies to restore, back up now, and cloud saves', () => {
