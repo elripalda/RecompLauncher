@@ -120,7 +120,7 @@ pub async fn check_status(app: &AppHandle) -> Option<Value> {
     }
     match call(app, "GET", "status", &[], None).await {
         Ok((200, v)) if v.is_object() => set_status(app, &dir, Some(v)),
-        Ok((401 | 403, _)) => not_a_tester(app, &dir),
+        Ok((401 | 403, v)) if from_website(&v) => not_a_tester(app, &dir),
         _ => {}
     }
     STATUS.lock().unwrap().clone()
@@ -141,10 +141,16 @@ async fn call(app: &AppHandle, method: &str, a: &str, query: &[(&str, &str)], bo
     let r = crate::ech::send(req).await.map_err(|e| Error::Msg(format!("ach.php: {e}")))?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
-    if code == 403 && !matches!(a, "status" | "apply") {
+    if code == 403 && from_website(&v) && !matches!(a, "status" | "apply") {
         not_a_tester(app, &st.dir);
     }
     Ok((code, v))
+}
+
+/// An answer ach.php itself wrote (JSON with an "error"), not a block page from something in between
+/// (Cloudflare, a proxy, a captive portal): only those can say this account isn't a tester.
+fn from_website(v: &Value) -> bool {
+    v.get("error").and_then(Value::as_str).is_some()
 }
 
 // ---------- what's kept on this PC ----------
@@ -3118,6 +3124,14 @@ mod tests {
         assert_eq!(kept.len(), 1);
         assert!(std::fs::read_to_string(d.join(&kept[0])).unwrap().contains("\"id\":3"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_the_websites_own_403_says_not_a_tester() {
+        assert!(from_website(&json!({"error": "Recomp Achievements is in alpha. Apply to be a tester."})));
+        // A block page isn't JSON: the answer reads as nothing.
+        assert!(!from_website(&Value::Null));
+        assert!(!from_website(&json!({"message": "Forbidden"})));
     }
 
     #[test]
