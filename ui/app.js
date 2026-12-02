@@ -448,7 +448,22 @@ async function playSync(ids) {
   } catch (e) { /* this PC's own numbers stay */ }
   return JSON.stringify(S.cloudPlay || null) !== before;
 }
-setInterval(() => { if (!document.hidden) { libSync(); playSync().then((changed) => changed && render(true)); sponsSync(); homeSync(); } }, 10 * 60 * 1000);
+// The account's library, play time, sponsor spots and Home blocks, asked again every 30 minutes,
+// and only while the window is in front: a launcher left open behind other windows all day asked
+// every 10 minutes, and thousands of those were most of the website's load (2026-12-02). Coming
+// back to the window after that long asks at once, so nothing looks stale when it's seen.
+const SYNC_EVERY = 30 * 60e3;
+let syncedAt = Date.now();
+function periodicSync() {
+  if (Date.now() - syncedAt < SYNC_EVERY) return;
+  syncedAt = Date.now();
+  libSync();
+  playSync().then((changed) => changed && render(true));
+  sponsSync();
+  homeSync();
+}
+setInterval(() => { if (windowInFront()) periodicSync(); }, 60e3);
+addEventListener('focus', periodicSync);
 // Sponsor spots in the app for this account, from the website (Sponsors in the admin). Home shows
 // one between Ready to Play and Recently Updated when there is one, unless Show sponsored content is
 // off (sponsOff).
