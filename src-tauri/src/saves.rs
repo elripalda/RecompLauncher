@@ -1188,6 +1188,13 @@ fn moved_places(copy: &[String], now: &[Spot]) -> Option<Vec<Spot>> {
     same_kind.then(|| now.to_vec())
 }
 
+/// A copy made on the other kind of device: a phone keeps a game's saves in its shared storage
+/// (`{storage}`), a PC never does.
+fn made_elsewhere(copy: &[String], android: bool) -> bool {
+    let phone = |t: &String| t.starts_with("{storage}");
+    if android { copy.iter().any(|t| !phone(t)) } else { copy.iter().any(phone) }
+}
+
 /// Said when a save file can't be written where the game reads it. The folder and the system's
 /// reason go on the line under it: "Read-only file system (os error 30)" alone named neither.
 pub const SAVE_NOT_WRITTEN: &str = "The save couldn't be written to its folder.";
@@ -1217,6 +1224,11 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     } else if let Some(now) = moved_places(&man.spots, spots_now) {
         crate::trail::note(format!("Saves {id}: the copy's save folders moved ({} -> {}), restored into the new ones", man.spots.join(", "), now.iter().map(|s| s.template.as_str()).collect::<Vec<_>>().join(", ")));
         now
+    } else if made_elsewhere(&man.spots, cfg!(target_os = "android")) {
+        // A phone's copy on a PC, or a PC's on a phone (a game whose builds share saves): its folders
+        // don't exist here, and only lining them up with this device's own says where its files go.
+        let (made, here) = if cfg!(target_os = "android") { ("a PC", "this phone") } else { ("a phone", "this PC") };
+        return Err(Error::Msg(format!("This copy was made on {made}, and its {} save folders don't line up with this game's {} on {here}, so it wasn't put back. Your saves here weren't changed.", man.spots.len(), spots_now.len())));
     } else {
         man.spots.iter().map(|t| Spot { template: t.clone(), from: "copy" }).collect()
     };
@@ -2633,6 +2645,70 @@ mod tests {
         assert_eq!(restore(&d.join("app"), "g", &archive, &now, &g).unwrap(), 1);
         assert_eq!(fs::read_to_string(g.path.join("new/progress.sav")).unwrap(), "progress");
         assert!(!g.path.join("old").exists());
+    }
+
+    /// A copy made on a phone: its save folders are in the phone's shared storage.
+    fn phone_copy(d: &Path, places: &[&str], files: &[(usize, &str, &[u8])]) -> PathBuf {
+        let path = d.join("phone.zip");
+        fs::create_dir_all(d).unwrap();
+        let man = Manifest {
+            format: 1,
+            game: "g".into(),
+            made: 1,
+            device: "Phone".into(),
+            played: 0,
+            hash: "x".into(),
+            spots: places.iter().map(|p| p.to_string()).collect(),
+            files: files.iter().map(|(spot, rel, b)| FileInfo { spot: *spot, rel: rel.to_string(), size: b.len() as u64, sha256: String::new() }).collect(),
+        };
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        zip.start_file("rlsave.json", o).unwrap();
+        serde_json::to_writer(&mut zip, &man).unwrap();
+        for (spot, rel, b) in files {
+            zip.start_file(format!("{spot}/{rel}"), o).unwrap();
+            zip.write_all(b).unwrap();
+        }
+        zip.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_copy_made_on_the_other_kind_of_device_is_told_apart() {
+        let phone = vec!["{storage}/Game/saves".to_string()];
+        let pc = vec!["{local}/Game/saves".to_string()];
+        assert!(made_elsewhere(&phone, false));
+        assert!(!made_elsewhere(&pc, false));
+        assert!(made_elsewhere(&pc, true));
+        assert!(!made_elsewhere(&phone, true));
+    }
+
+    #[test]
+    fn a_phones_copy_goes_into_the_pcs_save_folder_in_the_same_place() {
+        let d = tmp("restore-from-phone");
+        let g = game(&d.join("game"));
+        let archive = phone_copy(&d, &["{storage}/Game/saves"], &[(0, "slot1.sav", b"from the phone")]);
+        let now = spots(&[], &["{install}/saves".into()], &g);
+
+        assert_eq!(restore(&d.join("app"), "g", &archive, &now, &g).unwrap(), 1);
+        assert_eq!(fs::read_to_string(g.path.join("saves/slot1.sav")).unwrap(), "from the phone");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_phones_copy_that_doesnt_line_up_leaves_the_pcs_saves_alone() {
+        let d = tmp("restore-from-phone-mismatch");
+        let g = game(&d.join("game"));
+        fs::create_dir_all(g.path.join("saves")).unwrap();
+        fs::write(g.path.join("saves/slot1.sav"), "on this pc").unwrap();
+        let archive = phone_copy(&d, &["{storage}/Game/saves", "{storage}/Game/config"], &[(0, "slot1.sav", b"from the phone")]);
+        let now = spots(&[], &["{install}/saves".into()], &g);
+
+        let why = restore(&d.join("app"), "g", &archive, &now, &g).unwrap_err().to_string();
+        assert!(why.contains("made on a phone"), "{why}");
+        assert_eq!(fs::read_to_string(g.path.join("saves/slot1.sav")).unwrap(), "on this pc");
+        assert!(!d.join("game").join("{storage}").exists());
+        let _ = fs::remove_dir_all(&d);
     }
 
     /// A copy of `{install}/sub/saves`, whose folder can't be made anymore: `sub` is a file now,
