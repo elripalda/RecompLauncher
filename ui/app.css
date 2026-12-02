@@ -14,13 +14,13 @@
   --line:rgba(244,248,252,.08);--line2:rgba(244,248,252,.14);--line3:rgba(244,248,252,.24);
   --fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065);--fill3:rgba(244,248,252,.11);
   --switch-off:var(--fill3);--switch-knob:var(--ink);--switch-knob-shadow:none;
-  --grad:linear-gradient(180deg,#34F2E8,#377BB6);
+  --grad:#34F2E8;
   /* A faint grain laid over big gradients and blurred art: it breaks up the colour steps an 8-bit
      screen shows in them (the webviews have no 10-bit or HDR output). One shared 256 px tile of
      blue noise (fine, without clumps), lifting and darkening by about the same amount on dark
      colours; the light theme has its own, the other way round. */
   --noise:url(img/noise.png);
-  --r:16px;--ease:cubic-bezier(.2,.8,.2,1);
+  --r:12px;--r-xs:4px;--r-s:6px;--r-m:8px;--r-l:12px;--ease:cubic-bezier(.2,.8,.2,1);
   --side-w:248px;
 }
 body.oled{--bg:#000;--bg2:#000;--side:#000;--card:#0b0b0d;--card2:#131316;--card3:#1b1b1f}
@@ -3094,3 +3094,147 @@ body.light .star-banner{background:linear-gradient(120deg,color-mix(in srgb,var(
 .star-banner .k b{font-size:16px}
 .star-banner .k span{color:var(--muted);font-size:14px}
 @media (prefers-reduced-motion:reduce){.star-cta .sc-main::before,.star-fake .sf-btn::after{animation:none}}
+
+/* ============================================================================================
+   The look (docs/design/brand-rules.md): one corner family (4 tiny marks, 6 flags and small
+   covers, 8 buttons and covers, 12 panels; round only for dots, faces and switches), flat colour
+   on anything you can press, one ring for focus and selection, no glows.
+   ============================================================================================ */
+.fi{flex:none;display:block}
+.poster{border-radius:var(--r-m);box-shadow:inset 0 0 0 1px rgba(244,248,252,.08)}
+#llist .poster{border-radius:calc(var(--tile,168) * .048px)}
+.tile:hover .poster,.tile-b:focus-visible .poster{transform:translateY(-2px);box-shadow:0 12px 24px -16px rgba(0,0,0,.9),inset 0 0 0 1px rgba(244,248,252,.2)}
+.tile.on .poster,.tile-b:focus-visible .poster{box-shadow:0 0 0 2px var(--cyan)}
+body.pad-nav .tile-b.pad-focus .poster{box-shadow:none}
+body.pad-nav .tile-b.pad-focus .poster::after{box-shadow:inset 0 0 0 2px var(--cyan)}
+body.light .poster{box-shadow:inset 0 0 0 1px rgba(14,22,38,.1)}
+.gp-cover{border-radius:10px;box-shadow:0 24px 48px -22px rgba(0,0,0,.95),inset 0 0 0 1px rgba(244,248,252,.12)}
+.slider{border-radius:var(--r-l);box-shadow:none}
+.sl-live::after{animation:none;display:none}
+.card,.achp .card{border-radius:var(--r-l)}
+.btn{border-radius:var(--r-m)}
+.btn.big{border-radius:10px}
+.btn.sm{border-radius:var(--r-s)}
+.btn.main:hover{box-shadow:none}
+.sq{border-radius:10px}.sq.sm{border-radius:var(--r-m)}
+.chip,.sel,.field,.gp-note,.tile-size,.pill-sel,.ver-pill,.star-cta .sc-main,.toast{border-radius:var(--r-m)}
+.pill-sel .sel{border-radius:var(--r-m)}
+.seg,.seg.big{border-radius:var(--r-m)}.seg button,.seg.big button{border-radius:5px}
+.seg.big{padding:3px}
+.tag,.drop-q,.achp-pill{border-radius:var(--r-s)}
+.tabs-in{border-radius:var(--r-l)}
+.tabs-in button,.tabs-in .tab,.tab-pill{border-radius:var(--r-m)}
+.gp-note{backdrop-filter:none}
+.menu,.dropmenu{border-radius:10px}
+.menu button,.dropmenu button{border-radius:var(--r-s)}
+.star-cta .sc-main::before{display:none;animation:none}
+.nav.on{box-shadow:none}
+/* A dot is a dot: no halo around console or status dots */
+.c-dot{box-shadow:none;width:8px;height:8px}
+.badge.rank{box-shadow:none}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.bigsearch input:focus,.ds-q input:focus,.field:focus,.dropmenu .drop-q:focus{border-color:var(--cyan);box-shadow:none}
+.dl dt{white-space:nowrap}
+
+/* ---- Game page ---- */
+.kick .c-dot{margin-right:9px;vertical-align:1px}
+.gp-name .kick{text-shadow:0 1px 2px rgba(0,0,0,.55)}
+body.light .gp-name .kick{text-shadow:none}
+/* Features under the title: an icon and a name each, no boxes */
+.gp-tags{gap:9px 22px;margin-top:14px;padding-top:13px;border-top:1px solid var(--line2);max-width:640px}
+.gp-tags .tagpill{display:inline-flex;align-items:center;gap:7px;height:auto;padding:0;border:0;border-radius:0;background:none;font:600 13.5px/1.2 Figtree,sans-serif;color:var(--ink)}
+.gp-tags .tagpill .fi{color:var(--cyan)}
+.gp-tags .tagpill:hover{background:none}
+.gp-tags .tagpill:hover span{text-decoration:underline;text-underline-offset:3px}
+/* What's In It: the recomp's features as a short list in the right column */
+.gp-feats h3{margin:0 0 10px}
+.gp-feats ul{list-style:none;margin:0;padding:0}
+.gp-feats li{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;font-weight:600;min-width:0}
+.gp-feats li:first-child{border-top:0;padding-top:2px}
+.gp-feats li:last-child{padding-bottom:0}
+.gp-feats li .fi{color:var(--cyan)}
+.gp-feats li span{min-width:0;overflow-wrap:anywhere}
+/* Launcher Support: one line each */
+.sup-row{grid-template-columns:20px minmax(0,1fr) auto;gap:12px;padding:9px 0}
+.sup-ib,.sup-row.on .sup-ib,.sup-row.st-l .sup-ib{width:20px;height:20px;border-radius:0;background:none}
+.sup-k>span{display:none}
+.sup-k b{font-size:14px}
+/* Versions and status flags share one row; the features close the block */
+.gp-title{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.gp-title>*{flex:0 0 100%;min-width:0}
+.gp-title>.gp-chips,.gp-title>.ver-pill{flex:0 1 auto;margin:0}
+.gp-title>.gp-tags{margin-top:6px}
+/* The numbers beside Play. A wide window shows them in a panel there and drops the strip from
+   Overview; a narrow one keeps the strip and hides the panel's rows. */
+.gp-stats{display:none}
+@container gp (min-width:980px){
+  .gp-hero{height:380px}
+  .gp-top{margin-top:-236px;grid-template-columns:200px minmax(0,1fr) 340px;grid-template-rows:1fr auto;grid-template-areas:"cover name side" "cover title side";column-gap:28px;row-gap:10px;align-items:end}
+  .gp.noart .gp-top{grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"name side" "title side";margin-top:-6px}
+  .gp-cover{align-self:end}
+  .gp-name h1,.gp-name h1.long{font-size:clamp(30px,3vw,46px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
+  .gp .gp-side{align-self:end;align-items:stretch;justify-content:flex-start;gap:12px;box-sizing:border-box;padding:16px;background:color-mix(in srgb,var(--card) 78%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:var(--r-l)}
+  .gp-side .gp-acts{padding:0;gap:10px;flex-wrap:wrap}
+  /* Buttons share the panel's width; when they don't fit on one line they wrap, never squeeze their words */
+  .gp-side .gp-acts .btn.big,.gp-side .gp-acts .split{flex:1 1 auto;min-width:max-content;max-width:100%}
+  .gp-side .gp-acts .btn.big.sq,.gp-side .gp-acts .sq{flex:none;min-width:0}
+  .gp-side .gp-acts .split .btn.main:first-child{flex:1 1 auto;min-width:max-content}
+  .gp-side .gp-acts .prog{min-width:0;flex:1}
+  .gp-side .sbadge:empty{display:none}
+  .gp-stats{display:block;margin-top:auto}
+  .gp-stats>div{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:40px;border-top:1px solid var(--line)}
+  .gp-stats .gs-k{color:var(--muted);font:500 13.5px Figtree,system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:nowrap;gap:9px}
+  .gp-stats .gs-k svg{width:15px;height:15px}
+  .gp-stats .gs-v{font:600 14px Figtree,system-ui,sans-serif;justify-content:flex-end;text-align:right;min-width:0;flex-wrap:wrap}
+  .g-body{grid-template-columns:minmax(0,1fr) 340px;column-gap:28px}
+  .g-body .gstrip{display:none}
+  /* The right column starts level with the tabs, straight under the panel; the tabs keep to the left column */
+  .gp .tabs{padding-right:408px;pointer-events:none}
+  .gp .tabs-in{pointer-events:auto}
+  .g-body:not(.full)>.stack:nth-child(2){margin-top:-74px}
+  .g-body dl.dl>.dl-dup{display:none}
+}
+.menu.vermenu{border-radius:var(--r-l);box-sizing:border-box}
+.vermenu .vm-row{border-radius:var(--r-m)}
+.vermenu .vm-row:hover,.vermenu .vm-row:focus-visible{transform:none}
+
+/* ---- Catalog: the same shape as the website's All Recomps, one labelled panel of controls ---- */
+.dhead{align-items:flex-start;text-align:left;gap:4px}
+.dhead h1{font-size:44px;letter-spacing:-.02em}
+.dhead .bigsearch{width:100%;margin-top:16px}
+.bigsearch input{height:52px;border-radius:var(--r-l)}
+.bigsearch>svg{top:16px}
+.bigsearch .clear{top:8px}
+.dc-lab{flex:none;align-self:center;width:92px;box-sizing:border-box;padding-left:16px;font:700 11px/1.2 Figtree,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dc-lab.dc-sort{width:auto;padding:0 12px 0 0;margin-left:auto}
+.dctl.rows{width:100%;margin:0;display:flex;flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:0;border:1px solid var(--line);border-radius:var(--r-l);background:var(--card);overflow:hidden}
+.dctl.rows>.grp{flex:none;display:flex;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:0;min-height:52px;border-top:1px solid var(--line)}
+.dctl.rows>.grp:first-child{border-top:0;align-items:center;gap:6px;padding-right:10px}
+.dctl.rows .seg.big{background:none;border:0;padding:0;gap:2px;border-radius:0;align-items:center}
+.dctl.rows .seg.big button{height:34px;padding:0 12px;border-radius:var(--r-m)}
+.dctl.rows .seg.big button[aria-checked=true]{background:var(--ink);color:var(--bg)}
+.dctl.rows .pill-sel,.dctl.rows .toggle{flex:1 1 0;width:auto;min-width:0;height:52px;border:0;border-left:1px solid var(--line);border-radius:0;background:none}
+.dctl.rows .pill-sel{padding-left:14px;justify-content:space-between}
+.dctl.rows .pill-sel .drop{flex:1;justify-content:flex-end;min-width:0}
+.dctl.rows .toggle{padding:0 12px 0 14px;justify-content:flex-start}
+.dctl.rows .toggle .switch{margin-left:auto}
+.dctl.rows .pill-sel:hover,.dctl.rows .toggle:hover,.dctl.rows .pill-sel:has(.drop.open){background:var(--fill2)}
+.dctl.rows .pill-sel:has(.drop:focus-visible),.dctl.rows .toggle:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
+.dctl.rows .toggle .disc,.dctl.rows .toggle .dot-great{display:none}
+.count-line{text-align:left;margin-top:-6px}
+@media (max-width:1100px){.dctl.rows>.grp:nth-child(n+2){flex-wrap:wrap}.dctl.rows .pill-sel,.dctl.rows .toggle{flex:1 1 40%;border-top:1px solid var(--line)}.dctl.rows>.grp:first-child{flex-wrap:wrap;padding:8px 10px 8px 0}.dc-lab.dc-sort{margin-left:92px;display:none}.dctl.rows .seg.big{flex-wrap:wrap}.dctl.rows>.grp:nth-child(n+2)>.dc-lab{flex:0 0 100%;padding-top:12px;padding-bottom:10px}}
+
+/* ---- Pop-ups: one shape, one ring ---- */
+.modal{border-radius:var(--r-l);border-color:var(--line)}
+.modal .field,.modal input[type=text],.modal input[type=url],.modal input[type=email],.modal textarea,.modal .acts .btn{border-radius:var(--r-m)}
+.modal .field:focus-visible,.modal input:focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
+
+/* ---- Achievements page: flat panels, no glow, no icon tiles ---- */
+.achp-demo{border-radius:var(--r-m)}
+.achp-demo::before{display:none}
+.achp-toast{border-radius:var(--r-m);box-shadow:none;animation:none!important}
+.achp-toast i svg,.achp-star svg{filter:none;animation:none!important}
+.achp-feat i{border-radius:var(--r-m)}
+.achp-mbadge,.achp-mbadge.silver{border-radius:var(--r-s);box-shadow:none}
+.achp-stat,.achp-un,.achp-star{border-radius:var(--r-m)}
+.achp-cov{border-radius:var(--r-s)}

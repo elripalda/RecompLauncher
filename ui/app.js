@@ -2319,16 +2319,16 @@ function pageDiscover() {
       <label class="bigsearch"><span class="sr">${esc(t('Search recomps'))}</span>${SEARCH}<input id="dq" type="search" placeholder="${esc(byGame() ? t('Search games') : t('Search games, recomps or developers'))}" value="${esc(S.q)}" autocomplete="off" spellcheck="false"><button type="button" class="clear" data-act="clear-q" aria-label="${esc(t('Clear the search'))}"${q ? '' : ' hidden'}>${XMARK}</button></label></div>
     ${notesBars()}
     <div class="dctl rows"><div class="grp">
-      <div class="seg big by-seg" role="radiogroup" aria-label="${esc(t('Show'))}">${[['', t('Recomps')], ['games', t('Games')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(byGame() ? 'games' : '') === k}" data-act="disc-by" data-k="${k}">${esc(n)}</button>`).join('')}</div>
-      <div class="seg big" role="radiogroup" aria-label="${esc(t('Sort'))}">${sortOpts().map(([k, n]) => `<button type="button" role="radio" aria-checked="${f.sort === k}" data-act="sort" data-k="${k}">${esc(n)}</button>`).join('')}</div>
+      <span class="dc-lab" aria-hidden="true">${esc(t('Show'))}</span><div class="seg big by-seg" role="radiogroup" aria-label="${esc(t('Show'))}">${[['', t('Recomps')], ['games', t('Games')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(byGame() ? 'games' : '') === k}" data-act="disc-by" data-k="${k}">${esc(n)}</button>`).join('')}</div>
+      <span class="dc-lab dc-sort" aria-hidden="true">${esc(t('Sort'))}</span><div class="seg big" role="radiogroup" aria-label="${esc(t('Sort'))}">${sortOpts().map(([k, n]) => `<button type="button" role="radio" aria-checked="${f.sort === k}" data-act="sort" data-k="${k}">${esc(n)}</button>`).join('')}</div>
     </div><div class="grp">
-      ${S.os === 'linux' ? runsSel() : ''}${originSel(f)}
+      <span class="dc-lab" aria-hidden="true">${esc(t('Filter'))}</span>${S.os === 'linux' ? runsSel() : ''}${originSel(f)}
       ${genreSel(f, genres)}
       ${showSel(f)}
       ${S.os === 'linux' ? '' : runsSel()}
       ${tagSel(f)}
     </div><div class="grp">
-      ${discToggles(f)}
+      <span class="dc-lab" aria-hidden="true">${esc(t('Only'))}</span>${discToggles(f)}
     </div></div>
     ${f.tag ? `<div class="chips tagchips"><button type="button" class="chip on" data-act="clear-tag" aria-label="${esc(t('Clear the search'))}">${esc(t('Tag'))}: ${esc(f.tag)} ${XMARK}</button></div>` : ''}
     <div id="dlist">${discoverGrid()}</div>
@@ -2599,7 +2599,7 @@ function gameTitle(a, id) {
   // Easy Setup first; the AI-assisted tag last, and only when the player turned it on (the details stay in Overview).
   const sp = statePill(a), quiet = sp.includes('tag quiet');
   const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : easyTag(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
-  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${esc(tg)}</button>`).join('')}</div>` : ''}`;
+  return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${featIcon(tg, 15)}<span>${esc(tg)}</span></button>`).join('')}</div>` : ''}`;
 }
 function pageGame(id) {
   wantCounts();
@@ -2609,14 +2609,15 @@ function pageGame(id) {
   const inst = S.library[id];
   if (S.mods[id] === undefined) loadMods(id);
   if (inst && S.setup[id] === undefined) loadSetup(id);
-  const kick = [GENRES[a.genre] ? t(GENRES[a.genre]) : '', originName(a.origin)].filter(Boolean).join(' · ');
+  // Console first, with its colour dot, then the genre: the same line the website and Big Picture show.
+  const con = originName(a.origin), kick = [con, GENRES[a.genre] ? t(GENRES[a.genre]) : ''].filter(Boolean).join(' · ');
   return `<div class="gp${a.hero || a.cover ? '' : ' noart'}" data-gp="${esc(id)}">
     <div class="gp-amb">${pic(thumbOf(a.cover, 160))}</div>
     <div class="gp-hero">${pic(a.hero || a.cover)}<button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
     <div class="gp-top"><div class="gp-cover">${pic(thumbOf(a.cover))}</div>
-      <div class="gp-name">${kick ? `<span class="kick">${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
+      <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + a.origin) : ''}${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
-      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
+      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}<div class="gp-stats">${gameStats(a, inst)}</div></div></div>
     ${includesBox(a)}
     <div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${gameTabs(a).map(([k, n, x]) => `<button type="button" role="tab" class="${S.tab === k ? 'on' : ''}" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(n)}${x || ''}</button>`).join('')}</div></div>
     <div class="g-body" id="g-body">${gameBody(a)}</div></div>`;
@@ -2766,9 +2767,11 @@ function verMenu(el) {
   m.innerHTML = `<div class="vm-h"><b>${g.list.length}</b>${esc(tf('Versions of {game}', { game: g.name }))}</div>${g.list.map((v) => verRow(v, a.id, g)).join('')}`;
   document.body.append(m);
   const r = el.getBoundingClientRect();
-  const w = Math.min(560, innerWidth - 24);
+  // As wide as the title column it opens under, so its edges line up with the page's.
+  const col = el.closest('.gp-title'), cr = col ? col.getBoundingClientRect() : null;
+  const w = Math.min(cr && cr.width >= 360 ? cr.width : 560, innerWidth - 24);
   m.style.width = w + 'px';
-  m.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + 'px';
+  m.style.left = Math.max(12, Math.min(cr && cr.width >= 360 ? cr.left : r.left, innerWidth - w - 12)) + 'px';
   const below = innerHeight - r.bottom - 16, above = r.top - 16;
   if (below < 240 && above > below) { m.style.bottom = (innerHeight - r.top + 8) + 'px'; m.style.maxHeight = above + 'px'; m.classList.add('up'); }
   else { m.style.top = (r.bottom + 8) + 'px'; m.style.maxHeight = below + 'px'; }
@@ -3142,15 +3145,19 @@ function topSpot(a) {
 }
 function gameRail(a) {
   const facts = [
-    [t('Latest version'), verText(storeVersion(a, S.library[a.id]))], [t('Size'), a.size], [t('Latest release'), date(a.released)], [t('First release'), date(a.first)],
-    [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a)], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
+    [t('Latest version'), verText(storeVersion(a, S.library[a.id])), 1], [t('Size'), a.size, 1], [t('Latest release'), date(a.released), 1], [t('First release'), date(a.first)],
+    [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a), 1], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
   ].filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
   // Who made it is under the title; adding it somewhere, its project page and reporting are in the
   // "…" menu. Overview has what it needs to play, and what the launcher can do for it.
   const overview = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  return `<div class="stack">${overview}<div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+  // The facts come first, then what the recomp adds (Overview), then the rest. The rows the panel
+  // beside Play already shows are marked, so a wide window doesn't say them twice.
+  const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
+  return `<div class="stack"><div class="card"><dl class="dl">${facts.map(([k, v, dup]) => `<div${dup ? ' class="dl-dup"' : ''}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
+    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}${overview}
     </div>`;
 }
 // The recomp's README from its GitHub or its Forgejo server, folded away under its heading until
@@ -3177,6 +3184,8 @@ const GS_IC = {
   ver: GS_SVG('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>'),
   ply: GS_SVG('<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.5 3.5 0 010 6.4M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/>'),
   ach: GS_SVG('<path d="M8.2 10.2 5.5 3h4l2.5 5 2.5-5h4l-2.7 7.2"/><circle cx="12" cy="15" r="5.5"/>'),
+  size: GS_SVG('<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>'),
+  cal: GS_SVG('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
   disk: GS_SVG('<ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/>'),
 };
 const PT_IC = {
@@ -3206,7 +3215,9 @@ function gameDisk(id) {
   }
   return S.disk[id];
 }
-function gameStrip(a, inst) {
+// A feature's line icon (feature-icons.js picks it from the feature's own words).
+const featIcon = (name, size) => (window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(name), size) : '');
+function gameStatBoxes(a, inst) {
   const id = a.id, boxes = [];
   // Version, and how the store checked that release (a player's own game has none). Before installing
   // it's the latest release; with an update ready, the update's check, next to where it goes.
@@ -3221,9 +3232,9 @@ function gameStrip(a, inst) {
     const tag = storeTag(a) || a.version;
     ver = esc(storeVersion(a) || '—') + (tag ? scanPill({ id, tag }) : '');
   }
-  boxes.push(gsBox(GS_IC.ver, t('Version'), ver, 'gs-ver'));
+  boxes.push([GS_IC.ver, t('Version'), ver, 'gs-ver']);
   const n = Number(a.players) || 0;
-  boxes.push(gsBox(GS_IC.ply, t('Players'), n ? `<small>${gsNum(playersText(a), n)}</small>` : '—'));
+  boxes.push([GS_IC.ply, t('Players'), n ? `<small>${gsNum(playersText(a), n)}</small>` : '—']);
   const ach = window.achStrip ? window.achStrip(id) : null;
   if (ach) {
     let v;
@@ -3233,13 +3244,24 @@ function gameStrip(a, inst) {
       const stack = k ? `<span class="gs-stack">${GS_COLORS.slice(0, k).map((c, i) => `<i style="--c:${c};z-index:${4 - i}">${GS_MEDAL}</i>`).join('')}</span>` : '';
       v = `${stack}<small>${gsNum(tf('{n} of {total}', { n: ach.got, total: ach.of }), ach.got)}</small><svg class="gs-ring" viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="${r}"/><circle cx="9" cy="9" r="${r}" stroke-dasharray="${(L * ach.pct / 100).toFixed(1)} ${L.toFixed(1)}" transform="rotate(-90 9 9)"/></svg><small>${ach.pct}%</small>`;
     } else v = `<b>${esc(fmtNum(ach.of))}</b>${ach.points ? `<small>· ${esc(tf('{n} points', { n: fmtNum(ach.points) }))}</small>` : ''}`;
-    boxes.push(gsBox(GS_IC.ach, t('Achievements'), v));
+    boxes.push([GS_IC.ach, t('Achievements'), v]);
   }
   if (inst) {
     const size = gameDisk(id);
-    boxes.push(gsBox(GS_IC.disk, t('On Disk'), size ? esc(fmtB(size)) : '—'));
+    boxes.push([GS_IC.disk, t('On Disk'), size ? esc(fmtB(size)) : '—']);
   }
-  return `<div class="gstrip" style="--gs-n:${boxes.length}">${boxes.join('')}</div>`;
+  return boxes;
+}
+// The strip at the top of Overview (narrow windows), and the same numbers as rows in the panel
+// beside Play (wide windows), which also has the download's size and its latest release.
+function gameStrip(a, inst) {
+  const boxes = gameStatBoxes(a, inst);
+  return `<div class="gstrip" style="--gs-n:${boxes.length}">${boxes.map((b) => gsBox(...b)).join('')}</div>`;
+}
+function gameStats(a, inst) {
+  const boxes = gameStatBoxes(a, inst), more = [[GS_IC.size, t('Size'), esc(a.size || '')], [GS_IC.cal, t('Latest release'), esc(date(a.released) || '')]].filter((b) => b[2]);
+  boxes.splice(1, 0, ...more);
+  return boxes.map(([ic, k, v]) => `<div><span class="gs-k">${ic}${esc(k)}</span><span class="gs-v">${v}</span></div>`).join('');
 }
 function gameBody(a) {
   const id = a.id, inst = S.library[id];
@@ -3248,7 +3270,6 @@ function gameBody(a) {
   if (String(S.tab).startsWith('plug-') && window.pluginTabBody) return window.pluginTabBody(S.tab, id) + gameRail(a);
   if (S.tab === 'ach' && window.achBody) return window.achBody(a) + gameRail(a);
   if (S.tab === 'overview') {
-    const feats = (a.features && a.features.length ? a.features : a.tags || []);
     const pcard = inst ? playCard(inst, a) : '';
     body = `<div class="stack">${gameStrip(a, inst)}
       ${igSlot(a, 'strip', !pcard)}
@@ -3258,7 +3279,6 @@ function gameBody(a) {
       ${a.blurb ? `<p class="blurb">${esc(a.blurb)}</p>` : ''}
       ${ownAboutCard(id)}
       ${protonHiddenNote(a, 'vc-solo')}
-      ${feats.length ? `<div class="feat">${feats.map((ft) => `<span>${esc(ft)}</span>`).join('')}</div>` : ''}
       ${aboutCard(a)}
       ${shotsCard(a)}
       ${runsCard(a)}
@@ -3514,6 +3534,8 @@ function refreshGame() {
   if (sn) sn.textContent = soonNoteText(a);
   const title = $('.gp-title');
   if (title) morph(title, gameTitle(a, id));
+  const stats = $('.gp-stats');
+  if (stats) morph(stats, gameStats(a, S.library[id]));
   // The cloud save badge: the game started or closed, or its saves changed.
   if (window.paintSaveBadges) window.paintSaveBadges();
   const main = $('#main'), top = main.scrollTop;

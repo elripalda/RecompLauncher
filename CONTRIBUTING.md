@@ -62,7 +62,7 @@ Every pull request is reviewed against these rules, the ones an AI agent writes 
 - Comments explain why, in plain words, not what the code already says.
 - Keep it simple and readable. Early returns over nested conditions, and an extra named variable over a line that runs off the screen.
 - Tests should be simple and explicit, one thing per test.
-- Headings, buttons and labels in the launcher use Title Case.
+- Headings, buttons and labels in the launcher use Title Case. Corners, icons and the rest of the look follow [docs/design/brand-rules.md](docs/design/brand-rules.md).
 
 ## Changing what developers can write
 

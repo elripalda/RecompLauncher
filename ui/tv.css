@@ -1160,3 +1160,36 @@ body.light .tv-badge.soon{color:#1a1400}
 .tv-star-sheet .star-fake{margin:0 0 16px;padding:16px 18px;font-size:18px}
 .tv-star-sheet .star-fake .sf-btn{height:36px;padding:0 16px}
 .tv-star-sheet .tv-star-later{opacity:.75}
+
+/* ============================================================================================
+   The look (docs/design/brand-rules.md), same rules as the desktop: corners 6 / 8 / 12, flat
+   colour on what you press, no glows.
+   ============================================================================================ */
+/* Top bar: the logo and the tabs never touch */
+.tv-bar{column-gap:28px}
+.tv-nav{border-radius:14px}
+.tv-tab,.tv-tab-pill,.tv-dk{border-radius:10px}
+.tv-back,.tv-btn,.tv-poster{border-radius:12px}
+.tv-card{border-radius:14px}
+.tv-chip,.tv-chip-pill,.tv-runs{border-radius:8px}
+.tv-badge,.tv-vers{border-radius:6px}
+.tv-panel{border-radius:12px;box-shadow:none}
+.tv-btn,.tv-pill{box-shadow:none}
+.tv-btn.main,.tv-pill,.tv-ach-pill.in,.tv-rank{background:var(--acc,#34F2E8)}
+.tv-btn.main.warn,body .tv-stage .tv-btn.main.warn{background:#f5c518;box-shadow:none}
+.tv-btn.main.easy,body .tv-stage .tv-btn.main.easy{background:#3ee08f;box-shadow:none}
+.tv-rank{box-shadow:none}
+.tv-cell .aura{display:none}
+/* Tags: the feature's icon and its name, the same marks as the desktop */
+.tv-tag{border-radius:8px;display:inline-flex;align-items:center;gap:9px}
+.tv-tag svg{flex:none;color:var(--acc,#34F2E8)}
+.tv-stage .tv-tag.f svg{color:inherit}
+/* Game page: console and genre read as one quiet line */
+.tv-g-chips{align-items:center}
+.tv-g-chips>span.k,.tv-g-chips>span.k:first-child{background:none;border:0;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;color:var(--acc,#34F2E8);font:700 15px/1 Figtree,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;gap:0}
+.tv-g-chips>span.k1::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:11px}
+.tv-g-chips>span.k+span.k::before{content:"·";margin:0 8px 0 -2px}
+.tv-g-chips>span.k+span:not(.k){margin-left:8px}
+/* Setup Required is said once, on its button */
+.tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
+.tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
