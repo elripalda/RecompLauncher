@@ -203,6 +203,13 @@ pub struct Session {
     /// session-start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// When the website last refused this session for good (a game it doesn't know, a session it
+    /// no longer has). It's set aside so the rest still goes, and asked about again a day later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<u64>,
+    /// The website's reason, for the dev tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_why: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1120,18 +1127,116 @@ fn unsent_checkins(s: &Session) -> Vec<u64> {
     rest[rest.len().saturating_sub(200)..].to_vec()
 }
 
+/// How long a session the website refused for good waits before it's asked about again (the
+/// website may know the game by then: a listing back from a hold, a newer website).
+const REFUSED_RETRY_SECS: u64 = 86_400;
+
+/// What one call's answer means for the send list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sent {
+    Ok,
+    /// The website answered and said no for good (bad request, no such game or session): that
+    /// item is set aside and the rest keep going.
+    Refused,
+    /// The account can't send (signed out, not a tester): nothing more this time.
+    Stop,
+    /// Offline, a timeout, a busy or broken website: tried again later.
+    Later,
+}
+
+/// Only the website's own answer (JSON with an "error") counts as a refusal; a 404 or 400 page
+/// from anything in between (a proxy, a deploy in progress) is treated as a hiccup.
+fn sent_of(r: &Res<(u16, Value)>) -> Sent {
+    match r {
+        Ok((200..=299, _)) => Sent::Ok,
+        Ok((401 | 403, _)) => Sent::Stop,
+        Ok((400 | 404 | 409 | 410 | 413 | 422, v)) if v.get("error").and_then(Value::as_str).is_some() => Sent::Refused,
+        _ => Sent::Later,
+    }
+}
+
+/// Sessions to tell the website about now: not on it yet and either still open or with unlocks
+/// waiting, or with native names to send again. One refused for good waits a day.
+fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
+    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    d.sessions
+        .values()
+        .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
+        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(s.id.as_str()))) || s.native_pending)
+        .cloned()
+        .collect()
+}
+
+/// Sessions left open by a launcher that closed or crashed while the game ran: none of them is
+/// running now, so each ends at the last time it was seen.
+fn close_left_open(d: &mut Store, running: &std::collections::HashSet<String>) -> bool {
+    let mut changed = false;
+    for s in d.sessions.values_mut() {
+        if s.ended.is_none() && !running.contains(&s.id) {
+            s.ended = Some(s.checkins.iter().copied().max().unwrap_or(s.started).max(s.started));
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn refuse(dir: &Path, sid: &str, v: Option<&Value>) {
+    let why = v.and_then(|v| v.get("error")).and_then(Value::as_str).map(|e| e.chars().take(120).collect::<String>());
+    with_store(dir, |d| {
+        if let Some(x) = d.sessions.get_mut(sid) {
+            x.refused = Some(now());
+            x.refused_why = why.clone();
+        }
+        ((), true)
+    });
+    crate::trail::note(format!("Achievements: the website refused session {sid} ({}); the rest still go", why.unwrap_or_default()));
+}
+
+/// Tries again later after a hiccup: one try waiting at a time, a minute first, then twice as long
+/// each time up to about half an hour. A sync that gets everything through starts over at a minute.
+static RETRY_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RETRY_STEP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn retry_delay(step: u32) -> u64 {
+    60u64 << step.min(5)
+}
+
+fn retry_later(app: &AppHandle) {
+    if RETRY_WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let step = RETRY_STEP.fetch_add(1, Ordering::SeqCst);
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(retry_delay(step))).await;
+        RETRY_WAITING.store(false, Ordering::SeqCst);
+        sync(&a).await;
+    });
+}
+
+/// At start: what an earlier run left unsent goes now, without waiting for a game to be played.
+pub fn sync_at_start(app: &AppHandle) {
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        sync(&a).await;
+    });
+}
+
 /// Everything not on the website yet: sessions it hasn't heard of (with their start and check-in
-/// times, so it can judge them), then their unlocks. One at a time; offline, it all waits.
+/// times, so it can judge them), then their unlocks. Each session goes on its own: one the website
+/// refuses for good is set aside and the others still go. A hiccup stops it and it tries again
+/// later by itself.
 pub async fn sync(app: &AppHandle) {
     let _one = SYNCING.lock().await;
     let dir = app.state::<App>().dir.clone();
     if !allowed() || crate::cloud::token(&dir).is_none() {
         return;
     }
-    let (starts, sends) = with_store(&dir, |d| {
-        let unsent: std::collections::HashSet<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
-        let starts: Vec<Session> = d.sessions.values().filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(&s.id))) || s.native_pending).cloned().collect();
-        ((starts, unsent), false)
+    let running: std::collections::HashSet<String> = live(|m| m.values().map(|l| l.session.clone()).collect());
+    let starts = with_store(&dir, |d| {
+        let changed = close_left_open(d, &running);
+        (sessions_to_start(d, now()), changed)
     });
     for s in starts {
         let mut body = json!({"game": s.game, "version": s.version, "started": s.started, "checkins": s.checkins, "local": s.id});
@@ -1156,18 +1261,31 @@ pub async fn sync(app: &AppHandle) {
             body["native"] = json!(n);
             body["console"] = json!("x360");
         }
-        match call(app, "POST", "session-start", &[], Some(body)).await {
-            Ok((200..=299, v)) => {
+        let r = call(app, "POST", "session-start", &[], Some(body)).await;
+        match sent_of(&r) {
+            Sent::Ok => {
+                let v = r.map(|x| x.1).unwrap_or_default();
                 let server = v.get("session").map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).filter(|x| !x.is_empty() && x != "null");
                 if let Some(server) = server {
-                    with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&s.id) { x.server = Some(server); x.sent_checkins = x.checkins.len(); x.native_pending = false; } ((), true) });
+                    with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&s.id) { x.server = Some(server); x.sent_checkins = x.checkins.len(); x.native_pending = false; x.refused = None; x.refused_why = None; } ((), true) });
                 }
             }
-            Ok(_) | Err(_) => return,
+            Sent::Refused => refuse(&dir, &s.id, r.as_ref().ok().map(|x| &x.1)),
+            Sent::Stop => return,
+            Sent::Later => {
+                retry_later(app);
+                return;
+            }
         }
     }
+    let sends: Vec<String> = with_store(&dir, |d| {
+        let mut v: Vec<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        v.sort();
+        v.dedup();
+        (v, false)
+    });
     for sid in sends {
-        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && !u.synced).cloned().collect()), false));
+        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).filter(|s| s.refused.is_none()).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && !u.synced).cloned().collect()), false));
         let Some(server) = server else { continue };
         if list.is_empty() {
             continue;
@@ -1200,8 +1318,10 @@ pub async fn sync(app: &AppHandle) {
                 o
             })
             .collect();
-        match call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await {
-            Ok((200..=299, v)) => {
+        let r = call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await;
+        match sent_of(&r) {
+            Sent::Ok => {
+                let v = r.map(|x| x.1).unwrap_or_default();
                 let results = v.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
                 with_store(&dir, |d| {
                     for u in d.unlocks.iter_mut().filter(|u| u.session == sid && list.iter().any(|x| x.id == u.id && x.game == u.game)) {
@@ -1218,10 +1338,22 @@ pub async fn sync(app: &AppHandle) {
                 let _ = app.emit("ach-profile", json!({}));
                 completion_toasts(app, &game, &v);
             }
-            _ => return,
+            Sent::Refused => {
+                // The website no longer has this session: it's started again (the same "local"
+                // finds it if it's there) once the day's wait is over.
+                with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&sid) { x.server = None; } ((), true) });
+                refuse(&dir, &sid, r.as_ref().ok().map(|x| &x.1));
+            }
+            Sent::Stop => return,
+            Sent::Later => {
+                retry_later(app);
+                return;
+            }
         }
     }
     sync_lboards(app).await;
+    // Everything that could go went: the next hiccup waits a minute again.
+    RETRY_STEP.store(0, Ordering::SeqCst);
 }
 
 /// The website says a game is now Beaten or Mastered, or an event is done: their toasts, after the
@@ -2876,6 +3008,69 @@ pub mod rule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn sess(id: &str, ended: Option<u64>, server: Option<&str>) -> Session {
+        Session { id: id.into(), game: "g".into(), started: 100, checkins: vec![100, 280], ended, server: server.map(str::to_string), ..Default::default() }
+    }
+
+    #[test]
+    fn only_the_websites_own_no_sets_a_session_aside() {
+        let err = json!({"error": "That recomp isn't on RecompLauncher."});
+        assert_eq!(sent_of(&Ok((200, json!({})))), Sent::Ok);
+        assert_eq!(sent_of(&Ok((404, err.clone()))), Sent::Refused);
+        assert_eq!(sent_of(&Ok((400, err))), Sent::Refused);
+        // A page from something in between, a busy website, or no network: tried again later.
+        assert_eq!(sent_of(&Ok((404, Value::Null))), Sent::Later);
+        assert_eq!(sent_of(&Ok((500, json!({"error": "x"})))), Sent::Later);
+        assert_eq!(sent_of(&Ok((429, json!({"error": "x"})))), Sent::Later);
+        assert_eq!(sent_of(&Err(Error::Msg("offline".into()))), Sent::Later);
+        assert_eq!(sent_of(&Ok((403, json!({"error": "x"})))), Sent::Stop);
+    }
+
+    #[test]
+    fn a_refused_session_waits_a_day_and_the_others_still_go() {
+        let mut d = Store::default();
+        let mut bad = sess("a", None, None);
+        bad.refused = Some(1_000);
+        d.sessions.insert("a".into(), bad);
+        d.sessions.insert("b".into(), sess("b", None, None));
+        let ids = |v: Vec<Session>| v.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(sessions_to_start(&d, 2_000)), vec!["b"]);
+        assert_eq!(ids(sessions_to_start(&d, 1_000 + REFUSED_RETRY_SECS)), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn an_ended_session_goes_only_with_unlocks_waiting() {
+        let mut d = Store::default();
+        d.sessions.insert("a".into(), sess("a", Some(300), None));
+        d.sessions.insert("b".into(), sess("b", Some(300), None));
+        d.sessions.insert("c".into(), sess("c", Some(300), Some("srv")));
+        d.unlocks.push(Unlock { game: "g".into(), id: 1, session: "b".into(), ..Default::default() });
+        let v: Vec<String> = sessions_to_start(&d, 400).into_iter().map(|s| s.id).collect();
+        assert_eq!(v, vec!["b"]);
+    }
+
+    #[test]
+    fn sessions_left_open_by_a_crash_end_at_their_last_check_in() {
+        let mut d = Store::default();
+        d.sessions.insert("crashed".into(), sess("crashed", None, None));
+        d.sessions.insert("playing".into(), sess("playing", None, None));
+        d.sessions.insert("done".into(), sess("done", Some(500), None));
+        let running: std::collections::HashSet<String> = ["playing".to_string()].into();
+        assert!(close_left_open(&mut d, &running));
+        assert_eq!(d.sessions["crashed"].ended, Some(280));
+        assert_eq!(d.sessions["playing"].ended, None);
+        assert_eq!(d.sessions["done"].ended, Some(500));
+        assert!(!close_left_open(&mut d, &running));
+    }
+
+    #[test]
+    fn retries_wait_longer_each_time_up_to_half_an_hour() {
+        assert_eq!(retry_delay(0), 60);
+        assert_eq!(retry_delay(1), 120);
+        assert_eq!(retry_delay(5), 1920);
+        assert_eq!(retry_delay(40), 1920);
+    }
 
     #[test]
     fn check_ins_that_couldnt_go_are_sent_with_the_next() {
