@@ -421,6 +421,15 @@ fn exact_tag(rels: &[Release], tag: &str) -> Option<String> {
     release_on(rels, tag).map(|r| r.tag_name.clone()).filter(|t| t != tag)
 }
 
+/// The same file as `old` in GitHub's fresh list (`fresh`), when its developer replaced it under
+/// the same name: same release, same name, a SHA-256 that's there and different from `old`'s.
+fn swapped_file(fresh: &[Release], tag: &str, old: &assets::Asset) -> Option<assets::Asset> {
+    let sha = |a: &assets::Asset| a.digest.as_deref().and_then(|d| d.strip_prefix("sha256:")).map(str::to_lowercase);
+    let new = fresh.iter().find(|r| r.tag_name == tag)?.assets.iter().find(|a| a.name == old.name)?;
+    let new_sha = sha(new)?;
+    (Some(&new_sha) != sha(old).as_ref()).then(|| new.clone())
+}
+
 /// The release to install instead of one that was taken down: the newest with a build for this PC
 /// (`fits`), stable unless the one taken down was a pre-release, and never the one installed.
 fn replacement<'a>(fresh: &'a [Release], was_pre: bool, have: &str, fits: impl Fn(&Release) -> bool) -> Option<&'a Release> {
@@ -652,7 +661,27 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     }
     // The release it ends up from: the one picked, or a newer one when that was taken down.
     let mut tag_got = rel.tag_name.clone();
-    let mut got = match install::download(&st.http, &asset, &home.join(".downloads"), id, cancel.clone(), &report).await {
+    let first = install::download(&st.http, &asset, &home.join(".downloads"), id, cancel.clone(), &report).await;
+    // The file didn't match the checksum in the release list: its developer may have swapped it
+    // for a new one under the same name after the list was read (the site keeps its copy for a
+    // while). GitHub's own list is asked once, and only a file there with a different checksum is
+    // downloaded again. It is checked against that new checksum, so a bad download still stops.
+    let first = match first {
+        Err(Error::Msg(m)) if !sf && !from_backup && m.contains("checksum doesn't match") => {
+            trail::note(format!("Install {id}: {} didn't match the release list's checksum, asking GitHub for {} again", asset.name, rel.tag_name));
+            let fresh: Vec<Release> = catalog::from_github(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()).unwrap_or_default();
+            match swapped_file(&fresh, &rel.tag_name, &asset) {
+                Some(a) => {
+                    trail::note(format!("Install {id}: {} was replaced on GitHub, downloading the new one", a.name));
+                    asset = a;
+                    install::download(&st.http, &asset, &home.join(".downloads"), id, cancel.clone(), &report).await
+                }
+                None => Err(Error::Msg(m)),
+            }
+        }
+        other => other,
+    };
+    let mut got = match first {
         // The file isn't there anymore (the release was changed after its list was read): the
         // release asked for straight from GitHub, and its file for this PC tried once more.
         Err(Error::Msg(m)) if sf && m.contains("checksum doesn't match") => {
@@ -13297,6 +13326,25 @@ mod tests {
         assert!(runs_here(&json!({"systems": [], "assets": {}}), "windows"));
         assert!(runs_here(&json!({"systems": ["linux"], "assets": {"windows": "x.zip"}}), "windows"));
         assert!(runs_here(&json!({"name": "no info"}), "macos"));
+    }
+
+    #[test]
+    fn a_file_swapped_on_github_is_downloaded_again_only_when_its_checksum_changed() {
+        let a = |n: &str, d: Option<&str>| assets::Asset { name: n.into(), size: 1, digest: d.map(|d| format!("sha256:{d}")), browser_download_url: String::new(), url: None };
+        let rel = |t: &str, files: Vec<assets::Asset>| serde_json::from_value::<Release>(json!({"tag_name": t, "assets": files})).unwrap();
+        let (old_sha, new_sha) = ("a".repeat(64), "b".repeat(64));
+        let old = a("foxhound-windows-x64.zip", Some(&old_sha));
+        // Replaced under the same name: the new file, with its new checksum.
+        let fresh = [rel("v0.8.3", vec![a("foxhound-windows-x64.zip", Some(&new_sha))])];
+        assert_eq!(swapped_file(&fresh, "v0.8.3", &old).and_then(|x| x.digest), Some(format!("sha256:{new_sha}")));
+        // Same checksum: a bad download, not a swapped file, so nothing to try again.
+        let same = [rel("v0.8.3", vec![a("foxhound-windows-x64.zip", Some(&old_sha.to_uppercase()))])];
+        assert!(swapped_file(&same, "v0.8.3", &old).is_none());
+        // No checksum on GitHub's side, another release, or another file: nothing.
+        assert!(swapped_file(&[rel("v0.8.3", vec![a("foxhound-windows-x64.zip", None)])], "v0.8.3", &old).is_none());
+        assert!(swapped_file(&[rel("v0.8.4", vec![a("foxhound-windows-x64.zip", Some(&new_sha))])], "v0.8.3", &old).is_none());
+        assert!(swapped_file(&[rel("v0.8.3", vec![a("foxhound-linux.tar.gz", Some(&new_sha))])], "v0.8.3", &old).is_none());
+        assert!(swapped_file(&[], "v0.8.3", &old).is_none());
     }
 
     #[test]
