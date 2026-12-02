@@ -396,6 +396,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
 
 - `src-tauri/src/assets.rs` picks which release file is the build for this PC.
 - `src-tauri/src/catalog.rs` reads the catalog and releases, with copies on disk.
+  Install and updates use the release the store checked (`tag`); a Linux or Mac build can come
+  from a release of its own (`linux_tag`, `macos_tag`; `catalog_tag_for` in `lib.rs`).
 - `src-tauri/src/install.rs` downloads, checks, unpacks, and finds the program to start.
 - `src-tauri/src/library.rs` keeps what's installed and the settings (`library.json`).
 - `src-tauri/src/manage.rs` moves games, backs up saves and checks the PC.

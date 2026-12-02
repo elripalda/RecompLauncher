@@ -372,6 +372,21 @@ fn catalog_tag(entry: &Value) -> Option<String> {
     entry.get("tag").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string)
 }
 
+/// The release a system's build comes from: a Linux or Mac build can be in a release of its own
+/// (`linux_tag`, `macos_tag`: a project that puts its ports out as separate preview releases; see the
+/// site's docs/backend/35-os-port-updates.md). Otherwise the list's "tag", as for Windows.
+fn catalog_tag_for(entry: &Value, os: &str) -> Option<String> {
+    let own = match os {
+        "linux" => "linux_tag",
+        "macos" => "macos_tag",
+        _ => "",
+    };
+    (!own.is_empty())
+        .then(|| entry.get(own).and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map(str::to_string))
+        .flatten()
+        .or_else(|| catalog_tag(entry))
+}
+
 /// Whether an install of `tag` is a version the player picked (`Installed::pinned`: no update is
 /// offered until they go back). The same version again (Reinstall, Change Build) stays as it was
 /// (`have`: the installed tag, and whether it was picked). The newest release, one the launcher
@@ -472,7 +487,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     let mut fell_back = false;
     // The release the store checked and let out (the list's "tag"): that one, unless the player
     // picked a version. When it's gone from GitHub or has nothing for this system, the usual rules.
-    let listed = catalog_tag(&entry).filter(|_| !from_backup).and_then(|t| rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &t))).filter(|r| has_build(r));
+    let listed = catalog_tag_for(&entry, os0).filter(|_| !from_backup).and_then(|t| rels.iter().find(|r| !r.draft && same_tag(&r.tag_name, &t))).filter(|r| has_build(r));
     if let (None, Some(r)) = (&tag, listed) {
         if r.tag_name != newest.tag_name {
             trail::note(format!("Install {id}: {} is the version the store let out", r.tag_name));
@@ -8454,7 +8469,7 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
     let os_g = if g.proton { "windows" } else { assets::os_now() };
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
     let builds = |r: &Release| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some();
-    if let Some(t) = entry.and_then(catalog_tag) {
+    if let Some(t) = entry.and_then(|e| catalog_tag_for(e, os_g)) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
         if let Some(i) = at(&t) {
             let r = &rels[i];
@@ -11850,6 +11865,18 @@ mod tests {
         assert_eq!(offered_update(&pinned, Some(&entry), &rels), None);
         // No checked release in the list: the newest one.
         assert_eq!(offered_update(&g, Some(&serde_json::json!({ "id": "g" })), &rels).as_deref(), Some("v3"));
+    }
+
+    #[test]
+    fn linux_and_mac_builds_can_come_from_their_own_release() {
+        use super::catalog_tag_for;
+        let entry = serde_json::json!({ "id": "g", "tag": "v1.0.2", "linux_tag": "v0.5.0-ports-preview.3", "macos_tag": " " });
+        assert_eq!(catalog_tag_for(&entry, "linux").as_deref(), Some("v0.5.0-ports-preview.3"));
+        // An empty own tag falls back to the checked release.
+        assert_eq!(catalog_tag_for(&entry, "macos").as_deref(), Some("v1.0.2"));
+        // Windows (and Proton on Linux) always use the checked release.
+        assert_eq!(catalog_tag_for(&entry, "windows").as_deref(), Some("v1.0.2"));
+        assert_eq!(catalog_tag_for(&serde_json::json!({ "id": "g" }), "linux"), None);
     }
 
     // Longshot (#393): the store let out v3.0.0, the newest release is a nightly.
