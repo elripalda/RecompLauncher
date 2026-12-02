@@ -124,7 +124,9 @@ For raw copies, put the file name after
   needs them (a `--game <path>` option, a windowless `--prepare` mode that prints
   `progress 0.4 Text` lines) or to accept more file formats. Without the new arguments, the game
   must start and behave exactly as before.
-- **Reuse what's there.** Don't rewrite the project's installer, file checks or settings code.
+- **No installers: portable files only.** If the release is an installer (`.msi` or a setup
+  `.exe`), change it to a zip of the folder; a build on the player's PC is its `prepare` step.
+- **Reuse what's there.** Don't rewrite the project's file checks or settings code.
 - **Keep the project's style**, keep the diff small, and use separate commits: the code changes,
   `recomplauncher.json`, the packaging changes and the badge.
 - **Don't change gameplay, graphics, saves or config formats.**

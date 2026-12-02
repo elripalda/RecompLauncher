@@ -219,14 +219,8 @@ pub struct Installed {
     /// "cover" / "hero" / "logo" / "icon" -> { src: the picture as it came, x, y, zoom }.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub art_edit: serde_json::Map<String, serde_json::Value>,
-    /// A program that has to run once before the game: the release's own installer, or a
-    /// first-time setup beside the game. Relative to `path`.
-    #[serde(default)]
-    pub setup: Option<PathBuf>,
-    /// It ran and finished.
-    #[serde(default)]
-    pub setup_done: bool,
-    /// The launcher has looked for one (installs from before 0.75 Beta 8 get looked at on Play).
+    /// The launcher has looked at its program (repick.rs). Named for the setup programs it once
+    /// looked for too; installs from before 0.75 Beta 8 get looked at on Play.
     #[serde(default)]
     pub setup_checked: bool,
     /// Which version of the launcher's rules picked `exe` (install::EXE_RULES); older picks are
@@ -237,16 +231,6 @@ pub struct Installed {
     /// breaks it. Empty until it has been updated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev_tag: String,
-    /// Put in place by its own installer (the catalog's "installer"): Remove offers its
-    /// uninstaller and never deletes the folder itself.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub installer: bool,
-    /// Its downloaded installer, waiting for Set Up (in the launcher's staging folder), and the
-    /// release it installs.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub installer_setup: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub installer_tag: String,
     /// The fingerprint of how its profile started it at the last Play (boot::start_hash_of): a new
     /// one from the catalog is applied on the next Play.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -293,12 +277,6 @@ impl Installed {
     pub fn cloud_on(&self, ui: &Value) -> bool {
         let every_game = ui.get("cloud_all").and_then(Value::as_bool).unwrap_or(false);
         self.cloud.unwrap_or(every_game)
-    }
-
-    /// Its installer is downloaded and waits for Set Up: its folder is made by that installer, so
-    /// a folder that isn't there yet isn't a missing game.
-    pub fn installer_waits(&self) -> bool {
-        !self.installer_setup.is_empty() && self.exe.is_none() && !self.path.is_dir()
     }
 
     /// The player sets this game up their own way (Skip Easy Setup). Only its own mode counts: the
@@ -435,8 +413,8 @@ pub struct Settings {
     /// RecompLauncher collection, and leaves it when uninstalled (steam_sync.rs).
     #[serde(default)]
     pub steam_sync: bool,
-    /// Settings → Auto-Install: once an Easy Setup game or a game that only comes as an installer
-    /// finishes downloading (an update too), its setup opens straight away. Off: it waits for Set Up.
+    /// Settings → Auto-Install: once an Easy Setup game finishes downloading, its setup opens
+    /// straight away. Off: it waits for Easy Setup on its page.
     #[serde(default = "yes")]
     pub auto_install: bool,
     /// Settings → Update All Games Automatically: every installed game takes its new release as
@@ -924,7 +902,7 @@ impl Library {
     /// Games whose folder can't be found right now: deleted, or on a drive that isn't connected.
     /// They stay in the Library, shown as missing, until the player finds them or takes them out.
     pub fn missing(&self) -> Vec<String> {
-        self.installed.values().filter(|g| !g.path.is_dir() && !g.installer_waits()).map(|g| g.id.clone()).collect()
+        self.installed.values().filter(|g| !g.path.is_dir()).map(|g| g.id.clone()).collect()
     }
 }
 
@@ -1348,27 +1326,6 @@ pub fn unix_path(base: &Path, e: PathBuf) -> PathBuf {
         }
     }
     fixed
-}
-
-#[cfg(test)]
-mod installer_waits_tests {
-    use super::*;
-
-    #[test]
-    fn a_game_whose_installer_waits_for_set_up_is_not_missing() {
-        let mut lib = Library::default();
-        let gone = std::env::temp_dir().join(format!("rl-not-there-{}", std::process::id()));
-        // Downloaded installer, Set Up not run yet: the folder doesn't exist and that's expected.
-        lib.installed.insert("hopper".into(), Installed { id: "hopper".into(), path: gone.clone(), installer: true, installer_setup: "C:/x/HopperSetup.exe".into(), ..Default::default() });
-        // A plain game whose folder is gone is missing.
-        lib.installed.insert("skyracer".into(), Installed { id: "skyracer".into(), path: gone.join("sky"), ..Default::default() });
-        assert_eq!(lib.missing(), vec!["skyracer".to_string()]);
-        // Once its installer ran (no setup waiting) a gone folder is missing again.
-        lib.installed.get_mut("hopper").unwrap().installer_setup.clear();
-        let mut m = lib.missing();
-        m.sort();
-        assert_eq!(m, vec!["hopper".to_string(), "skyracer".to_string()]);
-    }
 }
 
 #[cfg(test)]
