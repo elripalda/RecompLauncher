@@ -6359,7 +6359,7 @@ function androidRedraw() {
 // A newer list came in the background (it was more than six hours old, or the site said it changed).
 const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map((id) => {
   const a = byId(id) || {};
-  return [id, a.tag, a.version, a.repo];
+  return [id, a.tag, a.linux_tag, a.macos_tag, a.version, a.repo];
 }));
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases();
