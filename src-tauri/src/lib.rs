@@ -443,9 +443,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     #[cfg(target_os = "android")]
     return android::install(app, st, id, tag, cancel).await;
     let picked_tag = tag.is_some();
-    let report = |p: Progress| {
-        let _ = app.emit("install", p);
-    };
+    let report = |p: Progress| tell_install(app, p);
     report(Progress::new(id, "prepare", 0, 0));
     trail::note(format!("Install {id}: getting ready{}", tag.as_deref().map(|t| format!(" ({t})")).unwrap_or_default()));
     let cat = getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
@@ -1161,6 +1159,37 @@ fn human(b: u64) -> String {
     }
 }
 
+/// The last thing each install told the page, and when: the page asks for it again (install_jobs)
+/// when it has heard nothing for a while, so a message it missed (Big Picture in Steam's Game Mode,
+/// #716) doesn't leave it on "Getting ready" for good.
+static INSTALL_SEEN: Mutex<Option<HashMap<String, (Progress, Instant)>>> = Mutex::new(None);
+
+/// How long an install's ending is kept for a page that missed it.
+const INSTALL_ENDED_KEPT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Tells the page how an install is getting on, and keeps it for install_jobs.
+fn tell_install(app: &AppHandle, p: Progress) {
+    INSTALL_SEEN.lock().unwrap().get_or_insert_with(HashMap::new).insert(p.id.clone(), (p.clone(), Instant::now()));
+    let _ = app.emit("install", p);
+}
+
+/// Where each install is: the last word of each running one ("prepare" before it has said any), and
+/// how each that ended in the last two minutes ended.
+fn install_states(live: &[String], seen: &HashMap<String, (Progress, Instant)>) -> Vec<Progress> {
+    let mut out: Vec<Progress> = live.iter().map(|id| seen.get(id).map(|(p, _)| p.clone()).unwrap_or_else(|| Progress::new(id, "prepare", 0, 0))).collect();
+    out.extend(seen.iter().filter(|(id, (_, at))| !live.contains(id) && at.elapsed() < INSTALL_ENDED_KEPT).map(|(_, (p, _))| p.clone()).filter(|p| matches!(p.phase, "done" | "error" | "cancelled" | "paused")));
+    out
+}
+
+#[tauri::command]
+fn install_jobs(st: State<'_, App>) -> Vec<Progress> {
+    let live: Vec<String> = st.jobs.lock().unwrap().keys().cloned().collect();
+    let mut seen = INSTALL_SEEN.lock().unwrap();
+    let seen = seen.get_or_insert_with(HashMap::new);
+    seen.retain(|id, (_, at)| live.contains(id) || at.elapsed() < INSTALL_ENDED_KEPT);
+    install_states(&live, seen)
+}
+
 #[tauri::command]
 async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<String>, tag: Option<String>, file: Option<String>) -> Res<()> {
     if let Some(why) = files_busy(&st, &id) {
@@ -1175,12 +1204,28 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
         install::unpause(&id);
         install::resumed(&id);
         jobs.insert(id.clone(), cancel.clone());
+        // How the last install of it ended is old news now.
+        if let Some(seen) = INSTALL_SEEN.lock().unwrap().as_mut() {
+            seen.remove(&id);
+        }
     }
     let dir = dir.filter(|d| !d.is_empty()).map(PathBuf::from);
     let app2 = app.clone();
     tauri::async_runtime::spawn(async move {
         let st = app2.state::<App>();
-        let r = do_install(&app2, &st, &id, dir, tag.filter(|t| !t.is_empty()), file.filter(|f| !f.is_empty()), cancel).await;
+        // In a task of its own: one that panics ends as an error the page hears about, not as a job
+        // that stays "Getting ready" until the launcher closes (#716).
+        let inner = {
+            let (app3, id) = (app2.clone(), id.clone());
+            tauri::async_runtime::spawn(async move {
+                let st = app3.state::<App>();
+                do_install(&app3, &st, &id, dir, tag.filter(|t| !t.is_empty()), file.filter(|f| !f.is_empty()), cancel).await
+            })
+        };
+        let r = inner.await.unwrap_or_else(|e| {
+            trail::note(format!("Install {id}: stopped unexpectedly ({e})"));
+            Err(Error::Msg("The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.".into()))
+        });
         // Windows refusing a file (access denied) says only that: what it usually means, and what
         // to do about it.
         let r = r.map_err(|e| match e {
@@ -1228,17 +1273,17 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
             Ok(()) => trail::note(format!("Install {id}: done")),
             Err(Error::Msg(m)) if m == "PAUSED" => {
                 trail::note(format!("Install {id}: paused"));
-                let _ = app2.emit("install", Progress::new(&id, "paused", 0, 0));
+                tell_install(&app2, Progress::new(&id, "paused", 0, 0));
             }
             Err(Error::Cancelled) => {
                 trail::note(format!("Install {id}: cancelled"));
-                let _ = app2.emit("install", Progress::new(&id, "cancelled", 0, 0));
+                tell_install(&app2, Progress::new(&id, "cancelled", 0, 0));
             }
             Err(e) => {
                 trail::note(format!("Install {id}: {e}"));
                 let mut p = Progress::new(&id, "error", 0, 0);
                 p.msg = Some(e.to_string());
-                let _ = app2.emit("install", p);
+                tell_install(&app2, p);
             }
         }
     });
@@ -7993,6 +8038,20 @@ fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     era * 146097 + doe - 719468
 }
 
+/// Off Windows, a panic went only to stderr, which nobody sees in Steam's Game Mode or from a desktop
+/// icon: it goes in launcher-trail.log too, with where it happened (#716).
+#[cfg(not(windows))]
+fn note_panics() {
+    let before = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        before(info);
+        let what = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+        let at = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
+        let thread = std::thread::current().name().unwrap_or("a helper thread").to_string();
+        trail::note(format!("Panic on {thread}{at}: {what}"));
+    }));
+}
+
 /// The launcher stopping before its window opened (Windows without a working WebView2, say) said
 /// nothing at all: a launcher without a console has nowhere to print. The reason shows in a box.
 #[cfg(windows)]
@@ -11100,6 +11159,8 @@ pub fn run() {
     test_control::take_from_env();
     #[cfg(windows)]
     say_why_it_stopped();
+    #[cfg(not(windows))]
+    note_panics();
     #[cfg(target_os = "linux")]
     sysenv::prepare_start(data_dir_early());
     #[cfg(target_os = "linux")]
@@ -11619,7 +11680,7 @@ pub fn run() {
             remove_github,
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
-            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
+            save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
@@ -11718,6 +11779,28 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn install_states_give_a_page_that_missed_a_message_where_each_install_is() {
+        use super::install::Progress;
+        use std::collections::HashMap;
+        use std::time::{Duration, Instant};
+        let now = Instant::now();
+        let old = now.checked_sub(Duration::from_secs(300)).unwrap_or(now);
+        let mut seen: HashMap<String, (Progress, Instant)> = HashMap::new();
+        seen.insert("dl".into(), (Progress::new("dl", "download", 5, 10), now));
+        seen.insert("ok".into(), (Progress::new("ok", "done", 0, 0), now));
+        seen.insert("long-ago".into(), (Progress::new("long-ago", "error", 0, 0), old));
+        let live = vec!["dl".to_string(), "fresh".to_string()];
+        let mut got: Vec<(String, &str)> = super::install_states(&live, &seen).into_iter().map(|p| (p.id, p.phase)).collect();
+        got.sort();
+        // A running install says where it got to, or "prepare" before it has said anything; one that
+        // just ended says how; one that ended long ago is left out.
+        assert_eq!(got, vec![("dl".to_string(), "download"), ("fresh".to_string(), "prepare"), ("ok".to_string(), "done")]);
+        if old < now {
+            assert!(!super::install_states(&[], &seen).iter().any(|p| p.id == "long-ago"));
+        }
+    }
+
     #[test]
     fn text_size_100_is_a_little_under_the_engines_own_size() {
         assert_eq!(super::window_zoom(1.0), 0.93);
