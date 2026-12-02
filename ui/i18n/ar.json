@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "ستبدأ على بطاقة الرسومات الأسرع من الآن. اضغط «تشغيل» لتجربتها.",
  "Got it. When it closes this way again, there's no crash window.": "حسنًا. عندما تُغلق بهذه الطريقة مرة أخرى، لن تظهر نافذة التعطّل.",
  "That's a program, not your copy of the game. Pick the game file itself.": "هذا برنامج، وليس نسختك من اللعبة. اختر ملف اللعبة نفسه.",
+ "That's a title update for the game, not the game itself.": "هذا تحديث للعبة، وليس اللعبة نفسها.",
+ "That's DLC for the game, not the game itself.": "هذا محتوى إضافي (DLC) للعبة، وليس اللعبة نفسها.",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "هذا مجلد اللعبة نفسها، حيث ثبّتها المشغّل. اختر نسختك من اللعبة: صورة القرص أو المجلد الذي فيه ملفات اللعبة الأصلية.",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "هذا هو المجلد الذي يثبّت فيه المشغّل الألعاب. اختر نسختك من اللعبة: صورة القرص أو المجلد الذي فيه ملفات اللعبة الأصلية.",
  "The Visual C++ runtime is out of date": "إصدار Visual C++ قديم",

@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "D’ora in poi si avvia sulla scheda grafica più veloce. Premi Gioca per provare.",
  "Got it. When it closes this way again, there's no crash window.": "Ok. Quando si chiude di nuovo così, la finestra di arresto anomalo non compare.",
  "That's a program, not your copy of the game. Pick the game file itself.": "Questo è un programma, non la tua copia del gioco. Scegli il file del gioco.",
+ "That's a title update for the game, not the game itself.": "Questo è un aggiornamento del gioco, non il gioco stesso.",
+ "That's DLC for the game, not the game itself.": "Questo è un DLC del gioco, non il gioco stesso.",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "Questa è la cartella del gioco stesso, dove l’ha installato il launcher. Scegli la tua copia del gioco: l’immagine disco o la cartella con i file del gioco originale.",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "Questa è la cartella in cui il launcher installa i giochi. Scegli la tua copia del gioco: l’immagine disco o la cartella con i file del gioco originale.",
  "The Visual C++ runtime is out of date": "Il runtime di Visual C++ non è aggiornato",

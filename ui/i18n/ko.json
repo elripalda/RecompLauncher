@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "이제부터 더 빠른 그래픽 카드에서 시작합니다. 플레이를 눌러 확인해 보세요.",
  "Got it. When it closes this way again, there's no crash window.": "알겠습니다. 다음에 이렇게 종료되면 충돌 창이 표시되지 않습니다.",
  "That's a program, not your copy of the game. Pick the game file itself.": "이것은 프로그램이며 게임 사본이 아닙니다. 게임 파일 자체를 선택하세요.",
+ "That's a title update for the game, not the game itself.": "이것은 게임의 타이틀 업데이트이며 게임 자체가 아닙니다.",
+ "That's DLC for the game, not the game itself.": "이것은 게임의 DLC이며 게임 자체가 아닙니다.",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "이것은 런처가 게임을 설치한 게임 자체 폴더입니다. 게임 사본(디스크 이미지 또는 원본 게임 파일이 있는 폴더)을 선택하세요.",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "이것은 런처가 게임을 설치하는 폴더입니다. 게임 사본(디스크 이미지 또는 원본 게임 파일이 있는 폴더)을 선택하세요.",
  "The Visual C++ runtime is out of date": "Visual C++ 런타임이 오래되었습니다",

@@ -113,6 +113,7 @@ impl Input {
             generic: self.generic,
             contains: self.contains.clone(),
             update: None,
+            takes_extras: self.role != "game",
         }
     }
 
