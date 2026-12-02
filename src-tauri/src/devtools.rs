@@ -284,7 +284,8 @@ pub struct Item {
 
 #[derive(Serialize)]
 pub struct Report {
-    /// Where the launcher's profile for it comes from: "folder", "catalog", "built-in" or "none".
+    /// Where the launcher's profile for it comes from: "appimage", "folder", "release" (the
+    /// catalog's copy of the release's own file), "ours" (our profile for the game) or "none".
     source: &'static str,
     file: String,
     has_file: bool,
@@ -399,13 +400,14 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     // What's actually used: embedded metadata, the folder file, then catalog/built-in.
     let cat = crate::cached_catalog(&st);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let used = profile::find(&dir, &g.repo, &entry);
-    let source = match (&prof, &used) {
-        (Some(p), Some(_)) if p.format == 1 => if embedded.is_some() { "appimage" } else { "folder" },
-        (_, Some(_)) if entry.get("launcher_from").and_then(Value::as_str) == Some("repo") => "repo",
-        (_, Some(_)) if entry.get("launcher").is_some() => "catalog",
-        (_, Some(_)) => "built-in",
-        _ => "none",
+    let used = profile::find_for(&g, &entry);
+    // Where it comes from is find's own answer (profile::Origin): the catalog's copy of the
+    // release's own file, or our profile (turned on for the game, or an older one).
+    let source = match used.as_ref().map(|p| p.origin) {
+        Some(profile::Origin::Folder) => if embedded.is_some() { "appimage" } else { "folder" },
+        Some(profile::Origin::Release) => "release",
+        Some(profile::Origin::Ours | profile::Origin::Store | profile::Origin::Boot) => "ours",
+        Some(profile::Origin::None) | None => "none",
     };
     let mut level = 0u8;
     if let Some(p) = prof.as_ref() {
@@ -422,7 +424,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
         ));
     } else if let Some(p) = used.as_ref() {
         items.push(warn(
-            if source == "catalog" { "Using the file from recomplauncher.com" } else { "Using the file built into the launcher" },
+            if source == "release" { "Using your release's file, as recomplauncher.com read it" } else { "Using RecompLauncher's profile for this game" },
             "A recomplauncher.json in your release takes its place.",
         ));
         level = check_profile(p, &dir, &g, &mut items);
@@ -1107,9 +1109,12 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        let shared: std::collections::BTreeSet<String> = ["switch.prod-keys", "switch.title-keys", "wiiu.common-key"]
+        // The shared types this launcher keeps, plus the Switch keys older files still write (read
+        // as a file picked per game), so those files keep passing the schema.
+        let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
+            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();
@@ -1120,7 +1125,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 5] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "slider_vals"];
+        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

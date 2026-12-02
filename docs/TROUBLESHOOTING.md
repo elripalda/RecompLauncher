@@ -66,6 +66,8 @@ If it shows a box instead of its window, the box says why:
 4. Try **Reinstall** from the game's page. Your saves stay.
 5. Still stuck? Send the log from the crash screen, or ask in the [Discord](https://discord.gg/FUzqGM2cvf).
 
+If Play says **This release is an installer**, the recomp's download is only a setup program (an `.msi` or a setup `.exe`). RecompLauncher plays recomps that come as portable files and doesn't run installers. Run its setup yourself from **Open Its Folder** on the game's page, then choose the program it installed with **Set Game Executable** in the game's Manage tab. You can also ask the recomp's developer for a zip.
+
 ## Windows recomps on Linux won't start
 
 Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher says the Steam Runtime didn't finish downloading, use **Repair Runtime** in Settings and start the game again.

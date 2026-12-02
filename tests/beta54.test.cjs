@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const app = read('ui/app.js'), tv = read('ui/tv.js'), more = read('ui/more.js'), adopt = read('ui/adopt.js');
-const rust = read('src-tauri/src/lib.rs'), catalog = read('src-tauri/src/catalog.rs'), own = read('src-tauri/src/own_setup.rs');
+const rust = read('src-tauri/src/lib.rs'), catalog = read('src-tauri/src/catalog.rs');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 test('the window opens without waiting long for the scans of the player\'s copies', () => {
@@ -77,9 +77,7 @@ test('there is no Move Build: the build is the launcher\'s own, in the folder th
   assert.doesNotMatch(rust, /fn move_build|build_at/);
 });
 
-test('a setup the game asks for runs, and a setup step that stops says what it said', () => {
-  // (Only Play answers it: a shortcut or the page asking doesn't use up the game's request.)
-  assert.match(own, /if g\.setup_done && asked_for_setup\(st, id, &g, play\) \{/);
+test('a setup step that stops says what it said', () => {
   assert.match(rust, /format!\("Its setup step stopped with code \{code\}\."\);/);
   assert.match(rust, /format!\("\{head\}\\n\{said\}"\)/);
   assert.match(read('src-tauri/src/nup.rs'), /fn wrong_folder\(dir: &Path\) -> String/);

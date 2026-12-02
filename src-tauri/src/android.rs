@@ -95,13 +95,18 @@ async fn call_async<T: serde::de::DeserializeOwned + Send + 'static>(cmd: &'stat
     tokio::task::spawn_blocking(move || call(cmd, args)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
-/// Which of these packages are installed, with their version code.
-fn installed(pkgs: &[String]) -> HashMap<String, i64> {
+/// Which of these packages are installed, with their version code. None when Android couldn't say:
+/// that's no answer, never "none of them".
+fn installed(pkgs: &[String]) -> Option<HashMap<String, i64>> {
     if pkgs.is_empty() {
-        return HashMap::new();
+        return Some(HashMap::new());
     }
-    let v: Value = call("installed", json!({ "pkgs": pkgs })).unwrap_or(Value::Null);
-    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.get("versionCode").and_then(Value::as_i64).unwrap_or(0))).collect()).unwrap_or_default()
+    let v: Value = call("installed", json!({ "pkgs": pkgs })).ok()?;
+    installed_from(&v)
+}
+
+fn installed_from(v: &Value) -> Option<HashMap<String, i64>> {
+    v.as_object().map(|o| o.iter().map(|(k, x)| (k.clone(), x.get("versionCode").and_then(Value::as_i64).unwrap_or(0))).collect())
 }
 
 fn list_on_disk(st: &App) -> Value {
@@ -109,8 +114,51 @@ fn list_on_disk(st: &App) -> Value {
 }
 
 fn package_of(st: &App, id: &str) -> Res<String> {
+    if let Some(pkg) = id.strip_prefix(OWN) {
+        return Ok(pkg.to_string());
+    }
     let cat = list_on_disk(st);
     catalog::app(&cat, id).map(|e| str_of(e, "android_package").to_string()).filter(|p| !p.is_empty()).ok_or_else(|| Error::Msg("The website's list has no Android app for this game.".into()))
+}
+
+/// Said when the player said no (or went back) at Android's "Install this app?".
+const INSTALL_CANCELLED: &str = "The install was cancelled. Press Get again to finish installing: the download is kept.";
+
+/// What's kept of a download whose install was cancelled: which file, from which release.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Kept {
+    asset: String,
+    tag: String,
+    file: std::path::PathBuf,
+    sha256: String,
+    verified: bool,
+}
+
+fn kept_note(cache: &std::path::Path, id: &str) -> std::path::PathBuf {
+    cache.join(format!("{}.kept.json", library::folder_name(id)))
+}
+
+fn keep_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, got: &install::Downloaded) {
+    let k = Kept { asset: asset.into(), tag: tag.into(), file: got.file.clone(), sha256: got.sha256.clone(), verified: got.verified };
+    if let Ok(j) = serde_json::to_vec(&k) {
+        let _ = std::fs::write(kept_note(cache, id), j);
+    }
+}
+
+/// The kept download for this release's file, if it's still whole. The install checks it against
+/// the list again (`apk_mismatch`), as it does a fresh one.
+fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size: u64) -> Option<install::Downloaded> {
+    let note = kept_note(cache, id);
+    let k: Kept = serde_json::from_slice(&std::fs::read(&note).ok()?).ok()?;
+    let whole = k.asset == asset && crate::same_tag(&k.tag, tag) && k.file.starts_with(cache) && std::fs::metadata(&k.file).map(|m| size == 0 || m.len() == size).unwrap_or(false);
+    if !whole {
+        let _ = std::fs::remove_file(&note);
+        if k.file.starts_with(cache) {
+            let _ = std::fs::remove_file(&k.file);
+        }
+        return None;
+    }
+    Some(install::Downloaded { file: k.file, sha256: k.sha256, verified: k.verified })
 }
 
 /// Downloads the game's APK, checks it, and has Android install it (or update it). Called from
@@ -143,7 +191,15 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     }
     let cache = st.dir.join("cache/apk");
     std::fs::create_dir_all(&cache)?;
-    let got = install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?;
+    // A download whose install was cancelled at Android's question is kept: Get again goes
+    // straight to that question instead of downloading the game again.
+    let got = match kept_download(&cache, id, &asset.name, &tag, asset.size) {
+        Some(k) => {
+            crate::trail::note(format!("Install {id} (Android): using the download kept from a cancelled install"));
+            k
+        }
+        None => install::download(&st.http, &asset, &cache, id, cancel.clone(), &report).await?,
+    };
     let cleanup = |e: Error| {
         let _ = std::fs::remove_file(&got.file);
         e
@@ -158,8 +214,16 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         return Err(cleanup(Error::Msg("This download isn't the game the store checked (a different app, or signed by someone else). It wasn't installed.".into())));
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
+    // Android's question, then Android writing the app: it can take a while for a big game.
+    report(Progress::new(id, "installing", 0, 0));
     let r: Res<Value> = call_async("install", json!({ "path": path })).await;
+    if let Err(Error::Cancelled) = r {
+        keep_download(&cache, id, &asset.name, &tag, &got);
+        crate::trail::note(format!("Install {id} (Android): cancelled at Android's question, the download is kept"));
+        return Err(Error::Msg(INSTALL_CANCELLED.into()));
+    }
     let _ = std::fs::remove_file(&got.file);
+    let _ = std::fs::remove_file(kept_note(&cache, id));
     r?;
     // In the Library like any game: its folder holds nothing (Android keeps the app), so it's made
     // empty in the launcher's own library folder.
@@ -204,9 +268,17 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
 /// Opens the installed game. A game with save places in shared storage gets a session, finished
 /// (its saves copied, and sent with cloud saves on) when the launcher comes back to the front:
 /// Android doesn't say when another app closes.
-pub fn open(st: &App, id: &str) -> Res<()> {
+pub fn open(app: &AppHandle, st: &App, id: &str) -> Res<()> {
     let pkg = package_of(st, id)?;
-    call::<Value>("open", json!({ "pkg": pkg }))?;
+    // Recomp Achievements: the game's channel, passed in the intent that opens it (a game that's
+    // still running and connected keeps the one it has).
+    let session = crate::ach::channel_of(id).or_else(|| ach_start(app, st, id));
+    if let Err(e) = call::<Value>("open", json!({ "pkg": pkg, "session": session })) {
+        if session.is_some() && crate::ach::channel_of(id).is_none() {
+            crate::ach::abort(app, id);
+        }
+        return Err(e);
+    }
     let mut l = st.lib.lock().unwrap();
     let g = l.installed.get_mut(id).map(|g| {
         g.last_played = library::now();
@@ -220,6 +292,15 @@ pub fn open(st: &App, id: &str) -> Res<()> {
         }
     }
     Ok(())
+}
+
+/// A new achievements session for the game, as on a PC (`ach::start`), or None when they're off
+/// for this account.
+fn ach_start(app: &AppHandle, st: &App, id: &str) -> Option<String> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    let cat = list_on_disk(st);
+    let origin = catalog::app(&cat, id).map(|e| str_of(e, "origin").to_string()).unwrap_or_default();
+    crate::ach::start(app, crate::ach::Start { id, play_id: id, name: &g.name, version: &g.tag, install: &g.path, origin: &origin, prof: None, catalog_folder: None, title: None, roots: vec![] })
 }
 
 /// Whether the launcher may install apps; with `ask`, Android's page to allow it opens when not.
@@ -260,6 +341,39 @@ pub fn files_access() -> Res<Value> {
     Ok(json!({ "granted": granted }))
 }
 
+/// Easy Setup: the player's own copies of the list's games, found in shared storage
+/// (`phone_copies`), as `{access, looked, files: [{path, name, folder, size, region, games}]}`.
+/// `look`: look through the phone again; otherwise the last look, kept on disk. Each look is handed
+/// to Android's file picker (`CopiesProvider.kt`), so a game that asks for its file gets the copy
+/// from there. `access` is false until the player allows All files access (nothing can be found
+/// without it), `looked` false until the first look.
+pub async fn copies(st: &App, look: bool) -> Res<Value> {
+    let kept = st.dir.join("cache/phone-copies.json");
+    let access = tokio::task::spawn_blocking(files_access).await.map_err(|e| Error::Msg(e.to_string()))?.ok().and_then(|v| v.get("granted").and_then(Value::as_bool)).unwrap_or(false);
+    let root = crate::saves::storage().filter(|_| access);
+    let Some(root) = root.filter(|_| look) else {
+        let last = std::fs::read(&kept).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok());
+        let files = last.as_ref().and_then(|v| v.get("files")).cloned().filter(Value::is_array);
+        return Ok(json!({ "access": access, "looked": files.is_some(), "files": files.unwrap_or_else(|| json!([])) }));
+    };
+    let cat = list_on_disk(st);
+    let files = tokio::task::spawn_blocking(move || {
+        let found = crate::phone_copies::look(&root);
+        crate::phone_copies::copies(&cat, &found, &root)
+    })
+    .await
+    .map_err(|e| Error::Msg(e.to_string()))?;
+    let out = json!({ "files": files });
+    if let Some(d) = kept.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&kept, out.to_string());
+    // What Android's file picker offers under RecompLauncher: these files, and only these.
+    let offer = json!({ "text": json!(files.iter().map(|c| json!({ "path": c.path, "name": c.name, "size": c.size })).collect::<Vec<_>>()).to_string() });
+    let _ = call_async::<Value>("offerCopies", offer).await;
+    Ok(json!({ "access": true, "looked": true, "files": files }))
+}
+
 /// Opens Android's All files access page for the launcher.
 pub fn ask_files_access() -> Res<Value> {
     call("askFilesAccess", json!({}))
@@ -268,8 +382,11 @@ pub fn ask_files_access() -> Res<Value> {
 /// Android's own Uninstall question. The game leaves the Library now; if the player said no, the
 /// next look at what's installed (`sync`) puts it back.
 pub fn uninstall(st: &App, id: &str) -> Res<Value> {
-    let pkg = package_of(st, id)?;
-    call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+    // An app the player added themselves only leaves the Library: it was on the phone before.
+    if !id.starts_with(OWN) {
+        let pkg = package_of(st, id)?;
+        call::<Value>("uninstall", json!({ "pkg": pkg }))?;
+    }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
         let _ = std::fs::remove_dir(&g.path);
     }
@@ -283,11 +400,19 @@ pub fn sync(st: &App) -> bool {
     let cat = list_on_disk(st);
     let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().collect()).unwrap_or_default();
     let by_pkg: HashMap<String, &Value> = apps.iter().filter_map(|e| Some((str_of(e, "android_package").to_string(), *e)).filter(|(p, _)| !p.is_empty())).collect();
-    let pkgs: Vec<String> = by_pkg.keys().cloned().collect();
+    // Apps the player added themselves (Bring Your Own Recomps) leave the Library when they're gone too.
+    let own: Vec<String> = st.lib.lock().unwrap().installed.keys().filter_map(|k| k.strip_prefix(OWN).map(str::to_string)).collect();
+    let mut pkgs: Vec<String> = by_pkg.keys().cloned().collect();
+    pkgs.extend(own.iter().cloned());
     if pkgs.is_empty() {
         return false;
     }
-    let on_device = installed(&pkgs);
+    // When Android couldn't list the apps, the Library stays as it is: every game would otherwise
+    // look uninstalled and leave it.
+    let Some(on_device) = installed(&pkgs) else {
+        crate::trail::note("Android sync: Android couldn't list the installed apps, so the Library was left as it is");
+        return false;
+    };
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
@@ -321,10 +446,71 @@ pub fn sync(st: &App) -> bool {
             changed = true;
         }
     }
+    for pkg in &own {
+        if !on_device.contains_key(pkg) {
+            if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
+                let _ = std::fs::remove_dir(&g.path);
+            }
+            changed = true;
+        }
+    }
     drop(l);
     if changed {
         st.save();
     }
     changed
+}
+
+/// The start of the id an app the player added from the phone's own apps has in the Library
+/// (`android:<package>`): it isn't in the website's list, so it's opened by that package.
+pub const OWN: &str = "android:";
+
+/// Bring Your Own Recomps: every app with an icon on the phone's home screen, as
+/// `[{pkg, name, icon}]` (the icon a small PNG in base64).
+pub async fn apps() -> Res<Value> {
+    let v: Value = call_async("apps", json!({})).await?;
+    Ok(v.get("apps").cloned().unwrap_or_else(|| json!([])))
+}
+
+/// Adds an app on the phone to the Library as a game: its own name, and a cover and icon drawn
+/// from its icon (the player can change them like any other game's). Gives its id.
+pub async fn add_app(st: &App, pkg: &str) -> Res<String> {
+    let v: Value = call_async("appArt", json!({ "pkg": pkg })).await?;
+    let id = format!("{OWN}{pkg}");
+    let covers = st.dir.join("covers");
+    std::fs::create_dir_all(&covers)?;
+    let base = library::folder_name(&id);
+    let picture = |kind: &str| -> Option<std::path::PathBuf> {
+        use base64::Engine as _;
+        let b = base64::engine::general_purpose::STANDARD.decode(str_of(&v, kind)).ok().filter(|b| !b.is_empty())?;
+        let file = covers.join(format!("{base}-{kind}.png"));
+        std::fs::write(&file, b).ok()?;
+        Some(file)
+    };
+    let (cover, icon) = (picture("cover"), picture("icon"));
+    let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
+    let folder = lib_dir.join(&base);
+    let _ = std::fs::create_dir_all(&folder);
+    let name = match str_of(&v, "name") {
+        "" => pkg.to_string(),
+        n => n.to_string(),
+    };
+    let mut l = st.lib.lock().unwrap();
+    if !l.installed.contains_key(&id) {
+        l.put(&id, Installed {
+            id: id.clone(),
+            name,
+            path: folder,
+            installed_at: library::now(),
+            updated_at: library::now(),
+            setup_checked: true,
+            cover_file: cover,
+            icon_file: icon,
+            ..Default::default()
+        });
+    }
+    drop(l);
+    st.save();
+    Ok(id)
 }
 
