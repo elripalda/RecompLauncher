@@ -37,6 +37,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Easy Setup: the player's own game copies in Android's file picker (CopiesProvider.kt). -->
+        <provider
+          android:name=".CopiesProvider"
+          android:authorities="${applicationId}.copies"
+          android:exported="true"
+          android:grantUriPermissions="true"
+          android:permission="android.permission.MANAGE_DOCUMENTS">
+          <intent-filter>
+            <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+          </intent-filter>
+        </provider>
         <provider
           android:name="androidx.core.content.FileProvider"
           android:authorities="${applicationId}.fileprovider"
