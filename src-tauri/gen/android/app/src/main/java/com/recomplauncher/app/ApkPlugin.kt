@@ -240,42 +240,55 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       val action = activity.packageName + ".INSTALL_RESULT." + id
+      // Android's answer comes to the app itself, not to its screen: the screen can be rebuilt while
+      // Android's installer is in front, and the answer still has to arrive and be let go of.
+      val app = activity.applicationContext
       val receiver = object : BroadcastReceiver() {
+        private var over = false
+        private fun finish(end: () -> Unit) {
+          if (over) return
+          over = true
+          try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
+          end()
+        }
         override fun onReceive(ctx: Context, intent: Intent) {
-          when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-              @Suppress("DEPRECATION")
-              val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-              if (confirm != null) {
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(confirm)
+          // Whatever goes wrong here is a message on the game's page, never the launcher closing.
+          try {
+            when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+              PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm != null) {
+                  confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  (if (activity.isDestroyed) app else activity).startActivity(confirm)
+                }
+              }
+              PackageInstaller.STATUS_SUCCESS -> finish { invoke.resolve() }
+              else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                finish {
+                  invoke.reject(when (status) {
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
+                    PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
+                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
+                    else -> "Android couldn't install it. $msg".trim()
+                  })
+                }
               }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-              activity.unregisterReceiver(this)
-              invoke.resolve()
-            }
-            else -> {
-              activity.unregisterReceiver(this)
-              val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-              invoke.reject(when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
-                PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
-                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
-                PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
-                else -> "Android couldn't install it. $msg".trim()
-              })
-            }
+          } catch (e: Exception) {
+            finish { invoke.reject("Android couldn't install it: ${e.message}") }
           }
         }
       }
       val filter = IntentFilter(action)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
       } else {
         @Suppress("UnspecifiedRegisterReceiverFlag")
-        activity.registerReceiver(receiver, filter)
+        app.registerReceiver(receiver, filter)
       }
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
