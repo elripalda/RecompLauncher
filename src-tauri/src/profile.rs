@@ -319,6 +319,10 @@ pub struct GameCopy {
     /// A second file it needs beside the copy: the game's update (a title update package, say).
     #[serde(default)]
     pub update: Option<Extra>,
+    /// Takes an Xbox 360 title update or DLC package with the game's title ID: any input but the
+    /// game's own copy (an input for the game's title update, say).
+    #[serde(skip)]
+    pub takes_extras: bool,
 }
 
 fn sha256_file(p: &Path) -> std::io::Result<String> {
@@ -2862,6 +2866,15 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
         return Ok(());
     }
+    // An Xbox 360 title update or DLC has the game's title ID but isn't the game. The folder scan
+    // leaves them out (roms::is_extra_package); a pick by hand is refused here.
+    if !g.takes_extras {
+        match crate::roms::extra_package_kind(p) {
+            Some("update") => return Err("That's a title update for the game, not the game itself.".into()),
+            Some(_) => return Err("That's DLC for the game, not the game itself.".into()),
+            None => {}
+        }
+    }
     // A compressed disc image (.rvz, .chd...) for a recomp that reads plain ones: said now, rather
     // than the game failing to read it. One whose label names that kind takes it. An NKit image
     // keeps .iso at the end (Game.nkit.iso), so its name is looked at too.
@@ -4134,6 +4147,41 @@ mod tests {
         let check = Check { file: "eboot.bin".into(), ids: vec!["CUSA00242".into()], ..Default::default() };
         let need = GameCopy { kind: "folder".into(), check, ..Default::default() };
         assert!(check_copy(&need, &game).unwrap_err().contains("CUSA00035"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// An input for an Xbox 360 game checked by its title ID, of the given role.
+    fn x360_input(role: &str) -> crate::inputs::Input {
+        serde_json::from_value(serde_json::json!({ "id": "i", "label": "Game", "role": role, "formats": [{ "type": "file" }], "check": { "ids": ["4D5307E6"] } })).unwrap()
+    }
+
+    #[test]
+    fn a_title_update_picked_as_the_game_is_refused() {
+        let d = tmp("x360-tu-as-game");
+        let tu = d.join("TU_1C422BA_0000104000000.00000000000G1");
+        std::fs::write(&tu, crate::roms::tests::stfs(0x000B_0000, "SkyRacer", "")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &tu).unwrap_err().contains("title update"));
+        // An input for the title update itself still takes it.
+        assert!(check_copy(&x360_input("other").as_copy(), &tu).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dlc_picked_as_the_game_is_refused() {
+        let d = tmp("x360-dlc-as-game");
+        let dlc = d.join("0123456789ABCDEF");
+        std::fs::write(&dlc, crate::roms::tests::stfs(0x0000_0002, "SkyRacer", "Track Pack")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &dlc).unwrap_err().contains("DLC"));
+        assert!(check_copy(&x360_input("dlc").as_copy(), &dlc).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_arcade_game_package_picked_as_the_game_is_taken() {
+        let d = tmp("x360-xbla-as-game");
+        let game = d.join("FEDCBA9876543210");
+        std::fs::write(&game, crate::roms::tests::stfs(0x000D_0000, "SkyRacer", "SkyRacer")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &game).is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 

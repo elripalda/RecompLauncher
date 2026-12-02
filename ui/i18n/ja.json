@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "今後は速いグラフィックカードで起動します。「プレイ」を押して試してください。",
  "Got it. When it closes this way again, there's no crash window.": "わかりました。次にこのように終了しても、クラッシュ画面は表示されません。",
  "That's a program, not your copy of the game. Pick the game file itself.": "これはプログラムで、ゲームのコピーではありません。ゲームファイルそのものを選んでください。",
+ "That's a title update for the game, not the game itself.": "これはゲームのタイトルアップデートで、ゲーム本体ではありません。",
+ "That's DLC for the game, not the game itself.": "これはゲームのDLCで、ゲーム本体ではありません。",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "これはランチャーがゲームをインストールした、ゲーム自身のフォルダーです。ゲームのコピー（ディスクイメージか、元のゲームのファイルが入ったフォルダー）を選んでください。",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "これはランチャーがゲームをインストールするフォルダーです。ゲームのコピー（ディスクイメージか、元のゲームのファイルが入ったフォルダー）を選んでください。",
  "The Visual C++ runtime is out of date": "Visual C++ ランタイムが古くなっています",

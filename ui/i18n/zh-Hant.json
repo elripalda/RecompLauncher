@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "之後它會在更快的顯示卡上啟動。按「開始遊戲」試試看。",
  "Got it. When it closes this way again, there's no crash window.": "了解。下次它這樣關閉時，不會再跳出當機視窗。",
  "That's a program, not your copy of the game. Pick the game file itself.": "這是一個程式，不是您的遊戲副本。請選擇遊戲檔案本身。",
+ "That's a title update for the game, not the game itself.": "這是遊戲的更新檔，不是遊戲本體。",
+ "That's DLC for the game, not the game itself.": "這是遊戲的 DLC，不是遊戲本體。",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "這是遊戲自己的資料夾，啟動器把它安裝在這裡。請選擇您的遊戲副本：光碟映像，或包含原版遊戲檔案的資料夾。",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "這是啟動器安裝遊戲的資料夾。請選擇您的遊戲副本：光碟映像，或包含原版遊戲檔案的資料夾。",
  "The Visual C++ runtime is out of date": "Visual C++ 執行階段版本過舊",

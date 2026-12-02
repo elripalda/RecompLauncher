@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "จากนี้ไปเกมจะเริ่มบนการ์ดจอที่เร็วกว่า กด เล่น เพื่อลองดู",
  "Got it. When it closes this way again, there's no crash window.": "เข้าใจแล้ว หากเกมปิดแบบนี้อีก จะไม่มีหน้าต่างแจ้งว่าเกมขัดข้อง",
  "That's a program, not your copy of the game. Pick the game file itself.": "นี่คือโปรแกรม ไม่ใช่สำเนาเกมของคุณ เลือกไฟล์เกมโดยตรง",
+ "That's a title update for the game, not the game itself.": "นี่คืออัปเดตของเกม ไม่ใช่ตัวเกมเอง",
+ "That's DLC for the game, not the game itself.": "นี่คือ DLC ของเกม ไม่ใช่ตัวเกมเอง",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "นี่คือโฟลเดอร์ของเกมเอง ที่ตัวเปิดเกมติดตั้งไว้ เลือกสำเนาเกมของคุณ: อิมเมจดิสก์หรือโฟลเดอร์ที่มีไฟล์ของเกมต้นฉบับ",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "นี่คือโฟลเดอร์ที่ตัวเปิดเกมใช้ติดตั้งเกม เลือกสำเนาเกมของคุณ: อิมเมจดิสก์หรือโฟลเดอร์ที่มีไฟล์ของเกมต้นฉบับ",
  "The Visual C++ runtime is out of date": "Visual C++ runtime เป็นเวอร์ชันเก่า",

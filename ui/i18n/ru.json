@@ -2206,6 +2206,8 @@
  "It starts on the faster graphics card from now on. Press Play to try it.": "Теперь игра запускается на более быстрой видеокарте. Нажмите «Играть», чтобы проверить.",
  "Got it. When it closes this way again, there's no crash window.": "Понятно. Если она снова закроется так же, окно сбоя не появится.",
  "That's a program, not your copy of the game. Pick the game file itself.": "Это программа, а не ваша копия игры. Выберите сам файл игры.",
+ "That's a title update for the game, not the game itself.": "Это обновление для игры, а не сама игра.",
+ "That's DLC for the game, not the game itself.": "Это DLC для игры, а не сама игра.",
  "That's the game's own folder, where the launcher installed it. Pick your copy of the game: the disc image or the folder with the original game's files.": "Это собственная папка игры, куда лаунчер её установил. Выберите свою копию игры: образ диска или папку с файлами оригинальной игры.",
  "That's the folder the launcher installs games into. Pick your copy of the game: the disc image or the folder with the original game's files.": "Это папка, в которую лаунчер устанавливает игры. Выберите свою копию игры: образ диска или папку с файлами оригинальной игры.",
  "The Visual C++ runtime is out of date": "Среда выполнения Visual C++ устарела",
