@@ -2796,7 +2796,7 @@
  "Delta and prior reads use the current value here.": "ここでは delta と prior の読み取りに現在の値を使います。",
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "Dreamcast の実績は、今のところゲームのイベントで動作します。Dreamcast ではまだメモリルールを読み取りません。",
  "File formats cannot overlap; each extension must have one dependency rule.": "ファイル形式は重複できません。各拡張子に依存ルールを 1 つだけ設定してください。",
- "Format dependencies must name a required key input in this profile.": "形式の依存関係では、このプロファイル内の必須のキー入力を指定する必要があります。",
+ "Format dependencies must name an input in this profile.": "形式の依存関係では、このプロファイル内の入力を指定する必要があります。",
  "An input can't require itself, directly or through another input.": "入力は、直接でも別の入力を通してでも、自分自身を必要とすることはできません。",
  "Hit counts are left out: the tester reads once.": "ヒット数は含まれません。テスターは 1 回だけ読み取ります。",
  "If you copy it, the current save is backed up first.": "コピーする場合、先に現在のセーブデータをバックアップします。",

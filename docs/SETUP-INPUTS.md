@@ -91,24 +91,8 @@ This is an illustrative integration: use arguments that the actual project suppo
 - A key is a file the player picks for this game, kept in that game's `setup_inputs` like any
   other pick. Another game that needs keys asks for them again: nothing is kept or reused across
   games. If the file is moved or deleted, it's asked for again.
-- A key no format's `requires` names is always asked for. A key a format names must be required
-  (not `optional`).
-- `requires` names only key inputs (role `key`). File extension rules must not overlap.
-- **Any input's formats can use `requires`, not only the game's.** A row a format names is shown
-  while a file of that format is picked in a row that's shown itself, and then holds Set Up like
-  any required row until it's picked. `requires` only shows rows: it never picks a file, and never
-  blocks anything except through the row it shows. A file left picked in a row that isn't shown
-  any more asks for nothing. An input can't require itself, directly or through others
-  (A requires B requires A): the launcher refuses the file.
-
-An optional input can ask for the keys too. Here a player with a .nup sees prod.keys only once they
-add DLC that is an encrypted .nsp; DLC already unpacked to a folder needs none:
-
-```json
-{"id": "dlc", "label": "The DLC (optional)", "role": "dlc", "optional": true,
- "formats": [{"type": "folder"},
-             {"type": "file", "extensions": ["nsp"], "requires": ["prod"]}]}
-```
+- An input no format's `requires` names is always shown.
+- File extension rules must not overlap.
 - **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
   still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
   name. Nothing is kept for every game any more. New files write the form above, not `shared`.
@@ -119,6 +103,46 @@ or `title.keys`. The project decides what its reader needs and validates generat
 game version and supported package layout. The launcher doesn't read a Switch keys file at all.
 A prepare failure remains a failure, preserves selected inputs, and allows changing the key file
 before retrying. No guessed firmware-version database or automatic title-key extraction is added.
+
+## `requires`: an input shown only for some files
+
+A format's `requires` lists inputs of this profile that are shown only while a file of that format
+is picked. It isn't only for keys: it can name **any input**, of any role, required or optional,
+and any input's formats can use it, not only the game's.
+
+- A row a format names is shown while a file of that format is picked in a row that's shown
+  itself. A required one then holds Set Up until it's picked, like any required row. An optional
+  one shows in Add-ons.
+- `requires` only shows rows. It never picks a file and never blocks anything except through the
+  row it shows. A file left picked in a row that isn't shown any more is not passed, and asks for
+  nothing.
+- An input can't require itself, directly or through others (A requires B requires A): the
+  launcher refuses the file. A name that isn't an input of this profile is refused too.
+
+A title update only an XCI needs (a .nup holds it), and DLC offered only with an XCI:
+
+```json
+{"id": "game", "label": "Your game (.nup or .xci)",
+ "formats": [{"type": "file", "extensions": ["nup"]},
+             {"type": "file", "extensions": ["xci"], "requires": ["update", "dlc", "prod"]}]},
+{"id": "update", "label": "The update (.nsp)", "role": "update",
+ "formats": [{"type": "file", "extensions": ["nsp"]}]},
+{"id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true,
+ "formats": [{"type": "file", "extensions": ["nsp"]}]}
+```
+
+An optional input can ask for the keys too. Here a player with a .nup sees prod.keys only once they
+add DLC that is an encrypted .nsp; DLC already unpacked to a folder needs none:
+
+```json
+{"id": "dlc", "label": "The DLC (optional)", "role": "dlc", "optional": true,
+ "formats": [{"type": "folder"},
+             {"type": "file", "extensions": ["nsp"], "requires": ["prod"]}]}
+```
+
+An optional input whose role or shared type the launcher doesn't know (from a newer SDK) is skipped
+and taken out of every format's `requires`, so the rest of the file still loads. Launchers from
+before this change refuse a file whose `requires` names anything but a required key.
 
 ## Four discs and three optional DLC files
 

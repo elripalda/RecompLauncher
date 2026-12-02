@@ -2796,7 +2796,7 @@
  "Delta and prior reads use the current value here.": "Les lectures delta et précédentes utilisent ici la valeur actuelle.",
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "Pour l'instant, les succès Dreamcast passent par les événements du jeu : les règles de mémoire ne sont pas encore lues sur Dreamcast.",
  "File formats cannot overlap; each extension must have one dependency rule.": "Les formats de fichier ne peuvent pas se chevaucher ; chaque extension doit avoir une seule règle de dépendance.",
- "Format dependencies must name a required key input in this profile.": "Les dépendances de format doivent nommer une entrée de clé obligatoire de ce profil.",
+ "Format dependencies must name an input in this profile.": "Les dépendances de format doivent nommer une entrée de ce profil.",
  "An input can't require itself, directly or through another input.": "Une entrée ne peut pas se requérir elle-même, directement ou par une autre entrée.",
  "Hit counts are left out: the tester reads once.": "Les nombres d'occurrences sont omis : le testeur lit une seule fois.",
  "If you copy it, the current save is backed up first.": "Si vous la copiez, une copie de sauvegarde de la sauvegarde actuelle est faite d'abord.",

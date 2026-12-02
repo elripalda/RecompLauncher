@@ -2796,7 +2796,7 @@
  "Delta and prior reads use the current value here.": "此處的 delta 和 prior 讀取使用目前的值。",
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "目前 Dreamcast 成就透過遊戲的事件運作：Dreamcast 上還不會讀取記憶體規則。",
  "File formats cannot overlap; each extension must have one dependency rule.": "檔案格式不能重疊；每個副檔名只能有一條相依規則。",
- "Format dependencies must name a required key input in this profile.": "格式相依必須指定此設定檔中一個必要的金鑰輸入。",
+ "Format dependencies must name an input in this profile.": "格式相依必須指定此設定檔中的一個輸入。",
  "An input can't require itself, directly or through another input.": "輸入不能直接或透過其他輸入要求它自己。",
  "Hit counts are left out: the tester reads once.": "不計算命中次數：測試器只讀取一次。",
  "If you copy it, the current save is backed up first.": "如果複製，會先備份目前的存檔。",

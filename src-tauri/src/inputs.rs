@@ -188,7 +188,8 @@ pub struct Format {
     pub kind: String,
     #[serde(default)]
     pub extensions: Vec<String>,
-    /// IDs of required key inputs to ask for only while a file of this format is picked.
+    /// IDs of inputs in this profile (any role, required or optional) shown only while a file of
+    /// this format is picked in a row that is shown itself.
     #[serde(default)]
     pub requires: Vec<String>,
 }
@@ -248,6 +249,10 @@ pub fn prepare(p: &mut Profile, dlss_applies: bool) {
         }
     }
     p.inputs.retain(|i| !skip.contains(&i.id));
+    // A format that requires a skipped input asks for it no more: the rest of the file still loads.
+    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
+        f.requires.retain(|id| !skip.contains(id));
+    }
     p.skipped_inputs.extend(skip);
 }
 
@@ -316,8 +321,9 @@ pub fn validate(p: &Profile) -> Result<(), String> {
     for i in &p.inputs {
         for f in &i.formats {
             for dep in &f.requires {
-                if !p.inputs.iter().any(|k| &k.id == dep && !k.optional && k.role == "key") {
-                    return Err("Format dependencies must name a required key input in this profile.".into());
+                // Any input, required or optional: requires only says when it's shown.
+                if !p.inputs.iter().any(|k| &k.id == dep) {
+                    return Err("Format dependencies must name an input in this profile.".into());
                 }
             }
         }
@@ -790,13 +796,11 @@ mod tests {
         let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
         g.setup_inputs.insert("game".into(), xci);
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
-        // A key needs formats like any file, and requires names only a required key.
+        // A key needs formats like any file, and requires names only an input of this profile.
         let mut bare = p.clone(); bare.inputs[1].formats.clear();
         assert!(validate(&bare).is_err());
-        let mut optional = p.clone(); optional.inputs[1].optional = true;
-        assert!(validate(&optional).is_err());
-        let mut not_key = p.clone(); not_key.inputs[1].role = "dlc".into();
-        assert!(validate(&not_key).is_err());
+        let mut unknown = p.clone(); unknown.inputs[0].formats[1].requires.push("firmware".into());
+        assert!(validate(&unknown).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     /// A .nup game whose optional firmware (a folder or a .zip) needs prod.keys, as an XCI does.
@@ -869,6 +873,64 @@ mod tests {
         let round = "An input can't require itself, directly or through another input.";
         assert_eq!(validate(&with(&["prod"], &[])).unwrap_err(), round);
         assert_eq!(validate(&with(&["title"], &["prod"])).unwrap_err(), round);
+    }
+    /// A game that is a .nup or an XCI, whose XCI also needs the title update and may take the DLC.
+    fn update_only_for_xci() -> Profile {
+        serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["update", "dlc"] }] },
+            { "id": "update", "label": "The update (.nsp)", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] },
+            { "id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true, "formats": [{ "type": "file", "extensions": ["nsp"] }] }
+        ]})).unwrap()
+    }
+    #[test]
+    fn an_xci_can_require_the_update_and_a_nup_does_not() {
+        let p = update_only_for_xci();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "update"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(active(&p, &g, &dir, "update"));
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("The update"));
+        let update = dir.join("update.nsp"); fs::write(&update, b"nsp").unwrap();
+        g.setup_inputs.insert("update".into(), update);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_optional_input_a_format_requires_is_shown_only_then_and_never_holds_setup() {
+        let p = update_only_for_xci();
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        let dlc = dir.join("dlc.nsp"); fs::write(&dlc, b"dlc").unwrap();
+        g.setup_inputs.insert("dlc".into(), dlc.clone());
+        // Not shown with a .nup: a DLC picked before isn't passed.
+        assert!(!active(&p, &g, &dir, "dlc"));
+        assert!(!available(&p, &g, &dir).contains_key("dlc"));
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        let update = dir.join("update.nsp"); fs::write(&update, b"nsp").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        g.setup_inputs.insert("update".into(), update);
+        assert!(active(&p, &g, &dir, "dlc"));
+        assert_eq!(available(&p, &g, &dir).get("dlc"), Some(&dlc));
+        g.setup_inputs.remove("dlc");
+        assert!(resolve(&p, &g, &dir).is_ok(), "an optional row shown by requires stays optional");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_skipped_input_is_taken_out_of_requires_and_the_file_still_loads() {
+        let mut p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["fw", "keys"] }] },
+            { "id": "fw", "label": "A newer kind of file", "role": "future", "optional": true, "formats": [{ "type": "folder" }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        prepare(&mut p, true);
+        assert_eq!(p.inputs[0].formats[0].requires, vec!["keys".to_string()]);
+        assert!(validate(&p).is_ok());
     }
     #[test]
     fn scope_and_paths_are_closed() {
