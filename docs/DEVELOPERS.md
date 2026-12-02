@@ -34,11 +34,14 @@ game has separate work to do before Play, like importing assets or recompiling f
 dump. Verification works with either.
 
 Game pages have a Launcher Support box. Each feature in it is marked as coming from your own
-`recomplauncher.json`, from RecompLauncher, or not there yet. A file that is only in your repo
-doesn't reach players, except on a Forgejo or Gitea server (see
-[Where the file goes](#where-the-file-goes)). Only what the launcher can use counts: a file that
+`recomplauncher.json`, from RecompLauncher, or not there yet. Only the file in your release counts
+(see [Where the file goes](#where-the-file-goes)): one that is only in your repo doesn't reach
+players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
-needs `start` with `game` (or a required game input), and Verified Copies needs `game.dumps` or
+needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
+isn't a shared key, never one without `start` (the cases are in
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
+test against), and Verified Copies needs `game.dumps` or
 `game.check.ids`, not only a `check.file`. When everything you can control comes from
 your own file, the box says Full Support. A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
@@ -55,10 +58,13 @@ through us, and every release you publish reaches players the next time the laun
 - **One file per system.** Put the system and the processor in the name:
   `MyRecomp-v1.2.0-Windows-x64.zip`, `MyRecomp-v1.2.0-Linux-x64.AppImage`. The launcher picks the
   file for the player's PC from those words. Builds for ARM say `arm64`.
-- **Zips on Windows.** A `.zip` (or `.7z`) of your folder is best. An installer `.exe` works, but
-  it's the last choice, because it wants to be run as setup. Never install into Program Files
-  without a proper installer and uninstaller (MSIX) or a package manager: the launcher can't
-  update or remove what lands there.
+- **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
+  not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
+  run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
+  your folder. If the game has to be built from the player's copy, the program you ship builds it
+  and then runs it, and what players start never changes ([Ship one program](#releases), like
+  [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
+  Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
 - **On Linux, a tarball and an AppImage of the same folder.** A `.tar.gz`, `.tar.xz` or `.tar.zst`
   (for example `MyRecomp-v1.2.0-Linux-x64.tar.xz`). Build it once, portably, so it runs on older
   systems too: in a GitHub Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK.
@@ -160,12 +166,25 @@ The launcher uses the first one it finds:
    type-2 AppImage. It belongs to that exact build and takes precedence over an adjacent file.
 2. **Your release folder.** Put `recomplauncher.json` at the top of your release zip, next to your
    executable. It also provides a fallback for AppImages without valid embedded metadata.
-3. **The catalog.** If you can't ship it, send it to us and we'll add it to your entry on
-   recomplauncher.com.
-4. **Your repo, on a Forgejo or Gitea server.** For a project hosted there, the launcher also reads
-   `recomplauncher.json` from the top of the repo's default branch
-   (`https://{server}/api/v1/repos/{owner}/{name}/raw/recomplauncher.json`) when neither of the
-   above has one. For example, `git.example.dev/studio/game` with the file next to its README.
+3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
+   releases and carries it, so players see what your game does before they download it. It's
+   used for exactly that release: an older install that shipped without a file never gets a
+   newer release's.
+
+A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
+your release. Only your release's file is credited to your project ("From the project" in Launcher
+Support).
+
+For a game whose project won't ship a file (it declined, or it no longer updates), the store can
+turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
+release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
+never anything you wrote. Launcher Support marks those parts as RecompLauncher's.
+
+The Easy Setup tag (and the Easy Setup filter and rows) shows on a game the launcher sets up from
+your own file, or from a profile the store turned on by hand for it. A game still set up from an
+older profile of the store's sets up the same way, without the tag. The launcher works all of this
+out in one place, the same before and after install, and both of its windows (desktop and Big
+Picture) only show its answer.
 
 ### AppImages
 
@@ -390,6 +409,9 @@ Which input for which file:
    selected" count all go by role `disc`.
 3. **DLC:** `"role": "dlc"`, `"optional": true`, one input per package (`dlc1`, `dlc2`, ...).
 4. **An update:** `"role": "update"`, usually with `into` and `name` (where the game reads it).
+   When your game input accepts `.nup` and the player's .nup holds the update or DLC, those rows
+   show as included and their `{input:...}` arguments are left out, even for a required update:
+   your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
 5. **Keys:** a `shared` input (`switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`), never
    a file of the game's own the player picks.
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
@@ -1189,7 +1211,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
-- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and staying out of Program Files.
+- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
 - **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
 - **Say what changed** in the release notes, even in one line.
 
@@ -1199,7 +1221,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 - **Settings in a file a person can read**: TOML, INI or JSON, with every option written out and commented. Don't hide settings in the registry.
 - **Logs in a known place**, kept for the last few runs, so players can send them when something breaks.
 - **Controllers through SDL**, with buttons that can be remapped and a sensible default for Xbox, PlayStation and Switch pads.
-- **No admin rights, no installer required.** Unzip and play.
+- **No admin rights, no installer.** Unzip and play: RecompLauncher doesn't run installers (`.msi` or setup `.exe`).
 - **Don't download anything at first start** without asking.
 
 ### Extras that players notice
@@ -1248,3 +1270,9 @@ Stuck, or want us to write the file with you? Open an issue, or send us your fil
 Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
+
+- **Memory rules:** the makers write the rules, so your recomp only needs the library.
+- **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
+- **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.

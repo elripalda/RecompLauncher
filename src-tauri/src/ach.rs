@@ -6,6 +6,12 @@
 //! sides send one JSON object per line (format 1). The same channel is meant for the
 //! online hub later, so it knows nothing about achievements beyond `handle`.
 //!
+//! Android: a game is another app, which can't reach the launcher's files or sockets. Its channel
+//! is a TCP port on 127.0.0.1 with a key made for that one start, both in RL_SESSION
+//! (`tcp:<port>:<key>`), which the launcher passes in the intent that opens the game. The game
+//! sends the key as its first line; a connection without it is closed. Android doesn't say when a
+//! game closes, so its session ends when its connection does (or when it never connected).
+//!
 //! Xbox 360 recomps on ReXGlue without the library: their own unlock file is watched instead
 //! (achievements/<TITLE ID>.toml under the game's user data folder).
 //!
@@ -40,7 +46,7 @@ const MAX_LINE: usize = 1 << 20;
 // ---------- who may use it ----------
 
 /// 0 not known yet, 1 a tester, 2 not (or nobody's signed in). Everything but the Achievements
-/// page itself (which everyone sees, as the alpha page) is for testers.
+/// page itself (which everyone sees, as the intro page) is for testers.
 static ACCESS: AtomicU8 = AtomicU8::new(0);
 /// The website's last a=status answer (kept for offline use).
 static STATUS: Mutex<Option<Value>> = Mutex::new(None);
@@ -120,7 +126,7 @@ pub async fn check_status(app: &AppHandle) -> Option<Value> {
     }
     match call(app, "GET", "status", &[], None).await {
         Ok((200, v)) if v.is_object() => set_status(app, &dir, Some(v)),
-        Ok((401 | 403, _)) => not_a_tester(app, &dir),
+        Ok((401 | 403, v)) if from_website(&v) => not_a_tester(app, &dir),
         _ => {}
     }
     STATUS.lock().unwrap().clone()
@@ -141,10 +147,16 @@ async fn call(app: &AppHandle, method: &str, a: &str, query: &[(&str, &str)], bo
     let r = crate::ech::send(req).await.map_err(|e| Error::Msg(format!("ach.php: {e}")))?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
-    if code == 403 && !matches!(a, "status" | "apply") {
+    if code == 403 && from_website(&v) && !matches!(a, "status" | "apply") {
         not_a_tester(app, &st.dir);
     }
     Ok((code, v))
+}
+
+/// An answer ach.php itself wrote (JSON with an "error"), not a block page from something in between
+/// (Cloudflare, a proxy, a captive portal): only those can say this account isn't a tester.
+fn from_website(v: &Value) -> bool {
+    v.get("error").and_then(Value::as_str).is_some()
 }
 
 // ---------- what's kept on this PC ----------
@@ -174,6 +186,10 @@ pub struct Unlock {
     pub ranked: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_reason: Option<String>,
+    /// Unlocked while a maker tested their draft list (the website's List Builder). Kept apart
+    /// from real unlocks: they don't block the live list's own, and they go once testing ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -203,6 +219,13 @@ pub struct Session {
     /// session-start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
+    /// When the website last refused this session for good (a game it doesn't know, a session it
+    /// no longer has). It's set aside so the rest still goes, and asked about again a day later.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<u64>,
+    /// The website's reason, for the dev tools.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_why: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -290,18 +313,57 @@ fn store_file(dir: &Path) -> PathBuf {
     dir.join("achievements").join("store.json")
 }
 
+/// Set when store.json is there but couldn't be read or moved aside: this run never writes over it
+/// (unlocks still reach the website from memory), and the next run tries again.
+static STORE_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The store as it was saved. A file that can't be read (cut short by a power cut, written by
+/// something else) is kept aside as store.json.broken-<time> before an empty store takes its place,
+/// so the unlocks in it are never written over. A file that's locked for a moment (an antivirus
+/// scan) is read again a few times first.
+fn load_store(file: &Path) -> Store {
+    let mut tries = 0;
+    let bytes = loop {
+        match std::fs::read(file) {
+            Ok(b) => break Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Store::default(),
+            Err(e) => {
+                tries += 1;
+                if tries >= 5 {
+                    crate::trail::note(format!("Achievements: store.json couldn't be read ({e})"));
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    };
+    let why = match bytes.as_deref().map(serde_json::from_slice::<Store>) {
+        Some(Ok(s)) => return s,
+        Some(Err(e)) => e.to_string(),
+        None => "not readable".to_string(),
+    };
+    let aside = file.with_extension(format!("json.broken-{}", now()));
+    if std::fs::rename(file, &aside).is_ok() {
+        crate::trail::note(format!("Achievements: store.json couldn't be used ({why}); kept as {}", aside.file_name().unwrap_or_default().to_string_lossy()));
+    } else {
+        STORE_HELD.store(true, Ordering::SeqCst);
+        crate::trail::note(format!("Achievements: store.json couldn't be used ({why}) or kept aside; it's left as it is this run"));
+    }
+    Store::default()
+}
+
 /// Works on the store (loaded the first time), and writes it back when `f` says it changed it.
 fn with_store<T>(dir: &Path, f: impl FnOnce(&mut Store) -> (T, bool)) -> T {
     let _ = DIR.set(dir.to_path_buf());
     let mut g = STORE.lock().unwrap();
     if g.is_none() {
-        *g = Some(std::fs::read(store_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+        *g = Some(load_store(&store_file(dir)));
     }
     let s = g.as_mut().unwrap();
     let fixed = fix_store(s);
     let (out, changed) = f(s);
     let changed = changed || fixed;
-    if changed {
+    if changed && !STORE_HELD.load(Ordering::SeqCst) {
         let file = store_file(dir);
         let _ = std::fs::create_dir_all(file.parent().unwrap());
         let tmp = file.with_extension("json.tmp");
@@ -333,16 +395,48 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
     let file = dir.join("achievements").join("lists").join(format!("{safe}.json"));
     match call(app, "GET", "list", &[("game", game)], None).await {
         Ok((200, v)) => {
-            let list = v.get("list").cloned().filter(|l| l.is_object())?;
+            let mut list = v.get("list").cloned().filter(|l| l.is_object())?;
+            // A maker testing their draft gets the draft instead of the live list.
+            let draft = v.get("draft").and_then(Value::as_bool).unwrap_or(false);
+            if draft {
+                list["draft"] = json!(true);
+            } else if let Some(o) = list.as_object_mut() {
+                o.remove("draft");
+            }
+            let was = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|l| is_draft(Some(&l))).unwrap_or(false);
             let _ = std::fs::create_dir_all(file.parent().unwrap());
             let _ = std::fs::write(&file, serde_json::to_vec_pretty(&list).unwrap_or_default());
+            if draft != was || !draft {
+                clear_test(app, &dir, game);
+            }
             Some(list)
         }
         Ok((404, _)) => {
             let _ = std::fs::remove_file(&file);
+            clear_test(app, &dir, game);
             None
         }
         _ => None,
+    }
+}
+
+/// The list is a maker's draft under test (marked by `fetch_list`).
+fn is_draft(list: Option<&Value>) -> bool {
+    list.and_then(|l| l.get("draft")).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// A game's test unlocks go: testing ended, or started again (the website clears its copy then
+/// too). The ones still waiting to reach the website stay until they're sent.
+fn clear_test(app: &AppHandle, dir: &Path, game: &str) {
+    let gone = with_store(dir, |d| {
+        let before = d.unlocks.len();
+        d.unlocks.retain(|u| !(u.game == game && u.test && u.synced));
+        let n = before - d.unlocks.len();
+        (n, n > 0)
+    });
+    if gone > 0 {
+        crate::trail::note(format!("Achievements {game}: {gone} test unlocks cleared"));
+        let _ = app.emit("ach-changed", json!({"game": game}));
     }
 }
 
@@ -477,7 +571,13 @@ struct Live {
     /// Done once the unlock file was looked at again after the game closed (x360), so the
     /// session's last sync carries what it wrote then.
     rex_done: Option<tokio::sync::oneshot::Receiver<()>>,
-    #[cfg(unix)]
+    /// What RL_SESSION says for this start (Android opens a game that's still running with it).
+    channel: String,
+    /// Android: the key the game's first line has to be.
+    key: Option<String>,
+    /// The game connected (with the key) at least once.
+    ever: bool,
+    #[cfg(all(unix, not(target_os = "android")))]
     socket: Option<PathBuf>,
 }
 
@@ -563,7 +663,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     let voids: Vec<String> = list.as_ref().and_then(|l| l.get("voids")).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
     let voided = voided(s.prof, s.install, &voids);
     let (stop_tx, stop_rx) = tokio::sync::oneshot::channel::<()>();
-    let (name, listener) = match open_channel(&session) {
+    let (name, listener, key) = match open_channel(&session) {
         Ok(x) => x,
         Err(e) => {
             crate::trail::note(format!("Achievements {}: no channel ({e})", s.id));
@@ -586,15 +686,27 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     live(|m| {
         m.insert(s.id.to_string(), Live {
             session: session.clone(), name: s.name.into(), version: s.version.into(), paused: None, tx: None, connected: false, hello: None, log: VecDeque::new(), peeks: HashMap::new(), list: list.clone(), voided: voided.clone(),
-            casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None,
-            #[cfg(unix)]
+            casual: None, save_loaded: None, stop: vec![stop_tx], burst: vec![], rex_done: None, channel: name.clone(), key, ever: false,
+            #[cfg(all(unix, not(target_os = "android")))]
             socket: Some(PathBuf::from(&name)),
         })
     });
-    log_line(s.id, "*", &format!("session {session} on {name}{}", if voided.is_empty() { String::new() } else { format!(" (Casual: {} on)", voided.join(", ")) }));
+    log_line(s.id, "*", &format!("session {session} on {}{}", shown_channel(&name), if voided.is_empty() { String::new() } else { format!(" (Casual: {} on)", voided.join(", ")) }));
     crate::trail::note(format!("Achievements {}: session started", s.id));
     let (a, game) = (app.clone(), s.id.to_string());
     tauri::async_runtime::spawn(serve(a, game, listener, stop_rx));
+    // Android: a game without the library never connects, and nothing says when it closed.
+    #[cfg(target_os = "android")]
+    {
+        let (a, game, sid) = (app.clone(), s.id.to_string(), session.clone());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(NEVER_CONNECTED_SECS)).await;
+            if live(|m| m.get(&game).is_some_and(|l| l.session == sid && !l.ever)) {
+                crate::trail::note(format!("Achievements {game}: the game never connected, session dropped"));
+                abort(&a, &game);
+            }
+        });
+    }
     // The website hears about it now, and every few minutes while it runs.
     let (a, game, sid) = (app.clone(), s.id.to_string(), session.clone());
     let (tick_tx, mut tick_rx) = tokio::sync::oneshot::channel::<()>();
@@ -630,11 +742,27 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     tauri::async_runtime::spawn(async move {
         if let Some(l) = fetch_list(&a, &game).await {
             if list_for(&a.state::<App>().dir, &game).is_some() {
-                live(|m| { if let Some(x) = m.get_mut(&game) { if x.list.is_none() { x.list = Some(l); } } });
+                // A draft replaces the copy the session started with: the website runs this
+                // session as a test, so its unlocks have to be the draft's.
+                live(|m| { if let Some(x) = m.get_mut(&game) { if x.list.is_none() || is_draft(Some(&l)) != is_draft(x.list.as_ref()) { x.list = Some(l); } } });
             }
         }
     });
     Some(name)
+}
+
+/// What RL_SESSION says for a game whose session is live and connected: Android brings a game
+/// that's still running to the front, and it keeps the channel it was opened with.
+pub fn channel_of(game: &str) -> Option<String> {
+    live(|m| m.get(game).filter(|l| l.connected).map(|l| l.channel.clone()))
+}
+
+/// A channel's name as the log shows it: never the key.
+fn shown_channel(name: &str) -> String {
+    match name.strip_prefix("tcp:").and_then(|r| r.split_once(':')) {
+        Some((port, _)) => format!("127.0.0.1:{port}"),
+        None => name.to_string(),
+    }
 }
 
 /// The game didn't start after all: its session goes without a trace on the website.
@@ -658,7 +786,7 @@ fn end_now(app: &AppHandle, game: &str) -> Option<(String, Option<tokio::sync::o
     for s in l.stop {
         let _ = s.send(());
     }
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     if let Some(p) = &l.socket {
         let _ = std::fs::remove_file(p);
     }
@@ -691,18 +819,54 @@ pub fn end(app: &AppHandle, game: &str) {
 
 #[cfg(windows)]
 type Listener = tokio::net::windows::named_pipe::NamedPipeServer;
-#[cfg(unix)]
+#[cfg(all(unix, not(target_os = "android")))]
 type Listener = tokio::net::UnixListener;
+#[cfg(target_os = "android")]
+type Listener = tokio::net::TcpListener;
+
+/// Android: how long a session waits for its game to connect before it's dropped (a game can sit
+/// in its menus a while before it starts its achievements).
+#[cfg(target_os = "android")]
+const NEVER_CONNECTED_SECS: u64 = 15 * 60;
 
 #[cfg(windows)]
-fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
+fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
     let name = format!(r"\\.\pipe\RecompLauncher-{session}");
     let server = tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).max_instances(2).create(&name)?;
-    Ok((name, server))
+    Ok((name, server, None))
 }
 
-#[cfg(unix)]
-fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
+/// Android: a port on this device only, any free one, and a key for this start.
+#[cfg(target_os = "android")]
+fn open_channel(_session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
+    let l = std::net::TcpListener::bind(("127.0.0.1", 0))?;
+    l.set_nonblocking(true)?;
+    let port = l.local_addr()?.port();
+    let key = channel_key()?;
+    Ok((format!("tcp:{port}:{key}"), tokio::net::TcpListener::from_std(l)?, Some(key)))
+}
+
+/// 32 hex digits from the system's random source: another app on the phone can find the port,
+/// but not this.
+#[cfg(target_os = "android")]
+fn channel_key() -> std::io::Result<String> {
+    use std::io::Read;
+    let mut b = [0u8; 16];
+    std::fs::File::open("/dev/urandom")?.read_exact(&mut b)?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
+}
+
+/// The game's first line is the key. Compared in full whatever it holds, so how long a wrong one
+/// took says nothing about the right one.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn same_key(line: &[u8], key: &str) -> bool {
+    let line = line.strip_suffix(b"\r").unwrap_or(line);
+    let k = key.as_bytes();
+    line.len() == k.len() && line.iter().zip(k).fold(0u8, |acc, (a, b)| acc | (a ^ b)) == 0
+}
+
+#[cfg(all(unix, not(target_os = "android")))]
+fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
     // Short: a socket's path has to fit in about 100 characters (Mac's temp folder is long).
     let dir = std::env::temp_dir().join("RecompLauncher");
     std::fs::create_dir_all(&dir)?;
@@ -714,7 +878,7 @@ fn open_channel(session: &str) -> std::io::Result<(String, Listener)> {
     let path = dir.join(format!("{}.sock", &session[..12.min(session.len())]));
     let _ = std::fs::remove_file(&path);
     let l = tokio::net::UnixListener::bind(&path)?;
-    Ok((path.to_string_lossy().into_owned(), l))
+    Ok((path.to_string_lossy().into_owned(), l, None))
 }
 
 /// Waits for the game to connect (it may never), then reads its lines until it goes. A game that
@@ -752,6 +916,12 @@ async fn serve(app: AppHandle, game: String, listener: Listener, mut stop: tokio
             if !talk(&app, &game, conn, &mut stop).await {
                 return;
             }
+            // Android: the game's connection closes when the game does, the only sign of it.
+            #[cfg(target_os = "android")]
+            if live(|m| m.get(&game).is_some_and(|l| l.ever && !l.connected)) {
+                end(&app, &game);
+                return;
+            }
         }
     }
 }
@@ -763,8 +933,21 @@ where
 {
     use tokio::io::AsyncWriteExt;
     let (rd, mut wr) = tokio::io::split(conn);
+    let mut reader = tokio::io::BufReader::new(rd);
+    let mut buf = Vec::new();
+    // Android: the key first, from a game this launcher opened.
+    if let Some(key) = live(|m| m.get(game).and_then(|l| l.key.clone())) {
+        let r = tokio::select! {
+            r = tokio::time::timeout(Duration::from_secs(10), read_line(&mut reader, &mut buf)) => r,
+            _ = &mut *stop => return false,
+        };
+        if !matches!(r, Ok(Ok(n)) if n > 0 && same_key(&buf, &key)) {
+            log_line(game, "!", "a connection without this start's key, closed");
+            return true;
+        }
+    }
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-    live(|m| { if let Some(l) = m.get_mut(game) { l.tx = Some(tx); l.connected = true; } });
+    live(|m| { if let Some(l) = m.get_mut(game) { l.tx = Some(tx); l.connected = true; l.ever = true; } });
     log_line(game, "*", "connected");
     let _ = app.emit("ach-log", json!({"game": game}));
     let writer = tauri::async_runtime::spawn(async move {
@@ -774,8 +957,6 @@ where
             }
         }
     });
-    let mut reader = tokio::io::BufReader::new(rd);
-    let mut buf = Vec::new();
     let ended = loop {
         buf.clear();
         let r = tokio::select! {
@@ -879,7 +1060,7 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
                 let boards = list.get("leaderboards").cloned().filter(|b| b.as_array().map(|a| !a.is_empty()).unwrap_or(false));
                 let presence = list.get("rich_presence").cloned().filter(|p| !p.is_null());
                 if !rules.is_empty() || boards.is_some() || presence.is_some() {
-                    let done = unlocked_ids(&dir, game);
+                    let done = unlocked_ids(&dir, game, is_draft(Some(&list)));
                     let mut msg = json!({"t": "list", "achievements": rules, "unlocked": done});
                     if let Some(b) = boards {
                         msg["leaderboards"] = b;
@@ -997,9 +1178,9 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
     }
 }
 
-fn unlocked_ids(dir: &Path, game: &str) -> Vec<u32> {
+fn unlocked_ids(dir: &Path, game: &str, test: bool) -> Vec<u32> {
     with_store(dir, |d| {
-        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game).map(|u| u.id).collect();
+        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test).map(|u| u.id).collect();
         v.sort();
         v.dedup();
         (v, false)
@@ -1045,13 +1226,14 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
     } else {
         why.unwrap_or("").to_string()
     };
-    let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, ..Default::default() };
+    let test = is_draft(list.as_ref());
+    let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, test, ..Default::default() };
     let (fresh, all_done) = with_store(&dir, |d| {
-        if d.unlocks.iter().any(|x| x.game == game && x.id == id) {
+        if d.unlocks.iter().any(|x| x.game == game && x.id == id && x.test == test) {
             return ((false, false), false);
         }
         d.unlocks.push(u.clone());
-        let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game).map(|x| x.id).collect();
+        let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game && x.test == test).map(|x| x.id).collect();
         ((true, all_unlocked(list.as_ref(), &have)), true)
     });
     if !fresh {
@@ -1083,7 +1265,10 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
             toast(app, card);
         }
         if all_done {
-            with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
+            // A draft test shows the toast, but the game isn't Mastered for real.
+            if !test {
+                with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
+            }
             toast(app, json!({"title": name, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
         }
     }
@@ -1097,10 +1282,12 @@ static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn checkin(app: &AppHandle, sid: &str, extra: Value) {
     let dir = app.state::<App>().dir.clone();
-    let server = with_store(&dir, |d| (d.sessions.get(sid).and_then(|s| s.server.clone()), false));
+    let (server, unsent) = with_store(&dir, |d| (d.sessions.get(sid).map(|s| (s.server.clone(), unsent_checkins(s))).unwrap_or_default(), false));
     // Not on the website yet: the times wait here and go with session-start.
     let Some(server) = server else { return };
-    let mut body = json!({"session": server});
+    // Check-ins that couldn't go (offline, a busy website) go with this one at their own times, so
+    // an unlock made then still counts as made while playing.
+    let mut body = json!({"session": server, "times": unsent});
     if let (Some(b), Some(e)) = (body.as_object_mut(), extra.as_object()) {
         for (k, v) in e {
             b.insert(k.clone(), v.clone());
@@ -1111,18 +1298,123 @@ async fn checkin(app: &AppHandle, sid: &str, extra: Value) {
     }
 }
 
+/// The check-in times the website doesn't have yet (the last 200 at most).
+fn unsent_checkins(s: &Session) -> Vec<u64> {
+    let from = s.sent_checkins.min(s.checkins.len());
+    let rest = &s.checkins[from..];
+    rest[rest.len().saturating_sub(200)..].to_vec()
+}
+
+/// How long a session the website refused for good waits before it's asked about again (the
+/// website may know the game by then: a listing back from a hold, a newer website).
+const REFUSED_RETRY_SECS: u64 = 86_400;
+
+/// What one call's answer means for the send list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sent {
+    Ok,
+    /// The website answered and said no for good (bad request, no such game or session): that
+    /// item is set aside and the rest keep going.
+    Refused,
+    /// The account can't send (signed out, not a tester): nothing more this time.
+    Stop,
+    /// Offline, a timeout, a busy or broken website: tried again later.
+    Later,
+}
+
+/// Only the website's own answer (JSON with an "error") counts as a refusal; a 404 or 400 page
+/// from anything in between (a proxy, a deploy in progress) is treated as a hiccup.
+fn sent_of(r: &Res<(u16, Value)>) -> Sent {
+    match r {
+        Ok((200..=299, _)) => Sent::Ok,
+        Ok((401 | 403, _)) => Sent::Stop,
+        Ok((400 | 404 | 409 | 410 | 413 | 422, v)) if v.get("error").and_then(Value::as_str).is_some() => Sent::Refused,
+        _ => Sent::Later,
+    }
+}
+
+/// Sessions to tell the website about now: not on it yet and either still open or with unlocks
+/// waiting, or with native names to send again. One refused for good waits a day.
+fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
+    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    d.sessions
+        .values()
+        .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
+        .filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(s.id.as_str()))) || s.native_pending)
+        .cloned()
+        .collect()
+}
+
+/// Sessions left open by a launcher that closed or crashed while the game ran: none of them is
+/// running now, so each ends at the last time it was seen.
+fn close_left_open(d: &mut Store, running: &std::collections::HashSet<String>) -> bool {
+    let mut changed = false;
+    for s in d.sessions.values_mut() {
+        if s.ended.is_none() && !running.contains(&s.id) {
+            s.ended = Some(s.checkins.iter().copied().max().unwrap_or(s.started).max(s.started));
+            changed = true;
+        }
+    }
+    changed
+}
+
+fn refuse(dir: &Path, sid: &str, v: Option<&Value>) {
+    let why = v.and_then(|v| v.get("error")).and_then(Value::as_str).map(|e| e.chars().take(120).collect::<String>());
+    with_store(dir, |d| {
+        if let Some(x) = d.sessions.get_mut(sid) {
+            x.refused = Some(now());
+            x.refused_why = why.clone();
+        }
+        ((), true)
+    });
+    crate::trail::note(format!("Achievements: the website refused session {sid} ({}); the rest still go", why.unwrap_or_default()));
+}
+
+/// Tries again later after a hiccup: one try waiting at a time, a minute first, then twice as long
+/// each time up to about half an hour. A sync that gets everything through starts over at a minute.
+static RETRY_WAITING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RETRY_STEP: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+fn retry_delay(step: u32) -> u64 {
+    60u64 << step.min(5)
+}
+
+fn retry_later(app: &AppHandle) {
+    if RETRY_WAITING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let step = RETRY_STEP.fetch_add(1, Ordering::SeqCst);
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(retry_delay(step))).await;
+        RETRY_WAITING.store(false, Ordering::SeqCst);
+        sync(&a).await;
+    });
+}
+
+/// At start: what an earlier run left unsent goes now, without waiting for a game to be played.
+pub fn sync_at_start(app: &AppHandle) {
+    let a = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(20)).await;
+        sync(&a).await;
+    });
+}
+
 /// Everything not on the website yet: sessions it hasn't heard of (with their start and check-in
-/// times, so it can judge them), then their unlocks. One at a time; offline, it all waits.
+/// times, so it can judge them), then their unlocks. Each session goes on its own: one the website
+/// refuses for good is set aside and the others still go. A hiccup stops it and it tries again
+/// later by itself.
 pub async fn sync(app: &AppHandle) {
     let _one = SYNCING.lock().await;
     let dir = app.state::<App>().dir.clone();
     if !allowed() || crate::cloud::token(&dir).is_none() {
         return;
     }
-    let (starts, sends) = with_store(&dir, |d| {
-        let unsent: std::collections::HashSet<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
-        let starts: Vec<Session> = d.sessions.values().filter(|s| (s.server.is_none() && (s.ended.is_none() || unsent.contains(&s.id))) || s.native_pending).cloned().collect();
-        ((starts, unsent), false)
+    let running: std::collections::HashSet<String> = live(|m| m.values().map(|l| l.session.clone()).collect());
+    let starts = with_store(&dir, |d| {
+        let changed = close_left_open(d, &running);
+        (sessions_to_start(d, now()), changed)
     });
     for s in starts {
         let mut body = json!({"game": s.game, "version": s.version, "started": s.started, "checkins": s.checkins, "local": s.id});
@@ -1147,18 +1439,31 @@ pub async fn sync(app: &AppHandle) {
             body["native"] = json!(n);
             body["console"] = json!("x360");
         }
-        match call(app, "POST", "session-start", &[], Some(body)).await {
-            Ok((200..=299, v)) => {
+        let r = call(app, "POST", "session-start", &[], Some(body)).await;
+        match sent_of(&r) {
+            Sent::Ok => {
+                let v = r.map(|x| x.1).unwrap_or_default();
                 let server = v.get("session").map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).filter(|x| !x.is_empty() && x != "null");
                 if let Some(server) = server {
-                    with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&s.id) { x.server = Some(server); x.sent_checkins = x.checkins.len(); x.native_pending = false; } ((), true) });
+                    with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&s.id) { x.server = Some(server); x.sent_checkins = x.checkins.len(); x.native_pending = false; x.refused = None; x.refused_why = None; } ((), true) });
                 }
             }
-            Ok(_) | Err(_) => return,
+            Sent::Refused => refuse(&dir, &s.id, r.as_ref().ok().map(|x| &x.1)),
+            Sent::Stop => return,
+            Sent::Later => {
+                retry_later(app);
+                return;
+            }
         }
     }
+    let sends: Vec<String> = with_store(&dir, |d| {
+        let mut v: Vec<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        v.sort();
+        v.dedup();
+        (v, false)
+    });
     for sid in sends {
-        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && !u.synced).cloned().collect()), false));
+        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).filter(|s| s.refused.is_none()).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && !u.synced).cloned().collect()), false));
         let Some(server) = server else { continue };
         if list.is_empty() {
             continue;
@@ -1191,8 +1496,10 @@ pub async fn sync(app: &AppHandle) {
                 o
             })
             .collect();
-        match call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await {
-            Ok((200..=299, v)) => {
+        let r = call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await;
+        match sent_of(&r) {
+            Sent::Ok => {
+                let v = r.map(|x| x.1).unwrap_or_default();
                 let results = v.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
                 with_store(&dir, |d| {
                     for u in d.unlocks.iter_mut().filter(|u| u.session == sid && list.iter().any(|x| x.id == u.id && x.game == u.game)) {
@@ -1200,6 +1507,10 @@ pub async fn sync(app: &AppHandle) {
                         if let Some(r) = results.iter().find(|r| num(r, "id") == Some(u.id as u64)) {
                             u.ranked = r.get("ranked").and_then(Value::as_bool);
                             u.server_reason = r.get("reason").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                            // The website ran this session as a draft test.
+                            if u.server_reason.as_deref() == Some("draft") {
+                                u.test = true;
+                            }
                         }
                     }
                     ((), true)
@@ -1209,10 +1520,22 @@ pub async fn sync(app: &AppHandle) {
                 let _ = app.emit("ach-profile", json!({}));
                 completion_toasts(app, &game, &v);
             }
-            _ => return,
+            Sent::Refused => {
+                // The website no longer has this session: it's started again (the same "local"
+                // finds it if it's there) once the day's wait is over.
+                with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&sid) { x.server = None; } ((), true) });
+                refuse(&dir, &sid, r.as_ref().ok().map(|x| &x.1));
+            }
+            Sent::Stop => return,
+            Sent::Later => {
+                retry_later(app);
+                return;
+            }
         }
     }
     sync_lboards(app).await;
+    // Everything that could go went: the next hiccup waits a minute again.
+    RETRY_STEP.store(0, Ordering::SeqCst);
 }
 
 /// The website says a game is now Beaten or Mastered, or an event is done: their toasts, after the
@@ -2169,7 +2492,7 @@ pub async fn ach_profile(app: AppHandle) -> Res<Value> {
     Ok(v)
 }
 
-/// Every game with a list (a=games). Everyone sees these (the alpha page shows a few), so it's
+/// Every game with a list (a=games). Everyone sees these (the intro page shows a few), so it's
 /// asked with the account's token when there is one, and without when there isn't.
 #[tauri::command]
 pub async fn ach_games(app: AppHandle) -> Res<Value> {
@@ -2276,10 +2599,12 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         });
     }
     let list = effective(&dir, &id, list_for(&dir, &id));
+    // While a maker tests their draft, the tab shows the draft's unlocks only.
+    let testing = is_draft(list.as_ref());
     let (unlocks, progress, broken, mine, found, sound) = with_store(&dir, |d| {
         (
             (
-                d.unlocks.iter().filter(|u| u.game == id).cloned().collect::<Vec<_>>(),
+                d.unlocks.iter().filter(|u| u.game == id && u.test == testing).cloned().collect::<Vec<_>>(),
                 d.progress.get(&id).cloned().unwrap_or_default(),
                 d.broken.get(&id).cloned().unwrap_or_default(),
                 d.mine.get(&id).cloned(),
@@ -2292,11 +2617,13 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
     let (live_now, connected, hello, session, paused) = live(|m| m.get(&id).map(|l| (true, l.connected, l.hello.clone(), Some(l.session.clone()), l.paused.clone()))).unwrap_or((false, false, None, None, None));
     // The website's unlocks for this account (from another PC, say) count too.
     let mut ids: Vec<u32> = unlocks.iter().map(|u| u.id).collect();
-    if let Some(m) = mine.as_ref().and_then(|m| m.get("unlocks")).and_then(Value::as_array) {
+    if let Some(m) = mine.as_ref().filter(|_| !testing).and_then(|m| m.get("unlocks")).and_then(Value::as_array) {
         ids.extend(m.iter().filter_map(|u| num(u, "id").or_else(|| u.as_u64())).map(|x| x as u32));
     }
     ids.sort();
     ids.dedup();
+    // The website's own unlocks and Beaten/Mastered are for the live list, not the draft.
+    let mine = if testing { None } else { mine };
     let all = list.as_ref().map(entries).unwrap_or_default();
     let total: u64 = all.iter().map(points_of).sum();
     let got: u64 = all.iter().filter(|a| num(a, "id").map(|i| ids.contains(&(i as u32))).unwrap_or(false)).map(points_of).sum();
@@ -2306,12 +2633,50 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         "allowed": true, "list": list, "unlocks": unlocks, "unlocked": ids, "mine": mine, "progress": progress, "broken": broken,
         "points": got, "total": total, "count": if all.is_empty() { list.as_ref().and_then(|l| num(l, "total")).unwrap_or(0) as usize } else { all.len() }, "mastered": all_unlocked(list.as_ref(), &ids.iter().copied().collect()),
         "live": live_now, "connected": connected, "hello": hello, "session": session, "found": found, "sound": sound, "paused": paused, "dev": dev_ok(&app),
+        // A maker is testing their draft list: nothing here counts toward points.
+        "testing": testing,
         // Watched through its ReXGlue unlock file (and whether the file has turned up yet), not the pipe.
         "rex": rex_state(&id),
         "native_known": with_store(&dir, |d| (d.native.contains_key(&id), false)),
         // Its unlock file wasn't found in a long session: the tab asks to be shown the folder.
         "missing_file": with_store(&dir, |d| (d.missing.get(&id).copied().unwrap_or(false), false)),
+        // Unlocks saved on this PC that the profile doesn't have yet, and how many of them the
+        // website turned down for now (it doesn't know the game): the tab says so.
+        "waiting": waiting_of(&dir, &id),
     }))
+}
+
+/// This game's unlocks not on the website yet: {n, held}. Held ones are in sessions the website
+/// refused (asked about again a day later).
+fn waiting_of(dir: &Path, game: &str) -> Value {
+    with_store(dir, |d| {
+        let mut n = 0;
+        let mut held = 0;
+        for u in d.unlocks.iter().filter(|u| u.game == game && !u.synced) {
+            n += 1;
+            if d.sessions.get(&u.session).map(|s| s.refused.is_some()).unwrap_or(false) {
+                held += 1;
+            }
+        }
+        (json!({"n": n, "held": held}), false)
+    })
+}
+
+/// Send now (the Achievements tab): what's waiting goes at once, refused sessions included.
+#[tauri::command]
+pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    with_store(&dir, |d| {
+        let mut c = false;
+        for s in d.sessions.values_mut().filter(|s| s.refused.is_some()) {
+            s.refused = None;
+            c = true;
+        }
+        ((), c)
+    });
+    RETRY_STEP.store(0, Ordering::SeqCst);
+    sync(&app).await;
+    Ok(json!({}))
 }
 
 /// A game the player added themselves that's a copy of a listing: its achievements (session,
@@ -2866,7 +3231,128 @@ pub mod rule {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_phone_games_first_line_has_to_be_its_starts_key() {
+        let key = "0123456789abcdef0123456789abcdef";
+        assert!(same_key(key.as_bytes(), key));
+        assert!(same_key(format!("{key}\r").as_bytes(), key));
+        assert!(!same_key(b"0123456789abcdef0123456789abcdee", key));
+        assert!(!same_key(b"0123456789abcdef", key));
+        assert!(!same_key(br#"{"t":"hello"}"#, key));
+        assert!(!same_key(b"", key));
+    }
+
+    #[test]
+    fn the_log_never_shows_a_phone_channels_key() {
+        assert_eq!(shown_channel("tcp:40123:0123456789abcdef0123456789abcdef"), "127.0.0.1:40123");
+        assert_eq!(shown_channel("/tmp/RecompLauncher/abc.sock"), "/tmp/RecompLauncher/abc.sock");
+    }
+
     use super::*;
+
+    fn sess(id: &str, ended: Option<u64>, server: Option<&str>) -> Session {
+        Session { id: id.into(), game: "g".into(), started: 100, checkins: vec![100, 280], ended, server: server.map(str::to_string), ..Default::default() }
+    }
+
+    #[test]
+    fn only_the_websites_own_no_sets_a_session_aside() {
+        let err = json!({"error": "That recomp isn't on RecompLauncher."});
+        assert_eq!(sent_of(&Ok((200, json!({})))), Sent::Ok);
+        assert_eq!(sent_of(&Ok((404, err.clone()))), Sent::Refused);
+        assert_eq!(sent_of(&Ok((400, err))), Sent::Refused);
+        // A page from something in between, a busy website, or no network: tried again later.
+        assert_eq!(sent_of(&Ok((404, Value::Null))), Sent::Later);
+        assert_eq!(sent_of(&Ok((500, json!({"error": "x"})))), Sent::Later);
+        assert_eq!(sent_of(&Ok((429, json!({"error": "x"})))), Sent::Later);
+        assert_eq!(sent_of(&Err(Error::Msg("offline".into()))), Sent::Later);
+        assert_eq!(sent_of(&Ok((403, json!({"error": "x"})))), Sent::Stop);
+    }
+
+    #[test]
+    fn a_refused_session_waits_a_day_and_the_others_still_go() {
+        let mut d = Store::default();
+        let mut bad = sess("a", None, None);
+        bad.refused = Some(1_000);
+        d.sessions.insert("a".into(), bad);
+        d.sessions.insert("b".into(), sess("b", None, None));
+        let ids = |v: Vec<Session>| v.into_iter().map(|s| s.id).collect::<Vec<_>>();
+        assert_eq!(ids(sessions_to_start(&d, 2_000)), vec!["b"]);
+        assert_eq!(ids(sessions_to_start(&d, 1_000 + REFUSED_RETRY_SECS)), vec!["a", "b"]);
+    }
+
+    #[test]
+    fn an_ended_session_goes_only_with_unlocks_waiting() {
+        let mut d = Store::default();
+        d.sessions.insert("a".into(), sess("a", Some(300), None));
+        d.sessions.insert("b".into(), sess("b", Some(300), None));
+        d.sessions.insert("c".into(), sess("c", Some(300), Some("srv")));
+        d.unlocks.push(Unlock { game: "g".into(), id: 1, session: "b".into(), ..Default::default() });
+        let v: Vec<String> = sessions_to_start(&d, 400).into_iter().map(|s| s.id).collect();
+        assert_eq!(v, vec!["b"]);
+    }
+
+    #[test]
+    fn sessions_left_open_by_a_crash_end_at_their_last_check_in() {
+        let mut d = Store::default();
+        d.sessions.insert("crashed".into(), sess("crashed", None, None));
+        d.sessions.insert("playing".into(), sess("playing", None, None));
+        d.sessions.insert("done".into(), sess("done", Some(500), None));
+        let running: std::collections::HashSet<String> = ["playing".to_string()].into();
+        assert!(close_left_open(&mut d, &running));
+        assert_eq!(d.sessions["crashed"].ended, Some(280));
+        assert_eq!(d.sessions["playing"].ended, None);
+        assert_eq!(d.sessions["done"].ended, Some(500));
+        assert!(!close_left_open(&mut d, &running));
+    }
+
+    #[test]
+    fn retries_wait_longer_each_time_up_to_half_an_hour() {
+        assert_eq!(retry_delay(0), 60);
+        assert_eq!(retry_delay(1), 120);
+        assert_eq!(retry_delay(5), 1920);
+        assert_eq!(retry_delay(40), 1920);
+    }
+
+    #[test]
+    fn check_ins_that_couldnt_go_are_sent_with_the_next() {
+        let mut s = Session { checkins: vec![100, 280, 460, 640], sent_checkins: 2, ..Default::default() };
+        assert_eq!(unsent_checkins(&s), vec![460, 640]);
+        s.sent_checkins = 4;
+        assert!(unsent_checkins(&s).is_empty());
+        // A count from an older store larger than the list is never out of range.
+        s.sent_checkins = 9;
+        assert!(unsent_checkins(&s).is_empty());
+        s.sent_checkins = 0;
+        s.checkins = (0..500).collect();
+        assert_eq!(unsent_checkins(&s).len(), 200);
+        assert_eq!(unsent_checkins(&s)[0], 300);
+    }
+
+    #[test]
+    fn a_store_that_cant_be_read_is_kept_aside_not_written_over() {
+        let d = std::env::temp_dir().join(format!("rl-ach-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("store.json");
+        assert_eq!(load_store(&f).unlocks.len(), 0);
+        std::fs::write(&f, br#"{"unlocks":[{"game":"g","id":3,"source":"memory","at":1,"session":"s","casual":false}]}"#).unwrap();
+        assert_eq!(load_store(&f).unlocks.len(), 1);
+        std::fs::write(&f, b"{\"unlocks\":[{\"game\":\"g\",\"id\":3,").unwrap();
+        assert_eq!(load_store(&f).unlocks.len(), 0);
+        assert!(!f.exists());
+        let kept: Vec<_> = std::fs::read_dir(&d).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("store.json.broken-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(std::fs::read_to_string(d.join(&kept[0])).unwrap().contains("\"id\":3"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_the_websites_own_403_says_not_a_tester() {
+        assert!(from_website(&json!({"error": "Recomp Achievements is in alpha. Apply to be a tester."})));
+        // A block page isn't JSON: the answer reads as nothing.
+        assert!(!from_website(&Value::Null));
+        assert!(!from_website(&json!({"message": "Forbidden"})));
+    }
 
     #[test]
     fn without_a_title_the_one_unlock_file_written_since_the_start_is_the_games() {
@@ -3135,6 +3621,18 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_list_is_marked() {
+        assert!(is_draft(Some(&json!({"draft": true, "achievements": []}))));
+        assert!(!is_draft(Some(&json!({"achievements": []}))));
+        assert!(!is_draft(Some(&json!({"draft": false}))));
+        assert!(!is_draft(None));
+        // Old stores have no "test" on their unlocks: they're real ones.
+        let u: Unlock = serde_json::from_value(json!({"game": "g", "id": 1, "source": "memory", "at": 1, "session": "s", "casual": false})).unwrap();
+        assert!(!u.test);
+        assert!(serde_json::to_value(&u).unwrap().get("test").is_none());
+    }
+
+    #[test]
     fn rules_are_tested_against_memory() {
         let mem: Vec<u8> = (0..64u32).map(|i| i as u8).collect();
         let read = |a: u32, n: u32| -> Option<Vec<u8>> { (a + n <= 64).then(|| mem[a as usize..(a + n) as usize].to_vec()) };
@@ -3170,15 +3668,17 @@ mod tests {
         assert_eq!(rule::eval(&r, &read).ok().unwrap()["true"], json!(true));
     }
 
-    #[cfg(unix)]
+    #[cfg(all(unix, not(target_os = "android")))]
     #[test]
     fn the_channel_takes_a_game_and_reads_its_lines() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         rt.block_on(async {
             let sid = new_session_id();
             assert_eq!(sid.len(), 16);
-            let (name, listener) = open_channel(&sid).unwrap();
+            let (name, listener, key) = open_channel(&sid).unwrap();
             assert!(name.len() < 100);
+            // A PC channel is a socket only this user can reach: no key to send first.
+            assert!(key.is_none());
             let client = tokio::spawn({
                 let name = name.clone();
                 async move {
