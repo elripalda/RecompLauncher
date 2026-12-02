@@ -160,11 +160,15 @@ fn named<'a>(assets: &'a [Asset], p: &str) -> Vec<&'a Asset> {
 /// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip,
 /// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, LLVM-23.1.3-Linux-X64.tar.xz.
 fn dependency(n: &str, w: &[String]) -> bool {
-    const TOOLS: [&str; 12] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "cmake-", "ninja-", "clang+llvm-"];
-    // LLVM's own builds are llvm-<version>: a game named llvm-something has a word there instead.
-    let llvm = n.strip_prefix("llvm-").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    const TOOLS: [&str; 10] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "clang+llvm-"];
+    // By the tools' own names only, so games named ninja-something or cmake-something still
+    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac.
+    let versioned = |tool: &str| n.strip_prefix(tool).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    let ninja = n.strip_prefix("ninja-").is_some_and(|rest| ["linux", "win", "mac"].iter().any(|s| rest.starts_with(s)));
     TOOLS.iter().any(|p| n.starts_with(p))
-        || llvm
+        || versioned("llvm-")
+        || versioned("cmake-")
+        || ninja
         || w.iter().any(|x| matches!(x.as_str(), "devel" | "toolchain" | "toolchains"))
 }
 
@@ -768,6 +772,16 @@ mod tests {
     #[test]
     fn a_game_named_llvm_something_is_still_the_game() {
         assert!(pick(&[a("llvm-quest-v1.0-windows-x64.zip")], "windows", "x64", None).is_some());
+    }
+
+    #[test]
+    fn a_game_named_ninja_something_is_still_the_game() {
+        assert!(pick(&[a("ninja-gaiden-ii-windows-x64.zip")], "windows", "x64", None).is_some());
+    }
+
+    #[test]
+    fn a_game_named_cmake_something_is_still_the_game() {
+        assert!(pick(&[a("cmake-quest-v1.0-windows-x64.zip")], "windows", "x64", None).is_some());
     }
 
     #[test]
