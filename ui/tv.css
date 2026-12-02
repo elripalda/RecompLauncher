@@ -745,6 +745,10 @@ body.light .tv-fcase .wl{background:#c9dcec}
 .tv-fcase .refl img{object-position:50% 100%}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2)}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2 + 538px + 124px)}
+/* On a short stage the row is drawn down (--fk, from fit() in tv.js) so the case in front and its
+   caption sit between the bar and the hints. At full height --fk is 1 and nothing changes. */
+.tv-flow-row{transform-origin:50% 0;scale:var(--fk,1) var(--fk,1) var(--fk,1);top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2)}
+.tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
 .tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */

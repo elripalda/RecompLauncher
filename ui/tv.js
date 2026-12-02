@@ -173,6 +173,9 @@
     // they all fit under the bar.
     st.classList.toggle('short', H < 1000);
     st.classList.toggle('shorter', H < 880);
+    // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
+    // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.
+    st.style.setProperty('--fk', Math.min(1, Math.max(0.5, (H - 256) / 800)).toFixed(3));
     TV.h = H;
     if (zoomed()) {
       // Laid out and painted at the screen's own pixels (sharp words, and no big picture of the
@@ -918,6 +921,8 @@
   const flowSc = a => a <= 1 ? 1 - 0.17 * a : Math.max(0.6, 0.83 - 0.06 * (a - 1));
   const flowHw = a => FLOW_W / 2 * flowSc(a) * Math.cos(Math.min(a, 1) * FLOW_YAW * Math.PI / 180);
   const FLOW_X = [0];
+  // How much Cover Flow is drawn down to fit a short screen (set with the stage's size in fit()).
+  const flowK = () => Number(stage() && stage().style.getPropertyValue('--fk')) || 1;
   for (let n = 1; n <= 9; n++) FLOW_X[n] = FLOW_X[n - 1] + flowHw(n - 1) + FLOW_GAP + flowHw(n);
   function flowGeom(d) {
     const a = Math.abs(d), sg = d < 0 ? -1 : 1;
@@ -3797,6 +3802,7 @@
     const max = at.max, room = at.room;
     const v = want < 0 ? -give(-want, room) : want > max ? max + give(want - max, room) : want;
     at.now = v;
+    if (at.flow) { FLOW.pos = at.flow.p0 - at.dx / at.flow.step; flowPaint(); return; }
     if (at.axis === 'y') {
       if (v >= 0 && v <= max) return setScroll(v);
       at.sc.style.transform = `translateY(${-v}px)`;
@@ -3833,6 +3839,13 @@
         at.max = heldMax = Math.max(0, at.sc.scrollHeight - reg.clientHeight + 40);
         at.room = reg.clientHeight;
         at.sc.style.transition = 'none';
+      } else if (at.row.classList.contains('tv-flow-row')) {
+        // Cover Flow: the row itself never moves; the finger moves the point the cases are laid out
+        // around, one case per case-width dragged, and lets go on the nearest one.
+        if (FLOW.row !== at.row) { FLOW.row = at.row; FLOW.items = $$('.tv-fcase', at.row); }
+        if (!FLOW.items.length) { touch.at = null; return; }
+        if (FLOW.raf) { cancelAnimationFrame(FLOW.raf); FLOW.raf = 0; FLOW.last = 0; }
+        at.flow = { p0: FLOW.pos, step: (FLOW_X[1] - FLOW_X[0]) * flowK() };
       } else {
         const view = at.row.parentElement;
         at.x0 = rowX(at.row);
@@ -3854,6 +3867,12 @@
     const tr = at.trail, a = tr[0], b = tr[tr.length - 1], dt = Math.max(16, b[0] - a[0]), k = TV.k || 1;
     const speed = ((at.axis === 'y' ? b[2] - a[2] : b[1] - a[1]) / k) / dt;
     const fresh = performance.now() - b[0] < 80;
+    if (at.flow) {
+      const n = FLOW.items.length, go = FLOW.pos - (fresh ? speed * 320 : 0) / at.flow.step;
+      const el = FLOW.items[Math.max(0, Math.min(n - 1, Math.round(go)))];
+      if (el) focus(el); else flowPaint();
+      return;
+    }
     const from = at.now == null ? (at.axis === 'y' ? at.y0 : at.x0) : at.now;
     const to = Math.max(0, Math.min(at.max, from - (fresh ? speed * 320 : 0)));
     if (at.axis === 'y') {
