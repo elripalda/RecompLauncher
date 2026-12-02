@@ -135,6 +135,8 @@ html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
 .tv-rowview.chips{padding-top:6px;padding-bottom:22px}
+/* The filter chips stop before the page's scroll rail on the right, instead of running under it. */
+.tv-rowview.chips{clip-path:inset(-20px calc(var(--sx,96px) - 40px) -20px 0)}
 .tv-chips{gap:10px}
 .tv-chip-pill{position:absolute;left:0;top:0;height:56px;width:0;border-radius:999px;background:var(--tvink,#F4F8FC);transition:transform .38s cubic-bezier(.2,.8,.2,1),width .38s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .tv-chip{position:relative;z-index:1;height:56px;padding:0 24px;border-radius:999px;display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:20px;color:var(--tvsoft,#c9d3e0);border:1.5px solid rgba(var(--tvinkrgb,244,248,252),.16);background:transparent;transition:color .3s,border-color .3s}
