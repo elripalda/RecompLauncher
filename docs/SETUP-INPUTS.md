@@ -94,6 +94,21 @@ This is an illustrative integration: use arguments that the actual project suppo
 - A key no format's `requires` names is always asked for. A key a format names must be required
   (not `optional`).
 - `requires` names only key inputs (role `key`). File extension rules must not overlap.
+- **Any input's formats can use `requires`, not only the game's.** A row a format names is shown
+  while a file of that format is picked in a row that's shown itself, and then holds Set Up like
+  any required row until it's picked. `requires` only shows rows: it never picks a file, and never
+  blocks anything except through the row it shows. A file left picked in a row that isn't shown
+  any more asks for nothing. An input can't require itself, directly or through others
+  (A requires B requires A): the launcher refuses the file.
+
+An optional input can ask for the keys too. Here a player with a .nup sees prod.keys only once they
+add DLC that is an encrypted .nsp; DLC already unpacked to a folder needs none:
+
+```json
+{"id": "dlc", "label": "The DLC (optional)", "role": "dlc", "optional": true,
+ "formats": [{"type": "folder"},
+             {"type": "file", "extensions": ["nsp"], "requires": ["prod"]}]}
+```
 - **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
   still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
   name. Nothing is kept for every game any more. New files write the form above, not `shared`.

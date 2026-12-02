@@ -86,7 +86,7 @@
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   },
-                  "description": "IDs of required key inputs (role key) in this manifest, asked for only while a file of this format is picked: a Switch game's prod.keys and title.keys on its XCI and NSP formats, never on .nup."
+                  "description": "IDs of required key inputs (role key) in this manifest, asked for only while a file of this format is picked, in any input that is asked for itself (an optional DLC .nsp can ask for the keys too): a Switch game's prod.keys and title.keys on its XCI and NSP formats, never on .nup. An input cannot require itself, directly or through another."
                 }
               },
               "additionalProperties": false

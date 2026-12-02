@@ -322,6 +322,7 @@ pub fn validate(p: &Profile) -> Result<(), String> {
             }
         }
     }
+    if goes_round(p) { return Err("An input can't require itself, directly or through another input.".into()); }
     let declarations: BTreeSet<_> = p.inputs.iter().map(|i| i.id.as_str()).chain(p.skipped_inputs.iter().map(String::as_str)).collect();
     let mut texts: Vec<&str> = p.start.iter().flat_map(|s| s.args.iter().chain(s.env.values()).map(String::as_str)).collect();
     texts.extend(p.prepare.iter().flat_map(|pr| pr.args.iter().map(String::as_str)));
@@ -387,17 +388,50 @@ fn from_nup(i: &Input, held: &crate::nup::Contents, dlc_rows: usize) -> bool {
         _ => false,
     }
 }
+/// What a format of this input names in `requires`, any of its formats.
+fn named_by<'a>(p: &'a Profile, id: &str) -> Vec<&'a str> {
+    p.inputs.iter().filter(|i| i.id == id).flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect()
+}
+
+/// An input that asks for itself, directly or through others (A requires B requires A): it would
+/// never settle whether it's shown.
+fn goes_round(p: &Profile) -> bool {
+    p.inputs.iter().any(|start| {
+        let mut seen = BTreeSet::new();
+        let mut todo = named_by(p, &start.id);
+        while let Some(id) = todo.pop() {
+            if id == start.id { return true; }
+            if seen.insert(id) { todo.extend(named_by(p, id)); }
+        }
+        false
+    })
+}
+
+/// The inputs that count now (Row::active). One no format names always counts. One a format names
+/// counts while a file of that format is picked in an input that counts itself, any input, not
+/// only the game's: an optional firmware folder can ask for the keys. Worked out from the ones
+/// that always count, outward, so a file left picked in an input nothing asks for any more asks
+/// for nothing either. validate refuses cycles, so this ends.
+fn counted<'a>(p: &'a Profile, g: &Installed) -> BTreeSet<&'a str> {
+    let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
+    let mut counted: BTreeSet<&str> = p.inputs.iter().map(|i| i.id.as_str()).filter(|id| !referenced.contains(id)).collect();
+    loop {
+        let sources = p.inputs.iter().filter(|i| counted.contains(i.id.as_str()));
+        let picks = sources.filter_map(|i| selected(i, g).map(|path| (i, path)));
+        let asked: Vec<&str> = picks.flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
+        let before = counted.len();
+        counted.extend(asked);
+        if counted.len() == before { return counted; }
+    }
+}
+
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
     validate(p)?;
     let held = held(p, g);
     let dlc_rows = p.inputs.iter().filter(|i| i.role == "dlc" && i.picked()).count();
-    let dependencies: BTreeSet<&str> = p.inputs.iter().filter(|i| i.shared.is_empty()).filter_map(|i| selected(i, g).map(|path| (i, path)))
-        .flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
-    // A key a format names counts only while a file of that format is picked; one no format names
-    // always counts. (validate lets no other input be named.)
-    let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
+    let counted = counted(p, g);
     Ok(p.inputs.iter().map(|i| {
-        let active = !referenced.contains(i.id.as_str()) || dependencies.contains(i.id.as_str());
+        let active = counted.contains(i.id.as_str());
         let runtime = i.role == "runtime";
         let off = runtime && g.runtime_off.contains(&i.id);
         // The game's release has its own file there (not the launcher's copy): it's used as it is.
@@ -764,6 +798,77 @@ mod tests {
         let mut not_key = p.clone(); not_key.inputs[1].role = "dlc".into();
         assert!(validate(&not_key).is_err());
         fs::remove_dir_all(dir).unwrap();
+    }
+    /// A .nup game whose optional firmware (a folder or a .zip) needs prod.keys, as an XCI does.
+    fn firmware_profile() -> Profile {
+        serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["keys"] }] },
+            { "id": "firmware", "label": "Your Switch's firmware", "role": "dlc", "optional": true,
+              "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap()
+    }
+    fn active(p: &Profile, g: &Installed, dir: &Path, id: &str) -> bool {
+        rows(p, g, dir).unwrap().into_iter().find(|r| r.id == id).unwrap().active
+    }
+    #[test]
+    fn a_firmware_pick_asks_for_the_keys_and_taking_it_away_hides_them() {
+        let p = firmware_profile();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "keys"), "a .nup alone needs no keys");
+        assert!(resolve(&p, &g, &dir).is_ok());
+        // A firmware folder, or its .zip: the keys are asked for, and hold Set Up until picked.
+        let folder = dir.join("firmware"); fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("firmware.zip"); fs::write(&zip, b"zip").unwrap();
+        for pick in [folder, zip] {
+            g.setup_inputs.insert("firmware".into(), pick);
+            assert!(active(&p, &g, &dir, "keys"));
+            assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        }
+        // Taken away: the keys row goes again.
+        g.setup_inputs.remove("firmware");
+        assert!(!active(&p, &g, &dir, "keys"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_file_left_picked_in_a_row_nothing_asks_for_asks_for_nothing() {
+        // prod.keys asks for title.keys. With a .nup, prod.keys isn't asked for, so the prod.keys
+        // file picked for an XCI before doesn't bring title.keys back.
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["prod"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": ["title"] }] },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        let prod = dir.join("prod.keys"); fs::write(&prod, b"keys").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        g.setup_inputs.insert("prod".into(), prod);
+        assert!(active(&p, &g, &dir, "prod") && active(&p, &g, &dir, "title"));
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "prod") && !active(&p, &g, &dir, "title"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_input_that_requires_itself_directly_or_through_another_is_refused() {
+        let with = |prod: &[&str], title: &[&str]| -> Profile {
+            serde_json::from_value(serde_json::json!({ "inputs": [
+                { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["prod"] }] },
+                { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": prod }] },
+                { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": title }] }
+            ]})).unwrap()
+        };
+        assert!(validate(&with(&["title"], &[])).is_ok());
+        let round = "An input can't require itself, directly or through another input.";
+        assert_eq!(validate(&with(&["prod"], &[])).unwrap_err(), round);
+        assert_eq!(validate(&with(&["title"], &["prod"])).unwrap_err(), round);
     }
     #[test]
     fn scope_and_paths_are_closed() {

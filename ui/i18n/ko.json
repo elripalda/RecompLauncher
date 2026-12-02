@@ -2797,6 +2797,7 @@
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "Dreamcast 업적은 지금은 게임 이벤트로 작동합니다. Dreamcast에서는 아직 메모리 규칙을 읽지 않습니다.",
  "File formats cannot overlap; each extension must have one dependency rule.": "파일 형식은 겹칠 수 없습니다. 확장자마다 종속성 규칙이 하나씩 있어야 합니다.",
  "Format dependencies must name a required key input in this profile.": "형식 종속성은 이 프로필의 필수 키 입력을 지정해야 합니다.",
+ "An input can't require itself, directly or through another input.": "입력은 직접이든 다른 입력을 거쳐서든 자기 자신을 요구할 수 없습니다.",
  "Hit counts are left out: the tester reads once.": "적중 횟수는 제외됩니다. 테스터는 한 번만 읽습니다.",
  "If you copy it, the current save is backed up first.": "복사하면 현재 저장 데이터가 먼저 백업됩니다.",
  "Input destination isn't a regular file.": "입력 대상이 일반 파일이 아닙니다.",

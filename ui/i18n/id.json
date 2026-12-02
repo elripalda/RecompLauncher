@@ -2797,6 +2797,7 @@
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "Untuk sekarang, pencapaian Dreamcast bekerja lewat event game: aturan memori belum dibaca di Dreamcast.",
  "File formats cannot overlap; each extension must have one dependency rule.": "Format file tidak boleh tumpang tindih; setiap ekstensi harus punya satu aturan dependensi.",
  "Format dependencies must name a required key input in this profile.": "Dependensi format harus menyebut input kunci yang wajib di profil ini.",
+ "An input can't require itself, directly or through another input.": "Sebuah input tidak bisa mewajibkan dirinya sendiri, langsung maupun lewat input lain.",
  "Hit counts are left out: the tester reads once.": "Jumlah hit tidak disertakan: penguji membaca satu kali.",
  "If you copy it, the current save is backed up first.": "Jika kamu menyalinnya, save saat ini dicadangkan dulu.",
  "Input destination isn't a regular file.": "Tujuan input bukan file biasa.",

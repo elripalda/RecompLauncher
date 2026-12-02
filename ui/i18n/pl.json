@@ -2797,6 +2797,7 @@
  "Dreamcast achievements work through the game's events for now: memory rules aren't read on Dreamcast yet.": "Osiągnięcia na Dreamcasta działają na razie przez zdarzenia gry: reguły pamięci nie są jeszcze odczytywane na Dreamcaście.",
  "File formats cannot overlap; each extension must have one dependency rule.": "Formaty plików nie mogą się nakładać; każde rozszerzenie musi mieć jedną regułę zależności.",
  "Format dependencies must name a required key input in this profile.": "Zależności formatu muszą wskazywać wymagane wejście klucza w tym profilu.",
+ "An input can't require itself, directly or through another input.": "Wejście nie może wymagać samego siebie, bezpośrednio ani przez inne wejście.",
  "Hit counts are left out: the tester reads once.": "Liczniki trafień są pomijane: tester odczytuje raz.",
  "If you copy it, the current save is backed up first.": "Jeśli go skopiujesz, najpierw zostanie zrobiona kopia zapasowa bieżącego zapisu.",
  "Input destination isn't a regular file.": "Miejsce docelowe wejścia nie jest zwykłym plikiem.",
