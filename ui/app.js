@@ -36,7 +36,7 @@ const S = {
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), settingUp: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
-  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, easy: new Set(), easyAll: new Set(), shelf: {}, slide: 0, lq: '',
+  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
   lib: { sel: null, filter: 'all', sort: 'played' },
@@ -117,17 +117,17 @@ window.dropIcon = (k) => {
 const isAI = (a) => !!(a && a.ai);
 // Something the player has to do by hand before the first play, from the game's boot profile.
 // A community server, not the game itself: it starts the server, so its button says so.
-// The profiles built into the launcher: only while the catalog doesn't carry every profile itself
-// ("boot_all"), and when there's no catalog at all.
 // How a game's profile did (Easy Setup, a settings change), for the admin: sent with the usage
 // reports, only when the player allows them.
 function profileSaid(id, step, ok, err) { invoke('profile_report', { id, step, ok, error: err ? String(err && err.message ? err.message : err) : null }).catch(() => {}); }
 window.profileSaid = profileSaid;
-function builtinBoot() { return (S.cat && S.cat.boot_all) ? {} : (S.bootBuiltin || {}); }
-const isServer = (a) => !!(((a && a.boot) || builtinBoot()[a && a.id] || {}).server);
+// A fact about the game the store keeps on its listing (player_note, multiplayer, server). Catalogs
+// from before they moved there carry them in its old-style boot profile.
+const listingFact = (a, k) => (a && a[k] != null ? a[k] : ((a && a.boot) || {})[k]);
+const isServer = (a) => !!listingFact(a, 'server');
 // A line on what the player's copy should look like, by the console it's from (How to Set Up).
 function setupGuide(a) {
-  const b = (a && a.boot) || builtinBoot()[a && a.id] || {};
+  const b = (a && a.boot) || {};
   const w = String((b.files || {}).what || '');
   if (!w || /no game data/i.test(w)) return '';
   if (/\bN64\b|\.z64/i.test(w)) return t('Use your own ROM: .z64, .n64 and .v64 all work. When you pick it, the launcher checks it\'s the right game and version, then puts it where the game reads it.');
@@ -139,7 +139,7 @@ function setupGuide(a) {
   return '';
 }
 // More than one player (split-screen, co-op, online), from its README or its labels in the store.
-const isMulti = (a) => !!((((a && a.boot) || builtinBoot()[a && a.id] || {}).multiplayer) || (a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x)))));
+const isMulti = (a) => !!(listingFact(a, 'multiplayer') || (a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x)))));
 // A game's tags (Widescreen, 60 FPS, Online…), as the site lists them. They stay in English.
 const tagsOf = (a) => (a && Array.isArray(a.tags) ? a.tags.filter((x) => typeof x === 'string' && x.trim()) : []);
 // Where the facts about the original game came from, for the line under them: LaunchBox's
@@ -176,8 +176,7 @@ function moreLike(a, max = 12) {
     .filter(([x], i, all) => { const k = x.title || x.game || x.id; return all.findIndex(([y]) => (y.title || y.game || y.id) === k) === i; })
     .slice(0, max).map(([x]) => x);
 }
-const bootNote = (a) => String(((a && a.boot) || builtinBoot()[a && a.id] || {}).player_note || '');
-invoke('boot_builtin').then((b) => { S.bootBuiltin = b || {}; }).catch(() => {});
+const bootNote = (a) => String(listingFact(a, 'player_note') || '');
 const LOADED = new Set();
 // A picture through the disk cache; one that has loaded before shows at once instead of fading in again.
 const pic = (u, cls = '', more = '') => { const s = media(u); if (!s) return ''; const c = [cls, LOADED.has(s) ? 'ld' : ''].filter(Boolean).join(' '); return `<img src="${esc(s)}" alt=""${c ? ` class="${c}"` : ''}${more ? ' ' + more : ''} decoding="${LOADED.has(s) ? 'sync' : 'async'}">`; };
@@ -284,17 +283,21 @@ const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.
 // After an update, one built again from what its setup step kept doesn't need the copy either.
 const copyNotNeeded = (id) => { const su = S.setup[id], st = setupStatus(id); return !!(su && su !== 'loading' && !su.copy && st && ((st.ready && st.reason === 'built') || (updateBuildDue(id) && st.detail === 'kept'))); };
 const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it\'s built again from what it kept last time.') : tf('Your copy isn\'t here anymore. {name} doesn\'t need it: it\'s already built.', { name: (byId(id) || S.library[id] || { name: id }).name });
-// Turnkey: the launcher sets it up for the player (Easy Setup, or a boot profile that puts their
-// files where the game reads them), with no setup steps on its first start.
-const TURNKEY_HOW = ['folder', 'flag', 'env', 'setup'];
+// The launcher hands the player's copy to the game: Easy Setup, as the core says (S.easy, from
+// game_support), and not skipped. Otherwise the game asks for it itself on its first start.
 // A game of a multi-game recomp is set up as its recomp is.
-// The launcher hands the player's copy to the game (Easy Setup, or a boot profile that puts it where
-// the game reads it). Otherwise the game asks for it itself on its first start.
 // (Never on Android: a game there is an app that keeps its own files, out of the launcher's reach.)
-const feedsCopy = (a) => S.os !== 'android' && (S.easy.has(a.parent || a.id) || TURNKEY_HOW.includes(String((((a.boot) || builtinBoot()[a.parent || a.id] || {}).files || {}).how || '')));
-const turnkey = (a) => !!a && !a.soon && !needsSetup(a) && S.os !== 'android' && (S.easy.has(a.parent || a.id) || TURNKEY_HOW.includes(String((((a.boot) || builtinBoot()[a.parent || a.id] || {}).files || {}).how || '')));
-// Turnkey recomps first, each group in the order it had. Nothing is left out.
-const turnkeyFirst = (list) => [...list.filter(turnkey), ...list.filter((a) => !turnkey(a))];
+const feedsCopy = (a) => S.os !== 'android' && S.easy.has(a.parent || a.id);
+// Turnkey: the launcher sets it up for the player, with no setup steps on its first start.
+const turnkey = (a) => !!a && !a.soon && !needsSetup(a) && feedsCopy(a);
+// A game shown as an Easy Setup game (the tile badge and game page tag, the Easy Setup filter, the
+// Ready to Play and Drop in Your Copy rows, and the sorting that puts them first; desktop and Big
+// Picture): one the launcher sets up whose setup is the project's own file or our profile turned
+// on for it by hand (the core's `tag`), never an older profile of ours. Those still set up the same
+// way (turnkey); they just aren't shown as Easy Setup games.
+const easyTag = (a) => turnkey(a) && !!(supOf(a) || {}).tag;
+// Easy Setup recomps first, each group in the order it had. Nothing is left out.
+const turnkeyFirst = (list) => [...list.filter(easyTag), ...list.filter((a) => !easyTag(a))];
 // Games added to the Library without installing them yet (like a store's library): id → when.
 // Text Size: the whole window zoomed, like a browser's zoom, and kept for next time.
 const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5];
@@ -332,6 +335,8 @@ async function addToLibrary(id) {
   const a = byId(id);
   render(true);
   if (a && a.soon) return toast(tf('{name} is saved. We\'ll let you know when it comes out.', { name: a.name }));
+  // A computer's game saved from a phone (PC Discovery, phone.js): it's for the PC launcher.
+  if (a && a.pc_only) return toast(S.account && S.account.signedIn ? tf('{name} is saved. It\'s in your Library on your PC.', { name: a.name }) : tf('{name} is saved. Sign in to find it on your PC too.', { name: a.name }));
   toast(tf('{name} is in your Library. Install it whenever you like.', { name: a ? a.name : id }));
 }
 async function removeFromLibrary(id) {
@@ -1213,7 +1218,7 @@ function poster(a, mine, inst, wide, w, rank) {
   // One label at the bottom: with a versions count there, Setup Required stays on the game's page
   // and its install button, and Easy Setup shrinks to its icon, so nothing overlaps on small posters.
   const easy = S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? (vg ? '' : `<span class="badge easy setupreq">${WRENCH.replace(/18/g, '13')}${esc(t('Setup Required'))}</span>`)
-    : !S.library[a.id] && turnkey(a) ? (vg ? `<span class="badge easy ico" title="${esc(t('Easy Setup'))}" aria-label="${esc(t('Easy Setup'))}">${DISC_S}</span>` : `<span class="badge easy">${DISC_S}${esc(t('Easy Setup'))}</span>`) : '';
+    : !S.library[a.id] && easyTag(a) ? (vg ? `<span class="badge easy ico" title="${esc(t('Easy Setup'))}" aria-label="${esc(t('Easy Setup'))}">${DISC_S}</span>` : `<span class="badge easy">${DISC_S}${esc(t('Easy Setup'))}</span>`) : '';
   const vers = vg ? `<span class="badge vers" title="${esc(tn(vg.list.length, '1 version', '{n} versions'))}">${LAYERS}${fmtNum(vg.list.length)}</span>`
     : inst > 1 && !prog ? `<span class="badge tl" title="${esc(tn(inst, '1 installed', '{n} installed'))}">${LAYERS}${esc(tn(inst, '1 installed', '{n} installed'))}</span>` : '';
   // Only two feature flags on a card: Easy Setup and the versions count (icons when both). Great
@@ -1421,85 +1426,42 @@ function askSupportUrl(a, ask) {
   if (isLab(a.repo)) return `${repoHome(a.repo)}/-/issues/new?issue[title]=${encodeURIComponent(title)}&issue[description]=${encodeURIComponent(body)}`;
   return `${repoIssues(a.repo)}/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 }
-// What a recomplauncher.json covers, the way support_local counts it, for a file the catalog
-// carries as the project's own (a release the store checked, or a Forgejo project's repo file).
-function fileCovers(p) {
-  const list = (v) => Array.isArray(v) && v.length > 0;
-  const game = p && p.game && typeof p.game === 'object' ? p.game : null;
-  // The player's copy asked for through named inputs (no `game` block) is Easy Setup too: a
-  // required input of role game or disc that isn't a shared key, as the site counts it.
-  const inputs = Array.isArray(p && p.inputs) ? p.inputs : [];
-  const copyInput = inputs.some((i) => i && !i.optional && !i.shared && ['game', 'disc'].includes(i.role || 'game'));
-  // A `game` block needs a program to start, as in Profile::easy_setup.
-  const started = !!(p && p.start);
-  return {
-    easy_setup: (started && !!game) || copyInput,
-    settings: list(p && p.settings),
-    prepare: !!(p && p.prepare),
-    verified: !!game && (list(game.dumps) || list(game.check && game.check.ids)),
-    saves: list(p && p.saves),
-  };
-}
-// Where a game's setup comes from. 'own': the launcher has the project's own file (in the
-// installed release, the copy of a checked release the catalog carries, or a Forgejo repo the
-// launcher reads itself). 'unchecked': the store says the release has one, but the catalog
-// carries no copy, so the launcher hasn't read it and claims nothing from it until it's
-// installed (the copy can be missing because the file is broken, or for another reason). 'repo':
-// only its repo has one, which the launcher never reads for GitHub or GitLab. '' otherwise.
-function supportSource(a, local, sup) {
-  if (local || a.launcher_from === 'repo') return 'own';
+// Where a game's setup comes from, for the box's chip and its Ask. 'own': the project's own file
+// (the core's answer: the installed folder's, or the catalog's copy of the release's). 'unchecked':
+// the store says the release has one, but the catalog carries no copy, so the launcher hasn't read
+// it and claims nothing from it until it's installed (the copy can be missing because the file is
+// broken, or for another reason). 'repo': only its repo has one, which the launcher never reads.
+// 'ours': our profile, turned on by hand for this game, is what sets it up, whatever the store says
+// the release has. '' otherwise.
+function supportSource(a, core, sup) {
+  if (core && (core.from === 'folder' || core.from === 'release')) return 'own';
+  if (core && core.from === 'ours') return 'ours';
   const sdk = sup ? sup.sdk : '';
-  if (sdk === 'release') return a.launcher ? 'own' : 'unchecked';
+  if (sdk === 'release') return 'unchecked';
   if (sdk === 'repo') return 'repo';
   return '';
 }
-// Each feature's state: 'p' the project's own file, 'l' RecompLauncher, '' nobody yet, 'na' a
-// setup step the project's own file leaves out (not needed, so not shown). The setup features
-// come from one file at runtime (the project's, else ours, never a mix), so with the project's
-// own file they're the project's or nothing. Copy checks and save folders can come from us too.
-function supportStates(a, local, sup, source) {
+// Each feature's state, as the core says (game_support / support_local): 'p' the project's own
+// file, 'l' RecompLauncher (our profile, or a part it fills in), '' nobody yet, 'na' a setup step
+// the project's own file leaves out (not needed, so not shown). Copy checks and save folders the
+// catalog names itself are RecompLauncher's too.
+function supportStates(a, core, source) {
   const own = source === 'own';
-  // Only the file the launcher reads counts, never the catalog's labels alone: they were counted
-  // from the file as the store found it, even one the launcher can't read.
-  const file = local || (own ? fileCovers(a.launcher) : null);
-  // Before it's installed, Easy Setup is the project's only when Install offers it (the
-  // easy_setup command, from the same file), so the box and the button agree.
-  const easyOffered = !!local || !!(S.easyAll && S.easyAll.has(a.parent || a.id));
-  const theirs = (k) => own && !!file && !!file[k] && (k !== 'easy_setup' || easyOffered);
-  const boot = a.boot || builtinBoot()[a.id] || {};
-  const files = boot.files && typeof boot.files === 'object' ? boot.files : null;
-  // Offline, without the catalog's labels: what our boot profile does.
-  const guess = {
-    easy_setup: !!(files && TURNKEY_HOW.includes(files.how)) || S.easy.has(a.id),
-    settings: !!(boot.settings && (boot.settings.settings || []).length),
-    prepare: !!(boot.setup || boot.prepare),
-    verified: !!(files && files.sha256),
-  };
-  // With a release file the launcher hasn't read, the catalog's labels describe that file, while
-  // Install uses our boot profile: what it does is the guess.
-  const ours = (k) => (sup && source !== 'unchecked' ? sup[k] === 'launcher' : !!guess[k]);
-  const setup = (k) => {
-    if (theirs(k)) return 'p';
-    if (own) return k === 'prepare' ? 'na' : '';
-    return ours(k) ? 'l' : '';
-  };
+  const of = (k) => (core && (core[k] === 'p' || core[k] === 'l') ? core[k] : '');
   const named = (v) => Array.isArray(v) && v.length > 0;
   const copyIds = Array.isArray(a.copy_ids) ? a.copy_ids.length > 0 : !!a.copy_ids;
-  // Our profile's save folders count only when no file of the project's comes first.
-  const ourSaves = named(a.saves) || (!own && !!a.launcher && named(a.launcher.saves));
-  const pick = (k, oursToo) => (theirs(k) ? 'p' : oursToo ? 'l' : '');
+  const or = (k, oursToo) => of(k) || (oursToo ? 'l' : '');
   return {
-    easy_setup: setup('easy_setup'),
-    settings: setup('settings'),
-    prepare: setup('prepare'),
-    verified: pick('verified', copyIds || ours('verified')),
-    saves: pick('saves', ourSaves),
+    easy_setup: of('easy_setup'),
+    settings: of('settings'),
+    prepare: of('prepare') || (own ? 'na' : ''),
+    verified: or('verified', copyIds),
+    saves: or('saves', named(a.saves)),
   };
 }
 // Launcher Support, a box on Overview under Before You Play: what RecompLauncher can do for this
 // recomp, and whether the project's own recomplauncher.json or RecompLauncher makes each part work.
-// From the catalog's "support", the recomp's own file in its folder (asked for once, for an
-// installed game), or (offline) its boot profile.
+// Only the core's answer (supOf): the window never works it out from the files itself.
 const SUP_TIP = {
   p: N_('From the project: its own recomplauncher.json sets this up.'),
   l: N_('From RecompLauncher: the launcher does this for the game.'),
@@ -1533,11 +1495,20 @@ function supportAsk(a, source, rows) {
 }
 // "A, B and C" in the player's language.
 const listOf = (w) => { try { return new Intl.ListFormat(curLocale(), { type: 'conjunction' }).format(w); } catch (e) { return w.join(', '); } };
-// The installed release's own recomplauncher.json, read once per set of installed files. Each
+// An installed game's Launcher Support (support_local), read once per set of installed files. Each
 // answer keeps the key of the files it was read from, so an update, a version switch, a move to
 // another library, a local build rebuilt in place or a library synced from another PC all read
 // it again, whichever way the change arrived.
 S.supLocal = {};
+// A game's Launcher Support, the core's answer: the installed release's once the game page has read
+// it again (supLocalFor; no core call per tile), else the one game_support gave for every game.
+// Null: nothing sets it up.
+function supOf(a) {
+  const rid = a.parent || a.id;
+  const g = S.library[rid], known = S.supLocal[rid];
+  if (g && known && known.key === supLocalKey(g)) return known.v;
+  return (S.sup || {})[rid] || null;
+}
 const supLocalKey = (g) => `${g.path}@${g.tag}@${g.updated_at || 0}`;
 function supLocalFor(id) {
   const g = S.library[id];
@@ -1571,11 +1542,12 @@ function supportProblemCard(a, problem) {
 function supportCard(a) {
   if (!a || a.soon) return '';
   const id = a.id;
-  const local = supLocalFor(id);
-  if (local && local.problem) return supportProblemCard(a, String(local.problem));
+  supLocalFor(id);
+  const core = supOf(a);
+  if (core && core.problem) return supportProblemCard(a, String(core.problem));
   const sup = a.support && typeof a.support === 'object' ? a.support : null;
-  const source = supportSource(a, local, sup);
-  const st = supportStates(a, local, sup, source);
+  const source = supportSource(a, core, sup);
+  const st = supportStates(a, core, source);
   const hh = a.handheld && a.handheld.ok;
   const devices = hh ? (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') : '';
   // Backups need someone to say where the game saves. Nothing is guessed, so with neither the
@@ -1607,7 +1579,7 @@ function supportCard(a) {
   const row = (r) => `<div class="sup-row${r.s ? ' on st-' + r.s : ''}"><span class="sup-ib">${svg(r.icon, 'sup-i')}</span><span class="sup-k"><b>${esc(t(r.name))}</b><span>${esc(r.line)}</span></span><span class="sup-st" role="img" data-tip="${esc(tipOf(r))}" aria-label="${esc(tipOf(r))}">${markOf(r)}</span></div>`;
   // Where the setup comes from, and who made the game (with the tick when they're verified).
   const ourSetup = ['easy_setup', 'settings', 'prepare', 'verified'].some((k) => st[k] === 'l');
-  const chip = source === 'own' ? ['own', svg(SUP_GIT, 'sup-ci'), t('From the project')] : source === 'repo' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the repo, not in a release yet')] : source === 'unchecked' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the release, read once it\'s installed')] : ourSetup ? ['ours', '<img class="sup-ci" src="img/mark.svg" alt="">', t('From RecompLauncher')] : ['none', svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'sup-ci'), t('No support yet')];
+  const chip = source === 'own' ? ['own', svg(SUP_GIT, 'sup-ci'), t('From the project')] : source === 'repo' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the repo, not in a release yet')] : source === 'unchecked' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the release, read once it\'s installed')] : source === 'ours' || ourSetup ? ['ours', '<img class="sup-ci" src="img/mark.svg" alt="">', t('From RecompLauncher')] : ['none', svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'sup-ci'), t('No support yet')];
   const badge = full ? `<span class="tag sup-full" data-tip="${esc(t(SUP_FULL_TIP))}">${svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor" stroke="none"/>', 'sup-star')}${esc(t('Full Support'))}</span>` : `<span class="tag ${n >= 3 ? 'complete' : 'paused'}" data-raw>${esc(tf('{n} of {total}', { n, total: shown.length }))}</span>`;
   const askBox = ask ? `<div class="sup-ask"><p>${esc(ask.text)}</p><button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(ask.kind === 'verify' ? t('Ask to Verify') : t('Ask the Developer'))}</button></div>` : '';
   return `<div class="card sup-card"><div class="card-h sup-h"><h3>${esc(t('Launcher Support'))}</h3>${badge}</div>
@@ -1656,11 +1628,12 @@ function copyState(id, su) {
   return { file, exts: (su.copy_extensions || []).length ? su.copy_extensions : copyFormats(id).exts };
 }
 // The game's other files on Before you play, each as Easy Setup lists it: its update, more discs,
-// keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here.
+// keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here. One the
+// player's .nup holds (Row::included) is in, said as Easy Setup says it.
 function otherFileRows(id, su) {
-  return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path ? true : null,
-    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : '',
-    fix: r.path ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
+  return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path || r.included ? true : null,
+    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : '',
+    fix: r.path || r.included ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
 }
 // Its last build was stopped partway: Before you play says so, with Set Up to build it again.
 const BUILD_CUT = N_("Its last build didn't finish. Set it up again before you play.");
@@ -1701,10 +1674,10 @@ function readyRows(a) {
   if (pc.vulkan != null) rows.push({ k: t('Graphics (Vulkan)'), v: pc.vulkan, d: pc.vulkan ? t('Your graphics driver has it') : t('Update your graphics driver to get it'), fix: pc.vulkan ? '' : `<button type="button" class="btn sm" data-act="url" data-url="https://www.vulkan.org/tools#download-these-essential-development-tools">${esc(t('How'))}</button>` });
   if (S.os !== 'macos' && (a.origin === 'x360' || (a.requires && a.requires.avx2))) rows.push({ k: t('Processor (AVX2)'), v: !!pc.avx2, d: pc.avx2 ? t('Your processor has it') : a.origin === 'x360' ? t('Xbox 360 recomps need a processor from 2013 or later') : t('It needs a processor from 2013 or later'), fix: '' });
   // A recomp whose own setup builds it on this PC (from a clone of its repo).
-  const builds = !!((a.boot && a.boot.clone) || (builtinBoot()[id] || {}).clone);
+  const builds = !!(a.boot && a.boot.clone);
   // What a setup that builds or runs scripts says it needs ("needs": ["build_tools", "clang", "python"]
   // in its profile, or the same as "requires" flags).
-  const bootOf = a.boot || builtinBoot()[id] || {};
+  const bootOf = a.boot || {};
   const needs = new Set([...(Array.isArray(bootOf.needs) ? bootOf.needs : []), ...Object.keys(a.requires || {}).filter((k) => a.requires[k] === true)]);
   const builds2 = builds || needs.has('build_tools') || needs.has('clang');
   if (!builds && builds2 && pc.build_tools != null) rows.push({ k: t('C++ build tools'), v: pc.build_tools, d: pc.build_tools ? t('Installed') : t('Its setup builds the game on your PC with Visual Studio\'s free C++ build tools'), fix: pc.build_tools ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://visualstudio.microsoft.com/visual-cpp-build-tools/">${esc(t('Get them'))}</button>` });
@@ -1888,10 +1861,10 @@ function pageHome() {
   S.slide = Math.min(S.slide || 0, Math.max(0, feats.length - 1));
   // The banner and the weekly chart stay per recomp (picked and ranked as one); the rows list its games.
   const games = withGames(pool);
-  const ready = oneEach(games.filter(turnkey).sort(byNew), true);
+  const ready = oneEach(games.filter(easyTag).sort(byNew), true);
   const played = jumpRecs().sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0)).map((g) => libApp(g));
   const found = foundInFolders();
-  const easy = oneEach(games.filter((a) => S.easy.has(a.parent || a.id) && !haveAny(a)));
+  const easy = oneEach(games.filter((a) => S.easy.has(a.parent || a.id) && easyTag(a) && !haveAny(a)));
   const fav = favs().map((id) => libApp(S.library[id]));
   // Settings → Appearance can turn the banner off, so Home starts with the player's own games.
   const showBanner = feats.length && !(S.settings.ui || {}).hide_hero;
@@ -2155,7 +2128,10 @@ function showSlide(i) {
 // The hero only moves while the window is really in front. A merely unfocused or covered window
 // (another app on top, the launcher behind a game) leaves it still, so an idle launcher draws no
 // frames. Minimized/hidden is already handled by S.away and document.hidden.
-const windowInFront = () => !document.hidden && document.hasFocus();
+// On Android the launcher is the app on the screen whenever it can be seen at all, but its web view
+// only gets focus with the first touch: going by focus there kept every animation paused until a
+// finger came down, so the start-up wall stood still and pages that slide or fade in just appeared.
+const windowInFront = () => !document.hidden && (document.documentElement.classList.contains('droid') || document.hasFocus());
 // While nothing moves (app.css pauses every animation), one that would end is put at its end: a
 // page drawn now (a download finishing, Home's list coming in) would otherwise stay on its first
 // frame, invisible, until the window is clicked. Looping ones (spinners, the hero) stay paused.
@@ -2263,7 +2239,7 @@ function discoverList(ended = false, leftOut = false) {
   const f = S.find, q = S.q.trim();
   const games = byGame();
   const onThisPC = leftOut ? hiddenByProton : forOS;
-  let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || a.origin === f.origin) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || turnkey(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
+  let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || a.origin === f.origin) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
     && (!q || sMatch((games ? [a.game, (verGroup(a) || {}).name, a.parentName] : [a.name, a.game, a.parentName, a.author, originName(a.origin), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)]).filter(Boolean).join(' '), q)));
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name)); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
@@ -2585,7 +2561,7 @@ function gameTitle(a, id) {
   const inst = S.library[id], su = S.setup[id];
   // Easy Setup first; the AI-assisted tag last, and only when the player turned it on (the details stay in Overview).
   const sp = statePill(a), quiet = sp.includes('tag quiet');
-  const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : turnkey(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
+  const chips = [quiet ? '' : sp, inst && setUpByYou(id) ? setUpByYouPill(id) : easyTag(a) ? `<span class="tag cy">${DISC_S}${esc(t('Easy Setup'))}</span>` : '', greatOnDeck(a) ? `<span class="tag deck" title="${esc(t('Great on Deck: Steam Deck players say it plays great'))}">${DECK_ICON(14)}${esc(t('Great on Deck'))}</span>` : '', greatHandheld(a) ? `<span class="tag deck hh" title="${esc(tf('Handheld players say it runs well: {devices}', { devices: (Array.isArray(a.handheld.devices) ? a.handheld.devices : []).filter((d) => typeof d === 'string').join(', ') }))}">${HH_ICON}${esc(t('Great on Handhelds'))}</span>` : '', su && su.copy ? `<span class="tag">${esc(t('Your copy is set up'))}</span>` : '', inst && inst.local ? `<span class="tag cy">${esc(inst.tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '', lookChip(inst), quiet ? sp : '', isAI(a) && (S.settings.ui || {}).show_ai_tag ? `<span class="ai-tag">${esc(t('AI-assisted'))}</span>` : ''].join('');
   return `${partOfLine(a)}${based(a)}${devLine(a)}${verPill(a)}${chips ? `<div class="gp-chips">${chips}</div>` : ''}${tagsOf(a).length ? `<div class="gp-tags" aria-label="${esc(t('Tags'))}">${tagsOf(a).map((tg) => `<button type="button" class="tagpill" data-act="tag" data-tag="${esc(tg)}" title="${esc(tf('All recomps with {tag}', { tag: tg }))}">${esc(tg)}</button>`).join('')}</div>` : ''}`;
 }
 function pageGame(id) {
@@ -3503,21 +3479,21 @@ function refreshGame() {
 const ROM_EXTS = { n64: ['z64', 'n64', 'v64', 'zip', '7z'], disc: ['iso', 'xiso', 'img', 'bin', 'cue', 'chd', 'cso', 'ciso', 'rvz', 'wbfs', 'gcm', 'nkit', 'pbp', '7z', 'zip'] };
 // Each console's files, for the picker (the catalog's console ids, a few spellings each).
 const SYSTEM_EXTS = [
-  [/^(nes|famicom)$/, ['nes', 'fds', 'unf', 'unif', 'zip']],
-  [/^(snes|sfc|superfamicom)$/, ['sfc', 'smc', 'zip']],
-  [/^(gb|gbc|gameboy|gameboycolor)$/, ['gbc', 'gb', 'zip']],
-  [/^(gba|gameboyadvance)$/, ['gba', 'zip']],
-  [/^(ds|nds)$/, ['nds', 'zip']],
-  [/^(3ds|n3ds)$/, ['3ds', 'cci', 'cia', 'cxi', 'app', 'zip']],
-  [/^(vb|virtualboy)$/, ['vb', 'vboy', 'zip']],
+  [/^(nes|famicom)$/, ['nes', 'fds', 'unf', 'unif', 'zip', '7z', 'rar']],
+  [/^(snes|sfc|superfamicom)$/, ['sfc', 'smc', 'zip', '7z', 'rar']],
+  [/^(gb|gbc|gameboy|gameboycolor)$/, ['gbc', 'gb', 'zip', '7z', 'rar']],
+  [/^(gba|gameboyadvance)$/, ['gba', 'zip', '7z', 'rar']],
+  [/^(ds|nds)$/, ['nds', 'zip', '7z', 'rar']],
+  [/^(3ds|n3ds)$/, ['3ds', 'cci', 'cia', 'cxi', 'app', 'zip', '7z', 'rar']],
+  [/^(vb|virtualboy)$/, ['vb', 'vboy', 'zip', '7z', 'rar']],
   [/^(switch|switch2|nx|nx2)$/, ['xci', 'nsp', 'nup', 'nca']],
-  [/^(genesis|md|megadrive|gen)$/, ['md', 'gen', 'smd', 'bin', 'zip']],
-  [/^(32x|sega32x)$/, ['32x', 'bin', 'zip']],
-  [/^(gg|gamegear)$/, ['gg', 'zip']],
-  [/^(sms|mastersystem)$/, ['sms', 'zip']],
+  [/^(genesis|md|megadrive|gen)$/, ['md', 'gen', 'smd', 'bin', 'zip', '7z', 'rar']],
+  [/^(32x|sega32x)$/, ['32x', 'bin', 'zip', '7z', 'rar']],
+  [/^(gg|gamegear)$/, ['gg', 'zip', '7z', 'rar']],
+  [/^(sms|mastersystem)$/, ['sms', 'zip', '7z', 'rar']],
   [/^(arcade|mame|fbneo)$/, ['zip', '7z', 'chd']],
   [/^(cdi|cd-i|philipscdi)$/, ['chd', 'cue', 'bin', 'iso']],
-  [/^(amiga|amigacd32|cd32)$/, ['adf', 'hdf', 'ipf', 'lha', 'dms', 'zip']],
+  [/^(amiga|amigacd32|cd32)$/, ['adf', 'hdf', 'ipf', 'lha', 'dms', 'zip', '7z', 'rar']],
 ];
 const extsFor = (origin) => { const o = String(origin || '').toLowerCase().replace(/[\s_.]/g, ''); const m = SYSTEM_EXTS.find(([re]) => re.test(o)); return m ? m[1] : null; };
 // What the player's copy of a game can be, to show before they pick it: a cartridge console's own
@@ -3530,7 +3506,7 @@ function copyFormats(id) {
   const folder = su.kind === 'folder' || su.kind === 'iso_or_folder';
   const own = extsFor(a.origin);
   if (own) return { type: 'file', exts: own, folder: false, console: originName(a.origin) };
-  const b = (a && a.boot) || builtinBoot()[id] || {};
+  const b = (a && a.boot) || {};
   const what = `${(b.files || {}).what || ''} ${su.needs || ''}`;
   if (/\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what)) return { type: 'rom', exts: ['z64', 'n64', 'v64', 'zip', '7z'], folder: false };
   if (su.kind === 'folder') return { type: 'folder', exts: [], folder: true };
@@ -3576,7 +3552,7 @@ function copyPickOpts(id) {
   // A console with files of its own (cartridge ROMs, Switch games, Amiga disks): those.
   const own = extsFor(a.origin);
   if (own) return { title: t('Your copy of the game'), directory: false, multiple: false, filters: [{ name: tf('{console} files', { console: originName(a.origin) }), extensions: own }, { name: t('All files'), extensions: ['*'] }] };
-  const b = (a && a.boot) || builtinBoot()[id] || {};
+  const b = (a && a.boot) || {};
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : {};
   const what = `${(b.files || {}).what || ''} ${su.needs || ''}`;
   const n64 = /\bN64\b|\.z64|\.n64|\.v64|\bROM\b/i.test(what) && !/\bdisc\b|\.iso/i.test(what);
@@ -3591,7 +3567,7 @@ async function pickCopy(id, folder) {
   const p = await pickFile(folder ? { title: t('The game\'s folder'), directory: true } : copyPickOpts(id)).catch(fail);
   if (!p) return false;
   const path = typeof p === 'string' ? p : p.path;
-  if (/\.(7z|zip)$/i.test(path)) toast(t('Unpacking your copy…'));
+  if (/\.(7z|zip|rar)$/i.test(path)) toast(t('Unpacking your copy…'));
   try { await invoke('set_game_copy', { id, path }); } catch (e) { fail(e); return false; }
   delete S.setup[id];
   await loadSetup(id);
@@ -3707,6 +3683,7 @@ function ssDraw() {
   const f = (was && $(was, box)) || $('.ss-foot .btn.main:not([disabled])', box) || $('.su-r button:not([disabled])', box) || $('.su-x', box);
   if (f) f.focus({ preventScroll: true });
   runtimeFetch(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
+  stepsHolds(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
 }
 // A control's selector, to find it again after a redraw.
 function ssFocusKey(el) {
@@ -4012,7 +3989,7 @@ function cancelDownload(id) {
 function buildsQuietly(id) {
   const su = S.setup[id];
   if (!su || su === 'loading' || !updateBuildDue(id) || prepBlocked(su) || newPrepOpts(su).length) return false;
-  const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path);
+  const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path && !r.included);
   return !missing && !!(su.kept || su.copy);
 }
 // A build after an update finished: remembered per game with the version it built, so its row
@@ -5338,7 +5315,7 @@ function devTab(a) {
   if (r === undefined) { devCheck(id); return `<div class="stack"><div class="card"><p class="muted" style="margin:0">${esc(t('Checking…'))}</p></div></div>`; }
   if (r === 'loading') return `<div class="stack"><div class="card"><p class="muted" style="margin:0">${esc(t('Checking…'))}</p></div></div>`;
   const flow = FLOW_NAME[r.flow || ''] || FLOW_NAME[''];
-  const src = { appimage: t('The manifest inside the AppImage'), folder: t('Your recomplauncher.json'), catalog: t('The file on recomplauncher.com'), 'built-in': t('The file built into the launcher'), repo: t('The recomplauncher.json in its project'), none: t('No file yet') }[r.source] || '';
+  const src = { appimage: t('The manifest inside the AppImage'), folder: t('Your recomplauncher.json'), release: t('Your release\'s file, as recomplauncher.com read it'), ours: t('RecompLauncher\'s profile for this game'), none: t('No file yet') }[r.source] || '';
   const errs = r.items.filter((x) => x.level === 'err').length, warns = r.items.filter((x) => x.level === 'warn').length;
   return `<div class="stack">
     <div class="card dev-head"><div class="dev-sum"><span class="kick">${esc(t('Local build'))}</span><h3>${esc(src)}</h3>
@@ -5542,7 +5519,8 @@ function pageSettings() {
           + row(t('Easy Setup'), t('The launcher sets up new games with your copy. Off: they install as they come and you set them up yourself. Games you have keep how they are; change one in its Manage tab.'), sw('easy_skip_all', !ui.easy_skip_all, t('Easy Setup'), 'easy-all')))
         + group(t('Where do you keep your ROMs?'), `<p class="set-note">${esc(t('Point the launcher at your ROMs, disc images and game backups. It shows which have recomps, sets them up with your copy, and lets you know when a new recomp comes out for one. Files are only read on this PC.'))}</p>
         ${(st.rom_dirs || []).length ? (st.rom_dirs || []).map((d) => `<div class="set-row"><div class="k"><b class="path">${esc(d)}</b><span>${esc(folderCounts(d))}</span></div><div class="acts"><button type="button" class="btn sm" data-act="folder" data-path="${esc(d)}">${esc(t('Open'))}</button><button type="button" class="btn sm danger" data-act="rom-remove" data-path="${esc(d)}">${esc(t('Remove'))}</button></div></div>`).join('') : `<p class="set-empty">${esc(t('No folders yet.'))}</p>`}
-        ${nOwned ? `<p class="set-foot">${esc(tn(nOwned, '1 of your games has a recomp.', '{n} of your games have recomps.'))} <a href="#" data-go="home">${esc(t('See them on Home'))}</a></p>` : ''}`,
+        ${nOwned ? `<p class="set-foot">${esc(tn(nOwned, '1 of your games has a recomp.', '{n} of your games have recomps.'))} <a href="#" data-go="home">${esc(t('See them on Home'))}</a></p>` : ''}
+        ${row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib'))}`,
         `<span class="acts"><button type="button" class="btn sm" data-act="rom-scan">${esc(t('Look again'))}</button><button type="button" class="btn sm" data-act="rom-emus">${esc(t('From My Emulators'))}</button><button type="button" class="btn sm main" data-act="rom-add">${esc(t('Add a folder'))}</button></span>`)
         + group(t('Desktop shortcuts'), row(t('Shortcuts Go Through the Launcher'), t('Off: a game\'s desktop shortcut starts the game itself, for front ends like RetroBat. On: it opens the launcher, which brings your shader, cloud saves and play time along.'), sw('shortcut_launcher', ui.shortcut_launcher, t('Shortcuts Go Through the Launcher'), 'ui-toggle')))
         + (S.steam ? steamSyncGroup(group, row, sw) : '')
@@ -8440,9 +8418,14 @@ function startsInTV() { return S.os === 'android' ? padHere() || !touchHere() ||
 // controller built in get the big-screen one, as on a PC, and a handheld starts in it.
 const droidHandheld = () => !!(S.droidDev && S.droidDev.pad);
 function droidPhone() {
-  const d = S.droidDev || {}, style = ((S.settings || {}).ui || {}).bp_style;
+  const style = ((S.settings || {}).ui || {}).bp_style;
   // The player's pick (Settings, Big Picture style): Phone or Full, on any touch screen.
   if (style === 'phone' || style === 'full') return style === 'phone';
+  return droidPhoneSized();
+}
+// The device's own answer, whatever the player picked: a phone-sized screen with no controller built in.
+function droidPhoneSized() {
+  const d = S.droidDev || {};
   if (d.pad) return false;
   return (Number(d.sw) || Math.min(screen.width, screen.height)) < 600;
 }
@@ -8676,13 +8659,16 @@ async function addOwned() {
   const installedTitles = new Set(Object.keys(S.library).map(titleOf).filter(Boolean));
   // Only from a look that worked (offline, nothing is known either way).
   const known = S.ownedOk !== false || !(S.settings.rom_dirs || []).length;
-  const gone = [...mine].filter((id) => (known && !(S.owned || {})[id]) || S.library[id] || skip.has(id) || (installedTitles.has(titleOf(id)) && !S.library[id]));
+  // Add Found Games to the Library off: what a look finds only shows on Home, and the ones it put
+  // in before go again (installed ones stay).
+  const off = !!ui.found_lib_off;
+  const gone = [...mine].filter((id) => off || (known && !(S.owned || {})[id]) || S.library[id] || skip.has(id) || (installedTitles.has(titleOf(id)) && !S.library[id]));
   for (const id of gone) { mine.delete(id); if (!S.library[id]) delete s[id]; }
   // One version of each game, and none of a game the player already has a version of (installed
   // or in the Library): the recommended version when it's among those found.
   const have = new Set([...Object.keys(S.library), ...Object.keys(s)].map(titleOf).filter(Boolean));
   const rank = (id) => { const g = index().titles.get(titleOf(id)); return g ? (g.pick === id ? -1 : g.every.findIndex((a) => a.id === id)) : 0; };
-  const found = Object.keys(S.owned || {}).filter((id) => !S.library[id] && !s[id] && !skip.has(id) && byId(id) && !byId(id).soon && forOS(byId(id))).sort((x, y) => rank(x) - rank(y));
+  const found = off ? [] : Object.keys(S.owned || {}).filter((id) => !S.library[id] && !s[id] && !skip.has(id) && byId(id) && !byId(id).soon && forOS(byId(id))).sort((x, y) => rank(x) - rank(y));
   const add = [];
   for (const id of found) {
     const ti = titleOf(id);
@@ -8715,9 +8701,11 @@ async function keepOut(id) {
 }
 window.keepOut = keepOut;
 
-// Catalog games the launcher sets up itself (copy and settings).
+// Launcher Support for every catalog game (game_support), the core's one answer the window shows:
+// whose setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
 async function loadEasy(quiet) {
-  try { S.easyAll = new Set(await invoke('easy_setup')); } catch (e) { S.easyAll = new Set(); }
+  try { S.sup = (await invoke('game_support')) || {}; } catch (e) { S.sup = {}; }
+  S.easyAll = new Set(Object.keys(S.sup).filter((id) => S.sup[id] && S.sup[id].easy));
   applyEasySkip();
   if (!quiet) render(true);
 }
@@ -9453,6 +9441,7 @@ const TS_FIX = {
 };
 // What Troubleshoot can say (from troubleshoot in lib.rs), so they get translated.
 const TS_TEXT = [
+  N_('Set it up again: RecompLauncher\'s older setup for it couldn\'t be kept'),
   N_('It hasn\'t been built from your copy yet'),
   N_('Press Play and pick your copy. The launcher builds the game from it before it starts.'),
   N_('The game built from your copy isn\'t there anymore'),
@@ -9915,6 +9904,12 @@ async function act(el, e) {
       if (off && !(await askEasyAllOff())) return;
       return saveUi({ easy_skip_all: off });
     }
+    // Add Found Games to the Library (stored the other way round, as found_lib_off): the Library
+    // follows at once, not at the next look.
+    case 'found-lib':
+      await saveUi({ found_lib_off: !(S.settings.ui || {}).found_lib_off }, true);
+      await addOwned();
+      return render(true);
     // Show Game Names: the desktop shortcuts and Steam entries already made change pictures too.
     case 'game-names': return saveUi({ game_names: !(S.settings.ui || {}).game_names }).then(refreshShortcutArt);
     case 'dl-slow': return saveUi({ dl_slow_play: (S.settings.ui || {}).dl_slow_play === false }).then(sendLimits);
