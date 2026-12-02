@@ -297,18 +297,57 @@ fn store_file(dir: &Path) -> PathBuf {
     dir.join("achievements").join("store.json")
 }
 
+/// Set when store.json is there but couldn't be read or moved aside: this run never writes over it
+/// (unlocks still reach the website from memory), and the next run tries again.
+static STORE_HELD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// The store as it was saved. A file that can't be read (cut short by a power cut, written by
+/// something else) is kept aside as store.json.broken-<time> before an empty store takes its place,
+/// so the unlocks in it are never written over. A file that's locked for a moment (an antivirus
+/// scan) is read again a few times first.
+fn load_store(file: &Path) -> Store {
+    let mut tries = 0;
+    let bytes = loop {
+        match std::fs::read(file) {
+            Ok(b) => break Some(b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Store::default(),
+            Err(e) => {
+                tries += 1;
+                if tries >= 5 {
+                    crate::trail::note(format!("Achievements: store.json couldn't be read ({e})"));
+                    break None;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+        }
+    };
+    let why = match bytes.as_deref().map(serde_json::from_slice::<Store>) {
+        Some(Ok(s)) => return s,
+        Some(Err(e)) => e.to_string(),
+        None => "not readable".to_string(),
+    };
+    let aside = file.with_extension(format!("json.broken-{}", now()));
+    if std::fs::rename(file, &aside).is_ok() {
+        crate::trail::note(format!("Achievements: store.json couldn't be used ({why}); kept as {}", aside.file_name().unwrap_or_default().to_string_lossy()));
+    } else {
+        STORE_HELD.store(true, Ordering::SeqCst);
+        crate::trail::note(format!("Achievements: store.json couldn't be used ({why}) or kept aside; it's left as it is this run"));
+    }
+    Store::default()
+}
+
 /// Works on the store (loaded the first time), and writes it back when `f` says it changed it.
 fn with_store<T>(dir: &Path, f: impl FnOnce(&mut Store) -> (T, bool)) -> T {
     let _ = DIR.set(dir.to_path_buf());
     let mut g = STORE.lock().unwrap();
     if g.is_none() {
-        *g = Some(std::fs::read(store_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default());
+        *g = Some(load_store(&store_file(dir)));
     }
     let s = g.as_mut().unwrap();
     let fixed = fix_store(s);
     let (out, changed) = f(s);
     let changed = changed || fixed;
-    if changed {
+    if changed && !STORE_HELD.load(Ordering::SeqCst) {
         let file = store_file(dir);
         let _ = std::fs::create_dir_all(file.parent().unwrap());
         let tmp = file.with_extension("json.tmp");
@@ -3061,6 +3100,24 @@ mod tests {
         assert_eq!(retry_delay(1), 120);
         assert_eq!(retry_delay(5), 1920);
         assert_eq!(retry_delay(40), 1920);
+    }
+
+    #[test]
+    fn a_store_that_cant_be_read_is_kept_aside_not_written_over() {
+        let d = std::env::temp_dir().join(format!("rl-ach-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("store.json");
+        assert_eq!(load_store(&f).unlocks.len(), 0);
+        std::fs::write(&f, br#"{"unlocks":[{"game":"g","id":3,"source":"memory","at":1,"session":"s","casual":false}]}"#).unwrap();
+        assert_eq!(load_store(&f).unlocks.len(), 1);
+        std::fs::write(&f, b"{\"unlocks\":[{\"game\":\"g\",\"id\":3,").unwrap();
+        assert_eq!(load_store(&f).unlocks.len(), 0);
+        assert!(!f.exists());
+        let kept: Vec<_> = std::fs::read_dir(&d).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| n.starts_with("store.json.broken-")).collect();
+        assert_eq!(kept.len(), 1);
+        assert!(std::fs::read_to_string(d.join(&kept[0])).unwrap().contains("\"id\":3"));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
