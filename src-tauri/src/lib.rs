@@ -2544,15 +2544,29 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
 fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
     let prof = profile_of(st, id, g);
     let dev_start = prof.as_ref().map(|p| p.start.is_some() && !p.from_boot).unwrap_or(false);
-    if !dev_start {
+    // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
+    // and nothing of the profile, so the shortcut does too.
+    let picked = player_program(st, id, g);
+    let own_road = picked.is_some() || player_sets_up(st, id);
+    let own_start = own_road || !dev_start;
+    if own_start {
         repick::look_again(st, id, g);
     }
     let fresh = st.lib.lock().unwrap().installed.get(id).cloned();
     let g = fresh.as_ref().unwrap_or(g);
-    if !dev_start && own_program(g).is_err() {
+    if own_start && own_program(g).is_err() {
         return None;
     }
     let (exe, mut args) = match &prof {
+        _ if own_road => {
+            // A copy chosen in Easy Setup before it was skipped still goes in a variable at Play
+            // (files.how "env"): only the launcher can pass it.
+            let by_env = prof.as_ref().is_some_and(|p| p.start.as_ref().is_some_and(|s| s.env.values().any(|v| v.contains("{game}"))) && p.main_input().is_some_and(|m| inputs::picked(g, &m.id).is_some()));
+            if by_env {
+                return None;
+            }
+            own_plan(g, picked.as_deref()).ok()??
+        }
         Some(p) if p.start.is_some() => {
             if p.start.as_ref().map(|s| !s.env.is_empty()).unwrap_or(false) {
                 return None;
@@ -12563,6 +12577,39 @@ mod tests {
         lib.installed.insert("g".into(), Installed { id: "g".into(), name: "G".into(), path: d.join("g"), local: true, ..Default::default() });
         let st = app_in(&d, lib);
         (d, st)
+    }
+
+    // A shortcut straight to the game starts it the way Play does: the project's command while
+    // Easy Setup sets it up, the game's own program once the player sets it up themselves.
+    #[test]
+    fn a_shortcut_starts_a_game_set_up_by_you_like_play() {
+        let d = std::env::temp_dir().join(format!("rl-direct-start-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let game = d.join("g");
+        std::fs::create_dir_all(&game).unwrap();
+        let (theirs, mine) = if cfg!(windows) { ("theirs.exe", "mine.exe") } else { ("theirs", "mine") };
+        for p in [theirs, mine] {
+            std::fs::write(game.join(p), b"MZ").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(game.join(p), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        std::fs::write(game.join("recomplauncher.json"), serde_json::json!({ "format": 1, "start": { "program": [theirs], "args": ["--fast"] } }).to_string()).unwrap();
+        // Its program already settled by this version's rules, like any game the player set up.
+        let g = Installed { id: "g".into(), name: "G".into(), path: game.clone(), exe: Some(PathBuf::from(mine)), args: "--windowed".into(), setup_checked: true, exe_rules: install::EXE_RULES, ..Default::default() };
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), g.clone());
+        let st = app_in(&d, lib);
+        let (exe, args) = direct_start(&st, "g", &g).unwrap();
+        assert_eq!((exe.file_name().unwrap().to_string_lossy().into_owned(), args), (theirs.to_string(), vec!["--fast".to_string(), "--windowed".to_string()]));
+        // Skip Easy Setup: the game's own program and the player's launch options, nothing of the profile.
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().mode = library::SetupMode::Own;
+        let own = st.lib.lock().unwrap().installed["g"].clone();
+        let (exe, args) = direct_start(&st, "g", &own).unwrap();
+        assert_eq!((exe.file_name().unwrap().to_string_lossy().into_owned(), args), (mine.to_string(), vec!["--windowed".to_string()]));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     fn refusal(r: Res<Value>) -> String {
