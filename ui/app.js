@@ -10780,10 +10780,14 @@ async function starHide() {
   paintStarCta();
   toast(t('You can still star it from Settings → About.'));
 }
-// Opens the project on GitHub. Going there counts as starred: the sidebar's button goes.
+// Opens the project on GitHub. Going there counts as starred: the sidebar's button goes. Only once
+// the page opened: with no browser to open it (or a Flatpak portal refusing), the button stays.
+// Resolves true once it opened, so a caller only thanks the player then.
 function starOpen() {
-  invoke('open_url', { url: GH_REPO }).catch(fail);
-  saveUi({ star_done: Math.floor(Date.now() / 1000) }, true).then(paintStarCta).catch(() => {});
+  return invoke('open_url', { url: GH_REPO }).then(() => {
+    saveUi({ star_done: Math.floor(Date.now() / 1000) }, true).then(paintStarCta).catch(() => {});
+    return true;
+  }, (e) => { fail(e); return false; });
 }
 // Most players have never starred anything: the window shows where GitHub's Star button is.
 function starModal() {
@@ -10794,9 +10798,8 @@ function starModal() {
     <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Maybe Later'))}</button><button type="button" class="btn star-go" data-x="yes">${STAR_SVG(18)}${esc(t('Star on GitHub'))}</button></div></div>`;
   modal(html, (x, close) => {
     if (x.dataset.x !== 'yes') return;
-    starOpen();
     close();
-    toast(t('Thanks! Press Star at the top right.'));
+    starOpen().then((ok) => { if (ok) toast(t('Thanks! Press Star at the top right.')); });
   }, t('Star RecompLauncher on GitHub'));
 }
 function starBanner() {

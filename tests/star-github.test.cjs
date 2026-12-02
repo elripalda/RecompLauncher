@@ -7,21 +7,29 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), html = read('index.html');
 
 // The Star on GitHub block out of app.js, with a sidebar box and a recording backend.
-function load(settings) {
+function load(settings, opts = {}) {
   const start = app.indexOf('// ---------- Star on GitHub ----------');
   const end = app.indexOf('// Which program starts the game, when the launcher couldn\'t tell');
   assert.ok(start >= 0 && end > start);
   const box = { hidden: true, innerHTML: '', dataset: {} };
   // The launcher's language and its words: a test switches both, as Settings > Language does.
   const lang = { code: 'en', words: {} };
-  const calls = { open: [], saved: [] };
+  const calls = { open: [], saved: [], failed: [], toasts: [] };
   const S = { settings };
   const saveUi = (patch) => { calls.saved.push(patch); S.settings = Object.assign({}, S.settings, { ui: Object.assign({}, S.settings.ui, patch) }); return Promise.resolve(); };
-  const invoke = (cmd, args) => { if (cmd === 'open_url') calls.open.push(args.url); return Promise.resolve(); };
+  // opts.noBrowser: open_url fails, as with no default browser or a Flatpak portal refusing.
+  const invoke = (cmd, args) => {
+    if (cmd !== 'open_url') return Promise.resolve();
+    calls.open.push(args.url);
+    return opts.noBrowser ? Promise.reject(new Error('no browser')) : Promise.resolve();
+  };
+  // The window the banner opens: its markup and its click handler, to press its buttons.
+  const win = {};
+  const modal = (html, onClick) => { win.html = html; win.click = onClick; return {}; };
   const api = new Function('S', '$', 't', 'esc', 'saveUi', 'invoke', 'fail', 'toast', 'modal', 'curLang',
-    `${app.slice(start, end)} return { paintStarCta, starOpen, starBanner, GH_REPO };`)(
-    S, () => box, (s) => lang.words[s] || s, (s) => s, saveUi, invoke, () => {}, () => {}, () => {}, () => lang.code);
-  return { api, box, calls, lang };
+    `${app.slice(start, end)} return { paintStarCta, starOpen, starModal, starBanner, GH_REPO };`)(
+    S, () => box, (s) => lang.words[s] || s, (s) => s, saveUi, invoke, (e) => calls.failed.push(e), (s) => calls.toasts.push(s), modal, () => lang.code);
+  return { api, box, calls, lang, win };
 }
 
 test('the sidebar shows Star on GitHub once setup is done', () => {
@@ -70,6 +78,29 @@ test('Star on GitHub opens the repo and remembers it', async () => {
   assert.equal(box.hidden, true);
 });
 
+test('when the page can\'t open, Star on GitHub says so and the sidebar button stays', async () => {
+  const { api, box, calls } = load({ setup_done: true, ui: {} }, { noBrowser: true });
+  api.paintStarCta();
+  assert.equal(await api.starOpen(), false);
+  await new Promise((ok) => setTimeout(ok, 0));
+  assert.equal(calls.open.length, 1);
+  assert.equal(calls.failed.length, 1);
+  assert.ok(!calls.saved.some((p) => p.star_done));
+  assert.equal(box.hidden, false);
+});
+
+test('the window thanks the player only once the page opened', async () => {
+  for (const noBrowser of [false, true]) {
+    const { api, calls, win } = load({ setup_done: true, ui: {} }, { noBrowser });
+    api.starModal();
+    let closed = 0;
+    win.click({ dataset: { x: 'yes' } }, () => { closed++; });
+    await new Promise((ok) => setTimeout(ok, 0));
+    assert.equal(closed, 1);
+    assert.deepEqual(calls.toasts, noBrowser ? [] : ['Thanks! Press Star at the top right.']);
+  }
+});
+
 test('Settings > About always has the banner, and it opens the same window', () => {
   const { api } = load({ setup_done: true, ui: { star_done: 1 } });
   assert.match(api.starBanner(), /data-act="star"/);
@@ -84,23 +115,29 @@ test('Big Picture has Star on GitHub in Settings > About, reachable with the pad
   assert.match(tv, /case 'star': return starSheet\(\);/);
 });
 
-test('Big Picture\'s Star on GitHub sheet goes through the same starOpen', () => {
+test('Big Picture\'s Star on GitHub sheet goes through the same starOpen, and thanks only once the page opened', async () => {
   const tv = read('tv.js');
-  let shown = null, opened = 0;
+  let shown = null, opened = 0, works = true;
+  const toasts = [];
   const ctx = vm.createContext({
-    t: (s) => s, esc: (s) => s, GH_SVG: () => '', STAR_SVG: () => '', toast() {},
+    t: (s) => s, esc: (s) => s, GH_SVG: () => '', STAR_SVG: () => '', toast: (s) => toasts.push(s),
     sheet: (title, items, cls, head) => { shown = { items, head }; },
-    starOpen: () => { opened++; },
+    starOpen: () => { opened++; return Promise.resolve(works); },
   });
   vm.runInContext(tv.match(/^ {2}function starSheet\(\) \{[^]*?^ {2}\}/m)[0].replace('function starSheet', 'globalThis.starSheet = function'), ctx);
   ctx.starSheet();
   assert.match(shown.head, /Sign in to GitHub, then press Star at the top right\./);
   assert.match(shown.head, /Or star it later from your PC\./);
   assert.equal(shown.items[0].label, 'Star on GitHub');
-  shown.items[0].run();
+  await shown.items[0].run();
   assert.equal(opened, 1);
+  assert.deepEqual(toasts, ['Thanks! Press Star at the top right.']);
+  works = false;
+  await shown.items[0].run();
+  assert.equal(opened, 2);
+  assert.equal(toasts.length, 1);
   shown.items[1].run();
-  assert.equal(opened, 1);
+  assert.equal(opened, 2);
 });
 
 // "How Are You Enjoying RecompLauncher?" answered I Like It: what its second step says.
