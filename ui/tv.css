@@ -656,6 +656,10 @@ body.lighter #tv{transition:none}
 /* Home: room above the row for the cover you're on to lift into. */
 .tv-dock .tv-rowview{padding-top:56px;margin-top:-4px}
 .tv-logo{height:min(176px,calc(var(--H,1080px) * .163))}
+/* Home on a phone: the stage is short (more so at Larger), so the logo gives up height before
+   anything else and never runs up under the bar, and the line under it sits closer. */
+html.droid .tv-home1 .tv-hero>.tv-logo{flex-shrink:1;min-height:56px}
+html.droid .tv-home1 .tv-based{margin-top:6px;margin-bottom:6px}
 
 /* A dimmed page (a game's settings, saves, mods): the hints go dark with it. */
 .tv-full.dim~.tv-hints{background:rgba(var(--tvrgb),.9)}
