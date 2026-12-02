@@ -1181,6 +1181,9 @@ body.first-run #app{display:none}
 .lk-tag,.gb-have{background:rgba(8,14,26,.88)}
 ::selection{background:#34F2E8;color:#06121A}
 
+/* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
+body.oled #brand img,body.oled .about>img,body.oled .about-wm{filter:brightness(0) invert(1)}
+body.light #brand img,body.light .about>img,body.light .about-wm{filter:brightness(0)}
 /* The sidebar's name: the wordmark, sized to fit inside the sidebar (it used to run past it). */
 .brand{padding:0 12px;overflow:hidden}
 #brand{gap:10px;padding:0 8px;max-width:100%;min-width:0}
