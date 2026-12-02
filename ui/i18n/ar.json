@@ -2798,6 +2798,7 @@
  "File formats cannot overlap; each extension must have one dependency rule.": "لا يمكن أن تتداخل صيغ الملفات؛ يجب أن يكون لكل امتداد قاعدة تبعية واحدة.",
  "Format dependencies must name an input in this profile.": "يجب أن تحدد تبعيات الصيغة إدخالًا في هذا الملف التعريفي.",
  "An input can't require itself, directly or through another input.": "لا يمكن أن يتطلب إدخال نفسه، مباشرة أو عبر إدخال آخر.",
+ "Format dependencies can't name the game's copy: it's always asked for.": "لا يمكن أن تحدد تبعيات الصيغة نسخة اللعبة: فهي مطلوبة دائمًا.",
  "Hit counts are left out: the tester reads once.": "لا تُحتسب أعداد المرات: يقرأ المختبِر مرة واحدة.",
  "If you copy it, the current save is backed up first.": "إذا نسخته، يُنسخ ملف الحفظ الحالي احتياطيًا أولًا.",
  "Input destination isn't a regular file.": "وجهة الإدخال ليست ملفًا عاديًا.",

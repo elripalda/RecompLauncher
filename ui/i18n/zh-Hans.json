@@ -2798,6 +2798,7 @@
  "File formats cannot overlap; each extension must have one dependency rule.": "文件格式不能重叠；每个扩展名只能有一条依赖规则。",
  "Format dependencies must name an input in this profile.": "格式依赖必须指定此配置文件中的一个输入。",
  "An input can't require itself, directly or through another input.": "输入不能直接或通过其他输入要求它自己。",
+ "Format dependencies can't name the game's copy: it's always asked for.": "格式依赖不能指定游戏副本：它总是会被要求提供。",
  "Hit counts are left out: the tester reads once.": "不计算命中次数：测试器只读取一次。",
  "If you copy it, the current save is backed up first.": "如果复制，会先备份当前存档。",
  "Input destination isn't a regular file.": "输入目标不是普通文件。",

@@ -329,6 +329,11 @@ pub fn validate(p: &Profile) -> Result<(), String> {
         }
     }
     if goes_round(p) { return Err("An input can't require itself, directly or through another input.".into()); }
+    // The copy is picked first: a copy only shown once another row is picked could never be reached.
+    let main = p.main_input().map(|m| m.id.as_str());
+    if p.inputs.iter().flat_map(|i| &i.formats).any(|f| f.requires.iter().any(|id| Some(id.as_str()) == main)) {
+        return Err("Format dependencies can't name the game's copy: it's always asked for.".into());
+    }
     let declarations: BTreeSet<_> = p.inputs.iter().map(|i| i.id.as_str()).chain(p.skipped_inputs.iter().map(String::as_str)).collect();
     let mut texts: Vec<&str> = p.start.iter().flat_map(|s| s.args.iter().chain(s.env.values()).map(String::as_str)).collect();
     texts.extend(p.prepare.iter().flat_map(|pr| pr.args.iter().map(String::as_str)));
@@ -796,6 +801,8 @@ mod tests {
         let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
         g.setup_inputs.insert("game".into(), xci);
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        let mut copy = p.clone(); copy.inputs[0].formats[1].requires.clear(); copy.inputs[1].formats[0].requires.push("game".into());
+        assert_eq!(validate(&copy).unwrap_err(), "Format dependencies can't name the game's copy: it's always asked for.");
         // A key needs formats like any file, and requires names only an input of this profile.
         let mut bare = p.clone(); bare.inputs[1].formats.clear();
         assert!(validate(&bare).is_err());

@@ -2787,6 +2787,7 @@
  "File formats cannot overlap; each extension must have one dependency rule.": "Os formatos de arquivo não podem se sobrepor; cada extensão precisa ter uma única regra de dependência.",
  "Format dependencies must name an input in this profile.": "As dependências de formato precisam indicar uma entrada deste perfil.",
  "An input can't require itself, directly or through another input.": "Uma entrada não pode exigir a si mesma, diretamente ou por meio de outra entrada.",
+ "Format dependencies can't name the game's copy: it's always asked for.": "As dependências de formato não podem indicar a cópia do jogo: ela é sempre pedida.",
  "Hit counts are left out: the tester reads once.": "As contagens de acertos ficam de fora: o testador lê uma vez só.",
  "If you copy it, the current save is backed up first.": "Se você copiar, primeiro é feito backup do save atual.",
  "Input destination isn't a regular file.": "O destino da entrada não é um arquivo comum.",

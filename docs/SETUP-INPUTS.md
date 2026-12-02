@@ -117,7 +117,8 @@ and any input's formats can use it, not only the game's.
   row it shows. A file left picked in a row that isn't shown any more is not passed, and asks for
   nothing.
 - An input can't require itself, directly or through others (A requires B requires A): the
-  launcher refuses the file. A name that isn't an input of this profile is refused too.
+  launcher refuses the file. A name that isn't an input of this profile is refused too, and so is
+  the game's copy (the copy box, or Disc 1): it's picked first, so it can't wait for another row.
 
 A title update only an XCI needs (a .nup holds it), and DLC offered only with an XCI:
 
