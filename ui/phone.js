@@ -1926,8 +1926,11 @@
       idleDraw = 0;
       // The tabs out of sight wait for the wall to be gone too (endBoot).
       if (!P.on || bp || P.fading) return;
-      const near = [P.tab, ...neighbours()].find((k) => stale.has(k)) || [...stale][0];
-      if (near) drawView(near);
+      // Only the tab showing and its neighbours: the others are drawn when they come near (go, setPager),
+      // so a tab never visited holds no pictures.
+      const near = [P.tab, ...neighbours()].find((k) => stale.has(k));
+      if (!near) return;
+      drawView(near);
       drawLater();
     });
   }
@@ -1939,6 +1942,8 @@
     pcMix();
     stale.delete(k);
     paint(v, (VIEW[k] || viewHome)());
+    // Emptied while it was out of sight (letGo): back where it was.
+    if (v.dataset.y) { v.scrollTop = Number(v.dataset.y); delete v.dataset.y; }
     // A tall screen shows the end of All games without a scroll: the next rows come in right away.
     if (k === 'catalog') requestAnimationFrame(() => moreGames(v));
   }
@@ -1956,10 +1961,28 @@
     if (!b || !ind) return;
     ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
   }
+  // A tab out of sight for a minute or more (more than one swipe away, or under Big Picture) lets go
+  // of its page and its pictures: kept, every tab the player opened held all its covers for good, and
+  // the phone's memory climbed by the minute. It's drawn again, at the same place, when it comes near.
+  const AWAY = 60000, away = {};
+  function letGo() {
+    const now = Date.now(), near = bp ? new Set() : new Set([P.tab, ...neighbours()]);
+    for (const v of el.pager.children) {
+      const k = v.id.slice(5);
+      if (near.has(k)) { delete away[k]; continue; }
+      if (!away[k]) { away[k] = now; continue; }
+      if (now - away[k] < AWAY || !v.childNodes.length) continue;
+      if (v.scrollTop) v.dataset.y = String(v.scrollTop);
+      v.innerHTML = '';
+      stale.add(k);
+    }
+  }
+  setInterval(() => { if (P.on && el && el.pager) letGo(); }, 20000);
   function setPager(anim) {
     // Tabs further than one swipe away skip being laid out and painted until they come near.
     const near = new Set([P.tab, ...neighbours()]);
     for (const v of el.pager.children) v.classList.toggle('far', !near.has(v.id.slice(5)));
+    for (const k of near) if (stale.has(k)) drawLater();
     el.pager.classList.toggle('anim', !!anim);
     el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
