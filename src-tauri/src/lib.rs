@@ -13327,7 +13327,9 @@ mod tests {
             &[],
             &|_, _| {},
             &|| {
-                if generated_file.exists() {
+                // Stop once the tool has written its file, not as soon as the file exists: the shell creates
+                // it empty first and writes the text a moment later (the test failed at random on Windows).
+                if std::fs::read_to_string(&generated_file).is_ok_and(|c| c.contains("generated")) {
                     stopped.store(true, std::sync::atomic::Ordering::Relaxed);
                 }
                 stopped.load(std::sync::atomic::Ordering::Relaxed)
