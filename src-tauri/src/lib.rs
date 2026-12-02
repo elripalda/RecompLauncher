@@ -282,8 +282,20 @@ fn str_of<'a>(v: &'a Value, k: &str) -> &'a str {
     v.get(k).and_then(Value::as_str).unwrap_or("")
 }
 
-/// Where a game's backups go: beside it, in its library's .backups folder.
-pub(crate) fn backups_dir(g: &Installed) -> PathBuf {
+/// Where a game's backups go (the copies of its saves in `saves` inside): beside it, in its
+/// library's .backups folder. A game kept anywhere else (a folder the player brought it in from,
+/// Program Files, a read-only drive) can sit where the launcher may not write, so its backups go
+/// in the launcher's own folder, which it always can.
+pub(crate) fn backups_dir(app_dir: &Path, g: &Installed) -> PathBuf {
+    if library::in_library(&g.path) {
+        return beside_backups(g);
+    }
+    app_dir.join("backups").join(&g.id)
+}
+
+/// The .backups folder beside a game's folder: a library game's, and where every game's were
+/// kept before (saves::move_all brings them from there).
+pub(crate) fn beside_backups(g: &Installed) -> PathBuf {
     g.path.parent().unwrap_or(Path::new(".")).join(".backups").join(g.path.file_name().unwrap_or_default())
 }
 
@@ -714,7 +726,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // An update: keep a copy of its saves in its folder first (only the known save folders).
     if let (Some(p), true) = (&prev, backup_first) {
         report(Progress::new(id, "backup", 0, 0));
-        let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(p));
+        let (g, spots, bdir) = (p.clone(), all_save_spots(st, p), backups_dir(&st.dir, p));
         let _ = tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await;
     }
 
@@ -1869,13 +1881,10 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         if use_there != Some(true) {
             return Err(Error::Msg(format!("SAME_THERE|{}", dest.display())));
         }
-        let old_b = backups_dir(&g);
         let mut out = g.clone();
         out.path = dest;
         out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
-        if old_b.is_dir() && !backups_dir(&out).exists() {
-            let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
-        }
+        move_backups(&st.dir, &g, &out);
         st.lib.lock().unwrap().installed.insert(id.clone(), out.clone());
         st.save();
         trail::note(format!("{id}: uses the copy already at {} (the old folder stays at {})", out.path.display(), g.path.display()));
@@ -1901,17 +1910,27 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         e => e,
     })?;
     // Its backups go with it (its {data}, caches and all, is inside its folder and went too).
-    let old_b = backups_dir(&g);
     let mut out = g.clone();
     out.path = dest;
     out.args = launch_options::rebase(&out.args, &g.path, &out.path); // a place inside its folder goes with it
-    if old_b.is_dir() {
-        let _ = manage::move_dir(&old_b, &backups_dir(&out), &|_, _| {});
-    }
+    move_backups(&st.dir, &g, &out);
     st.lib.lock().unwrap().installed.insert(id.clone(), out.clone());
     st.save();
     let _ = app.emit("move", json!({"id": id, "done": 1, "total": 1, "finished": true}));
     Ok(out)
+}
+
+/// A moved game's backups (the copies of its saves inside) go where they belong now: along to its
+/// new library, into the launcher's folder when it leaves the libraries, back when it joins one.
+/// Ones that can't move stay where they were, said in the log.
+fn move_backups(app_dir: &Path, was: &Installed, now: &Installed) {
+    let (from, to) = (backups_dir(app_dir, was), backups_dir(app_dir, now));
+    if from == to || !from.is_dir() {
+        return;
+    }
+    if let Err(e) = manage::move_dir(&from, &to, &|_, _| {}) {
+        trail::note(format!("{}: its backups stayed in {} ({e})", now.id, from.display()));
+    }
 }
 
 /// A folder that already holds this game's files: its program at the same place inside, or, when
@@ -1931,7 +1950,7 @@ fn holds_same_game(g: &Installed, dest: &Path) -> bool {
 #[tauri::command(async)]
 fn backups(st: State<'_, App>, id: String) -> Res<Vec<manage::Backup>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
-    Ok(manage::list_backups(&backups_dir(&g)))
+    Ok(manage::list_backups(&backups_dir(&st.dir, &g)))
 }
 
 #[tauri::command]
@@ -1944,7 +1963,8 @@ async fn backup_now(st: State<'_, App>, id: String) -> Res<Option<manage::Backup
     if spots.is_empty() {
         return Err(Error::Msg(cloud::SAVES_UNKNOWN.into()));
     }
-    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &backups_dir(&g), 5)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let bdir = backups_dir(&st.dir, &g);
+    tokio::task::spawn_blocking(move || manage::backup(&g.path, &saves::files_inside(&spots, &g), &bdir, 5)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
 #[tauri::command]
@@ -1956,7 +1976,7 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
         return Err(Error::Msg("That isn't one of its backups.".into()));
     }
-    let file = backups_dir(&g).join(&name);
+    let file = backups_dir(&st.dir, &g).join(&name);
     tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
@@ -6473,6 +6493,24 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     })
 }
 
+/// Easy Setup's rows (all but the main one, as `game_setup` lists them) as they are with this copy
+/// in the copy box. A copy picked or found in the window is only kept when Set Up starts (#374), so
+/// which of its update and DLC rows that copy already holds (`Row::included`) is asked for it here.
+#[tauri::command(async)]
+fn setup_rows_with_copy(st: State<'_, App>, id: String, copy: String) -> Vec<inputs::Row> {
+    let pick = game_of(&st, &id);
+    let id = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or(id);
+    let Some(kept) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Vec::new() };
+    let mut g = with_pending(&id, kept);
+    let Some(mut p) = profile_of(&st, &id, &g) else { return Vec::new() };
+    if let Some(pk) = &pick {
+        games::scope(&mut p, &pk.game, &pk.all);
+    }
+    let Some(main) = p.main_input().map(|m| m.id.clone()) else { return Vec::new() };
+    g.setup_inputs.insert(main.clone(), PathBuf::from(copy));
+    inputs::rows(&p, &g, &st.dir).unwrap_or_default().into_iter().filter(|r| r.id != main).collect()
+}
+
 /// What the installed build needs from the PC (`system` in its recomplauncher.json), and what of it
 /// this PC is too old for.
 fn system_needs(p: &profile::Profile, g: &Installed) -> Option<(sysneeds::OsNeeds, Vec<sysneeds::TooOld>)> {
@@ -6617,9 +6655,9 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
 }
 
 /// A file picked for an input, as it's kept, or why not: the update's own check for an update;
-/// for the main file and any file that says how to tell it's the right one, a .7z or .zip unpacked
-/// first, a folder one level off put right, then the copy's checks. Any other file only has to be
-/// the kind the input takes. The one picked before, picked again, was checked then.
+/// for the main file and any file that says how to tell it's the right one, a .7z, .zip or .rar
+/// unpacked first, a folder one level off put right, then the copy's checks. Any other file only
+/// has to be the kind the input takes. The one picked before, picked again, was checked then.
 fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, path: PathBuf) -> Result<PathBuf, String> {
     if inputs::picked(g, &i.id).as_ref() == Some(&path) {
         return Ok(path);
@@ -6637,7 +6675,7 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     }
     let need = i.as_copy();
     let mut copy = path;
-    if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip")) {
+    if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip" | "rar")) {
         copy = unpack_copy(st, &need, &copy)?;
     }
     // A folder one level off (the one around the game's files, or one inside them): the right one
@@ -9932,6 +9970,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let mut l = st.lib.lock().unwrap();
     let told = l.settings.tray_told;
     let discord_was = l.settings.discord;
+    let libs_were = l.settings.all_libraries();
     // The saves folder changes only through its own button (the copies move with it).
     let save_dir = l.settings.save_dir.clone();
     // The proxy changes only through its own command (its password is sealed there).
@@ -9948,6 +9987,14 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
     l.save(&st.dir)?;
+    // A library added or taken off the list: the backups of the games in it go where they belong
+    // now (into the library, or the launcher's folder), each checked before the old one goes.
+    let libs = l.settings.all_libraries();
+    if libs != libs_were {
+        library::set_libraries(libs);
+        let (d, installed) = (st.dir.clone(), l.installed.values().cloned().collect::<Vec<Installed>>());
+        std::thread::spawn(move || saves::gather(&d, &installed));
+    }
     drop(l);
     // The Discord status turned on or off: "RecompLauncher" shows or goes with it.
     if discord_now != discord_was {
@@ -11211,6 +11258,7 @@ pub fn run() {
             // its library. Copies kept in the launcher's folder before go there (once: they're
             // moved), and any made beside a game while the player's folder was away go to it.
             saves::set_root(lib.settings.save_dir.clone());
+            library::set_libraries(lib.settings.all_libraries());
             {
                 let d = dir.clone();
                 let installed: Vec<Installed> = lib.installed.values().cloned().collect();
@@ -11506,7 +11554,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, run_program, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, run_program, game_root, update_launcher, resume_game, game_setup, setup_rows_with_copy, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             convert_plan,
@@ -12322,6 +12370,25 @@ mod tests {
         // The same one, set up before (an adopted game inside the player's copy): not checked again.
         g.setup_inputs.insert("game".into(), game.clone());
         assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, game.clone()).unwrap(), game);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A ROM picked in a .rar is unpacked beside it and the file inside is used, as for a .7z or
+    /// .zip. Free tools can't make a .rar, so the sample is the unrar crate's own test archive
+    /// (data/version.rar from unrar 0.5.8, MIT or Apache-2.0): one 11-byte file named VERSION.
+    #[test]
+    fn take_pick_unpacks_a_rom_picked_in_a_rar() {
+        let (d, game) = take_pick_dir("rar");
+        let st = app_in(&d, Library::default());
+        let packed = d.join("My Games/Game (USA).rar");
+        std::fs::create_dir_all(packed.parent().unwrap()).unwrap();
+        std::fs::write(&packed, include_bytes!("../testdata/version.rar")).unwrap();
+        let mut p: crate::profile::Profile = serde_json::from_value(serde_json::json!({ "format": 1, "game": { "kind": "file", "label": "Your ROM" }, "start": { "program": ["g"] } })).unwrap();
+        p.lift_game();
+        let g = Installed { path: game, ..Default::default() };
+        let rom = super::take_pick(&st, &p, p.main_input().unwrap(), &g, packed).unwrap();
+        assert_eq!(rom, d.join("My Games/Game (USA)/VERSION"));
+        assert_eq!(std::fs::read(&rom).unwrap().len(), 11);
         let _ = std::fs::remove_dir_all(&d);
     }
 

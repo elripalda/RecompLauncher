@@ -2953,6 +2953,7 @@
  "The game was removed during setup.": "Gra została usunięta podczas konfiguracji.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Folder gry ma własne ustawienia ReShade, więc shader launchera jest wyłączony. Usuń ReShade z folderu, aby używać shaderów.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Zapisy w chmurze dla tej gry są wstrzymane: jej folder zapisów jest zbyt duży, by go przeszukać. Wybierz folder zapisów w sekcji Miejsce zapisu, aby je znowu włączyć.",
+ "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Nie udało się skopiować zapisu po grze, więc nie trafił do chmury. Sprawdź, czy na dysku z jego kopiami jest miejsce i czy da się na nim zapisywać (Otwórz kopie zapasowe pokazuje, gdzie są), i spróbuj ponownie.",
  "The installer isn't there anymore. Use Update again to download it.": "Instalatora już nie ma. Użyj ponownie Aktualizuj, aby go pobrać.",
  "The launcher's window isn't open.": "Okno launchera nie jest otwarte.",
  "The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.": "Lewa gałka porusza się po launcherze jak krzyżak. Wyłącz ją, jeśli twoja gałka dryfuje albo używasz jej jak myszy; krzyżak nadal działa.",
@@ -3757,5 +3758,9 @@
  "In Your Cloud": "W Twojej chmurze",
  "Put these back from RecompLauncher on your PC.": "Przywrócisz je w RecompLauncherze na swoim PC.",
  "Install this game on the phone to put one back.": "Zainstaluj tę grę na telefonie, aby przywrócić zapis.",
- "On by itself on this phone.": "Włączony automatycznie na tym telefonie."
+ "On by itself on this phone.": "Włączony automatycznie na tym telefonie.",
+ "Add Found Games to the Library": "Dodawaj znalezione gry do biblioteki",
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Włączone: porty znalezionych gier trafiają do twojej Biblioteki, gotowe do konfiguracji. Wyłączone: pokazują się na stronie głównej, a ty dodajesz te, które chcesz.",
+ "Update included in your .nup": "Aktualizacja jest w twoim pliku .nup",
+ "DLC included in your .nup": "DLC jest w twoim pliku .nup"
 }
