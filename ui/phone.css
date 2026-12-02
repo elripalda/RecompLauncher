@@ -337,7 +337,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* ---------- pushed pages: a game, and a page inside a tab ---------- */
 .ph-gp,.ph-sp{position:absolute;inset:0;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:none;scrollbar-width:none;will-change:transform}
 .ph-gp{z-index:40}
-.ph-sp{z-index:30;box-shadow:-30px 0 60px -20px var(--shadow)}
+/* A page over the tabs ends above the system's gesture bar (its last line sat under it). */
+.ph-sp{z-index:30;box-shadow:-30px 0 60px -20px var(--shadow);padding-bottom:var(--sb)}
 .ph-gp.on,.ph-sp.on{display:block}
 /* The back button floats over the page's top; it takes no room, so the picture starts at the very top. */
 .ph-ptop{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;gap:8px;padding:0 var(--or) 0 calc(var(--ol) - 8px);height:0}

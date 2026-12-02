@@ -26,7 +26,11 @@ test('a tab link off the menu opens the page before the open page closes, so Bac
 
 test('the Saves page is the Saves tab under the page header', () => {
   assert.match(phone, /function viewSaves\(page\) \{\n {4}const head = page \? '' : `<header class="ph-vhd"/);
-  assert.match(phone, /if \(s\.t === 'saves'\) return subHead\(t\('Saves'\), savesLine\(\)\) \+ `<div class="ph-in">\$\{viewSaves\(true\)\}<\/div>`;/);
+  assert.match(phone, /if \(s\.t === 'saves'\) return subHead\(t\('Saves'\), savesLine\(\)\) \+ `<div class="ph-in" style="padding-bottom:40px">\$\{viewSaves\(true\)\}<\/div>`;/);
   assert.match(phone, /link\('saves', t\('Saves'\), [^\n]*'data-tab="saves"'\)/);
   assert.match(css, /\.ph-view \.ph-set\[data-key="auto"\],\.ph-sp \.ph-set\[data-key="auto"\]\{margin-top:10px\}/);
+});
+
+test('pages over the tabs end above the gesture bar', () => {
+  assert.match(css, /\.ph-sp\{z-index:30;box-shadow:-30px 0 60px -20px var\(--shadow\);padding-bottom:var\(--sb\)\}/);
 });
