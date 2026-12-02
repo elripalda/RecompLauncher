@@ -191,6 +191,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-hhd small{display:block;font-size:12.5px;font-weight:600;opacity:.8}
 .ph-hhd b{display:block;font-size:19px;font-weight:800}
 .ph-hhd .ph-wm{height:18px;width:auto;margin-left:-2px;filter:drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+/* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
+#phone[data-theme="oled"] svg[aria-label="RecompLauncher"]{filter:brightness(0) invert(1)}
+#phone[data-theme="oled"] .ph-hhd .ph-wm{filter:brightness(0) invert(1) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+#phone[data-theme="light"] svg[aria-label="RecompLauncher"]{filter:brightness(0)}
+#phone[data-theme="light"] .ph-hhd .ph-wm{filter:brightness(0) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
 /* Sideways, the search and profile buttons sit right above the side bar, the picture centred on it, and the bar a
    little lower to make room. */
 .ph-land:not(.ph-flip) .ph-hhd>div{padding-right:calc(30px + var(--pnr))}
