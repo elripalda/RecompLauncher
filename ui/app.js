@@ -1534,7 +1534,7 @@ function supLocalFor(id) {
 function supportProblemCard(a, problem) {
   const d = devOf(a);
   const g = S.library[a.id];
-  const version = (g && g.tag) || a.tag || a.version || '';
+  const version = (g && g.tag) || storeTag(a, g) || a.version || '';
   const ask = { kind: 'broken', verified: !!(d && d.verified), todo: [], game: a.name || a.id, version, error: problem };
   const tell = a.repo ? `<button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(t('Tell the Developer'))}</button>` : '';
   return `<div class="card sup-card"><div class="card-h sup-h"><h3>${esc(t('Launcher Support'))}</h3><span class="tag paused">${esc(t('File Problem'))}</span></div>
@@ -2439,7 +2439,7 @@ function discoverGrid() {
 const showVer = () => !!(S.settings.ui || {}).show_versions;
 // A Discover tile: by game, the game's name with how many versions it has under it.
 const discTile = (a) => {
-  const ver = showVer() ? a.version || '' : null;
+  const ver = showVer() ? storeVersion(a) : null;
   const sub = a._game ? `${LAYERS}<span>${esc(a._versions > 1 ? tn(a._versions, '1 version', '{n} versions') : a.name === a.game ? originName(a.origin) : byId(a.id).name)}</span>` : undefined;
   return tile(a, { quick: true, ver, sub });
 };
@@ -2571,7 +2571,7 @@ function libraryGrid() {
   // copies are 160, 400 and 640 wide: the one that covers the tile's real size on this screen.
   const px = libTile() * (devicePixelRatio || 1);
   const w = px > 420 ? 640 : px > 190 ? 400 : 0;
-  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? x.a.version || '' : null, sub: esc(t('Not installed')) }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: replacedBy(x.g.id).name }))}</span>` : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
+  return list.length ? `<div class="grid compact">${list.map((x) => x.saved ? tile(x.a, { wide, w, ver: showVer() ? storeVersion(x.a) : null, sub: esc(t('Not installed')) }) : tile(x.a, { wide, w, mine: true, quick: true, inst: x.n, ver: showVer() ? x.g.tag || '' : null, sub: replacedBy(x.g.id) && !S.running.has(x.g.id) ? `<span class="tl-setup">${esc(tf('Replaced by {name}', { name: replacedBy(x.g.id).name }))}</span>` : x.a.parent && !S.running.has(x.g.id) ? gameTileLine(x.a) : esc(S.running.has(x.g.id) ? t('Playing now') : x.g.last_played ? tf('Played {when}', { when: ago(x.g.last_played) }) : t('Not played yet')) })).join('')}</div>` : `<div class="empty"><p>${esc(t('Nothing matches.'))}</p></div>`;
 }
 
 
@@ -3127,7 +3127,7 @@ function topSpot(a) {
 }
 function gameRail(a) {
   const facts = [
-    [t('Latest version'), verText(a.version)], [t('Size'), a.size], [t('Latest release'), date(a.released)], [t('First release'), date(a.first)],
+    [t('Latest version'), verText(storeVersion(a, S.library[a.id]))], [t('Size'), a.size], [t('Latest release'), date(a.released)], [t('First release'), date(a.first)],
     [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a)], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
   ].filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
@@ -3203,8 +3203,8 @@ function gameStrip(a, inst) {
     ver = up ? `${esc(have)}<span class="gs-to" aria-label="${esc(t('Update ready'))}">→</span><span class="gs-new">${esc(up)}</span>${scanPill({ id, tag: up, update: true })}`
       : esc(have) + (inst.local || !inst.tag ? '' : scanPill({ id, tag: inst.tag })) + ((S.held || {})[id] ? `<small>${esc(t('updates paused'))}</small>` : '');
   } else {
-    const tag = a.tag || a.version;
-    ver = esc(a.version || '—') + (tag ? scanPill({ id, tag }) : '');
+    const tag = storeTag(a) || a.version;
+    ver = esc(storeVersion(a) || '—') + (tag ? scanPill({ id, tag }) : '');
   }
   boxes.push(gsBox(GS_IC.ver, t('Version'), ver, 'gs-ver'));
   const n = Number(a.players) || 0;
@@ -3261,7 +3261,7 @@ function gameBody(a) {
     else if (r.error) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t(r.error))}</p></div></div>`;
     else if (!r.list.length) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t('No releases yet.'))}</p></div></div>`;
     else {
-      const latest = latestRel(a, r.list);
+      const latest = latestRel(a, r.list, inst);
       body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
       <div class="card rels">${r.list.filter((x) => !x.draft).slice(0, 10).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
     }
@@ -3398,8 +3398,25 @@ function newestForBuild(id, inst, list, store) {
   const fits = list.find((x) => !x.draft && (!x.prerelease || onPre) && builds.includes(x.tag_name));
   return fits ? fits.tag_name : store;
 }
-function latestRel(a, list) {
-  const want = relKey(a.version);
+// The release the store checked for this system's build, as the backend reads it (catalog_tag_for,
+// offered_update in lib.rs): a Linux or Mac build can come from a release of its own (linux_tag,
+// macos_tag), else the list's tag. A game installed as a Windows build through Proton (`lib`, its
+// library entry) takes the Windows one.
+function storeTag(a, lib) {
+  if (!a) return '';
+  const os = lib && viaPx(lib) ? 'windows' : S.os;
+  const own = os === 'linux' ? a.linux_tag : os === 'macos' ? a.macos_tag : '';
+  return String(own || '').trim() || String(a.tag || '').trim();
+}
+// How the store's release reads: the list's version ("1.0.2") for the list's own release; a Linux or
+// Mac release of its own by its tag ("v0.5.0-ports-preview.3"), which the list gives no version for.
+function storeVersion(a, lib) {
+  if (!a) return '';
+  const tag = storeTag(a, lib);
+  return tag && relKey(tag) !== relKey(a.tag) ? tag : String(a.version || tag || '');
+}
+function latestRel(a, list, inst) {
+  const want = relKey(storeTag(a, inst) || a.version);
   const named = want ? list.find((x) => relKey(x.tag_name) === want) : null;
   if (named) return named.tag_name;
   const stable = list.find((x) => !x.draft && !x.prerelease);
