@@ -509,7 +509,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             fell_back = true;
             listed.unwrap()
         }
-        None if !has_build(newest) => match rels.iter().filter(|r| !r.draft && (!r.prerelease || newest.prerelease)).find(|r| has_build(r)) {
+        None if !has_build(newest) => match catalog::with_build(&rels, newest, &has_build) {
             Some(r) => {
                 trail::note(format!("Install {id}: {} has no build for this PC, so {} instead", newest.tag_name, r.tag_name));
                 fell_back = true;
@@ -8600,9 +8600,9 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
             return (!same_tag(&r.tag_name, &g.tag) && newer && builds(r)).then(|| r.tag_name.clone());
         }
     }
-    let r = catalog::latest_for(rels, &g.tag)?;
+    let r = catalog::update_for(rels, &g.tag, builds)?;
     let known = rels.iter().any(|x| same_tag(&x.tag_name, &g.tag));
-    (!same_tag(&r.tag_name, &g.tag) && (known || newer_than_gone(r, g)) && builds(r)).then(|| r.tag_name.clone())
+    (!same_tag(&r.tag_name, &g.tag) && (known || newer_than_gone(r, g))).then(|| r.tag_name.clone())
 }
 
 /// Whether `r` is newer than the installed release when that one isn't in the list anymore (a
@@ -12048,6 +12048,28 @@ mod tests {
     fn a_prerelease_tag_without_its_v_isnt_sent_back_to_stable() {
         let g = super::Installed { id: "g".into(), tag: "2.0.0-beta.1".into(), ..Default::default() };
         let rels = vec![tagged_release("v2.0.0-beta.1", true), tagged_release("v1.9.0", false)];
+        assert_eq!(super::offered_update(&g, None, &rels), None);
+    }
+
+    /// A pre-release of only the tools the game builds with, like Forza Horizon 1 ReImagined's
+    /// llvm-mirror one: no build for any PC.
+    fn tools_release(tag: &str) -> super::Release {
+        let names = ["cmake-4.4.4-windows-x86_64.zip", "cmake-4.4.4-linux-x86_64.tar.gz", "ninja-linux.zip", "clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz", "LLVM-23.1.3-Linux-X64.tar.xz"];
+        let files: Vec<serde_json::Value> = names.iter().map(|n| serde_json::json!({ "name": n, "browser_download_url": format!("https://github.com/a/b/releases/download/{tag}/{n}"), "size": 10 })).collect();
+        serde_json::from_value(serde_json::json!({ "tag_name": tag, "prerelease": true, "published_at": "2026-11-02T00:00:00Z", "assets": files })).unwrap()
+    }
+
+    #[test]
+    fn a_beta_player_is_offered_the_newer_beta_under_a_tools_only_prerelease() {
+        let g = super::Installed { id: "g".into(), tag: "v1.0.0-beta.1".into(), ..Default::default() };
+        let rels = vec![tools_release("llvm-mirror-23.1.3"), tagged_release("v1.0.0-beta.2", true), tagged_release("v1.0.0-beta.1", true)];
+        assert_eq!(super::offered_update(&g, None, &rels).as_deref(), Some("v1.0.0-beta.2"));
+    }
+
+    #[test]
+    fn a_tools_only_prerelease_never_offers_an_older_release() {
+        let g = super::Installed { id: "g".into(), tag: "v1.0.0-beta.2".into(), ..Default::default() };
+        let rels = vec![tools_release("llvm-mirror-23.1.3"), tagged_release("v1.0.0-beta.2", true), tagged_release("v1.0.0-beta.1", true)];
         assert_eq!(super::offered_update(&g, None, &rels), None);
     }
 

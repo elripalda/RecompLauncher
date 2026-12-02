@@ -3304,6 +3304,7 @@
  "Resume Updates": "استئناف التحديثات",
  "Saved. New saves from this PC carry that name.": "تم الحفظ. تحمل الحفظات الجديدة من هذا الكمبيوتر هذا الاسم.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "إعداد اللعبة من جديد، أو تحديث يعيد بناءها، سيطلب نسختك مرة أخرى.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "التحديثات تبنيها من جديد مما احتفظت به اللعبة. إعدادها من جديد من البداية يطلب نسختك مرة أخرى.",
  "Show the Button in the Sidebar": "إظهار الزر في الشريط الجانبي",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "يظهر بجانب الحفظات التي يصنعها هذا الكمبيوتر، لتميّز بين أجهزتك. اتركه فارغًا لاستخدام اسم الكمبيوتر نفسه. تحتفظ الحفظات الموجودة باسمها.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "لا يحتوي هذا المجلد على exefs/main. اختر حزمة اللعبة (.nup)، أو المجلد من نسختك المستخرجة الذي يحتوي على exefs وromfs.",

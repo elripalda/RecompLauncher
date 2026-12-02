@@ -3304,6 +3304,7 @@
  "Resume Updates": "업데이트 다시 시작",
  "Saved. New saves from this PC carry that name.": "저장했습니다. 이 PC의 새 저장 파일에 그 이름이 붙습니다.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "게임을 다시 설정하거나 다시 빌드하는 업데이트가 있으면 게임 사본을 다시 요청합니다.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "업데이트는 게임이 보관한 것으로 다시 만듭니다. 처음부터 다시 설정하면 사본을 다시 요청합니다.",
  "Show the Button in the Sidebar": "사이드바에 버튼 표시",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "이 PC가 만드는 저장 파일 옆에 표시되어 PC를 구별할 수 있습니다. 비워 두면 컴퓨터 자체 이름을 사용합니다. 이미 만든 저장 파일은 원래 이름을 유지합니다.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "그 폴더에는 exefs/main이 없습니다. 게임 패키지(.nup)나, 덤프 중 exefs와 romfs가 들어 있는 폴더를 고르세요.",

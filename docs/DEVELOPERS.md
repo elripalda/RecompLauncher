@@ -1,7 +1,8 @@
 # Works with RecompLauncher
 
 Adding support to a recomp? [ADD-SUPPORT.md](ADD-SUPPORT.md) has the steps, the rules and the
-report to finish with.
+report to finish with. [Not allowed](#not-allowed) lists the workarounds that get a release sent
+back.
 
 This guide is the standard. When your release doesn't fit it (its folder layout, an AppImage entry
 point, file names), the fix goes in your recomp, not in the launcher: RecompLauncher doesn't add
@@ -107,7 +108,9 @@ goes along; what it writes anywhere else is left behind. So:
 - **Write only under `{install}` and `{data}`.** `{data}` is `recompdata` inside the game's folder,
   the one place for everything your game makes: saves, settings, caches, builds. The launcher
   makes it before your game or your setup step starts, and passes it as `RECOMPLAUNCHER_DATA`.
-  Don't ship a `recompdata` folder in your release.
+  Don't ship a `recompdata` folder in your release. A path in your file outside them is an error
+  in the Developer tab ([Checking your file](#checking-your-file)), and so is one that climbs out
+  with a `..` part, like `{data}/../logs` or `{install}/..`.
 - **Take one data path for everything, like portable emulators do.** A command-line option or
   `RECOMPLAUNCHER_DATA` that moves all of it at once, not one option per kind of file. Without one,
   keep your system's usual places. An AppImage or a `.app` writes to the system's usual places
@@ -157,6 +160,42 @@ goes along; what it writes anywhere else is left behind. So:
 
 Only `{data}` and the setup step's temp folder reach the Mac version of the launcher; neither has
 been tried on a Mac yet.
+
+## Not allowed
+
+These workarounds keep coming up. Each one breaks something for players, so a release or a
+`recomplauncher.json` that uses one is sent back. The way to do it instead is next to each.
+
+- **An installer, or a separate setup program the player has to run.** The launcher never runs an
+  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip (on Linux, a tarball and
+  an AppImage) with one program that builds from the player's copy if it needs to and then runs
+  the game, declared as [`prepare`](#prepare-your-own-setup-step), like LostOdysseyRecomp and
+  Longshot. See [Releases that install cleanly](#releases-that-install-cleanly) and
+  [Ship one program](#releases).
+- **Writing outside `{install}` and `{data}`.** No `%APPDATA%`, Documents, `~/.local/share` or
+  identity files in the registry: what the game writes elsewhere is left behind when the launcher
+  moves, backs up or uninstalls it. Something extra, like an online identity, goes in a folder of
+  its own in `{data}` that `saves` lists. See [Where your game writes](#where-your-game-writes).
+- **Keeping the old place listed after a move to `{data}`, or copying old files over on first
+  start.** Backups and cloud saves already carry saves across the move, and an entry or copy code
+  kept only for a one-time move goes stale. See [Moving to `{data}`](#moving-to-data).
+- **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
+  asks for them. See [On the player's PC](#on-the-players-pc).
+- **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
+  every release you publish, and a self-update replaces files under it. See
+  [Where your game writes](#where-your-game-writes).
+- **Asking the launcher for a shared BIOS, firmware or key type.** The shared types are a closed
+  list, and the launcher never manages or shares BIOS or firmware. Ask for it with an input your
+  project reads ([`"role": "other"`](SETUP-INPUTS.md#a-file-or-folder-only-your-project-needs-role-other)):
+  the launcher passes the path unchecked, for this game only. Keep a fallback where you can, so
+  it's `"optional": true`.
+- **Per-game data on the RecompLauncher website or catalog, or in the launcher.** Everything about
+  how your game is set up and started comes from the `recomplauncher.json` in your release. If
+  many recomps need something the file can't say yet, open an issue.
+- **A step that works on one system only, without saying so.** A `.bat` setup step, say, with no
+  Linux program listed while you ship a Linux build. List a program for every system you ship in
+  `start.program` and `prepare.program`; when something really works on one system only, say so
+  in your README.
 
 ## Where the file goes
 
@@ -546,7 +585,7 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 "start": {
   "program": ["MyRecomp.exe"],
   "args": ["--iso", "{input:game}"],
-  "env": { "MYRECOMP_DATA": "{documents}/My Recomp" }
+  "env": { "MYRECOMP_DATA": "{data}" }
 }
 ```
 
@@ -582,14 +621,17 @@ These fill in anywhere a path, an argument or a value is written:
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
 
 Where a file can be in more than one place, write a list. The first entry whose `if` exists is
-used, and an entry without `if` is the fallback:
+used, and an entry without `if` is the fallback. Here the Windows build names its settings file
+differently from the Linux one:
 
 ```json
 "file": [
-  { "path": "{install}/game.toml", "if": "{install}/portable.txt" },
-  { "path": "{documents}/My Game/game.toml" }
+  { "path": "{data}/Game.ini", "if": "{install}/MyRecomp.exe" },
+  { "path": "{data}/game.ini" }
 ]
 ```
+
+A list isn't for keeping an old place after a move: see [Moving to `{data}`](#moving-to-data).
 
 ### `saves`
 
@@ -598,15 +640,15 @@ on the player's PC), and players who sign in can send them to their account and 
 PC. List folders, single files, or files matching a `*` pattern:
 
 ```json
-"saves": ["{local}/My Game/saves", "{install}/settings.toml"]
+"saves": ["{data}/saves", "{data}/settings.toml"]
 ```
 
 A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`. One in a folder
-before it (`{documents}/My Game/*/saves`) matches nothing, so nothing would be backed up: the
-Developer tab shows it as an error. List the folder above it instead (`{documents}/My Game`).
+before it (`{data}/profiles/*/saves`) matches nothing, so nothing would be backed up: the
+Developer tab shows it as an error. List the folder above it instead (`{data}/profiles`).
 
-A game that keeps everything in `{data}` lists `{data}/saves`. Its `{data}/cache`, and the
-launcher's own work folders, are never copied, even when you list the whole of `{data}`. When a
+Its `{data}/cache`, and the launcher's own work folders, are never copied, even when you list the
+whole of `{data}`. When a
 player uninstalls the game, a copy of its saves inside its folder is made first, unless they ask
 for the saves to go too, and its Saves tab puts it back after a reinstall.
 
@@ -618,13 +660,23 @@ never copied, and nothing over 64 MB.
 You can move them in a later release. Keep the same number of entries in the same order, and change
 the path in place: a copy made from the old place goes into the new one when the player restores it,
 or when the launcher brings back their cloud save because the new place is empty. From
-`"saves": ["{home}/Games/MyGame/user"]` to this, a copy from before restores into the new folder:
+`"saves": ["{data}/user"]` to this, a copy from before restores into the new folder:
 
 ```json
-"saves": ["{install}/Game/user"]
+"saves": ["{data}/saves"]
 ```
 
 This only follows places your file or the catalog names, not ones the launcher noticed on its own.
+
+#### Moving to `{data}`
+
+When your game moves its data to `{data}`, list only the new place. Don't keep the old one anywhere
+in `recomplauncher.json`, inside `{install}` or outside it: not in `saves`, `folders`, `config` or
+logs, and not as an `if` that looks for an old copy. Don't copy the old files over yourself on first
+start either. Change the `saves` entry in place as above: the launcher's save backups and cloud
+saves carry the saves across, and a restore lands in the new place. A line in your changelog
+telling existing players is enough. An entry or copy code that's there only for a one-time move
+goes stale once everyone has moved, and nobody knows later whether it can go.
 
 ### `games`: several games in one release
 
@@ -917,6 +969,7 @@ settings are written. It runs again whenever the player changes their copy.
   comes from its arguments and environment.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
+- Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
 - There's no time limit: a full build on a Steam Deck can take hours. A step that prints nothing at
   all for an hour is taken as stuck and stopped, so print a line now and then on long work.
 - Exit with 0 when it worked. Anything else shows as a failed setup: the player sees "Its setup
@@ -1001,13 +1054,13 @@ settings are written. It runs again whenever the player changes their copy.
   finished.
 - **Don't tag a release for changes players don't get**, like docs, the README or CI. Each release
   is a download for every player and a new run of your setup step.
-- To build into the player's install folder instead of their home folder, pass it to your setup step
+- To build into the game's folder instead of `{data}`, pass it to your setup step
   (`"args": ["--cli", "--prepare", "--game={input:game}", "--out", "{install}/YourGame"]`) and have the
   same program start the game from there (`"start": {"program": ["YourGame.exe"], "args": ["--play", "{install}/YourGame"]}`,
   and `folders.game`).
-  When that folder is gone, Play builds the game again, as it does for a folder under `{home}`.
+  When that folder is gone, Play builds the game again, as it does for a folder under `{data}`.
 - `"done"` (optional): the files the step leaves when it has finished, like
-  `["{home}/Games/YourGame/prepared.bin"]`. When they're all there, the game plays without asking
+  `["{data}/build/prepared.bin"]`. When they're all there, the game plays without asking
   for the copy (unless `start` uses `{input:game}`), and a game brought into the launcher with
   its build counts as set up. If one goes missing, the player is asked to set up again. List one your build always
   leaves, like `["{install}/YourGame/game.pak"]`.
@@ -1290,7 +1343,7 @@ The launcher has tools for this. In Settings, open Developers and turn on Develo
    yellow. JSON mistakes show the line and column. It also sums up how the game is set up
    (launches with the player's copy, or needs a one-time step) and what it can do.
    It also flags, in yellow, a step that builds from the player's copy without `prepare.done`, and
-   paths your game writes to outside `{install}` and `{data}`. Those never stop your game.
+   in red, paths your game writes to outside `{install}` and `{data}`. Neither stops your game.
    No file yet? "Make a starter file" writes one next to your program to begin from.
 3. **Try it like a player.** Set it up with your own disc, change a setting, then open your
    settings file: only the keys you listed should have changed. Press Play: your game should start
