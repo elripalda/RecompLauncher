@@ -1,3 +1,8 @@
+# Review rules
+
+Before you write a change, read the review rules in CONTRIBUTING.md ("Review rules") and follow
+them. Every pull request is reviewed against them, and one that breaks a rule is sent back or closed.
+
 # Fixes for one recomp go in that recomp, not here
 
 Changes to RecompLauncher are for the launcher itself. When one recomp misbehaves because of its own
