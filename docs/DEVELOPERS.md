@@ -370,8 +370,6 @@ like a framework's `Versions/Current`, are kept. Name the app in `start.program`
 ```
 
 The first entry that exists on the player's system runs, so one file covers a Mac and Linux.
-RecompLauncher 0.90 Beta 54 and older find an app in `start.program` and `prepare.program` only by
-its program's own path, which works everywhere: `"MyGame.app/Contents/MacOS/MyGame"`.
 
 If your game updates itself (Sparkle, say), skip that when `RECOMPLAUNCHER` is set: the
 launcher installs your releases over the app, and two updaters on one app fight.
