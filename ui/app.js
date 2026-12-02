@@ -2095,7 +2095,7 @@ window.bannerInfo = (id) => (S.cat && S.cat.bannerInfo && typeof S.cat.bannerInf
 // Why a game is on the banner, in the player's language: the kind of pick the site made ("kind": Trending,
 // Playing Now...), else the tag typed on the site, plus one fact when there is one (its place on this week's
 // chart, when it was updated or first came out). { kind, label, fact }; label is empty when there's nothing to say.
-const BANNER_KINDS = { rising: 'Trending', playing: 'Playing Now', updated: 'Just Updated', playtime: 'Most Played', new: 'New Arrival', gem: 'Hidden Gem', popular: 'Most Popular' };
+const BANNER_KINDS = { rising: N_('Trending'), playing: N_('Playing Now'), updated: N_('Just Updated'), playtime: N_('Most Played'), new: N_('New Arrival'), gem: N_('Hidden Gem'), popular: N_('Most Popular') };
 window.bannerKick = (id) => {
   const b = bannerInfo(id);
   const kind = Object.prototype.hasOwnProperty.call(BANNER_KINDS, b.kind) ? b.kind : '';
