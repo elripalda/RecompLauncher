@@ -52,7 +52,7 @@ test('an optional one sits in Add-ons, which then names no updates or DLC', () =
 
 test('Before you play lists it with its help line until it is chosen', () => {
   const app = read('app.js');
-  assert.match(app, /d: r\.path \? tf\('Set up with \{file\}', \{ file: baseName\(r\.path\) \}\) : r\.help \|\| '',/);
+  assert.match(app, /d: r\.path \? tf\('Set up with \{file\}', \{ file: baseName\(r\.path\) \}\) : r\.included \? ssIncluded\(r\) : r\.help \|\| '',/);
 });
 
 test('the copy in the box is sent to the core once, and the rows come back for it', async () => {

@@ -34,29 +34,12 @@ function stepsRows(id, su, ns) {
   game.extensions = game.file ? fm.exts : [];
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
   else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
-  if (!game.path || game.path === su.copy) return rows;
-  // A copy picked or found here isn't kept until Set Up, so what it holds (an update or DLC in a
-  // .nup) is the core's answer for that copy (stepsHolds), not for the one kept. Not asked yet:
+  // A copy picked or found here isn't kept until Set Up: what it holds (an update or DLC in a .nup)
+  // is the core's answer once stepsCopySync has sent it, not the kept copy's. Not sent yet:
   // nothing counts as held.
-  const held = ns.holds && ns.holds.copy === game.path ? ns.holds.rows : [];
-  for (const r of rows) {
-    if (r === game) continue;
-    const h = held.find((x) => x.id === r.id);
-    r.included = !!(h && h.included);
-  }
+  if (!game.path || game.path === su.copy || ns.rowsCopy === game.path) return rows;
+  for (const r of rows) if (r !== game) r.included = false;
   return rows;
-}
-
-// Asks the core which rows the copy in the box holds, when it isn't the kept one: once per copy,
-// then draws again. Called on each draw, desktop and Big Picture.
-async function stepsHolds(id, ns, redraw) {
-  const su = S.setup[id];
-  const game = su ? stepsRows(id, su, ns).find((r) => r.legacy && r.id === 'game') : null;
-  const copy = game && game.path !== su.copy ? game.path : '';
-  if (!copy || (ns.holds && ns.holds.copy === copy)) return;
-  ns.holds = { copy, rows: [] };
-  try { ns.holds.rows = await invoke('setup_rows_with_copy', { id, copy }); } catch (e) { return; }
-  redraw();
 }
 
 // A row the player's .nup already holds (Row::included): what to say instead of asking for it.
@@ -350,6 +333,8 @@ async function stepsCopySync(id, ns, redraw) {
     if (typeof setupClosing !== 'undefined') await setupClosing;
     await invoke('setup_window_copy', { id, path: copy });
     S.setup[id] = await invoke('game_setup', { id });
+    // Its rows are now the core's answer for this copy (stepsRows trusts their `included`).
+    ns.rowsCopy = copy;
   } catch (e) { return; }
   redraw();
 }

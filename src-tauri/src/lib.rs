@@ -6459,24 +6459,6 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     })
 }
 
-/// Easy Setup's rows (all but the main one, as `game_setup` lists them) as they are with this copy
-/// in the copy box. A copy picked or found in the window is only kept when Set Up starts (#374), so
-/// which of its update and DLC rows that copy already holds (`Row::included`) is asked for it here.
-#[tauri::command(async)]
-fn setup_rows_with_copy(st: State<'_, App>, id: String, copy: String) -> Vec<inputs::Row> {
-    let pick = game_of(&st, &id);
-    let id = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or(id);
-    let Some(kept) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Vec::new() };
-    let mut g = with_pending(&id, kept);
-    let Some(mut p) = profile_of(&st, &id, &g) else { return Vec::new() };
-    if let Some(pk) = &pick {
-        games::scope(&mut p, &pk.game, &pk.all);
-    }
-    let Some(main) = p.main_input().map(|m| m.id.clone()) else { return Vec::new() };
-    g.setup_inputs.insert(main.clone(), PathBuf::from(copy));
-    inputs::rows(&p, &g, &st.dir).unwrap_or_default().into_iter().filter(|r| r.id != main).collect()
-}
-
 /// What the installed build needs from the PC (`system` in its recomplauncher.json), and what of it
 /// this PC is too old for.
 fn system_needs(p: &profile::Profile, g: &Installed) -> Option<(sysneeds::OsNeeds, Vec<sysneeds::TooOld>)> {
@@ -11470,7 +11452,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, setup_rows_with_copy, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             convert_plan,
