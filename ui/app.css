@@ -1264,7 +1264,7 @@ body.light .dev-json{background:rgba(0,0,0,.05)}
 /* Out of sight: nothing moves until the window is back. The hero also rests when another window
    is in front of the launcher, so an unfocused/covered window doesn't keep drawing its zoom.
    Animations that end are put at their end meanwhile (settleAnims in app.js). */
-body.away *,body.away *::before,body.away *::after,body.unfocused *,body.unfocused *::before,body.unfocused *::after{animation-play-state:paused!important}
+body.away *,body.away *::before,body.away *::after,body.unfocused *,body.unfocused *::before,body.unfocused *::after,body.idle *,body.idle *::before,body.idle *::after{animation-play-state:paused!important}
 body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 
 /* ---------- 0.9: account and cloud saves ---------- */

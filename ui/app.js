@@ -2172,7 +2172,7 @@ const windowInFront = () => !document.hidden && (document.documentElement.classL
 // While nothing moves (app.css pauses every animation), one that would end is put at its end: a
 // page drawn now (a download finishing, Home's list coming in) would otherwise stay on its first
 // frame, invisible, until the window is clicked. Looping ones (spinners, the hero) stay paused.
-const stillNow = () => document.body.classList.contains('unfocused') || document.body.classList.contains('away');
+const stillNow = () => document.body.classList.contains('unfocused') || document.body.classList.contains('away') || document.body.classList.contains('idle');
 function settleAnims() {
   if (!stillNow() || !document.getAnimations) return;
   for (const a of document.getAnimations()) {
@@ -2190,6 +2190,24 @@ addEventListener('focus', markWindowFocus);
 addEventListener('blur', markWindowFocus);
 document.addEventListener('visibilitychange', markWindowFocus);
 markWindowFocus();
+// Nobody has touched the launcher for a minute (no mouse, keys, touch or controller): looping
+// animations rest too, as they do in a window that's behind others. A full-screen Big Picture
+// left on its Home otherwise kept drawing every frame for its moving backdrop (about a core of
+// the PC, all the time). Not while something is downloading or setting up: its spinner shows
+// it's still going. Anything the player does wakes it at once.
+const IDLE_AFTER = 60000;
+let lastStir = Date.now();
+const busyNow = () => Object.keys(S.jobs || {}).length > 0 || Object.keys(S.setupJobs || {}).length > 0;
+function stirred() {
+  lastStir = Date.now();
+  if (document.body.classList.contains('idle')) { document.body.classList.remove('idle'); markStill(); }
+}
+window.stirred = stirred;
+for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
+setInterval(() => {
+  const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();
+  if (idle !== document.body.classList.contains('idle')) { document.body.classList.toggle('idle', idle); markStill(); }
+}, 5000);
 setInterval(() => {
   const s = $('#slider');
   if (!s || !windowInFront() || S.away || s.matches(':hover') || document.body.classList.contains('tv-on') || $('.scrim')) return;

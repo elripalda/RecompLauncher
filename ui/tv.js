@@ -3644,6 +3644,8 @@
   // launcher opens, and not while the first-run setup is up.
   const holdOpensTV = () => document.hasFocus() && performance.now() - BORN > 3000 && !document.querySelector('.oob');
   function pad(b, kind) {
+    // A controller press counts as the player being here (app.js: animations rest when nobody is).
+    if (window.stirred) window.stirred();
     // The same button twice within 70 ms is one press arriving twice (a PlayStation controller
     // read directly and again through Steam Input): only the first counts, and the button icons
     // don't flip between the two.
