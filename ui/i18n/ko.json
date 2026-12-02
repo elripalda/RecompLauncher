@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "다른 앱 보기 ({n})",
  "Copy Logs": "로그 복사",
  "What the launcher did lately, to paste for the developer when something goes wrong": "문제가 생겼을 때 개발자에게 붙여 넣을 수 있는 런처의 최근 동작 기록",
- "Nothing logged yet.": "아직 기록된 내용이 없습니다."
+ "Nothing logged yet.": "아직 기록된 내용이 없습니다.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "설치가 예기치 않게 중단되었습니다. 다시 시도해 보시고, 또 그러면 launcher-trail.log를 첨부해 신고해 주세요."
 }

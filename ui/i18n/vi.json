@@ -3859,5 +3859,6 @@
  "Show Other Apps ({n})": "Hiện ứng dụng khác ({n})",
  "Copy Logs": "Sao chép nhật ký",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Những gì trình khởi chạy làm gần đây, để dán cho nhà phát triển khi có sự cố",
- "Nothing logged yet.": "Chưa có gì được ghi lại."
+ "Nothing logged yet.": "Chưa có gì được ghi lại.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Quá trình cài đặt bị dừng bất ngờ. Hãy thử lại, nếu vẫn xảy ra, hãy báo lỗi kèm tệp launcher-trail.log."
 }

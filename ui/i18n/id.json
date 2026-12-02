@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "Tampilkan Aplikasi Lain ({n})",
  "Copy Logs": "Salin Log",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Apa yang dilakukan launcher belakangan ini, untuk ditempel ke pengembang saat ada masalah",
- "Nothing logged yet.": "Belum ada yang dicatat."
+ "Nothing logged yet.": "Belum ada yang dicatat.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalasi berhenti secara tak terduga. Coba lagi, dan jika terjadi lagi, laporkan dengan melampirkan launcher-trail.log."
 }

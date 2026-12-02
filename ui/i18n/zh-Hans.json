@@ -3740,5 +3740,6 @@
  "Show Other Apps ({n})": "显示其他应用（{n}）",
  "Copy Logs": "复制日志",
  "What the launcher did lately, to paste for the developer when something goes wrong": "启动器最近的操作记录，出问题时可粘贴给开发者",
- "Nothing logged yet.": "暂无记录。"
+ "Nothing logged yet.": "暂无记录。",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "安装意外中止。请重试；如果再次发生，请附上 launcher-trail.log 进行报告。"
 }

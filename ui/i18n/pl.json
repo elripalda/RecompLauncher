@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "Pokaż inne aplikacje ({n})",
  "Copy Logs": "Kopiuj dzienniki",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Co launcher ostatnio robił, do wklejenia deweloperowi, gdy coś pójdzie nie tak",
- "Nothing logged yet.": "Na razie nic nie zapisano."
+ "Nothing logged yet.": "Na razie nic nie zapisano.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalacja nieoczekiwanie się zatrzymała. Spróbuj ponownie, a jeśli to się powtórzy, zgłoś problem i dołącz plik launcher-trail.log."
 }

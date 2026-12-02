@@ -3739,5 +3739,6 @@
  "Show Other Apps ({n})": "Mostra altre app ({n})",
  "Copy Logs": "Copia log",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Cosa ha fatto il launcher di recente, da incollare per lo sviluppatore quando qualcosa va storto",
- "Nothing logged yet.": "Ancora nulla registrato."
+ "Nothing logged yet.": "Ancora nulla registrato.",
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "L'installazione si è interrotta in modo imprevisto. Riprova e, se succede di nuovo, segnalalo allegando launcher-trail.log."
 }
