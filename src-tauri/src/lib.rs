@@ -10977,12 +10977,20 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
     }
 }
 
-/// The second launches kept while the launcher was starting, handled now that its page is ready.
+/// The second launches kept while the launcher was starting, handled now that its page is ready,
+/// or once the wait for it is over (a page that never says so). Each is handled once: the first of
+/// the two takes them all.
 #[cfg(desktop)]
 fn launched_while_starting(app: &AppHandle) {
+    handle_kept(|argv| second_launch(app, argv));
+}
+
+/// Takes the kept second launches and hands each to `handle`.
+#[cfg(desktop)]
+fn handle_kept(mut handle: impl FnMut(Vec<String>)) {
     let waiting = std::mem::take(&mut *LAUNCHED_WHILE_STARTING.lock().unwrap());
     for argv in waiting {
-        second_launch(app, argv);
+        handle(argv);
     }
 }
 
@@ -11443,6 +11451,9 @@ pub fn run() {
                     let opened = Instant::now();
                     tauri::async_runtime::spawn(async move {
                         wait_for_ui().await;
+                        // A page that never said it was ready: the second launches kept while it
+                        // started are handled now instead.
+                        launched_while_starting(&handle);
                         let Some(w) = handle.get_webview_window("main") else {
                             if let Some(s) = &splash {
                                 let _ = s.close();
@@ -11553,11 +11564,57 @@ mod second_launch_tests {
     // Not through Tauri's mock app: its code needs Common Controls v6, which only the launcher's
     // own program gets (tauri-build links the Windows manifest into binaries, not test programs),
     // so on Windows the test program wouldn't start.
+    // The kept launches are one list for the whole test program: one test at a time uses it.
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+
+    fn launch(game: &str) -> Vec<String> {
+        vec!["recomplauncher".to_string(), "--play".to_string(), game.to_string()]
+    }
+
+    /// What `handle_kept` hands over, in order.
+    fn handled() -> Vec<Vec<String>> {
+        let mut got = Vec::new();
+        handle_kept(|argv| got.push(argv));
+        got
+    }
+
     #[test]
     fn a_second_launch_before_the_launchers_state_is_made_waits_for_the_page() {
-        let argv = vec!["recomplauncher".to_string(), "--play".to_string(), "some-game".to_string()];
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let argv = launch("some-game");
         assert!(kept_for_later(false, &argv));
         assert_eq!(std::mem::take(&mut *LAUNCHED_WHILE_STARTING.lock().unwrap()), vec![argv]);
+    }
+
+    #[test]
+    fn kept_launches_are_handled_once_when_the_page_is_ready_and_the_fallback_finds_none() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(kept_for_later(false, &launch("a")));
+        assert!(kept_for_later(false, &launch("b")));
+        // The page says it's ready.
+        assert_eq!(handled(), vec![launch("a"), launch("b")]);
+        // The wait for the page ends after it: nothing is handled twice.
+        assert!(handled().is_empty());
+    }
+
+    #[test]
+    fn kept_launches_are_handled_once_by_the_fallback_when_the_page_never_says_its_ready() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(kept_for_later(false, &launch("a")));
+        // The wait for the page ends.
+        assert_eq!(handled(), vec![launch("a")]);
+        // The page says it's ready late: nothing is handled twice.
+        assert!(handled().is_empty());
+    }
+
+    #[test]
+    fn a_launch_kept_between_the_page_and_the_fallback_is_handled_by_the_fallback() {
+        let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        assert!(kept_for_later(false, &launch("a")));
+        assert_eq!(handled(), vec![launch("a")]);
+        assert!(kept_for_later(false, &launch("b")));
+        assert_eq!(handled(), vec![launch("b")]);
+        assert!(handled().is_empty());
     }
 }
 
