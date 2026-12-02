@@ -602,6 +602,21 @@
     if (said && !/no game data/i.test(said)) return String(said);
     return typeof setupGuide === 'function' ? setupGuide(a) : '';
   }
+  // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
+  // updated), a sheet says what it needs and looks for it, the way a PC opens its Easy Setup
+  // screen. The game is an app of its own, so the copy is handed over in its file picker: the sheet
+  // says how, or what to put on the phone and Look Again. It follows the look as it goes (refresh).
+  function easySheet(id) {
+    const a = appOf(id);
+    if (!a || !needsCopy(a)) return;
+    copyWant();
+    P.easy = id;
+    sheet(`<p class="ph-eyebrow">${esc(t('Easy Setup'))}</p>${sheetHead(a)}<div data-easy="${esc(a.id)}">${copyBox(a)}</div><div class="ph-row ph-easyacts"><button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="play" data-id="${esc(a.id)}">${ic('play', 's')}${esc(t('Play'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
+  }
+  function easyPaint() {
+    const box = P.easy && P.sheet && $('[data-easy]', el.sheet), a = box && appOf(P.easy);
+    if (a) paint(box, copyBox(a));
+  }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
   function copiesHTML() {
@@ -1255,6 +1270,7 @@
   function closeSheet() {
     P.sheet = false;
     P.asking = false;
+    P.easy = '';
     P.rv = P.rvAll = null;
     el.sheet.classList.remove('on', 'drag', 'ph-rvsheet');
     if (bp && !bp.busy) bpLight(false);
@@ -1999,6 +2015,7 @@
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
+    easyPaint();
     drawMini();
     applyLook();
   }
@@ -3585,7 +3602,11 @@
     if (!P.on || !p) return;
     const same = phases[p.id] === p.phase;
     phases[p.id] = p.phase;
-    if (p.phase === 'done') { P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000); }
+    if (p.phase === 'done') {
+      P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000);
+      // The library isn't read again yet: a game missing from it was installed for the first time.
+      if (!S.library[p.id] && !P.sheet) easySheet(p.id);
+    }
     // The launcher's own listener (app.js) updates the numbers first.
     if (same && p.phase === 'download') return setTimeout(() => tick(p.id), 0);
     soon();
