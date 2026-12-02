@@ -108,7 +108,8 @@ goes along; what it writes anywhere else is left behind. So:
   the one place for everything your game makes: saves, settings, caches, builds. The launcher
   makes it before your game or your setup step starts, and passes it as `RECOMPLAUNCHER_DATA`.
   Don't ship a `recompdata` folder in your release. A path in your file outside them is an error
-  in the Developer tab ([Checking your file](#checking-your-file)).
+  in the Developer tab ([Checking your file](#checking-your-file)), and so is one that climbs out
+  with a `..` part, like `{data}/../logs` or `{install}/..`.
 - **Take one data path for everything, like portable emulators do.** A command-line option or
   `RECOMPLAUNCHER_DATA` that moves all of it at once, not one option per kind of file. Without one,
   keep your system's usual places. An AppImage or a `.app` writes to the system's usual places

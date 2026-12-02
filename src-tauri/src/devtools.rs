@@ -705,7 +705,9 @@ fn outside_item(p: &profile::Profile) -> Option<Item> {
     if let Some(pr) = p.prepare.as_ref() {
         written.extend(pr.args.iter().chain(pr.env.values()).chain(pr.done.iter()).map(String::as_str));
     }
-    let mut outside: Vec<&str> = written.into_iter().filter(|w| OUTSIDE.iter().any(|o| w.contains(o))).collect();
+    // A ".." part climbs out of {install} or {data} ("{data}/../logs"), so it counts as outside too.
+    let climbs = |w: &str| w.split(['/', '\\']).any(|part| part == "..");
+    let mut outside: Vec<&str> = written.into_iter().filter(|w| climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
     outside.sort();
     outside.dedup();
     if outside.is_empty() {
@@ -942,6 +944,15 @@ mod tests {
         assert_eq!(item.level, "err");
         assert!(item.text.contains("{local}/Game/saves") && item.text.contains("{home}/Games/Game"), "{}", item.text);
         assert!(!item.text.contains("{data}/"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_path_that_climbs_out_with_dot_dot_is_outside() {
+        let p = profile(r#"{"format":1,"saves":["{data}/../logs","{data}/saves"],"start":{"program":["g.exe"],"args":["--root","{install}/.."]}}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert_eq!(item.level, "err");
+        assert!(item.text.contains("{data}/../logs") && item.text.contains("{install}/.."), "{}", item.text);
+        assert!(!item.text.contains("{data}/saves"), "{}", item.text);
     }
 
     #[test]
