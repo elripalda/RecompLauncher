@@ -3760,5 +3760,7 @@
  "Install this game on the phone to put one back.": "복원하려면 이 게임을 휴대폰에 설치하세요.",
  "On by itself on this phone.": "이 휴대폰에서 자동으로 켜졌습니다.",
  "Add Found Games to the Library": "찾은 게임을 라이브러리에 추가",
- "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "켜기: 찾은 게임의 리컴프가 라이브러리에 들어가 바로 설정할 수 있습니다. 끄기: 홈에 표시되며 원하는 것만 직접 추가합니다."
+ "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "켜기: 찾은 게임의 리컴프가 라이브러리에 들어가 바로 설정할 수 있습니다. 끄기: 홈에 표시되며 원하는 것만 직접 추가합니다.",
+ "Update included in your .nup": ".nup에 업데이트가 포함되어 있습니다",
+ "DLC included in your .nup": ".nup에 DLC가 포함되어 있습니다"
 }

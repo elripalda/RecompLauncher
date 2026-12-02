@@ -1628,11 +1628,12 @@ function copyState(id, su) {
   return { file, exts: (su.copy_extensions || []).length ? su.copy_extensions : copyFormats(id).exts };
 }
 // The game's other files on Before you play, each as Easy Setup lists it: its update, more discs,
-// keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here.
+// keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here. One the
+// player's .nup holds (Row::included) is in, said as Easy Setup says it.
 function otherFileRows(id, su) {
-  return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path ? true : null,
-    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : '',
-    fix: r.path ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
+  return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path || r.included ? true : null,
+    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : '',
+    fix: r.path || r.included ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
 }
 // Its last build was stopped partway: Before you play says so, with Set Up to build it again.
 const BUILD_CUT = N_("Its last build didn't finish. Set it up again before you play.");
@@ -3682,6 +3683,7 @@ function ssDraw() {
   const f = (was && $(was, box)) || $('.ss-foot .btn.main:not([disabled])', box) || $('.su-r button:not([disabled])', box) || $('.su-x', box);
   if (f) f.focus({ preventScroll: true });
   runtimeFetch(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
+  stepsHolds(id, SU.named, () => { if (SU.stage === 'steps' && SU.id === id) ssDraw(); });
 }
 // A control's selector, to find it again after a redraw.
 function ssFocusKey(el) {
@@ -3987,7 +3989,7 @@ function cancelDownload(id) {
 function buildsQuietly(id) {
   const su = S.setup[id];
   if (!su || su === 'loading' || !updateBuildDue(id) || prepBlocked(su) || newPrepOpts(su).length) return false;
-  const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path);
+  const missing = (su.inputs || []).some((r) => r.active && !r.optional && !r.runtime && !r.path && !r.included);
   return !missing && !!(su.kept || su.copy);
 }
 // A build after an update finished: remembered per game with the version it built, so its row
