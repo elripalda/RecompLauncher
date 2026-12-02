@@ -11,15 +11,17 @@ function load(settings) {
   const start = app.indexOf('// ---------- Star on GitHub ----------');
   const end = app.indexOf('// Which program starts the game, when the launcher couldn\'t tell');
   assert.ok(start >= 0 && end > start);
-  const box = { hidden: true, innerHTML: '', get firstChild() { return this.innerHTML || null; } };
+  const box = { hidden: true, innerHTML: '', dataset: {} };
+  // The launcher's language and its words: a test switches both, as Settings > Language does.
+  const lang = { code: 'en', words: {} };
   const calls = { open: [], saved: [] };
   const S = { settings };
   const saveUi = (patch) => { calls.saved.push(patch); S.settings = Object.assign({}, S.settings, { ui: Object.assign({}, S.settings.ui, patch) }); return Promise.resolve(); };
   const invoke = (cmd, args) => { if (cmd === 'open_url') calls.open.push(args.url); return Promise.resolve(); };
-  const api = new Function('S', '$', 't', 'esc', 'saveUi', 'invoke', 'fail', 'toast', 'modal',
+  const api = new Function('S', '$', 't', 'esc', 'saveUi', 'invoke', 'fail', 'toast', 'modal', 'curLang',
     `${app.slice(start, end)} return { paintStarCta, starOpen, starBanner, GH_REPO };`)(
-    S, () => box, (s) => s, (s) => s, saveUi, invoke, () => {}, () => {}, () => {});
-  return { api, box, calls };
+    S, () => box, (s) => lang.words[s] || s, (s) => s, saveUi, invoke, () => {}, () => {}, () => {}, () => lang.code);
+  return { api, box, calls, lang };
 }
 
 test('the sidebar shows Star on GitHub once setup is done', () => {
@@ -34,6 +36,20 @@ test('the sidebar button waits for first-time setup', () => {
   const { api, box } = load({ setup_done: false, ui: {} });
   api.paintStarCta();
   assert.equal(box.hidden, true);
+});
+
+test('the sidebar button is painted once, and again in the new language after Settings > Language', () => {
+  const { api, box, lang } = load({ setup_done: true, ui: {} });
+  api.paintStarCta();
+  box.innerHTML += '<!-- glint running -->';
+  api.paintStarCta();
+  assert.match(box.innerHTML, /glint running/, 'the same language leaves it as it is');
+  lang.code = 'fr';
+  lang.words = { 'Star on GitHub': 'Mettre une étoile sur GitHub', Hide: 'Masquer' };
+  api.paintStarCta();
+  assert.doesNotMatch(box.innerHTML, /glint running|Star on GitHub|"Hide"/);
+  assert.match(box.innerHTML, /<span class="lbl">Mettre une étoile sur GitHub<\/span>/);
+  assert.match(box.innerHTML, /aria-label="Masquer"/);
 });
 
 test('the sidebar button goes once the player has starred or hidden it', () => {

@@ -10768,7 +10768,9 @@ function paintStarCta() {
   if (!box) return;
   const show = !!S.settings.setup_done && !starDone();
   box.hidden = !show;
-  if (!show || box.firstChild) return;
+  // Painted once, so its glint doesn't restart on every renderSide, and again after a language change.
+  if (!show || box.dataset.lang === curLang()) return;
+  box.dataset.lang = curLang();
   const label = t('Star on GitHub'), hide = t('Hide');
   const x = `<button type="button" class="sc-x lbl" data-act="star-hide" aria-label="${esc(hide)}" title="${esc(hide)}"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7m0-7-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>`;
   box.innerHTML = `<button type="button" class="sc-main" data-act="star" title="${esc(label)}"><span class="sc-gh">${GH_SVG(18)}</span><span class="lbl">${esc(label)}</span><span class="lbl sc-st">${STAR_SVG(15)}</span></button>${x}`;
