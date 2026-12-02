@@ -621,6 +621,12 @@ body.phone-on .signin-qr{display:none}
 /* ---------- starting up ---------- */
 .ph-boot{position:absolute;inset:0;z-index:100;background:#0B1220;color:#F4F8FC;overflow:hidden;transition:opacity 520ms,transform 620ms var(--ease)}
 .ph-boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
+/* As it fades, everything in it stands still. A fading layer is drawn as one picture, and with the
+   wall's columns, the glow and the bar still moving that picture was drawn again every frame: the
+   stutter as the wall gave way to Home. Still, it's drawn once and only faded. The logo and the name
+   go first, so they aren't left over Home. */
+.ph-boot.out *,.ph-boot.out *::before{animation-play-state:paused !important}
+.ph-boot.out .mid,.ph-boot.out .ph-bootbar,.ph-boot.out .ph-bootsay{opacity:0;transition:opacity 200ms}
 /* The wall is never see-through itself: opacity on it would make the phone draw all seven moving columns into
    one extra screen-sized picture every frame, more than a phone's web view keeps up with, so it stood still.
    It is dimmed by the veil over it instead (the same look as at 52%), and shown by fading out the veil's
