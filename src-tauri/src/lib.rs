@@ -4219,7 +4219,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     }
     inputs::resolve(&run_p, &g, &st.dir).map_err(Error::Msg)?;
     if let Some(pr) = &p.prepare {
-        required_ticked(&st.dir, pr, &g.prepare_opts)?;
+        required_ticked(&st.dir, pr, &g)?;
         settle_prepare_opts(st, &rid, pr);
     }
     INPUT_WORKERS.lock().unwrap().push(id.clone());
@@ -4324,7 +4324,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     if let Some(pr) = &p.prepare {
         emit(SetupEv { step: "extras".into(), text: pr.label.clone(), ..Default::default() });
         let pr = pr.with_inputs(&inputs::available(p, g, job.dir), pr.through_proton(&g.path));
-        let extra = prepare_extra(job.dir, &pr, &g.prepare_opts);
+        let extra = prepare_extra(job.dir, &pr, g);
         let handed = p.handed(copy.as_deref());
         let report = |pct, t| emit(SetupEv { step: "extras".into(), pct, text: t, ..Default::default() });
         let out = setup_output_file(job.dir, job.id);
@@ -4730,19 +4730,21 @@ fn appimage_libs(exe: &Path, install: &Path, pc: Option<std::ffi::OsString>) -> 
 
 /// Run a recomp's prepare program, reading `progress 0.4 text` lines from it.
 /// The arguments a game's setup step gets from the options ticked for it (prepare.options), as the
-/// player last set them for that game.
-fn prepare_extra(dir: &Path, pr: &profile::Prepare, picked: &BTreeMap<String, bool>) -> Vec<String> {
+/// player last set them for that game. Options follow the system of the build the game plays
+/// (`build_os`), not the PC's: a Windows build played through Proton gets its Windows options.
+fn prepare_extra(dir: &Path, pr: &profile::Prepare, g: &Installed) -> Vec<String> {
     if pr.options.is_empty() {
         return vec![];
     }
     let (rtx, amd) = dlss::gpu_brands(dir);
-    pr.option_args(assets::os_now(), rtx, amd, picked)
+    pr.option_args(build_os(g), rtx, amd, &g.prepare_opts)
 }
 
 /// The options a game's setup step offers on this PC, with how each is set for it now.
-fn prepare_options_here(dir: &Path, pr: &profile::Prepare, picked: &BTreeMap<String, bool>) -> Vec<Value> {
+fn prepare_options_here(dir: &Path, pr: &profile::Prepare, g: &Installed) -> Vec<Value> {
     let (rtx, amd) = dlss::gpu_brands(dir);
-    pr.options_here(assets::os_now(), rtx, amd)
+    let picked = &g.prepare_opts;
+    pr.options_here(build_os(g), rtx, amd)
         .into_iter()
         .map(|o| serde_json::json!({ "id": o.id, "label": o.label, "note": o.note, "license": o.license.as_ref().map(|l| serde_json::json!({ "name": l.name, "url": l.url })), "on": o.on(picked), "new": !picked.contains_key(&o.id), "required": o.required }))
         .collect()
@@ -4750,12 +4752,12 @@ fn prepare_options_here(dir: &Path, pr: &profile::Prepare, picked: &BTreeMap<Str
 
 /// The setup step doesn't start while a required option this PC is offered is unticked. The
 /// screen holds its button too; this is for anything that asks without it.
-fn required_ticked(dir: &Path, pr: &profile::Prepare, picked: &BTreeMap<String, bool>) -> Res<()> {
+fn required_ticked(dir: &Path, pr: &profile::Prepare, g: &Installed) -> Res<()> {
     if !pr.options.iter().any(|o| o.required) {
         return Ok(());
     }
     let (rtx, amd) = dlss::gpu_brands(dir);
-    let missing = pr.unticked_required(assets::os_now(), rtx, amd, picked);
+    let missing = pr.unticked_required(build_os(g), rtx, amd, &g.prepare_opts);
     let Some(first) = missing.first() else { return Ok(()) };
     Err(Error::Msg(format!("Turn on \"{}\" on the setup screen to set this game up.", first.label)))
 }
@@ -4766,7 +4768,7 @@ fn settle_prepare_opts(st: &App, id: &str, pr: &profile::Prepare) {
     let (rtx, amd) = dlss::gpu_brands(&st.dir);
     let mut l = st.lib.lock().unwrap();
     let Some(g) = l.installed.get_mut(id) else { return };
-    let answers: Vec<(String, bool)> = pr.unanswered(assets::os_now(), rtx, amd, &g.prepare_opts).into_iter().map(|o| (o.id.clone(), o.on(&g.prepare_opts))).collect();
+    let answers: Vec<(String, bool)> = pr.unanswered(build_os(g), rtx, amd, &g.prepare_opts).into_iter().map(|o| (o.id.clone(), o.on(&g.prepare_opts))).collect();
     if answers.is_empty() {
         return;
     }
@@ -4792,7 +4794,7 @@ fn new_prepare_options(st: &App, id: &str) -> Vec<String> {
         return vec![];
     }
     let (rtx, amd) = dlss::gpu_brands(&st.dir);
-    pr.unanswered(assets::os_now(), rtx, amd, &g.prepare_opts).into_iter().map(|o| o.id.clone()).collect()
+    pr.unanswered(build_os(&g), rtx, amd, &g.prepare_opts).into_iter().map(|o| o.id.clone()).collect()
 }
 
 // ---------- plain copies of compressed images ----------
@@ -6528,7 +6530,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         actions: p.actions.iter().map(|a| SetupAction { id: a.id.clone(), label: a.label.clone(), help: a.help.clone(), kind: if a.clear.is_empty() { "open".into() } else { "clear".into() } }).collect(),
         beta: p.from_boot,
         waiting: p.from_boot && p.waiting_for_files(&g.path),
-        prepare_options: p.prepare.as_ref().map(|pr| prepare_options_here(&st.dir, pr, &g.prepare_opts)).unwrap_or_default(),
+        prepare_options: p.prepare.as_ref().map(|pr| prepare_options_here(&st.dir, pr, &g)).unwrap_or_default(),
         prepare_label: p.prepare.as_ref().map(|pr| pr.label.clone()).filter(|l| !l.trim().is_empty()),
         spare: if pick.is_some() || setup_busy(&id) || picks_waiting { None } else { spare_copy(&kept, &p, &st.lib.lock().unwrap().installed.values().cloned().collect::<Vec<_>>()) },
         status,
@@ -13097,6 +13099,38 @@ mod tests {
         app.lib.lock().unwrap().installed.get_mut("hookshot").unwrap().set_up.clear();
         assert!(new_prepare_options(&app, "hookshot").is_empty());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A Windows build played through Proton gets its Windows setup options, whatever the PC runs.
+    fn windows_only_required_option() -> profile::Prepare {
+        let option = json!({ "id": "dx", "label": "DirectX shaders", "os": ["windows"], "required": true, "args": ["--dx"] });
+        serde_json::from_value(json!({ "program": ["prepare.exe"], "options": [option] })).unwrap()
+    }
+
+    #[test]
+    fn a_proton_game_gets_its_windows_only_required_option() {
+        let d = std::env::temp_dir().join(format!("rl-proton-opts-{}", std::process::id()));
+        let pr = windows_only_required_option();
+        let g = Installed { id: "g".into(), proton: true, ..Default::default() };
+        let shown = prepare_options_here(&d, &pr, &g);
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0]["id"], "dx");
+        assert_eq!(shown[0]["required"], true);
+        assert_eq!(prepare_extra(&d, &pr, &g), vec!["--dx".to_string()]);
+        let unticked = Installed { prepare_opts: BTreeMap::from([("dx".to_string(), false)]), ..g.clone() };
+        assert!(required_ticked(&d, &pr, &unticked).is_err());
+    }
+
+    #[test]
+    fn a_native_game_gets_a_windows_only_option_only_on_windows() {
+        let d = std::env::temp_dir().join(format!("rl-native-opts-{}", std::process::id()));
+        let pr = windows_only_required_option();
+        let g = Installed { id: "g".into(), prepare_opts: BTreeMap::from([("dx".to_string(), false)]), ..Default::default() };
+        // A native build plays on the PC's own system: on Linux or a Mac there's no Windows option.
+        let on_windows = assets::os_now() == "windows";
+        assert_eq!(prepare_options_here(&d, &pr, &g).len(), usize::from(on_windows));
+        assert_eq!(prepare_extra(&d, &pr, &Installed { prepare_opts: BTreeMap::new(), ..g.clone() }).is_empty(), !on_windows);
+        assert_eq!(required_ticked(&d, &pr, &g).is_err(), on_windows);
     }
 
     // With one worker, the other task can only run while `block_here` waits if the worker is handed
