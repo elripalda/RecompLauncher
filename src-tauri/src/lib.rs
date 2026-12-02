@@ -1354,6 +1354,17 @@ async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
     }
 }
 
+/// Android, Settings > Copy Logs: the newest part of the launcher's own record of what it did
+/// (`trail`), for the player to paste to the developer. A test build writes nothing to Android's
+/// log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
+#[tauri::command(async)]
+fn android_log() -> Res<String> {
+    #[cfg(target_os = "android")]
+    return Ok(trail::tail(120_000).unwrap_or_default());
+    #[cfg(not(target_os = "android"))]
+    Ok(String::new())
+}
+
 /// Android: opens Android's All files access page for the launcher.
 #[tauri::command(async)]
 fn android_ask_files_access() -> Res<Value> {
@@ -11462,6 +11473,7 @@ pub fn run() {
             games_rom_folder,
             android_copies,
             android_cloud_saves,
+            android_log,
             add_github,
             github_lookup,
             github_art,
