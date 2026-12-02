@@ -14,17 +14,17 @@ assert.ok(from > 0 && to > from, 'the catch-up block is in app.js');
 const src = app.slice(from, to) + '\nthis.catchUpInstalls = catchUpInstalls; this.onInstall = onInstall;';
 
 function page(jobs, answer) {
-  const asked = [], heard = [], c = { refreshed: 0 };
+  const asked = [], heard = [], notes = [], c = { refreshed: 0 };
   const ctx = vm.createContext({
     S: { jobs }, ENDED: {}, window: {}, console,
     T: { event: { listen: () => {} } },
-    invoke: async (cmd) => { asked.push(cmd); return answer; },
+    invoke: async (cmd, args) => { if (cmd === 'ui_note') { notes.push(args.text); return null; } asked.push(cmd); return answer; },
     refreshState: async () => { c.refreshed++; },
     render: () => {},
   });
   vm.runInContext(src, ctx);
   ctx.onInstall(({ payload }) => heard.push(payload));
-  return { ctx, asked, heard, c };
+  return { ctx, asked, heard, notes, c };
 }
 const ago = (ms) => Date.now() - ms;
 
@@ -33,6 +33,8 @@ test('a quiet install the core has moved on with is told where it got to', async
   await p.ctx.catchUpInstalls();
   assert.deepEqual(p.asked, ['install_jobs']);
   assert.deepEqual(p.heard.map((x) => x.phase), ['download']);
+  // The trail says the page missed it, so a reporter's log shows whether messages are lost.
+  assert.deepEqual(p.notes, ['Install g: the page missed "download" (it was on "prepare")']);
 });
 
 test('an ending the page missed is told, so it leaves Getting ready', async () => {
@@ -48,6 +50,8 @@ test('an install the core no longer knows is let go and the library read again',
   assert.equal(jobs.g, undefined);
   assert.equal(p.c.refreshed, 1);
   assert.deepEqual(p.heard, []);
+  assert.equal(p.notes.length, 1);
+  assert.match(p.notes[0], /^Install g: the page let go of it/);
 });
 
 test('a page that is hearing about its installs, a held update and a plugin download ask nothing', async () => {
@@ -65,6 +69,7 @@ test('the same word again is not told twice', async () => {
   const p = page(jobs, [{ id: 'g', phase: 'download', done: 5, total: 10 }]);
   await p.ctx.catchUpInstalls();
   assert.deepEqual(p.heard, []);
+  assert.deepEqual(p.notes, []);
   assert.ok(Date.now() - jobs.g.at < 1000, 'asked again only after another quiet spell');
 });
 

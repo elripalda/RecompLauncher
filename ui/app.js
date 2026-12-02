@@ -10714,7 +10714,10 @@ async function catchUpInstalls() {
       const j = S.jobs[id], p = known[id];
       // Heard from since it was asked.
       if (!j || (j.at || 0) > now) continue;
-      if (!p) { delete S.jobs[id]; ENDED[id] = Date.now(); gone = true; continue; }
+      // Said in the trail each time: whether a page really misses messages (and where) is what #716
+      // still has to find out.
+      if (!p) { invoke('ui_note', { text: `Install ${id}: the page let go of it (was "${j.phase}"; the core no longer has it)` }).catch(() => {}); delete S.jobs[id]; ENDED[id] = Date.now(); gone = true; continue; }
+      if (p.phase !== j.phase) invoke('ui_note', { text: `Install ${id}: the page missed "${p.phase}" (it was on "${j.phase}")` }).catch(() => {});
       if (p.phase !== j.phase || p.done !== j.done) tellInstall(p);
       else j.at = Date.now();
     }

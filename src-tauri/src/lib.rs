@@ -8048,7 +8048,7 @@ fn note_panics() {
         let what = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
         let at = info.location().map(|l| format!(" at {}:{}", l.file(), l.line())).unwrap_or_default();
         let thread = std::thread::current().name().unwrap_or("a helper thread").to_string();
-        trail::note(format!("Panic on {thread}{at}: {what}"));
+        trail::note_if_free(format!("Panic on {thread}{at}: {what}"));
     }));
 }
 
