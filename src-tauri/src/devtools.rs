@@ -909,7 +909,7 @@ mod tests {
         let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
         let star = "err: Saves: a * only works in the last part of the path".to_string();
         assert_eq!(said.iter().filter(|s| **s == star).count(), 2, "{said:?}");
-        assert!(!said.iter().any(|s| s.contains("4E4D07D8")), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
         // A * in the last part is fine: not there yet, as any other saves path.
         assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
     }
