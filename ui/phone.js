@@ -3337,6 +3337,11 @@
     });
   }
   window.screenSettle = settle;
+  // While Big Picture is open, the phone layout under it is out of reach: no focus, no taps, and
+  // screen readers don't list its menu and pages as if they were on screen.
+  function under(on) {
+    for (const x of [$('.ph-base', el.ui), el.mini, el.nav, el.sp, el.so, el.gp, el.edge]) if (x) x.inert = on;
+  }
   async function bpEnter(byPad) {
     if (bp) return;
     if (!P.on) enter();
@@ -3356,6 +3361,7 @@
     if (!still()) await wait(200);
     if (!bp || el.bp !== box) return;
     root.classList.add('ph-bpon');
+    under(true);
     // Sideways, with the system's bars hidden, behind the cover. The window still reaches under the
     // camera hole (phone: true), as the phone layout's does, so no black strip runs down that side.
     invoke('android_orientation', { landscape: true }).catch(() => {});
@@ -3384,6 +3390,7 @@
     applyLook();
     if (S.os === 'android') await settle(null, 480);
     await syncInsets();
+    under(false);
     refresh();
     root.classList.remove('ph-bpon');
     if (still() || !box.animate) return box.remove();
@@ -3402,6 +3409,7 @@
     bp = null;
     el.bp = el.bpbg = el.bpin = null;
     if (box) box.remove();
+    under(false);
     root.classList.remove('ph-bpon');
   }
   // The last controller gone: back to the phone layout, if a controller is what opened it.
