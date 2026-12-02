@@ -371,6 +371,9 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 
 /* 0.8: the wordmark from the site */
 .tv-wm{height:24px;width:auto;display:block}
+/* The logo follows the theme, as on the desktop: white in OLED, black in Light. */
+body.oled .tv-brand svg,body.oled .tv-wm,body.oled .tv-about-l svg,body.oled .tv-about-wm{filter:brightness(0) invert(1)}
+body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light .tv-about-wm{filter:brightness(0)}
 /* 0.8: Settings in groups */
 .tv-setlist{gap:10px}
 .tv-lh{margin:26px 0 2px 8px;font:700 18px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
