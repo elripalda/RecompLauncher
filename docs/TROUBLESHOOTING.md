@@ -76,7 +76,7 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 - Check your connection, then pause and resume it from **Downloads**.
 - Make sure the drive with your Recomp Library has enough space.
-- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again.
+- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again. When the developer replaced the file under the same name a moment ago, the launcher asks GitHub again by itself and downloads the new file, checked against its new checksum.
 
 ## The launcher says it's offline
 
