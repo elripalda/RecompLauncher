@@ -601,6 +601,10 @@ PC. List folders, single files, or files matching a `*` pattern:
 "saves": ["{local}/My Game/saves", "{install}/settings.toml"]
 ```
 
+A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`. One in a folder
+before it (`{documents}/My Game/*/saves`) matches nothing, so nothing would be backed up: the
+Developer tab shows it as an error. List the folder above it instead (`{documents}/My Game`).
+
 A game that keeps everything in `{data}` lists `{data}/saves`. Its `{data}/cache`, and the
 launcher's own work folders, are never copied, even when you list the whole of `{data}`. When a
 player uninstalls the game, a copy of its saves inside its folder is made first, unless they ask

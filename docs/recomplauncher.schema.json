@@ -728,7 +728,7 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. Backups and cloud saves copy these.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these.",
       "items": {
         "type": "string"
       },
