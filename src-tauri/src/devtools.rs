@@ -540,7 +540,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         // Backups and cloud saves match a * in the last part only: one earlier never matches, so
         // the folder would never be "there yet" and nothing would ever be copied.
         if star_before_last(t) {
-            items.push(star_err());
+            items.push(star_err(t));
             continue;
         }
         let f = crate::saves::resolve_for(t, &g);
@@ -705,14 +705,14 @@ fn star_before_last(path: &str) -> bool {
     head.contains('*')
 }
 
-fn star_err() -> Item {
-    err("Saves: a * only works in the last part of the path", "List the folder above it instead, e.g. {data}/saves.")
+fn star_err(path: &str) -> Item {
+    err(format!("Saves: a * only works in the last part of the path ({})", path.trim()), "List the folder above it instead, e.g. {data}/saves.")
 }
 
 /// folders.saves with a `*` before its last part: the same mistake as in "saves".
 fn saves_folder_items(p: &profile::Profile) -> Vec<Item> {
     let Some(places) = p.folders.get("saves") else { return vec![] };
-    places.iter().filter(|f| star_before_last(&f.path)).map(|_| star_err()).collect()
+    places.iter().filter(|f| star_before_last(&f.path)).map(|f| star_err(&f.path)).collect()
 }
 
 /// The places outside the game's folder a profile has the game write to (saves, settings, builds,
@@ -909,8 +909,8 @@ mod tests {
         let mut items = vec![];
         super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
         let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
-        let star = "err: Saves: a * only works in the last part of the path".to_string();
-        assert_eq!(said.iter().filter(|s| **s == star).count(), 2, "{said:?}");
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({documents}/afrorecomp/*/4E4D07D8)".to_string()), "{said:?}");
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({data}/*/saves)".to_string()), "{said:?}");
         assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
         // A * in the last part is fine: not there yet, as any other saves path.
         assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
