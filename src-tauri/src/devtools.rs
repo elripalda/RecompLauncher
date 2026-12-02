@@ -537,6 +537,12 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         ));
     }
     for t in &p.saves {
+        // Backups and cloud saves match a * in the last part only: one earlier never matches, so
+        // the folder would never be "there yet" and nothing would ever be copied.
+        if star_before_last(t) {
+            items.push(star_err(t));
+            continue;
+        }
         let f = crate::saves::resolve_for(t, &g);
         let shown = if t.contains('*') { f.parent().map(Path::to_path_buf).unwrap_or(f.clone()) } else { f.clone() };
         if shown.exists() {
@@ -658,6 +664,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
     level
 }
@@ -689,6 +696,23 @@ fn done_item(p: &profile::Profile) -> Option<Item> {
         "No \"prepare.done\"",
         "List a file your step always leaves, like \"{data}/build/game.pak\": the launcher then knows the game is built, keeps it set up after an update, and can use a build the player already has.",
     ))
+}
+
+/// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
+fn star_before_last(path: &str) -> bool {
+    let path = path.trim().replace('\\', "/");
+    let Some((head, _last)) = path.trim_end_matches('/').rsplit_once('/') else { return false };
+    head.contains('*')
+}
+
+fn star_err(path: &str) -> Item {
+    err(format!("Saves: a * only works in the last part of the path ({})", path.trim()), "List the folder above it instead, e.g. {data}/saves.")
+}
+
+/// folders.saves with a `*` before its last part: the same mistake as in "saves".
+fn saves_folder_items(p: &profile::Profile) -> Vec<Item> {
+    let Some(places) = p.folders.get("saves") else { return vec![] };
+    places.iter().filter(|f| star_before_last(&f.path)).map(|f| star_err(&f.path)).collect()
 }
 
 /// The places outside the game's folder a profile has the game write to (saves, settings, builds,
@@ -870,6 +894,34 @@ mod tests {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join("game"), "").unwrap();
         assert!(super::inside_appimage_item("start.program", &d.join("game"), &d).is_none());
+    }
+
+    // Backups match a * in the last part only, so one earlier is an error, not "play once first".
+    #[test]
+    fn a_star_before_the_last_part_of_a_saves_path_is_an_error() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-star-{}", std::process::id()));
+        let v = serde_json::json!({
+            "format": 1,
+            "saves": ["{documents}/afrorecomp/*/4E4D07D8", "{data}/saves/*.sav"],
+            "folders": { "saves": [{ "path": "{data}/*/saves" }] }
+        });
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({documents}/afrorecomp/*/4E4D07D8)".to_string()), "{said:?}");
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({data}/*/saves)".to_string()), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
+        // A * in the last part is fine: not there yet, as any other saves path.
+        assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
+    }
+
+    #[test]
+    fn only_a_star_before_the_last_part_counts() {
+        assert!(super::star_before_last("{documents}/afrorecomp/*/4E4D07D8"));
+        assert!(super::star_before_last("{local}\\Game\\*\\saves\\"));
+        assert!(!super::star_before_last("{data}/saves/*.sav"));
+        assert!(!super::star_before_last("{data}/saves"));
     }
 
     #[test]
