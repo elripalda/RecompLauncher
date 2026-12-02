@@ -1240,10 +1240,12 @@ static SYNCING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 async fn checkin(app: &AppHandle, sid: &str, extra: Value) {
     let dir = app.state::<App>().dir.clone();
-    let server = with_store(&dir, |d| (d.sessions.get(sid).and_then(|s| s.server.clone()), false));
+    let (server, unsent) = with_store(&dir, |d| (d.sessions.get(sid).map(|s| (s.server.clone(), unsent_checkins(s))).unwrap_or_default(), false));
     // Not on the website yet: the times wait here and go with session-start.
     let Some(server) = server else { return };
-    let mut body = json!({"session": server});
+    // Check-ins that couldn't go (offline, a busy website) go with this one at their own times, so
+    // an unlock made then still counts as made while playing.
+    let mut body = json!({"session": server, "times": unsent});
     if let (Some(b), Some(e)) = (body.as_object_mut(), extra.as_object()) {
         for (k, v) in e {
             b.insert(k.clone(), v.clone());
@@ -1252,6 +1254,13 @@ async fn checkin(app: &AppHandle, sid: &str, extra: Value) {
     if let Ok((200..=299, _)) = call(app, "POST", "checkin", &[], Some(body)).await {
         with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(sid) { x.sent_checkins = x.checkins.len(); } ((), true) });
     }
+}
+
+/// The check-in times the website doesn't have yet (the last 200 at most).
+fn unsent_checkins(s: &Session) -> Vec<u64> {
+    let from = s.sent_checkins.min(s.checkins.len());
+    let rest = &s.checkins[from..];
+    rest[rest.len().saturating_sub(200)..].to_vec()
 }
 
 /// How long a session the website refused for good waits before it's asked about again (the
@@ -3214,6 +3223,21 @@ mod tests {
         assert_eq!(retry_delay(1), 120);
         assert_eq!(retry_delay(5), 1920);
         assert_eq!(retry_delay(40), 1920);
+    }
+
+    #[test]
+    fn check_ins_that_couldnt_go_are_sent_with_the_next() {
+        let mut s = Session { checkins: vec![100, 280, 460, 640], sent_checkins: 2, ..Default::default() };
+        assert_eq!(unsent_checkins(&s), vec![460, 640]);
+        s.sent_checkins = 4;
+        assert!(unsent_checkins(&s).is_empty());
+        // A count from an older store larger than the list is never out of range.
+        s.sent_checkins = 9;
+        assert!(unsent_checkins(&s).is_empty());
+        s.sent_checkins = 0;
+        s.checkins = (0..500).collect();
+        assert_eq!(unsent_checkins(&s).len(), 200);
+        assert_eq!(unsent_checkins(&s)[0], 300);
     }
 
     #[test]
