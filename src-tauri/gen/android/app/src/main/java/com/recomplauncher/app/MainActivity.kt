@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.View
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -13,12 +14,26 @@ import androidx.core.view.WindowInsetsControllerCompat
 
 class MainActivity : TauriActivity() {
   // The phone layout draws under the clock bar and beside the camera hole itself, and fades what
-  // scrolls under them. Big Picture mode is full screen like a console and keeps clear of the hole.
+  // scrolls under them. Big Picture mode is full screen like a console. Both reach under the camera
+  // hole and keep their words and buttons clear of it themselves, so no black strip runs down that side.
   private var phone = false
   // Dark icons on the bars, for the phone layout's light theme.
   private var lightBars = false
   // Called when the room at the edges changes (ScreenPlugin tells the page).
   var onInsets: (() -> Unit)? = null
+  // The page. Android gives a view focus only on the first touch, and a controller's buttons and
+  // stick reach only the view with focus, so a player who picked up a controller first (a handheld,
+  // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
+  // it's made, and again whenever the window comes back to the front.
+  private var web: WebView? = null
+
+  override fun onWebViewCreate(webView: WebView) {
+    super.onWebViewCreate(webView)
+    web = webView
+    webView.isFocusableInTouchMode = true
+    // Once it's in the window: a view that isn't there yet can't take focus.
+    webView.post { webView.requestFocus() }
+  }
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -43,14 +58,13 @@ class MainActivity : TauriActivity() {
     return intArrayOf(i.top, i.right, i.bottom, i.left)
   }
 
-  // Big Picture mode: nothing is drawn under the camera hole, the page sits beside it (sideways)
-  // or below it (upright), with black around the hole. The phone layout gets the whole window.
+  // The page gets the whole window in either layout and is told when the room at the edges changes;
+  // it asks for the sizes (edgeInsets) and keeps clear of the hole and the bars itself.
   private fun watchEdges() {
     window.decorView.setBackgroundColor(Color.BLACK)
     val content = findViewById<View>(android.R.id.content)
     ViewCompat.setOnApplyWindowInsetsListener(content) { v, insets ->
-      val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-      if (phone) v.setPadding(0, 0, 0, 0) else v.setPadding(cut.left, cut.top, cut.right, cut.bottom)
+      v.setPadding(0, 0, 0, 0)
       onInsets?.invoke()
       insets
     }
@@ -58,7 +72,10 @@ class MainActivity : TauriActivity() {
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
-    if (hasFocus) showBars()
+    if (hasFocus) {
+      showBars()
+      web?.let { if (!it.hasFocus()) it.requestFocus() }
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

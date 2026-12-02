@@ -109,7 +109,7 @@ pub fn of(f: &Facts) -> Status {
         return ready("skipped");
     }
     let main = p.main_input().map(|i| i.id.as_str());
-    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none()).collect();
+    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none() && !r.included).collect();
     // Settings only (the game finds its copy itself): only the files the manifest names as inputs,
     // and a copy only its own setup takes, are asked for.
     if p.start.is_none() {
@@ -394,6 +394,24 @@ mod tests {
         fs::create_dir_all(d.join("update")).unwrap();
         fs::write(d.join("update").join("tu.bin"), b"tu").unwrap();
         assert_eq!(status(&p(false), &g), ready("ready"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_required_update_the_nup_holds_is_not_asked_for() {
+        let d = dir("update-in-nup");
+        let g = set_up(&d);
+        let p = profile(serde_json::json!({
+            "inputs": [
+                { "id": "game", "label": "Your .nup", "formats": [{ "type": "file", "extensions": ["nup"] }] },
+                { "id": "update", "label": "The update", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] }
+            ],
+            "start": { "program": ["game.exe"], "args": ["{game}", "{input:update}"] }
+        }));
+        assert_eq!(status(&p, &g), needs("files", "The update"));
+        let base = 0x0100_f430_08c4_4000u64;
+        fs::write(d.join("game.nup"), crate::nup::tests::titles(&[(base, 0), (base, 65536)])).unwrap();
+        assert_eq!(status(&p, &g), ready("ready"));
         let _ = fs::remove_dir_all(&d);
     }
 

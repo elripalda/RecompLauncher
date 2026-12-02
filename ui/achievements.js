@@ -325,7 +325,7 @@ Play fair. Unlocks that look copied or cheated count as Casual, and testers who 
 You can stop testing at any time. Ask us on Discord and we'll clear your achievement data.
 Your account's Terms and Privacy still apply.`;
   Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false });
-  const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); };
+  const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); if (window.phoneRefresh) window.phoneRefresh(); };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   async function loadStatus(fresh) {
