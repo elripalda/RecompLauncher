@@ -3647,7 +3647,7 @@
 
   // Keep the pages current while things happen elsewhere.
   const phases = {};
-  T.event.listen('install', ({ payload: p }) => {
+  onInstall(({ payload: p }) => {
     if (!P.on || !p) return;
     const same = phases[p.id] === p.phase;
     phases[p.id] = p.phase;

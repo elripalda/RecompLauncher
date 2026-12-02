@@ -10687,7 +10687,43 @@ try { W.onResized(() => paintMaxButton()); } catch (e) { /* older runtime */ }
 paintMaxButton();
 $('#w-close').addEventListener('click', () => W.close());
 
-T.event.listen('install', ({ payload: p }) => {
+// What the core says about each install, and what catchUpInstalls finds the page missed: one way in
+// for every page (this one first, then Big Picture's and the phone's), each as a Tauri event would be.
+const INSTALL_FNS = [];
+function onInstall(fn) { INSTALL_FNS.push(fn); }
+window.onInstall = onInstall;
+function tellInstall(p) { for (const fn of INSTALL_FNS) { try { fn({ payload: p }); } catch (e) { console.error(e); } } }
+T.event.listen('install', ({ payload: p }) => tellInstall(p));
+// A page can miss what the core says (Big Picture in Steam's Game Mode, #716): an install it has
+// heard nothing about for a few seconds is asked after, and whatever it missed is told as it would
+// have been. One that has ended and been forgotten is let go, and the library read again.
+const INSTALL_QUIET_MS = 4000;
+let catchingUp = false;
+async function catchUpInstalls() {
+  const now = Date.now();
+  // A plugin's download (plugins.js) has its own messages.
+  const quiet = Object.keys(S.jobs).filter((id) => !S.jobs[id].held && !S.jobs[id].plug && now - (S.jobs[id].at || 0) > INSTALL_QUIET_MS);
+  if (catchingUp || !quiet.length) return;
+  catchingUp = true;
+  try {
+    const list = await invoke('install_jobs');
+    const known = {};
+    for (const p of list || []) known[p.id] = p;
+    let gone = false;
+    for (const id of quiet) {
+      const j = S.jobs[id], p = known[id];
+      // Heard from since it was asked.
+      if (!j || (j.at || 0) > now) continue;
+      if (!p) { delete S.jobs[id]; ENDED[id] = Date.now(); gone = true; continue; }
+      if (p.phase !== j.phase || p.done !== j.done) tellInstall(p);
+      else j.at = Date.now();
+    }
+    if (gone) refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
+  } catch (e) { /* asked again next time */ } finally { catchingUp = false; }
+}
+setInterval(catchUpInstalls, 2000);
+
+onInstall(({ payload: p }) => {
   const id = p.id;
   // Paused: stopped where it got to, shown with Resume until the player carries on or cancels.
   if (p.phase === 'paused') {
