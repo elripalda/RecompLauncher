@@ -56,9 +56,10 @@ test('a copy input that takes any file leaves the picker open to any file', () =
   assert.deepEqual(Array.from(pickerFor({ setup: { inputs } }).filters[0].extensions), ['*']);
 });
 
-test('shared keys and other games\' inputs do not type the copy picker', () => {
+test('keys and other games\' inputs do not type the copy picker', () => {
   const inputs = [
-    { id: 'keys', role: 'key', shared: 'switch.prod-keys', active: true, extensions: ['keys'] },
+    { id: 'keys', role: 'key', active: true, file: true, extensions: ['keys'] },
+    { id: 'common', role: 'key', shared: 'wiiu.common-key', active: true, file: true, extensions: [] },
     { id: 'other', role: 'game', active: false, extensions: ['iso'] },
     { id: 'jar', role: 'game', active: true, extensions: ['.JAR'] },
   ];

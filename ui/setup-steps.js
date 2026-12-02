@@ -71,8 +71,10 @@ function ssIncluded(r) {
 function stepsModel(id, su, ns) {
   const rows = stepsRows(id, su, ns);
   const needed = rows.filter((r) => !r.optional && !r.runtime);
-  const own = needed.filter((r) => !r.shared);
-  const keys = needed.filter((r) => r.shared);
+  // Keys, picked for this game or kept once (the Wii U common key), are their own group.
+  const isKey = (r) => !!r.shared || r.role === 'key';
+  const own = needed.filter((r) => !isKey(r));
+  const keys = needed.filter(isKey);
   const addons = rows.filter((r) => r.optional && !r.runtime);
   const runtime = rows.filter((r) => r.runtime);
   const opts = su.prepare_options || [];
@@ -190,7 +192,8 @@ function stepsView(id, su, ns, game) {
     // long, with the file name in it) is said once, not twice.
     const title = game.game || name;
     const main = one ? ssBox(id, su, ns, m.own[0], title) : m.own.length ? `<div class="ss-rows">${m.own.map((r) => ssRow(r, ns)).join('')}</div>` : '';
-    const keys = m.keys.length ? `<div><p class="ss-cap">${esc(t('Keys'))} <i>${esc(t('kept once on this PC, for every game that needs them'))}</i></p><div class="ss-rows">${m.keys.map((r) => ssRow(r, ns)).join('')}</div></div>` : '';
+    const kept = m.keys.some((r) => r.shared) ? ` <i>${esc(t('kept once on this PC, for every game that needs them'))}</i>` : '';
+    const keys = m.keys.length ? `<div><p class="ss-cap">${esc(t('Keys'))}${kept}</p><div class="ss-rows">${m.keys.map((r) => ssRow(r, ns)).join('')}</div></div>` : '';
     body = main + keys;
     status = m.missing.length ? tn(m.missing.length, 'Choose 1 more file to go on.', 'Choose {n} more files to go on.') : t('Everything it needs is here.');
   } else if (m.cur.id === 'addons') {

@@ -7,9 +7,9 @@ This guide is the standard. When your release doesn't fit it (its folder layout,
 point, file names), the fix goes in your recomp, not in the launcher: RecompLauncher doesn't add
 special code for one recomp. If the guide is missing something many recomps need, open an issue.
 
-For multiple discs, DLC slots and explicitly conditional shared keys, see
-[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs and three
-shared key types. BIOS/firmware management and multidisc hashing are explicitly deferred.
+For multiple discs, DLC slots and keys asked for only by the formats that need them, see
+[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs, keys picked
+per game and two shared types (the Wii U common key and NVIDIA DLSS). BIOS/firmware management and multidisc hashing are explicitly deferred.
 
 RecompLauncher can set your recomp up for the player. They drop in their disc image, watch it get
 checked and set up, change your video settings on the game's page, and press Play. They never
@@ -39,7 +39,7 @@ Game pages have a Launcher Support box. Each feature in it is marked as coming f
 players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
 needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
-isn't a shared key, never one without `start` (the cases are in
+isn't a shared type, never one without `start` (the cases are in
 [easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
 test against), and Verified Copies needs `game.dumps` or
 `game.check.ids`, not only a `check.file`. When everything you can control comes from
@@ -412,8 +412,25 @@ Which input for which file:
    When your game input accepts `.nup` and the player's .nup holds the update or DLC, those rows
    show as included and their `{input:...}` arguments are left out, even for a required update:
    your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
-5. **Keys:** a `shared` input (`switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`), never
-   a file of the game's own the player picks.
+5. **Keys:** `"role": "key"` with `"formats": [{"type": "file", "extensions": ["keys"]}]`, one input
+   per file: prod.keys and title.keys are two rows (a profile can have up to 32 file or folder
+   inputs). The player picks them for this game; nothing is kept for every game. **Switch recomps
+   should accept `.nup` (unencrypted, no keys) and ask for keys only for XCI/NSP**, by naming them
+   in `requires` on that format:
+
+   ```json
+   { "id": "game", "label": "Your game (.nup, or .xci/.nsp with keys)",
+     "formats": [{ "type": "file", "extensions": ["nup"] },
+                 { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+   { "id": "prod", "label": "Your Switch's prod.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] },
+   { "id": "title", "label": "Your Switch's title.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] }
+   ```
+
+   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
+   input), but new files shouldn't write it. The Wii U common key is still
+   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
 
@@ -1195,13 +1212,13 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch, Switch 2 | NSP, XCI and NUP, not only extracted exefs/romfs (with the player's keys, see below) |
+| Switch, Switch 2 | NUP (no keys needed), and NSP and XCI with the player's keys (see below), not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
 CHD is the format most disc-based backups come in, and the one players ask for most. Reading it is a small library ([libchdr](https://github.com/rtissera/libchdr), BSD licensed).
 
-**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP, XCI and NUP, for example), read the player's own keys from a file they point to, with an option like `--keys <path>`. Then a launcher can pass the keys file the player added (RecompLauncher can), instead of the player copying it into your folder. Never ship keys yourself.
+**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 
 **Check the copy, then say what's wrong.** If you know the good dumps (from [Redump](http://redump.org) or [No-Intro](https://no-intro.org)), check against them. When a file is wrong, say why in one line ("This is the PAL version. The recomp needs the USA one.") instead of crashing later.
 
