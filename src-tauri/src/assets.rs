@@ -157,9 +157,14 @@ fn named<'a>(assets: &'a [Asset], p: &str) -> Vec<&'a Asset> {
 }
 
 /// A compiler, SDK or library a release keeps for building the game (a "deps" mirror):
-/// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip.
+/// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip,
+/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, LLVM-23.1.3-Linux-X64.tar.xz.
 fn dependency(n: &str, w: &[String]) -> bool {
-    ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-"].iter().any(|p| n.starts_with(p))
+    const TOOLS: [&str; 12] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "cmake-", "ninja-", "clang+llvm-"];
+    // LLVM's own builds are llvm-<version>: a game named llvm-something has a word there instead.
+    let llvm = n.strip_prefix("llvm-").is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    TOOLS.iter().any(|p| n.starts_with(p))
+        || llvm
         || w.iter().any(|x| matches!(x.as_str(), "devel" | "toolchain" | "toolchains"))
 }
 
@@ -749,6 +754,20 @@ mod tests {
         assert!(pick(&rel, "windows", "x64", Some("llvm-mingw-20261006-ucrt-x86_64.zip")).is_none());
         // A game built with MinGW is still the game.
         assert!(pick(&[a("Game-windows-mingw.zip")], "windows", "x64", None).is_some());
+    }
+
+    // Forza Horizon 1 ReImagined's llvm-mirror pre-release holds only the tools it builds with.
+    #[test]
+    fn cmake_ninja_and_llvm_builds_are_never_the_game() {
+        let names = ["cmake-4.4.4-windows-x86_64.zip", "cmake-4.4.4-linux-x86_64.tar.gz", "ninja-linux.zip", "clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz", "LLVM-23.1.3-Linux-X64.tar.xz"];
+        let rel: Vec<Asset> = names.iter().map(|n| a(n)).collect();
+        assert!(pick(&rel, "windows", "x64", None).is_none());
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn a_game_named_llvm_something_is_still_the_game() {
+        assert!(pick(&[a("llvm-quest-v1.0-windows-x64.zip")], "windows", "x64", None).is_some());
     }
 
     #[test]
