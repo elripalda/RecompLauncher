@@ -1,10 +1,13 @@
 package com.recomplauncher.app
 
 import android.app.Activity
+import android.app.ActivityManager
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.InputDevice
+import android.view.OrientationEventListener
 import android.view.WindowManager
 import android.webkit.WebView
 import app.tauri.annotation.Command
@@ -38,11 +41,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   private var page: WebView? = null
 
   // When the room at the edges changes (the phone turned, the bars came or went), the page is
-  // told to ask for the new sizes.
+  // told to ask for the new sizes: the phone layout, or Big Picture mode (tv.js).
   override fun load(webView: WebView) {
     page = webView
     main?.onInsets = {
-      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets()", null) }
+      webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets();window.tvInsets&&window.tvInsets()", null) }
     }
   }
 
@@ -56,16 +59,52 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       // screens instead of the spinning snapshot of a half-drawn page.
       val w = activity.window
       w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_CROSSFADE }
-      activity.requestedOrientation =
-        if (args.landscape) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+      if (args.landscape) activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else release()
       // Turning the phone by hand afterwards rotates as usual.
       w.decorView.postDelayed({ w.attributes = w.attributes.also { it.rotationAnimation = WindowManager.LayoutParams.ROTATION_ANIMATION_ROTATE } }, 2000)
       invoke.resolve()
     }
   }
 
+  // Back to the phone layout, which turns with the phone. Android only turns a window when the phone
+  // itself turns, so a phone lying flat (or held upright all along) stayed sideways after Big
+  // Picture mode until it was turned. The phone's own tilt says how to start: sideways if it's held
+  // sideways, upright otherwise (flat counts as upright), then it turns with the phone again.
+  private fun release() {
+    val free = ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+    if (activity.resources.configuration.smallestScreenWidthDp >= 600) {
+      activity.requestedOrientation = free
+      return
+    }
+    var done = false
+    var tilt: OrientationEventListener? = null
+    val settle = { held: Int ->
+      if (!done) {
+        done = true
+        tilt?.disable()
+        val sideways = held in 45..135 || held in 225..315
+        if (sideways) {
+          activity.requestedOrientation = free
+        } else {
+          activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+          activity.window.decorView.postDelayed({ if (activity.requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT) activity.requestedOrientation = free }, 1200)
+        }
+      }
+    }
+    val l = object : OrientationEventListener(activity) {
+      override fun onOrientationChanged(o: Int) { activity.runOnUiThread { settle(o) } }
+    }
+    tilt = l
+    if (l.canDetectOrientation()) {
+      l.enable()
+      activity.window.decorView.postDelayed({ settle(OrientationEventListener.ORIENTATION_UNKNOWN) }, 300)
+    } else {
+      settle(OrientationEventListener.ORIENTATION_UNKNOWN)
+    }
+  }
+
   // The phone layout draws under the clock bar and beside the camera hole; Big Picture mode hides
-  // the bars and keeps clear of the hole.
+  // the bars. Both keep their words and buttons clear of the hole themselves.
   @Command
   fun edges(invoke: Invoke) {
     val args = invoke.parseArgs(EdgesArgs::class.java)
@@ -92,11 +131,20 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
 
   // What kind of screen this is: the smaller side in dp (600 and up is a tablet), and whether a
   // controller is built in (a handheld like a Retroid or an Odin), which a plugged-in or Bluetooth
-  // one is not.
+  // one is not. And how much the phone has to give: its memory in MB, whether Android counts it as
+  // a low-memory phone, and its processor cores, so the phone layout can go easy on older phones.
   @Command
   fun device(invoke: Invoke) {
     val ret = JSObject()
     ret.put("sw", activity.resources.configuration.smallestScreenWidthDp)
+    val am = activity.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+    if (am != null) {
+      val mem = ActivityManager.MemoryInfo()
+      am.getMemoryInfo(mem)
+      ret.put("ram", mem.totalMem / (1024 * 1024))
+      ret.put("low", am.isLowRamDevice)
+    }
+    ret.put("cores", Runtime.getRuntime().availableProcessors())
     var pad = false
     for (id in InputDevice.getDeviceIds()) {
       val d = InputDevice.getDevice(id) ?: continue

@@ -109,11 +109,11 @@ pub fn of(f: &Facts) -> Status {
         return ready("skipped");
     }
     let main = p.main_input().map(|i| i.id.as_str());
-    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none()).collect();
-    // Settings only (the game finds its copy itself): only the files the manifest names as inputs,
-    // and a copy only its own setup takes, are asked for.
+    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none() && !r.included).collect();
+    // Settings only (the game finds its copy itself): only the files the manifest names as inputs
+    // are asked for.
     if p.start.is_none() {
-        let asked = |r: &&&Row| p.inputs.iter().any(|i| i.id == r.id && (!i.lifted || i.for_setup));
+        let asked = |r: &&&Row| p.inputs.iter().any(|i| i.id == r.id && !i.lifted);
         return match missing.iter().find(asked) {
             Some(r) if Some(r.id.as_str()) == main => needs("copy", r.label.clone()),
             Some(r) => needs("files", r.label.clone()),
@@ -398,15 +398,20 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_only_profile_asks_only_for_a_copy_its_own_setup_takes() {
-        let d = dir("settings-only");
-        let mut g = set_up(&d);
-        g.setup_inputs.clear();
-        let p = profile(serde_json::json!({ "game": { "kind": "folder", "label": "Your copy" } }));
+    fn a_required_update_the_nup_holds_is_not_asked_for() {
+        let d = dir("update-in-nup");
+        let g = set_up(&d);
+        let p = profile(serde_json::json!({
+            "inputs": [
+                { "id": "game", "label": "Your .nup", "formats": [{ "type": "file", "extensions": ["nup"] }] },
+                { "id": "update", "label": "The update", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] }
+            ],
+            "start": { "program": ["game.exe"], "args": ["{game}", "{input:update}"] }
+        }));
+        assert_eq!(status(&p, &g), needs("files", "The update"));
+        let base = 0x0100_f430_08c4_4000u64;
+        fs::write(d.join("game.nup"), crate::nup::tests::titles(&[(base, 0), (base, 65536)])).unwrap();
         assert_eq!(status(&p, &g), ready("ready"));
-        let mut p = p;
-        p.inputs[0].for_setup = true;
-        assert_eq!(status(&p, &g), needs("copy", "Your copy"));
         let _ = fs::remove_dir_all(&d);
     }
 

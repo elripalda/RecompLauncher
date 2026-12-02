@@ -117,7 +117,10 @@ test('A controller in the phone layout: a prompt to switch views, or the phone v
 
 test('Start-up: the wall of covers shows once its covers have decoded, and is plain to see', () => {
   assert.match(phone, /Promise\.race\(\[Promise\.all\(first\), wait\(350\)\]\)\.then\(\(\) => requestAnimationFrame\(\(\) => w\.classList\.add\('on'\)\)\);/);
-  assert.match(css, /\.ph-wall\.on\{opacity:\.52\}/);
+  // Dimmed by the veil (as at 52%), never by opacity on the moving wall itself, and shown by fading the veil's cover.
+  assert.match(css, /\.ph-boot \.veil\{[^}]*\) rgba\(11,18,32,\.48\)\}/);
+  assert.match(css, /\.ph-wall\.on~\.veil::before\{opacity:0\}/);
+  assert.doesNotMatch(css, /\.ph-wall(\.on)?\{[^}]*opacity/);
 });
 
 test('Phone Big Picture has a Saves section: copies to restore, back up now, and cloud saves', () => {
@@ -126,4 +129,22 @@ test('Phone Big Picture has a Saves section: copies to restore, back up now, and
   assert.match(phone, /function bpSaves\(\) \{/);
   assert.match(phone, /\.replace\(`data-open="\$\{esc\(x\.id\)\}"`, `data-act="copies" data-id="\$\{esc\(x\.id\)\}"`\)/);
   assert.match(phone, /data-act="backup" data-id="\$\{esc\(x\.id\)\}" data-key="svb:/);
+});
+
+test('Which games are installed is asked off the screen\'s thread, once, so the start-up wall keeps moving', () => {
+  const apk = read('src-tauri/gen/android/app/src/main/java/com/recomplauncher/app/ApkPlugin.kt');
+  const body = apk.slice(apk.indexOf('fun installed(invoke: Invoke)'), apk.indexOf('private fun offScreen'));
+  assert.match(body, /offScreen\(invoke\) \{/);
+  assert.match(body, /pm\.getInstalledPackages\(0\)\.map \{ it\.packageName \}\.filter \{ it in want \}/);
+  assert.match(apk, /private fun offScreen\(invoke: Invoke, work: \(\) -> Unit\) \{\r?\n    Thread \{/);
+  const rd = apk.slice(apk.indexOf('fun read(invoke: Invoke)'), apk.indexOf('fun installed(invoke: Invoke)'));
+  assert.match(rd, /offScreen\(invoke\) \{/);
+});
+
+test('Start-up: Home is there whole when the wall fades, its first screen\'s pictures in, no sections rising one by one', () => {
+  const end = phone.slice(phone.indexOf('function endBoot()'), phone.indexOf('function firstScreen('));
+  assert.match(end, /Promise\.race\(\[Promise\.all\(pics\.map\(pictureIn\)\), wait\(1200\)\]\)/);
+  assert.match(end, /fresh\(P\.tab\);/);
+  assert.ok(!/classList\.add\('enter'\)/.test(end));
+  assert.match(phone, /function pictureIn\(i\) \{\n    i\.loading = 'eager';/);
 });
