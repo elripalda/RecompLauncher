@@ -908,6 +908,37 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
+    fn an_optional_input_with_role_other_can_ask_for_the_keys() {
+        // A .nup needs no keys; the optional firmware (a folder or a .zip) does, as an XCI does.
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["keys"] }] },
+            { "id": "firmware", "label": "Your Switch's firmware", "role": "other", "optional": true,
+              "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!other_row(&p, &g, &dir, "keys").active, "a .nup alone needs no keys");
+        assert!(other_row(&p, &g, &dir, "firmware").active);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        let folder = dir.join("firmware"); fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("firmware.zip"); fs::write(&zip, b"zip").unwrap();
+        for pick in [folder, zip] {
+            g.setup_inputs.insert("firmware".into(), pick);
+            assert!(other_row(&p, &g, &dir, "keys").active);
+            assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        }
+        let keys = dir.join("prod.keys"); fs::write(&keys, b"keys").unwrap();
+        g.setup_inputs.insert("keys".into(), keys);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        // Taken away: the keys row goes again.
+        g.setup_inputs.remove("firmware");
+        assert!(!other_row(&p, &g, &dir, "keys").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
     fn a_keys_file_is_remembered_for_its_game_only() {
         let (p, mut g, dir) = fixture();
         let nsp = dir.join("game.nsp"); fs::write(&nsp, b"fake package").unwrap();
