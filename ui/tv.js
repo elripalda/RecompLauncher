@@ -3696,10 +3696,16 @@
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
   // so an idle window doesn't keep drawing; and it stops for good once the launcher's own works.
   const rested = {};
+  // While a game runs, the window leaves the controller to it until the player switches back here,
+  // as the core does (pads::CAME_BACK): a game that opened behind the launcher reads it too.
+  let padBack = true;
+  T.event.listen('game', ({ payload }) => { if (payload && payload.state === 'running') padBack = false; });
+  window.addEventListener('focus', () => { padBack = true; });
   function pollPads() {
     if (nativeSeen || !navigator.getGamepads) return;
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
     if (!document.hasFocus() || S.away) return;
+    if (S.running.size && !padBack) return;
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
       const kind = /054c|sony|dualsense|playstation|wireless controller/i.test(gp.id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(gp.id) ? 'nintendo' : /28de|valve|steam/i.test(gp.id) || S.deck ? 'steam' : 'xbox';
