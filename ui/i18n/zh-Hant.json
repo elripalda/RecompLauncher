@@ -3304,6 +3304,7 @@
  "Resume Updates": "繼續更新",
  "Saved. New saves from this PC carry that name.": "已儲存。這台電腦的新存檔會帶上該名稱。",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "重新設定遊戲，或有會重新建置它的更新時，會再次要求提供你的遊戲副本。",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "更新會根據遊戲保留的內容重新建置。從頭重新設定時會再次要求你的副本。",
  "Show the Button in the Sidebar": "在側邊欄顯示按鈕",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "顯示在這台電腦建立的存檔旁，方便區分你的電腦。留空則使用電腦本身的名稱。已建立的存檔保留原本的名稱。",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "該資料夾中沒有 exefs/main。請選擇遊戲套件（.nup），或傾印中包含 exefs 和 romfs 的資料夾。",

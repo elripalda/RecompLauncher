@@ -3304,6 +3304,7 @@
  "Resume Updates": "Відновити оновлення",
  "Saved. New saves from this PC carry that name.": "Збережено. Нові збереження з цього ПК мають це ім’я.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Повторне налаштування гри або оновлення, яке її перезбирає, знову попросить вашу копію.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "Оновлення збирають її знову з того, що зберегла гра. Налаштування заново з самого початку знову попросить вашу копію.",
  "Show the Button in the Sidebar": "Показувати кнопку на бічній панелі",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Показується поруч зі збереженнями цього ПК, щоб розрізняти ваші ПК. Залиште порожнім, щоб використовувати власне ім’я комп’ютера. Уже створені збереження зберігають своє ім’я.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "У цій теці немає exefs/main. Виберіть пакет гри (.nup) або теку з вашого дампу, де є exefs і romfs.",

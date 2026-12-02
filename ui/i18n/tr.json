@@ -3304,6 +3304,7 @@
  "Resume Updates": "Güncellemeleri Sürdür",
  "Saved. New saves from this PC carry that name.": "Kaydedildi. Bu bilgisayardan yeni kayıtlar bu adı taşır.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Oyunu yeniden kurmak ya da onu yeniden derleyen bir güncelleme kopyanı yeniden ister.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "Güncellemeler onu oyunun sakladıklarından yeniden oluşturur. Baştan yeniden kurmak kopyanı yeniden ister.",
  "Show the Button in the Sidebar": "Düğmeyi kenar çubuğunda göster",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Bu bilgisayarın yaptığı kayıtların yanında gösterilir, böylece bilgisayarlarını ayırt edebilirsin. Bilgisayarın kendi adını kullanmak için boş bırak. Önceden yapılmış kayıtlar adlarını korur.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "O klasörde exefs/main yok. Oyun paketini (.nup) ya da dökümünden içinde exefs ve romfs olan klasörü seç.",

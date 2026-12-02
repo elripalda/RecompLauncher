@@ -3293,6 +3293,7 @@
  "Resume Updates": "Retomar atualizações",
  "Saved. New saves from this PC carry that name.": "Salvo. Os novos saves deste PC levam esse nome.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Configurar o jogo de novo, ou uma atualização que crie ele outra vez, pede sua cópia de novo.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "As atualizações criam ele de novo a partir do que o jogo guardou. Configurar ele de novo desde o início pede sua cópia de novo.",
  "Show the Button in the Sidebar": "Mostrar o botão na barra lateral",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Aparece ao lado dos saves que este PC cria, para você diferenciar seus PCs. Deixe vazio para usar o nome do próprio computador. Saves já criados mantêm o nome que tinham.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "Essa pasta não tem exefs/main. Escolha o pacote do jogo (.nup) ou a pasta do seu dump que tem exefs e romfs.",

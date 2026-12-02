@@ -3304,6 +3304,7 @@
  "Resume Updates": "Lanjutkan Pembaruan",
  "Saved. New saves from this PC carry that name.": "Tersimpan. Simpanan baru dari PC ini memakai nama itu.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Menyiapkan game lagi, atau pembaruan yang membangunnya lagi, akan meminta salinanmu lagi.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "Pembaruan membangunnya lagi dari yang disimpan game. Menyiapkannya lagi dari awal akan meminta salinanmu lagi.",
  "Show the Button in the Sidebar": "Tampilkan Tombol di Bilah Samping",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Ditampilkan di samping simpanan yang dibuat PC ini, agar kamu bisa membedakan PC-mu. Biarkan kosong untuk memakai nama komputer itu sendiri. Simpanan yang sudah dibuat tetap memakai namanya.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "Folder itu tidak memiliki exefs/main. Pilih paket game-mu (.nup), atau folder dari dump-mu yang berisi exefs dan romfs.",
