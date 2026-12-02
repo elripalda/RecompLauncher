@@ -45,6 +45,12 @@ class PackageArgs {
 }
 
 @InvokeArg
+class OpenArgs {
+  lateinit var pkg: String
+  var session: String? = null
+}
+
+@InvokeArg
 class PackagesArgs {
   var pkgs: Array<String> = arrayOf()
 }
@@ -282,15 +288,18 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // Opens an installed game.
+  // Opens an installed game. RECOMPLAUNCHER says it was opened from here, as a PC game's
+  // variables do; RL_SESSION is its Recomp Achievements channel, when there is one.
   @Command
   fun open(invoke: Invoke) {
-    val args = invoke.parseArgs(PackageArgs::class.java)
+    val args = invoke.parseArgs(OpenArgs::class.java)
     val i = pm.getLaunchIntentForPackage(args.pkg) ?: pm.getLeanbackLaunchIntentForPackage(args.pkg)
     if (i == null) {
       invoke.reject("It isn't installed on this device.")
       return
     }
+    i.putExtra("RECOMPLAUNCHER", "1")
+    args.session?.let { i.putExtra("RL_SESSION", it) }
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(i)
     invoke.resolve()

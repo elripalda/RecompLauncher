@@ -6950,7 +6950,7 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
     {
         let st = app.state::<App>();
         let id = recomp_of(&st, &id);
-        return android::open(&st, &id);
+        return android::open(&app, &st, &id);
     }
     let from_big_picture = big_picture.unwrap_or(false);
     BIG_PICTURE.store(from_big_picture, Ordering::Relaxed);
