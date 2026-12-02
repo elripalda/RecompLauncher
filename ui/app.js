@@ -2096,11 +2096,26 @@ window.bannerInfo = (id) => (S.cat && S.cat.bannerInfo && typeof S.cat.bannerInf
 // Playing Now...), else the tag typed on the site, plus one fact when there is one (its place on this week's
 // chart, when it was updated or first came out). { kind, label, fact }; label is empty when there's nothing to say.
 const BANNER_KINDS = { rising: N_('Trending'), playing: N_('Playing Now'), updated: N_('Just Updated'), playtime: N_('Most Played'), new: N_('New Arrival'), gem: N_('Hidden Gem'), popular: N_('Most Popular') };
+// When a banner date was, said like ago(). A date with no time ('2026-11-30') is a day on the player's own
+// calendar, so it's today or yesterday by the date, not by the hours gone; a full time goes to ago() as it is.
+// '' for a date that can't be read.
+const bannerWhen = (at) => {
+  if (typeof at !== 'string' || !at) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(at);
+  if (!m) { const ms = Date.parse(at); return isNaN(ms) ? '' : ago(ms / 1000); }
+  const day = new Date(+m[1], m[2] - 1, +m[3]);
+  if (day.getMonth() !== m[2] - 1 || day.getDate() !== +m[3]) return '';
+  const now = new Date();
+  const days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - day) / 86400000);
+  // ago() is given exactly that many days back (not the date's midnight, which a clock change can make an
+  // hour short); a month or more back it would show a date, so that's the day itself.
+  return days < 31 ? ago(Date.now() / 1000 - Math.max(0, days) * 86400) : date(day);
+};
 window.bannerKick = (id) => {
   const b = bannerInfo(id);
   const kind = Object.prototype.hasOwnProperty.call(BANNER_KINDS, b.kind) ? b.kind : '';
-  const ts = typeof b.at === 'string' && b.at ? Date.parse(b.at + 'T12:00:00Z') / 1000 : 0;
-  const fact = Number(b.rank) > 0 ? tf('No. {n} This Week', { n: Number(b.rank) }) : ts && kind === 'updated' ? tf('Updated {when}', { when: ago(ts) }) : ts && kind === 'new' ? tf('Released {when}', { when: ago(ts) }) : '';
+  const when = kind === 'updated' || kind === 'new' ? bannerWhen(b.at) : '';
+  const fact = Number(b.rank) > 0 ? tf('No. {n} This Week', { n: Number(b.rank) }) : when && kind === 'updated' ? tf('Updated {when}', { when }) : when && kind === 'new' ? tf('Released {when}', { when }) : '';
   return { kind, label: kind ? t(BANNER_KINDS[kind]) : String(b.tag || ''), fact };
 };
 // A logo that didn't load stays a written title, also when the page is drawn again.
