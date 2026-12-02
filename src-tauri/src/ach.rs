@@ -2640,7 +2640,43 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         "native_known": with_store(&dir, |d| (d.native.contains_key(&id), false)),
         // Its unlock file wasn't found in a long session: the tab asks to be shown the folder.
         "missing_file": with_store(&dir, |d| (d.missing.get(&id).copied().unwrap_or(false), false)),
+        // Unlocks saved on this PC that the profile doesn't have yet, and how many of them the
+        // website turned down for now (it doesn't know the game): the tab says so.
+        "waiting": waiting_of(&dir, &id),
     }))
+}
+
+/// This game's unlocks not on the website yet: {n, held}. Held ones are in sessions the website
+/// refused (asked about again a day later).
+fn waiting_of(dir: &Path, game: &str) -> Value {
+    with_store(dir, |d| {
+        let mut n = 0;
+        let mut held = 0;
+        for u in d.unlocks.iter().filter(|u| u.game == game && !u.synced) {
+            n += 1;
+            if d.sessions.get(&u.session).map(|s| s.refused.is_some()).unwrap_or(false) {
+                held += 1;
+            }
+        }
+        (json!({"n": n, "held": held}), false)
+    })
+}
+
+/// Send now (the Achievements tab): what's waiting goes at once, refused sessions included.
+#[tauri::command]
+pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    with_store(&dir, |d| {
+        let mut c = false;
+        for s in d.sessions.values_mut().filter(|s| s.refused.is_some()) {
+            s.refused = None;
+            c = true;
+        }
+        ((), c)
+    });
+    RETRY_STEP.store(0, Ordering::SeqCst);
+    sync(&app).await;
+    Ok(json!({}))
 }
 
 /// A game the player added themselves that's a copy of a listing: its achievements (session,

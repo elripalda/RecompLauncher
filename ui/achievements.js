@@ -49,6 +49,18 @@ function achConsole(c) {
   const WARN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>';
   const FLAG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>';
   const KINDS = [['didnt_unlock', N_('Didn\'t unlock')], ['too_early', N_('Unlocked by itself or too early')], ['wrong_text', N_('Wrong name or description')], ['other', N_('Something else')]];
+  // Unlocks saved on this PC that haven't reached the profile yet: how many, and Send Now. The
+  // launcher also sends them by itself (when it opens, and again after a hiccup).
+  const waitingRow = (id, d) => {
+    const w = d.waiting || {};
+    const n = Number(w.n) || 0;
+    if (!n) return '';
+    const held = Number(w.held) || 0;
+    const msg = held >= n
+      ? tn(n, '1 unlock is saved on this PC, but the website doesn\'t know this game yet, so it isn\'t on your profile.', '{n} unlocks are saved on this PC, but the website doesn\'t know this game yet, so they aren\'t on your profile.')
+      : tn(n, '1 unlock is saved on this PC and waiting to reach your profile.', '{n} unlocks are saved on this PC and waiting to reach your profile.');
+    return `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Waiting to Send'))}</b><span>${esc(msg)}</span></div><button type="button" class="btn sm" data-ach="send-now" data-id="${esc(id)}">${esc(t('Send Now'))}</button></div>`;
+  };
   // How many players have it: "12% of players", or "Nobody yet". rate is 0 to 1.
   const rarityText = (rate) => {
     if (rate == null || rate === '') return '';
@@ -198,6 +210,7 @@ function achConsole(c) {
     const head = `<div class="card ach-head">${banner}<div class="ach-sum"><div><span class="ach-big">${esc(tf('{n} of {total}', { n: got, total: of }))}</span><span class="muted">${esc([d.total ? tf('{n} of {total} points', { n: d.points, total: d.total }) : t('Achievements'), players ? tn(players, '1 player', '{n} players') : ''].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${esc(WEB_A + '/' + encodeURIComponent(id))}">${esc(t('View on the Web'))}</button></div>
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
+      ${waitingRow(id, d)}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div></div>`;
     let body = shown.length
       ? `<div class="card ach-list">${main.map((x) => row(x, d)).join('')}</div>`
@@ -268,6 +281,10 @@ function achConsole(c) {
       const g = (typeof S !== 'undefined' && S.library && S.library[id]) || {};
       try { r = await invoke('ach_set_folder', { id, path: String(path), install: g.path || null }); } catch (err) { r = { ok: false }; }
       A.folderMsg[id] = r.ok ? tf('Found it, with {count} unlocks so far.', { count: r.count }) : r.several ? t('That folder has several games\' unlocks. Pick this game\'s own folder inside it.') : t('No unlocks were found there. Pick the folder the game keeps its saves in.');
+      load(id, true);
+    } else if (k === 'send-now') {
+      b.disabled = true;
+      try { await invoke('ach_send_now'); } catch (err) { /* it tries again by itself */ }
       load(id, true);
     } else if (k === 'sound') {
       const on = b.getAttribute('aria-checked') !== 'true';
