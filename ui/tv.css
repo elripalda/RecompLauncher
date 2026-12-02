@@ -36,6 +36,11 @@ body.tv-on #app{visibility:hidden}
 .tv-stage.narrow .tv-nav{justify-self:center}
 .tv-stage.narrow .tv-tab{padding:0 18px}
 .tv-stage.narrow .tv-wm,html.droid .tv-wm{display:none}
+/* Android: the side margins make room for the camera hole (--cut, set by tv.js), which the
+   backdrop reaches under. */
+html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
+html.droid .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut,0px));right:calc(56px + var(--cut,0px))}
+html.droid .tv-rail{right:calc(18px + var(--cut,0px))}
 /* Phones and tablets: the page's top and bottom edges are cut straight instead of faded. The fade is
    a mask over the whole moving page, redrawn on every frame of a drag, and a phone's graphics chip
    (or an emulator's) feels it. The focused game's glow is blurred less, as on Linux. */
@@ -540,6 +545,13 @@ body.light .tv-logo{filter:drop-shadow(0 6px 18px rgba(14,22,38,.22))}
 /* Home: the hero over a dock of your games, the rest of Home a press of down away. */
 .tv-home1{position:relative;height:calc(var(--H,1080px) - 246px);display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:48px;box-sizing:border-box}
 .tv-home1 .tv-hero{min-height:0;flex:1;padding-bottom:26px}
+/* The title, its line and the buttons keep their size: never squeezed to nothing when room is short. */
+.tv-home1 .tv-hero>*{flex-shrink:0}
+.tv-stage.short .tv-home1{padding-bottom:22px}
+.tv-stage.short .tv-home1 .tv-hero{padding-bottom:16px;gap:10px}
+.tv-stage.short .tv-h1{font-size:64px}
+.tv-stage.shorter .tv-home1 .tv-kick{display:none}
+.tv-stage.shorter .tv-h1{font-size:56px}
 .tv-dock h3{margin:0;font:700 semi-expanded 22px Archivo,sans-serif;letter-spacing:.01em;color:var(--tvsoft,#c9d3e0)}
 .tv-dock .tv-rowview{padding-top:62px;padding-bottom:16px;margin-top:-42px}
 .tv-dockrow{gap:var(--dg,22px);align-items:flex-end}
@@ -826,7 +838,7 @@ body.still .tv-ended.fresh .tv-ended-body,body.still .tv-ended.fresh .tv-ended-b
 .tv-stage .tv-tag.f{background:var(--tvink,#F4F8FC);color:var(--tvbg);border-color:transparent;transform:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 60%,transparent)!important}
 body.light .tv-tag{background:rgba(247,248,250,.72);color:#334155}
 
-/* Achievements: the alpha page, the tester page and the game page block. */
+/* Achievements: the intro page, the player page and the game page block. */
 .tv-ach{--gold:#f2c14e;position:relative;max-width:1500px}
 .tv-ach-pill{position:absolute;top:14px;right:0;height:40px;padding:0 18px;border-radius:999px;display:inline-flex;align-items:center;font-size:18px;font-weight:800;color:#1d1503;background:var(--gold)}
 .tv-ach-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:20px}
@@ -1060,6 +1072,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .ni-tv.ss .ss-row .st{width:36px;height:36px}
 .ni-tv.ss .ss-row .k b{font-size:23px}
 .ni-tv.ss .ss-row .line>span:not(.ss-src):not(.fmts){font-size:19px}
+.ni-tv.ss .ss-row .ss-help,.ni-tv.ss .ss-bad{font-size:19px}
 .ni-tv.ss .ss-row .acts .btn{min-width:130px}
 .ni-tv.ss .ss-row .acts .rm{min-width:56px;width:56px}
 .ni-tv.ss .su-opt{font-size:22px;padding:18px 16px;border-radius:16px}

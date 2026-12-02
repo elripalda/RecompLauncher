@@ -49,6 +49,18 @@ function achConsole(c) {
   const WARN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>';
   const FLAG = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></svg>';
   const KINDS = [['didnt_unlock', N_('Didn\'t unlock')], ['too_early', N_('Unlocked by itself or too early')], ['wrong_text', N_('Wrong name or description')], ['other', N_('Something else')]];
+  // Unlocks saved on this PC that haven't reached the profile yet: how many, and Send Now. The
+  // launcher also sends them by itself (when it opens, and again after a hiccup).
+  const waitingRow = (id, d) => {
+    const w = d.waiting || {};
+    const n = Number(w.n) || 0;
+    if (!n) return '';
+    const held = Number(w.held) || 0;
+    const msg = held >= n
+      ? tn(n, '1 unlock is saved on this PC, but the website doesn\'t know this game yet, so it isn\'t on your profile.', '{n} unlocks are saved on this PC, but the website doesn\'t know this game yet, so they aren\'t on your profile.')
+      : tn(n, '1 unlock is saved on this PC and waiting to reach your profile.', '{n} unlocks are saved on this PC and waiting to reach your profile.');
+    return `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Waiting to Send'))}</b><span>${esc(msg)}</span></div><button type="button" class="btn sm" data-ach="send-now" data-id="${esc(id)}">${esc(t('Send Now'))}</button></div>`;
+  };
   // How many players have it: "12% of players", or "Nobody yet". rate is 0 to 1.
   const rarityText = (rate) => {
     if (rate == null || rate === '') return '';
@@ -191,12 +203,14 @@ function achConsole(c) {
     const mastered = !!(d.mastered || mine.mastered), beaten = !mastered && !!mine.beaten;
     // A ReXGlue game is watched through its own unlock file, not the library's channel.
     const live = d.rex === true ? t('Watching the game\'s unlock file: unlocks show as the game saves them.') : d.rex === false ? t('Waiting for the game\'s first unlock.') : d.connected ? t('The game is connected: unlocks show as they happen.') : t('The game is running. It hasn\'t connected (it may not have achievements built in yet).');
-    const status = d.paused ? tf('Its list is paused for this version: {why}.', { why: d.paused }) : d.live ? live : '';
+    const testing = d.testing ? t('You\'re testing your draft list from the List Builder. Unlocks here don\'t count toward your points, and they clear when testing ends.') : '';
+    const status = [testing, d.paused ? tf('Its list is paused for this version: {why}.', { why: d.paused }) : d.live ? live : ''].filter(Boolean).join(' ');
     const banner = mastered || beaten ? `<div class="ach-banner ${mastered ? 'gold' : 'silver'}">${STAR(true)}<div><b>${esc(mastered ? t('Mastered') : t('Beaten'))}</b><span>${esc(mastered ? t('Every achievement in this game is yours.') : t('You\'ve beaten this game. Mastered is every achievement.'))}</span></div></div>` : '';
     const players = Number(mine.players) || 0;
     const head = `<div class="card ach-head">${banner}<div class="ach-sum"><div><span class="ach-big">${esc(tf('{n} of {total}', { n: got, total: of }))}</span><span class="muted">${esc([d.total ? tf('{n} of {total} points', { n: d.points, total: d.total }) : t('Achievements'), players ? tn(players, '1 player', '{n} players') : ''].filter(Boolean).join(' · '))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${esc(WEB_A + '/' + encodeURIComponent(id))}">${esc(t('View on the Web'))}</button></div>
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
+      ${waitingRow(id, d)}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div></div>`;
     let body = shown.length
       ? `<div class="card ach-list">${main.map((x) => row(x, d)).join('')}</div>`
@@ -268,6 +282,10 @@ function achConsole(c) {
       try { r = await invoke('ach_set_folder', { id, path: String(path), install: g.path || null }); } catch (err) { r = { ok: false }; }
       A.folderMsg[id] = r.ok ? tf('Found it, with {count} unlocks so far.', { count: r.count }) : r.several ? t('That folder has several games\' unlocks. Pick this game\'s own folder inside it.') : t('No unlocks were found there. Pick the folder the game keeps its saves in.');
       load(id, true);
+    } else if (k === 'send-now') {
+      b.disabled = true;
+      try { await invoke('ach_send_now'); } catch (err) { /* it tries again by itself */ }
+      load(id, true);
     } else if (k === 'sound') {
       const on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on));
@@ -307,24 +325,25 @@ function achConsole(c) {
 
 
   // ---------- the Achievements page ----------
-  // Testers get their profile, games and the leaderboard. Everyone else gets the alpha page: what
-  // it is, and the tester sign-up (or where their application stands, or Sign In).
+  // Players the website lets in get their profile, games and the leaderboard. In the open beta that's
+  // everyone signed in. Everyone else gets the intro page: what it is and Sign In (or, if the website
+  // closes it to new players again, the tester sign-up and where their application stands).
   const WEB = 'https://recomplauncher.com/achievements';
   const STARP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
   const EXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
-  const TERMS = `Recomp Achievements is in alpha. Things will change, and unlocks or points may be reset while we test.
-What we collect while you test:
+  const TERMS = `Recomp Achievements is in beta. Things will change, and unlocks or points may be reset while we work on it.
+What we collect:
 - Your username, and the achievements you unlock: the game, which achievement, and when.
 - Your play sessions: when a game starts and stops, its version, and whether a save was loaded. This is how Ranked tells real play from copied saves.
 - The achievement list read from your own copy of a game: names, descriptions and points only. Never your game files.
 - Your system (Windows, Linux, Mac or Steam Deck), your RecompLauncher version, and the reports you choose to send us.
 We use it only to run and improve Recomp Achievements and its anti-cheat. We don't sell it or share it.
 Your username, points, unlocks and Mastered games show on the leaderboards and the achievement pages.
-Play fair. Unlocks that look copied or cheated count as Casual, and testers who abuse the system can be removed.
-You can stop testing at any time. Ask us on Discord and we'll clear your achievement data.
+Play fair. Unlocks that look copied or cheated count as Casual, and players who abuse the system can be removed.
+You can stop at any time. Ask us on Discord and we'll clear your achievement data.
 Your account's Terms and Privacy still apply.`;
   Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false });
-  const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); };
+  const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); if (window.phoneRefresh) window.phoneRefresh(); };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
   async function loadStatus(fresh) {
@@ -407,7 +426,7 @@ Your account's Terms and Privacy still apply.`;
     const url = typeof n.url === 'string' && /^https:\/\//i.test(n.url) ? n.url : '';
     return `<section class="card achp-pin" role="note"><span class="achp-pin-ic">${PIN}</span><div class="achp-pin-k">${n.title ? `<strong>${esc(n.title)}</strong>` : ''}${String(n.text || '').split(/\n+/).filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}</div>${url ? `<button type="button" class="btn sm main" data-act="url" data-url="${esc(url)}">${EXT}${esc(n.button || t('Open'))}</button>` : ''}</section>`;
   }
-  const head = (sub, btn) => `<div class="head achp-head"><div><div class="achp-h"><h1>${esc(t('Achievements'))}</h1><span class="achp-pill">${esc(t('Alpha'))}</span></div><p class="achp-sub">${esc(sub)}</p></div>${btn}</div>`;
+  const head = (sub, btn) => `<div class="head achp-head"><div><div class="achp-h"><h1>${esc(t('Achievements'))}</h1><span class="achp-pill">${esc(t('Beta'))}</span></div><p class="achp-sub">${esc(sub)}</p></div>${btn}</div>`;
   const webBtn = (label) => `<button type="button" class="btn" data-act="url" data-url="${WEB}">${EXT}${esc(label)}</button>`;
   // As many columns as there are cards (up to `max`), so a row never has a lone leftover.
   const cols = (n, max) => (n <= max ? n : n % max === 0 ? max : n % (max - 1) === 0 ? max - 1 : max);
@@ -450,7 +469,7 @@ Your account's Terms and Privacy still apply.`;
     const rk = (n) => (n ? '#' + fmtN(n) : '');
     const SCORE_NOTE = t('Points weighted by how rare each achievement is.');
     const profBtn = u.username ? `<button type="button" class="btn sm" data-act="url" data-url="${esc(profileUrl(u.username))}">${EXT}${esc(t('View Your Profile on the Web'))}</button>` : '';
-    const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Tester'))} <span class="achp-pill c">${esc(t('Tester'))}</span></h2><span>${esc(line)}</span></div>${profBtn}
+    const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}${A.status && A.status.alpha_tester === false ? '' : ` <span class="achp-pill c">${esc(t('Tester'))}</span>`}</h2><span>${esc(line)}</span></div>${profBtn}
       <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank))}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE)}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${stat(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
       <p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(SCORE_NOTE)}</span></p></section>`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
@@ -501,8 +520,8 @@ Your account's Terms and Privacy still apply.`;
       const info = g.mastered ? tf('{n} of {total} · {kind}', { n: fmtN(g.unlocked), total: fmtN(g.achievements), kind: g.mastered === 'ranked' ? t('Ranked') : t('Casual') }) : tf('{n} of {total} · {pts} pts', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0), pts: fmtN(g.points || 0) });
       return `<div class="achp-gcard" data-ach="open-game" data-id="${esc(g.id)}" role="button" tabindex="0"><div class="achp-cwrap">${cov(g)}${inst ? `<span class="achp-pill c achp-tagm">${esc(t('Installed'))}</span>` : ''}${g.mastered ? badge('m') : isBeaten(g, bset) ? badge('b') : ''}</div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row"><span>${esc(info)}</span>${btn}</div></div>`;
     };
-    return `<div class="achp-pane"><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time a tester plays one, its achievements are added for everyone.'))}</p><div class="achp-top"><div class="chips">${Object.keys(f).map((k) => `<button type="button" class="chip${A.gfilter === k ? ' on' : ''}" data-ach="gfilter" data-k="${k}">${esc(labels[k])} ${fmtN(counts[k])}</button>`).join('')}</div></div>
-      ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(all.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as testers play them.'))}</span></div></div>`}</div>`;
+    return `<div class="achp-pane"><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time someone plays one, its achievements are added for everyone.'))}</p><div class="achp-top"><div class="chips">${Object.keys(f).map((k) => `<button type="button" class="chip${A.gfilter === k ? ' on' : ''}" data-ach="gfilter" data-k="${k}">${esc(labels[k])} ${fmtN(counts[k])}</button>`).join('')}</div></div>
+      ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(all.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}</div>`;
   }
 
   function paneBoard() {
@@ -535,18 +554,18 @@ Your account's Terms and Privacy still apply.`;
       <div class="card achp-lb"><div class="achp-lr hd"><span>#</span><span></span><span>${esc(t('Player'))}</span><span class="achp-num">${esc(score ? t('Score') : t('Points'))}</span><span class="achp-num">${esc(t('Unlocks'))}</span><span class="achp-num">${esc(t('Mastered'))}</span></div>${body}</div>${gameBoards}</div>`;
   }
 
-  // ---------- the alpha page ----------
+  // ---------- the intro page (signed out) ----------
   function pageAlpha() {
     const s = A.status || {};
     const signed = !!(S.account && S.account.signedIn);
     const app = s.application || null;
     const pending = signed && app && app.status === 'pending';
     const state = !signed ? 'out' : pending ? 'pending' : s.needs_name ? 'name' : s.apply_open === false ? 'closed' : 'apply';
-    const cta = state === 'out' ? `<button type="button" class="btn main" data-act="acc-btn">${esc(t('Sign In to Apply'))}</button>`
+    const cta = state === 'out' ? `<button type="button" class="btn main" data-act="acc-btn">${esc(t('Sign In to Play'))}</button>`
       : state === 'pending' ? `<span class="achp-pill">${esc(t('Applied · You\'re on the List'))}</span>`
       : state === 'apply' ? `<button type="button" class="btn main" data-ach="to-apply">${esc(t('Apply to Be a Tester'))}</button>` : '';
-    const hero = `<section class="card achp-hero"><div><span class="achp-pill ghost">${esc(t('Now Testing'))}</span><h2>${esc(t('Recomp Achievements Is Here, in Alpha'))}</h2>
-      <p>${esc(t('We\'ve started rolling out Recomp Achievements to testers. Achievements pop up the moment you earn them, every game you finish becomes Mastered, and your points put you on the leaderboards. Testers get it first and help shape it before it opens to everyone.'))}</p>
+    const hero = `<section class="card achp-hero"><div><span class="achp-pill ghost">${esc(t('Open Beta'))}</span><h2>${esc(t('Recomp Achievements Is Here, in Beta'))}</h2>
+      <p>${esc(t('Recomp Achievements is now open to everyone. Achievements pop up the moment you earn them, every game you finish becomes Mastered, and your points put you on the leaderboards.'))}</p>
       <div class="achp-cta">${cta}<button type="button" class="btn" data-act="url" data-url="${WEB}">${esc(t('Learn More'))}</button></div></div>
       <div class="achp-demo" aria-hidden="true"><div class="achp-toast"><i>${STARP}</i><div><b>${esc(t('Achievement Unlocked'))}</b><strong>Taste of Power</strong><small>${esc(tf('{n} points', { n: 10 }))}</small></div></div></div></section>`;
     const feats = [
@@ -558,15 +577,15 @@ Your account's Terms and Privacy still apply.`;
     const wait = (ic, h, p, btn, cls = '') => `<section class="card achp-wait ${cls}"><span class="achp-ring">${ic}</span><div><h3>${esc(h)}</h3><p>${esc(p)}</p></div>${btn}</section>`;
     const CLOCK = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
     const PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>';
-    const block = state === 'out' ? wait(PERSON, t('Sign In to Apply'), t('Achievements are tied to your RecompLauncher account, so they follow you to every PC you play on.'), `<button type="button" class="btn main" data-act="acc-btn">${esc(t('Sign In'))}</button>`, 'cy')
+    const block = state === 'out' ? wait(PERSON, t('Sign In to Play'), t('Achievements are tied to your RecompLauncher account, so they follow you to every PC you play on.'), `<button type="button" class="btn main" data-act="acc-btn">${esc(t('Sign In'))}</button>`, 'cy')
       : state === 'pending' ? wait(CLOCK, t('You\'re on the List'), (app.applied ? tf('Applied {date}.', { date: date(Number(app.applied) * 1000 || app.applied) }) + ' ' : '') + t('We approve testers in waves, and this page unlocks on its own once you\'re in. No need to apply again.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${esc(t('Join the Discord'))}</button>`)
       : state === 'name' ? wait(PERSON, t('Pick a Username First'), t('Testers show on the leaderboards by their username. Pick one on your account page, then come back here to apply.'), `<button type="button" class="btn main" data-act="acc-btn">${esc(t('Go to Your Account'))}</button>`, 'cy')
       : state === 'closed' ? wait(CLOCK, t('Sign-Ups Are Closed'), t('Tester sign-ups are closed right now. Check back soon.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${esc(t('Join the Discord'))}</button>`)
       : applyForm(app && app.status === 'declined');
     const list = (A.list || []).slice(0, 3);
     const mini = (g) => `<div class="achp-mini">${cov(g)}<strong>${esc(nameOf(g))}</strong><small>${esc(tf('{n} achievements · {pts} pts', { n: fmtN(g.achievements || 0), pts: fmtN(g.points || 0) }))}</small></div>`;
-    const gamesSec = `<section class="achp-sec"><div class="achp-sec-h"><h3>${esc(t('Games with Achievements'))}</h3></div><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time a tester plays one, its achievements are added for everyone.'))}</p>
-      ${list.length ? `<div class="achp-grid" style="--c:${list.length + 1}">${list.map(mini).join('')}<div class="achp-mini"><div class="achp-cov dash"><span>${esc(t('Your Game?'))}</span></div><strong>${esc(t('Don\'t See a Game?'))}</strong><small>${esc(t('Ask its developer to add it. It\'s free.'))}</small></div></div>` : `<div class="card achp-empty">${STARP}<div><span>${esc(t('Xbox 360 games appear here as testers play them.'))}</span></div></div>`}</section>`;
+    const gamesSec = `<section class="achp-sec"><div class="achp-sec-h"><h3>${esc(t('Games with Achievements'))}</h3></div><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time someone plays one, its achievements are added for everyone.'))}</p>
+      ${list.length ? `<div class="achp-grid" style="--c:${list.length + 1}">${list.map(mini).join('')}<div class="achp-mini"><div class="achp-cov dash"><span>${esc(t('Your Game?'))}</span></div><strong>${esc(t('Don\'t See a Game?'))}</strong><small>${esc(t('Ask its developer to add it. It\'s free.'))}</small></div></div>` : `<div class="card achp-empty">${STARP}<div><span>${esc(t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}</section>`;
     return `<div class="page achp">${head(t('Earn achievements in your recomps, track them on your profile and climb the leaderboards.'), webBtn(t('Learn More')))}${noteCard()}${hero}${featHtml}${block}${gamesSec}</div>`;
   }
 

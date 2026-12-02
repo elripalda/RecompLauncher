@@ -9,7 +9,7 @@ const app = read('app.js'), html = read('index.html');
 // The Star on GitHub block out of app.js, with a sidebar box and a recording backend.
 function load(settings) {
   const start = app.indexOf('// ---------- Star on GitHub ----------');
-  const end = app.indexOf('// A recomp\'s own installer or first-time setup');
+  const end = app.indexOf('// Which program starts the game, when the launcher couldn\'t tell');
   assert.ok(start >= 0 && end > start);
   const box = { hidden: true, innerHTML: '', get firstChild() { return this.innerHTML || null; } };
   const calls = { open: [], saved: [] };
