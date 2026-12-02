@@ -692,8 +692,8 @@ fn done_item(p: &profile::Profile) -> Option<Item> {
 }
 
 /// The places outside the game's folder a profile has the game write to (saves, settings, builds,
-/// the folders it passes). Not wrong, but everything in `{install}` or `{data}` moves, backs up and
-/// uninstalls with the game, and nothing is left behind.
+/// the folders it passes): an error. What's there is left behind when the game moves or is
+/// uninstalled, and backups miss it; everything in `{install}` or `{data}` goes with the game.
 fn outside_item(p: &profile::Profile) -> Option<Item> {
     const OUTSIDE: [&str; 5] = ["{home}", "{local}", "{config}", "{documents}", "{appdata}"];
     let mut written: Vec<&str> = p.saves.iter().map(String::as_str).collect();
@@ -705,13 +705,15 @@ fn outside_item(p: &profile::Profile) -> Option<Item> {
     if let Some(pr) = p.prepare.as_ref() {
         written.extend(pr.args.iter().chain(pr.env.values()).chain(pr.done.iter()).map(String::as_str));
     }
-    let mut outside: Vec<&str> = written.into_iter().filter(|w| OUTSIDE.iter().any(|o| w.contains(o))).collect();
+    // A ".." part climbs out of {install} or {data} ("{data}/../logs"), so it counts as outside too.
+    let climbs = |w: &str| w.split(['/', '\\']).any(|part| part == "..");
+    let mut outside: Vec<&str> = written.into_iter().filter(|w| climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
     outside.sort();
     outside.dedup();
     if outside.is_empty() {
         return None;
     }
-    Some(warn(
+    Some(err(
         format!("Writes outside {{install}} and {{data}}: {}", outside.join(", ")),
         "Keep saves, settings, caches and builds in {data} (or {install}): they then move, back up and uninstall with the game. Players' saves already elsewhere are fine to keep reading.",
     ))
@@ -935,13 +937,22 @@ mod tests {
     }
 
     #[test]
-    fn writing_outside_the_game_folder_is_named() {
+    fn writing_outside_the_game_folder_is_an_error() {
         let p = profile(r#"{"format":1,"saves":["{local}/Game/saves","{data}/saves"],
             "prepare":{"program":["Builder.exe"],"args":["--out","{home}/Games/Game"],"env":{"CACHE":"{data}/cache"}}}"#);
         let item = super::outside_item(&p).unwrap();
-        assert_eq!(item.level, "warn");
+        assert_eq!(item.level, "err");
         assert!(item.text.contains("{local}/Game/saves") && item.text.contains("{home}/Games/Game"), "{}", item.text);
         assert!(!item.text.contains("{data}/"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_path_that_climbs_out_with_dot_dot_is_outside() {
+        let p = profile(r#"{"format":1,"saves":["{data}/../logs","{data}/saves"],"start":{"program":["g.exe"],"args":["--root","{install}/.."]}}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert_eq!(item.level, "err");
+        assert!(item.text.contains("{data}/../logs") && item.text.contains("{install}/.."), "{}", item.text);
+        assert!(!item.text.contains("{data}/saves"), "{}", item.text);
     }
 
     #[test]
