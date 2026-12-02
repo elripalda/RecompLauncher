@@ -46,7 +46,13 @@ For raw copies, put the file name after
    - Easy Setup (`start`, and `game` or named inputs of role `game` or `disc`): the player picks
      their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
      "Launch: plays from RecompLauncher". If it needs more than one file from the player:
-     SETUP-INPUTS.md.
+     SETUP-INPUTS.md. A profile can ask for several files or folders (up to 32), one input each.
+   - **A Switch recomp accepts `.nup` (unencrypted, no keys) and asks for keys only for XCI/NSP.**
+     prod.keys and title.keys are two inputs of `"role": "key"` with
+     `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
+     format only, so a .nup never asks for them. The player picks them per game. Don't write
+     `"shared": "switch.prod-keys"` / `"switch.title-keys"` in a new file: older files that have
+     it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
    - Setup step and verification (`prepare` and `game.dumps`): a windowless setup step with
@@ -85,7 +91,7 @@ For raw copies, put the file name after
 5. **Check the project against the Recomp Standards** (the "Recomp Standards" section of
    DEVELOPERS.md). Fix the ones that are small and safe, most of all accepting the standard file
    formats for its console (CHD for disc-based consoles, decrypted dumps for PS3, PS4, PS5 and
-   Vita, a `--keys <path>` option where the player's own keys are needed, and so on). Leave the
+   Vita, `.nup` for Switch with a `--prod-keys <path>` option only for XCI/NSP, and so on). Leave the
    bigger ones for the report.
 6. **Add the "Get it on RecompLauncher" badge** near the top of the README, linking to the recomp's
    page. If it's listed on RecompLauncher, its page is `https://recomplauncher.com/game/RECOMP_ID`:
