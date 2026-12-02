@@ -41,8 +41,17 @@ test('a phone uses only its Android save places, and keeps its cloud copies apar
   const spots = cloud.match(/pub fn spots_of\([^]*?\n}\n/)[0];
   assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog_saves\(&entry, true\)/);
   for (const a of ['save-put', 'save-get']) assert.match(cloud, new RegExp(`"${a}"\\), \\("game", &cloud_id\\(`), a);
-  assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(id\)\)/);
-  assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&id\)/);
+  assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(&app\.state::<App>\(\), id\)\)/);
+  assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&app\.state::<App>\(\), &id\)/);
+});
+
+test('a game whose phone and PC builds share saves uses one cloud name on both', () => {
+  const id = cloud.match(/fn cloud_id\(st: &App, id: &str\) -> String \{[^]*?\n}\n/)[0];
+  assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(shares_saves\)/);
+  assert.match(id, /cloud_id_for\(id, android && !shared\)/);
+  assert.match(cloud, /fn shares_saves\(entry: &Value\) -> bool \{\r?\n    entry\.get\("android_saves_shared"\)\.and_then\(Value::as_bool\) == Some\(true\) && !catalog_saves\(entry, true\)\.is_empty\(\)/);
+  const saves = read('src-tauri/src/saves.rs');
+  assert.match(saves, /\} else if made_elsewhere\(&man\.spots, cfg!\(target_os = "android"\)\) \{[^]*?return Err\(/);
 });
 
 test('without All files access the game still plays, with a word on why', () => {

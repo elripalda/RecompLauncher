@@ -70,6 +70,8 @@ If your change adds or changes something a developer can put in `recomplauncher.
 
 RecompLauncher never downloads game files, BIOS files, firmware or keys. Pull requests that add that won't be merged. Players always bring their own copy of the game.
 
+No installers: portable files only. The launcher never runs an `.msi` or a setup program a release comes with, and pull requests that add that won't be merged. A game built on the player's PC declares its build as `prepare` ([docs/DEVELOPERS.md](docs/DEVELOPERS.md#releases-that-install-cleanly)).
+
 ## Security issues
 
 Please don't open a public issue for a security problem. See [SECURITY.md](SECURITY.md).

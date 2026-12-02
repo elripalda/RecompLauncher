@@ -74,11 +74,6 @@ test('Big Picture treats an unset Auto-Install as on', () => {
   assert.match(tv, /k === 'auto_install' \? S\.settings\[k\] !== false/);
 });
 
-test('a finished installer download opens its installer only with Auto-Install on', () => {
-  assert.match(doneHandler, /const auto = autoInstall\(\);/);
-  assert.match(doneHandler, /if \(isInstallerApp\(byId\(id\)\)\) \{ if \(auto && !busy/);
-});
-
 test('a finished Easy Setup download opens its setup only with Auto-Install on', () => {
   assert.match(doneHandler, /su\.needs && su\.status && !su\.status\.ready && !auto\) toast\(tf\('\{name\} is installed\. Set it up from its page\.'/);
 });

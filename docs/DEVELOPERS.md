@@ -7,9 +7,9 @@ This guide is the standard. When your release doesn't fit it (its folder layout,
 point, file names), the fix goes in your recomp, not in the launcher: RecompLauncher doesn't add
 special code for one recomp. If the guide is missing something many recomps need, open an issue.
 
-For multiple discs, DLC slots and explicitly conditional shared keys, see
-[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs and three
-shared key types. BIOS/firmware management and multidisc hashing are explicitly deferred.
+For multiple discs, DLC slots and keys asked for only by the formats that need them, see
+[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs, keys picked
+per game and two shared types (the Wii U common key and NVIDIA DLSS). BIOS/firmware management and multidisc hashing are explicitly deferred.
 
 RecompLauncher can set your recomp up for the player. They drop in their disc image, watch it get
 checked and set up, change your video settings on the game's page, and press Play. They never
@@ -39,7 +39,7 @@ Game pages have a Launcher Support box. Each feature in it is marked as coming f
 players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
 needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
-isn't a shared key, never one without `start` (the cases are in
+isn't a shared type, never one without `start` (the cases are in
 [easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
 test against), and Verified Copies needs `game.dumps` or
 `game.check.ids`, not only a `check.file`. When everything you can control comes from
@@ -58,10 +58,13 @@ through us, and every release you publish reaches players the next time the laun
 - **One file per system.** Put the system and the processor in the name:
   `MyRecomp-v1.2.0-Windows-x64.zip`, `MyRecomp-v1.2.0-Linux-x64.AppImage`. The launcher picks the
   file for the player's PC from those words. Builds for ARM say `arm64`.
-- **Zips on Windows.** A `.zip` (or `.7z`) of your folder is best. An installer `.exe` works, but
-  it's the last choice, because it wants to be run as setup. Never install into Program Files
-  without a proper installer and uninstaller (MSIX) or a package manager: the launcher can't
-  update or remove what lands there.
+- **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
+  not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
+  run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
+  your folder. If the game has to be built from the player's copy, the program you ship builds it
+  and then runs it, and what players start never changes ([Ship one program](#releases), like
+  [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
+  Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
 - **On Linux, a tarball and an AppImage of the same folder.** A `.tar.gz`, `.tar.xz` or `.tar.zst`
   (for example `MyRecomp-v1.2.0-Linux-x64.tar.xz`). Build it once, portably, so it runs on older
   systems too: in a GitHub Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK.
@@ -406,14 +409,41 @@ Which input for which file:
    selected" count all go by role `disc`.
 3. **DLC:** `"role": "dlc"`, `"optional": true`, one input per package (`dlc1`, `dlc2`, ...).
 4. **An update:** `"role": "update"`, usually with `into` and `name` (where the game reads it).
-5. **Keys:** a `shared` input (`switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`), never
-   a file of the game's own the player picks.
+   When your game input accepts `.nup` and the player's .nup holds the update or DLC, those rows
+   show as included and their `{input:...}` arguments are left out, even for a required update:
+   your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
+5. **Keys:** `"role": "key"` with `"formats": [{"type": "file", "extensions": ["keys"]}]`, one input
+   per file: prod.keys and title.keys are two rows (a profile can have up to 32 file or folder
+   inputs). The player picks them for this game; nothing is kept for every game. **Switch recomps
+   should accept `.nup` (unencrypted, no keys) and ask for keys only for XCI/NSP**, by naming them
+   in `requires` on that format:
+
+   ```json
+   { "id": "game", "label": "Your game (.nup, or .xci/.nsp with keys)",
+     "formats": [{ "type": "file", "extensions": ["nup"] },
+                 { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+   { "id": "prod", "label": "Your Switch's prod.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] },
+   { "id": "title", "label": "Your Switch's title.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] }
+   ```
+
+   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
+   input), but new files shouldn't write it. The Wii U common key is still
+   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
+7. **One other file or folder only your project needs** (a console's firmware folder your setup
+   reads for an NSP): `"role": "other"`, with a `label` and a `help` line. The launcher passes it
+   unchecked, so your setup checks it and says when it's wrong (`wrong-input`, under `prepare`).
+   A format's `requires` can name it, so it's asked for only for that format. Never for the game,
+   a disc, DLC, an update or keys. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#a-file-or-folder-only-your-project-needs-role-other).
 
 - `id`: its name, used as `{input:<id>}` wherever paths fill in: `game` when the game is one
   file, `disc1`..`discN`, `dlc1`.., `update`.
 - `label`: what to ask for. Name the region or serial if only one works.
+- `help` (optional): a line under the label on the setup screen, like where the player finds it.
 - `formats`: `[{ "type": "file" }]`, `[{ "type": "folder" }]`, or both for either. A file format can
   list `extensions` (without the dot).
 - `check`: how to tell it's the right game, checked when the player picks it. Use whichever fits:
@@ -897,6 +927,17 @@ settings are written. It runs again whenever the player changes their copy.
   echo "Install them, then press Set Up again: https://example.com/dkb-recomp#linux"
   exit 1
   ```
+- **A file the player picked that's wrong:** print `wrong-input <id> <reason>` (the input's id,
+  then why, in plain words) and exit with a code other than 0. Easy Setup goes back to that row,
+  marks it wrong with your reason, keeps the other picks and lets the player choose again; without
+  the line, the failure shows as above. Checking what you're given is your job: the launcher
+  passes most files as they are (an input with role `other` always), so refuse a wrong one this
+  way rather than failing later on.
+
+  ```sh
+  echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
+  exit 1
+  ```
 - **A step may hand off.** Your step can start the build in another program and exit with 0
   before that program is done, like a setup window that starts its builder and closes. When
   something the step started still runs and the files of `done` haven't all been written again
@@ -1189,13 +1230,13 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch, Switch 2 | NSP, XCI and NUP, not only extracted exefs/romfs (with the player's keys, see below) |
+| Switch, Switch 2 | NUP (no keys needed), and NSP and XCI with the player's keys (see below), not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
 CHD is the format most disc-based backups come in, and the one players ask for most. Reading it is a small library ([libchdr](https://github.com/rtissera/libchdr), BSD licensed).
 
-**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP, XCI and NUP, for example), read the player's own keys from a file they point to, with an option like `--keys <path>`. Then a launcher can pass the keys file the player added (RecompLauncher can), instead of the player copying it into your folder. Never ship keys yourself.
+**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 
 **Check the copy, then say what's wrong.** If you know the good dumps (from [Redump](http://redump.org) or [No-Intro](https://no-intro.org)), check against them. When a file is wrong, say why in one line ("This is the PAL version. The recomp needs the USA one.") instead of crashing later.
 
@@ -1205,7 +1246,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
-- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and staying out of Program Files.
+- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
 - **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
 - **Say what changed** in the release notes, even in one line.
 
@@ -1215,7 +1256,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 - **Settings in a file a person can read**: TOML, INI or JSON, with every option written out and commented. Don't hide settings in the registry.
 - **Logs in a known place**, kept for the last few runs, so players can send them when something breaks.
 - **Controllers through SDL**, with buttons that can be remapped and a sensible default for Xbox, PlayStation and Switch pads.
-- **No admin rights, no installer required.** Unzip and play.
+- **No admin rights, no installer.** Unzip and play: RecompLauncher doesn't run installers (`.msi` or setup `.exe`).
 - **Don't download anything at first start** without asking.
 
 ### Extras that players notice
@@ -1264,3 +1305,9 @@ Stuck, or want us to write the file with you? Open an issue, or send us your fil
 Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
+
+- **Memory rules:** the makers write the rules, so your recomp only needs the library.
+- **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
+- **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.

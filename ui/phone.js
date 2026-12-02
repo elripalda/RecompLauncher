@@ -361,10 +361,10 @@
   function featured() {
     const all = pool();
     const picked = window.bannerApps && window.bannerApps();
-    if (picked) return picked.slice(0, 5);
+    if (picked) return picked.slice(0, 6);
     const wide = all.filter((a) => a.hero).sort(byDl);
     const lead = all.filter((a) => a.featured && (a.hero || a.cover));
-    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 5);
+    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
@@ -380,7 +380,8 @@
   }
   function heroSlide(a) {
     const info = window.bannerInfo ? window.bannerInfo(a.id) : {};
-    const kick = [info.tag || (a.featured ? t('Featured') : t('Popular Right Now')), conName(a)].filter(Boolean).join(' · ');
+    const k = window.bannerKick ? window.bannerKick(a.id) : { label: info.tag || '' };
+    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact, conName(a)].filter(Boolean).join(' · ');
     const text = info.text || a.blurb || '';
     const title = a.logo ? img(media(a.logo), 'hl', 'data-logo') + `<span class="ph-disp ht" hidden>${esc(a.name)}</span>` : `<span class="ph-disp ht">${esc(a.name)}</span>`;
     return `<button type="button" data-open="${esc(a.id)}" data-soft="1" data-key="h:${esc(a.id)}">${img(heroUrl(a), 'bg')}<span class="tint"></span>
@@ -1117,7 +1118,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
-    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in">${viewSaves(true)}</div>`;
+    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }

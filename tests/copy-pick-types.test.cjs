@@ -56,9 +56,10 @@ test('a copy input that takes any file leaves the picker open to any file', () =
   assert.deepEqual(Array.from(pickerFor({ setup: { inputs } }).filters[0].extensions), ['*']);
 });
 
-test('shared keys and other games\' inputs do not type the copy picker', () => {
+test('keys and other games\' inputs do not type the copy picker', () => {
   const inputs = [
-    { id: 'keys', role: 'key', shared: 'switch.prod-keys', active: true, extensions: ['keys'] },
+    { id: 'keys', role: 'key', active: true, file: true, extensions: ['keys'] },
+    { id: 'common', role: 'key', shared: 'wiiu.common-key', active: true, file: true, extensions: [] },
     { id: 'other', role: 'game', active: false, extensions: ['iso'] },
     { id: 'jar', role: 'game', active: true, extensions: ['.JAR'] },
   ];
@@ -76,4 +77,27 @@ test('an optional disc input does not type the copy picker', () => {
 test('without declared types the console\'s own files are used as before', () => {
   const opts = pickerFor({ entry: { origin: 'NES' } });
   assert.deepEqual(Array.from(opts.filters[0].extensions), ['nes']);
+});
+
+test('a console whose ROMs can come in a zip takes them in a 7z too', () => {
+  const table = app.match(/^const SYSTEM_EXTS = \[[^]*?^\];/m)[0];
+  const c = vm.createContext({});
+  vm.runInContext(`${table}; this.lists = SYSTEM_EXTS.map(([, exts]) => exts);`, c);
+  const zipped = c.lists.filter((exts) => exts.includes('zip'));
+  assert.ok(zipped.length > 1);
+  for (const exts of zipped) assert.ok(exts.includes('7z'), exts.join(','));
+});
+
+test('a console whose ROMs can come in a zip takes them in a rar too, and its tags show it', () => {
+  const table = app.match(/^const SYSTEM_EXTS = \[[^]*?^\];/m)[0];
+  const tags = app.match(/^const fmtTags = .*$/m)[0];
+  const c = vm.createContext({ esc: (s) => s });
+  vm.runInContext(`${table}; ${tags}; this.rows = SYSTEM_EXTS.map(([re, exts]) => [re.source, exts, fmtTags(exts)]);`, c);
+  // Arcade sets are read packed, as .zip or .7z, by the emulator itself: a .rar set isn't one.
+  const zipped = c.rows.filter(([re, exts]) => exts.includes('zip') && !re.includes('arcade'));
+  assert.ok(zipped.length > 1);
+  for (const [, exts, html] of zipped) {
+    assert.ok(exts.includes('rar'), exts.join(','));
+    assert.ok(html.includes('<span class="fmt">.rar</span>'), html);
+  }
 });

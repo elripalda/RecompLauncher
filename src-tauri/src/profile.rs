@@ -17,7 +17,7 @@ use crate::nup;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Profile {
     /// Named disc/DLC inputs and explicit key dependencies. See docs/SETUP-INPUTS.md.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::inputs::read")]
     pub inputs: Vec<crate::inputs::Input>,
     #[serde(skip)]
     pub input_paths: BTreeMap<String, PathBuf>,
@@ -313,10 +313,6 @@ pub struct GameCopy {
     /// used to recognise this game among the player's copies, only to check the one they pick.
     #[serde(skip)]
     pub generic: bool,
-    /// The game's own setup takes the copy (drag the ISO onto install.bat): the launcher asks for
-    /// it first and hands it to the setup, instead of placing it anywhere.
-    #[serde(skip)]
-    pub for_setup: bool,
     /// What the folder the game reads must hold once the copy is there (`default.xex`, `Media`).
     #[serde(skip)]
     pub contains: Vec<String>,
@@ -1210,7 +1206,7 @@ fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
     let f = b.get("files")?;
     let how = s(f, "how");
     let start = s(b, "start");
-    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "setup" | "env") {
+    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "env") {
         return None;
     }
     let flag = s(f, "flag");
@@ -1281,7 +1277,6 @@ fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
             name,
             extract,
             generic: true,
-            for_setup: how == "setup",
             contains: if how == "folder" { contains.clone() } else { vec![] },
             update,
             ..Default::default()
@@ -2831,7 +2826,7 @@ fn wrong_copy_id(g: &GameCopy, p: &Path) -> Option<String> {
 
 pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     let folder = p.is_dir();
-    // A game packed in an archive: unpacked first (set_game_copy does that for .7z and .zip).
+    // A game packed in an archive: unpacked first (set_game_copy does that for .7z, .zip and .rar).
     if let Some(ext) = packed(g, p) {
         return Err(format!("That's a compressed file (.{ext}). Unpack it first with 7-Zip or Windows, then pick the game file inside it."));
     }
@@ -4834,7 +4829,7 @@ mod lift_tests {
     fn rules(g: &GameCopy) -> Value {
         serde_json::json!({
             "kind": g.kind, "label": g.label, "check": serde_json::to_value(&g.check).unwrap(), "dumps": serde_json::to_value(&g.dumps).unwrap(),
-            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "for_setup": g.for_setup, "contains": g.contains,
+            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "contains": g.contains,
         })
     }
 
