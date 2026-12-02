@@ -1099,3 +1099,43 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-achlb b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-achlb em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
 .ph-achlb .you b{color:var(--acc)}
+
+/* ============================================================================================
+   The look (docs/design/brand-rules.md). Two shapes on the phone: pills for what you press (the
+   tab bar and the main buttons, as Android apps have them), 12px corners for cards, tiles and
+   panels; covers keep a small 6px. Flat colour on what you press, no glows.
+   ============================================================================================ */
+.ph-cover,.ph-gpt .ph-cover{border-radius:6px}
+.ph-lrow .ph-cover,.ph-svrow .ph-cover,.ph-verrow .ph-cover,.ph-myrev .ph-cover{border-radius:4px}
+.ph-bpc .ph-cover,.ph-bpgrid .ph-cover,.ph-fc .ph-cover,.ph-bpshelf button .ph-cover{border-radius:8px}
+.ph-wall .c img{border-radius:8px}
+.ph-con img{border-radius:4px}
+.ph-wide,.ph-con,.ph-cons.list .ph-con,.ph-panel,.ph-note,.ph-play{border-radius:12px}
+.ph-score b,.ph-fly{border-radius:6px}
+.ph-btn.pri{background:#34F2E8;box-shadow:none}
+.ph-avatar{background:#34F2E8}
+/* Console and genre: one quiet line, not two pills */
+.ph-gpt .tags{gap:0 8px;align-items:center}
+.ph-gpt .tags .ph-tag{height:auto;padding:0;border-radius:0;background:none;color:var(--acc);font:800 10.5px/1.4 var(--ff);letter-spacing:.11em;text-transform:uppercase}
+.ph-gpt .tags .ph-tag+.ph-tag::before{content:"·";margin-right:8px;opacity:.7}
+/* Play time: one panel with dividers, like the launcher's */
+.ph-gpb>.ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
+.ph-gpb>.ph-play>div,.ph-gpb>.ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
+.ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
+.ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
+.ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+/* What's In It: the recomp's features as one even list with their icons, after About */
+.ph-win{display:flex;flex-direction:column;gap:8px}
+.ph-win h2{font:700 17px var(--ff);margin:0}
+.ph-win .ph-chips{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;justify-content:stretch;border:1px solid var(--edge2);border-radius:12px;background:var(--p1);padding:6px 14px}
+.ph-win .ph-chip{height:40px;border:0;border-radius:0;background:none;justify-content:flex-start;gap:10px;padding:0;font:600 13.5px var(--ff);min-width:0;color:var(--fg)}
+.ph-win .ph-chip svg{flex:none;color:var(--acc)}
+.ph-win .ph-chip span{overflow:hidden;text-overflow:ellipsis}
+/* More Like This: exactly three covers across, nothing cut off at the edge */
+.ph-more .ph-hs{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--ol) - var(--or) - 24px)/3);gap:12px;scroll-snap-type:x mandatory;scroll-padding-left:var(--ol)}
+.ph-more .ph-hs>.ph-gcard{width:auto;min-width:0}
+.ph-more .ph-hs>.ph-gcard .ph-cover{width:100%}
+/* Trending This Week: the rank number stands clear of the cover */
+.ph-rk .num{margin-right:7px;min-width:0;letter-spacing:-.02em}
+/* The phone's Big Picture: the same 12px on its panels */
+.ph-bpside,.ph-bpgbody .ph-about,.ph-bpempty,.ph-bpnote,.ph-bprow{border-radius:12px}

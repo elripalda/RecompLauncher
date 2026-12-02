@@ -29,6 +29,7 @@ function gamePage() {
     gameTabs: () => [],
     actions: () => '',
     gameBody: () => '',
+    gameStats: () => '',
     statePill: () => '',
     tagsOf: () => [],
     ...Object.fromEntries(['reviveSoon', 'moveTabPill', 'paintLooks', 'fitTitles', 'layoutShelves', 'render', 'loadSetup'].map((k) => [k, () => {}])),

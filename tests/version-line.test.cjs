@@ -64,17 +64,17 @@ test('the Library passes the installed release to its tiles only with the settin
 });
 
 test('a game page before install shows the latest version with its scan right after it', () => {
-  const strip = fn('gameStrip');
+  const strip = fn('gameStatBoxes');
   assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ \(tag \? scanPill\(\{ id, tag \}\) : ''\)/);
 });
 
 test('a game page before install looks up the scan by the release tag, not the version', () => {
-  const strip = fn('gameStrip');
+  const strip = fn('gameStatBoxes');
   assert.match(strip, /const tag = storeTag\(a\) \|\| a\.version;/);
 });
 
 test('with an update ready, the strip shows where it goes and the update\'s own check', () => {
-  const strip = fn('gameStrip');
+  const strip = fn('gameStatBoxes');
   assert.match(strip, /scanPill\(\{ id, tag: up, update: true \}\)/);
 });
 
