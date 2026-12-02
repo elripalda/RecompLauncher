@@ -14,6 +14,6 @@ test('pictures on screen turn eager once a page is in', () => {
 });
 
 test('opening a page and moving between pages both wake them', () => {
-  assert.match(phone, /setTimeout\(\(\) => \{ consFlow\(\); wakePics\(sp\); \}, 580\)/);
+  assert.match(phone, /setTimeout\(\(\) => \{ consFlow\(\); wakePics\(sp\);( moreList\(\);)? \}, 580\)/);
   assert.match(phone, /setTimeout\(\(\) => wakePics\(sp\), dir > 0 \? 560 : 480\)/);
 });

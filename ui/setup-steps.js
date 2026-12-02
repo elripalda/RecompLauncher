@@ -34,21 +34,53 @@ function stepsRows(id, su, ns) {
   game.extensions = game.file ? fm.exts : [];
   if (ns.copy) Object.assign(game, { path: ns.copy, how: '' });
   else if (!game.path && S.owned[id]) Object.assign(game, { path: S.owned[id].path, how: 'found' });
+  if (!game.path || game.path === su.copy) return rows;
+  // A copy picked or found here isn't kept until Set Up, so what it holds (an update or DLC in a
+  // .nup) is the core's answer for that copy (stepsHolds), not for the one kept. Not asked yet:
+  // nothing counts as held.
+  const held = ns.holds && ns.holds.copy === game.path ? ns.holds.rows : [];
+  for (const r of rows) {
+    if (r === game) continue;
+    const h = held.find((x) => x.id === r.id);
+    r.included = !!(h && h.included);
+  }
   return rows;
+}
+
+// Asks the core which rows the copy in the box holds, when it isn't the kept one: once per copy,
+// then draws again. Called on each draw, desktop and Big Picture.
+async function stepsHolds(id, ns, redraw) {
+  const su = S.setup[id];
+  const game = su ? stepsRows(id, su, ns).find((r) => r.legacy && r.id === 'game') : null;
+  const copy = game && game.path !== su.copy ? game.path : '';
+  if (!copy || (ns.holds && ns.holds.copy === copy)) return;
+  ns.holds = { copy, rows: [] };
+  try { ns.holds.rows = await invoke('setup_rows_with_copy', { id, copy }); } catch (e) { return; }
+  redraw();
+}
+
+// A row the player's .nup already holds (Row::included): what to say instead of asking for it.
+function ssIncluded(r) {
+  // Never its version: the table's number isn't the one players know, and isn't checked against
+  // the update the row names.
+  if (r.role === 'update') return t('Update included in your .nup');
+  return t('DLC included in your .nup');
 }
 
 // What the window shows and what Set Up waits for, worked out once per draw.
 function stepsModel(id, su, ns) {
   const rows = stepsRows(id, su, ns);
   const needed = rows.filter((r) => !r.optional && !r.runtime);
-  const own = needed.filter((r) => !r.shared);
-  const keys = needed.filter((r) => r.shared);
+  // Keys, picked for this game or kept once (the Wii U common key), are their own group.
+  const isKey = (r) => !!r.shared || r.role === 'key';
+  const own = needed.filter((r) => !isKey(r));
+  const keys = needed.filter(isKey);
   const addons = rows.filter((r) => r.optional && !r.runtime);
   const runtime = rows.filter((r) => r.runtime);
   const opts = su.prepare_options || [];
   // Its setup step runs again without the copy, from what it kept (prepare.keeps_copy).
   const kept = !!su.kept;
-  const missing = needed.filter((r) => !r.path && !(kept && r.legacy && r.id === 'game'));
+  const missing = needed.filter((r) => !r.path && !r.included && !(kept && r.legacy && r.id === 'game'));
   const reqOff = prepBlocked(su);
   // Options its project added since the player set it up: the Extras step has a dot.
   const fresh = opts.filter((o) => o.new && (su.copy || su.inputs_ready));
@@ -100,11 +132,12 @@ function ssBox(id, su, ns, r, title) {
 
 // A compact row: discs, keys, updates, add-ons. Remove keeps its place while the row is empty.
 function ssRow(r, ns) {
-  const on = !!r.path;
-  const sub = on ? (r.shared ? t('Kept once on this PC for every game that needs it') : baseName(r.path)) : r.legacy || ssFolderOnly(r) ? '' : ssFmts(r) ? '' : t('Not chosen yet');
+  // Held in the player's .nup: shown as in, and choosing a file still overrides it.
+  const on = !!r.path || !!r.included;
+  const sub = r.included ? ssIncluded(r) : on ? (r.shared ? t('Kept once on this PC for every game that needs it') : baseName(r.path)) : r.legacy || ssFolderOnly(r) ? '' : ssFmts(r) ? '' : t('Not chosen yet');
   const fmts = on ? '' : ssFolderOnly(r) ? ssFolderHint(r) : ssFmts(r) ? `<span class="fmts">${ssFmts(r)}</span>` : '';
   const canRemove = r.optional || (r.shared && !r.legacy);
-  const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${on && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
+  const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${r.path && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
   // A shared key's path is the launcher's private copy: never shown, not even as a tooltip.
   const tip = r.shared ? '' : ` title="${esc(r.path || '')}"`;
   return `<div class="ss-row${on ? ' on' : ''}${r.optional ? ' opt' : ''}"><span class="st">${CHECK}</span><div class="k"><b>${esc(r.label)}</b><div class="line">${sub ? `<span${tip}>${esc(sub)}</span>` : ''}${fmts}${on ? ssTag(r) : ''}</div></div><div class="acts">${ssPickBtns(r, ns.busy)}${rm}</div></div>`;
@@ -159,14 +192,15 @@ function stepsView(id, su, ns, game) {
     // long, with the file name in it) is said once, not twice.
     const title = game.game || name;
     const main = one ? ssBox(id, su, ns, m.own[0], title) : m.own.length ? `<div class="ss-rows">${m.own.map((r) => ssRow(r, ns)).join('')}</div>` : '';
-    const keys = m.keys.length ? `<div><p class="ss-cap">${esc(t('Keys'))} <i>${esc(t('kept once on this PC, for every game that needs them'))}</i></p><div class="ss-rows">${m.keys.map((r) => ssRow(r, ns)).join('')}</div></div>` : '';
+    const kept = m.keys.some((r) => r.shared) ? ` <i>${esc(t('kept once on this PC, for every game that needs them'))}</i>` : '';
+    const keys = m.keys.length ? `<div><p class="ss-cap">${esc(t('Keys'))}${kept}</p><div class="ss-rows">${m.keys.map((r) => ssRow(r, ns)).join('')}</div></div>` : '';
     body = main + keys;
     status = m.missing.length ? tn(m.missing.length, 'Choose 1 more file to go on.', 'Choose {n} more files to go on.') : t('Everything it needs is here.');
   } else if (m.cur.id === 'addons') {
     head = t('Add-ons');
     lead = t('Updates and DLC you have. All optional, and you can add them later.');
     body = `<div class="ss-rows">${m.addons.map((r) => ssRow(r, ns)).join('')}</div>`;
-    status = tf('{added} of {total} added.', { added: m.addons.filter((r) => r.path).length, total: m.addons.length });
+    status = tf('{added} of {total} added.', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length });
   } else {
     head = t('Extras');
     const reqN = m.opts.filter((o) => o.required).length;
@@ -199,8 +233,8 @@ function stepsView(id, su, ns, game) {
 
 // The last step sums up, and says what Set Up starts: the developer's own prepare.label.
 function ssSummary(su, ns, m) {
-  const files = tf('{ready} of {total} ready', { ready: m.own.concat(m.keys).filter((r) => r.path).length, total: m.own.length + m.keys.length });
-  const addons = m.addons.length ? `<div><span>${esc(t('Add-ons'))}</span><b>${esc(tf('{added} of {total} added', { added: m.addons.filter((r) => r.path).length, total: m.addons.length }))}</b></div>` : '';
+  const files = tf('{ready} of {total} ready', { ready: m.own.concat(m.keys).filter((r) => r.path || r.included).length, total: m.own.length + m.keys.length });
+  const addons = m.addons.length ? `<div><span>${esc(t('Add-ons'))}</span><b>${esc(tf('{added} of {total} added', { added: m.addons.filter((r) => r.path || r.included).length, total: m.addons.length }))}</b></div>` : '';
   const then = su.prepare_label || '';
   // A setup that builds outside the game's own folder says where (build_where), as it always has.
   const where = su.build_where ? `<div><span>${esc(t('Builds into'))}</span><b>${esc(su.build_where)}</b></div>` : '';

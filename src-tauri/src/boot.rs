@@ -2,9 +2,6 @@
 //! README and kept in the catalog as `"boot": {...}`, so the launcher doesn't have to guess.
 //!
 //! - `start`: the program to start, as a path in the release (its own launcher when it has one).
-//! - `setup`: a program in the release that runs once before the first play.
-//! - `kind: "installer"` with `installer.then_start`: the release is an installer; after it, the
-//!   game starts from that path in the folder it installed to.
 //! - `console`: the program asks questions in its text window, so its output isn't captured.
 //! - `files`: where the player's copy goes. `flag` and `folder` become an easy setup
 //!   (profile::from_boot); the rest the game asks for itself.
@@ -27,25 +24,7 @@ pub struct Boot {
     #[serde(default)]
     pub start_macos: Option<String>,
     #[serde(default)]
-    pub setup: Option<String>,
-    #[serde(default)]
     pub console: bool,
-    #[serde(default)]
-    pub installer: Option<Installer>,
-    /// The game's own setup works from a clone of its repo: the launcher clones it into the game's
-    /// folder and puts the release's files in it.
-    #[serde(default)]
-    pub clone: bool,
-    /// What the game's own setup makes inside its folder (files or folders). Until they're all
-    /// there, the setup hasn't finished, whatever happened before.
-    #[serde(default)]
-    pub makes: Vec<String>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct Installer {
-    #[serde(default)]
-    pub then_start: Option<String>,
 }
 
 /// A program or script on Linux or a Mac: allowed to run.
@@ -86,14 +65,11 @@ fn rel(p: &str) -> Option<PathBuf> {
 /// catalog to every launcher version; a developer's manifest ships in its own release and never
 /// needs this (it isn't in the developer SDK).
 pub const FEATURES: &[&str] = &[
-    "start", "start.linux", "start.macos", "setup", "console", "clone", "makes", "player_note", "installer", "needs", "exit_codes",
-    "files.folder", "files.flag", "files.env", "files.setup", "files.accepts", "files.contains", "files.sha256", "files.update",
+    "start", "start.linux", "start.macos", "console", "player_note", "needs", "exit_codes",
+    "files.folder", "files.flag", "files.env", "files.accepts", "files.contains", "files.sha256", "files.update",
     "settings.toml", "settings.ini", "settings.json", "settings.args", "settings.choices", "settings.slider", "settings.bindings", "settings.groups",
 ];
 
-/// The catalog says every recomp's profile is in it (`"boot_all": true`): the profiles built into
-/// this launcher are then only used when there's no catalog at all.
-static CATALOG_ALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A version as numbers to compare: 0.90.0-beta.27 -> [0, 90, 0, 27] (a release with no beta part
 /// counts after its betas).
@@ -114,7 +90,7 @@ pub fn fit(b: &mut Value) {
     let mut drop: Vec<&str> = vec![];
     if let Some(min) = o.get("min").and_then(Value::as_str) {
         if ver_key(min) > ver_key(env!("CARGO_PKG_VERSION")) {
-            drop.extend(["files", "settings", "installer"]);
+            drop.extend(["files", "settings"]);
         }
     }
     // A whole group by its name ("files", "settings") is known when the launcher has it at all.
@@ -124,23 +100,17 @@ pub fn fit(b: &mut Value) {
         match f.split('.').next().unwrap_or("") {
             "files" => drop.push("files"),
             "settings" => drop.push("settings"),
-            "installer" => drop.push("installer"),
-            // Something about how it starts: its setup step and copy too, the start stays.
-            _ => drop.extend(["files", "settings", "installer", "setup"]),
+            // Something about how it starts: its copy too, the start stays.
+            _ => drop.extend(["files", "settings"]),
         }
     }
     for k in drop {
         o.remove(k);
-        if k == "installer" && o.get("kind").and_then(Value::as_str) == Some("installer") {
-            o.remove("kind");
-        }
     }
 }
 
-/// Called with each catalog as it's read: whether it carries every profile, and each profile fitted
-/// to what this launcher can do.
+/// Called with each catalog as it's read: each profile fitted to what this launcher can do.
 pub fn from_catalog(cat: &mut Value) {
-    CATALOG_ALL.store(cat.get("boot_all").and_then(Value::as_bool).unwrap_or(false), std::sync::atomic::Ordering::Relaxed);
     if let Some(apps) = cat.get_mut("apps").and_then(Value::as_array_mut) {
         for a in apps {
             if let Some(b) = a.get_mut("boot").filter(|b| b.is_object()) {
@@ -150,54 +120,10 @@ pub fn from_catalog(cat: &mut Value) {
     }
 }
 
-/// Built-in profiles still in use (the catalog doesn't carry them all yet).
-pub fn built_in_used() -> bool {
-    !CATALOG_ALL.load(std::sync::atomic::Ordering::Relaxed)
-}
-
-/// The profiles this launcher shipped with, for catalog entries that don't carry one yet.
-static BUILT_IN: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
-
-fn built_in() -> &'static Value {
-    BUILT_IN.get_or_init(|| serde_json::from_str(&crate::unpack(include_bytes!(concat!(env!("OUT_DIR"), "/boot-profiles.json.z")))).unwrap_or(Value::Null))
-}
-
-/// The shipped profiles, for the window (the game page's "Before you play"): none once the catalog
-/// carries them all.
-#[tauri::command(async)]
-pub fn boot_builtin() -> Value {
-    if built_in_used() {
-        built_in().clone()
-    } else {
-        Value::Object(Default::default())
-    }
-}
-
-/// A catalog entry's boot profile as JSON: its own, or the one this launcher shipped with.
+/// A catalog entry's old-style boot profile as JSON, fitted to this launcher. The catalog is the
+/// only source: the launcher carries no profiles of its own.
 pub fn raw(entry: &Value) -> Option<Value> {
-    let id = entry.get("id").and_then(Value::as_str);
-    // The catalog carries every profile: it's the only source (a fix there reaches players without
-    // a launcher update).
-    if !built_in_used() {
-        let mut b = entry.get("boot").filter(|b| b.is_object())?.clone();
-        fit(&mut b);
-        return Some(b);
-    }
-    let mut b = match entry.get("boot").filter(|b| b.is_object()) {
-        Some(b) => {
-            let mut b = b.clone();
-            // The catalog's own profile without game settings: the ones this launcher shipped with
-            // stay (they'd be lost otherwise: a profile published for a game's setup says nothing
-            // about its settings).
-            if b.get("settings").is_none() {
-                if let Some(s) = id.and_then(|i| built_in().get(i)).and_then(|p| p.get("settings")).filter(|s| s.is_object()) {
-                    b["settings"] = s.clone();
-                }
-            }
-            b
-        }
-        None => built_in().get(id?).cloned()?,
-    };
+    let mut b = entry.get("boot").filter(|b| b.is_object())?.clone();
     fit(&mut b);
     Some(b)
 }
@@ -225,12 +151,12 @@ pub fn exit_says(entry: &Value, code: i32) -> Option<String> {
         .filter(|t| !t.is_empty())
 }
 
-/// The fingerprint of only how a game starts (its program, setup and kind): a change there picks
+/// The fingerprint of only how a game starts (its program and kind): a change there picks
 /// the program again on the next Play. A new note or setting doesn't.
 pub fn start_hash_of(entry: &Value) -> String {
     use sha2::Digest;
     let Some(b) = raw(entry) else { return String::new() };
-    let part: serde_json::Map<String, Value> = ["kind", "start", "start_linux", "start_macos", "start_is", "setup", "installer"]
+    let part: serde_json::Map<String, Value> = ["kind", "start", "start_linux", "start_macos", "start_is"]
         .iter()
         .filter_map(|k| b.get(*k).map(|v| (k.to_string(), v.clone())))
         .collect();
@@ -240,11 +166,6 @@ pub fn start_hash_of(entry: &Value) -> String {
 impl Boot {
     pub fn from_entry(entry: &Value) -> Option<Boot> {
         raw(entry).and_then(|b| serde_json::from_value(b).ok())
-    }
-
-    /// The first of the things its setup makes that isn't in `dir` yet.
-    pub fn not_made(&self, dir: &Path) -> Option<String> {
-        self.makes.iter().find(|m| rel(m).map(|p| !dir.join(p).exists()).unwrap_or(false)).cloned()
     }
 
     /// This system's own start, when the profile names one.
@@ -267,105 +188,11 @@ impl Boot {
         }
         self.start.as_deref().and_then(rel).filter(|p| dir.join(p).is_file())
     }
-
-    /// The setup to run once, when it's there in this folder.
-    pub fn setup_in(&self, dir: &Path) -> Option<PathBuf> {
-        self.setup.as_deref().and_then(rel).filter(|p| dir.join(p).is_file())
-    }
-
-    /// The setup by its name, also a folder or two down (a release wrapped in a folder of its own).
-    pub fn setup_near(&self, dir: &Path) -> Option<PathBuf> {
-        if let Some(p) = self.setup_in(dir) {
-            return Some(p);
-        }
-        let want = self.setup.as_deref().and_then(rel)?.file_name()?.to_string_lossy().to_lowercase();
-        let mut stack = vec![(dir.to_path_buf(), 0usize)];
-        while let Some((d, depth)) = stack.pop() {
-            let mut entries: Vec<_> = std::fs::read_dir(&d).into_iter().flatten().flatten().collect();
-            entries.sort_by_key(|e| e.file_name());
-            for e in entries {
-                let Ok(t) = e.file_type() else { continue };
-                if e.file_name() == crate::swap::FOLDER {
-                    continue;
-                }
-                if t.is_dir() && depth < 2 {
-                    stack.push((e.path(), depth + 1));
-                } else if t.is_file() && e.file_name().to_string_lossy().to_lowercase() == want {
-                    return e.path().strip_prefix(dir).ok().map(Path::to_path_buf);
-                }
-            }
-        }
-        None
-    }
-
-    /// The file name of the program an installer builds (`totk.exe`), lowercase.
-    pub fn then_name(&self) -> Option<String> {
-        self.then_start().and_then(|t| t.file_name().map(|n| n.to_string_lossy().to_lowercase()))
-    }
-
-    /// Where the game starts in the folder an installer put it in.
-    pub fn then_start(&self) -> Option<PathBuf> {
-        self.installer.as_ref().and_then(|i| i.then_start.as_deref()).and_then(rel)
-    }
-
-    pub fn is_installer(&self) -> bool {
-        self.kind == "installer"
-    }
-
-    /// The profile for the build that's installed. A Linux or Mac build (not one run through
-    /// Proton) has no use for a Windows setup or installer it names (TotK-Setup.exe beside its
-    /// AppImage): those are left out, and it starts like any game.
-    pub fn for_build(mut self, windows_build: bool) -> Boot {
-        if windows_build {
-            return self;
-        }
-        let win = |s: &str| { let l = s.to_lowercase(); [".exe", ".bat", ".cmd", ".msi"].iter().any(|x| l.ends_with(x)) };
-        if self.setup.as_deref().map(win).unwrap_or(false) {
-            self.setup = None;
-        }
-        if self.installer.as_ref().and_then(|i| i.then_start.as_deref()).map(win).unwrap_or(false) {
-            self.installer = None;
-            if self.kind == "installer" {
-                self.kind = "portable".into();
-            }
-        }
-        if self.setup.is_none() {
-            self.makes.clear();
-        }
-        self
-    }
-}
-
-/// A game's boot profile for the build that's installed (see `for_build`).
-pub fn of_build(dir: &Path, id: &str, windows_build: bool) -> Option<Boot> {
-    of(dir, id).map(|b| b.for_build(windows_build))
 }
 
 /// The installed build is a Windows one (on Windows, or through Proton).
 pub fn windows_build(proton: bool) -> bool {
     cfg!(windows) || proton
-}
-
-/// A file name against the name a profile gives (any case). `*` stands for any text, for names
-/// that carry a version ("Play Pokopia *.cmd").
-pub fn name_fits(pattern: &str, name: &str) -> bool {
-    let (p, n) = (pattern.to_lowercase(), name.to_lowercase());
-    if !p.contains('*') {
-        return p == n;
-    }
-    let parts: Vec<&str> = p.split('*').collect();
-    let (first, last) = (parts[0], parts[parts.len() - 1]);
-    if !n.starts_with(first) || n.len() < first.len() + last.len() || !n.ends_with(last) {
-        return false;
-    }
-    let mut rest = &n[first.len()..n.len() - last.len()];
-    for mid in &parts[1..parts.len() - 1] {
-        match rest.find(mid) {
-            Some(i) => rest = &rest[i + mid.len()..],
-            None => return false,
-        }
-    }
-    true
 }
 
 /// A game's boot profile, from the catalog the launcher last loaded.
@@ -398,12 +225,12 @@ mod tests {
         let mut b = serde_json::json!({"start": "game.exe", "files": {"how": "folder"}, "settings": {"config": []}, "requires": ["files.hologram"]});
         fit(&mut b);
         assert!(b.get("files").is_none() && b.get("settings").is_some() && b["start"] == "game.exe");
-        let mut b = serde_json::json!({"start": "game.exe", "setup": "s.exe", "files": {}, "requires": ["teleport"]});
+        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "requires": ["teleport"]});
         fit(&mut b);
-        assert!(b.get("files").is_none() && b.get("setup").is_none() && b["start"] == "game.exe");
-        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "kind": "installer", "installer": {}, "min": "9.0.0"});
+        assert!(b.get("files").is_none() && b["start"] == "game.exe");
+        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "min": "9.0.0"});
         fit(&mut b);
-        assert!(b.get("files").is_none() && b.get("kind").is_none() && b.get("installer").is_none());
+        assert!(b.get("files").is_none());
         let mut b = serde_json::json!({"start": "game.exe", "files": {}, "min": "0.90.0-beta.20"});
         fit(&mut b);
         assert!(b.get("files").is_some());
@@ -413,66 +240,14 @@ mod tests {
     }
 
     #[test]
-    fn a_linux_build_skips_a_windows_installer() {
-        let e: Value = serde_json::from_str(r#"{"id":"totk-pc-recomp","boot":{"kind":"installer","setup":"TotK-Setup.exe","installer":{"then_start":"totk.exe"}}}"#).unwrap();
-        let b = Boot::from_entry(&e).unwrap().for_build(false);
-        assert!(!b.is_installer() && b.setup.is_none() && b.then_name().is_none());
-        let b = Boot::from_entry(&e).unwrap().for_build(true);
-        assert!(b.is_installer() && b.then_name().as_deref() == Some("totk.exe"));
-    }
-
-    #[test]
-    fn names_with_a_version_fit() {
-        assert!(name_fits("Play Pokopia *.cmd", "play pokopia 1.0.5.cmd"));
-        assert!(name_fits("totk.exe", "TotK.exe"));
-        assert!(!name_fits("Play Pokopia *.cmd", "Play Pokopia.cmd.bak"));
-        assert!(!name_fits("a*b*c", "ac"));
-        assert!(name_fits("a*b*c", "axbyc"));
-    }
-
-    #[test]
     fn reads_boot_profiles() {
-        let e: Value = serde_json::from_str(r#"{"id":"x","boot":{"kind":"installer","start":null,"setup":"../evil.exe","console":true,"installer":{"then_start":"dist/Launch Madden NFL 08.bat"},"files":{"how":"self"}}}"#).unwrap();
+        let e: Value = serde_json::from_str(r#"{"id":"x","boot":{"kind":"portable","start":"../evil.exe","console":true,"files":{"how":"self"}}}"#).unwrap();
         let b = Boot::from_entry(&e).unwrap();
-        assert!(b.is_installer() && b.console);
-        assert_eq!(b.then_start().unwrap(), PathBuf::from("dist/Launch Madden NFL 08.bat"));
-        assert!(b.setup_in(Path::new("/tmp")).is_none());
-        // The ones shipped with the launcher load, and fill in for entries without one.
-        let b = Boot::from_entry(&serde_json::json!({"id": "tenkaichi3decomp"})).unwrap();
-        assert_eq!(b.setup.as_deref(), Some("Tenkaichi3Decomp-setup.exe"));
-        assert!(built_in().as_object().map(|o| o.len() > 200).unwrap_or(false));
+        assert!(b.console);
+        assert!(b.start_in(Path::new("/tmp")).is_none());
+        // The launcher carries no profiles of its own: an entry without one has none.
+        assert!(Boot::from_entry(&serde_json::json!({"id": "tenkaichi3decomp"})).is_none());
         assert!(rel("C:/x.exe").is_none() && rel("a/../b").is_none() && rel("bin\\Game.exe") == Some(PathBuf::from("bin/Game.exe")));
-    }
-
-    #[test]
-    fn installer_release_starts_its_setup_not_its_tools() {
-        // TotK's release: TotK-Setup.exe builds totk.exe somewhere else; bin/totk_xlate.exe is a tool.
-        let d = std::env::temp_dir().join(format!("rl-boot-totk-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        for f in ["TotK-Setup.exe", "bin/totk_xlate.exe", "bin/hactool.exe", "python/pythonw.exe"] {
-            let p = d.join("TotK-Setup").join(f);
-            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-            std::fs::write(&p, b"MZ").unwrap();
-        }
-        let e: Value = serde_json::from_str(r#"{"id":"totk-pc-recomp","boot":{"kind":"installer","setup":"TotK-Setup.exe","installer":{"then_start":"totk.exe"}}}"#).unwrap();
-        let b = Boot::from_entry(&e).unwrap();
-        assert_eq!(b.then_name().as_deref(), Some("totk.exe"));
-        assert_eq!(b.setup_near(&d.join("TotK-Setup")), Some(PathBuf::from("TotK-Setup.exe")));
-        assert_eq!(b.setup_near(&d), Some(PathBuf::from("TotK-Setup/TotK-Setup.exe")));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_setup_that_made_nothing_isnt_done() {
-        let e: Value = serde_json::from_str(r#"{"id":"tenkaichi3decomp","boot":{"kind":"portable","start":"Tenkaichi3Decomp.exe","setup":"Tenkaichi3Decomp-setup.exe","makes":["gamedata/disc/SLUS_216.78"]}}"#).unwrap();
-        let b = Boot::from_entry(&e).unwrap();
-        let d = std::env::temp_dir().join(format!("rl-made-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("gamedata/disc")).unwrap();
-        assert_eq!(b.not_made(&d).as_deref(), Some("gamedata/disc/SLUS_216.78"));
-        std::fs::write(d.join("gamedata/disc/SLUS_216.78"), b"x").unwrap();
-        assert!(b.not_made(&d).is_none());
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -484,17 +259,6 @@ mod tests {
         assert!(p.start.unwrap().env.contains_key("MP_DISC"));
     }
 
-    #[test]
-    fn a_published_profile_keeps_the_shipped_settings() {
-        // AC6: the catalog's profile says how it's set up and nothing about settings.
-        let e: Value = serde_json::from_str(r#"{"id":"ac6-recomp","boot":{"kind":"portable","start":"ac6recomp.exe","start_is":"game","files":{"how":"folder","folder":"assets","accepts":"folder or iso","extract":"xdvdfs","contains":["default.xex"]}}}"#).unwrap();
-        let b = raw(&e).unwrap();
-        assert_eq!(b["files"]["folder"], "assets");
-        assert!(b["settings"]["settings"].as_array().is_some_and(|s| s.iter().any(|x| x["id"] == "resolution")));
-        // Its own settings win.
-        let e: Value = serde_json::from_str(r#"{"id":"ac6-recomp","boot":{"kind":"portable","start":"ac6recomp.exe","settings":{"config":[],"settings":[]}}}"#).unwrap();
-        assert_eq!(raw(&e).unwrap()["settings"]["settings"], serde_json::json!([]));
-    }
 
     #[test]
     fn a_linux_build_starts_its_own_program() {

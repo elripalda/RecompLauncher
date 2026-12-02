@@ -14,6 +14,13 @@ test('chart games say how they moved, the ones that fill it up say how many play
   assert.match(fn, /t\('Same as last week'\)/);
 });
 
-test('both Trending lists use it', () => {
-  assert.equal((phone.match(/lrow\(a, \{ rank: i \+ 1, sub: trendSub\(a\) \}\)/g) || []).length, 2);
+test('the Top 10 page uses it', () => {
+  assert.equal((phone.match(/lrow\(a, \{ rank: i \+ 1, sub: trendSub\(a\) \}\)/g) || []).length, 1);
+});
+
+// The Catalog is Consoles, then All Games with its Sort: Trending is on Home (and its Top 10 page).
+test('the Catalog has no Trending list', () => {
+  const cat = phone.match(/function viewCatalog\(\) \{[^]*?\n  \}\n/)[0];
+  assert.doesNotMatch(cat, /Trending This Week/);
+  assert.match(cat, /data-key="cons"[^]*data-key="all"/);
 });
