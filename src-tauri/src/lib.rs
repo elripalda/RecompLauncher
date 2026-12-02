@@ -8531,6 +8531,17 @@ async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>
     Ok(out)
 }
 
+/// The system whose build an installed game plays: Windows for a game played through Proton.
+fn build_os(g: &Installed) -> &'static str {
+    if g.proton { "windows" } else { assets::os_now() }
+}
+
+/// The release the store checked for the build a game plays (`build_os`): the one the badge offers
+/// and the Updates tab marks as checked.
+fn checked_tag(g: &Installed, entry: Option<&Value>) -> Option<String> {
+    entry.and_then(|e| catalog_tag_for(e, build_os(g)))
+}
+
 /// The one rule for whether a game has an update, used by the Library's badge, Settings > Check and
 /// the Updates tab alike: the release the store has checked (the list's "tag") when it's newer than
 /// the installed one and has a build for this system (Windows for a game played through Proton).
@@ -8539,10 +8550,10 @@ fn offered_update(g: &Installed, entry: Option<&Value>, rels: &[Release]) -> Opt
     if g.pinned {
         return None;
     }
-    let os_g = if g.proton { "windows" } else { assets::os_now() };
+    let os_g = build_os(g);
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
     let builds = |r: &Release| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some();
-    if let Some(t) = entry.and_then(|e| catalog_tag_for(e, os_g)) {
+    if let Some(t) = checked_tag(g, entry) {
         let at = |tag: &str| rels.iter().position(|r| same_tag(&r.tag_name, tag));
         if let Some(i) = at(&t) {
             let r = &rels[i];
@@ -8608,10 +8619,10 @@ async fn update_info(st: State<'_, App>, id: String) -> Res<Value> {
         None => catalog::releases(&st.http, &st.dir, &repo, false).await?,
     };
     let rels: Vec<Release> = serde_json::from_value(f.data).unwrap_or_default();
-    let os_g = if g.proton { "windows" } else { assets::os_now() };
+    let os_g = build_os(&g);
     let pattern = entry.and_then(|e| e.get("assets")).and_then(|a| a.get(os_g)).and_then(Value::as_str);
     let builds: Vec<&str> = rels.iter().filter(|r| assets::pick(&r.assets, os_g, assets::arch_now(), pattern).is_some()).map(|r| r.tag_name.as_str()).collect();
-    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": entry.and_then(catalog_tag), "builds": builds }))
+    Ok(json!({ "offered": offered_update(&g, entry, &rels), "checked": checked_tag(&g, entry), "builds": builds }))
 }
 
 /// Saves the release a game is on as `tag`, unless it was moved or changed since `g` was read.
@@ -12105,6 +12116,47 @@ mod tests {
         // Windows (and Proton on Linux) always use the checked release.
         assert_eq!(catalog_tag_for(&entry, "windows").as_deref(), Some("v1.0.2"));
         assert_eq!(catalog_tag_for(&serde_json::json!({ "id": "g" }), "linux"), None);
+    }
+
+    // #773 follow-up: the Updates tab marks as checked the release the badge offers from, so on
+    // Linux and Mac that's the system's own tag, and Windows' for a game played through Proton.
+    #[test]
+    fn the_updates_tab_marks_this_systems_own_release_as_checked() {
+        use super::{checked_tag, Installed};
+        let entry = serde_json::json!({ "id": "g", "tag": "v1.0.2", "linux_tag": "v0.5.0-ports-preview.3", "macos_tag": "v0.5.0-mac.1" });
+        let g = Installed { id: "g".into(), tag: "v0.4.0".into(), ..Default::default() };
+        let mine = match crate::assets::os_now() {
+            "linux" => "v0.5.0-ports-preview.3",
+            "macos" => "v0.5.0-mac.1",
+            _ => "v1.0.2",
+        };
+        assert_eq!(checked_tag(&g, Some(&entry)).as_deref(), Some(mine));
+        let proton = Installed { proton: true, ..g.clone() };
+        assert_eq!(checked_tag(&proton, Some(&entry)).as_deref(), Some("v1.0.2"));
+        assert_eq!(checked_tag(&g, None), None);
+    }
+
+    // #773 follow-up: a Linux install is offered the Linux release, not the newer Windows one.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_linux_install_is_offered_its_own_release() {
+        use super::{offered_update, Installed, Release};
+        let rel = |tag: &str, files: &[&str]| -> Release {
+            serde_json::from_value(serde_json::json!({ "tag_name": tag, "published_at": "2026-11-01T00:00:00Z",
+                "assets": files.iter().map(|f| serde_json::json!({ "name": f, "browser_download_url": format!("https://github.com/a/b/releases/download/{tag}/{f}"), "size": 10 })).collect::<Vec<_>>() })).unwrap()
+        };
+        // Newest first: the Windows release, the Linux port's own preview, and the installed preview.
+        let ports = ["game-linux-x64.tar.gz", "game-macos-arm64.zip"];
+        let rels = vec![rel("v1.0.2", &["game-windows-x64.zip"]), rel("v0.5.0-ports-preview.3", &ports), rel("v0.5.0-ports-preview.2", &ports)];
+        let entry = serde_json::json!({ "id": "g", "tag": "v1.0.2", "linux_tag": "v0.5.0-ports-preview.3" });
+        let g = Installed { id: "g".into(), tag: "v0.5.0-ports-preview.2".into(), ..Default::default() };
+        assert_eq!(offered_update(&g, Some(&entry), &rels).as_deref(), Some("v0.5.0-ports-preview.3"));
+        // Already on the Linux release: nothing, though the Windows release is newer.
+        let on = Installed { tag: "v0.5.0-ports-preview.3".into(), ..g.clone() };
+        assert_eq!(offered_update(&on, Some(&entry), &rels), None);
+        // Played through Proton: the Windows release.
+        let proton = Installed { proton: true, ..on.clone() };
+        assert_eq!(offered_update(&proton, Some(&entry), &rels).as_deref(), Some("v1.0.2"));
     }
 
     // Longshot (#393): the store let out v3.0.0, the newest release is a nightly.
