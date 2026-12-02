@@ -17,7 +17,7 @@ use crate::nup;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Profile {
     /// Named disc/DLC inputs and explicit key dependencies. See docs/SETUP-INPUTS.md.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::inputs::read")]
     pub inputs: Vec<crate::inputs::Input>,
     #[serde(skip)]
     pub input_paths: BTreeMap<String, PathBuf>,

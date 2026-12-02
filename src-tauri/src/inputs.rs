@@ -1,8 +1,9 @@
-//! Named Easy Setup inputs. Scope is discs/DLC/game files, three shared key types, and NVIDIA DLSS
-//! (nvidia.dlss, role runtime: a file the launcher fetches itself, approved by the maintainer).
-//! BIOS, firmware, fonts and generic shared-resource expansion are deliberately out of scope.
+//! Named Easy Setup inputs. Scope is discs/DLC/game files, keys picked per game, one shared key
+//! type (wiiu.common-key), and NVIDIA DLSS (nvidia.dlss, role runtime: a file the launcher fetches
+//! itself, approved by the maintainer). BIOS, firmware, fonts and generic shared-resource expansion
+//! are deliberately out of scope.
 use crate::{library::Installed, profile::{Check, Dump, Extra, GameCopy, Profile}};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Component, Path, PathBuf}};
 
 /// One file or folder Easy Setup asks for. A field this launcher doesn't know is ignored, never a
@@ -55,8 +56,31 @@ pub struct Input {
 }
 fn game_role() -> String { "game".into() }
 
+/// The Switch keys older files ask for as `shared`. They are a file the player picks for that game
+/// now, like any other: nothing is kept for every game. Switch recomps take a .nup, which needs none.
+pub const SWITCH_KEYS: [&str; 2] = ["switch.prod-keys", "switch.title-keys"];
+
+/// A profile's inputs as written, with an older file's shared Switch keys read as a plain .keys
+/// file input of that game, so every path after this sees one form.
+pub fn read<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Input>, D::Error> {
+    let mut inputs = Vec::<Input>::deserialize(d)?;
+    inputs.iter_mut().for_each(Input::keys_per_game);
+    Ok(inputs)
+}
+
 impl Input {
-    /// A file or folder the player picks (not a shared key, not one the launcher fetches).
+    fn keys_per_game(&mut self) {
+        if self.role != "key" || !SWITCH_KEYS.contains(&self.shared.as_str()) {
+            return;
+        }
+        self.shared.clear();
+        if self.formats.is_empty() {
+            self.formats = vec![Format { kind: "file".into(), extensions: vec!["keys".into()], ..Default::default() }];
+        }
+    }
+
+    /// A file or folder the player picks for this game (not the shared Wii U key, not one the
+    /// launcher fetches).
     pub fn picked(&self) -> bool {
         self.shared.is_empty() && self.role != "runtime"
     }
@@ -164,7 +188,7 @@ pub struct Format {
     pub kind: String,
     #[serde(default)]
     pub extensions: Vec<String>,
-    /// IDs of shared key inputs to activate for this selected format.
+    /// IDs of required key inputs to ask for only while a file of this format is picked.
     #[serde(default)]
     pub requires: Vec<String>,
 }
@@ -227,10 +251,9 @@ pub fn prepare(p: &mut Profile, dlss_applies: bool) {
     p.skipped_inputs.extend(skip);
 }
 
+/// The file name of a shared key type the launcher keeps once for every game.
 pub fn key_name(shared: &str) -> Option<&'static str> {
     match shared {
-        "switch.prod-keys" => Some("prod.keys"),
-        "switch.title-keys" => Some("title.keys"),
         "wiiu.common-key" => Some("common.key"),
         _ => None,
     }
@@ -271,9 +294,8 @@ pub fn validate(p: &Profile) -> Result<(), String> {
         }
         if i.role == "runtime" && !dlss { return Err("The runtime role is only for nvidia.dlss.".into()); }
         if !dlss && !i.shared.is_empty() && (key_name(&i.shared).is_none() || i.role != "key" || !shares.insert(&i.shared)) {
-            return Err("Shared setup inputs support only switch.prod-keys, switch.title-keys, wiiu.common-key and nvidia.dlss, once each.".into());
+            return Err("Shared setup inputs support only wiiu.common-key and nvidia.dlss, once each. Switch keys are a file input of role key.".into());
         }
-        if i.role == "key" && i.shared.is_empty() { return Err("Key inputs must declare a supported shared key type.".into()); }
         if i.shared.is_empty() && i.formats.is_empty() { return Err("A game input must declare its accepted formats.".into()); }
         if !i.destination.is_empty() && (!relative(&i.destination) || !destinations.insert(i.destination.to_ascii_lowercase())) {
             return Err("Input destinations must be unique files inside the installation.".into());
@@ -294,8 +316,8 @@ pub fn validate(p: &Profile) -> Result<(), String> {
     for i in &p.inputs {
         for f in &i.formats {
             for dep in &f.requires {
-                if !p.inputs.iter().any(|k| &k.id == dep && !k.shared.is_empty() && !k.optional && k.role == "key") {
-                    return Err("Format dependencies must name a required shared key input in this profile.".into());
+                if !p.inputs.iter().any(|k| &k.id == dep && !k.optional && k.role == "key") {
+                    return Err("Format dependencies must name a required key input in this profile.".into());
                 }
             }
         }
@@ -371,10 +393,11 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
     let dlc_rows = p.inputs.iter().filter(|i| i.role == "dlc" && i.picked()).count();
     let dependencies: BTreeSet<&str> = p.inputs.iter().filter(|i| i.shared.is_empty()).filter_map(|i| selected(i, g).map(|path| (i, path)))
         .flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
-    // Referenced keys are conditional; unreferenced required keys are unconditional.
+    // A key a format names counts only while a file of that format is picked; one no format names
+    // always counts. (validate lets no other input be named.)
     let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
     Ok(p.inputs.iter().map(|i| {
-        let active = i.shared.is_empty() || !referenced.contains(i.id.as_str()) || dependencies.contains(i.id.as_str());
+        let active = !referenced.contains(i.id.as_str()) || dependencies.contains(i.id.as_str());
         let runtime = i.role == "runtime";
         let off = runtime && g.runtime_off.contains(&i.id);
         // The game's release has its own file there (not the launcher's copy): it's used as it is.
@@ -448,55 +471,13 @@ pub fn remove_key(p: &Profile, g: &Installed, dir: &Path, input: &str) -> Result
     Ok(())
 }
 
-/// Only validates shape; game-side decryption determines generation/title compatibility.
+/// Only validates shape; the game's own setup tells whether the key works. Wii U's common key is
+/// the one shared key type: 16 bytes, or 32 hexadecimal digits.
 fn check_key(shared: &str, bytes: &[u8]) -> Result<(), String> {
-    if shared == "wiiu.common-key" && bytes.len() == 16 { return Ok(()); }
+    if shared != "wiiu.common-key" { return Err("Unsupported shared key type.".into()); }
+    if bytes.len() == 16 { return Ok(()); }
     let text = std::str::from_utf8(bytes).map_err(|_| "That isn't a supported keys file.")?;
-    if shared == "wiiu.common-key" {
-        return if text.trim().len() == 32 && text.trim().bytes().all(|b| b.is_ascii_hexdigit()) { Ok(()) } else { Err("The common key must be 16 bytes or 32 hexadecimal digits.".into()) };
-    }
-    let lines: Vec<(&str, &str)> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with(['#', ';']))
-        .map(|l| l.split_once('=').map(|(n, v)| (n.trim(), v.trim())).unwrap_or(("", l)))
-        .collect();
-    if lines.is_empty() {
-        return Err("That keys file is empty.".into());
-    }
-    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
-    // title.keys: a title ID (32 hex digits) = its key (32). prod.keys: named keys, whose values
-    // can be much longer (eticket_rsa_keypair is 1056 digits, the kek sources 34), with header_key
-    // among them, which is what a recomp's setup needs. Each one picked for the other is said so.
-    let titles = lines.iter().all(|(n, v)| n.len() == 32 && hex(n) && v.len() == 32 && hex(v));
-    let has_header = lines.iter().any(|(n, v)| n.eq_ignore_ascii_case("header_key") && v.len() == 64 && hex(v));
-    match shared {
-        "switch.title-keys" => {
-            if titles {
-                Ok(())
-            } else if has_header {
-                Err("That's prod.keys. Pick title.keys here.".into())
-            } else {
-                Err("That isn't a supported keys file.".into())
-            }
-        }
-        "switch.prod-keys" => {
-            let named = lines.iter().all(|(n, v)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && hex(v) && v.len() % 2 == 0 && v.len() <= 8192);
-            if named && has_header {
-                Ok(())
-            } else if titles {
-                Err("That's title.keys. Pick prod.keys, the file with header_key in it.".into())
-            } else if named {
-                Err("That keys file has no header_key. Dump prod.keys from your console again.".into())
-            } else {
-                Err("That isn't a supported keys file.".into())
-            }
-        }
-        _ => {
-            let ok = lines.iter().all(|(n, v)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && [32, 64].contains(&v.len()) && hex(v));
-            if ok { Ok(()) } else { Err("That isn't a supported keys file.".into()) }
-        }
-    }
+    if text.trim().len() == 32 && text.trim().bytes().all(|b| b.is_ascii_hexdigit()) { Ok(()) } else { Err("The common key must be 16 bytes or 32 hexadecimal digits.".into()) }
 }
 pub fn import_key(dir: &Path, shared: &str, source: &Path) -> Result<(), String> {
     let target = key_path(dir, shared).ok_or("Unsupported shared key type.")?;
@@ -566,7 +547,8 @@ pub fn stage_cancellable(p: &Profile, g: &mut Installed, dir: &Path, stopped: &d
         // copied.
         // DLSS is read, never written: linked like game files where it can be.
         let link_ok = metadata.len() >= LINK_AT_LEAST || i.role == "runtime";
-        let result = if i.shared.is_empty() || i.role == "runtime" {
+        // Keys, picked for this game or shared, are a private copy only this user can read.
+        let result = if i.role != "key" {
             (if link_ok { fs::hard_link(source, &temp) } else { Err(std::io::Error::other("copy")) }).or_else(|_| {
                 use std::io::{Read, Write};
                 let mut src = fs::File::open(source)?;
@@ -609,10 +591,10 @@ mod tests {
         assert!(validate(&dlss_profile(false, serde_json::json!({}))).is_ok());
         assert!(validate(&dlss_profile(true, serde_json::json!({ "role": "key" }))).is_err());
         assert!(validate(&dlss_profile(true, serde_json::json!({ "formats": [{ "type": "file" }] }))).is_err());
-        // Runtime is only for nvidia.dlss, and keys stay required.
+        // Runtime is only for nvidia.dlss, and the shared Wii U key stays required.
         let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "x", "label": "X", "role": "runtime", "formats": [{ "type": "file" }] }] })).unwrap();
         assert!(validate(&p).is_err());
-        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "k", "label": "K", "role": "key", "shared": "switch.prod-keys", "optional": true }] })).unwrap();
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "k", "label": "K", "role": "key", "shared": "wiiu.common-key", "optional": true }] })).unwrap();
         assert!(validate(&p).is_err());
         // Once per profile.
         let mut twice = dlss_profile(true, serde_json::json!({}));
@@ -684,45 +666,116 @@ mod tests {
         (p, Installed { path: dir.clone(), ..Default::default() }, dir)
     }
     #[test]
-    fn keys_only_for_declared_selected_format_and_reused() {
+    fn an_old_shared_switch_key_is_a_keys_file_picked_for_that_game() {
+        let (p, _, dir) = fixture();
+        let keys = &p.inputs[1];
+        assert!(keys.shared.is_empty() && keys.picked());
+        assert_eq!(keys.formats.len(), 1);
+        assert_eq!(keys.formats[0].kind, "file");
+        assert_eq!(keys.formats[0].extensions, vec!["keys".to_string()]);
+        assert!(validate(&p).is_ok());
+        // A file that declared both keys (about 18 projects did) still loads as it is.
+        let both: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "shared": "switch.prod-keys", "destination": "prod.keys" },
+            { "id": "title", "label": "title.keys", "role": "key", "shared": "switch.title-keys", "destination": "title.keys" }
+        ]})).unwrap();
+        assert!(validate(&both).is_ok());
+        assert!(both.inputs.iter().all(|i| i.shared.is_empty()));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn keys_are_asked_for_only_while_a_format_that_requires_them_is_picked() {
         let (p, mut g, dir) = fixture();
         assert!(!rows(&p, &g, &dir).unwrap()[1].active);
         g.setup_inputs.insert("disc1".into(), dir.clone());
+        assert!(!rows(&p, &g, &dir).unwrap()[1].active, "a folder needs no keys");
         assert!(resolve(&p, &g, &dir).is_ok());
         let nsp = dir.join("game.NSP"); fs::write(&nsp, b"fake package").unwrap();
         g.setup_inputs.insert("disc1".into(), nsp);
+        let row = rows(&p, &g, &dir).unwrap().remove(1);
+        assert!(row.active && row.file && !row.folder && row.shared.is_empty());
+        assert_eq!(row.extensions, vec!["keys".to_string()]);
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("Switch keys"));
-        let key = dir.join("source.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
-        import_key(&dir, "switch.prod-keys", &key).unwrap();
-        assert!(resolve(&p, &g, &dir).is_ok());
-        assert!(resolve(&p, &g, &dir).is_ok());
-        fs::remove_file(key_path(&dir, "switch.prod-keys").unwrap()).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_keys_file_is_remembered_for_its_game_only() {
+        let (p, mut g, dir) = fixture();
+        let nsp = dir.join("game.nsp"); fs::write(&nsp, b"fake package").unwrap();
+        let key = dir.join("prod.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
+        g.setup_inputs.insert("disc1".into(), nsp.clone());
+        g.setup_inputs.insert("keys".into(), key.clone());
+        assert_eq!(resolve(&p, &g, &dir).unwrap().get("keys"), Some(&key));
+        // Another game that needs keys asks again: nothing is kept for every game.
+        let other_dir = dir.join("other");
+        fs::create_dir_all(&other_dir).unwrap();
+        let mut other = Installed { path: other_dir.clone(), ..Default::default() };
+        other.setup_inputs.insert("disc1".into(), nsp);
+        assert!(resolve(&p, &other, &other_dir).unwrap_err().contains("Switch keys"));
+        // Moved or deleted since it was picked: asked for again.
+        fs::remove_file(&key).unwrap();
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("Switch keys"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn nothing_reads_or_writes_a_shared_store_for_switch_keys() {
+        let (mut p, mut g, dir) = fixture();
+        p.inputs[1].destination = "prod.keys".into();
+        // An old shared copy on this PC is never used.
+        let old = dir.join("shared-keys/switch.prod-keys/prod.keys");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, format!("header_key = {}", "a".repeat(64))).unwrap();
+        let nsp = dir.join("game.nsp"); fs::write(&nsp, b"data").unwrap();
+        g.setup_inputs.insert("disc1".into(), nsp);
+        assert!(rows(&p, &g, &dir).unwrap()[1].path.is_none());
+        assert!(resolve(&p, &g, &dir).is_err());
+        assert!(key_name("switch.prod-keys").is_none() && key_name("switch.title-keys").is_none());
+        assert!(import_key(&dir, "switch.prod-keys", &old).is_err());
+        // Picked and placed: the game's folder gets it, the old store is left as it was.
+        let key = dir.join("mine.keys"); fs::write(&key, b"mine").unwrap();
+        g.setup_inputs.insert("keys".into(), key);
+        stage(&p, &mut g, &dir).unwrap();
+        assert_eq!(fs::read(dir.join("prod.keys")).unwrap(), b"mine");
+        assert_eq!(fs::read_dir(dir.join("shared-keys")).unwrap().count(), 1);
+        assert!(old.is_file());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_new_file_writes_keys_as_a_plain_file_input() {
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }], "destination": "prod.keys" },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }], "destination": "title.keys" }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(resolve(&p, &g, &dir).is_ok(), "a .nup needs no keys");
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        // A key needs formats like any file, and requires names only a required key.
+        let mut bare = p.clone(); bare.inputs[1].formats.clear();
+        assert!(validate(&bare).is_err());
+        let mut optional = p.clone(); optional.inputs[1].optional = true;
+        assert!(validate(&optional).is_err());
+        let mut not_key = p.clone(); not_key.inputs[1].role = "dlc".into();
+        assert!(validate(&not_key).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
     fn scope_and_paths_are_closed() {
         let (mut p, _, dir) = fixture();
         p.inputs[1].shared = "ps2.bios".into(); assert!(validate(&p).is_err());
+        // A Switch key named as shared after the file is read (never from a file) isn't a shared type.
+        p.inputs[1].shared = "switch.prod-keys".into(); p.inputs[1].formats.clear(); assert!(validate(&p).is_err());
         for path in ["../keys", "C:/keys", "/keys", "a/../keys", "a\\keys", "a/./keys"] { assert!(!relative(path), "{path}"); }
         assert!(check_key("switch.prod-keys", b"not keys").is_err());
         assert!(check_key("wiiu.common-key", &[0;16]).is_ok());
+        assert!(check_key("wiiu.common-key", &[0;15]).is_err());
         fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_real_prod_keys_file_is_taken_and_title_keys_in_its_place_is_named() {
-        let h64 = "a".repeat(64);
-        let prod = format!("aes_kek_generation_source = {}\nheader_key = {h64}\nmaster_kek_source_12 = {}\neticket_rsa_keypair = {}\nssl_rsa_key = {}\n", "b".repeat(32), "c".repeat(34), "d".repeat(1056), "e".repeat(512));
-        assert!(check_key("switch.prod-keys", prod.as_bytes()).is_ok());
-        let title = format!("{} = {}\n{} = {}\n", "0".repeat(32), "1".repeat(32), "2".repeat(32), "3".repeat(32));
-        assert!(check_key("switch.title-keys", title.as_bytes()).is_ok());
-        assert_eq!(check_key("switch.prod-keys", title.as_bytes()).unwrap_err(), "That's title.keys. Pick prod.keys, the file with header_key in it.");
-        assert_eq!(check_key("switch.title-keys", prod.as_bytes()).unwrap_err(), "That's prod.keys. Pick title.keys here.");
-        let no_header = format!("aes_kek_generation_source = {}\n", "b".repeat(32));
-        assert_eq!(check_key("switch.prod-keys", no_header.as_bytes()).unwrap_err(), "That keys file has no header_key. Dump prod.keys from your console again.");
-        // An odd number of digits isn't a key.
-        assert!(check_key("switch.prod-keys", format!("header_key = {h64}\nbad = {}\n", "f".repeat(33)).as_bytes()).is_err());
     }
     #[test]
     fn four_discs_three_dlc_and_optional_arguments() {
@@ -746,14 +799,33 @@ mod tests {
         p.inputs[1].destination = "keys/private.bin".into();
         let nsp = dir.join("game.nsp"); fs::write(&nsp, b"data").unwrap(); g.setup_inputs.insert("disc1".into(), nsp);
         let key = dir.join("source.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
-        import_key(&dir, "switch.prod-keys", &key).unwrap();
+        g.setup_inputs.insert("keys".into(), key.clone());
         stage(&p, &mut g, &dir).unwrap();
         let delivered = dir.join("keys/private.bin");
         assert!(excluded(&g, &delivered));
+        // A prod.keys or title.keys in the game's folder is never save data, whoever put it there.
+        assert!(excluded(&g, &dir.join("Prod.Keys")) && excluded(&g, &dir.join("sub/title.keys")));
         fs::write(&delivered, b"changed by game").unwrap();
-        assert_ne!(fs::read(&delivered).unwrap(), fs::read(key_path(&dir, "switch.prod-keys").unwrap()).unwrap());
-        remove_key(&p, &g, &dir, "keys").unwrap();
+        assert_ne!(fs::read(&delivered).unwrap(), fs::read(&key).unwrap());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn the_wii_u_common_key_is_still_kept_once_and_removed_everywhere() {
+        let (_, mut g, dir) = fixture();
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "folder" }] },
+            { "id": "common", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key", "destination": "keys/common.key" }
+        ]})).unwrap();
+        g.setup_inputs.insert("game".into(), dir.clone());
+        assert!(resolve(&p, &g, &dir).is_err());
+        let key = dir.join("source.key"); fs::write(&key, "0".repeat(32)).unwrap();
+        import_key(&dir, "wiiu.common-key", &key).unwrap();
+        stage(&p, &mut g, &dir).unwrap();
+        let delivered = dir.join("keys/common.key");
+        assert!(delivered.is_file() && excluded(&g, &delivered));
+        remove_key(&p, &g, &dir, "common").unwrap();
         assert!(!delivered.exists()); assert!(key.exists());
+        assert!(resolve(&p, &g, &dir).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
