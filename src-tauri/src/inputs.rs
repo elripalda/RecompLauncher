@@ -1,7 +1,8 @@
 //! Named Easy Setup inputs. Scope is discs/DLC/game files, keys picked per game, one shared key
-//! type (wiiu.common-key), and NVIDIA DLSS (nvidia.dlss, role runtime: a file the launcher fetches
-//! itself, approved by the maintainer). BIOS, firmware, fonts and generic shared-resource expansion
-//! are deliberately out of scope.
+//! type (wiiu.common-key), NVIDIA DLSS (nvidia.dlss, role runtime: a file the launcher fetches
+//! itself, approved by the maintainer), and a file or folder only one project needs (role other),
+//! passed to it unchecked. The launcher never manages, fetches, checks or keeps BIOS, firmware or
+//! fonts across games: no new shared types.
 use crate::{library::Installed, profile::{Check, Dump, Extra, GameCopy, Profile}};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Component, Path, PathBuf}};
@@ -12,8 +13,12 @@ use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Component, Path, PathBuf
 pub struct Input {
     pub id: String,
     pub label: String,
-    /// game, disc, dlc, update, key or runtime (a file the launcher fetches itself: nvidia.dlss
-    /// only). Only affects grouping, never content verification.
+    /// A line under the label in Easy Setup: where the player finds it, what it's for.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub help: String,
+    /// game, disc, dlc, update, key, runtime (a file the launcher fetches itself: nvidia.dlss
+    /// only) or other (a file or folder only this project needs, which it checks itself). Only
+    /// affects grouping, never content verification.
     #[serde(default = "game_role")]
     pub role: String,
     #[serde(default)]
@@ -204,6 +209,7 @@ impl Format {
 pub struct Row {
     pub id: String,
     pub label: String,
+    pub help: String,
     pub role: String,
     pub optional: bool,
     pub shared: String,
@@ -223,7 +229,7 @@ pub struct Row {
     pub included: bool,
 }
 
-const ROLES: [&str; 6] = ["game", "disc", "dlc", "update", "key", "runtime"];
+const ROLES: [&str; 7] = ["game", "disc", "dlc", "update", "key", "runtime", "other"];
 
 /// The roles an input can have (the schema lists the same ones).
 pub fn roles() -> &'static [&'static str] {
@@ -302,6 +308,12 @@ pub fn validate(p: &Profile) -> Result<(), String> {
             return Err("Shared setup inputs support only wiiu.common-key and nvidia.dlss, once each. Switch keys are a file input of role key.".into());
         }
         if i.shared.is_empty() && i.formats.is_empty() { return Err("A game input must declare its accepted formats.".into()); }
+        // The project checks it, not the launcher: nothing that reads, unpacks or compares it. Its
+        // formats can name requires, as any input's can.
+        let checked = !i.check.is_empty() || !i.dumps.is_empty() || !i.extract.is_empty() || !i.sha256.is_empty() || !i.contains.is_empty();
+        if i.role == "other" && checked {
+            return Err("An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.".into());
+        }
         if !i.destination.is_empty() && (!relative(&i.destination) || !destinations.insert(i.destination.to_ascii_lowercase())) {
             return Err("Input destinations must be unique files inside the installation.".into());
         }
@@ -451,7 +463,7 @@ pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> 
             else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
         // A file picked for it wins over the one in the .nup.
         let in_nup = if path.is_none() { held.as_ref().is_some_and(|h| from_nup(i, h, dlc_rows)) } else { false };
-        Row { id: i.id.clone(), label: i.label.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
+        Row { id: i.id.clone(), label: i.label.clone(), help: i.help.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
             file: !runtime && (!i.shared.is_empty() || i.formats.iter().any(|f| f.kind == "file")), folder: i.formats.iter().any(|f| f.kind == "folder"),
             extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships,
             included: in_nup }
@@ -744,6 +756,188 @@ mod tests {
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("Switch keys"));
         fs::remove_dir_all(dir).unwrap();
     }
+    /// A game that is an XCI, an NSP or a NUP, whose setup reads the console's firmware folder only
+    /// for an NSP or a NUP (PokiNative's case), plus an optional file the project reads as it is.
+    fn other_profile() -> Profile {
+        serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["setup.exe"], "args": ["--game={input:game}", "--firmware={input:firmware}", "--font={input:font}"] },
+            "inputs": [
+                {"id":"game","label":"Your game","formats":[{"type":"file","extensions":["xci"]},{"type":"file","extensions":["nsp","nup"],"requires":["firmware"]}]},
+                {"id":"firmware","label":"Your console's firmware folder","help":"The folder of .nca files you dumped from your Switch.","role":"other","formats":[{"type":"folder"}]},
+                {"id":"font","label":"A font file","role":"other","optional":true,"formats":[{"type":"file","extensions":["ttf"]}]}
+            ]
+        })).unwrap()
+    }
+    fn other_row(p: &Profile, g: &Installed, dir: &Path, id: &str) -> Row {
+        rows(p, g, dir).unwrap().into_iter().find(|r| r.id == id).unwrap()
+    }
+    #[test]
+    fn an_input_with_role_other_takes_a_folder_and_is_passed_as_one_argument() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        assert!(validate(&p).is_ok());
+        let firmware = dir.join("My Firmware");
+        fs::create_dir_all(&firmware).unwrap();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        g.setup_inputs.insert("firmware".into(), firmware.clone());
+        let row = other_row(&p, &g, &dir, "firmware");
+        assert_eq!(row.help, "The folder of .nca files you dumped from your Switch.");
+        assert!(row.folder && !row.file);
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert!(args.contains(&format!("--firmware={}", firmware.display())), "{args:?}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_input_with_role_other_takes_a_file_of_its_extensions_only() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let font = dir.join("menu.TTF");
+        fs::write(&font, b"font").unwrap();
+        g.setup_inputs.insert("font".into(), font.clone());
+        assert_eq!(other_row(&p, &g, &dir, "font").path, Some(font.clone()));
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert!(args.contains(&format!("--font={}", font.display())), "{args:?}");
+        // Another kind of file, or a folder, isn't it.
+        let png = dir.join("menu.png");
+        fs::write(&png, b"png").unwrap();
+        g.setup_inputs.insert("font".into(), png);
+        assert!(other_row(&p, &g, &dir, "font").path.is_none());
+        g.setup_inputs.insert("font".into(), dir.clone());
+        assert!(other_row(&p, &g, &dir, "font").path.is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_empty_input_with_role_other_leaves_its_argument_out() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let xci = dir.join("game.xci");
+        fs::write(&xci, b"cart").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert_eq!(args.len(), 1, "only --game: {args:?}");
+        assert!(resolve(&p, &g, &dir).is_ok(), "the optional font and the firmware an XCI doesn't need never hold setup back");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn requires_asks_for_an_input_with_role_other_only_for_its_format() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        // Nothing picked, or an XCI: no firmware row.
+        assert!(!other_row(&p, &g, &dir, "firmware").active);
+        let xci = dir.join("game.xci");
+        fs::write(&xci, b"cart").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(!other_row(&p, &g, &dir, "firmware").active);
+        // A firmware folder picked before stays out of an XCI's setup.
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware);
+        assert!(!available(&p, &g, &dir).contains_key("firmware"));
+        // An NSP or a NUP: asked for, and passed.
+        for name in ["game.nsp", "game.NUP"] {
+            let file = dir.join(name);
+            fs::write(&file, b"package").unwrap();
+            g.setup_inputs.insert("game".into(), file);
+            assert!(other_row(&p, &g, &dir, "firmware").active, "{name}");
+            assert!(available(&p, &g, &dir).contains_key("firmware"), "{name}");
+        }
+        // The optional one no format names is always there.
+        assert!(other_row(&p, &g, &dir, "font").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_required_input_with_role_other_holds_setup_until_it_is_there() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("firmware folder"));
+        // Moved or deleted since it was picked: asked for again, as any other file is.
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware.clone());
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(&firmware).unwrap();
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("firmware folder"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_input_with_role_other_is_never_checked_by_the_launcher() {
+        let with = |extra: serde_json::Value| {
+            let mut p = other_profile();
+            let mut v = serde_json::to_value(&p.inputs[1]).unwrap();
+            for (k, x) in extra.as_object().unwrap() { v[k] = x.clone(); }
+            p.inputs[1] = serde_json::from_value(v).unwrap();
+            validate(&p)
+        };
+        assert!(with(serde_json::json!({})).is_ok());
+        assert!(with(serde_json::json!({ "check": { "file": "a.nca" } })).is_err());
+        assert!(with(serde_json::json!({ "sha256": "a".repeat(64) })).is_err());
+        assert!(with(serde_json::json!({ "contains": ["a.nca"] })).is_err());
+        assert!(with(serde_json::json!({ "extract": "iso9660" })).is_err());
+        // Its formats can name requires as any input's can, but not itself.
+        assert!(with(serde_json::json!({ "formats": [{ "type": "folder", "requires": ["font"] }] })).is_ok());
+        assert_eq!(with(serde_json::json!({ "formats": [{ "type": "folder", "requires": ["firmware"] }] })).unwrap_err(),
+            "An input can't require itself, directly or through another input.");
+        // No shared type for it: it's this project's own file.
+        assert!(with(serde_json::json!({ "shared": "switch.firmware" })).is_err());
+        // requires can name an input with role other, required or optional.
+        let mut p = other_profile();
+        p.inputs[0].formats[1].requires = vec!["firmware".into(), "font".into()];
+        assert!(validate(&p).is_ok());
+    }
+    #[test]
+    fn an_input_with_role_other_can_ask_for_another_row() {
+        // The firmware folder an NSP needs asks for the optional font only once it's picked.
+        let mut p = other_profile();
+        p.inputs[1].formats[0].requires = vec!["font".into()];
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(other_row(&p, &g, &dir, "firmware").active);
+        assert!(!other_row(&p, &g, &dir, "font").active);
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware);
+        assert!(other_row(&p, &g, &dir, "font").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_optional_input_with_role_other_can_ask_for_the_keys() {
+        // A .nup needs no keys; the optional firmware (a folder or a .zip) does, as an XCI does.
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["keys"] }] },
+            { "id": "firmware", "label": "Your Switch's firmware", "role": "other", "optional": true,
+              "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!other_row(&p, &g, &dir, "keys").active, "a .nup alone needs no keys");
+        assert!(other_row(&p, &g, &dir, "firmware").active);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        let folder = dir.join("firmware"); fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("firmware.zip"); fs::write(&zip, b"zip").unwrap();
+        for pick in [folder, zip] {
+            g.setup_inputs.insert("firmware".into(), pick);
+            assert!(other_row(&p, &g, &dir, "keys").active);
+            assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        }
+        let keys = dir.join("prod.keys"); fs::write(&keys, b"keys").unwrap();
+        g.setup_inputs.insert("keys".into(), keys);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        // Taken away: the keys row goes again.
+        g.setup_inputs.remove("firmware");
+        assert!(!other_row(&p, &g, &dir, "keys").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn a_keys_file_is_remembered_for_its_game_only() {
         let (p, mut g, dir) = fixture();
@@ -930,7 +1124,7 @@ mod tests {
     }
     #[test]
     fn a_skipped_input_is_taken_out_of_requires_and_the_file_still_loads() {
-        let mut p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+        let mut p: Profile = serde_json::from_value(serde_json::json!({ "start": { "program": ["g.exe"], "args": ["--fw={input:fw}"] }, "inputs": [
             { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["fw", "keys"] }] },
             { "id": "fw", "label": "A newer kind of file", "role": "future", "optional": true, "formats": [{ "type": "folder" }] },
             { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }

@@ -33,17 +33,26 @@ Which input for which file:
 6. **A folder input only when the copy is a folder** (an extracted PS3 game, a Switch game's
    `exefs` and `romfs`); never a folder of discs or DLC. One file per input, one argument per
    file, the flag and the file together (`--disc2={input:disc2}`).
+7. **One other file or folder only your project needs** (a console's firmware folder your setup
+   reads for one format of the game): `"role": "other"`, passed unchecked; your setup checks it.
+   Never the game, a disc, DLC, an update or keys. See
+   [below](#a-file-or-folder-only-your-project-needs-role-other).
 
 ## Scope constraint for maintainers and coding agents
 
-**Do not expand this feature into a BIOS/firmware manager.** The agreed implementation supports
-two shared types: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use a closed
-allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's decision,
-2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys` are still
-read in older files, as that file input (see below), but new files shouldn't write them. BIOS images, firmware bundles, fonts, system
-libraries, emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope.
-Adding any shared type, or any other automatic download, requires a separate explicit
-user/maintainer decision; research notes are not authorization to implement their other findings.
+**The launcher never manages BIOS or firmware.** It never fetches, stores across games, checks,
+unpacks or hashes a BIOS image, a firmware bundle, fonts or system libraries. A project that needs
+one such file or folder may ask the player for it with [role `other`](#a-file-or-folder-only-your-project-needs-role-other):
+the launcher passes the path the player picked to that project's setup, remembers it for that game
+only, and leaves every check to the project.
+
+The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use
+a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
+decision, 2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys`
+are still read in older files, as that file input (see below), but new files shouldn't write them.
+Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
+shared type, or any other automatic download, requires a separate explicit user/maintainer
+decision; research notes are not authorization to implement their other findings.
 
 `nvidia.dlss` is that decision, made by the maintainer for NVIDIA DLSS only (Beta 37): the one
 shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NVIDIA files
@@ -144,6 +153,83 @@ add DLC that is an encrypted .nsp; DLC already unpacked to a folder needs none:
 An optional input whose role or shared type the launcher doesn't know (from a newer SDK) is skipped
 and taken out of every format's `requires`, so the rest of the file still loads. Launchers from
 before this change refuse a file whose `requires` names anything but a required key.
+
+## A file or folder only your project needs (role `other`)
+
+Some setups need one more thing from the player's console that isn't the game: a firmware folder
+to read fonts from, say, and only for one format of the game. Ask for it with `"role": "other"`:
+
+```json
+{
+  "format": 1,
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your game (.xci, .nsp or .nup)",
+      "formats": [
+        {"type": "file", "extensions": ["xci"], "requires": ["keys"]},
+        {"type": "file", "extensions": ["nsp", "nup"], "requires": ["keys", "firmware"]}
+      ]
+    },
+    {"id": "keys", "label": "prod.keys from your own Nintendo Switch", "role": "key",
+     "formats": [{"type": "file", "extensions": ["keys"]}]},
+    {
+      "id": "firmware",
+      "label": "Your Switch's firmware folder",
+      "help": "The folder of .nca files you dumped from your own console. An XCI doesn't need it.",
+      "role": "other",
+      "formats": [{"type": "folder"}]
+    }
+  ],
+  "prepare": {
+    "program": ["setup.exe"],
+    "args": ["--game={input:game}", "--keys={input:keys}", "--firmware={input:firmware}"]
+  }
+}
+```
+
+- `label` says what to choose; `help` (optional, any input) is a line under it: where the player
+  finds it, what it's for. Both are shown as written.
+- `formats`: `{"type": "file", "extensions": [...]}`, `{"type": "folder"}`, or both for either.
+  The launcher checks only that it's there and is that kind (and extension). It never reads,
+  unpacks, hashes or compares it: no `check`, `dumps`, `extract`, `sha256` or `contains`. Its
+  own formats can name `requires`, like any input's. It isn't a shared type: it's kept for this
+  game only.
+- **Shown only when needed:** a format's [`requires`](#requires-an-input-shown-only-for-some-files)
+  can name it. Above, the firmware row shows only while an NSP or a NUP is picked (in the box too,
+  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out. Launchers from
+  before role `other` refuse a file with a required one, and one that names an optional one in
+  `requires`.
+- A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
+  Add-ons. It's a row on the setup screen (desktop and Big Picture) and on Before you play.
+- Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.
+- Remembered with the game's other picks (`setup_inputs`): updates and Finish the Update don't ask
+  again. Moved or deleted since, it's asked for again the way any other file is, unless the game
+  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, a file
+  only a format of the copy asks for isn't asked for either: your step builds from what it kept.
+- **Your setup checks it.** The launcher hands it over unchecked, so a wrong file or folder is
+  yours to refuse: print `wrong-input <id> <reason>` and exit with a code other than 0 (below).
+
+Use it for one file or folder your project needs that no other role covers. **Never** for the
+game itself, a disc, DLC or an update (`game`, `disc`, `dlc`, `update`), nor for keys (role `key`):
+those have their own roles, checks and steps. And never to have the launcher fetch or keep
+anything for several games: that's a shared type, and the list is closed.
+
+### Saying which file is wrong
+
+A setup step that finds one of its files wrong prints, before it exits with a code other than 0:
+
+```sh
+echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
+exit 1
+```
+
+`<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
+Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
+keeps every other pick, and lets the player choose again. It works for any input the player picks
+(the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
+with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
+step that exits with 0 is set up, whatever it printed.
 
 ## Four discs and three optional DLC files
 
@@ -337,8 +423,8 @@ application sandbox or trust certification.
 ## Validation
 
 Run `cargo test --manifest-path src-tauri/Cargo.toml --lib inputs::tests` for the named-input backend
-and `node --test tests/setup-inputs.test.cjs tests/setup-steps.test.cjs` for UI requirements,
-disclosure, and escaping checks. For visual review, run `node tests/preview-server.cjs` and open
+and `node --test tests/setup-inputs.test.cjs tests/setup-steps.test.cjs tests/setup-other-input.test.cjs`
+for UI requirements, disclosure, and escaping checks. For visual review, run `node tests/preview-server.cjs` and open
 `http://127.0.0.1:4783/tests/setup-steps-preview.html` (add `?tv` for Big Picture): every step of
 several cases, from one file to four discs with DLC, keys and a required option. The preview uses
 simulated selections and never imports files or runs preparation. Its game/DLC labels are fixtures,
@@ -350,5 +436,5 @@ not a supported integration manifest.
 - Test required slots, optional slots, conditional keys, keys asked again per game, the shared
   Wii U key's reuse/replacement/removal, retry/cancel,
   paths with spaces, safe destination placement, update persistence and backup exclusions.
-- Keep desktop and Big Picture requirements identical. Adding BIOS/firmware support or content
-  hashing as a convenience would violate the scope above.
+- Keep desktop and Big Picture requirements identical. Managing, fetching or checking BIOS or
+  firmware, or content hashing as a convenience, would violate the scope above.

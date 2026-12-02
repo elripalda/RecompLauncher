@@ -4280,7 +4280,10 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         let out = setup_output_file(job.dir, job.id);
         let done = run_prepare(&pr, &g.path, handed.as_deref(), &extra, &report, stopped, &writing, out.as_ref());
         // Built from what it kept and that didn't work: the player's copy builds it.
-        done.map_err(|e| if job.from_kept { kept_failed(&e) } else { e })?;
+        // A file the step said is wrong is asked for again; anything else built from what it kept
+        // asks for the copy.
+        let done = done.map_err(|e| named_wrong(e, p));
+        done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
     }
     if stopped() {
         return Err("Stopped.".into());
@@ -4531,6 +4534,11 @@ fn setup_status() -> HashMap<String, SetupEv> {
 /// leaves the game set up as it was. None: the file was cleared in the window.
 static PENDING: Mutex<Option<HashMap<String, BTreeMap<String, Option<PathBuf>>>>> = Mutex::new(None);
 
+/// The copy in an open Easy Setup window's box (picked, dropped or found), before Set Up checks and
+/// keeps it: only to tell which files its format asks for (a format's `requires`), never kept or
+/// passed. Cleared with the window's picks.
+static WINDOW_COPY: Mutex<Option<HashMap<String, PathBuf>>> = Mutex::new(None);
+
 /// The game's record with the files its open Easy Setup window picked on top.
 fn with_pending(rid: &str, mut g: Installed) -> Installed {
     let all = PENDING.lock().unwrap();
@@ -4550,8 +4558,34 @@ fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
 }
 
 fn clear_pending(rid: &str) {
+    if let Some(m) = WINDOW_COPY.lock().unwrap().as_mut() {
+        m.remove(rid);
+    }
     if let Some(m) = PENDING.lock().unwrap().as_mut() {
         m.remove(rid);
+    }
+}
+
+/// `g` with the copy in the open window's box as its main file, for telling which inputs its format
+/// asks for. The box's copy is the one Set Up uses, so it stands over one picked before.
+fn with_window_copy(rid: &str, p: &profile::Profile, mut g: Installed) -> Installed {
+    let copy = WINDOW_COPY.lock().unwrap().as_ref().and_then(|m| m.get(rid).cloned());
+    if let (Some(main), Some(copy)) = (p.main_input(), copy) {
+        g.setup_inputs.insert(main.id.clone(), copy);
+    }
+    g
+}
+
+/// The copy in Easy Setup's box changed: the files its format asks for follow it. Empty: none.
+#[tauri::command(async)]
+fn setup_window_copy(st: State<'_, App>, id: String, path: String) {
+    let rid = setup_record_id(&st, &id);
+    let mut all = WINDOW_COPY.lock().unwrap();
+    let copies = all.get_or_insert_with(HashMap::new);
+    if path.is_empty() {
+        copies.remove(&rid);
+    } else {
+        copies.insert(rid, PathBuf::from(path));
     }
 }
 
@@ -5015,6 +5049,27 @@ fn without_codes(line: &str) -> String {
 
 /// A setup step that stopped with an error code: the launcher's line, then what it printed last
 /// on lines of their own. The UI translates the first line and shows the rest as it was printed.
+/// How a failed setup step that said one of its inputs is wrong comes back: `WRONG_INPUT|<id>|<reason>`
+/// on a line of its own, then the failure as it reads without it. Easy Setup marks that row wrong.
+const WRONG_INPUT: &str = "WRONG_INPUT|";
+
+fn wrong_input(id: &str, reason: &str, failed: &str) -> String {
+    format!("{WRONG_INPUT}{id}|{reason}\n{failed}")
+}
+
+/// A wrong input is kept only when it names a file the player picks for this game (the copy is
+/// said as `game`, its box on the setup screen). Any other id is dropped: the failure reads as before.
+fn named_wrong(e: String, p: &profile::Profile) -> String {
+    let Some(rest) = e.strip_prefix(WRONG_INPUT) else { return e };
+    let (line, failed) = rest.split_once('\n').unwrap_or((rest, ""));
+    let (id, reason) = line.split_once('|').unwrap_or((line, ""));
+    if !p.inputs.iter().any(|i| i.id == id && i.picked()) {
+        return failed.to_string();
+    }
+    let main = p.main_input().is_some_and(|m| m.id == id);
+    wrong_input(if main { "game" } else { id }, reason, failed)
+}
+
 fn step_failed(code: &str, said: &str) -> String {
     let head = format!("Its setup step stopped with code {code}.");
     with_said(&head, said)
@@ -5253,6 +5308,8 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let mut heard = Instant::now();
     // How far its last progress line said it was, kept on the bar while a hand-off builds.
     let pct_said = std::cell::Cell::new(0.0f32);
+    // The last input it said is wrong (`wrong-input <id> <reason>`): when it then fails, that's why.
+    let wrong_said: std::cell::RefCell<Option<(String, String)>> = std::cell::RefCell::new(None);
     let read = |said: &mut LastSaid, too_long: &mut bool, heard: &mut Instant| {
         while let Ok(l) = rx.try_recv() {
             *heard = Instant::now();
@@ -5261,7 +5318,12 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 let _ = writeln!(f, "{}", without_codes(&l));
             }
             let mut w = l.splitn(3, ' ');
-            if w.next() == Some("progress") {
+            let first = w.next();
+            if first == Some("wrong-input") {
+                if let Some(id) = w.next().map(str::trim).filter(|id| !id.is_empty()) {
+                    *wrong_said.borrow_mut() = Some((id.to_string(), plain_line(w.next().unwrap_or(""))));
+                }
+            } else if first == Some("progress") {
                 let pct = w.next().and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 1.0);
                 pct_said.set(pct);
                 report(pct, w.next().unwrap_or("").trim().to_string());
@@ -5351,6 +5413,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             let code = s.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into());
             let said = said.text();
             trail::note(format!("Setup step stopped with code {code}; it said last: {}", said.replace('\n', " | ")));
+            if let Some((id, reason)) = wrong_said.take() {
+                return Err(wrong_input(&id, &reason, &step_failed(&code, &said)));
+            }
             if cfg!(windows) && too_long {
                 return Err(setup_temp::too_long_with(&said));
             }
@@ -6353,7 +6418,8 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     let status = if picks_waiting { setup_state::picked_not_set_up() } else { easy_status(&st, &id, &g, &p, sub.as_deref()) };
     let copy = inputs::main_path(&p, &g);
     let system = system_needs(&whole, &g);
-    let rows = inputs::rows(&p, &g, &st.dir).unwrap_or_default();
+    // The copy in the window's box asks for the files its format names, before Set Up keeps it.
+    let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     Some(Setup {
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
@@ -6406,24 +6472,6 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         system_old: system.as_ref().map(|(_, old)| old.clone()).unwrap_or_default(),
         system: system.map(|(n, _)| n),
     })
-}
-
-/// Easy Setup's rows (all but the main one, as `game_setup` lists them) as they are with this copy
-/// in the copy box. A copy picked or found in the window is only kept when Set Up starts (#374), so
-/// which of its update and DLC rows that copy already holds (`Row::included`) is asked for it here.
-#[tauri::command(async)]
-fn setup_rows_with_copy(st: State<'_, App>, id: String, copy: String) -> Vec<inputs::Row> {
-    let pick = game_of(&st, &id);
-    let id = pick.as_ref().map(|p| p.recomp.clone()).unwrap_or(id);
-    let Some(kept) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return Vec::new() };
-    let mut g = with_pending(&id, kept);
-    let Some(mut p) = profile_of(&st, &id, &g) else { return Vec::new() };
-    if let Some(pk) = &pick {
-        games::scope(&mut p, &pk.game, &pk.all);
-    }
-    let Some(main) = p.main_input().map(|m| m.id.clone()) else { return Vec::new() };
-    g.setup_inputs.insert(main.clone(), PathBuf::from(copy));
-    inputs::rows(&p, &g, &st.dir).unwrap_or_default().into_iter().filter(|r| r.id != main).collect()
 }
 
 /// What the installed build needs from the PC (`system` in its recomplauncher.json), and what of it
@@ -6514,7 +6562,8 @@ fn pick_file(st: &App, id: &str, input: Option<&str>, path: Option<String>, pend
         None => p.main_input(),
     };
     let declared = declared.cloned().ok_or_else(|| Error::Msg("Unknown setup input.".into()))?;
-    let row = inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?.into_iter().find(|r| r.id == declared.id);
+    let shown = with_window_copy(&rid, &p, g.clone());
+    let row = inputs::rows(&p, &shown, &st.dir).map_err(Error::Msg)?.into_iter().find(|r| r.id == declared.id);
     if !row.is_some_and(|r| r.active) {
         return Err(Error::Msg("That input isn't required by the selected game files.".into()));
     }
@@ -11418,8 +11467,8 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files, support_local,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, setup_rows_with_copy, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
+            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             convert_plan,
             convert_copy,
@@ -11550,6 +11599,28 @@ mod tests {
         assert!(now.inputs.is_empty());
         assert_eq!(now.skipped_inputs, vec!["game".to_string()]);
         assert_eq!(crate::inputs::validate(&now), Ok(()));
+    }
+
+    #[test]
+    fn the_copy_in_the_setup_window_asks_for_what_its_format_requires() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"] }, { "type": "file", "extensions": ["nsp"], "requires": ["firmware"] }] },
+            { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] }
+        ]})).unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-window-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let nsp = dir.join("game.nsp");
+        std::fs::write(&nsp, b"package").unwrap();
+        let g = Installed { path: dir.clone(), ..Default::default() };
+        let firmware = |g: &Installed| crate::inputs::rows(&p, g, &dir).unwrap()[1].active;
+        let rid = "window-copy-test";
+        assert!(!firmware(&super::with_window_copy(rid, &p, g.clone())));
+        super::WINDOW_COPY.lock().unwrap().get_or_insert_with(HashMap::new).insert(rid.into(), nsp);
+        assert!(firmware(&super::with_window_copy(rid, &p, g.clone())), "an NSP in the box asks for the firmware folder before Set Up");
+        assert!(g.setup_inputs.is_empty(), "never kept as a pick");
+        super::clear_pending(rid);
+        assert!(!firmware(&super::with_window_copy(rid, &p, g.clone())), "the window closed: gone");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -13663,6 +13734,64 @@ mod prepare_env_tests {
         assert!(!dir.join("temp.txt").exists(), "the step didn't run");
         assert!(dir.join(setup_temp::FOLDER).join("release.txt").is_file());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A step that prints `lines` and exits with `code`.
+    fn sayer(dir: &Path, lines: &[&str], code: i32) -> profile::Prepare {
+        #[cfg(windows)]
+        let (name, script) = ("say.bat", format!("@echo off\r\n{}exit /b {code}\r\n", lines.iter().map(|l| format!("echo {l}\r\n")).collect::<String>()));
+        #[cfg(not(windows))]
+        let (name, script) = ("say.sh", format!("#!/bin/sh\n{}exit {code}\n", lines.iter().map(|l| format!("echo '{l}'\n")).collect::<String>()));
+        std::fs::write(dir.join(name), script).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        profile::Prepare { program: vec![name.into()], ..Default::default() }
+    }
+
+    #[test]
+    fn a_step_that_says_an_input_is_wrong_and_fails_names_it() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-wrong-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = sayer(&dir, &["Reading the firmware", "wrong-input firmware No .nca files in that folder."], 2);
+        let e = run_prepare(&pr, &dir, None, &[], &|_, _| {}, &|| false, &|| {}, None).unwrap_err();
+        let (first, failed) = e.split_once('\n').unwrap();
+        assert_eq!(first, "WRONG_INPUT|firmware|No .nca files in that folder.");
+        assert_eq!(failed, "Its setup step stopped with code 2.\nReading the firmware", "the line itself isn't one of the last lines shown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_step_that_says_an_input_is_wrong_but_works_is_fine() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-wrong-ok-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = sayer(&dir, &["wrong-input firmware Not that one."], 0);
+        assert!(run_prepare(&pr, &dir, None, &[], &|_, _| {}, &|| false, &|| {}, None).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_input_counts_only_for_a_file_the_player_picks() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "base", "label": "Your game", "formats": [{ "type": "file" }] },
+            { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+            { "id": "common", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key" }
+        ]})).unwrap();
+        let failed = "Its setup step stopped with code 1.\nNope";
+        assert_eq!(super::named_wrong(super::wrong_input("firmware", "Empty.", failed), &p), format!("WRONG_INPUT|firmware|Empty.\n{failed}"));
+        // Switch keys are a file picked for this game too.
+        assert_eq!(super::named_wrong(super::wrong_input("keys", "Not prod.keys.", failed), &p), format!("WRONG_INPUT|keys|Not prod.keys.\n{failed}"));
+        // The copy is the box on the setup screen.
+        assert_eq!(super::named_wrong(super::wrong_input("base", "Not an NSP.", failed), &p), format!("WRONG_INPUT|game|Not an NSP.\n{failed}"));
+        // Unknown ids, and a shared key (not this game's own file), read as any failure.
+        assert_eq!(super::named_wrong(super::wrong_input("typo", "x", failed), &p), failed);
+        assert_eq!(super::named_wrong(super::wrong_input("common", "x", failed), &p), failed);
+        assert_eq!(super::named_wrong(failed.to_string(), &p), failed);
     }
 }
 

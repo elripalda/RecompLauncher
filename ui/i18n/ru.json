@@ -3722,5 +3722,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} пропускает простую настройку: игра устанавливается как есть, а настраиваете её вы сами.",
  "Update included in your .nup": "Обновление уже есть в твоём .nup",
  "DLC included in your .nup": "DLC уже есть в твоём .nup",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Вы тестируете черновик списка из List Builder. Открытые здесь достижения не идут в ваши очки и исчезнут, когда тест закончится."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Вы тестируете черновик списка из List Builder. Открытые здесь достижения не идут в ваши очки и исчезнут, когда тест закончится.",
+ "Files you have for it. All optional, and you can add them later.": "Файлы, которые у вас для неё есть. Все необязательны, их можно добавить позже.",
+ "Its setup says this isn't the right one.": "Её установка сообщает, что это не тот файл.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Ввод с ролью other передаётся без проверки: без check, dumps, extract, sha256 и contains."
 }

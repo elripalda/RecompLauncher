@@ -3721,5 +3721,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} ข้ามการตั้งค่าง่าย: ติดตั้งตามที่มา และคุณตั้งค่าเองตามแบบของคุณ",
  "Update included in your .nup": "อัปเดตอยู่ในไฟล์ .nup ของคุณแล้ว",
  "DLC included in your .nup": "DLC อยู่ในไฟล์ .nup ของคุณแล้ว",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "คุณกำลังทดสอบร่างรายการจาก List Builder การปลดล็อกที่นี่ไม่นับเป็นคะแนน และจะถูกล้างเมื่อหยุดทดสอบ"
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "คุณกำลังทดสอบร่างรายการจาก List Builder การปลดล็อกที่นี่ไม่นับเป็นคะแนน และจะถูกล้างเมื่อหยุดทดสอบ",
+ "Files you have for it. All optional, and you can add them later.": "ไฟล์ที่คุณมีสำหรับเกมนี้ ทั้งหมดเป็นตัวเลือก และเพิ่มทีหลังได้",
+ "Its setup says this isn't the right one.": "การตั้งค่าของเกมบอกว่านี่ไม่ใช่ไฟล์ที่ถูกต้อง",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "อินพุตที่มีบทบาท other จะถูกส่งต่อโดยไม่ตรวจสอบ: ไม่มี check, dumps, extract, sha256 หรือ contains"
 }

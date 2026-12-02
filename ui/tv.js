@@ -2522,7 +2522,7 @@
       body = stepsShell(id, su, TS.named, a, true);
       // NVIDIA DLSS, when this game wants it: fetched with its progress in the row, as on the desktop.
       setTimeout(() => runtimeFetch(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
-      setTimeout(() => stepsHolds(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
+      setTimeout(() => stepsCopySync(id, TS.named, () => { if (TS.id === id && TS.stage === 'steps') tsDraw(); }), 0);
     } else if (TS.stage === 'run') {
       const { order, sub } = tsLines();
       const names = { read: N_('Reading your copy'), verify: N_('Checking your copy'), extras: N_('Getting the extras'), setup: N_('Setting it up') };
@@ -2714,7 +2714,14 @@
     clearTimeout(TS.timer);
     while (TS.q.length) {
       const ev = TS.q[0];
-      if (ev.step === 'error') { TS.q = []; TS.stage = 'error'; TS.err = ev.text; sfx('back'); return tsDraw(); }
+      if (ev.step === 'error') {
+        TS.q = [];
+        sfx('back');
+        // Its step said one of the files is wrong: back to that row, to choose another.
+        if (TS.named && stepsMarkWrong(TS.id, TS.named, ev.text)) { TS.stage = 'steps'; TS.err = ''; return tsDraw(); }
+        TS.stage = 'error'; TS.err = ev.text;
+        return tsDraw();
+      }
       if (TS_ORDER.indexOf(ev.step) > TS_ORDER.indexOf(TS.step)) {
         const wait = 750 - (Date.now() - TS.at);
         if (wait > 0) { TS.timer = setTimeout(tsPump, wait); return; }

@@ -3721,5 +3721,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} melewati penyiapan mudah: dipasang apa adanya, dan kamu menyiapkannya dengan caramu sendiri.",
  "Update included in your .nup": "Pembaruan sudah ada di .nup kamu",
  "DLC included in your .nup": "DLC sudah ada di .nup kamu",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Kamu sedang menguji draf daftarmu dari List Builder. Achievement yang terbuka di sini tidak dihitung ke poinmu, dan akan hilang saat uji berakhir."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Kamu sedang menguji draf daftarmu dari List Builder. Achievement yang terbuka di sini tidak dihitung ke poinmu, dan akan hilang saat uji berakhir.",
+ "Files you have for it. All optional, and you can add them later.": "File yang kamu punya untuknya. Semuanya opsional, dan kamu bisa menambahkannya nanti.",
+ "Its setup says this isn't the right one.": "Penyiapannya mengatakan ini bukan file yang tepat.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Input dengan peran other diteruskan tanpa diperiksa: tanpa check, dumps, extract, sha256 atau contains."
 }

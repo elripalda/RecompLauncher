@@ -3722,5 +3722,8 @@
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "تتخطى {name} الإعداد السهل: تُثبَّت كما هي، وتُعدّها أنت بطريقتك.",
  "Update included in your .nup": "التحديث موجود في ملف .nup لديك",
  "DLC included in your .nup": "المحتوى الإضافي موجود في ملف .nup لديك",
- "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "أنت تختبر مسودة قائمتك من List Builder. الإنجازات المفتوحة هنا لا تُحتسب في نقاطك، وتُمسح عند انتهاء الاختبار."
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "أنت تختبر مسودة قائمتك من List Builder. الإنجازات المفتوحة هنا لا تُحتسب في نقاطك، وتُمسح عند انتهاء الاختبار.",
+ "Files you have for it. All optional, and you can add them later.": "ملفات لديك له. كلها اختيارية، ويمكنك إضافتها لاحقًا.",
+ "Its setup says this isn't the right one.": "يقول إعداده إن هذا ليس الملف الصحيح.",
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "يُمرَّر الإدخال ذو الدور other دون فحص: لا check ولا dumps ولا extract ولا sha256 ولا contains."
 }

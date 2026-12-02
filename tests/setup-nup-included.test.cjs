@@ -37,29 +37,31 @@ test('a required update in the .nup doesn\'t hold Set Up back', () => {
 test('a copy picked in the window uses the core\'s answer for that copy, not the kept one', () => {
   const c = context();
   const su = nupGame({ inputs: [update({ included: true })] });
-  // An .nsp picked over the kept .nup: not asked yet, so nothing is held, and the update is asked for.
+  // An .nsp picked over the kept .nup: its rows not back from the core yet, so nothing is held.
   const ns = { copy: '/roms/Game.nsp' };
   assert.equal(c.stepsModel('g', su, ns).missing.length, 1);
-  // The core's answer for that copy arrives.
-  ns.holds = { copy: '/roms/Game.nsp', rows: [{ id: 'update', included: false }] };
-  assert.equal(c.stepsModel('g', su, ns).missing.length, 1);
-  // Another .nup that holds it.
+  // game_setup's rows for that copy arrive (stepsCopySync): the update isn't in an .nsp.
+  ns.rowsCopy = '/roms/Game.nsp';
+  assert.equal(c.stepsModel('g', nupGame({ inputs: [update({ included: false })] }), ns).missing.length, 1);
+  // Another .nup that holds it: the last copy's answer doesn't count for it.
   ns.copy = '/roms/Other.nup';
-  ns.holds = { copy: '/roms/Other.nup', rows: [{ id: 'update', included: true }] };
+  assert.equal(c.stepsModel('g', su, ns).missing.length, 1);
+  ns.rowsCopy = '/roms/Other.nup';
   assert.equal(c.stepsModel('g', su, ns).missing.length, 0);
   assert.match(c.stepsView('g', su, ns, game), /Update included in your \.nup/);
 });
 
-test('stepsHolds asks the core once per copy, and draws again', async () => {
+test('the copy in the box is sent once, and game_setup\'s rows for it say what it holds', async () => {
   const calls = [];
-  const c = context({}, { invoke: async (cmd, args) => { calls.push([cmd, args]); return [{ id: 'update', included: true }]; } });
+  const invoke = async (cmd, args) => { calls.push([cmd, args]); return cmd === 'game_setup' ? nupGame({ copy: null, inputs: [update({ included: true })] }) : null; };
+  const c = context({}, { invoke });
   c.S.setup.g = nupGame({ copy: null, inputs: [update()] });
   const ns = { copy: '/roms/New.nup' };
   let drawn = 0;
-  await c.stepsHolds('g', ns, () => drawn++);
-  await c.stepsHolds('g', ns, () => drawn++);
-  assert.equal(calls.length, 1);
-  assert.equal(JSON.stringify(calls[0]), JSON.stringify(['setup_rows_with_copy', { id: 'g', copy: '/roms/New.nup' }]));
+  await c.stepsCopySync('g', ns, () => drawn++);
+  await c.stepsCopySync('g', ns, () => drawn++);
+  assert.equal(JSON.stringify(calls), JSON.stringify([['setup_window_copy', { id: 'g', path: '/roms/New.nup' }], ['game_setup', { id: 'g' }]]));
   assert.equal(drawn, 1);
   assert.equal(c.stepsModel('g', c.S.setup.g, ns).missing.length, 0);
 });
+

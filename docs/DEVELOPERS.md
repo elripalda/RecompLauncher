@@ -433,10 +433,17 @@ Which input for which file:
    `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
+7. **One other file or folder only your project needs** (a console's firmware folder your setup
+   reads for an NSP): `"role": "other"`, with a `label` and a `help` line. The launcher passes it
+   unchecked, so your setup checks it and says when it's wrong (`wrong-input`, under `prepare`).
+   A format's `requires` can name it, so it's asked for only for that format. Never for the game,
+   a disc, DLC, an update or keys. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#a-file-or-folder-only-your-project-needs-role-other).
 
 - `id`: its name, used as `{input:<id>}` wherever paths fill in: `game` when the game is one
   file, `disc1`..`discN`, `dlc1`.., `update`.
 - `label`: what to ask for. Name the region or serial if only one works.
+- `help` (optional): a line under the label on the setup screen, like where the player finds it.
 - `formats`: `[{ "type": "file" }]`, `[{ "type": "folder" }]`, or both for either. A file format can
   list `extensions` (without the dot).
 - `check`: how to tell it's the right game, checked when the player picks it. Use whichever fits:
@@ -918,6 +925,17 @@ settings are written. It runs again whenever the player changes their copy.
   ```sh
   echo "Missing: the Vulkan SDK and the .NET 10 SDK."
   echo "Install them, then press Set Up again: https://example.com/dkb-recomp#linux"
+  exit 1
+  ```
+- **A file the player picked that's wrong:** print `wrong-input <id> <reason>` (the input's id,
+  then why, in plain words) and exit with a code other than 0. Easy Setup goes back to that row,
+  marks it wrong with your reason, keeps the other picks and lets the player choose again; without
+  the line, the failure shows as above. Checking what you're given is your job: the launcher
+  passes most files as they are (an input with role `other` always), so refuse a wrong one this
+  way rather than failing later on.
+
+  ```sh
+  echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
   exit 1
   ```
 - **A step may hand off.** Your step can start the build in another program and exit with 0
