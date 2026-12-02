@@ -30,8 +30,8 @@
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
-  // A tab taken off the menu still opens from a link to it (Account's Saves), as a page over the
-  // tabs, as Achievements does from Home's trophy. The Library's panes swipe, so it isn't one.
+  // A tab taken off the menu still opens from a link to it (Account's Saves and Achievements), as
+  // a page over the tabs. The Library's panes swipe, so it isn't one.
   const TAB_PAGES = ['saves', 'ach'];
   const asPage = (k) => TAB_PAGES.includes(k) && !pref.tabs().includes(k);
   // Display size: a step either side of the design, named by how big it draws. A step further
@@ -45,7 +45,7 @@
   const ui = () => (S.settings && S.settings.ui) || {};
   const pref = {
     tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : TABS_FIRST; },
-    labels: () => ui().phone_labels === true,
+    labels: () => ui().phone_labels !== false,
     haptics: () => ui().phone_haptics !== false,
     size: () => sizeKey(ui().phone_size),
     // Big Picture has its own size, and its own look: Phone (made for this screen) or Full (the
@@ -442,7 +442,7 @@
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
     return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
-      ${pref.tabs().includes('ach') ? '' : `<button type="button" class="ph-ibtn glass ph-press" data-sub="ach" aria-label="${esc(t('Achievements'))}">${ic('trophy', 's')}</button>`}<button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
+      <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
