@@ -2095,7 +2095,7 @@
       <div class="star-fake" aria-hidden="true"><span class="sf-repo">${GH_SVG(18)}<b>elripalda</b> / RecompLauncher</span><span class="sf-btn">${STAR_SVG(16)}Star</span></div>
       <p class="tv-sh-p tv-star-later">${esc(t('Or star it later from your PC.'))}</p>`;
     sheet('', [
-      { label: t('Star on GitHub'), icon: 'star', run: () => { starOpen(); toast(t('Thanks! Press Star at the top right.')); } },
+      { label: t('Star on GitHub'), icon: 'star', run: () => starOpen().then((ok) => { if (ok) toast(t('Thanks! Press Star at the top right.')); }) },
       { label: t('Maybe Later'), icon: 'close', run: () => {} },
     ], 'tv-ask tv-star-sheet', head);
   }
