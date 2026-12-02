@@ -214,6 +214,8 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
         return Err(cleanup(Error::Msg("This download isn't the game the store checked (a different app, or signed by someone else). It wasn't installed.".into())));
     }
     crate::trail::note(format!("Install {id} (Android): asking Android to install {}", asset.name));
+    // Android's question, then Android writing the app: it can take a while for a big game.
+    report(Progress::new(id, "installing", 0, 0));
     let r: Res<Value> = call_async("install", json!({ "path": path })).await;
     if let Err(Error::Cancelled) = r {
         keep_download(&cache, id, &asset.name, &tag, &got);
