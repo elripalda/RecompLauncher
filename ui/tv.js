@@ -3759,6 +3759,13 @@
     if (el.matches('.tv-fcase') && !el.classList.contains('f')) { e.stopPropagation(); return focus(el); }
     e.stopPropagation();
     if (!el.classList.contains('f')) focus(el);
+    // A setting with its choices in a row (Size, Theme, Backdrop): a tap or click on one of them picks
+    // that one. A press anywhere else on the row, or A, still moves to the next.
+    const seg = el.dataset.seg && e.target.closest('.tv-seg > span');
+    if (seg) {
+      const all = $$('.tv-seg > span', el), to = all.indexOf(seg), at = all.findIndex((x) => x.classList.contains('on'));
+      if (to >= 0 && at >= 0) return to === at ? sfx('select') : segStep(el.dataset.tvact, to - at);
+    }
     activate(el);
   });
 
