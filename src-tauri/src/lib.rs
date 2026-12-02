@@ -1925,6 +1925,16 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
     tokio::task::spawn_blocking(move || manage::restore(&file, &g.path)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
 
+/// What a Text Size of 100% zooms the window to on a computer: a little under the web engine's own
+/// size, so text, buttons and covers sit closer to other desktop apps. Phones and tablets size
+/// themselves, and Big Picture fits its stage to the screen, so neither changes.
+const TEXT_SIZE_BASE: f64 = if cfg!(mobile) { 1.0 } else { 0.93 };
+
+/// The window's zoom for a Text Size choice (1.0 is 100%).
+fn window_zoom(scale: f64) -> f64 {
+    (scale * TEXT_SIZE_BASE * 1000.0).round() / 1000.0
+}
+
 /// Text Size: the launcher's window zoomed (0.9 to 1.5).
 #[tauri::command]
 fn set_ui_scale(app: AppHandle, scale: f64) -> Res<()> {
@@ -1932,7 +1942,7 @@ fn set_ui_scale(app: AppHandle, scale: f64) -> Res<()> {
         return Err(Error::Msg("That size isn't one of the choices.".into()));
     }
     let w = app.get_webview_window("main").ok_or_else(|| Error::Msg("The launcher's window isn't open.".into()))?;
-    w.set_zoom(scale).map_err(|e| Error::Msg(e.to_string()))
+    w.set_zoom(window_zoom(scale)).map_err(|e| Error::Msg(e.to_string()))
 }
 
 #[tauri::command(async)]
@@ -10301,8 +10311,10 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
 /// Text Size from last time.
 fn apply_saved_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
     let z = app.state::<App>().lib.lock().unwrap().settings.ui.get("ui_scale").and_then(Value::as_f64).filter(|z| (0.5..=2.0).contains(z));
-    if let Some(z) = z {
-        let _ = w.set_zoom(z);
+    // Nobody picked a size yet: that is 100%.
+    let zoom = window_zoom(z.unwrap_or(1.0));
+    if zoom != 1.0 {
+        let _ = w.set_zoom(zoom);
     }
 }
 
@@ -11704,6 +11716,17 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn text_size_100_is_a_little_under_the_engines_own_size() {
+        assert_eq!(super::window_zoom(1.0), 0.93);
+        // Every choice keeps its step from the one before it.
+        let sizes = [0.9, 1.0, 1.1, 1.25, 1.5];
+        for pair in sizes.windows(2) {
+            assert!(super::window_zoom(pair[0]) < super::window_zoom(pair[1]));
+        }
+        assert!(super::window_zoom(1.1) > 1.0);
+    }
+
     #[test]
     fn portable_drive_remap_preserves_unicode_labels() {
         let mut library = json!({
