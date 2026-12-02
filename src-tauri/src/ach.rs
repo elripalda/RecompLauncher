@@ -186,6 +186,10 @@ pub struct Unlock {
     pub ranked: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_reason: Option<String>,
+    /// Unlocked while a maker tested their draft list (the website's List Builder). Kept apart
+    /// from real unlocks: they don't block the live list's own, and they go once testing ends.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub test: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -391,16 +395,48 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
     let file = dir.join("achievements").join("lists").join(format!("{safe}.json"));
     match call(app, "GET", "list", &[("game", game)], None).await {
         Ok((200, v)) => {
-            let list = v.get("list").cloned().filter(|l| l.is_object())?;
+            let mut list = v.get("list").cloned().filter(|l| l.is_object())?;
+            // A maker testing their draft gets the draft instead of the live list.
+            let draft = v.get("draft").and_then(Value::as_bool).unwrap_or(false);
+            if draft {
+                list["draft"] = json!(true);
+            } else if let Some(o) = list.as_object_mut() {
+                o.remove("draft");
+            }
+            let was = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|l| is_draft(Some(&l))).unwrap_or(false);
             let _ = std::fs::create_dir_all(file.parent().unwrap());
             let _ = std::fs::write(&file, serde_json::to_vec_pretty(&list).unwrap_or_default());
+            if draft != was || !draft {
+                clear_test(app, &dir, game);
+            }
             Some(list)
         }
         Ok((404, _)) => {
             let _ = std::fs::remove_file(&file);
+            clear_test(app, &dir, game);
             None
         }
         _ => None,
+    }
+}
+
+/// The list is a maker's draft under test (marked by `fetch_list`).
+fn is_draft(list: Option<&Value>) -> bool {
+    list.and_then(|l| l.get("draft")).and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// A game's test unlocks go: testing ended, or started again (the website clears its copy then
+/// too). The ones still waiting to reach the website stay until they're sent.
+fn clear_test(app: &AppHandle, dir: &Path, game: &str) {
+    let gone = with_store(dir, |d| {
+        let before = d.unlocks.len();
+        d.unlocks.retain(|u| !(u.game == game && u.test && u.synced));
+        let n = before - d.unlocks.len();
+        (n, n > 0)
+    });
+    if gone > 0 {
+        crate::trail::note(format!("Achievements {game}: {gone} test unlocks cleared"));
+        let _ = app.emit("ach-changed", json!({"game": game}));
     }
 }
 
@@ -706,7 +742,9 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
     tauri::async_runtime::spawn(async move {
         if let Some(l) = fetch_list(&a, &game).await {
             if list_for(&a.state::<App>().dir, &game).is_some() {
-                live(|m| { if let Some(x) = m.get_mut(&game) { if x.list.is_none() { x.list = Some(l); } } });
+                // A draft replaces the copy the session started with: the website runs this
+                // session as a test, so its unlocks have to be the draft's.
+                live(|m| { if let Some(x) = m.get_mut(&game) { if x.list.is_none() || is_draft(Some(&l)) != is_draft(x.list.as_ref()) { x.list = Some(l); } } });
             }
         }
     });
@@ -1022,7 +1060,7 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
                 let boards = list.get("leaderboards").cloned().filter(|b| b.as_array().map(|a| !a.is_empty()).unwrap_or(false));
                 let presence = list.get("rich_presence").cloned().filter(|p| !p.is_null());
                 if !rules.is_empty() || boards.is_some() || presence.is_some() {
-                    let done = unlocked_ids(&dir, game);
+                    let done = unlocked_ids(&dir, game, is_draft(Some(&list)));
                     let mut msg = json!({"t": "list", "achievements": rules, "unlocked": done});
                     if let Some(b) = boards {
                         msg["leaderboards"] = b;
@@ -1140,9 +1178,9 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
     }
 }
 
-fn unlocked_ids(dir: &Path, game: &str) -> Vec<u32> {
+fn unlocked_ids(dir: &Path, game: &str, test: bool) -> Vec<u32> {
     with_store(dir, |d| {
-        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game).map(|u| u.id).collect();
+        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test).map(|u| u.id).collect();
         v.sort();
         v.dedup();
         (v, false)
@@ -1188,13 +1226,14 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
     } else {
         why.unwrap_or("").to_string()
     };
-    let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, ..Default::default() };
+    let test = is_draft(list.as_ref());
+    let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, test, ..Default::default() };
     let (fresh, all_done) = with_store(&dir, |d| {
-        if d.unlocks.iter().any(|x| x.game == game && x.id == id) {
+        if d.unlocks.iter().any(|x| x.game == game && x.id == id && x.test == test) {
             return ((false, false), false);
         }
         d.unlocks.push(u.clone());
-        let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game).map(|x| x.id).collect();
+        let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game && x.test == test).map(|x| x.id).collect();
         ((true, all_unlocked(list.as_ref(), &have)), true)
     });
     if !fresh {
@@ -1226,7 +1265,10 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
             toast(app, card);
         }
         if all_done {
-            with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
+            // A draft test shows the toast, but the game isn't Mastered for real.
+            if !test {
+                with_store(&dir, |d| { d.mastered_seen.insert(game.into(), true); ((), true) });
+            }
             toast(app, json!({"title": name, "mastered": true, "points": list.as_ref().map(entries).unwrap_or_default().iter().map(points_of).sum::<u64>()}));
         }
     }
@@ -1465,6 +1507,10 @@ pub async fn sync(app: &AppHandle) {
                         if let Some(r) = results.iter().find(|r| num(r, "id") == Some(u.id as u64)) {
                             u.ranked = r.get("ranked").and_then(Value::as_bool);
                             u.server_reason = r.get("reason").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                            // The website ran this session as a draft test.
+                            if u.server_reason.as_deref() == Some("draft") {
+                                u.test = true;
+                            }
                         }
                     }
                     ((), true)
@@ -2553,10 +2599,12 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         });
     }
     let list = effective(&dir, &id, list_for(&dir, &id));
+    // While a maker tests their draft, the tab shows the draft's unlocks only.
+    let testing = is_draft(list.as_ref());
     let (unlocks, progress, broken, mine, found, sound) = with_store(&dir, |d| {
         (
             (
-                d.unlocks.iter().filter(|u| u.game == id).cloned().collect::<Vec<_>>(),
+                d.unlocks.iter().filter(|u| u.game == id && u.test == testing).cloned().collect::<Vec<_>>(),
                 d.progress.get(&id).cloned().unwrap_or_default(),
                 d.broken.get(&id).cloned().unwrap_or_default(),
                 d.mine.get(&id).cloned(),
@@ -2569,11 +2617,13 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
     let (live_now, connected, hello, session, paused) = live(|m| m.get(&id).map(|l| (true, l.connected, l.hello.clone(), Some(l.session.clone()), l.paused.clone()))).unwrap_or((false, false, None, None, None));
     // The website's unlocks for this account (from another PC, say) count too.
     let mut ids: Vec<u32> = unlocks.iter().map(|u| u.id).collect();
-    if let Some(m) = mine.as_ref().and_then(|m| m.get("unlocks")).and_then(Value::as_array) {
+    if let Some(m) = mine.as_ref().filter(|_| !testing).and_then(|m| m.get("unlocks")).and_then(Value::as_array) {
         ids.extend(m.iter().filter_map(|u| num(u, "id").or_else(|| u.as_u64())).map(|x| x as u32));
     }
     ids.sort();
     ids.dedup();
+    // The website's own unlocks and Beaten/Mastered are for the live list, not the draft.
+    let mine = if testing { None } else { mine };
     let all = list.as_ref().map(entries).unwrap_or_default();
     let total: u64 = all.iter().map(points_of).sum();
     let got: u64 = all.iter().filter(|a| num(a, "id").map(|i| ids.contains(&(i as u32))).unwrap_or(false)).map(points_of).sum();
@@ -2583,6 +2633,8 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
         "allowed": true, "list": list, "unlocks": unlocks, "unlocked": ids, "mine": mine, "progress": progress, "broken": broken,
         "points": got, "total": total, "count": if all.is_empty() { list.as_ref().and_then(|l| num(l, "total")).unwrap_or(0) as usize } else { all.len() }, "mastered": all_unlocked(list.as_ref(), &ids.iter().copied().collect()),
         "live": live_now, "connected": connected, "hello": hello, "session": session, "found": found, "sound": sound, "paused": paused, "dev": dev_ok(&app),
+        // A maker is testing their draft list: nothing here counts toward points.
+        "testing": testing,
         // Watched through its ReXGlue unlock file (and whether the file has turned up yet), not the pipe.
         "rex": rex_state(&id),
         "native_known": with_store(&dir, |d| (d.native.contains_key(&id), false)),
@@ -3530,6 +3582,18 @@ mod tests {
         assert_eq!(points_of(&json!({"gamerscore": 20})), 10);
         assert_eq!(points_of(&json!({"gamerscore": 50})), 25);
         assert_eq!(points_of(&json!({"gamerscore": 100})), 50);
+    }
+
+    #[test]
+    fn a_draft_list_is_marked() {
+        assert!(is_draft(Some(&json!({"draft": true, "achievements": []}))));
+        assert!(!is_draft(Some(&json!({"achievements": []}))));
+        assert!(!is_draft(Some(&json!({"draft": false}))));
+        assert!(!is_draft(None));
+        // Old stores have no "test" on their unlocks: they're real ones.
+        let u: Unlock = serde_json::from_value(json!({"game": "g", "id": 1, "source": "memory", "at": 1, "session": "s", "casual": false})).unwrap();
+        assert!(!u.test);
+        assert!(serde_json::to_value(&u).unwrap().get("test").is_none());
     }
 
     #[test]

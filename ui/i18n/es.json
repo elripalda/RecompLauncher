@@ -3762,5 +3762,6 @@
  "Add Found Games to the Library": "Añadir juegos encontrados a la biblioteca",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Activado: los recomps de los juegos que encuentra van a tu biblioteca, listos para configurar. Desactivado: aparecen en Inicio y tú añades los que quieras.",
  "Update included in your .nup": "Actualización incluida en tu .nup",
- "DLC included in your .nup": "DLC incluido en tu .nup"
+ "DLC included in your .nup": "DLC incluido en tu .nup",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Estás probando tu borrador desde List Builder. Los desbloqueos de aquí no cuentan para tus puntos y se borran al terminar la prueba."
 }

@@ -3762,5 +3762,6 @@
  "Add Found Games to the Library": "見つけたゲームをライブラリに追加",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "オン：見つけたゲームのリコンパイル版がライブラリに入り、すぐにセットアップできます。オフ：ホームに表示され、欲しいものだけを自分で追加します。",
  "Update included in your .nup": "アップデートは .nup に含まれています",
- "DLC included in your .nup": "DLC は .nup に含まれています"
+ "DLC included in your .nup": "DLC は .nup に含まれています",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "List Builderの下書きリストをテスト中です。ここでの解除はポイントに加算されず、テストを終えると消えます。"
 }

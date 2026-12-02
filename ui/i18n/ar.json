@@ -3763,5 +3763,6 @@
  "Add Found Games to the Library": "إضافة الألعاب المعثور عليها إلى المكتبة",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "عند التشغيل: تدخل النسخ المعاد تجميعها للألعاب التي يجدها إلى مكتبتك، جاهزة للإعداد. عند الإيقاف: تظهر في «الرئيسية»، وتضيف أنت ما تريده منها.",
  "Update included in your .nup": "التحديث موجود في ملف .nup لديك",
- "DLC included in your .nup": "المحتوى الإضافي موجود في ملف .nup لديك"
+ "DLC included in your .nup": "المحتوى الإضافي موجود في ملف .nup لديك",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "أنت تختبر مسودة قائمتك من List Builder. الإنجازات المفتوحة هنا لا تُحتسب في نقاطك، وتُمسح عند انتهاء الاختبار."
 }

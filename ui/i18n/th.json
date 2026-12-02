@@ -3762,5 +3762,6 @@
  "Add Found Games to the Library": "เพิ่มเกมที่พบลงในคลัง",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "เปิด: Recomp ของเกมที่พบจะเข้าไปในคลังของคุณ พร้อมตั้งค่า ปิด: จะแสดงที่หน้าแรก และคุณเลือกเพิ่มเองตามต้องการ",
  "Update included in your .nup": "อัปเดตอยู่ในไฟล์ .nup ของคุณแล้ว",
- "DLC included in your .nup": "DLC อยู่ในไฟล์ .nup ของคุณแล้ว"
+ "DLC included in your .nup": "DLC อยู่ในไฟล์ .nup ของคุณแล้ว",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "คุณกำลังทดสอบร่างรายการจาก List Builder การปลดล็อกที่นี่ไม่นับเป็นคะแนน และจะถูกล้างเมื่อหยุดทดสอบ"
 }

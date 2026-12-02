@@ -3763,5 +3763,6 @@
  "Add Found Games to the Library": "將找到的遊戲加入收藏庫",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "開啟：找到的遊戲的重新編譯版本會加入你的收藏庫，隨時可以設定。關閉：它們會顯示在首頁，由你自己加入想要的。",
  "Update included in your .nup": "你的 .nup 已包含更新",
- "DLC included in your .nup": "你的 .nup 已包含 DLC"
+ "DLC included in your .nup": "你的 .nup 已包含 DLC",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "你正在測試 List Builder 中的草稿清單。這裡的解鎖不計入你的積分，測試結束後會被清除。"
 }

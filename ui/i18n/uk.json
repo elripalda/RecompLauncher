@@ -3763,5 +3763,6 @@
  "Add Found Games to the Library": "Додавати знайдені ігри до бібліотеки",
  "On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.": "Увімк.: рекомпіляції знайдених ігор потрапляють до бібліотеки, готові до налаштування. Вимк.: вони показуються на головній, а ви додаєте ті, що хочете.",
  "Update included in your .nup": "Оновлення вже є у твоєму .nup",
- "DLC included in your .nup": "DLC вже є у твоєму .nup"
+ "DLC included in your .nup": "DLC вже є у твоєму .nup",
+ "You're testing your draft list from the List Builder. Unlocks here don't count toward your points, and they clear when testing ends.": "Ти тестуєш чернетку списку з List Builder. Відкриття тут не зараховуються до твоїх очок і зникнуть, коли тест закінчиться."
 }
