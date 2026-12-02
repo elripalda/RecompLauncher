@@ -1911,7 +1911,9 @@ function homeMaybe() { if (Date.now() - homeAt > 60 * 1000) homeSync(); }
 // (a row newer than the list) put back after the row it usually follows. Hidden rows stay out.
 function homePlan(home) {
   const rowsOnly = HOME_ROWS.filter((k) => k[0] !== '@');
-  if (!home) return HOME_ROWS.map((k) => (k[0] === '@' ? { k: 'spot', slot: k.slice(1) } : { k: 'row', id: k }));
+  // No list, or something that isn't one (Beta 70 kept other data under S.home by mistake): the
+  // built-in order, so Home still draws.
+  if (!home || !Array.isArray(home.items)) return HOME_ROWS.map((k) => (k[0] === '@' ? { k: 'spot', slot: k.slice(1) } : { k: 'row', id: k }));
   const known = (x) => x && (x.k === 'box' || x.k === 'banner' || (x.k === 'row' && rowsOnly.includes(x.id)));
   const plan = home.items.filter(known);
   const named = new Set([...plan.filter((x) => x.k === 'row').map((x) => x.id), ...(Array.isArray(home.hide) ? home.hide : [])]);
@@ -10917,6 +10919,19 @@ T.event.listen('away', ({ payload: away }) => { S.away = !!away; document.body.c
 T.event.listen('new-recomp', () => loadOwned().then(() => render(true)));
 T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetLooks(p.id); if (S.view === 'game' && S.arg === p.id) loadShots(p.id); });
 
+// A page that can't be drawn while the launcher starts stays as it was, and the start carries on:
+// the window still opens (ui_ready), the update check runs and Big Picture still starts. The error
+// still goes to the console and the launcher's trail, so it can be found and fixed.
+function startDraw(keepScroll) {
+  try { render(keepScroll); } catch (e) { pageError('Drawing the page at start', e); }
+}
+function pageError(what, e) {
+  console.error(`${what} failed:`, e);
+  // WebKit's stack has no message line: the error itself goes first.
+  const text = `${what} failed: ${String(e)}${e && e.stack ? `\n${e.stack}` : ''}`;
+  invoke('ui_note', { text }).catch(() => {});
+}
+
 (async function start() {
   let loaded = true;
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
@@ -10939,7 +10954,7 @@ T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetL
   else if ((S.settings.ui || {}).start_page === 'discover') S.view = 'discover';
   // The Library's sort, as the player left it.
   if (['played', 'time', 'az', 'game'].includes((S.settings.ui || {}).lib_sort)) S.lib.sort = S.settings.ui.lib_sort;
-  render();
+  startDraw();
   // Android opens Big Picture mode or the phone layout straight away, without first-time setup
   // (folders, the PC's own options), and fills in as the list comes.
   const droid = loaded && S.os === 'android';
@@ -10969,7 +10984,7 @@ T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetL
   let scanned = false;
   scans.then(() => { scanned = true; }, () => { scanned = true; });
   await Promise.race([scans, new Promise((ok) => setTimeout(ok, 400))]);
-  if (!scanned) scans.finally(() => render());
+  if (!scanned) scans.finally(() => startDraw());
   // No connection and nothing saved from before: the Library still works.
   if (S.offline && !S.cat.apps.length && Object.keys(S.library).length) S.view = 'library';
   // The page the player picked to open on (Settings → Appearance), when nothing else was opened yet.
@@ -10977,7 +10992,7 @@ T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetL
   // Discover with nothing to show (offline, nothing saved): the Library, as above.
   if (S.view === 'discover' && S.offline && !S.cat.apps.length && Object.keys(S.library).length) S.view = 'library';
   S.anim = 'enter';
-  render(true);
+  startDraw(true);
   if (droid) androidRedraw();
   // Update check first (it keeps the release info on disk current), then the news reads from it.
   const upd = afterCatalog();

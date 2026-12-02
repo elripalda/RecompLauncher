@@ -10297,6 +10297,13 @@ fn ui_ready() {
     UI_READY.store(true, Ordering::Relaxed);
 }
 
+/// An error the window carried on past (a page that couldn't be drawn at start), for the trail:
+/// the player's report then says what went wrong.
+#[tauri::command]
+fn ui_note(text: String) {
+    trail::note(format!("Window: {text}"));
+}
+
 async fn wait_for_ui() {
     let step = std::time::Duration::from_millis(20);
     let mut waited = 0;
@@ -11450,7 +11457,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             android_copies,
