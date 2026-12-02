@@ -2530,7 +2530,7 @@
  "of {n}": "/ {n}",
  "Mastered Games": "マスターしたゲーム",
  "Leaderboard": "ランキング",
- "Your Recomp Achievements across every game. Thanks for testing: report anything odd on Discord.": "すべてのゲームの Recomp Achievements です。テストへのご協力ありがとうございます。おかしな点があれば Discord で報告してください。",
+ "Your Recomp Achievements across every game. Report anything odd on Discord.": "すべてのゲームの Recomp Achievements です。おかしな点があれば Discord で報告してください。",
  "Leaderboards on the Web": "ウェブのランキング",
  "{n} / {total} pts": "{n} / {total} pt",
  "Nothing Started Yet": "まだ何も始めていません",
