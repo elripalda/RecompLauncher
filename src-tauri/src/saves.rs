@@ -614,24 +614,40 @@ pub fn chosen_root() -> Option<PathBuf> {
 }
 
 /// Where a game's copies go when the player hasn't picked a folder, or it can't be reached right
-/// now (a drive that's unplugged, a network folder that's offline): in its library, beside the
-/// backups made before its updates (`<library>/.backups/<game>/saves`). Everything of a game stays
-/// in the player's own folders, and the cloud is the copy off the drive. A developer's own build
-/// (a folder of theirs, not the library) and a game that isn't installed anymore keep theirs in
-/// the launcher's folder.
+/// now (a drive that's unplugged, a network folder that's offline): with the backups made before
+/// its updates (`crate::backups_dir`, the copies in `saves` inside). That's in its library for a
+/// game installed there, so everything of it stays in the player's own folders and the cloud is
+/// the copy off the drive; the launcher's folder for one kept anywhere else. A developer's own
+/// build and a game that isn't installed anymore keep theirs in the launcher's folder too.
 fn home(app_dir: &Path, id: &str, g: Option<&Installed>) -> PathBuf {
     let own = app_dir.join("saves").join(id);
     let Some(g) = g.filter(|g| !g.local) else { return own };
-    let has_parent = g.path.parent().is_some_and(|p| !p.as_os_str().is_empty());
-    if !has_parent || g.path.file_name().is_none() {
-        return own;
-    }
-    let saves = crate::backups_dir(g).join("saves");
-    // One game of several with saves of its own: a folder of its own inside the recomp's.
+    in_recomp(id, g, crate::backups_dir(app_dir, g).join("saves"))
+}
+
+/// One game of several with saves of its own: a folder of its own inside the recomp's.
+fn in_recomp(id: &str, g: &Installed, saves: PathBuf) -> PathBuf {
     match crate::games::split(id) {
         Some((recomp, sub)) if recomp == g.id => saves.join(sub),
         _ => saves,
     }
+}
+
+/// The game's folder has a folder around it, for the .backups beside it.
+fn has_parent(g: &Installed) -> bool {
+    g.path.parent().is_some_and(|p| !p.as_os_str().is_empty()) && g.path.file_name().is_some()
+}
+
+/// Where a game's copies may have been kept before, only to move them from: beside its folder
+/// (every game's were, before a game outside the libraries kept them in the launcher's folder), and
+/// the launcher's folder (a game that has joined a library since).
+fn earlier(app_dir: &Path, id: &str, g: Option<&Installed>) -> Vec<PathBuf> {
+    let Some(g) = g.filter(|g| !g.local) else { return vec![] };
+    let mut out = vec![in_recomp(id, g, app_dir.join("backups").join(&g.id).join("saves"))];
+    if has_parent(g) {
+        out.push(in_recomp(id, g, crate::beside_backups(g).join("saves")));
+    }
+    out
 }
 
 /// The player's folder (each game's copies in a folder of their own inside it), else `home`.
@@ -765,8 +781,8 @@ fn copy_sets(app_dir: &Path, installed: &[Installed]) -> Vec<(String, Option<Ins
 }
 
 /// Moves every game's copies to `to` (the player's folder, a folder per game inside it), or to
-/// each game's own place in its library when None. Copies from before, in the launcher's folder,
-/// go too. How many folders it moved copies out of.
+/// each game's own place (`home`) when None. Copies from before, in the launcher's folder or beside
+/// a game kept outside the libraries, go too. How many folders it moved copies out of.
 pub fn move_all(app_dir: &Path, installed: &[Installed], to: Option<&Path>) -> io::Result<usize> {
     let mut pairs = vec![];
     for (id, g) in copy_sets(app_dir, installed) {
@@ -775,6 +791,7 @@ pub fn move_all(app_dir: &Path, installed: &[Installed], to: Option<&Path>) -> i
             None => home(app_dir, &id, g.as_ref()),
         };
         let mut from = vec![place(app_dir, &id, g.as_ref()), app_dir.join("saves").join(&id), home(app_dir, &id, g.as_ref())];
+        from.extend(earlier(app_dir, &id, g.as_ref()));
         from.sort();
         from.dedup();
         pairs.extend(from.into_iter().filter(|f| *f != target).map(|f| (f, target.clone())));
@@ -1013,14 +1030,24 @@ fn write_state(app_dir: &Path, id: &str, s: &State, saves_replaced: bool) {
 }
 
 /// Copies go where they belong now: from the launcher's own folder (where they were kept before
-/// they moved into each game's library), and the ones made beside each game while the player's
-/// folder couldn't be reached go to it once it's back. This PC's notes stay.
+/// they moved into each game's library), from beside a game kept outside the libraries (into the
+/// launcher's folder), and the ones made beside each game while the player's folder couldn't be
+/// reached go to it once it's back. This PC's notes stay. The backups made before updates follow
+/// `crate::backups_dir` the same way, each game's on its own: one that can't move stays put.
 pub fn gather(app_dir: &Path, installed: &[Installed]) {
     let to = chosen_root().filter(|p| p.is_dir());
     match move_all(app_dir, installed, to.as_deref()) {
         Ok(0) => {}
         Ok(n) => crate::trail::note(format!("Saves: copies moved to where they're kept now ({n} folders)")),
         Err(e) => crate::trail::note(format!("Saves: couldn't move copies to where they're kept now ({e})")),
+    }
+    for g in installed.iter().filter(|g| !g.local && has_parent(g)) {
+        let to = crate::backups_dir(app_dir, g);
+        let from = [crate::beside_backups(g), app_dir.join("backups").join(&g.id)];
+        let pairs: Vec<(PathBuf, PathBuf)> = from.into_iter().filter(|f| *f != to).map(|f| (f, to.clone())).collect();
+        if let Err(e) = move_copies(&pairs) {
+            crate::trail::note(format!("Saves: {}'s backups stayed where they were, not {} ({e})", g.id, to.display()));
+        }
     }
 }
 
@@ -1161,6 +1188,13 @@ fn moved_places(copy: &[String], now: &[Spot]) -> Option<Vec<Spot>> {
     same_kind.then(|| now.to_vec())
 }
 
+/// A copy made on the other kind of device: a phone keeps a game's saves in its shared storage
+/// (`{storage}`), a PC never does.
+fn made_elsewhere(copy: &[String], android: bool) -> bool {
+    let phone = |t: &String| t.starts_with("{storage}");
+    if android { copy.iter().any(|t| !phone(t)) } else { copy.iter().any(phone) }
+}
+
 /// Said when a save file can't be written where the game reads it. The folder and the system's
 /// reason go on the line under it: "Read-only file system (os error 30)" alone named neither.
 pub const SAVE_NOT_WRITTEN: &str = "The save couldn't be written to its folder.";
@@ -1190,6 +1224,11 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     } else if let Some(now) = moved_places(&man.spots, spots_now) {
         crate::trail::note(format!("Saves {id}: the copy's save folders moved ({} -> {}), restored into the new ones", man.spots.join(", "), now.iter().map(|s| s.template.as_str()).collect::<Vec<_>>().join(", ")));
         now
+    } else if made_elsewhere(&man.spots, cfg!(target_os = "android")) {
+        // A phone's copy on a PC, or a PC's on a phone (a game whose builds share saves): its folders
+        // don't exist here, and only lining them up with this device's own says where its files go.
+        let (made, here) = if cfg!(target_os = "android") { ("a PC", "this phone") } else { ("a phone", "this PC") };
+        return Err(Error::Msg(format!("This copy was made on {made}, and its {} save folders don't line up with this game's {} on {here}, so it wasn't put back. Your saves here weren't changed.", man.spots.len(), spots_now.len())));
     } else {
         man.spots.iter().map(|t| Spot { template: t.clone(), from: "copy" }).collect()
     };
@@ -1588,9 +1627,15 @@ mod tests {
         Installed { id: "g".into(), name: "Test Game".into(), path: dir.to_path_buf(), files: vec![PathBuf::from("game.exe"), PathBuf::from("data/a.bin")], played_secs: 60, ..Default::default() }
     }
 
+    // A game installed in a library of the player's (the test's own `lib` folder).
+    fn lib_game(d: &Path) -> Installed {
+        crate::library::add_library_for_tests(&d.join("lib"));
+        game(&d.join("lib/Game"))
+    }
+
     // A game whose saves are in {install}/save, with one save file in it.
     fn game_with_a_save(d: &Path) -> (Installed, Vec<Spot>, PathBuf) {
-        let g = game(&d.join("lib/Game"));
+        let g = lib_game(&d);
         fs::create_dir_all(d.join("lib/Game/save")).unwrap();
         fs::write(d.join("lib/Game/save/slot.sav"), b"one").unwrap();
         let s = spots(&["{install}/save".into()], &[], &g);
@@ -1727,7 +1772,7 @@ mod tests {
     fn copies_go_beside_the_game_in_its_library() {
         let d = tmp("copies-home");
         let app = d.join("app");
-        let g = game(&d.join("lib/Game"));
+        let g = lib_game(&d);
         assert_eq!(dir_of(&app, "g", &g), d.join("lib/.backups/Game/saves"));
         let full = crate::games::full("g", "two");
         assert_eq!(dir_of(&app, &full, &g), d.join("lib/.backups/Game/saves/two"));
@@ -1739,7 +1784,7 @@ mod tests {
     fn copies_from_the_launchers_folder_move_beside_the_game_once() {
         let d = tmp("copies-gather");
         let app = d.join("app");
-        let g = game(&d.join("lib/Game"));
+        let g = lib_game(&d);
         fs::create_dir_all(app.join("saves/g")).unwrap();
         fs::write(app.join("saves/g/100.zip"), b"old copy").unwrap();
         fs::write(app.join("saves/g/state.json"), b"{}").unwrap();
@@ -1755,7 +1800,7 @@ mod tests {
     fn a_game_with_saves_of_its_own_moves_into_its_own_folder() {
         let d = tmp("copies-gather-sub");
         let app = d.join("app");
-        let g = game(&d.join("lib/Game"));
+        let g = lib_game(&d);
         let full = crate::games::full("g", "two");
         fs::create_dir_all(app.join("saves").join(&full)).unwrap();
         fs::write(app.join("saves").join(&full).join("100.zip"), b"its copy").unwrap();
@@ -1767,7 +1812,7 @@ mod tests {
     fn copies_go_to_the_players_folder() {
         let d = tmp("copies-root");
         let app = d.join("app");
-        let g = game(&d.join("lib/Game"));
+        let g = lib_game(&d);
         let home = d.join("lib/.backups/Game/saves");
         fs::create_dir_all(&home).unwrap();
         fs::write(home.join("100.zip"), b"copy").unwrap();
@@ -1775,6 +1820,84 @@ mod tests {
         assert_eq!(move_all(&app, std::slice::from_ref(&g), Some(&mine)).unwrap(), 1);
         assert_eq!(fs::read(mine.join("g/100.zip")).unwrap(), b"copy");
         assert!(!home.join("100.zip").exists());
+    }
+
+    #[test]
+    fn a_game_brought_in_from_its_own_folder_keeps_its_copies_in_the_launchers_folder() {
+        let d = tmp("copies-brought-in");
+        let app = d.join("app");
+        let g = game(&d.join("mine/Game"));
+        fs::create_dir_all(d.join("mine/Game/save")).unwrap();
+        fs::write(d.join("mine/Game/save/slot.sav"), b"one").unwrap();
+        let s = spots(&["{install}/save".into()], &[], &g);
+        let made = backup(&app, "g", &s, &g).unwrap().unwrap();
+        assert!(app.join("backups/g/saves").join(&made.name).is_file());
+        assert!(!d.join("mine/.backups").exists());
+        assert_eq!(crate::backups_dir(&app, &g), app.join("backups/g"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_library_games_copies_stay_beside_it() {
+        let d = tmp("copies-library");
+        let (g, s, app) = game_with_a_save(&d);
+        let made = backup(&app, "g", &s, &g).unwrap().unwrap();
+        assert!(d.join("lib/.backups/Game/saves").join(&made.name).is_file());
+        assert!(!app.join("backups").exists());
+        assert_eq!(crate::backups_dir(&app, &g), d.join("lib/.backups/Game"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copies_beside_a_brought_in_game_move_to_the_launchers_folder_once() {
+        let d = tmp("copies-brought-in-move");
+        let app = d.join("app");
+        let g = game(&d.join("mine/Game"));
+        let old = d.join("mine/.backups/Game");
+        fs::create_dir_all(old.join("saves")).unwrap();
+        fs::write(old.join("saves/100.zip"), b"cloud copy").unwrap();
+        fs::write(old.join("200.zip"), b"update backup").unwrap();
+        gather(&app, std::slice::from_ref(&g));
+        assert_eq!(fs::read(app.join("backups/g/saves/100.zip")).unwrap(), b"cloud copy");
+        assert_eq!(fs::read(app.join("backups/g/200.zip")).unwrap(), b"update backup");
+        assert!(!old.exists());
+        assert_eq!(move_all(&app, std::slice::from_ref(&g), None).unwrap(), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn copies_that_cant_move_stay_where_they_were() {
+        let d = tmp("copies-brought-in-stuck");
+        let app = d.join("app");
+        let g = game(&d.join("mine/Game"));
+        let old = d.join("mine/.backups/Game");
+        fs::create_dir_all(old.join("saves")).unwrap();
+        fs::write(old.join("saves/100.zip"), b"cloud copy").unwrap();
+        fs::write(old.join("200.zip"), b"update backup").unwrap();
+        // Different files of the same names already where they'd go: nothing is replaced.
+        fs::create_dir_all(app.join("backups/g/saves")).unwrap();
+        fs::write(app.join("backups/g/saves/100.zip"), b"another copy").unwrap();
+        fs::write(app.join("backups/g/200.zip"), b"another backup").unwrap();
+        gather(&app, std::slice::from_ref(&g));
+        assert_eq!(fs::read(old.join("saves/100.zip")).unwrap(), b"cloud copy");
+        assert_eq!(fs::read(old.join("200.zip")).unwrap(), b"update backup");
+        assert_eq!(fs::read(app.join("backups/g/saves/100.zip")).unwrap(), b"another copy");
+        assert_eq!(fs::read(app.join("backups/g/200.zip")).unwrap(), b"another backup");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_moved_out_of_its_library_and_back_takes_its_copies_along() {
+        let d = tmp("copies-move-out");
+        let (g, s, app) = game_with_a_save(&d);
+        let made = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let out = Installed { path: d.join("mine/Game"), ..g.clone() };
+        crate::move_backups(&app, &g, &out);
+        assert!(app.join("backups/g/saves").join(&made.name).is_file());
+        assert!(list(&app, "g", &out).iter().any(|c| c.name == made.name));
+        crate::move_backups(&app, &out, &g);
+        assert!(d.join("lib/.backups/Game/saves").join(&made.name).is_file());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -2522,6 +2645,70 @@ mod tests {
         assert_eq!(restore(&d.join("app"), "g", &archive, &now, &g).unwrap(), 1);
         assert_eq!(fs::read_to_string(g.path.join("new/progress.sav")).unwrap(), "progress");
         assert!(!g.path.join("old").exists());
+    }
+
+    /// A copy made on a phone: its save folders are in the phone's shared storage.
+    fn phone_copy(d: &Path, places: &[&str], files: &[(usize, &str, &[u8])]) -> PathBuf {
+        let path = d.join("phone.zip");
+        fs::create_dir_all(d).unwrap();
+        let man = Manifest {
+            format: 1,
+            game: "g".into(),
+            made: 1,
+            device: "Phone".into(),
+            played: 0,
+            hash: "x".into(),
+            spots: places.iter().map(|p| p.to_string()).collect(),
+            files: files.iter().map(|(spot, rel, b)| FileInfo { spot: *spot, rel: rel.to_string(), size: b.len() as u64, sha256: String::new() }).collect(),
+        };
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        zip.start_file("rlsave.json", o).unwrap();
+        serde_json::to_writer(&mut zip, &man).unwrap();
+        for (spot, rel, b) in files {
+            zip.start_file(format!("{spot}/{rel}"), o).unwrap();
+            zip.write_all(b).unwrap();
+        }
+        zip.finish().unwrap();
+        path
+    }
+
+    #[test]
+    fn a_copy_made_on_the_other_kind_of_device_is_told_apart() {
+        let phone = vec!["{storage}/Game/saves".to_string()];
+        let pc = vec!["{local}/Game/saves".to_string()];
+        assert!(made_elsewhere(&phone, false));
+        assert!(!made_elsewhere(&pc, false));
+        assert!(made_elsewhere(&pc, true));
+        assert!(!made_elsewhere(&phone, true));
+    }
+
+    #[test]
+    fn a_phones_copy_goes_into_the_pcs_save_folder_in_the_same_place() {
+        let d = tmp("restore-from-phone");
+        let g = game(&d.join("game"));
+        let archive = phone_copy(&d, &["{storage}/Game/saves"], &[(0, "slot1.sav", b"from the phone")]);
+        let now = spots(&[], &["{install}/saves".into()], &g);
+
+        assert_eq!(restore(&d.join("app"), "g", &archive, &now, &g).unwrap(), 1);
+        assert_eq!(fs::read_to_string(g.path.join("saves/slot1.sav")).unwrap(), "from the phone");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_phones_copy_that_doesnt_line_up_leaves_the_pcs_saves_alone() {
+        let d = tmp("restore-from-phone-mismatch");
+        let g = game(&d.join("game"));
+        fs::create_dir_all(g.path.join("saves")).unwrap();
+        fs::write(g.path.join("saves/slot1.sav"), "on this pc").unwrap();
+        let archive = phone_copy(&d, &["{storage}/Game/saves", "{storage}/Game/config"], &[(0, "slot1.sav", b"from the phone")]);
+        let now = spots(&[], &["{install}/saves".into()], &g);
+
+        let why = restore(&d.join("app"), "g", &archive, &now, &g).unwrap_err().to_string();
+        assert!(why.contains("made on a phone"), "{why}");
+        assert_eq!(fs::read_to_string(g.path.join("saves/slot1.sav")).unwrap(), "on this pc");
+        assert!(!d.join("game").join("{storage}").exists());
+        let _ = fs::remove_dir_all(&d);
     }
 
     /// A copy of `{install}/sub/saves`, whose folder can't be made anymore: `sub` is a file now,

@@ -29,7 +29,19 @@ For raw copies, put the file name after
    disc image, a ROM, extracted files), how it starts, where it keeps settings, saves and logs, and
    how releases are built. In DEVELOPERS.md: "Releases that install cleanly" and "Where your game
    writes".
-2. **Write `recomplauncher.json`** with every part that fits. Start it with
+2. **Check the file it already has, if any.** When the project already has a
+   `recomplauncher.json`, in its repo or its newest release, check it before you change anything:
+   - it passes the schema;
+   - every path in it matches the files in the newest release: the program, settings files, saves,
+     logs and `prepare.done`;
+   - every flag it passes really exists in the code;
+   - it's in every release download (step 4);
+   - it can start every system the project ships a build for, and its `repo` is right (step 3).
+
+   Then fix what's broken and add what's missing. Keep the developer's file and their values,
+   change only what needs changing, and don't rewrite it. If it's complete and correct, say so, and
+   go on from step 5.
+3. **Write `recomplauncher.json`** with every part that fits. Start it with
    `"$schema": "https://recomplauncher.com/schema/recomplauncher.json"`.
    - Easy Setup (`start`, and `game` or named inputs of role `game` or `disc`): the player picks
      their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
@@ -40,8 +52,23 @@ For raw copies, put the file name after
    - Setup step and verification (`prepare` and `game.dumps`): a windowless setup step with
      progress lines, and the known good copies of the game. In DEVELOPERS.md: "Preparation and
      verification", and "Vendor SDKs the build needs" for DLSS and the like.
+   - **The setup step runs again after every new release.** When the game is already set up, it
+     must finish without asking for the player's copy again: when the build is current, print
+     `progress 1 Already built` and exit with 0. To build again without the copy, use
+     `keeps_copy`, and write the copy as one argument (`--game={input:game}`, not
+     `"--game", "{input:game}"`). A step that was cancelled must not
+     leave it stuck: the launcher ends its whole process tree, so a `finally` or a lock folder
+     never gets cleaned up. Clean up a leftover run when the step starts. In DEVELOPERS.md:
+     "Preparation and verification".
+   - **A program for every system.** `start.program` (and `prepare.program`) lists programs to try
+     in order. When the project ships a Linux or Mac build, list that build's program too, not
+     only the `.exe`. With only a Windows program, the Linux or Mac download can't start, and
+     recomplauncher.com doesn't show the file before the download. For an AppImage, see
+     "AppImages" in DEVELOPERS.md.
+   - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
+     project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
-3. **Ship it in every release.** Put `recomplauncher.json` at the top of each release zip, next to
+4. **Ship it in every release.** Put `recomplauncher.json` at the top of each release zip, next to
    the executable, and inside the AppImage at `/recomplauncher.json` if there is one. Update the
    release workflow or packaging script so it's always included. Players only get the file in a
    release: one that's only in the repo does nothing for them. In DEVELOPERS.md: "Where the file
@@ -55,12 +82,12 @@ For raw copies, put the file name after
      Windows and Linux both: `APPIMAGE` isn't set under the launcher, so an AppImage-only updater
      may already be off on Linux, but the Windows one usually isn't. In DEVELOPERS.md: "Where your
      game writes".
-4. **Check the project against the Recomp Standards** (the "Recomp Standards" section of
+5. **Check the project against the Recomp Standards** (the "Recomp Standards" section of
    DEVELOPERS.md). Fix the ones that are small and safe, most of all accepting the standard file
    formats for its console (CHD for disc-based consoles, decrypted dumps for PS3, PS4, PS5 and
    Vita, a `--keys <path>` option where the player's own keys are needed, and so on). Leave the
    bigger ones for the report.
-5. **Add the "Get it on RecompLauncher" badge** near the top of the README, linking to the recomp's
+6. **Add the "Get it on RecompLauncher" badge** near the top of the README, linking to the recomp's
    page. If it's listed on RecompLauncher, its page is `https://recomplauncher.com/game/RECOMP_ID`:
    find its `id` in https://recomplauncher.com/pc-catalog-web.json by matching its `repo`
    (owner/name). If it isn't listed yet, link to https://recomplauncher.com. Use this exactly, so
@@ -70,19 +97,25 @@ For raw copies, put the file name after
    <a href="https://recomplauncher.com/game/RECOMP_ID"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
    ```
 
-6. **Check your work.** Validate `recomplauncher.json` against the schema with a JSON schema tool.
+7. **Check your work.** Validate `recomplauncher.json` against the schema with a JSON schema tool.
    Build the project if you can, and start it once without the new arguments to make sure nothing
    changed for players who don't use the launcher. In DEVELOPERS.md: "Checking your file".
-7. **Trace every Linux path** before you open a pull request. For each path in
+   - **Say plainly what you didn't build or test**, in the pull request and the report. Don't
+     say it works on Linux, through Proton or on the Steam Deck unless you tried it there: say
+     it's untested.
+8. **Trace every Linux path** before you open a pull request. For each path in
    `recomplauncher.json` (`saves`, `config` files, `folders` such as logs, and `prepare.done`), find
    where the game really writes on Linux when the launcher starts it: unpacked, with `APPIMAGE`
    unset and `APPDIR` set to `{install}`. None may land under `{install}/usr/`, or on any other file
    or folder the release ships: every update replaces those. In DEVELOPERS.md: "Where your game
    writes".
-8. **Finish with the report** below, for the developer.
+9. **Finish with the report** below, for the developer.
 
 ## Rules
 
+- **Skip the project** when it's archived or private, when an earlier RecompLauncher pull request
+  to it was closed without merging, or when its README or CONTRIBUTING says it doesn't want outside
+  or automated pull requests.
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
@@ -91,16 +124,19 @@ For raw copies, put the file name after
   needs them (a `--game <path>` option, a windowless `--prepare` mode that prints
   `progress 0.4 Text` lines) or to accept more file formats. Without the new arguments, the game
   must start and behave exactly as before.
-- **Reuse what's there.** Don't rewrite the project's installer, file checks or settings code.
-- **Keep the project's style**, keep the diff small, and put code changes in their own commit,
-  separate from `recomplauncher.json` and the packaging changes.
+- **No installers: portable files only.** If the release is an installer (`.msi` or a setup
+  `.exe`), change it to a zip of the folder; a build on the player's PC is its `prepare` step.
+- **Reuse what's there.** Don't rewrite the project's file checks or settings code.
+- **Keep the project's style**, keep the diff small, and use separate commits: the code changes,
+  `recomplauncher.json`, the packaging changes and the badge.
 - **Don't change gameplay, graphics, saves or config formats.**
 - **Never invent values.** For `game.dumps`, only use sizes and CRC32s you can verify from
   [Redump](http://redump.org), [No-Intro](https://no-intro.org) or the project's own docs. If you
   can't verify one, leave it out and say so in the report.
 - **If you open a pull request**, give it a short, friendly description: what it adds for players,
   then the code changes listed separately, noting they only apply when the launcher passes the new
-  arguments. Large code changes can go in a second pull request.
+  arguments. When the project already had a `recomplauncher.json`, say in plain words what was
+  wrong or missing in it. Large code changes can go in a second pull request.
 
 ## The report
 
@@ -110,7 +146,8 @@ End with a message to the developer, in this shape:
 > the badge, in a few lines.
 >
 > **What I checked, and how**: the schema check, the build, the start without new arguments, each
-> self-update and how it's turned off, and where the `dumps` values came from.
+> self-update and how it's turned off, and where the `dumps` values came from. Then what you
+> couldn't build or test.
 >
 > **Things that would make your recomp better**: one line each for every Recomp Standard the
 > project doesn't meet yet and wasn't changed: what it is, why players care, and roughly how big a

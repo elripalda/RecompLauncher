@@ -19,8 +19,29 @@ test('it explains Score next to Points, here and in Big Picture', () => {
   assert.match(phone, /data-key="anote">\$\{esc\(t\('Score is Points weighted/);
 });
 
-test("a game's page lists its achievements", () => {
-  assert.match(phone, /\$\{revSection\(a\)\}<\/div>\r?\n\s*\$\{bpAchGame\(a\)\}\r?\n\s*\$\{pageRows\(a\)\}/);
+test("a game's page lists its achievements, under Play, and redraws when they come in", () => {
+  assert.match(phone, /\$\{playBox\(a\)\}\r?\n\s*<div class="ph-achbox" data-achbox="\$\{id\}">\$\{achBox\(a\)\}<\/div>/);
+  assert.match(phone, /\[data-achbox\]/);
+  assert.match(phone, /case 'ach-all': return achAllSheet\(id\);/);
+});
+
+test("a game's achievements: the counted ones, the player's, and Mastered only when every one is theirs", () => {
+  const body = phone.match(/^ {2}function achParts\(d\) \{[\s\S]*?^ {2}\}$/m)[0];
+  const AT = { isBonus: (x) => !!x.bonus };
+  const achParts = new Function('achAT', `${body} return achParts;`)(() => AT);
+  const list = { achievements: [{ id: 1, points: 5 }, { id: 2, points: 10 }, { id: 3, points: 25, bonus: true }] };
+  const p = achParts({ list, unlocked: [1, 3] });
+  assert.equal(p.of, 2);
+  assert.equal(p.got, 1);
+  assert.equal(p.bonus.length, 1);
+  assert.equal(p.mastered, false);
+  assert.equal(achParts({ list, unlocked: [1, 2], mastered: true }).mastered, true);
+  // The website's award alone (given when the list was shorter) doesn't make it Mastered here.
+  assert.equal(achParts({ list, unlocked: [1], mine: { mastered: true } }).mastered, false);
+});
+
+test('the Big Picture page keeps its own box', () => {
+  assert.match(phone, /\$\{pageRows\(a\)\}\$\{bpAchGame\(a\)\}/);
 });
 
 test('new achievement data redraws the phone layout', () => {
