@@ -1859,7 +1859,7 @@ function pageHome() {
   if (!apps.length) return S.cat ? `<div class="page">${offlineNote()}<div class="empty"><h2>${esc(t('Nothing in the Catalog right now'))}</h2></div></div>` : `<div class="loading">${esc(t('Loading…'))}</div>`;
   const mine = apps.filter(forOS);
   const pool = (mine.length ? mine : apps).filter((a) => !a.soon);
-  const feats = turnkeyFirst(bannerApps() || oneEach(uniq([...pool.filter((a) => a.featured && (a.hero || a.cover)), ...pool.filter((a) => a.hero && notPC(a)).sort(byDl), ...pool.filter(notPC).sort(byDl)].map((a) => a.id)).map(byId)).slice(0, 5));
+  const feats = turnkeyFirst(bannerApps() || oneEach(uniq([...pool.filter((a) => a.featured && (a.hero || a.cover)), ...pool.filter((a) => a.hero && notPC(a)).sort(byDl), ...pool.filter(notPC).sort(byDl)].map((a) => a.id)).map(byId)).slice(0, 6));
   S.slide = Math.min(S.slide || 0, Math.max(0, feats.length - 1));
   // The banner and the weekly chart stay per recomp (picked and ranked as one); the rows list its games.
   const games = withGames(pool);
@@ -2084,11 +2084,23 @@ window.bannerApps = () => {
   const ids = bannerIds(S.cat, S.os);
   if (!ids.length) return null;
   const vis = new Set(visible().map((a) => a.id));
-  const list = uniq(ids).map(byId).filter((a) => a && vis.has(a.id) && !a.soon && forOS(a) && (a.hero || a.cover));
+  // Six at the most (the site picks up to six for each system, and they change every day).
+  const list = uniq(ids).map(byId).filter((a) => a && vis.has(a.id) && !a.soon && forOS(a) && (a.hero || a.cover)).slice(0, 6);
   return list.length ? list : null;
 };
 // Ruben's own tag and line for a game on the banner, if he gave it one.
 window.bannerInfo = (id) => (S.cat && S.cat.bannerInfo && typeof S.cat.bannerInfo === 'object' && S.cat.bannerInfo[id]) || {};
+// Why a game is on the banner, in the player's language: the kind of pick the site made ("kind": Trending,
+// Playing Now...), else the tag typed on the site, plus one fact when there is one (its place on this week's
+// chart, when it was updated or first came out). { kind, label, fact }; label is empty when there's nothing to say.
+const BANNER_KINDS = { rising: 'Trending', playing: 'Playing Now', updated: 'Just Updated', playtime: 'Most Played', new: 'New Arrival', gem: 'Hidden Gem', popular: 'Most Popular' };
+window.bannerKick = (id) => {
+  const b = bannerInfo(id);
+  const kind = Object.prototype.hasOwnProperty.call(BANNER_KINDS, b.kind) ? b.kind : '';
+  const ts = typeof b.at === 'string' && b.at ? Date.parse(b.at + 'T12:00:00Z') / 1000 : 0;
+  const fact = Number(b.rank) > 0 ? tf('No. {n} This Week', { n: Number(b.rank) }) : ts && kind === 'updated' ? tf('Updated {when}', { when: ago(ts) }) : ts && kind === 'new' ? tf('Released {when}', { when: ago(ts) }) : '';
+  return { kind, label: kind ? t(BANNER_KINDS[kind]) : String(b.tag || ''), fact };
+};
 // A logo that didn't load stays a written title, also when the page is drawn again.
 const BAD_LOGOS = new Set();
 window.logoFail = (img) => {
@@ -2110,9 +2122,15 @@ function slideTitle(a) {
   if (!src || BAD_LOGOS.has(src)) return `<h2>${esc(a.name)}</h2>`;
   return `<div class="sl-logo"><img src="${esc(src)}" alt=""><h2>${esc(a.name)}</h2></div>`;
 }
+// The line above a slide's name: the kind of pick in its own colour (a live dot for Playing Now), its fact, its console.
+function slideKick(a) {
+  const k = bannerKick(a.id);
+  const label = k.label || (a.featured ? t('Featured') : t('Popular right now'));
+  return `<span class="kick sl-kind"${k.kind ? ` data-kind="${esc(k.kind)}"` : ''}>${k.kind === 'playing' ? '<i class="sl-live" aria-hidden="true"></i>' : ''}<b>${esc(label)}</b>${k.fact ? ` · ${esc(k.fact)}` : ''}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span>`;
+}
 function slider(feats) {
   return `<section class="slider" id="slider" aria-roledescription="carousel" aria-label="${esc(t('Featured'))}">${feats.map((a, i) => `<div class="slide${i === S.slide ? ' on' : ''}" data-i="${i}" aria-hidden="${i !== S.slide}">${pic(a.hero || a.cover, 'bg')}
-      <div class="sl-in"><span class="kick">${esc(bannerInfo(a.id).tag || (a.featured ? t('Featured') : t('Popular right now')))}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span>${slideTitle(a)}${based(a)}${bannerInfo(a.id).text || a.blurb ? `<p>${esc(bannerInfo(a.id).text || a.blurb)}</p>` : ''}
+      <div class="sl-in">${slideKick(a)}${slideTitle(a)}${based(a)}${bannerInfo(a.id).text || a.blurb ? `<p>${esc(bannerInfo(a.id).text || a.blurb)}</p>` : ''}
         <div class="acts">${slideActs(a)}</div></div>
       <button type="button" class="sl-cover" data-act="open" data-id="${esc(a.id)}" aria-label="${esc(t('Details'))}" tabindex="-1">${pic(thumbOf(a.cover))}</button></div>`).join('')}
     ${feats.length > 1 ? `<div class="sl-ui">${feats.map((a, i) => `<button type="button" class="dot${i === S.slide ? ' on' : ''}" data-act="slide" data-i="${i}" aria-label="${esc(tf('Show {name}', { name: a.name }))}"></button>`).join('')}</div>

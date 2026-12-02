@@ -259,9 +259,16 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .slide.on .sl-in>*{animation:rise .6s var(--ease) both}
 .slide.on .sl-in>*:nth-child(2){animation-delay:.06s}.slide.on .sl-in>*:nth-child(3){animation-delay:.12s}.slide.on .sl-in>*:nth-child(4){animation-delay:.18s}.slide.on .sl-in>*:nth-child(5){animation-delay:.24s}
 .kick{font:700 11.5px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
+.sl-kind{display:flex;align-items:center;gap:0 6px;flex-wrap:wrap;color:#dfe7f1}
+.sl-kind b{font-weight:800;color:var(--k,var(--cyan))}
+.sl-kind[data-kind=playing]{--k:#FF5A76}.sl-kind[data-kind=updated]{--k:#7CF2A0}.sl-kind[data-kind=playtime]{--k:#FFB648}.sl-kind[data-kind=new]{--k:#C3A0FF}.sl-kind[data-kind=gem]{--k:#6FD6FF}.sl-kind[data-kind=popular]{--k:#FFD95A}
+.sl-live{position:relative;width:8px;height:8px;border-radius:50%;background:var(--k);flex:none}
+.sl-live::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid var(--k);animation:sl-live 1.6s ease-out infinite}
+@keyframes sl-live{0%{transform:scale(.6);opacity:.9}100%{transform:scale(1.6);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sl-live::after{animation:none;opacity:0}}
 .sl-in h2{font-size:clamp(30px,3.3vw,50px)}
-.sl-logo{height:clamp(64px,9vw,130px);display:flex;align-items:flex-end;min-width:0}
-.sl-logo img{display:block;max-height:100%;max-width:min(440px,100%);width:auto;height:auto;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 4px 18px rgba(0,0,0,.55))}
+.sl-logo{height:clamp(80px,min(12vw,22vh),190px);display:flex;align-items:flex-end;min-width:0}
+.sl-logo img{display:block;max-height:100%;max-width:min(540px,100%);width:auto;height:auto;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 4px 18px rgba(0,0,0,.55))}
 .sl-logo h2{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
 .sl-logo.fail{height:auto}.sl-logo.fail img{display:none}.sl-logo.fail h2{position:static;width:auto;height:auto;margin:0;overflow:visible;clip:auto;white-space:normal}
 .sl-in p{margin:0;color:#cfd6e0;font-size:15.5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -281,7 +288,7 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .sl-arrows button:hover{background:rgba(6,11,21,.75)}
 /* A short window has a short banner: a smaller logo and cover and less space around them, so the
    text stays clear of the dots and the cover of the arrows. Very short, the blurb goes too. */
-@media (max-height:860px){.sl-ui{top:22px}.sl-arrows{top:16px}.sl-in{bottom:30px;gap:10px}.sl-logo{height:80px}.sl-cover{bottom:30px;width:clamp(110px,21vh,210px)}}
+@media (max-height:860px){.sl-ui{top:22px}.sl-arrows{top:16px}.sl-in{bottom:30px;gap:10px}.sl-logo{height:min(120px,16vh)}.sl-cover{bottom:30px;width:clamp(110px,21vh,210px)}}
 @media (max-height:640px){.sl-in p{display:none}}
 .based{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:14.5px}
 .based>span{min-width:0}
@@ -913,7 +920,7 @@ body.oled .gp-amb img.ld{opacity:.26}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 @media (max-width:1240px){.g-body{grid-template-columns:minmax(0,1fr) 300px}.news-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:1060px){.gp .gp-side{align-items:flex-start}.gp-top{grid-template-columns:150px minmax(0,1fr);grid-template-rows:1fr auto auto;grid-template-areas:"cover name" "cover title" "side side"}.gp.noart .gp-top{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "title" "side"}.sl-logo{height:80px}.g-body{grid-template-columns:1fr}.gp-cover{width:150px}.sl-cover{display:none}.sl-in{right:48px}.page{padding-left:28px;padding-right:28px}.su-in{grid-template-columns:1fr}.su-stage{min-height:300px;border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:1060px){.gp .gp-side{align-items:flex-start}.gp-top{grid-template-columns:150px minmax(0,1fr);grid-template-rows:1fr auto auto;grid-template-areas:"cover name" "cover title" "side side"}.gp.noart .gp-top{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "title" "side"}.sl-logo{height:min(110px,16vh)}.g-body{grid-template-columns:1fr}.gp-cover{width:150px}.sl-cover{display:none}.sl-in{right:48px}.page{padding-left:28px;padding-right:28px}.su-in{grid-template-columns:1fr}.su-stage{min-height:300px;border-right:0;border-bottom:1px solid var(--line)}}
 .tile-b:focus-visible{outline:none}
 .tile-b:focus-visible .poster{box-shadow:0 0 0 3px var(--cyan),0 22px 40px -18px rgba(0,0,0,.9)}
 
