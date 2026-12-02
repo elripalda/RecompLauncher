@@ -3304,6 +3304,7 @@
  "Resume Updates": "更新を再開",
  "Saved. New saves from this PC carry that name.": "保存しました。この PC の新しいセーブにはその名前が付きます。",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "ゲームをセットアップし直すか、再ビルドする更新があると、ゲームのコピーが再び求められます。",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "アップデートはゲームが保持したものから作り直します。最初から設定し直すと、もう一度コピーが必要になります。",
  "Show the Button in the Sidebar": "サイドバーにボタンを表示",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "この PC が作るセーブの横に表示され、PC を見分けられます。空欄にするとコンピューター自体の名前を使います。作成済みのセーブは元の名前のままです。",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "そのフォルダーには exefs/main がありません。ゲームパッケージ (.nup) か、ダンプのうち exefs と romfs が入ったフォルダーを選んでください。",

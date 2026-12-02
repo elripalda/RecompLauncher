@@ -3304,6 +3304,7 @@
  "Resume Updates": "อัปเดตต่อ",
  "Saved. New saves from this PC carry that name.": "บันทึกแล้ว เซฟใหม่จากพีซีนี้จะใช้ชื่อนั้น",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "การตั้งค่าเกมใหม่ หรืออัปเดตที่บิลด์เกมอีกครั้ง จะขอสำเนาเกมของคุณอีกครั้ง",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "อัปเดตจะสร้างใหม่จากสิ่งที่เกมเก็บไว้ การตั้งค่าใหม่ตั้งแต่ต้นจะขอสำเนาเกมของคุณอีกครั้ง",
  "Show the Button in the Sidebar": "แสดงปุ่มในแถบด้านข้าง",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "แสดงข้างเซฟที่พีซีนี้สร้าง เพื่อให้แยกพีซีของคุณได้ เว้นว่างไว้เพื่อใช้ชื่อของคอมพิวเตอร์เอง เซฟที่สร้างไว้แล้วจะใช้ชื่อเดิม",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "โฟลเดอร์นั้นไม่มี exefs/main เลือกแพ็กเกจเกม (.nup) หรือโฟลเดอร์จากดัมพ์ที่มี exefs และ romfs อยู่ข้างใน",

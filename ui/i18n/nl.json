@@ -3304,6 +3304,7 @@
  "Resume Updates": "Updates hervatten",
  "Saved. New saves from this PC carry that name.": "Opgeslagen. Nieuwe opslagbestanden van deze pc krijgen die naam.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Het spel opnieuw instellen, of een update die het opnieuw bouwt, vraagt weer om je kopie.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "Updates bouwen het opnieuw uit wat het spel heeft bewaard. Het vanaf het begin opnieuw instellen vraagt opnieuw om je kopie.",
  "Show the Button in the Sidebar": "Knop in de zijbalk tonen",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Getoond naast de opslagbestanden die deze pc maakt, zodat je je pc’s uit elkaar kunt houden. Laat leeg om de eigen naam van de computer te gebruiken. Al gemaakte opslagbestanden houden hun naam.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "Die map heeft geen exefs/main. Kies je spelpakket (.nup) of de map uit je dump met exefs en romfs erin.",

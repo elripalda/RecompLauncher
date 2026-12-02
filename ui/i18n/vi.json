@@ -3303,6 +3303,7 @@
  "Resume Updates": "Tiếp tục cập nhật",
  "Saved. New saves from this PC carry that name.": "Đã lưu. Các bản lưu mới từ PC này mang tên đó.",
  "Setting the game up again, or an update that builds it again, asks for your copy again.": "Thiết lập lại trò chơi, hoặc một bản cập nhật build lại nó, sẽ hỏi lại bản sao của bạn.",
+ "Updates build it again from what the game kept. Setting it up again from the start asks for your copy again.": "Bản cập nhật dựng lại game từ những gì game đã giữ. Thiết lập lại từ đầu sẽ hỏi lại bản sao của bạn.",
  "Show the Button in the Sidebar": "Hiện nút trên thanh bên",
  "Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer's own name. Saves already made keep the name they had.": "Hiện cạnh các bản lưu PC này tạo ra, để bạn phân biệt các PC của mình. Để trống để dùng tên riêng của máy tính. Các bản lưu đã tạo vẫn giữ tên cũ.",
  "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.": "Thư mục đó không có exefs/main. Hãy chọn gói trò chơi (.nup) hoặc thư mục từ bản dump có exefs và romfs bên trong.",
