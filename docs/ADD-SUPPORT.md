@@ -27,8 +27,8 @@ For raw copies, put the file name after
 
 1. **Learn the project.** How it finds the game's files, what it needs from the player's copy (a
    disc image, a ROM, extracted files), how it starts, where it keeps settings, saves and logs, and
-   how releases are built. In DEVELOPERS.md: "Releases that install cleanly" and "Where your game
-   writes".
+   how releases are built. In DEVELOPERS.md: "Releases that install cleanly", "Where your game
+   writes" and "Not allowed".
 2. **Check the file it already has, if any.** When the project already has a
    `recomplauncher.json`, in its repo or its newest release, check it before you change anything:
    - it passes the schema;
@@ -115,6 +115,12 @@ For raw copies, put the file name after
    unset and `APPDIR` set to `{install}`. None may land under `{install}/usr/`, or on any other file
    or folder the release ships: every update replaces those. In DEVELOPERS.md: "Where your game
    writes".
+   - **Moving the game's data to `{data}`?** List only the new place. Don't keep the old one
+     anywhere in `recomplauncher.json` (`saves`, `folders`, `config`, logs, or an `if` that looks
+     for an old copy), inside `{install}` or outside it, and don't add code that copies the old
+     files over on first start. Change the `saves` entry in place: the launcher's save backups and
+     cloud saves carry the saves across, and a restore lands in the new place. Add a line to the
+     project's changelog telling existing players. In DEVELOPERS.md: "Moving to `{data}`".
 9. **Finish with the report** below, for the developer.
 
 ## Rules
@@ -123,6 +129,10 @@ For raw copies, put the file name after
   to it was closed without merging, or when its README or CONTRIBUTING says it doesn't want outside
   or automated pull requests.
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
+- **None of the workarounds in [Not allowed](DEVELOPERS.md#not-allowed)**: installers, writing
+  outside `{install}` and `{data}`, old data places kept listed, administrator rights, a
+  self-update under the launcher, a shared BIOS or firmware type, per-game data on the website,
+  and steps for one system only. Each one there has the way to do it instead.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
   does. RecompLauncher doesn't add special code for one recomp.
