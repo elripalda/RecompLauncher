@@ -11,7 +11,7 @@ const copyState = (su) => new Function('copyFormats', `${fn(app, 'copyState')}; 
 const otherFileRows = (su) => new Function('tf', 'baseName', 'esc', 't', `${fn(app, 'otherFileRows')}; return otherFileRows;`)((s, o) => s.replace('{file}', o.file), (p) => p.split('/').pop(), (x) => x, (x) => x)('g', su);
 
 const rom = ['gba', 'zip', '7z'];
-const keys = { id: 'keys', label: 'Your prod.keys', path: 'C:/keys/prod.keys', active: true, optional: false, shared: 'switch.prod-keys', runtime: false };
+const keys = { id: 'keys', label: 'Your prod.keys', role: 'key', path: 'C:/keys/prod.keys', active: true, optional: false, shared: '', runtime: false };
 
 test('a game of several, set up through its own input, shows the file it uses', () => {
   // game_setup sends the game's main input as the copy, with its formats.

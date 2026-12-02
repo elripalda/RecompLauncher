@@ -26,6 +26,8 @@ function launcher({ focused = true } = {}) {
   const w = { focused, anims: [], observer: null, timers };
   const document = {
     hidden: false, body,
+    // A PC: Android's web view (the droid mark) counts as in front without focus.
+    documentElement: { classList: { contains: () => false } },
     hasFocus: () => w.focused,
     getAnimations: () => w.anims,
     addEventListener: (e, f) => { listeners[e] = f; }

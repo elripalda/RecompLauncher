@@ -1,3 +1,8 @@
+# Review rules
+
+Before you write a change, read the review rules in CONTRIBUTING.md ("Review rules") and follow
+them. Every pull request is reviewed against them, and one that breaks a rule is sent back or closed.
+
 # Fixes for one recomp go in that recomp, not here
 
 Changes to RecompLauncher are for the launcher itself. When one recomp misbehaves because of its own
@@ -26,15 +31,17 @@ folder name) updates the console table in `docs/GAME-SCANNER.md` in the same com
 # Named Easy Setup input scope
 
 When changing named setup inputs or shared keys, read [docs/SETUP-INPUTS.md](docs/SETUP-INPUTS.md).
-The supported shared types are closed: `switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`,
-and `nvidia.dlss` (the maintainer's explicit decision for NVIDIA DLSS only: the one file the
-launcher downloads itself, from NVIDIA). Do not add BIOS, firmware, fonts, system libraries,
+The supported shared types are closed: `wiiu.common-key` and `nvidia.dlss` (the maintainer's
+explicit decision for NVIDIA DLSS only: the one file the launcher downloads itself, from NVIDIA).
+Switch prod.keys and title.keys are a file input of role `key` the player picks per game (the
+maintainer's decision, 2026-12-02); `switch.prod-keys`/`switch.title-keys` in older files are read
+as that input, and nothing is kept for every game. Do not add BIOS, firmware, fonts, system libraries,
 emulator configuration, Switch 2 key support or any other automatic download without a new
 explicit request. Research findings are not permission to expand implementation.
 
 Multidisc/DLC support collects named paths; content hashing and verified-disc-set claims are deferred.
 Do not infer key requirements from an NSP/XCI extension or console: only explicit manifest format
-dependencies activate keys. Compatible stored keys are reused automatically. Keep desktop and
+dependencies activate keys. Only the shared Wii U common key is reused across games. Keep desktop and
 Big Picture behavior consistent and prevent managed key copies from entering backups/cloud saves.
 
 ## Conventions
