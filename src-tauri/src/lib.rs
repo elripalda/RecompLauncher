@@ -9763,6 +9763,10 @@ fn reopen_after_update(app: &AppHandle) -> bool {
 
 #[tauri::command(async)]
 fn get_state(st: State<'_, App>) -> Value {
+    state_of(&st)
+}
+
+fn state_of(st: &App) -> Value {
     // Looked up before the library is locked: none of it needs it, and a slow drive or the
     // registry shouldn't hold up everything else that waits on the library.
     let steam = shortcuts::steam_dir().is_some();
@@ -9812,6 +9816,9 @@ fn get_state(st: State<'_, App>) -> Value {
         // Where the web view draws on the processor, the page leaves out what keeps moving.
         "cpuDraw": cpu_draw(),
         "updateFailed": UPDATE_FAILED.lock().unwrap().clone(),
+        // library.json couldn't be read as the launcher started: the window says why the Library
+        // is empty, and where the list is.
+        "libraryUnread": l.unread_notice(&st.dir),
         // Hidden in a crash report before it goes on GitHub.
         "home": usage::home_for_reports(),
     })
@@ -12351,6 +12358,30 @@ mod tests {
         let i = p.inputs.iter().find(|i| i.id == "dlc").unwrap();
         assert_eq!(super::take_pick(&st, &p, i, &g, dlc.clone()).unwrap(), dlc);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_window_hears_where_an_unreadable_game_list_was_set_aside() {
+        let d = std::env::temp_dir().join(format!("rl-state-aside-{}", std::process::id()));
+        let aside = d.join("library.unreadable-2026-11-29-101500.json");
+        let lib = Library { set_aside_to: Some(aside.clone()), ..Default::default() };
+        let state = super::state_of(&app_in(&d, lib));
+        assert_eq!(state["libraryUnread"], serde_json::json!({ "kept": true, "file": aside }));
+    }
+
+    #[test]
+    fn the_window_hears_when_an_unreadable_game_list_was_left_in_place() {
+        let d = std::env::temp_dir().join(format!("rl-state-unread-{}", std::process::id()));
+        let lib = Library { unread: true, ..Default::default() };
+        let state = super::state_of(&app_in(&d, lib));
+        assert_eq!(state["libraryUnread"], serde_json::json!({ "kept": false, "file": d.join("library.json") }));
+    }
+
+    #[test]
+    fn a_game_list_that_read_brings_no_notice() {
+        let d = std::env::temp_dir().join(format!("rl-state-read-{}", std::process::id()));
+        let state = super::state_of(&app_in(&d, Library::default()));
+        assert!(state["libraryUnread"].is_null());
     }
 
     #[test]
