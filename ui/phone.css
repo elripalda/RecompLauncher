@@ -523,7 +523,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sheet.drag{transition:none}
 .ph-land .ph-sheet{left:50%;right:auto;width:470px;margin-left:-235px}
 .ph-sheet>*{animation:ph-rise 480ms var(--ease) both}
-.ph-grab{width:40px;height:5px;border-radius:9px;background:var(--edge2);margin:10px auto 0;animation:none !important}
+/* The handle stays at the top of a sheet however far it has scrolled, and a pull on it closes the sheet. */
+.ph-grab{position:sticky;top:0;z-index:3;height:26px;margin:0 -20px;background:var(--p1);border-radius:30px 30px 0 0;touch-action:none;animation:none !important}
+.ph-grab::before{content:'';position:absolute;left:50%;top:10px;width:40px;height:5px;margin-left:-20px;border-radius:9px;background:var(--edge2)}
 .ph-eyebrow{font:700 11px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-top:18px}
 .ph-sheet h2.ph-disp{font-size:22px;line-height:1.15;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Bring Your Own Recomps: recomps it found, then the phone's other apps, each with Add. */
@@ -859,9 +861,9 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 /* Home's shelf: every cover the same line through its middle; the one in focus grows and is ringed. */
 .ph-bpshelf{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 16px);height:150px;display:flex;gap:14px;align-items:center;overflow-x:auto;padding:0 var(--or) 0 var(--ol);scrollbar-width:none;touch-action:pan-x;z-index:2}
 .ph-bpshelf::-webkit-scrollbar{display:none}
-.ph-bpshelf button{flex:none;width:72px;border-radius:13px;transition:width 460ms var(--soft),box-shadow 300ms}
-.ph-bpshelf button .ph-cover{border-radius:13px}
-.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bpshelf button{flex:none;width:72px;border-radius:8px;transition:width 460ms var(--soft),box-shadow 300ms}
+.ph-bpshelf button .ph-cover{border-radius:8px}
+.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
 .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 172px)}
 /* A taller screen (a big phone): the design's own, bigger shelf. */
 @container ph-bp (min-height:500px){
@@ -938,7 +940,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
 .ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
 .ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
+.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
 .ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
 .ph-flowcap b{display:block;font:700 17px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-flowcap small{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}
@@ -981,14 +983,14 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpmenu .rows::-webkit-scrollbar{display:none}
 /* The controller's highlight: only while a controller (or keyboard) is in use. */
 .ph-bp.pad .ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.55)}
-.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
 .ph-bp.pad .ph-bptabs .in .ph-bpon{outline-offset:-1px}
 .ph-bp.pad .ph-bprow.set:has(.ph-bpon){outline:3px solid #F4F8FC;outline-offset:2px}
 .ph-bp.pad .ph-bprow.set .ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-bprow.ph-bpon{background:#F4F8FC;color:#0B1220;outline:0}
 .ph-bp.pad .ph-bprow.ph-bpon .ph-ic,.ph-bp.pad .ph-bprow.ph-bpon small{color:#0B1220}
 .ph-bp.pad .ph-bpgrid .ph-bpon,.ph-bp.pad .ph-bpline .ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8}
+.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
 .ph-bp.pad .ph-bpline .ph-bpon{transform:scale(1.05)}
 .ph-bp.pad [data-f].ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.4)}
 .ph-bp.pad .ph-bptabs .in button.ph-bpon{outline-offset:-1px}
@@ -997,7 +999,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 #phone.ph-bpon .ph-scrim{z-index:86}
 #phone.ph-bpon .ph-sheet{z-index:87;left:0;right:0;margin:0 auto;max-width:600px;max-height:92%;background:var(--p1);color:var(--fg)}
 #phone.ph-bppad .ph-sheet .ph-bpon{outline:3px solid #F4F8FC;outline-offset:2px;box-shadow:0 0 0 6px rgba(52,242,232,.45)}
-.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8}
+.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
 .ph-bp.pad .ph-bpgrid .ph-bpon{transform:scale(1.04);transition:transform 260ms var(--soft)}
 .ph-bp button:focus-visible{outline:0}
 #phone.ph-lite .ph-bp .ph-bpbg img.blur{filter:none;transform:none}

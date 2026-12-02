@@ -1,6 +1,6 @@
 name: Release builds
 
-# Pushing a version tag (v0.90.0-beta.25) builds Windows, Linux and Mac together and puts every
+# Pushing a version tag (v0.90.0-beta.25) builds Windows, Linux, Mac and Android together and puts every
 # file in a draft release for that tag. Nothing is public until the draft is published.
 # A version bump on main (src-tauri/tauri.conf.json) does the same by itself: the tag is made from
 # the new version, so a release never has to be put together by hand.
@@ -186,9 +186,105 @@ jobs:
       artifact-name: release-Arch
       upload: true
 
+  # The Android app, signed with RecompLauncher's own key (the ANDROID_KEYSTORE_BASE64 and
+  # ANDROID_KEYSTORE_PASSWORD secrets). Android installs an update only when it's signed with the
+  # same key as the app on the phone, so a release is never signed with anything else: without the
+  # key this fails, and so does the draft.
+  android:
+    name: Build (Android)
+    needs: tag
+    if: needs.tag.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle.kts
+            src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Use Google's copy of Maven Central
+        run: install -D .github/scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+
+      - name: The signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The Android signing key isn't set up (secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD)."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "RL_ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      # Android goes by versionCode, which has to go up with every release: 0.95.0-beta.1 is
+      # 9500001, 0.95.0-beta.2 is 9500002, and 0.95.0 itself 9500999 (after its betas).
+      - name: Build the APK
+        env:
+          RL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          v="${TAG#v}"
+          code=$(python3 - "$v" <<'PY'
+          import re, sys
+          m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?", sys.argv[1])
+          if not m: sys.exit(f"Can't make an Android version code from {sys.argv[1]}")
+          a, b, c, pre = m.groups()
+          pre = int(pre) if pre else 999
+          assert int(b) < 100 and int(c) < 100 and pre <= 999
+          print(int(a) * 10_000_000 + int(b) * 100_000 + int(c) * 1_000 + pre)
+          PY
+          )
+          echo "Android version code: $code"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          npx tauri android build --apk --split-per-abi --target aarch64 \
+            --config "{\"bundle\":{\"android\":{\"versionCode\":$code}}}"
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*arm64*.apk' | head -n1)
+          [ -n "$apk" ] || { echo "::error::No arm64 APK was built."; exit 1; }
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          # The APK says this version, and it's signed with the release key, not a debug one.
+          badging=$("$bt/aapt2" dump badging "$apk" | head -n1)
+          echo "$badging"
+          echo "$badging" | grep -q "versionCode='$code'" || { echo "::error::The APK's versionCode isn't $code."; exit 1; }
+          echo "$badging" | grep -q "versionName='$v'" || { echo "::error::The APK isn't version $v inside."; exit 1; }
+          certs=$("$bt/apksigner" verify --print-certs "$apk")
+          echo "$certs"
+          if echo "$certs" | grep -qi "CN=Android Debug"; then echo "::error::The APK is signed with a debug key."; exit 1; fi
+          mkdir -p out
+          cp "$apk" "out/RecompLauncher_${v}_arm64.apk"
+          ls -l out
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-Android
+          path: out/*
+          if-no-files-found: error
+          retention-days: 1
+
   draft:
     name: Put the files in a draft
-    needs: [tag, build, arch]
+    needs: [tag, build, arch, android]
     env:
       TAG: ${{ needs.tag.outputs.tag }}
     runs-on: ubuntu-24.04
