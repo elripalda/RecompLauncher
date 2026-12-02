@@ -2692,6 +2692,11 @@
  "Built": "ビルド済み",
  "Built again after this update, so it's ready to play.": "このアップデートの後に再ビルドしたので、すぐに遊べます。",
  "This Update Looks Wrong": "このアップデートに問題があるようです",
+ "Your Game List Couldn't Be Read": "ゲームの一覧を読み込めませんでした",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders. Close any program that may be using the list, like a cloud sync or an antivirus, then restart RecompLauncher: your games come back by themselves once it reads.": "RecompLauncher はゲームの一覧を読み込めなかったため、ライブラリは今は空です。ゲームはそれぞれのフォルダーに残っています。一覧を使っているかもしれないプログラム（クラウド同期やウイルス対策ソフトなど）を閉じてから、RecompLauncher を再起動してください。一覧を読み込めるようになると、ゲームは自動で戻ります。",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher はゲームの一覧を読み込めなかったため、ライブラリは今は空です。ゲームはそれぞれのフォルダーに残っていて、一覧もそのままです。一覧を使っているかもしれないプログラム（クラウド同期やウイルス対策ソフトなど）を閉じてから、RecompLauncher を再起動してください。それまでは、行った変更は保存されません。",
+ "The list was set aside here:": "一覧はここに移して残しました:",
+ "The list is here:": "一覧はここにあります:",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} のインストールに 2 回失敗したため、アップデートファイルに問題があるようです。このアップデートは今後表示されず、修正版が出ると自動で表示されます。お使いの PC で変更が必要なことはありません。",
  "OK": "OK",
  "Later": "あとで",
@@ -3726,5 +3731,8 @@
  "Its setup says this isn't the right one.": "セットアップによると、これは正しいファイルではありません。",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "ロール other の入力は確認されずに渡されます：check、dumps、extract、sha256、contains は使えません。",
  "Other Apps": "その他のアプリ",
- "Show Other Apps ({n})": "その他のアプリを表示（{n}）"
+ "Show Other Apps ({n})": "その他のアプリを表示（{n}）",
+ "Copy Logs": "ログをコピー",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "問題が起きたときに開発者へ貼り付けられる、ランチャーの最近の動作記録",
+ "Nothing logged yet.": "まだ記録はありません。"
 }

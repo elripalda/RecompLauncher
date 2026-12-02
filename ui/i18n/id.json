@@ -2692,6 +2692,11 @@
  "Built": "Dibangun",
  "Built again after this update, so it's ready to play.": "Dibangun ulang setelah pembaruan ini, jadi siap dimainkan.",
  "This Update Looks Wrong": "Pembaruan ini tampaknya bermasalah",
+ "Your Game List Couldn't Be Read": "Daftar game-mu tidak bisa dibaca",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders. Close any program that may be using the list, like a cloud sync or an antivirus, then restart RecompLauncher: your games come back by themselves once it reads.": "RecompLauncher tidak bisa membaca daftar game-mu, jadi Pustaka-mu kosong untuk sementara. Game-mu masih ada di foldernya. Tutup program apa pun yang mungkin sedang memakai daftar itu, seperti sinkronisasi cloud atau antivirus, lalu mulai ulang RecompLauncher: game-mu kembali dengan sendirinya begitu daftarnya bisa dibaca.",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher tidak bisa membaca daftar game-mu, jadi Pustaka-mu kosong untuk sementara. Game-mu masih ada di foldernya, dan daftarnya dibiarkan apa adanya. Tutup program apa pun yang mungkin sedang memakainya, seperti sinkronisasi cloud atau antivirus, lalu mulai ulang RecompLauncher. Sampai saat itu, perubahan yang kamu buat tidak disimpan.",
+ "The list was set aside here:": "Daftarnya disisihkan di sini:",
+ "The list is here:": "Daftarnya ada di sini:",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} dua kali gagal terpasang, jadi file pembaruannya tampaknya bermasalah. Pembaruan ini tidak akan ditawarkan lagi, dan versi yang sudah diperbaiki akan muncul sendiri begitu dirilis. Tidak ada yang perlu diubah di PC-mu.",
  "OK": "OK",
  "Later": "Nanti",
@@ -3726,5 +3731,8 @@
  "Its setup says this isn't the right one.": "Penyiapannya mengatakan ini bukan file yang tepat.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Input dengan peran other diteruskan tanpa diperiksa: tanpa check, dumps, extract, sha256 atau contains.",
  "Other Apps": "Aplikasi Lain",
- "Show Other Apps ({n})": "Tampilkan Aplikasi Lain ({n})"
+ "Show Other Apps ({n})": "Tampilkan Aplikasi Lain ({n})",
+ "Copy Logs": "Salin Log",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "Apa yang dilakukan launcher belakangan ini, untuk ditempel ke pengembang saat ada masalah",
+ "Nothing logged yet.": "Belum ada yang dicatat."
 }

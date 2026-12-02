@@ -1354,6 +1354,17 @@ async fn android_cloud_saves(app: AppHandle) -> Res<Value> {
     }
 }
 
+/// Android, Settings > Copy Logs: the newest part of the launcher's own record of what it did
+/// (`trail`), for the player to paste to the developer. A test build writes nothing to Android's
+/// log, so this is what shows where something stopped. Never on a PC, whose reports carry it.
+#[tauri::command(async)]
+fn android_log() -> Res<String> {
+    #[cfg(target_os = "android")]
+    return Ok(trail::tail(120_000).unwrap_or_default());
+    #[cfg(not(target_os = "android"))]
+    Ok(String::new())
+}
+
 /// Android: opens Android's All files access page for the launcher.
 #[tauri::command(async)]
 fn android_ask_files_access() -> Res<Value> {
@@ -5203,6 +5214,27 @@ fn ps_hundredths(time: &str) -> u64 {
     ((days * 86400.0 + secs) * 100.0).round() as u64
 }
 
+/// Sends each line a setup step prints, until it closes its output. Read as bytes, not with
+/// `lines()`: that stops at the first line that isn't UTF-8 (a step printing in its Windows code
+/// page, or Latin-1), and the pipe closing with it ends the step on its next write.
+fn send_lines(from: impl std::io::Read, to: std::sync::mpsc::Sender<String>) {
+    use std::io::BufRead;
+    let mut from = std::io::BufReader::new(from);
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        // Its output closed (0 bytes), or broken.
+        let read = from.read_until(b'\n', &mut line).unwrap_or(0);
+        if read == 0 {
+            return;
+        }
+        let text = line.strip_suffix(b"\n").unwrap_or(&line);
+        let text = text.strip_suffix(b"\r").unwrap_or(text);
+        // Still read when nobody listens: a helper the step left running keeps printing.
+        let _ = to.send(String::from_utf8_lossy(text).into_owned());
+    }
+}
+
 /// Runs the recomp's setup step. `writing` is called once the step has started, when it can
 /// write over the last build; a step that can't start (its program missing, no room, no Proton)
 /// never calls it. `out` gets every line it prints (the full log the player can open or send).
@@ -5213,7 +5245,7 @@ fn run_prepare(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra
 /// `run_prepare`, with how long a build it handed off to may sit idle (tests give it seconds).
 #[allow(clippy::too_many_arguments)]
 fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String], report: &dyn Fn(f32, String), stopped: &dyn Fn() -> bool, writing: &dyn Fn(), out: Option<&std::fs::File>, idle_for: std::time::Duration) -> Result<(), String> {
-    use std::io::{BufRead, Write};
+    use std::io::Write;
     let exe = pr.program_in(install).ok_or("Its setup program is missing. Reinstall the game.")?;
     // On Linux an AppImage is never run, its setup step included: Play unpacks the game first.
     if cfg!(target_os = "linux") && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage")) {
@@ -5284,19 +5316,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     if let Some(o) = child.stdout.take() {
         let tx = tx.clone();
-        std::thread::spawn(move || {
-            for l in std::io::BufReader::new(o).lines().map_while(Result::ok) {
-                let _ = tx.send(l);
-            }
-        });
+        std::thread::spawn(move || send_lines(o, tx));
     }
     if let Some(e) = child.stderr.take() {
         let tx = tx.clone();
-        std::thread::spawn(move || {
-            for l in std::io::BufReader::new(e).lines().map_while(Result::ok) {
-                let _ = tx.send(l);
-            }
-        });
+        std::thread::spawn(move || send_lines(e, tx));
     }
     drop(tx);
     // What it said last (not progress lines): when it stops on an error, that's usually why.
@@ -9763,6 +9787,10 @@ fn reopen_after_update(app: &AppHandle) -> bool {
 
 #[tauri::command(async)]
 fn get_state(st: State<'_, App>) -> Value {
+    state_of(&st)
+}
+
+fn state_of(st: &App) -> Value {
     // Looked up before the library is locked: none of it needs it, and a slow drive or the
     // registry shouldn't hold up everything else that waits on the library.
     let steam = shortcuts::steam_dir().is_some();
@@ -9812,6 +9840,9 @@ fn get_state(st: State<'_, App>) -> Value {
         // Where the web view draws on the processor, the page leaves out what keeps moving.
         "cpuDraw": cpu_draw(),
         "updateFailed": UPDATE_FAILED.lock().unwrap().clone(),
+        // library.json couldn't be read as the launcher started: the window says why the Library
+        // is empty, and where the list is.
+        "libraryUnread": l.unread_notice(&st.dir),
         // Hidden in a crash report before it goes on GitHub.
         "home": usage::home_for_reports(),
     })
@@ -10275,6 +10306,13 @@ const UI_READY_WAIT_MS: u64 = 4000;
 #[tauri::command]
 fn ui_ready() {
     UI_READY.store(true, Ordering::Relaxed);
+}
+
+/// An error the window carried on past (a page that couldn't be drawn at start), for the trail:
+/// the player's report then says what went wrong.
+#[tauri::command]
+fn ui_note(text: String) {
+    trail::note(format!("Window: {text}"));
 }
 
 async fn wait_for_ui() {
@@ -11430,11 +11468,12 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             android_copies,
             android_cloud_saves,
+            android_log,
             add_github,
             github_lookup,
             github_art,
@@ -12351,6 +12390,30 @@ mod tests {
         let i = p.inputs.iter().find(|i| i.id == "dlc").unwrap();
         assert_eq!(super::take_pick(&st, &p, i, &g, dlc.clone()).unwrap(), dlc);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_window_hears_where_an_unreadable_game_list_was_set_aside() {
+        let d = std::env::temp_dir().join(format!("rl-state-aside-{}", std::process::id()));
+        let aside = d.join("library.unreadable-2026-11-29-101500.json");
+        let lib = Library { set_aside_to: Some(aside.clone()), ..Default::default() };
+        let state = super::state_of(&app_in(&d, lib));
+        assert_eq!(state["libraryUnread"], serde_json::json!({ "kept": true, "file": aside }));
+    }
+
+    #[test]
+    fn the_window_hears_when_an_unreadable_game_list_was_left_in_place() {
+        let d = std::env::temp_dir().join(format!("rl-state-unread-{}", std::process::id()));
+        let lib = Library { unread: true, ..Default::default() };
+        let state = super::state_of(&app_in(&d, lib));
+        assert_eq!(state["libraryUnread"], serde_json::json!({ "kept": false, "file": d.join("library.json") }));
+    }
+
+    #[test]
+    fn a_game_list_that_read_brings_no_notice() {
+        let d = std::env::temp_dir().join(format!("rl-state-read-{}", std::process::id()));
+        let state = super::state_of(&app_in(&d, Library::default()));
+        assert!(state["libraryUnread"].is_null());
     }
 
     #[test]
@@ -13672,6 +13735,37 @@ mod prepare_env_tests {
         assert_eq!(e.lines().last(), Some("line 15"));
         assert_eq!(full.lines().count(), 16, "the progress line and all 15 lines");
         assert_eq!(full.lines().next(), Some("progress 0.5 Checking"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Every line the reader gets from what a step printed, as it would come out of its pipe.
+    fn lines_read(printed: &[u8]) -> Vec<String> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        send_lines(printed, tx);
+        rx.try_iter().collect()
+    }
+
+    #[test]
+    fn a_line_that_isnt_utf8_doesnt_stop_the_reading() {
+        // "Готово" in Windows-1251, as a step on a Russian Windows prints it.
+        let printed = b"progress 0.5 \xc3\xee\xf2\xee\xe2\xee\r\nprogress 0.9 Next\nlast";
+        let lines = lines_read(printed);
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1..], ["progress 0.9 Next", "last"]);
+    }
+
+    /// A step that prints a line in Latin-1, then more than a pipe holds, then fails with its own
+    /// code 1: the failure is what shows its last lines, and its code is its own, not a broken pipe's.
+    #[cfg(unix)]
+    #[test]
+    fn a_step_that_prints_a_line_that_isnt_utf8_runs_to_its_own_end() {
+        let dir = std::env::temp_dir().join(format!("rl-prep-latin1-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let pr = step_named(&dir, "latin1.sh", "#!/bin/sh\nprintf 'Caf\\351 ready\\n'\nseq 1 20000\necho 'the end'\nexit 1\n");
+        let e = run_prepare(&pr, &dir, Some(&dir), &[], &|_, _| {}, &|| false, &|| {}, None).unwrap_err();
+        assert_eq!(e.lines().next(), Some("Its setup step stopped with code 1."));
+        assert_eq!(e.lines().last(), Some("the end"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

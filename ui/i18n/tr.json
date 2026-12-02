@@ -2692,6 +2692,11 @@
  "Built": "Derlendi",
  "Built again after this update, so it's ready to play.": "Bu güncellemeden sonra yeniden derlendi, oynamaya hazır.",
  "This Update Looks Wrong": "Bu güncelleme hatalı görünüyor",
+ "Your Game List Couldn't Be Read": "Oyun listen okunamadı",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders. Close any program that may be using the list, like a cloud sync or an antivirus, then restart RecompLauncher: your games come back by themselves once it reads.": "RecompLauncher oyunlarının listesini okuyamadı, bu yüzden kitaplığın şimdilik boş. Oyunların hâlâ kendi klasörlerinde. Listeyi kullanıyor olabilecek programları, örneğin bir bulut eşitlemesini ya da virüs korumasını kapat ve RecompLauncher'ı yeniden başlat: liste okunabildiği anda oyunların kendiliğinden geri gelir.",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher oyunlarının listesini okuyamadı, bu yüzden kitaplığın şimdilik boş. Oyunların hâlâ kendi klasörlerinde ve liste olduğu gibi bırakıldı. Onu kullanıyor olabilecek programları, örneğin bir bulut eşitlemesini ya da virüs korumasını kapat ve RecompLauncher'ı yeniden başlat. O zamana kadar yaptığın değişiklikler kaydedilmez.",
+ "The list was set aside here:": "Liste buraya kenara alındı:",
+ "The list is here:": "Liste burada:",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} iki kez yüklenemedi, bu yüzden güncelleme dosyası hatalı görünüyor. Bir daha sunulmayacak; düzeltilmiş olanı çıktığında kendiliğinden görünür. Bilgisayarınızda hiçbir şeyi değiştirmeniz gerekmiyor.",
  "OK": "Tamam",
  "Later": "Daha sonra",
@@ -3726,5 +3731,8 @@
  "Its setup says this isn't the right one.": "Kurulumu bunun doğru dosya olmadığını söylüyor.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "other rolündeki bir girdi denetlenmeden iletilir: check, dumps, extract, sha256 veya contains olmaz.",
  "Other Apps": "Diğer Uygulamalar",
- "Show Other Apps ({n})": "Diğer Uygulamaları Göster ({n})"
+ "Show Other Apps ({n})": "Diğer Uygulamaları Göster ({n})",
+ "Copy Logs": "Günlükleri Kopyala",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "Başlatıcının son yaptıkları, bir şey ters gittiğinde geliştiriciye yapıştırmak için",
+ "Nothing logged yet.": "Henüz kayıt yok."
 }

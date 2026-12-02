@@ -2692,6 +2692,11 @@
  "Built": "已建置",
  "Built again after this update, so it's ready to play.": "此更新後已重新建置，可以直接玩了。",
  "This Update Looks Wrong": "此更新似乎有問題",
+ "Your Game List Couldn't Be Read": "無法讀取你的遊戲清單",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders. Close any program that may be using the list, like a cloud sync or an antivirus, then restart RecompLauncher: your games come back by themselves once it reads.": "RecompLauncher 無法讀取你的遊戲清單，所以你的收藏庫暫時是空的。你的遊戲還在各自的資料夾裡。請關閉可能正在使用這份清單的程式，例如雲端同步或防毒軟體，然後重新啟動 RecompLauncher：清單能讀取後，你的遊戲會自己回來。",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher 無法讀取你的遊戲清單，所以你的收藏庫暫時是空的。你的遊戲還在各自的資料夾裡，清單也保持原樣。請關閉可能正在使用它的程式，例如雲端同步或防毒軟體，然後重新啟動 RecompLauncher。在那之前，你做的變更不會被儲存。",
+ "The list was set aside here:": "清單已移到這裡保存：",
+ "The list is here:": "清單在這裡：",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} 兩次都未能安裝，因此它的更新檔案似乎有問題。它不會再次提供，修正後的版本一推出就會自動出現。您的電腦無需做任何變更。",
  "OK": "確定",
  "Later": "稍後再說",
@@ -3727,5 +3732,8 @@
  "Its setup says this isn't the right one.": "它的安裝程式說這不是正確的檔案。",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "角色為 other 的輸入會不經檢查直接傳遞：不能有 check、dumps、extract、sha256 或 contains。",
  "Other Apps": "其他應用程式",
- "Show Other Apps ({n})": "顯示其他應用程式（{n}）"
+ "Show Other Apps ({n})": "顯示其他應用程式（{n}）",
+ "Copy Logs": "複製日誌",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "啟動器最近的操作紀錄，出問題時可貼給開發者",
+ "Nothing logged yet.": "目前沒有紀錄。"
 }

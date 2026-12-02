@@ -2681,6 +2681,11 @@
  "Built": "Compilado",
  "Built again after this update, so it's ready to play.": "Compilado de novo depois desta atualização, então está pronto para jogar.",
  "This Update Looks Wrong": "Esta atualização parece com defeito",
+ "Your Game List Couldn't Be Read": "Não foi possível ler sua lista de jogos",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders. Close any program that may be using the list, like a cloud sync or an antivirus, then restart RecompLauncher: your games come back by themselves once it reads.": "O RecompLauncher não conseguiu ler a lista dos seus jogos, então sua biblioteca está vazia por enquanto. Seus jogos continuam nas pastas deles. Feche qualquer programa que possa estar usando a lista, como uma sincronização na nuvem ou um antivírus, e abra o RecompLauncher de novo: seus jogos voltam sozinhos assim que ela puder ser lida.",
+ "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "O RecompLauncher não conseguiu ler a lista dos seus jogos, então sua biblioteca está vazia por enquanto. Seus jogos continuam nas pastas deles, e a lista fica como está. Feche qualquer programa que possa estar usando ela, como uma sincronização na nuvem ou um antivírus, e abra o RecompLauncher de novo. Até lá, as mudanças que você fizer não são salvas.",
+ "The list was set aside here:": "A lista foi deixada de lado aqui:",
+ "The list is here:": "A lista está aqui:",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "O RecompLauncher {to} não instalou duas vezes, então o arquivo de atualização parece com defeito. Ele não será oferecido de novo, e um corrigido aparece sozinho assim que sair. Você não precisa mudar nada no seu PC.",
  "OK": "OK",
  "Later": "Mais tarde",
@@ -3716,5 +3721,8 @@
  "Its setup says this isn't the right one.": "A configuração dele diz que este não é o arquivo certo.",
  "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Uma entrada com a função other é passada sem verificação: sem check, dumps, extract, sha256 nem contains.",
  "Other Apps": "Outros apps",
- "Show Other Apps ({n})": "Mostrar outros apps ({n})"
+ "Show Other Apps ({n})": "Mostrar outros apps ({n})",
+ "Copy Logs": "Copiar registros",
+ "What the launcher did lately, to paste for the developer when something goes wrong": "O que o launcher fez recentemente, para colar para o desenvolvedor quando algo der errado",
+ "Nothing logged yet.": "Nada registrado ainda."
 }

@@ -824,6 +824,7 @@
         ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}</div>
       <div class="ph-panel ph-set" data-key="help"><h3>${esc(t('Help and Privacy'))}</h3>
         ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
+        ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
         ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}</div>
       <div class="ph-panel ph-set" data-key="over"><h3>${esc(t('Start Over'))}</h3>
@@ -2189,6 +2190,14 @@
       case 'discord': return invoke('open_url', { url: discordUrl() }).catch(fail);
       case 'site': return invoke('open_url', { url: SITE }).catch(fail);
       case 'kofi': return invoke('open_url', { url: KOFI }).catch(fail);
+      case 'copy-logs': {
+        let log = '';
+        try { log = await invoke('android_log'); } catch (e) { return fail(e); }
+        if (!log) return toast(t('Nothing logged yet.'));
+        const head = `RecompLauncher ${S.version || ''} · ${engine()}\n\n`;
+        try { await navigator.clipboard.writeText(head + log); buzz('ok'); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
+        return;
+      }
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();
