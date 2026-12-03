@@ -1224,9 +1224,10 @@ function poster(a, mine, inst, wide, w, rank, move) {
   // Only two feature flags on a card: Easy Setup and the versions count (icons when both). Great
   // on Deck, Handhelds and the project's state are on the game's page.
   // A chart's rank takes the top-left corner as a plain number in a square (gold for the top three,
-  // like the website); what's usually there moves down under it.
+  // like the website). Like the site, that row's covers show only the rank and its change: no
+  // Installed or In Library tag in that corner (Update and Playing stay in theirs).
   const rk = rank ? `<span class="badge rank${rank <= 3 ? ' top' : ''}" title="${esc(tf('Number {n} this week', { n: rank }))}">${fmtNum(rank)}</span>` : '';
-  const down = (h) => (rank ? h.replace('class="badge tl', 'class="badge tl low') : h);
+  const down = (h) => (rank && h.includes('class="badge tl') ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
   if (wide) {

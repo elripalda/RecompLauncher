@@ -2933,7 +2933,6 @@ body.light .su-req{color:#8a5300}
 .badge.rank{top:10px;left:10px;min-width:34px;height:34px;padding:0 9px;justify-content:center;border-radius:6px;color:#0b0f14;background:rgba(244,248,252,.92);font:800 17px/1 Archivo,Figtree,sans-serif;font-stretch:108%;letter-spacing:0;border:0;backdrop-filter:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .badge.rank.top{background:#f5c451}
 body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{background:#f5c451}
-.badge.tl.low{top:52px}.badge.tl.state.lower{top:82px}
 .badge.easy.ico{padding:0 7px}
 /* How it moved since last week: a small dark chip in the cover's bottom-right corner, as on the website. */
 .badge.tmove{top:auto;left:auto;right:8px;bottom:8px;height:auto;padding:4px 7px;gap:2px;border-radius:6px;background:rgba(8,14,26,.88);font:800 11.5px/1 Figtree,sans-serif;letter-spacing:.02em;white-space:nowrap}
@@ -2985,7 +2984,6 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 .poster img.cvl,.tv-poster img.cvl{position:absolute;inset:auto;left:50%;top:calc(var(--cvl-y,0) * 100%);width:calc(var(--cvl-s,1) * 100%);height:auto;object-fit:fill;transform:translateX(-50%);opacity:1;z-index:1;pointer-events:none}
 .poster.cvl-push>img:not(.cvl),.tv-poster.cvl-push>img:not(.cvl){top:calc(var(--cvl-h) * 100%);height:calc(100% - var(--cvl-h) * 100%)}
 .poster.cvl-on .badge.tl,.poster.cvl-on .badge.tr{top:calc(var(--cvl-top) * 100% + 9px)}.poster.cvl-on .badge.rank{top:calc(var(--cvl-top) * 100% + 10px)}
-.poster.cvl-on .badge.tl.low{top:calc(var(--cvl-top) * 100% + 52px)}
 .tv-poster.cvl-on .tv-badge,.tv-poster.cvl-on .tv-rank{top:calc(var(--cvl-top) * 100% + 12px)}
 /* The cloud save status above Play (account.js): a coloured line, not a button. Its colour says
    the state: green in the cloud, cyan working, amber waiting or a choice, red stuck, grey no
