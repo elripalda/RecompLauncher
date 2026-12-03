@@ -3,101 +3,82 @@
 > [!NOTE]
 > This is a beta. Things may change or break while we're in beta. Thanks for your patience.
 
-**RecompLauncher is now on Android.** 0.95 Beta 1 comes out for Windows, Mac, Linux and Android on the same day, with a new look across the whole launcher, Recomp Achievements in open beta, and a big round of fixes from more than 120 changes since Beta 70.
-
-## ✨ Highlights
-
-- 📱 **RecompLauncher for Android.** The first release of the Android app: a phone layout made for touch, Big Picture for controllers, achievements, cloud saves and Easy Setup with your own game copies.
-- 🎨 **A new look everywhere.** Rounder corners, flat buttons, feature icons and a panel beside Play, on the desktop, in Big Picture and on phones.
-- 🏆 **Recomp Achievements open beta.** Unlocks are sent more reliably, wait safely when you're offline, and show up on your profile.
-- 🛠️ **Easy Setup now comes from developers.** See [the note below](#-easy-setup-comes-from-developers-now).
-- 🐧 **Linux and Mac builds from their own release.** Recomps that ship their Linux or Mac build separately install and update properly.
-
-## 🛠️ Easy Setup comes from developers now
-
-We no longer write our own setup profiles for recomps. **Easy Setup is added by each game's developer**, in their own project, so it always matches the build you download.
-
-- Games that were set up with one of our older profiles keep working. They move over to **Set Up by You** once, keeping the program, launch options and save folder they already used.
-- The Easy Setup badge, tag and filter only show games whose developer added support.
-
-**Want Easy Setup for a game you play?** Ask its developer to add RecompLauncher support. Our [developer guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/ADD-SUPPORT.md) shows them how, and it only takes one small file. Thanks @Xarishark ([#666](https://github.com/elripalda/RecompLauncher/pull/666), [#667](https://github.com/elripalda/RecompLauncher/pull/667))
+**RecompLauncher is now on Android.** 0.95 Beta 1 comes out on Windows, Mac, Linux and Android on the same day. It also brings a new look across the whole launcher, Recomp Achievements in open beta, and more than 120 improvements and fixes since Beta 70.
 
 ## 📱 RecompLauncher for Android
 
-The first Android release. It runs on Android 8 or newer, on 64-bit phones, tablets, handhelds and TVs. Download it from [recomplauncher.com/get](https://recomplauncher.com/get).
+Our first Android release. It runs on Android 8 or newer, on 64-bit phones, tablets, handhelds and TVs. Get it at [recomplauncher.com/get](https://recomplauncher.com/get).
 
-- **Made for your phone.** Home, Catalog, Library and Settings on a floating menu, with swipes between tabs. More rows on Home by kind of game and by what you play, each with See All. A Sort button in the Catalog (Popular, Newest, Recently Updated, Most Played, Alphabetical). Trending shows how each game moved this week.
-- **Big Picture for controllers.** A phone Big Picture with Cover Flow, and Full Big Picture that fills the screen around the camera. A controller works the moment you pick it up, and you're offered the right view for it.
-- **Achievements.** An Achievements tab, your profile and leaderboard, achievements on game pages, and unlocks from phone games.
-- **Cloud saves.** Back up your saves, see everything in your cloud (PC saves too), and share saves between your phone and PC for games that support it.
-- **Easy Setup with your own copies.** RecompLauncher finds your game copies on the phone and offers them in each game's file picker. Games that need one get an Easy Setup sheet right after installing.
-- **Bring Your Own Recomps.** Add any game already on your phone to your Library.
-- **Comfortable on any phone.** Display size (90%, 100% or 110%), Optimization Mode that turns itself on for older phones, Bold Text, Reduce Transparency and Reduce Motion. Arabic shows every tab correctly.
-- **Help when you need it.** Copy Logs and Report a Problem in Settings.
+- **Made for Touch**: Home, Catalog, Library and Settings sit on a floating menu, and you swipe between tabs. Home has rows for each kind of game and for what you play, each with See All. The Catalog can sort by Popular, Newest, Recently Updated, Most Played or Alphabetical.
+- **Big Picture for Controllers**: pick up a controller and it works right away. Choose the phone's own Big Picture with Cover Flow, or Full Big Picture, which fills the screen around the camera.
+- **Achievements on Your Phone**: an Achievements tab, your profile and leaderboard, achievements on every game page, and unlocks from the games you play on your phone.
+- **Cloud Saves**: back up your saves, see everything in your cloud (PC saves too), and carry saves between your phone and PC for games that support it.
+- **Easy Setup With Your Own Copies**: RecompLauncher finds the game copies on your phone and offers them in each game's file picker. A game that needs setting up opens its Easy Setup sheet right after it installs.
+- **Bring Your Own Recomps**: add any game that's already on your phone to your Library.
+- **Comfortable on Any Phone**: Display Size (90%, 100% or 110%), an Optimization Mode that switches on by itself on older phones, Bold Text, Reduce Transparency and Reduce Motion.
+- **Help When You Need It**: Copy Logs and Report a Problem, both in Settings.
 
-> [!IMPORTANT]
-> Used an Android test build? Uninstall it first. The release is signed differently, so it won't install over a test build. Updates after this one install over it as normal.
+## 🛠️ Easy Setup Now Comes From Developers
 
-## 🎨 New look
+We no longer write our own setup profiles for recomps. **Each game's developer now adds Easy Setup** in their own project, so it always matches the build you download.
 
-- **One look across the launcher:** rounder corners, flat buttons, feature icons on game pages, a panel beside Play, a cleaner Catalog panel, and the same style in Big Picture and on phones ([#912](https://github.com/elripalda/RecompLauncher/pull/912))
-- **The logo follows the theme:** white in OLED, black in Light, on the desktop and in Big Picture ([#908](https://github.com/elripalda/RecompLauncher/pull/908))
-- **Text at 100% is a little smaller,** so more fits on screen ([#906](https://github.com/elripalda/RecompLauncher/pull/906))
-- **The game page holds still:** the column beside the tabs stays put when you switch tabs ([#907](https://github.com/elripalda/RecompLauncher/pull/907))
-- **The Home banner says why each game is there,** with bigger logos ([#749](https://github.com/elripalda/RecompLauncher/pull/749)). Its reasons are translated and its dates count calendar days. Thanks @Xarishark ([#888](https://github.com/elripalda/RecompLauncher/pull/888))
-- Games in a series show the covers the catalog has now ([#808](https://github.com/elripalda/RecompLauncher/pull/808))
+- Games you set up with one of our older profiles keep working. They switch to **Set Up by You** once and keep the program, launch options and save folder they already used.
+- The Easy Setup badge, tag and filter only show games whose developer has added support.
 
-## 🏆 Recomp Achievements (open beta)
+**Want Easy Setup for a game you play?** Ask its developer to add RecompLauncher support. Our [developer guide](https://github.com/elripalda/RecompLauncher/blob/main/docs/ADD-SUPPORT.md) shows them how, and it only takes one small file. (Thanks @Xarishark)
 
-- The Achievements page and Full Big Picture use open beta wording: anyone signed in can earn them ([#744](https://github.com/elripalda/RecompLauncher/pull/744), [#813](https://github.com/elripalda/RecompLauncher/pull/813))
-- **Unlocks waiting to reach your profile** show in the Achievements tab ([#738](https://github.com/elripalda/RecompLauncher/pull/738))
-- **Nothing gets lost offline:** check-ins that couldn't be sent go with the next one, and one refused session never blocks the rest ([#737](https://github.com/elripalda/RecompLauncher/pull/737), [#734](https://github.com/elripalda/RecompLauncher/pull/734))
-- A store file that can't be read is kept, never written over, and only the website itself can turn achievements off ([#735](https://github.com/elripalda/RecompLauncher/pull/735), [#736](https://github.com/elripalda/RecompLauncher/pull/736))
-- Achievement makers' test unlocks stay apart from real ones, and the developer docs explain community-made lists ([#750](https://github.com/elripalda/RecompLauncher/pull/750), [#751](https://github.com/elripalda/RecompLauncher/pull/751))
+## ✨ New Features
 
-## 🧩 Setup and your games
+- **A New Look**: rounder corners, flat buttons, an icon for each feature on game pages, a panel beside Play and a cleaner Catalog panel. Big Picture and the Android app share the same style.
+- **Recomp Achievements Open Beta**: anyone who's signed in can earn achievements. Unlocks still waiting to reach your profile show in the Achievements tab, and the game page tab is marked Beta.
+- **Linux and Mac Builds From Their Own Release**: when a developer ships the Linux or Mac build in a separate release, you get that build. It installs, updates and shows as up to date like any other. (Thanks @Xarishark)
+- **Keep Found Games Out of Your Library**: a new setting keeps games that RecompLauncher finds on your drives out of your Library. (Thanks @Magikdidi24)
+- **Switch Keys Per Game**: pick the keys file for each Switch game, and a game's requirements can now ask for any kind of file. (Thanks @Xarishark)
+- **Setup Files a Project Needs**: a setup step can ask for a file or folder that only its project uses, and tells you exactly which file is wrong. (Thanks @Xarishark)
 
-- **Play only runs portable games.** RecompLauncher never runs an installer or setup program on Play. A download that's only an installer says so in one line. Thanks @Xarishark ([#864](https://github.com/elripalda/RecompLauncher/pull/864))
-- **Switch keys are picked per game,** and a game's requirements can ask for any kind of file. Thanks @Xarishark ([#872](https://github.com/elripalda/RecompLauncher/pull/872))
-- A setup step can ask for a file or folder only its project needs, and tell you exactly which file is wrong. Thanks @Xarishark ([#861](https://github.com/elripalda/RecompLauncher/pull/861))
-- An update or DLC already inside your .nup shows as included. Thanks @Xarishark ([#857](https://github.com/elripalda/RecompLauncher/pull/857))
-- The ROM picker shows .7z next to .zip for cartridge consoles. Thanks @Magikdidi24 ([#674](https://github.com/elripalda/RecompLauncher/pull/674))
-- A Linux setup that fails no longer leaves its game marked as set up. Thanks @Magikdidi24 ([#675](https://github.com/elripalda/RecompLauncher/pull/675))
-- A step that prints text that isn't UTF-8 keeps running. Thanks @thehobbit85 ([#745](https://github.com/elripalda/RecompLauncher/pull/745))
-- Shortcuts to a game you set up yourself start it the same way Play does. Thanks @Xarishark ([#869](https://github.com/elripalda/RecompLauncher/pull/869))
-- A moved game's launch options only follow paths inside its old folder. Thanks @Xarishark ([#839](https://github.com/elripalda/RecompLauncher/pull/839))
-- New in Settings: **keep found games out of the Library.** Thanks @Magikdidi24 ([#671](https://github.com/elripalda/RecompLauncher/pull/671))
+## 🔧 Improvements
 
-## 🔄 Installs and updates
+- **A Home Banner That Explains Itself**: each game on the Home banner says why it's there, with bigger logos. The reasons are translated, and dates count calendar days. (Thanks @Xarishark)
+- **Lighter on Your PC**: the launcher refreshes your library, play time and Home every 30 minutes, and only while it's on screen. Cover placeholders stop shimmering once no picture is coming, and looping animations rest after a minute with nobody at the launcher.
+- **More on Screen**: text at 100% is a little smaller, so more fits.
+- **Steadier Game Pages**: the column beside the tabs stays in place when you switch tabs.
+- **The Logo Follows Your Theme**: white in OLED and black in Light, on the desktop and in Big Picture.
+- **Play Only Runs Games**: Play never starts an installer or setup program, and a download that's only an installer tells you so. (Thanks @Xarishark)
+- **Smarter Updates Tab**: it checks again which releases have a build after your installed build changes, and Go to the Newest picks the newest one that does. (Thanks @luisotavio-dev)
+- **Only Updates You Can Install**: the update check skips a newest release that has no build for your PC, like Install already does, and tool downloads are never taken for the game. (Thanks @Xarishark)
+- **Setup Options for Proton Games**: a Windows build played through Proton gets the setup options made for Windows. (Thanks @Xarishark)
+- **Clearer Free Up Space**: for a game that keeps what it needs, it now says updates build from what the game kept. (Thanks @Xarishark)
+- **Your Game Keeps the Controller**: a running game keeps the controller until you switch back to the launcher.
+- **Easier Big Picture Settings**: tapping a choice picks it, and each settings tab opens on its first setting.
+- **Clearer Cloud Saves**: if a save wasn't copied after you played, the launcher tells you why. (Thanks @Magikdidi24)
+- **Better File Pickers**: the ROM picker shows .7z next to .zip for cartridge consoles (thanks @Magikdidi24), and an update or DLC already inside your .nup shows as included (thanks @Xarishark).
+- **Better Translations**: plural forms follow the number, rankings like "No. 3 This Week" read right, Star on GitHub follows your language, and French uses "vous". (Thanks @Magikdidi24 and @Xarishark)
+- **Series Covers**: games in a series show the latest covers from the catalog.
 
-- **Linux and Mac builds from their own release:** when a recomp puts its Linux or Mac build in a separate release, that's the one you get, and it shows as checked and latest ([#773](https://github.com/elripalda/RecompLauncher/pull/773)). Thanks @Xarishark ([#890](https://github.com/elripalda/RecompLauncher/pull/890))
-- A file the developer replaced on GitHub under the same name is downloaded again ([#898](https://github.com/elripalda/RecompLauncher/pull/898))
-- The Updates tab checks again which releases have a build after your installed build changes, and Go to the Newest picks the newest one that does. Thanks @luisotavio-dev ([#702](https://github.com/elripalda/RecompLauncher/pull/702), [#703](https://github.com/elripalda/RecompLauncher/pull/703))
+## 🐛 Fixes
 
-## 🎮 Controllers and Big Picture
+- Fixed a library file that couldn't be read getting saved over. It's now set aside, so nothing is lost. (Thanks @Xarishark)
+- Fixed the launcher not starting when one page failed to draw. (Thanks @Xarishark)
+- Fixed Home stopping working after the launcher refreshed. (Thanks @thehobbit85)
+- Fixed a file the developer replaced on GitHub under the same name not downloading again.
+- Fixed achievement check-ins that couldn't be sent while offline. They now go with the next one, and one refused session no longer blocks the rest.
+- Fixed shortcuts to a game you set up yourself starting it differently from Play. (Thanks @Xarishark)
+- Fixed a moved game's launch options following paths outside its old folder. (Thanks @Xarishark)
+- Fixed setup stopping when a step printed text that isn't UTF-8. (Thanks @thehobbit85)
+- Fixed the Catalog's filter row in Big Picture running under the scroll bar.
+- Fixed a Big Picture install sitting on Getting Ready for good, mostly on Steam Deck. (Thanks @Xarishark)
+- Fixed an error each time you left Big Picture.
+- Fixed games ignoring launcher settings because a new ini file was written `key = value`. It's now `key=value`. (Thanks @Xarishark)
+- Fixed Easy Setup accepting an Xbox 360 title update or DLC as the game. (Thanks @Xarishark)
+- Fixed a game with no achievement list yet showing "1 of 0".
+- **Windows**: fixed the launcher closing when you opened it again while it was starting. (Thanks @thehobbit85)
+- **Linux**: fixed a library drive formatted for Windows being refused, and a failed setup leaving its game marked as set up. (Thanks @Magikdidi24)
+- **Android**: fixed "Sessions 0" next to "Under a minute", and "1 Players", on the game page.
 
-- **A running game keeps the controller** until you switch back to the launcher ([#754](https://github.com/elripalda/RecompLauncher/pull/754))
-- In Big Picture settings, tapping a choice picks it, and the panel shows the first setting when its tab has focus ([#887](https://github.com/elripalda/RecompLauncher/pull/887), [#809](https://github.com/elripalda/RecompLauncher/pull/809))
-- The Catalog's filter row in Big Picture stops before the scroll bar ([#919](https://github.com/elripalda/RecompLauncher/pull/919))
+## 🧑‍💻 For Developers
 
-## ☁️ Cloud saves
-
-- If a save wasn't copied after you played, the launcher tells you why. Thanks @Magikdidi24 ([#676](https://github.com/elripalda/RecompLauncher/pull/676))
-- Phones and PCs share cloud saves for games that support it ([#791](https://github.com/elripalda/RecompLauncher/pull/791))
-
-## 🛡️ Stability
-
-- **Your library is safe:** a library file that can't be read is set aside, never saved over. Thanks @Xarishark ([#720](https://github.com/elripalda/RecompLauncher/pull/720))
-- A page that fails to draw no longer stops the launcher from starting. Thanks @Xarishark ([#819](https://github.com/elripalda/RecompLauncher/pull/819))
-- **Windows:** opening the launcher again while it's starting no longer closes it. Thanks @thehobbit85 ([#748](https://github.com/elripalda/RecompLauncher/pull/748))
-- **Linux:** a library drive formatted for Windows is tried instead of refused. Thanks @Magikdidi24 ([#679](https://github.com/elripalda/RecompLauncher/pull/679))
-- Home keeps working after the launcher refreshes. Thanks @thehobbit85 ([#706](https://github.com/elripalda/RecompLauncher/pull/706))
-- The launcher checks your library, play time and Home every 30 minutes, and only while it's in front, so it's lighter on your PC and our servers ([#867](https://github.com/elripalda/RecompLauncher/pull/867))
-
-## 🌍 Languages
-
-- Plural forms where a number changes the words, and rankings like "No. 3 This Week" read right. Thanks @Magikdidi24 and @Xarishark ([#672](https://github.com/elripalda/RecompLauncher/pull/672), [#877](https://github.com/elripalda/RecompLauncher/pull/877))
-- Star on GitHub updates when you change language, and French uses "vous". Thanks @Xarishark ([#891](https://github.com/elripalda/RecompLauncher/pull/891))
+- The Developer tab now flags a path outside `{install}` and `{data}`, and a `*` before the last part of a saves path. (Thanks @Xarishark)
+- The [developer docs](https://github.com/elripalda/RecompLauncher/tree/main/docs) now list the workarounds a recomp must not use, and how to keep save entries in place when moving to `{data}`. (Thanks @Xarishark)
 
 ## 📥 Downloads
 
@@ -105,11 +86,13 @@ The first Android release. It runs on Android 8 or newer, on 64-bit phones, tabl
 | --- | --- |
 | Windows 10 or 11 | `RecompLauncher_0.95.0-beta.1_x64-setup.exe` |
 | Mac (Apple Silicon) | `RecompLauncher_0.95.0-beta.1_aarch64.dmg` |
-| Linux | `RecompLauncher_0.95.0-beta.1_amd64.AppImage` or `.deb`, Arch package |
+| Linux | `RecompLauncher_0.95.0-beta.1_amd64.AppImage`, `.deb` or the Arch package |
 | Android 8 or newer (64-bit) | `RecompLauncher_0.95.0-beta.1_arm64.apk` |
 
 ## 💙 Thanks
 
-A big thank you to everyone who built this one: @Xarishark, @Magikdidi24, @thehobbit85 and @luisotavio-dev.
+A big thank you to everyone who built this release: @Xarishark, @Magikdidi24, @thehobbit85 and @luisotavio-dev.
 
-And to every developer adding RecompLauncher support to their recomp: you're what makes Easy Setup possible. Keep the logs coming from the crash window and Settings → Beta. Every one helps make the next beta better.
+And to every developer adding RecompLauncher support to their recomp: you make Easy Setup possible. Special thanks to the Afro Samurai Recomp and Forza Horizon 1 ReImagined developers for helping us find setup gaps. Keep sending logs from the crash window and Settings → Beta. Every one helps make the next beta better.
+
+**Full list of changes**: [Beta 70 to 0.95 Beta 1](https://github.com/elripalda/RecompLauncher/compare/v0.90.0-beta.70...v0.95.0-beta.1)
