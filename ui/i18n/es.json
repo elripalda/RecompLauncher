@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "Comprobado hace 1 min",
  "Checked {n} min ago": "Comprobado hace {n} min",
  "Checked 1 hour ago": "Comprobado hace 1 hora",
- "Checked {n} hours ago": "Comprobado hace {n} horas"
+ "Checked {n} hours ago": "Comprobado hace {n} horas",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "No hay ningún sitio donde informar de esto. Su desarrollador no acepta informes de errores desde launchers."
 }

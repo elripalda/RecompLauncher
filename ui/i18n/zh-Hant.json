@@ -3863,5 +3863,6 @@
  "Checked 1 min ago": "1 分鐘前檢查過",
  "Checked {n} min ago": "{n} 分鐘前檢查過",
  "Checked 1 hour ago": "1 小時前檢查過",
- "Checked {n} hours ago": "{n} 小時前檢查過"
+ "Checked {n} hours ago": "{n} 小時前檢查過",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "沒有地方可以回報這個問題。其開發者不接受來自啟動器的錯誤回報。"
 }

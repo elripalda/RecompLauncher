@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "Controllato 1 min fa",
  "Checked {n} min ago": "Controllato {n} min fa",
  "Checked 1 hour ago": "Controllato 1 ora fa",
- "Checked {n} hours ago": "Controllato {n} ore fa"
+ "Checked {n} hours ago": "Controllato {n} ore fa",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Non c'è un posto dove segnalarlo. Il suo sviluppatore non accetta segnalazioni di bug dai launcher."
 }

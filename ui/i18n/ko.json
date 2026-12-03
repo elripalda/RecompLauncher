@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "1분 전에 확인함",
  "Checked {n} min ago": "{n}분 전에 확인함",
  "Checked 1 hour ago": "1시간 전에 확인함",
- "Checked {n} hours ago": "{n}시간 전에 확인함"
+ "Checked {n} hours ago": "{n}시간 전에 확인함",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "이 문제를 신고할 곳이 없습니다. 개발자가 런처에서 보내는 버그 신고를 받지 않습니다."
 }

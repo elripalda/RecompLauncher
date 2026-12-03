@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "1 min geleden gecontroleerd",
  "Checked {n} min ago": "{n} min geleden gecontroleerd",
  "Checked 1 hour ago": "1 uur geleden gecontroleerd",
- "Checked {n} hours ago": "{n} uur geleden gecontroleerd"
+ "Checked {n} hours ago": "{n} uur geleden gecontroleerd",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Er is geen plek om dit te melden. De ontwikkelaar accepteert geen bugmeldingen via launchers."
 }

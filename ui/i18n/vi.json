@@ -3982,5 +3982,6 @@
  "Checked 1 min ago": "Đã kiểm tra 1 phút trước",
  "Checked {n} min ago": "Đã kiểm tra {n} phút trước",
  "Checked 1 hour ago": "Đã kiểm tra 1 giờ trước",
- "Checked {n} hours ago": "Đã kiểm tra {n} giờ trước"
+ "Checked {n} hours ago": "Đã kiểm tra {n} giờ trước",
+ "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Không có nơi nào để báo cáo lỗi này. Nhà phát triển không nhận báo cáo lỗi từ các trình khởi chạy."
 }
