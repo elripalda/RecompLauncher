@@ -507,16 +507,54 @@ async function addRomFolder() {
   await saveSettings({ rom_dirs: uniq([...(S.settings.rom_dirs || []), typeof p === 'string' ? p : p.path]) });
   return scanRoms();
 }
-// Make Console Folders: a folder for each console, in Games/ROMs (the one a Flatpak reads without
-// the system's picker) or in one the player picks, on any disk. The core makes them and says what
-// the ROM folders become, so a folder already listed is never scanned twice.
+// Which folder gets the console folders: the ROM folders listed in Settings, each with whether it
+// can take them (the core says: empty, or holding only console folders made before), and a way to
+// add an empty one. Resolves to 'dir:<path>', 'pick' or null.
+async function pickTreeFolder() {
+  const dirs = S.settings.rom_dirs || [];
+  const states = dirs.length ? (await invoke('console_folders_targets', { folders: dirs }).catch(fail)) || [] : [];
+  const SAY = {
+    empty: t('Empty'),
+    consoles: t('Has console folders. The missing ones are added.'),
+    files: t('Has files in it, so it can\'t be used.'),
+    drive: t('A whole drive. Use a folder on it.'),
+    missing: t('Not found. Is its drive connected?'),
+  };
+  const ok = (s) => s.state === 'empty' || s.state === 'consoles';
+  const card = (s, i) => (ok(s)
+    ? `<button type="button" class="pick-card pick-btn" data-x="d${i}"><b class="path">${esc(s.dir)}</b><span>${esc(SAY[s.state])}</span></button>`
+    : `<div class="pick-card off" aria-disabled="true"><b class="path">${esc(s.dir)}</b><span>${esc(SAY[s.state] || '')}</span></div>`);
+  const none = states.some(ok) ? '' : `<p class="muted">${esc(dirs.length ? t('None of your ROM folders is empty. Add an empty one to make them in.') : t('You have no ROM folders yet. Add an empty one to make them in.'))}</p>`;
+  const title = t('Where Should the Console Folders Go?');
+  const html = `<h2>${esc(title)}</h2><p>${esc(t('A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.'))}</p>${none}
+    <div class="pick-list">${states.map(card).join('')}<button type="button" class="pick-card pick-btn" data-x="pick"><b>${esc(t('Add an Empty Folder…'))}</b><span>${esc(t('Pick or make an empty folder. It joins your ROM folders.'))}</span></button></div>`;
+  return new Promise((res) => {
+    let picked = null;
+    const box = modal(html, (x, close) => {
+      const k = x.dataset.x, s = k && k[0] === 'd' ? states[Number(k.slice(1))] : null;
+      if (k === 'pick') picked = 'pick';
+      else if (s) picked = 'dir:' + s.dir;
+      else return;
+      close();
+    }, title);
+    new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
+  });
+}
+// Create Console Folders: a folder for each console in an empty folder (one of the player's ROM
+// folders, or a new one they add). The core checks it's empty again, makes them and says what the
+// ROM folders become, so a folder already listed is never scanned twice.
 async function makeConsoleFolders() {
-  const intro = `<p>${esc(t('A folder for each console, to sort your ROMs and disc images into. Files already there stay where they are.'))}</p>`;
-  const where = await ask(t('Make Console Folders'), intro, [{ label: t('Choose Another…'), v: 'pick' }, { label: t('In Games/ROMs'), v: 'games', main: true }]);
+  const where = await pickTreeFolder();
   if (!where) return;
-  const picked = where === 'games' ? await invoke('games_rom_folder').catch(fail) : await pickFile({ title: t('Where to make the console folders'), directory: true }).catch(fail);
-  if (!picked) return;
-  const dir = typeof picked === 'string' ? picked : picked.path;
+  let dir = where.startsWith('dir:') ? where.slice(4) : '';
+  if (where === 'pick') {
+    const p = await pickFile({ title: t('An empty folder for your console folders'), directory: true }).catch(fail);
+    if (!p) return;
+    dir = typeof p === 'string' ? p : p.path;
+    const [st] = (await invoke('console_folders_targets', { folders: [dir] }).catch(fail)) || [];
+    if (!st) return;
+    if (st.state !== 'empty' && st.state !== 'consoles') return toast(t('That folder has files in it. Pick an empty one, or make a new folder in the picker.'), true);
+  }
   const made = await invoke('console_folders_make', { dir }).catch(fail);
   if (!made) return;
   // Looked through only when the list changed: new console folders are empty. What was made is
@@ -526,10 +564,9 @@ async function makeConsoleFolders() {
     await saveSettings({ rom_dirs: made.rom_dirs });
     await scanRoms();
   }
-  // The core picks the place: a ROMs folder inside a picked folder that holds other things.
-  const at = made.dir || dir, folders = made.failed.join(', ');
-  if (folders) toast(tf('Couldn\'t make {folders} in {dir}. The other console folders are there.', { folders, dir: at }));
-  else toast(tf('Console folders made in {dir}.', { dir: at }));
+  const folders = made.failed.join(', ');
+  if (folders) toast(tf('Couldn\'t make {folders} in {dir}. The other console folders are there.', { folders, dir }));
+  else toast(tf('Console folders made in {dir}.', { dir }));
 }
 // The folder names the scanner reads a console from, by console, from the core's own list, so
 // what this shows is what it follows.

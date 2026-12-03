@@ -1400,6 +1400,10 @@ body.light .acc-lv i::before{background:#D9A21B}
 .pick-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:6px 0 4px}
 .pick-card{display:flex;flex-direction:column;gap:3px;padding:14px 16px;border-radius:14px;background:var(--fill2);border:1px solid var(--line)}
 .pick-card b{font-size:15px;margin-bottom:2px}.pick-card span{color:var(--muted);font-size:13px}
+/* A list of places to pick one (Create Console Folders): one per line; a place that can't be picked is dimmed. */
+.pick-list{display:grid;gap:10px;margin:6px 0 4px}
+.pick-list .pick-card b.path{font-family:ui-monospace,Consolas,monospace;font-size:13.5px;overflow-wrap:anywhere}
+.pick-card.off{opacity:.5}
 .oob-cloud svg{color:var(--cyan);stroke:currentColor}
 /* Cloud saves for every game? (account.js pickCloudAll), asked once after signing in. On top, this
    PC and any PC with the account between them, a save flowing along the dotted lines; then the two
