@@ -452,10 +452,10 @@ Which input for which file:
    your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
 5. **Keys:** `"role": "key"` with `"formats": [{"type": "file", "extensions": ["keys"]}]`, one input
    per file: prod.keys and title.keys are two rows (a profile can have up to 32 file or folder
-   inputs). The player picks them for this game; nothing is kept for every game. **Switch and
-   Switch 2 recomps should accept `.nup` first, the preferred format (unencrypted, no keys, and it
-   can hold the update and DLC), and ask for keys only for XCI/NSP**, by naming them in `requires`
-   on that format. [Recomp Standards](#the-basics) says why, and names the tools a player makes a
+   inputs). The player picks them for this game; nothing is kept for every game. **A recomp for
+   either Switch console should accept `.nup` first, the preferred format on both Switch consoles
+   (unencrypted, no keys, and it can hold the update and DLC), and for a Switch NSP or XCI, ask
+   for keys**, by naming them in `requires` on that format. [Recomp Standards](#the-basics) says why, and names the tools a player makes a
    .nup with:
 
    ```json
@@ -1308,21 +1308,21 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch, Switch 2 | NUP first, the preferred format (no keys needed; see below), and NSP and XCI with the player's keys, not only extracted exefs/romfs |
+| Switch (both consoles) | NUP first, the preferred format (no keys needed; see below), and on the original Switch NSP and XCI with the player's keys, not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
 CHD is the format most disc-based backups come in, and the one players ask for most. Reading it is a small library ([libchdr](https://github.com/rtissera/libchdr), BSD licensed).
 
-**For Switch and Switch 2, `.nup` is the preferred format.** One `.nup` can hold the base game with its update and DLC, so Easy Setup shows those rows as included and asks for nothing more ([An update or DLC in the player's .nup](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)). It's unencrypted, so no prod.keys or title.keys are needed. And a player can make one from what they already have, an extracted exefs/romfs folder or an XCI/NSP, with their own dump and their own keys, using one of these tools:
+**`.nup` is the preferred format on both Switch consoles.** A `.nup`, for a game on either Switch console, can hold the base game with its update and DLC, so Easy Setup shows those rows as included and asks for nothing more ([An update or DLC in the player's .nup](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)). It's unencrypted, so no prod.keys or title.keys are needed. And a player can make one from what they already have, an extracted exefs/romfs folder or a Switch XCI/NSP, with their own dump and their own keys, using one of these tools:
 
 - [NUP](https://github.com/a55uka/nup), the official tool
 - [Game Format Converter](https://github.com/Mr-Shizzy/Game-Format-Converter)
 - [Game Format Converter Enhanced](https://github.com/Xarishark/Game-Format-Converter-Enhanced), which also converts encrypted XCI/NSP files with the player's own keys
 
-Accept `.nup` first, then NSP and XCI with the player's keys where you can read them.
+Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you can read it.
 
-**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch and Switch 2 NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
+**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 
 **Check the copy, then say what's wrong.** If you know the good dumps (from [Redump](http://redump.org) or [No-Intro](https://no-intro.org)), check against them. When a file is wrong, say why in one line ("This is the PAL version. The recomp needs the USA one.") instead of crashing later.
 
