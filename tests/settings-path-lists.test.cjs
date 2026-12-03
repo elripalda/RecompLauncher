@@ -62,7 +62,7 @@ test('a folder\'s actions are icon buttons named for screen readers, for that fo
 test('the default library is marked and can\'t be removed or made default again', () => {
   const html = libraryPage({ library_dir: 'C:\\Games', rom_dirs: [] }, libs);
   const row = html.match(/<div class="pl-row">(?:(?!<div class="pl-row">)[^])*?C:\\Games<\/b>[^]*?<\/div><\/div>/)[0];
-  assert.match(row, /<span class="tag pl-def">default<\/span>/);
+  assert.match(row, /<span class="tag pl-def">Default<\/span>/);
   assert.doesNotMatch(row, /lib-default|lib-remove/);
 });
 
@@ -72,9 +72,11 @@ test('with no ROM folders the list says so and still offers to add one', () => {
   assert.doesNotMatch(roms, /pl-row/);
 });
 
-test('a row\'s buttons show on hover or focus, and always on touch screens and in Big Picture', () => {
-  assert.match(css, /\.pl-row \.acts\{opacity:0;/);
-  assert.match(css, /\.pl-row:hover \.acts,\.pl-row:focus-within \.acts\{opacity:1\}/);
-  assert.match(css, /@media \(hover:none\)\{\.pl-row \.acts\{opacity:1\}\}/);
-  assert.match(css, /body\.tv-on \.pl-row \.acts\{opacity:1\}/);
+test('a row\'s buttons show on hover or focus, and always with touch, a controller and in Big Picture', () => {
+  // Hidden, they can't be clicked: a tap on an empty-looking spot never removes a folder.
+  assert.match(css, /\.pl-row \.acts\{opacity:0;pointer-events:none;/);
+  assert.match(css, /\.pl-row:hover \.acts,\.pl-row:focus-within \.acts\{opacity:1;pointer-events:auto\}/);
+  // Any touch screen, a touch laptop's too (its main pointer can hover).
+  assert.match(css, /@media \(hover:none\),\(any-pointer:coarse\)\{\.pl-row \.acts\{opacity:1;pointer-events:auto\}\}/);
+  assert.match(css, /body\.pad-nav \.pl-row \.acts,body\.tv-on \.pl-row \.acts\{opacity:1;pointer-events:auto\}/);
 });
