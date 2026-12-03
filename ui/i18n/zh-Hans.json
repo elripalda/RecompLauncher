@@ -3741,5 +3741,14 @@
  "Copy Logs": "复制日志",
  "What the launcher did lately, to paste for the developer when something goes wrong": "启动器最近的操作记录，出问题时可粘贴给开发者",
  "Nothing logged yet.": "暂无记录。",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "安装意外中止。请重试；如果再次发生，请附上 launcher-trail.log 进行报告。"
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "安装意外中止。请重试；如果再次发生，请附上 launcher-trail.log 进行报告。",
+ "Take this game's achievements off your profile and earn them again.": "将这款游戏的成就从你的个人资料中移除，然后重新获得。",
+ "Reset Achievements": "重置成就",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "这款游戏的所有成就都会从你的个人资料和这台电脑中移除，你可以把它们全部重新以 Ranked 获得。游戏自己的成就文件也会被移到一旁（保留在旧文件旁边），因此游戏会再次显示为未解锁。",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "这款游戏的所有成就都会从你的个人资料和这台电脑中移除，你可以把它们全部重新以 Ranked 获得。",
+ "Your points and Mastered for this game go too. This can't be undone.": "你在这款游戏的积分和精通也会一并移除。此操作无法撤销。",
+ "Close the game first, then reset.": "请先关闭游戏，再重置。",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "无法连接网站，所以没有重置任何内容。请稍后再试。",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "已重置，但无法移动游戏自己的成就文件，所以游戏中仍会显示。请关闭正在使用它的程序后再重置一次。",
+ "Achievements for {name} were reset.": "{name} 的成就已重置。"
 }

@@ -3740,5 +3740,14 @@
  "Copy Logs": "로그 복사",
  "What the launcher did lately, to paste for the developer when something goes wrong": "문제가 생겼을 때 개발자에게 붙여 넣을 수 있는 런처의 최근 동작 기록",
  "Nothing logged yet.": "아직 기록된 내용이 없습니다.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "설치가 예기치 않게 중단되었습니다. 다시 시도해 보시고, 또 그러면 launcher-trail.log를 첨부해 신고해 주세요."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "설치가 예기치 않게 중단되었습니다. 다시 시도해 보시고, 또 그러면 launcher-trail.log를 첨부해 신고해 주세요.",
+ "Take this game's achievements off your profile and earn them again.": "이 게임의 도전 과제를 프로필에서 지우고 다시 달성합니다.",
+ "Reset Achievements": "도전 과제 초기화",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "이 게임의 모든 도전 과제가 프로필과 이 PC에서 지워져, 모두 다시 Ranked로 달성할 수 있습니다. 게임 자체의 도전 과제 파일도 옆으로 옮겨지므로(기존 파일 옆에 남습니다) 게임에서도 다시 잠긴 상태로 보입니다.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "이 게임의 모든 도전 과제가 프로필과 이 PC에서 지워져, 모두 다시 Ranked로 달성할 수 있습니다.",
+ "Your points and Mastered for this game go too. This can't be undone.": "이 게임의 포인트와 마스터도 함께 사라집니다. 되돌릴 수 없습니다.",
+ "Close the game first, then reset.": "먼저 게임을 닫은 다음 초기화하세요.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "웹사이트에 연결할 수 없어 아무것도 초기화되지 않았습니다. 잠시 후 다시 시도하세요.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "초기화했지만 게임 자체의 도전 과제 파일을 옮기지 못해 게임에서는 아직 보입니다. 파일을 사용 중인 프로그램을 닫고 다시 초기화하세요.",
+ "Achievements for {name} were reset.": "{name}의 도전 과제를 초기화했습니다."
 }

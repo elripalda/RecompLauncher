@@ -1598,5 +1598,14 @@
  "Files you have for it. All optional, and you can add them later.": "Les fichiers que vous avez pour lui. Tous facultatifs, et vous pouvez les ajouter plus tard.",
  "Its setup says this isn't the right one.": "Sa configuration indique que ce n’est pas le bon fichier.",
  "Format dependencies must name a required shared key input, or an input with role other, in this profile.": "Les dépendances de format doivent nommer une entrée de clé partagée obligatoire, ou une entrée de rôle other, de ce profil.",
- "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Une entrée de rôle other est transmise sans vérification : pas de check, dumps, extract, sha256 ni contains."
+ "An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.": "Une entrée de rôle other est transmise sans vérification : pas de check, dumps, extract, sha256 ni contains.",
+ "Take this game's achievements off your profile and earn them again.": "Retire les succès de ce jeu de ton profil pour les obtenir à nouveau.",
+ "Reset Achievements": "Réinitialiser les Succès",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Tous les succès de ce jeu sont retirés de ton profil et de ce PC, pour que tu puisses tous les obtenir à nouveau en Classé. Le fichier de succès du jeu est aussi mis de côté (il reste à côté de l'ancien), donc le jeu les affiche de nouveau verrouillés.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Tous les succès de ce jeu sont retirés de ton profil et de ce PC, pour que tu puisses tous les obtenir à nouveau en Classé.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Tes points et le Maîtrisé de ce jeu partent aussi. C'est irréversible.",
+ "Close the game first, then reset.": "Ferme d'abord le jeu, puis réinitialise.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Le site n'a pas pu être joint, donc rien n'a été réinitialisé. Réessaie dans un instant.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Réinitialisation faite, mais le fichier de succès du jeu n'a pas pu être déplacé, donc le jeu les affiche encore. Ferme ce qui l'utilise et réinitialise à nouveau.",
+ "Achievements for {name} were reset.": "Les succès de {name} ont été réinitialisés."
 }

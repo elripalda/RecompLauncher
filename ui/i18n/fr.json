@@ -3740,5 +3740,14 @@
  "Copy Logs": "Copier les journaux",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Ce que le launcher a fait récemment, à coller pour le développeur quand quelque chose ne va pas",
  "Nothing logged yet.": "Rien d'enregistré pour l'instant.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "L'installation s'est arrêtée de manière inattendue. Réessayez, et si cela se reproduit, signalez-le en joignant launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "L'installation s'est arrêtée de manière inattendue. Réessayez, et si cela se reproduit, signalez-le en joignant launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Retire les succès de ce jeu de ton profil pour les obtenir à nouveau.",
+ "Reset Achievements": "Réinitialiser les Succès",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Tous les succès de ce jeu sont retirés de ton profil et de ce PC, pour que tu puisses tous les obtenir à nouveau en Classé. Le fichier de succès du jeu est aussi mis de côté (il reste à côté de l'ancien), donc le jeu les affiche de nouveau verrouillés.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Tous les succès de ce jeu sont retirés de ton profil et de ce PC, pour que tu puisses tous les obtenir à nouveau en Classé.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Tes points et le Maîtrisé de ce jeu partent aussi. C'est irréversible.",
+ "Close the game first, then reset.": "Ferme d'abord le jeu, puis réinitialise.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Le site n'a pas pu être joint, donc rien n'a été réinitialisé. Réessaie dans un instant.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Réinitialisation faite, mais le fichier de succès du jeu n'a pas pu être déplacé, donc le jeu les affiche encore. Ferme ce qui l'utilise et réinitialise à nouveau.",
+ "Achievements for {name} were reset.": "Les succès de {name} ont été réinitialisés."
 }

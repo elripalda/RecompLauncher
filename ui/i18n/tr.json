@@ -3740,5 +3740,14 @@
  "Copy Logs": "Günlükleri Kopyala",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Başlatıcının son yaptıkları, bir şey ters gittiğinde geliştiriciye yapıştırmak için",
  "Nothing logged yet.": "Henüz kayıt yok.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Kurulum beklenmedik şekilde durdu. Tekrar dene, yine olursa launcher-trail.log dosyasını ekleyerek bildir."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Kurulum beklenmedik şekilde durdu. Tekrar dene, yine olursa launcher-trail.log dosyasını ekleyerek bildir.",
+ "Take this game's achievements off your profile and earn them again.": "Bu oyunun başarımlarını profilinden kaldır ve yeniden kazan.",
+ "Reset Achievements": "Başarımları Sıfırla",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Bu oyundaki tüm başarımlar profilinden ve bu bilgisayardan kaldırılır, böylece hepsini yeniden Ranked olarak kazanabilirsin. Oyunun kendi başarım dosyası da kenara alınır (eskisinin yanında durur), böylece oyun onları yeniden kilitli gösterir.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Bu oyundaki tüm başarımlar profilinden ve bu bilgisayardan kaldırılır, böylece hepsini yeniden Ranked olarak kazanabilirsin.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Bu oyundaki puanların ve Ustalık da gider. Bu geri alınamaz.",
+ "Close the game first, then reset.": "Önce oyunu kapat, sonra sıfırla.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Siteye ulaşılamadı, bu yüzden hiçbir şey sıfırlanmadı. Birazdan tekrar dene.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Sıfırlandı, ama oyunun kendi başarım dosyası taşınamadı, bu yüzden oyun onları hâlâ gösteriyor. Onu kullanan şeyi kapat ve yeniden sıfırla.",
+ "Achievements for {name} were reset.": "{name} başarımları sıfırlandı."
 }

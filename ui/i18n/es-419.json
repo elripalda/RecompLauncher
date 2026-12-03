@@ -3729,5 +3729,14 @@
  "Copy Logs": "Copiar registros",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Lo que hizo el launcher últimamente, para pegarlo al desarrollador cuando algo falla",
  "Nothing logged yet.": "Aún no hay nada registrado.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "La instalación se detuvo de forma inesperada. Vuelve a intentarlo y, si pasa de nuevo, repórtalo con launcher-trail.log adjunto."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "La instalación se detuvo de forma inesperada. Vuelve a intentarlo y, si pasa de nuevo, repórtalo con launcher-trail.log adjunto.",
+ "Take this game's achievements off your profile and earn them again.": "Quita los logros de este juego de tu perfil y vuelve a conseguirlos.",
+ "Reset Achievements": "Restablecer Logros",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Todos los logros de este juego se quitan de tu perfil y de este PC, para que puedas conseguirlos de nuevo como Ranked. El archivo de logros del propio juego también se aparta (queda junto al anterior), así que el juego los muestra bloqueados otra vez.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Todos los logros de este juego se quitan de tu perfil y de este PC, para que puedas conseguirlos de nuevo como Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Tus puntos y el Dominado de este juego también se van. No se puede deshacer.",
+ "Close the game first, then reset.": "Cierra el juego primero y luego restablece.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "No se pudo conectar con la web, así que no se restableció nada. Inténtalo de nuevo en un momento.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Restablecido, pero no se pudo mover el archivo de logros del propio juego, así que el juego aún los muestra. Cierra lo que lo esté usando y vuelve a restablecer.",
+ "Achievements for {name} were reset.": "Se restablecieron los logros de {name}."
 }

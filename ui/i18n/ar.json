@@ -3741,5 +3741,14 @@
  "Copy Logs": "نسخ السجلات",
  "What the launcher did lately, to paste for the developer when something goes wrong": "ما فعله المشغّل مؤخرًا، للصقه للمطوّر عند حدوث مشكلة",
  "Nothing logged yet.": "لا يوجد شيء مسجّل بعد.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "توقف التثبيت بشكل غير متوقع. حاول مرة أخرى، وإذا تكرر ذلك فأبلغ عنه وأرفق ملف launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "توقف التثبيت بشكل غير متوقع. حاول مرة أخرى، وإذا تكرر ذلك فأبلغ عنه وأرفق ملف launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "أزل إنجازات هذه اللعبة من ملفك الشخصي واكسبها من جديد.",
+ "Reset Achievements": "إعادة تعيين الإنجازات",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "تُزال كل إنجازات هذه اللعبة من ملفك الشخصي ومن هذا الحاسوب، لتتمكن من كسبها كلها من جديد بتصنيف Ranked. ويُنقل ملف الإنجازات الخاص باللعبة جانبًا أيضًا (يبقى بجوار الملف القديم)، فتعرضها اللعبة مقفلة من جديد.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "تُزال كل إنجازات هذه اللعبة من ملفك الشخصي ومن هذا الحاسوب، لتتمكن من كسبها كلها من جديد بتصنيف Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "ستذهب نقاطك وشارة الإتقان لهذه اللعبة أيضًا. لا يمكن التراجع عن ذلك.",
+ "Close the game first, then reset.": "أغلق اللعبة أولًا، ثم أعد التعيين.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "تعذّر الوصول إلى الموقع، لذا لم تتم إعادة تعيين أي شيء. حاول مجددًا بعد قليل.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "تمت إعادة التعيين، لكن تعذّر نقل ملف الإنجازات الخاص باللعبة، لذا ما زالت اللعبة تعرضها. أغلق ما يستخدمه وأعد التعيين مجددًا.",
+ "Achievements for {name} were reset.": "تمت إعادة تعيين إنجازات {name}."
 }

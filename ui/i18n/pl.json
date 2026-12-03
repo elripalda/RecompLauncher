@@ -3740,5 +3740,14 @@
  "Copy Logs": "Kopiuj dzienniki",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Co launcher ostatnio robił, do wklejenia deweloperowi, gdy coś pójdzie nie tak",
  "Nothing logged yet.": "Na razie nic nie zapisano.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalacja nieoczekiwanie się zatrzymała. Spróbuj ponownie, a jeśli to się powtórzy, zgłoś problem i dołącz plik launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalacja nieoczekiwanie się zatrzymała. Spróbuj ponownie, a jeśli to się powtórzy, zgłoś problem i dołącz plik launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Usuń osiągnięcia tej gry ze swojego profilu i zdobądź je ponownie.",
+ "Reset Achievements": "Zresetuj Osiągnięcia",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Wszystkie osiągnięcia tej gry znikają z Twojego profilu i z tego komputera, więc możesz zdobyć je ponownie jako Ranked. Własny plik osiągnięć gry też zostaje odłożony (zostaje obok starego), więc gra znów pokazuje je jako zablokowane.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Wszystkie osiągnięcia tej gry znikają z Twojego profilu i z tego komputera, więc możesz zdobyć je ponownie jako Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Twoje punkty i Opanowanie tej gry też znikają. Tego nie można cofnąć.",
+ "Close the game first, then reset.": "Najpierw zamknij grę, potem zresetuj.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Nie udało się połączyć ze stroną, więc nic nie zostało zresetowane. Spróbuj ponownie za chwilę.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Zresetowano, ale nie udało się przenieść własnego pliku osiągnięć gry, więc gra nadal je pokazuje. Zamknij to, co go używa, i zresetuj ponownie.",
+ "Achievements for {name} were reset.": "Osiągnięcia gry {name} zostały zresetowane."
 }

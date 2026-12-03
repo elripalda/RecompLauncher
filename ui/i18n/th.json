@@ -3740,5 +3740,14 @@
  "Copy Logs": "คัดลอกบันทึก",
  "What the launcher did lately, to paste for the developer when something goes wrong": "สิ่งที่ตัวเปิดเกมทำล่าสุด สำหรับวางให้ผู้พัฒนาเมื่อมีปัญหา",
  "Nothing logged yet.": "ยังไม่มีบันทึก",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "การติดตั้งหยุดลงโดยไม่คาดคิด ลองอีกครั้ง และหากเกิดขึ้นอีก ให้รายงานพร้อมแนบไฟล์ launcher-trail.log"
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "การติดตั้งหยุดลงโดยไม่คาดคิด ลองอีกครั้ง และหากเกิดขึ้นอีก ให้รายงานพร้อมแนบไฟล์ launcher-trail.log",
+ "Take this game's achievements off your profile and earn them again.": "นำความสำเร็จของเกมนี้ออกจากโปรไฟล์ แล้วเริ่มทำใหม่",
+ "Reset Achievements": "รีเซ็ตความสำเร็จ",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "ความสำเร็จทั้งหมดของเกมนี้จะถูกนำออกจากโปรไฟล์และพีซีเครื่องนี้ เพื่อให้คุณทำได้ใหม่ทั้งหมดแบบ Ranked ไฟล์ความสำเร็จของตัวเกมเองก็จะถูกย้ายออกไปด้วย (วางไว้ข้างไฟล์เดิม) เกมจึงแสดงว่ายังล็อกอยู่อีกครั้ง",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "ความสำเร็จทั้งหมดของเกมนี้จะถูกนำออกจากโปรไฟล์และพีซีเครื่องนี้ เพื่อให้คุณทำได้ใหม่ทั้งหมดแบบ Ranked",
+ "Your points and Mastered for this game go too. This can't be undone.": "คะแนนและ Mastered ของเกมนี้จะหายไปด้วย ย้อนกลับไม่ได้",
+ "Close the game first, then reset.": "ปิดเกมก่อน แล้วค่อยรีเซ็ต",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "ติดต่อเว็บไซต์ไม่ได้ จึงยังไม่ได้รีเซ็ตอะไร ลองอีกครั้งในอีกสักครู่",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "รีเซ็ตแล้ว แต่ย้ายไฟล์ความสำเร็จของตัวเกมไม่ได้ เกมจึงยังแสดงอยู่ ปิดสิ่งที่ใช้ไฟล์นั้นแล้วรีเซ็ตอีกครั้ง",
+ "Achievements for {name} were reset.": "รีเซ็ตความสำเร็จของ {name} แล้ว"
 }
