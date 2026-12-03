@@ -70,6 +70,18 @@ Easy Setup now comes from each game's own project: the setup file its developer 
 
 A few games can't be moved exactly (a recomp with several games, or a start the launcher can't write as launch options). Those say **Set it up again** in **Troubleshoot**, with the reason: pick its program and set it up the way its project explains.
 
+## Which file should I use for a Switch game?
+
+For a game on either Switch console, a `.nup`, if the recomp takes one. One `.nup` can hold the game with its update and DLC, so Easy Setup asks for nothing more. It isn't encrypted, so you don't need your prod.keys or title.keys either.
+
+You can make one from your own copy: the extracted game folder (exefs and romfs) or your Switch XCI or NSP. These tools do it:
+
+- [NUP](https://github.com/a55uka/nup), the official tool
+- [Game Format Converter](https://github.com/Mr-Shizzy/Game-Format-Converter)
+- [Game Format Converter Enhanced](https://github.com/Xarishark/Game-Format-Converter-Enhanced), which also converts an encrypted XCI or NSP with your own keys
+
+Use your own dump and the keys from your own console. A Switch XCI or NSP still works when the recomp takes one, with your keys.
+
 ## A game crashes or looks wrong. Who do I tell?
 
 If it's the game itself, its developer. Every game page links to the developer's GitHub. If it's the launcher (installing, updating, saves, settings), tell me through **Settings > Beta** or [open an issue](https://github.com/elripalda/RecompLauncher/issues/new/choose).

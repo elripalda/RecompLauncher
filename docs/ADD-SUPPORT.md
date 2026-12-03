@@ -47,7 +47,16 @@ For raw copies, put the file name after
      their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
      "Launch: plays from RecompLauncher". If it needs more than one file from the player:
      SETUP-INPUTS.md. A profile can ask for several files or folders (up to 32), one input each.
-   - **A Switch recomp accepts `.nup` (unencrypted, no keys) and asks for keys only for XCI/NSP.**
+   - **A recomp for either Switch console accepts `.nup` first; for a Switch NSP or XCI, it asks
+     for keys.** `.nup` is the preferred format on both Switch consoles, for three reasons: one
+     file can hold the base game with its update and DLC, so Easy Setup shows those rows as
+     included and asks for nothing more (SETUP-INPUTS.md: "An update or DLC in the player's .nup");
+     it's unencrypted, so no prod.keys or title.keys are needed; and a player makes one from what
+     they already have, an extracted exefs/romfs folder or a Switch XCI/NSP with their own keys
+     (DEVELOPERS.md: "Accept the formats people actually have" names the tools). Accept a Switch
+     XCI/NSP too where the project can read it, with the player's keys. List `nup` first in the
+     game input and in its label:
+     `"Your game (.nup, or .xci/.nsp with keys)"`.
      prod.keys and title.keys are two inputs of `"role": "key"` with
      `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
      format only, so a .nup never asks for them. The player picks them per game. Don't write
@@ -91,8 +100,8 @@ For raw copies, put the file name after
 5. **Check the project against the Recomp Standards** (the "Recomp Standards" section of
    DEVELOPERS.md). Fix the ones that are small and safe, most of all accepting the standard file
    formats for its console (CHD for disc-based consoles, decrypted dumps for PS3, PS4, PS5 and
-   Vita, `.nup` for Switch with a `--prod-keys <path>` option only for XCI/NSP, and so on). Leave the
-   bigger ones for the report.
+   Vita, `.nup` first on both Switch consoles, with a `--prod-keys <path>` option only for a Switch
+   XCI/NSP, and so on). Leave the bigger ones for the report.
 6. **Add the "Get it on RecompLauncher" badge** near the top of the README, linking to the recomp's
    page. If it's listed on RecompLauncher, its page is `https://recomplauncher.com/game/RECOMP_ID`:
    find its `id` in https://recomplauncher.com/pc-catalog-web.json by matching its `repo`

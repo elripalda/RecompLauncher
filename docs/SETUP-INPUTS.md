@@ -67,8 +67,11 @@ read whole and compared by CRC32 (see below); nothing else is.
 
 ## Keys, only for XCI/NSP: never inferred from the extension
 
-Switch recomps take a `.nup` (unencrypted, no keys needed) and ask for keys only for an XCI or NSP,
-through `requires`:
+Recomps for either Switch console take a `.nup` first, and for a Switch NSP or XCI, ask for keys,
+through `requires`. `.nup` is the preferred format on both Switch consoles: one file can hold the
+base game with its update and DLC ([An update or DLC in the player's .nup](#an-update-or-dlc-in-the-players-nup)),
+it's unencrypted so no keys are needed, and a player makes one from their own extracted
+exefs/romfs folder or Switch XCI/NSP with the tools in [DEVELOPERS.md](DEVELOPERS.md#the-basics):
 
 ```json
 {
@@ -299,10 +302,10 @@ A field the launcher doesn't know is ignored, so an input written for a newer la
 
 ## An update or DLC in the player's .nup
 
-A Switch `.nup` can hold the base game together with its update and DLC. When your game input
-accepts .nup and the player's .nup holds the update or DLC, those rows show as included and their
-`{input:...}` arguments are left out: your setup reads them from the .nup. You write nothing extra
-for this:
+A `.nup`, for a game on either Switch console, can hold the base game together with its update
+and DLC. When your game input accepts .nup and the player's .nup holds the update or DLC, those
+rows show as included and their `{input:...}` arguments are left out: your setup reads them from
+the .nup. You write nothing extra for this:
 
 ```json
 {
