@@ -3,7 +3,7 @@
 > [!NOTE]
 > This is a beta. Things may change or break while we're in beta. Thanks for your patience.
 
-**RecompLauncher is now on Android.** 0.95 Beta 1 comes out on Windows, Mac, Linux and Android on the same day. It also brings a new look across the whole launcher, Recomp Achievements in open beta, and more than 120 improvements and fixes since Beta 70.
+**RecompLauncher is now on Android.** 0.95 Beta 1 comes out on Windows, Mac, Linux and Android on the same day. It also opens Recomp Achievements to everyone, brings a new look across the whole launcher, and more than 120 improvements and fixes since Beta 70.
 
 ## 📱 RecompLauncher for Android
 
@@ -18,6 +18,16 @@ Our first Android release. It runs on Android 8 or newer, on 64-bit phones, tabl
 - **Comfortable on Any Phone**: Display Size (90%, 100% or 110%), an Optimization Mode that switches on by itself on older phones, Bold Text, Reduce Transparency and Reduce Motion.
 - **Help When You Need It**: Copy Logs and Report a Problem, both in Settings.
 
+## 🏆 Recomp Achievements Are Open to Everyone
+
+Testing is over. Recomp Achievements is now in open beta, and anyone signed in to a RecompLauncher account can earn achievements in supported recomps, on PC and on Android.
+
+- **Earn Trophies as You Play**: unlocks pop up while you play, and the Achievements tab shows your trophies, points and progress for every game.
+- **Climb the Leaderboards**: see where you rank and show off your profile on [recomplauncher.com](https://recomplauncher.com/achievements).
+- **Better Tracking**: games with achievements are easier to find, every game page has its own Achievements tab, and unlocks still on their way to your profile show as waiting instead of getting lost. Keep Going shows your progress like "1 of 54", and a Casual unlock you earn again live moves up to Ranked.
+- **Start Over**: Reset Achievements on a game's Achievements tab lets you earn them again from zero, for example to turn Casual unlocks into Ranked ones.
+- **Make Achievement Packs**: anyone can help make achievements for the games they love. Go to [recomplauncher.com/achievements](https://recomplauncher.com/achievements) and choose **Make Achievements** to join. Makers build each game's list together and get credit when it goes live.
+
 ## 🛠️ Easy Setup Now Comes From Developers
 
 We no longer write our own setup profiles for recomps. **Each game's developer now adds Easy Setup** in their own project, so it always matches the build you download.
@@ -29,8 +39,7 @@ We no longer write our own setup profiles for recomps. **Each game's developer n
 
 ## ✨ New Features
 
-- **A New Look**: rounder corners, flat buttons, an icon for each feature on game pages and a cleaner Catalog panel. Big Picture and the Android app share the same style.
-- **Recomp Achievements Open Beta**: anyone who's signed in can earn achievements. Unlocks still waiting to reach your profile show in the Achievements tab, and the game page tab is marked Beta.
+- **A New Look**: rounder corners, flat buttons, an icon for each feature on game pages and a cleaner Catalog panel. Settings marks the page you're on the same way the sidebar does. Big Picture and the Android app share the same style.
 - **Linux and Mac Builds From Their Own Release**: when a developer ships the Linux or Mac build in a separate release, you get that build. It installs, updates and shows as up to date like any other. (Thanks @Xarishark)
 - **Keep Found Games Out of Your Library**: a new setting keeps games that RecompLauncher finds on your drives out of your Library. (Thanks @Magikdidi24)
 - **Switch Keys Per Game**: pick the keys file for each Switch game, and a game's requirements can now ask for any kind of file. (Thanks @Xarishark)
@@ -39,9 +48,10 @@ We no longer write our own setup profiles for recomps. **Each game's developer n
 ## 🔧 Improvements
 
 - **A Home Banner That Explains Itself**: each game on the Home banner says why it's there, with bigger logos. The reasons are translated, and dates count calendar days. (Thanks @Xarishark)
-- **Lighter on Your PC**: the launcher refreshes your library, play time and Home every 30 minutes, and only while it's on screen. Cover placeholders stop shimmering once no picture is coming, and looping animations rest after a minute with nobody at the launcher.
+- **Lighter on Your PC**: the launcher refreshes your library, play time and Home every 30 minutes, and only while it's on screen. Cover placeholders stop shimmering after a few seconds, even while you scroll the Library, and looping animations rest after a minute with nobody at the launcher.
 - **More on Screen**: text at 100% is a little smaller, so more fits.
-- **Steadier Game Pages**: the column beside the tabs stays in place when you switch tabs.
+- **Better Game Pages**: the column beside the tabs stays in place when you switch tabs, the art gets more room, and small art is softened into a clean backdrop instead of looking blurry.
+- **Trending This Week Like the Website**: each cover in the row shows its rank, with gold for the top 3, just like recomplauncher.com.
 - **The Logo Follows Your Theme**: white in OLED and black in Light, on the desktop and in Big Picture.
 - **Play Only Runs Games**: Play never starts an installer or setup program, and a download that's only an installer tells you so. (Thanks @Xarishark)
 - **Smarter Updates Tab**: it checks again which releases have a build after your installed build changes, and Go to the Newest picks the newest one that does. (Thanks @luisotavio-dev)
@@ -71,9 +81,10 @@ We no longer write our own setup profiles for recomps. **Each game's developer n
 - Fixed games ignoring launcher settings because a new ini file was written `key = value`. It's now `key=value`. (Thanks @Xarishark)
 - Fixed Easy Setup accepting an Xbox 360 title update or DLC as the game. (Thanks @Xarishark)
 - Fixed a game with no achievement list yet showing "1 of 0".
+- Fixed a scrollbar showing over the sidebar icons in a short window.
 - **Windows**: fixed the launcher closing when you opened it again while it was starting. (Thanks @thehobbit85)
 - **Linux**: fixed a library drive formatted for Windows being refused, and a failed setup leaving its game marked as set up. (Thanks @Magikdidi24)
-- **Android**: fixed "Sessions 0" next to "Under a minute", and "1 Players", on the game page.
+- **Android**: fixed "Sessions 0" next to "Under a minute", "1 Players", and a half-empty Played box on the game page.
 
 ## 🧑‍💻 For Developers
 
