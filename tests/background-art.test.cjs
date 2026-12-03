@@ -16,7 +16,7 @@ function render(a) {
     fileSrc: p => 'asset:' + p,
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote',
       'reinstallNote', 'badNote', 'stateNote', 'soonNote', 'igCard', 'includesBox', 'gameBody',
-      'slideTitle', 'slideKick', 'based', 'slideActs', 'originName', 'gameStats'].map(k => [k, () => '']))
+      'slideTitle', 'slideKick', 'based', 'slideActs', 'originName'].map(k => [k, () => '']))
   });
   for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'media', 'pic']) {
     vm.runInContext(app.match(new RegExp(`^const ${name} = .*`, 'm'))[0], c);

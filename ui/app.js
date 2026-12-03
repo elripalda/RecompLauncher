@@ -2635,7 +2635,7 @@ function pageGame(id) {
     <div class="gp-top"><div class="gp-cover">${pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + a.origin) : ''}${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
-      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}<div class="gp-stats">${gameStats(a, inst)}</div></div></div>
+      <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
     ${includesBox(a)}
     <div class="tabs"><div class="tabs-in" role="tablist"><span class="tab-pill" aria-hidden="true"></span>${gameTabs(a).map(([k, n, x]) => `<button type="button" role="tab" class="${S.tab === k ? 'on' : ''}" aria-selected="${S.tab === k}" data-act="tab" data-tab="${k}">${esc(n)}${x || ''}</button>`).join('')}</div></div>
     <div class="g-body" id="g-body">${gameBody(a)}</div></div>`;
@@ -3163,17 +3163,16 @@ function topSpot(a) {
 }
 function gameRail(a) {
   const facts = [
-    [t('Latest version'), verText(storeVersion(a, S.library[a.id])), 1], [t('Size'), a.size, 1], [t('Latest release'), date(a.released), 1], [t('First release'), date(a.first)],
-    [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a), 1], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
+    [t('Latest version'), verText(storeVersion(a, S.library[a.id]))], [t('Size'), a.size], [t('Latest release'), date(a.released)], [t('First release'), date(a.first)],
+    [t('Releases'), a.releases ? fmtNum(a.releases) : ''], [t('Downloads'), a.downloads ? fmtN(a.downloads) : ''], [t('Played on RecompLauncher'), playersText(a)], [starsLabel(a.repo), starsText(a)], [t('License'), a.license],
   ].filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
   // Who made it is under the title; adding it somewhere, its project page and reporting are in the
   // "…" menu. Overview has what it needs to play, and what the launcher can do for it.
   const overview = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  // The facts come first, then what the recomp adds (Overview), then the rest. The rows the panel
-  // beside Play already shows are marked, so a wide window doesn't say them twice.
+  // The facts come first, then what the recomp adds (Overview), then the rest.
   const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
-  return `<div class="stack"><div class="card"><dl class="dl">${facts.map(([k, v, dup]) => `<div${dup ? ' class="dl-dup"' : ''}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+  return `<div class="stack"><div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
     ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}${overview}
     </div>`;
@@ -3270,16 +3269,10 @@ function gameStatBoxes(a, inst) {
   }
   return boxes;
 }
-// The strip at the top of Overview (narrow windows), and the same numbers as rows in the panel
-// beside Play (wide windows), which also has the download's size and its latest release.
+// The strip of numbers at the top of Overview.
 function gameStrip(a, inst) {
   const boxes = gameStatBoxes(a, inst);
   return `<div class="gstrip" style="--gs-n:${boxes.length}">${boxes.map((b) => gsBox(...b)).join('')}</div>`;
-}
-function gameStats(a, inst) {
-  const boxes = gameStatBoxes(a, inst), more = [[GS_IC.size, t('Size'), esc(a.size || '')], [GS_IC.cal, t('Latest release'), esc(date(a.released) || '')]].filter((b) => b[2]);
-  boxes.splice(1, 0, ...more);
-  return boxes.map(([ic, k, v]) => `<div><span class="gs-k">${ic}${esc(k)}</span><span class="gs-v">${v}</span></div>`).join('');
 }
 function gameBody(a) {
   const id = a.id, inst = S.library[id];
@@ -3564,8 +3557,6 @@ function refreshGame() {
   if (sn) sn.textContent = soonNoteText(a);
   const title = $('.gp-title');
   if (title) morph(title, gameTitle(a, id));
-  const stats = $('.gp-stats');
-  if (stats) morph(stats, gameStats(a, S.library[id]));
   // The cloud save badge: the game started or closed, or its saves changed.
   if (window.paintSaveBadges) window.paintSaveBadges();
   const main = $('#main'), top = main.scrollTop;

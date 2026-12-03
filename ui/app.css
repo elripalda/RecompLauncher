@@ -388,7 +388,7 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .gp-amb{position:absolute;left:0;right:0;top:0;height:900px;overflow:hidden;pointer-events:none;z-index:0}
 .gp-amb img{position:absolute;inset:-120px;width:calc(100% + 240px);height:calc(100% + 240px);object-fit:cover;filter:blur(90px) saturate(1.5)}
 .gp-amb::after{content:"";position:absolute;inset:0;background:var(--noise),linear-gradient(180deg,rgba(11,18,32,0),var(--bg) 92%)}
-.gp-hero{position:relative;height:clamp(300px,34vw,440px);overflow:hidden;z-index:1}
+.gp-hero{position:relative;height:clamp(360px,40vw,560px);overflow:hidden;z-index:1}
 .gp-hero>img{width:100%;height:100%;object-fit:cover;display:block;-webkit-mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent);mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent)}
 .gp-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,.45) 0%,rgba(11,18,32,0) 28%)}
 body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 28%)}
@@ -3169,39 +3169,6 @@ body.light .gp-name .kick{text-shadow:none}
 .gp-title>*{flex:0 0 100%;min-width:0}
 .gp-title>.gp-chips,.gp-title>.ver-pill{flex:0 1 auto;margin:0}
 .gp-title>.gp-tags{margin-top:6px}
-/* The numbers beside Play. A wide window shows them in a panel there and drops the strip from
-   Overview; a narrow one keeps the strip and hides the panel's rows. */
-.gp-stats{display:none}
-@container gp (min-width:980px){
-  .gp-hero{height:380px}
-  .gp-top{margin-top:-236px;grid-template-columns:200px minmax(0,1fr) 340px;grid-template-rows:1fr auto;grid-template-areas:"cover name side" "cover title side";column-gap:28px;row-gap:10px;align-items:end}
-  .gp.noart .gp-top{grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"name side" "title side";margin-top:-6px}
-  /* The cover and the panel start on the same line. The panel is sized to end with the cover; when it has
-     more to hold (buttons that wrap in a longer language), it grows downward, never up into the art. */
-  .gp-cover{align-self:start}
-  .gp-name h1,.gp-name h1.long{font-size:clamp(30px,3vw,46px);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-wrap:balance}
-  .gp .gp-side{align-self:stretch;align-items:stretch;justify-content:flex-start;gap:8px;box-sizing:border-box;padding:12px;background:color-mix(in srgb,var(--card) 78%,transparent);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid var(--line);border-radius:var(--r-l)}
-  .gp-side .gp-acts{padding:0;gap:8px;flex-wrap:wrap}
-  .gp-side .gp-acts .btn.big:not(.sq){padding:0 12px}
-  /* Buttons share the panel's width; when they don't fit on one line they wrap, never squeeze their words */
-  .gp-side .gp-acts .btn.big,.gp-side .gp-acts .split{flex:1 1 auto;min-width:max-content;max-width:100%}
-  .gp-side .gp-acts .btn.big.sq,.gp-side .gp-acts .sq{flex:none;min-width:0}
-  .gp-side .gp-acts .split .btn.main:first-child{flex:1 1 auto;min-width:max-content}
-  .gp-side .gp-acts .prog{min-width:0;flex:1}
-  .gp-side .sbadge:empty{display:none}
-  .gp-stats{display:block;margin-top:auto}
-  .gp-stats>div{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:30px;border-top:1px solid var(--line)}
-  .gp-stats .gs-k{color:var(--muted);font:500 13.5px Figtree,system-ui,sans-serif;letter-spacing:0;text-transform:none;white-space:nowrap;gap:9px}
-  .gp-stats .gs-k svg{width:15px;height:15px}
-  .gp-stats .gs-v{font:600 14px Figtree,system-ui,sans-serif;justify-content:flex-end;text-align:right;min-width:0;flex-wrap:wrap}
-  .g-body{grid-template-columns:minmax(0,1fr) 340px;column-gap:28px}
-  .g-body .gstrip{display:none}
-  /* The right column starts level with the tabs, straight under the panel; the tabs keep to the left column */
-  .gp .tabs{padding-right:408px;pointer-events:none}
-  .gp .tabs-in{pointer-events:auto}
-  .g-body:not(.full)>.stack:nth-child(2){margin-top:-74px}
-  .g-body dl.dl>.dl-dup{display:none}
-}
 .menu.vermenu{border-radius:var(--r-l);box-sizing:border-box}
 .vermenu .vm-row{border-radius:var(--r-m)}
 .vermenu .vm-row:hover,.vermenu .vm-row:focus-visible{transform:none}
