@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Desbloqueio Raro",
  "points": "pontos",
  "{n} points to Level {level}": "{n} pontos para o Nível {level}",
- "{n} New Rewards": "{n} Novas Recompensas"
+ "{n} New Rewards": "{n} Novas Recompensas",
+ "Next reward at Level {n}: {what}": "Próxima recompensa no Nível {n}: {what}"
 }

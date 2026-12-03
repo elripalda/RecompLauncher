@@ -3763,5 +3763,6 @@
  "Rare Unlock": "희귀 잠금 해제",
  "points": "점",
  "{n} points to Level {level}": "레벨 {level}까지 {n}점",
- "{n} New Rewards": "새 보상 {n}개"
+ "{n} New Rewards": "새 보상 {n}개",
+ "Next reward at Level {n}: {what}": "레벨 {n} 다음 보상: {what}"
 }

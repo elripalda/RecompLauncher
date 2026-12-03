@@ -3763,5 +3763,6 @@
  "Rare Unlock": "การปลดล็อกหายาก",
  "points": "คะแนน",
  "{n} points to Level {level}": "อีก {n} คะแนนสู่เลเวล {level}",
- "{n} New Rewards": "รางวัลใหม่ {n} รายการ"
+ "{n} New Rewards": "รางวัลใหม่ {n} รายการ",
+ "Next reward at Level {n}: {what}": "รางวัลถัดไปที่เลเวล {n}: {what}"
 }

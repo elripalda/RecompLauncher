@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Seltene Freischaltung",
  "points": "Punkte",
  "{n} points to Level {level}": "{n} Punkte bis Level {level}",
- "{n} New Rewards": "{n} Neue Belohnungen"
+ "{n} New Rewards": "{n} Neue Belohnungen",
+ "Next reward at Level {n}: {what}": "Nächste Belohnung bei Level {n}: {what}"
 }

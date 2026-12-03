@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Zeldzame Ontgrendeling",
  "points": "punten",
  "{n} points to Level {level}": "{n} punten tot Level {level}",
- "{n} New Rewards": "{n} Nieuwe Beloningen"
+ "{n} New Rewards": "{n} Nieuwe Beloningen",
+ "Next reward at Level {n}: {what}": "Volgende beloning op Level {n}: {what}"
 }
