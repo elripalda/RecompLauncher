@@ -1285,6 +1285,16 @@ function tile(a, opts = {}) {
 }
 
 const pct = (j) => (j && j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : 0);
+// After the download the bar only moves back and forth, for minutes on a big game: the line says
+// which step the core is on (Progress::step), so the player knows what's happening to the folder.
+function unpackStep(step) {
+  if (step === 'unpack') return t('Unpacking the download');
+  if (step === 'place') return t('Moving the files into the game folder');
+  if (step === 'swap') return t('Swapping in the new files');
+  if (step === 'settings') return t('Putting your settings back');
+  if (step === 'tidy') return t('Removing the old version\'s files');
+  return t('Unpacking');
+}
 function progLabel(j) {
   if (!j) return '';
   if (j.phase === 'prepare') return [t('Getting ready'), ''];
@@ -1292,7 +1302,7 @@ function progLabel(j) {
   if (j.phase === 'paused') return [t('Paused'), j.total ? tf('{done} of {total}', { done: fmtB(j.done), total: fmtB(j.total) }) : ''];
   if (j.phase === 'backup') return [t('Backing up your saves'), ''];
   if (j.phase === 'verify') return [t('Checking the download'), ''];
-  if (j.phase === 'unpack') return [t('Unpacking'), ''];
+  if (j.phase === 'unpack') return [unpackStep(j.step), ''];
   // Android only: Android's installer has the game now.
   if (j.phase === 'installing') return [t('Installing…'), ''];
   if (j.phase === 'clone') return [t('Getting its project files'), ''];

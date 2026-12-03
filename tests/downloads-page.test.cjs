@@ -118,7 +118,7 @@ function desktopPage(hist, library, more = {}) {
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
@@ -302,7 +302,7 @@ test('no Pause all when only updates held for a build are waiting', () => {
 // The moving download's one line, with the real helpers it uses.
 function lineContext(jobs, library = {}, updates = {}) {
   const c = vm.createContext({ ...helpers, S: { jobs, library, updates }, fmtB: String, pct: () => 0 });
-  vm.runInContext('const DLSPD = { g: [10] };' + topConst('took') + topFn('progLabel') + topFn('dlPhase') + topFn('withNewVer') + topFn('dlTarget') + topFn('dlLine'), c);
+  vm.runInContext('const DLSPD = { g: [10] };' + topConst('took') + topFn('unpackStep') + topFn('progLabel') + topFn('dlPhase') + topFn('withNewVer') + topFn('dlTarget') + topFn('dlLine'), c);
   return c;
 }
 
@@ -319,6 +319,11 @@ test('a first install says Install on its line', () => {
 test('before its bytes come, the line says what the download is doing', () => {
   const c = lineContext({ g: { phase: 'unpack', done: 0, total: 0 } });
   assert.equal(c.dlLine('g'), 'Install · Unpacking');
+});
+
+test('after the bytes, the line names the step the files are at', () => {
+  const c = lineContext({ g: { phase: 'unpack', step: 'swap', done: 0, total: 0 } });
+  assert.equal(c.dlLine('g'), 'Install · Swapping in the new files');
 });
 
 test('an Updates ready row shows the version it goes to in the update blue', () => {
