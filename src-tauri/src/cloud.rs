@@ -473,6 +473,26 @@ fn home_ok(v: &Value) -> bool {
     v.get("v").and_then(Value::as_u64) == Some(1) && v.get("items").map(Value::is_array).unwrap_or(false)
 }
 
+/// The announcement bar the website's admin sets (Launcher > Announcement bar): `{v: 1, bar}` from
+/// the static /announce.json, where `bar` is null when there's nothing to show. Null when the site
+/// can't be reached or the answer is a version this launcher can't read; the page keeps what it had.
+#[tauri::command]
+pub async fn announce(app: AppHandle) -> Res<Value> {
+    let st = app.state::<App>();
+    let url = format!("{}/announce.json", crate::catalog::base());
+    let Ok(r) = crate::net::send(st.http.get(&url).timeout(crate::net::QUICK), &url, false).await else { return Ok(Value::Null) };
+    if !r.status().is_success() {
+        return Ok(Value::Null);
+    }
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    Ok(if announce_ok(&v) { v } else { Value::Null })
+}
+
+/// Version 1, with a bar that's either null or an object.
+fn announce_ok(v: &Value) -> bool {
+    v.get("v").and_then(Value::as_u64) == Some(1) && v.get("bar").map(|b| b.is_null() || b.is_object()).unwrap_or(false)
+}
+
 /// A sponsor spot was on screen: one view, sent and forgotten.
 #[tauri::command]
 pub async fn spons_seen(app: AppHandle, id: u64) -> Res<()> {

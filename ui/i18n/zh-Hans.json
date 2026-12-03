@@ -3863,5 +3863,6 @@
  "Checked 1 min ago": "1 分钟前检查过",
  "Checked {n} min ago": "{n} 分钟前检查过",
  "Checked 1 hour ago": "1 小时前检查过",
- "Checked {n} hours ago": "{n} 小时前检查过"
+ "Checked {n} hours ago": "{n} 小时前检查过",
+ "Announcement": "公告"
 }

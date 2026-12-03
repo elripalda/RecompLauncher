@@ -3852,5 +3852,6 @@
  "Checked 1 min ago": "Verificado há 1 min",
  "Checked {n} min ago": "Verificado há {n} min",
  "Checked 1 hour ago": "Verificado há 1 hora",
- "Checked {n} hours ago": "Verificado há {n} horas"
+ "Checked {n} hours ago": "Verificado há {n} horas",
+ "Announcement": "Aviso"
 }

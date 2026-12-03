@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "Sprawdzono 1 min temu",
  "Checked {n} min ago": "Sprawdzono {n} min temu|Sprawdzono {n} min temu|Sprawdzono {n} min temu",
  "Checked 1 hour ago": "Sprawdzono 1 godzinę temu",
- "Checked {n} hours ago": "Sprawdzono {n} godzinę temu|Sprawdzono {n} godziny temu|Sprawdzono {n} godzin temu"
+ "Checked {n} hours ago": "Sprawdzono {n} godzinę temu|Sprawdzono {n} godziny temu|Sprawdzono {n} godzin temu",
+ "Announcement": "Ogłoszenie"
 }

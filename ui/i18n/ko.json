@@ -3862,5 +3862,6 @@
  "Checked 1 min ago": "1분 전에 확인함",
  "Checked {n} min ago": "{n}분 전에 확인함",
  "Checked 1 hour ago": "1시간 전에 확인함",
- "Checked {n} hours ago": "{n}시간 전에 확인함"
+ "Checked {n} hours ago": "{n}시간 전에 확인함",
+ "Announcement": "공지"
 }
