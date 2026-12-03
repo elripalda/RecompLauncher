@@ -66,9 +66,9 @@ To set environment variables too, write them before `%command%`, the way Steam d
 
 ## Why does a game I set up with Easy Setup now say Set Up by You?
 
-Easy Setup now comes from each game's own project: the setup file its developer ships in the release (and, for the few games that really need one, a profile of RecompLauncher's made for that release). Many games used to be set up with a profile RecompLauncher wrote itself. When that profile stops being used, the launcher moves what it did into your own settings once: the program it starts, its launch options and its save folder. The game plays the same, and it's yours to change on its **Manage** tab.
+Easy Setup now comes from each game's own project: the setup file its developer ships in the release (and, for the few games that really need one, a profile of RecompLauncher's made for that release). Many games used to be set up with a profile RecompLauncher wrote itself, and those profiles are no longer used. During the beta, the launcher moved what such a profile did into your own settings once: the program it starts, its launch options and its save folder. Those games play the same, and they're yours to change on their **Manage** tab.
 
-A few games can't be moved exactly (a recomp with several games, or a start the launcher can't write as launch options). Those say **Set it up again** in **Troubleshoot**, with the reason: pick its program and set it up the way its project explains.
+If a game doesn't start the way it used to, set it up again: pick its program on its **Manage** tab and set it up the way its project explains.
 
 ## A game crashes or looks wrong. Who do I tell?
 
