@@ -62,10 +62,14 @@
   // The card at the top of Settings > Account: the hero, and their numbers under it.
   function pfCard(c) {
     const st = c.stats || {};
-    const stat = (n, name) => `<div><strong>${esc(n)}</strong><span>${esc(name)}</span></div>`;
+    const stat = (n, name, full) => `<div${full ? ` title="${esc(full)}"` : ''}><strong>${esc(n)}</strong><span>${esc(name)}</span></div>`;
+    // The tile is narrow: whole hours once there's an hour ("9 hrs", as on the shared card), the
+    // exact time when you point at it.
+    const secs = st.played || 0;
+    const played = !secs ? '0' : secs < 3600 ? fmtTimeShort(secs) : fmtTimeShort(Math.round(secs / 3600) * 3600);
     return `<div class="pf-card">
       ${pfHero(c)}
-      <div class="pf-stats">${stat(fmtNum(st.points || 0), t('Points'))}${stat(fmtNum(st.score || 0), t('Score'))}${stat(fmtNum(st.unlocks || 0), t('Unlocks'))}${stat(fmtNum(st.mastered || 0), t('Mastered'))}${stat(fmtNum(st.beaten || 0), t('Beaten'))}${stat(st.played ? fmtTime(st.played) : '0', t('Played'))}</div>
+      <div class="pf-stats">${stat(fmtNum(st.points || 0), t('Points'))}${stat(fmtNum(st.score || 0), t('Score'))}${stat(fmtNum(st.unlocks || 0), t('Unlocks'))}${stat(fmtNum(st.mastered || 0), t('Mastered'))}${stat(fmtNum(st.beaten || 0), t('Beaten'))}${stat(played, t('Played'), secs >= 3600 ? fmtTime(secs) : '')}</div>
     </div>`;
   }
 
