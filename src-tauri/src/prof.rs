@@ -223,6 +223,28 @@ pub async fn prof_change(app: AppHandle, what: String, body: Value) -> Res<Value
     said(ask_mine(&app, &what, Some(body)).await?, NO_ANSWER)
 }
 
+/// What a report of another player's profile sends (a=report): their name, one of the website's
+/// reasons and an optional note, cut to the website's length. None when the name or the reason
+/// isn't one the website takes, so nothing is sent for it.
+fn report_body(name: &str, why: &str, note: &str) -> Option<Value> {
+    if !name_ok(name) || !matches!(why, "name" | "picture" | "links" | "cheating" | "other") {
+        return None;
+    }
+    let note: String = note.trim().chars().take(500).collect();
+    Some(json!({"name": name, "why": why, "note": note}))
+}
+
+/// Reports another player's profile to the team, as the signed-in player. The website decides
+/// whether it counts (one report per pair of players a week, a few a day) and never tells the
+/// player reported who sent it.
+#[tauri::command]
+pub async fn prof_report(app: AppHandle, name: String, why: String, note: String) -> Res<Value> {
+    let Some(body) = report_body(&name, &why, &note) else {
+        return Err(Error::Msg("That report can't be sent.".into()));
+    };
+    said(ask_mine(&app, "report", Some(body)).await?, NO_ANSWER)
+}
+
 /// The signed-in player's own picture, chosen in the window and sent as base64 (a=picture). The
 /// website answers with where its copy of it now is.
 #[tauri::command]
@@ -393,5 +415,23 @@ mod tests {
         assert_eq!(&form[head.len()..head.len() + 6], &[1, 2, 255, 0, 13, 10]);
         assert!(form.ends_with(b"\r\n--b0--\r\n"));
         assert_eq!(form.len(), head.len() + 6 + 10);
+    }
+
+    #[test]
+    fn a_report_sends_the_name_the_reason_and_a_trimmed_note() {
+        let body = report_body("Mila", "cheating", "  odd unlock times  ").unwrap();
+        assert_eq!(body, json!({"name": "Mila", "why": "cheating", "note": "odd unlock times"}));
+    }
+
+    #[test]
+    fn a_report_with_a_reason_the_website_doesnt_take_is_not_sent() {
+        assert!(report_body("Mila", "rude", "").is_none());
+        assert!(report_body("not a name!", "name", "").is_none());
+    }
+
+    #[test]
+    fn a_long_report_note_is_cut_to_500_characters() {
+        let body = report_body("Mila", "other", &"é".repeat(600)).unwrap();
+        assert_eq!(body["note"].as_str().unwrap().chars().count(), 500);
     }
 }
