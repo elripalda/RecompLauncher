@@ -67,9 +67,16 @@ function renderAccountBits() {
     // With a gamer profile: their picture in their ring, and their level beside their name.
     const card = a.signedIn ? myCard() : null;
     const face = card ? pfAvatar(card.user, card.ring, card.level, 26) : avatar(a.user, 22);
-    const level = card && card.level ? `<span class="acc-lv" title="${esc(tf('Level {n}', { n: card.level.level }))}">${esc(fmtNum(card.level.level))}</span>` : '';
+    // The level sits under the name with a bar that fills toward the next one (a box at the row's
+    // end read like a count of new things).
+    const lv = card && card.level;
+    const pct = lv ? (lv.max ? 100 : Math.max(0, Math.min(100, Number(lv.pct) || 0))) : 0;
+    const left = lv ? Math.max(0, (Number(lv.need) || 0) - (Number(lv.into) || 0)) : 0;
+    const lvTip = lv ? `${tf('Level {n}', { n: lv.level })} · ${lv.max ? t('Top level reached') : tf('{n} points to Level {level}', { n: left, level: (Number(lv.level) || 1) + 1 })}` : '';
+    const name = esc((a.user && a.user.username) || t('Account'));
+    const label = lv ? `<span class="lbl acc-id"><span class="acc-name">${name}</span><span class="acc-lv" title="${esc(lvTip)}"><b>${esc(t('LV'))} ${esc(fmtNum(lv.level))}</b><i style="--p:${pct}%"></i></span></span>` : `<span class="lbl">${name}</span>`;
     b.classList.toggle('has-card', !!card);
-    b.innerHTML = a.signedIn ? `${face}<span class="lbl">${esc((a.user && a.user.username) || t('Account'))}</span>${level}${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
+    b.innerHTML = a.signedIn ? `${face}${label}${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
     b.title = a.signedIn ? t('Account') : t('Sign in');
   }
   if (S.view === 'settings' && ['account', 'reviews'].includes(S.setTab) && window.setSection) window.setSection(S.setTab, false);
