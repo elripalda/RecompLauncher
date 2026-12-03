@@ -36,6 +36,11 @@ body.tv-on #app{visibility:hidden}
 .tv-stage.narrow .tv-nav{justify-self:center}
 .tv-stage.narrow .tv-tab{padding:0 18px}
 .tv-stage.narrow .tv-wm,html.droid .tv-wm{display:none}
+/* Android: the side margins make room for the camera hole (--cut, set by tv.js), which the
+   backdrop reaches under. */
+html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
+html.droid .tv-stage.narrow .tv-bar{left:calc(56px + var(--cut,0px));right:calc(56px + var(--cut,0px))}
+html.droid .tv-rail{right:calc(18px + var(--cut,0px))}
 /* Phones and tablets: the page's top and bottom edges are cut straight instead of faded. The fade is
    a mask over the whole moving page, redrawn on every frame of a drag, and a phone's graphics chip
    (or an emulator's) feels it. The focused game's glow is blurred less, as on Linux. */
@@ -125,11 +130,20 @@ html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 .tv-head{margin:0 0 22px}
 .tv-head h2{margin:0;font:800 semi-expanded 56px/1.1 Archivo,sans-serif;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-head p{margin:6px 0 0;font-size:21px;color:var(--tvmuted,#a7b3c4)}
+/* Downloads' Check for Updates (Y): what it's doing or found, then when it last looked. One height
+   in every state, so the list under it never moves. */
+.tv-chk{display:flex;align-items:center;gap:10px;height:28px;margin:-8px 0 18px;font:600 19px Figtree,sans-serif;color:var(--tvsoft,#c9d3e0)}
+.tv-chk span{font-weight:500;font-size:17px;color:var(--tvmuted,#a7b3c4)}
+.tv-chk.is-busy svg{animation:spin .9s linear infinite}
+.tv-chk:is(.is-ok,.is-found) :is(b,svg){color:var(--acc,#34F2E8)}
+.tv-chk.is-bad :is(b,svg){color:#ff9a9a}
 .tv-grid{display:grid;gap:34px 30px;padding:6px 0 10px}
 .tv-gridwrap.swap .tv-cell{animation:tv-pop .42s cubic-bezier(.2,.8,.2,1) both}
 .tv-gridwrap.swap .tv-cell:nth-child(2){animation-delay:.03s}.tv-gridwrap.swap .tv-cell:nth-child(3){animation-delay:.06s}.tv-gridwrap.swap .tv-cell:nth-child(4){animation-delay:.09s}.tv-gridwrap.swap .tv-cell:nth-child(5){animation-delay:.12s}.tv-gridwrap.swap .tv-cell:nth-child(6){animation-delay:.15s}.tv-gridwrap.swap .tv-cell:nth-child(7){animation-delay:.18s}.tv-gridwrap.swap .tv-cell:nth-child(n+8){animation-delay:.21s}
 .tv-empty{font-size:22px;color:var(--tvmuted,#a7b3c4);margin:10px 0}
 .tv-rowview.chips{padding-top:6px;padding-bottom:22px}
+/* The filter chips stop before the page's scroll rail on the right, instead of running under it. */
+.tv-rowview.chips{clip-path:inset(-20px calc(var(--sx,96px) - 40px) -20px 0)}
 .tv-chips{gap:10px}
 .tv-chip-pill{position:absolute;left:0;top:0;height:56px;width:0;border-radius:999px;background:var(--tvink,#F4F8FC);transition:transform .38s cubic-bezier(.2,.8,.2,1),width .38s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .tv-chip{position:relative;z-index:1;height:56px;padding:0 24px;border-radius:999px;display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:20px;color:var(--tvsoft,#c9d3e0);border:1.5px solid rgba(var(--tvinkrgb,244,248,252),.16);background:transparent;transition:color .3s,border-color .3s}
@@ -366,6 +380,9 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 
 /* 0.8: the wordmark from the site */
 .tv-wm{height:24px;width:auto;display:block}
+/* The logo follows the theme, as on the desktop: white in OLED, black in Light. */
+body.oled .tv-brand svg,body.oled .tv-wm,body.oled .tv-about-l svg,body.oled .tv-about-wm{filter:brightness(0) invert(1)}
+body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light .tv-about-wm{filter:brightness(0)}
 /* 0.8: Settings in groups */
 .tv-setlist{gap:10px}
 .tv-lh{margin:26px 0 2px 8px;font:700 18px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
@@ -540,6 +557,13 @@ body.light .tv-logo{filter:drop-shadow(0 6px 18px rgba(14,22,38,.22))}
 /* Home: the hero over a dock of your games, the rest of Home a press of down away. */
 .tv-home1{position:relative;height:calc(var(--H,1080px) - 246px);display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:48px;box-sizing:border-box}
 .tv-home1 .tv-hero{min-height:0;flex:1;padding-bottom:26px}
+/* The title, its line and the buttons keep their size: never squeezed to nothing when room is short. */
+.tv-home1 .tv-hero>*{flex-shrink:0}
+.tv-stage.short .tv-home1{padding-bottom:22px}
+.tv-stage.short .tv-home1 .tv-hero{padding-bottom:16px;gap:10px}
+.tv-stage.short .tv-h1{font-size:64px}
+.tv-stage.shorter .tv-home1 .tv-kick{display:none}
+.tv-stage.shorter .tv-h1{font-size:56px}
 .tv-dock h3{margin:0;font:700 semi-expanded 22px Archivo,sans-serif;letter-spacing:.01em;color:var(--tvsoft,#c9d3e0)}
 .tv-dock .tv-rowview{padding-top:62px;padding-bottom:16px;margin-top:-42px}
 .tv-dockrow{gap:var(--dg,22px);align-items:flex-end}
@@ -639,6 +663,10 @@ body.lighter #tv{transition:none}
 /* Home: room above the row for the cover you're on to lift into. */
 .tv-dock .tv-rowview{padding-top:56px;margin-top:-4px}
 .tv-logo{height:min(176px,calc(var(--H,1080px) * .163))}
+/* Home on a phone: the stage is short (more so at Larger), so the logo gives up height before
+   anything else and never runs up under the bar, and the line under it sits closer. */
+html.droid .tv-home1 .tv-hero>.tv-logo{flex-shrink:1;min-height:56px}
+html.droid .tv-home1 .tv-based{margin-top:6px;margin-bottom:6px}
 
 /* A dimmed page (a game's settings, saves, mods): the hints go dark with it. */
 .tv-full.dim~.tv-hints{background:rgba(var(--tvrgb),.9)}
@@ -728,6 +756,10 @@ body.light .tv-fcase .wl{background:#c9dcec}
 .tv-fcase .refl img{object-position:50% 100%}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2)}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 538px - 200px) / 2 + 538px + 124px)}
+/* On a short stage the row is drawn down (--fk, from fit() in tv.js) so the case in front and its
+   caption sit between the bar and the hints. At full height --fk is 1 and nothing changes. */
+.tv-flow-row{transform-origin:50% 0;scale:var(--fk,1) var(--fk,1) var(--fk,1);top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2)}
+.tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
 .tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
@@ -826,7 +858,7 @@ body.still .tv-ended.fresh .tv-ended-body,body.still .tv-ended.fresh .tv-ended-b
 .tv-stage .tv-tag.f{background:var(--tvink,#F4F8FC);color:var(--tvbg);border-color:transparent;transform:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--acc) 60%,transparent)!important}
 body.light .tv-tag{background:rgba(247,248,250,.72);color:#334155}
 
-/* Achievements: the alpha page, the tester page and the game page block. */
+/* Achievements: the intro page, the player page and the game page block. */
 .tv-ach{--gold:#f2c14e;position:relative;max-width:1500px}
 .tv-ach-pill{position:absolute;top:14px;right:0;height:40px;padding:0 18px;border-radius:999px;display:inline-flex;align-items:center;font-size:18px;font-weight:800;color:#1d1503;background:var(--gold)}
 .tv-ach-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:20px}
@@ -852,6 +884,17 @@ body.light .tv-ach-ok{color:#8a6400}
 .tv-ach-pill.in{position:static;height:34px;font-size:16px;background:linear-gradient(180deg,#34F2E8,#377BB6);color:#08101c}
 .tv-ach-prof{margin-top:22px;padding:28px 32px;border-radius:28px;background:linear-gradient(120deg,rgba(52,242,232,.12),rgba(55,123,182,.06) 50%,transparent),rgba(var(--tvrgb),.72);border:1px solid rgba(var(--tvinkrgb,244,248,252),.14);display:flex;flex-direction:column;gap:20px;max-width:1500px}
 .tv-ach-who{display:flex;align-items:center;gap:16px}
+/* Their gamer card in Big Picture: the desktop's card (.pf-hero), at television sizes. */
+.tv-pf{border-radius:20px;overflow:hidden;border:1px solid rgba(244,248,252,.14)}
+.tv-pf .pf-hero-in{gap:28px;padding:28px 32px}
+.tv-pf .pf-id{gap:12px}
+.tv-pf .pf-name{gap:16px}
+.tv-pf .pf-name b{font:800 semi-expanded 36px/44px Archivo,sans-serif}
+.tv-pf .pf-lvl{height:36px;padding:0 16px;border-radius:8px;font-size:18px;line-height:24px}
+.tv-pf .pf-meta{gap:6px 14px;font-size:20px;line-height:28px}
+.tv-pf .pf-meta i{width:4px;height:4px}
+.tv-pf .pf-bar{height:10px}
+.tv-pf .pf-prog-t{font-size:19px;line-height:26px}
 .tv-ach-who>b{font:800 semi-expanded 32px/1.1 Archivo,sans-serif}
 .tv-ach-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .tv-ach-box{padding:18px 22px;border-radius:20px;background:rgba(var(--tvinkrgb,244,248,252),.06);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1)}
@@ -1060,6 +1103,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .ni-tv.ss .ss-row .st{width:36px;height:36px}
 .ni-tv.ss .ss-row .k b{font-size:23px}
 .ni-tv.ss .ss-row .line>span:not(.ss-src):not(.fmts){font-size:19px}
+.ni-tv.ss .ss-row .ss-help,.ni-tv.ss .ss-bad{font-size:19px}
 .ni-tv.ss .ss-row .acts .btn{min-width:130px}
 .ni-tv.ss .ss-row .acts .rm{min-width:56px;width:56px}
 .ni-tv.ss .su-opt{font-size:22px;padding:18px 16px;border-radius:16px}
@@ -1074,8 +1118,15 @@ body.light .tv-badge.soon{color:#1a1400}
 .ni-tv.ss .ss-foot .btn.main{min-width:260px}
 /* The focused item has Big Picture's own ring (.tv-stage [data-f].f); an option row is lit too. */
 .ni-tv.ss .su-opt.f{background:rgba(52,242,232,.09)}
-.tv-rank{position:absolute;top:12px;left:12px;z-index:3;padding:4px 12px;border-radius:999px;font:800 17px Archivo,Figtree,sans-serif;color:#06121a;background:linear-gradient(180deg,#34F2E8,#377BB6);box-shadow:0 6px 18px rgba(0,0,0,.4)}
-.tv-badge.left.low{top:52px}
+/* Trending This Week, as on the website: the rank a plain number in a square (gold for the top
+   three), and how it moved since last week a small dark chip in the bottom-right corner. */
+.tv-rank{position:absolute;top:12px;left:12px;z-index:3;min-width:44px;height:44px;padding:0 11px;display:grid;place-items:center;border-radius:8px;font:800 22px/1 Archivo,Figtree,sans-serif;font-stretch:108%;color:#0b0f14;background:rgba(244,248,252,.92);box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.tv-rank.top{background:#f5c451}
+.tv-move{position:absolute;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:3px;padding:6px 9px;border-radius:8px;background:rgba(8,14,26,.88);font:800 15px/1 Figtree,sans-serif;letter-spacing:.02em;white-space:nowrap}
+.tv-move svg{width:14px;height:14px;fill:currentColor}
+.tv-move.up{color:#5fe3a1}.tv-move.down{color:#ff8a80}.tv-move.same{color:#7f8ca0}
+.tv-move.new,.tv-move.re{text-transform:uppercase;font-size:13px;letter-spacing:.06em}
+.tv-move.new{color:#34F2E8}.tv-move.re{color:#cdb8ff}
 /* Where you are in a long page or list: a slim rail at the right edge. */
 .tv-rail{position:absolute;right:18px;top:30px;bottom:30px;width:6px;border-radius:6px;background:rgba(var(--tvinkrgb,244,248,252),.08);z-index:6;pointer-events:none}
 .tv-rail.box{right:auto;bottom:auto}
@@ -1086,7 +1137,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .tv-sbadge{--c:#8B97AA;margin:0;display:inline-flex;align-items:center;gap:10px;font-size:22px;font-weight:700;color:var(--c)}
 .tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:#3ee08f}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:#34F2E8}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:#f5b83d}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:#ff7a7a}
 .tv-sbadge svg{flex:none}
-.tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0)}
+.tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0);font-variant-numeric:tabular-nums}
 .tv-sbadge small::before{content:"· "}
 /* A short green mark after a sheet item's label: "Newer" on the save made later when both changed, and "New option" on Setup Options. */
 .tv-newer{margin-left:12px;font-style:normal;font-size:19px;font-weight:700;color:#3ee08f}
@@ -1147,3 +1198,36 @@ body.light .tv-badge.soon{color:#1a1400}
 .tv-star-sheet .star-fake{margin:0 0 16px;padding:16px 18px;font-size:18px}
 .tv-star-sheet .star-fake .sf-btn{height:36px;padding:0 16px}
 .tv-star-sheet .tv-star-later{opacity:.75}
+
+/* ============================================================================================
+   The look (docs/design/brand-rules.md), same rules as the desktop: corners 6 / 8 / 12, flat
+   colour on what you press, no glows.
+   ============================================================================================ */
+/* Top bar: the logo and the tabs never touch */
+.tv-bar{column-gap:28px}
+.tv-nav{border-radius:14px}
+.tv-tab,.tv-tab-pill,.tv-dk{border-radius:10px}
+.tv-back,.tv-btn,.tv-poster{border-radius:12px}
+.tv-card{border-radius:14px}
+.tv-chip,.tv-chip-pill,.tv-runs{border-radius:8px}
+.tv-badge,.tv-vers{border-radius:6px}
+.tv-panel{border-radius:12px;box-shadow:none}
+.tv-btn,.tv-pill{box-shadow:none}
+.tv-btn.main,.tv-pill,.tv-ach-pill.in{background:var(--acc,#34F2E8)}
+.tv-btn.main.warn,body .tv-stage .tv-btn.main.warn{background:#f5c518;box-shadow:none}
+.tv-btn.main.easy,body .tv-stage .tv-btn.main.easy{background:#3ee08f;box-shadow:none}
+.tv-rank{box-shadow:none}
+.tv-cell .aura{display:none}
+/* Tags: the feature's icon and its name, the same marks as the desktop */
+.tv-tag{border-radius:8px;display:inline-flex;align-items:center;gap:9px}
+.tv-tag svg{flex:none;color:var(--acc,#34F2E8)}
+.tv-stage .tv-tag.f svg{color:inherit}
+/* Game page: console and genre read as one quiet line */
+.tv-g-chips{align-items:center}
+.tv-g-chips>span.k,.tv-g-chips>span.k:first-child{background:none;border:0;padding:0;-webkit-backdrop-filter:none;backdrop-filter:none;border-radius:0;color:var(--acc,#34F2E8);font:700 15px/1 Figtree,system-ui,sans-serif;letter-spacing:.16em;text-transform:uppercase;gap:0}
+.tv-g-chips>span.k1::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:11px}
+.tv-g-chips>span.k+span.k::before{content:"·";margin:0 8px 0 -2px}
+.tv-g-chips>span.k+span:not(.k){margin-left:8px}
+/* Setup Required is said once, on its button */
+.tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
+.tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}

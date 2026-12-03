@@ -113,7 +113,7 @@
           <div class="oob-box rows">
             ${sw('check_updates', t('Look for updates'), t('Checks for new versions of your games when the launcher opens.'))}
             ${sw('backup_before_update', t('Back up your saves'), t('Before every update, so you can always go back.'))}
-            ${sw('notify', t('Notifications'), t('When updates are ready, and when a game you own gets a recomp.'))}
+            ${sw('notify', t('Notifications'), t('RecompLauncher updates, new versions from developers you follow, and games you saved from Coming Soon.'))}
             ${sw('discord', t('Discord'), t('Shows the game you\'re playing on your profile.'))}
           </div>`;
       case 'data': {

@@ -284,7 +284,8 @@ pub struct Item {
 
 #[derive(Serialize)]
 pub struct Report {
-    /// Where the launcher's profile for it comes from: "folder", "catalog", "built-in" or "none".
+    /// Where the launcher's profile for it comes from: "appimage", "folder", "release" (the
+    /// catalog's copy of the release's own file), "ours" (our profile for the game) or "none".
     source: &'static str,
     file: String,
     has_file: bool,
@@ -399,13 +400,14 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     // What's actually used: embedded metadata, the folder file, then catalog/built-in.
     let cat = crate::cached_catalog(&st);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let used = profile::find(&dir, &g.repo, &entry);
-    let source = match (&prof, &used) {
-        (Some(p), Some(_)) if p.format == 1 => if embedded.is_some() { "appimage" } else { "folder" },
-        (_, Some(_)) if entry.get("launcher_from").and_then(Value::as_str) == Some("repo") => "repo",
-        (_, Some(_)) if entry.get("launcher").is_some() => "catalog",
-        (_, Some(_)) => "built-in",
-        _ => "none",
+    let used = profile::find_for(&g, &entry);
+    // Where it comes from is find's own answer (profile::Origin): the catalog's copy of the
+    // release's own file, or our profile (turned on for the game, or an older one).
+    let source = match used.as_ref().map(|p| p.origin) {
+        Some(profile::Origin::Folder) => if embedded.is_some() { "appimage" } else { "folder" },
+        Some(profile::Origin::Release) => "release",
+        Some(profile::Origin::Ours | profile::Origin::Store | profile::Origin::Boot) => "ours",
+        Some(profile::Origin::None) | None => "none",
     };
     let mut level = 0u8;
     if let Some(p) = prof.as_ref() {
@@ -422,7 +424,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
         ));
     } else if let Some(p) = used.as_ref() {
         items.push(warn(
-            if source == "catalog" { "Using the file from recomplauncher.com" } else { "Using the file built into the launcher" },
+            if source == "release" { "Using your release's file, as recomplauncher.com read it" } else { "Using RecompLauncher's profile for this game" },
             "A recomplauncher.json in your release takes its place.",
         ));
         level = check_profile(p, &dir, &g, &mut items);
@@ -535,6 +537,12 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         ));
     }
     for t in &p.saves {
+        // Backups and cloud saves match a * in the last part only: one earlier never matches, so
+        // the folder would never be "there yet" and nothing would ever be copied.
+        if star_before_last(t) {
+            items.push(star_err(t));
+            continue;
+        }
         let f = crate::saves::resolve_for(t, &g);
         let shown = if t.contains('*') { f.parent().map(Path::to_path_buf).unwrap_or(f.clone()) } else { f.clone() };
         if shown.exists() {
@@ -656,6 +664,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
     level
 }
@@ -689,9 +698,26 @@ fn done_item(p: &profile::Profile) -> Option<Item> {
     ))
 }
 
+/// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
+fn star_before_last(path: &str) -> bool {
+    let path = path.trim().replace('\\', "/");
+    let Some((head, _last)) = path.trim_end_matches('/').rsplit_once('/') else { return false };
+    head.contains('*')
+}
+
+fn star_err(path: &str) -> Item {
+    err(format!("Saves: a * only works in the last part of the path ({})", path.trim()), "List the folder above it instead, e.g. {data}/saves.")
+}
+
+/// folders.saves with a `*` before its last part: the same mistake as in "saves".
+fn saves_folder_items(p: &profile::Profile) -> Vec<Item> {
+    let Some(places) = p.folders.get("saves") else { return vec![] };
+    places.iter().filter(|f| star_before_last(&f.path)).map(|f| star_err(&f.path)).collect()
+}
+
 /// The places outside the game's folder a profile has the game write to (saves, settings, builds,
-/// the folders it passes). Not wrong, but everything in `{install}` or `{data}` moves, backs up and
-/// uninstalls with the game, and nothing is left behind.
+/// the folders it passes): an error. What's there is left behind when the game moves or is
+/// uninstalled, and backups miss it; everything in `{install}` or `{data}` goes with the game.
 fn outside_item(p: &profile::Profile) -> Option<Item> {
     const OUTSIDE: [&str; 5] = ["{home}", "{local}", "{config}", "{documents}", "{appdata}"];
     let mut written: Vec<&str> = p.saves.iter().map(String::as_str).collect();
@@ -703,13 +729,15 @@ fn outside_item(p: &profile::Profile) -> Option<Item> {
     if let Some(pr) = p.prepare.as_ref() {
         written.extend(pr.args.iter().chain(pr.env.values()).chain(pr.done.iter()).map(String::as_str));
     }
-    let mut outside: Vec<&str> = written.into_iter().filter(|w| OUTSIDE.iter().any(|o| w.contains(o))).collect();
+    // A ".." part climbs out of {install} or {data} ("{data}/../logs"), so it counts as outside too.
+    let climbs = |w: &str| w.split(['/', '\\']).any(|part| part == "..");
+    let mut outside: Vec<&str> = written.into_iter().filter(|w| climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
     outside.sort();
     outside.dedup();
     if outside.is_empty() {
         return None;
     }
-    Some(warn(
+    Some(err(
         format!("Writes outside {{install}} and {{data}}: {}", outside.join(", ")),
         "Keep saves, settings, caches and builds in {data} (or {install}): they then move, back up and uninstall with the game. Players' saves already elsewhere are fine to keep reading.",
     ))
@@ -868,6 +896,34 @@ mod tests {
         assert!(super::inside_appimage_item("start.program", &d.join("game"), &d).is_none());
     }
 
+    // Backups match a * in the last part only, so one earlier is an error, not "play once first".
+    #[test]
+    fn a_star_before_the_last_part_of_a_saves_path_is_an_error() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-star-{}", std::process::id()));
+        let v = serde_json::json!({
+            "format": 1,
+            "saves": ["{documents}/afrorecomp/*/4E4D07D8", "{data}/saves/*.sav"],
+            "folders": { "saves": [{ "path": "{data}/*/saves" }] }
+        });
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({documents}/afrorecomp/*/4E4D07D8)".to_string()), "{said:?}");
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({data}/*/saves)".to_string()), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
+        // A * in the last part is fine: not there yet, as any other saves path.
+        assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
+    }
+
+    #[test]
+    fn only_a_star_before_the_last_part_counts() {
+        assert!(super::star_before_last("{documents}/afrorecomp/*/4E4D07D8"));
+        assert!(super::star_before_last("{local}\\Game\\*\\saves\\"));
+        assert!(!super::star_before_last("{data}/saves/*.sav"));
+        assert!(!super::star_before_last("{data}/saves"));
+    }
+
     #[test]
     fn keeps_copy_says_what_would_stop_a_build_without_the_copy() {
         let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
@@ -933,13 +989,22 @@ mod tests {
     }
 
     #[test]
-    fn writing_outside_the_game_folder_is_named() {
+    fn writing_outside_the_game_folder_is_an_error() {
         let p = profile(r#"{"format":1,"saves":["{local}/Game/saves","{data}/saves"],
             "prepare":{"program":["Builder.exe"],"args":["--out","{home}/Games/Game"],"env":{"CACHE":"{data}/cache"}}}"#);
         let item = super::outside_item(&p).unwrap();
-        assert_eq!(item.level, "warn");
+        assert_eq!(item.level, "err");
         assert!(item.text.contains("{local}/Game/saves") && item.text.contains("{home}/Games/Game"), "{}", item.text);
         assert!(!item.text.contains("{data}/"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_path_that_climbs_out_with_dot_dot_is_outside() {
+        let p = profile(r#"{"format":1,"saves":["{data}/../logs","{data}/saves"],"start":{"program":["g.exe"],"args":["--root","{install}/.."]}}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert_eq!(item.level, "err");
+        assert!(item.text.contains("{data}/../logs") && item.text.contains("{install}/.."), "{}", item.text);
+        assert!(!item.text.contains("{data}/saves"), "{}", item.text);
     }
 
     #[test]
@@ -1107,9 +1172,12 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        let shared: std::collections::BTreeSet<String> = ["switch.prod-keys", "switch.title-keys", "wiiu.common-key"]
+        // The shared types this launcher keeps, plus the Switch keys older files still write (read
+        // as a file picked per game), so those files keep passing the schema.
+        let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
+            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();
@@ -1120,7 +1188,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 5] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "slider_vals"];
+        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

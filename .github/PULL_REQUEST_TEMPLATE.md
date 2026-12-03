@@ -19,6 +19,7 @@ there's nothing visual. -->
 
 ## Checklist
 
+- [ ] Follows the [review rules](https://github.com/elripalda/RecompLauncher/blob/main/CONTRIBUTING.md#review-rules): the cause fixed, not the symptom, no special case for one game, every path checked
 - [ ] One change per pull request
 - [ ] Not a fix for one recomp's own quirks (those go in that recomp's project, see CONTRIBUTING.md)
 - [ ] No version bump or patch notes (those are done at release time)

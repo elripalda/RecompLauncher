@@ -14,6 +14,11 @@ val tauriProperties = Properties().apply {
     }
 }
 
+// Releases are signed with RecompLauncher's own key (release.yml passes it in). Android only
+// installs an update signed with the same key as the app already on the phone, so it never changes.
+// Without it (test builds), the build machine's debug key is used.
+val releaseKeystore: String? = System.getenv("RL_ANDROID_KEYSTORE")?.takeIf { it.isNotEmpty() }
+
 android {
     compileSdk = 37
     namespace = "com.recomplauncher.app"
@@ -24,6 +29,16 @@ android {
         targetSdk = 37
         versionCode = tauriProperties.getProperty("tauri.android.versionCode", "1").toInt()
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
+    }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = System.getenv("RL_ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RL_ANDROID_KEY_ALIAS")?.takeIf { it.isNotEmpty() } ?: "recomplauncher"
+                keyPassword = System.getenv("RL_ANDROID_KEYSTORE_PASSWORD")
+            }
+        }
     }
     buildTypes {
         getByName("debug") {
@@ -41,7 +56,7 @@ android {
         getByName("release") {
             // Test builds are signed with the build machine's debug key (kept between runs, see
             // android.yml), so a new one installs over the last without uninstalling it first.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
             optimization {
                enable = true
             }

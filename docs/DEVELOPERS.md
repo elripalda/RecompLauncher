@@ -1,15 +1,16 @@
 # Works with RecompLauncher
 
 Adding support to a recomp? [ADD-SUPPORT.md](ADD-SUPPORT.md) has the steps, the rules and the
-report to finish with.
+report to finish with. [Not allowed](#not-allowed) lists the workarounds that get a release sent
+back.
 
 This guide is the standard. When your release doesn't fit it (its folder layout, an AppImage entry
 point, file names), the fix goes in your recomp, not in the launcher: RecompLauncher doesn't add
 special code for one recomp. If the guide is missing something many recomps need, open an issue.
 
-For multiple discs, DLC slots and explicitly conditional shared keys, see
-[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs and three
-shared key types. BIOS/firmware management and multidisc hashing are explicitly deferred.
+For multiple discs, DLC slots and keys asked for only by the formats that need them, see
+[Named Easy Setup inputs](SETUP-INPUTS.md). That extension is limited to game inputs, keys picked
+per game and two shared types (the Wii U common key and NVIDIA DLSS). BIOS/firmware management and multidisc hashing are explicitly deferred.
 
 RecompLauncher can set your recomp up for the player. They drop in their disc image, watch it get
 checked and set up, change your video settings on the game's page, and press Play. They never
@@ -34,11 +35,14 @@ game has separate work to do before Play, like importing assets or recompiling f
 dump. Verification works with either.
 
 Game pages have a Launcher Support box. Each feature in it is marked as coming from your own
-`recomplauncher.json`, from RecompLauncher, or not there yet. A file that is only in your repo
-doesn't reach players, except on a Forgejo or Gitea server (see
-[Where the file goes](#where-the-file-goes)). Only what the launcher can use counts: a file that
+`recomplauncher.json`, from RecompLauncher, or not there yet. Only the file in your release counts
+(see [Where the file goes](#where-the-file-goes)): one that is only in your repo doesn't reach
+players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
-needs `start` with `game` (or a required game input), and Verified Copies needs `game.dumps` or
+needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
+isn't a shared type, never one without `start` (the cases are in
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
+test against), and Verified Copies needs `game.dumps` or
 `game.check.ids`, not only a `check.file`. When everything you can control comes from
 your own file, the box says Full Support. A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
@@ -55,10 +59,13 @@ through us, and every release you publish reaches players the next time the laun
 - **One file per system.** Put the system and the processor in the name:
   `MyRecomp-v1.2.0-Windows-x64.zip`, `MyRecomp-v1.2.0-Linux-x64.AppImage`. The launcher picks the
   file for the player's PC from those words. Builds for ARM say `arm64`.
-- **Zips on Windows.** A `.zip` (or `.7z`) of your folder is best. An installer `.exe` works, but
-  it's the last choice, because it wants to be run as setup. Never install into Program Files
-  without a proper installer and uninstaller (MSIX) or a package manager: the launcher can't
-  update or remove what lands there.
+- **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
+  not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
+  run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
+  your folder. If the game has to be built from the player's copy, the program you ship builds it
+  and then runs it, and what players start never changes ([Ship one program](#releases), like
+  [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json)).
+  Declare that build as [`prepare`](#prepare-your-own-setup-step), and Easy Setup runs it.
 - **On Linux, a tarball and an AppImage of the same folder.** A `.tar.gz`, `.tar.xz` or `.tar.zst`
   (for example `MyRecomp-v1.2.0-Linux-x64.tar.xz`). Build it once, portably, so it runs on older
   systems too: in a GitHub Actions `ubuntu:22.04` container, or the Steam Runtime's `sniper` SDK.
@@ -101,7 +108,9 @@ goes along; what it writes anywhere else is left behind. So:
 - **Write only under `{install}` and `{data}`.** `{data}` is `recompdata` inside the game's folder,
   the one place for everything your game makes: saves, settings, caches, builds. The launcher
   makes it before your game or your setup step starts, and passes it as `RECOMPLAUNCHER_DATA`.
-  Don't ship a `recompdata` folder in your release.
+  Don't ship a `recompdata` folder in your release. A path in your file outside them is an error
+  in the Developer tab ([Checking your file](#checking-your-file)), and so is one that climbs out
+  with a `..` part, like `{data}/../logs` or `{install}/..`.
 - **Take one data path for everything, like portable emulators do.** A command-line option or
   `RECOMPLAUNCHER_DATA` that moves all of it at once, not one option per kind of file. Without one,
   keep your system's usual places. An AppImage or a `.app` writes to the system's usual places
@@ -152,6 +161,43 @@ goes along; what it writes anywhere else is left behind. So:
 Only `{data}` and the setup step's temp folder reach the Mac version of the launcher; neither has
 been tried on a Mac yet.
 
+## Not allowed
+
+These workarounds keep coming up. Each one breaks something for players, so a release or a
+`recomplauncher.json` that uses one is sent back. The way to do it instead is next to each.
+
+- **An installer, or a separate setup program the player has to run.** The launcher never runs an
+  `.msi` or a setup `.exe`, so the game doesn't play by itself. Ship a zip (on Linux, a tarball and
+  an AppImage) with one program that builds from the player's copy if it needs to and then runs
+  the game, declared as [`prepare`](#prepare-your-own-setup-step), like LostOdysseyRecomp and
+  Longshot. See [Releases that install cleanly](#releases-that-install-cleanly) and
+  [Ship one program](#releases).
+- **Writing outside `{install}` and `{data}`.** No `%APPDATA%`, Documents, `~/.local/share` or
+  identity files in the registry: what the game writes elsewhere is left behind when the launcher
+  moves, backs up or uninstalls it. Something extra, like an online identity, goes in a folder of
+  its own in `{data}` that `saves` lists. See [Where your game writes](#where-your-game-writes).
+- **Keeping the old place listed after a move to `{data}`, or copying old files over on first
+  start.** Backups and cloud saves carry saves across the move when each old entry keeps its
+  position (see [Moving to `{data}`](#moving-to-data)), and an entry or copy code kept only for a
+  one-time move goes stale.
+- **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
+  asks for them. See [On the player's PC](#on-the-players-pc).
+- **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
+  every release you publish, and a self-update replaces files under it. See
+  [Where your game writes](#where-your-game-writes).
+- **Asking the launcher for a shared BIOS, firmware or key type.** The shared types are a closed
+  list, and the launcher never manages or shares BIOS or firmware. Ask for it with an input your
+  project reads ([`"role": "other"`](SETUP-INPUTS.md#a-file-or-folder-only-your-project-needs-role-other)):
+  the launcher passes the path unchecked, for this game only. Keep a fallback where you can, so
+  it's `"optional": true`.
+- **Per-game data on the RecompLauncher website or catalog, or in the launcher.** Everything about
+  how your game is set up and started comes from the `recomplauncher.json` in your release. If
+  many recomps need something the file can't say yet, open an issue.
+- **A step that works on one system only, without saying so.** A `.bat` setup step, say, with no
+  Linux program listed while you ship a Linux build. List a program for every system you ship in
+  `start.program` and `prepare.program`; when something really works on one system only, say so
+  in your README.
+
 ## Where the file goes
 
 The launcher uses the first one it finds:
@@ -160,12 +206,25 @@ The launcher uses the first one it finds:
    type-2 AppImage. It belongs to that exact build and takes precedence over an adjacent file.
 2. **Your release folder.** Put `recomplauncher.json` at the top of your release zip, next to your
    executable. It also provides a fallback for AppImages without valid embedded metadata.
-3. **The catalog.** If you can't ship it, send it to us and we'll add it to your entry on
-   recomplauncher.com.
-4. **Your repo, on a Forgejo or Gitea server.** For a project hosted there, the launcher also reads
-   `recomplauncher.json` from the top of the repo's default branch
-   (`https://{server}/api/v1/repos/{owner}/{name}/raw/recomplauncher.json`) when neither of the
-   above has one. For example, `git.example.dev/studio/game` with the file next to its README.
+3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
+   releases and carries it, so players see what your game does before they download it. It's
+   used for exactly that release: an older install that shipped without a file never gets a
+   newer release's.
+
+A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
+your release. Only your release's file is credited to your project ("From the project" in Launcher
+Support).
+
+For a game whose project won't ship a file (it declined, or it no longer updates), the store can
+turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
+release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
+never anything you wrote. Launcher Support marks those parts as RecompLauncher's.
+
+The Easy Setup tag (and the Easy Setup filter and rows) shows on a game the launcher sets up from
+your own file, or from a profile the store turned on by hand for it. A game still set up from an
+older profile of the store's sets up the same way, without the tag. The launcher works all of this
+out in one place, the same before and after install, and both of its windows (desktop and Big
+Picture) only show its answer.
 
 ### AppImages
 
@@ -312,8 +371,6 @@ like a framework's `Versions/Current`, are kept. Name the app in `start.program`
 ```
 
 The first entry that exists on the player's system runs, so one file covers a Mac and Linux.
-RecompLauncher 0.90 Beta 54 and older find an app in `start.program` and `prepare.program` only by
-its program's own path, which works everywhere: `"MyGame.app/Contents/MacOS/MyGame"`.
 
 If your game updates itself (Sparkle, say), skip that when `RECOMPLAUNCHER` is set: the
 launcher installs your releases over the app, and two updaters on one app fight.
@@ -390,14 +447,41 @@ Which input for which file:
    selected" count all go by role `disc`.
 3. **DLC:** `"role": "dlc"`, `"optional": true`, one input per package (`dlc1`, `dlc2`, ...).
 4. **An update:** `"role": "update"`, usually with `into` and `name` (where the game reads it).
-5. **Keys:** a `shared` input (`switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`), never
-   a file of the game's own the player picks.
+   When your game input accepts `.nup` and the player's .nup holds the update or DLC, those rows
+   show as included and their `{input:...}` arguments are left out, even for a required update:
+   your setup reads them from the .nup ([SETUP-INPUTS.md](SETUP-INPUTS.md#an-update-or-dlc-in-the-players-nup)).
+5. **Keys:** `"role": "key"` with `"formats": [{"type": "file", "extensions": ["keys"]}]`, one input
+   per file: prod.keys and title.keys are two rows (a profile can have up to 32 file or folder
+   inputs). The player picks them for this game; nothing is kept for every game. **Switch recomps
+   should accept `.nup` (unencrypted, no keys) and ask for keys only for XCI/NSP**, by naming them
+   in `requires` on that format:
+
+   ```json
+   { "id": "game", "label": "Your game (.nup, or .xci/.nsp with keys)",
+     "formats": [{ "type": "file", "extensions": ["nup"] },
+                 { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+   { "id": "prod", "label": "Your Switch's prod.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] },
+   { "id": "title", "label": "Your Switch's title.keys", "role": "key",
+     "formats": [{ "type": "file", "extensions": ["keys"] }] }
+   ```
+
+   `"shared": "switch.prod-keys"` / `"switch.title-keys"` in older files still works (read as this
+   input), but new files shouldn't write it. The Wii U common key is still
+   `"shared": "wiiu.common-key"`. See [SETUP-INPUTS.md](SETUP-INPUTS.md#keys-only-for-xcinsp-never-inferred-from-the-extension).
 6. **A folder input only when the copy is a folder:** an extracted PS3 game, or a Switch game's
    `exefs` and `romfs`. Never a folder of discs or DLC (see "One file per input" below).
+7. **One other file or folder only your project needs** (a console's firmware folder your setup
+   reads for an NSP): `"role": "other"`, with a `label` and a `help` line. The launcher passes it
+   unchecked, so your setup checks it and says when it's wrong (`wrong-input`, under `prepare`).
+   A format's `requires` can name it, so it's asked for only for that format. Never for the game,
+   a disc, DLC, an update or keys. See
+   [SETUP-INPUTS.md](SETUP-INPUTS.md#a-file-or-folder-only-your-project-needs-role-other).
 
 - `id`: its name, used as `{input:<id>}` wherever paths fill in: `game` when the game is one
   file, `disc1`..`discN`, `dlc1`.., `update`.
 - `label`: what to ask for. Name the region or serial if only one works.
+- `help` (optional): a line under the label on the setup screen, like where the player finds it.
 - `formats`: `[{ "type": "file" }]`, `[{ "type": "folder" }]`, or both for either. A file format can
   list `extensions` (without the dot).
 - `check`: how to tell it's the right game, checked when the player picks it. Use whichever fits:
@@ -500,7 +584,7 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 "start": {
   "program": ["MyRecomp.exe"],
   "args": ["--iso", "{input:game}"],
-  "env": { "MYRECOMP_DATA": "{documents}/My Recomp" }
+  "env": { "MYRECOMP_DATA": "{data}" }
 }
 ```
 
@@ -536,14 +620,17 @@ These fill in anywhere a path, an argument or a value is written:
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
 
 Where a file can be in more than one place, write a list. The first entry whose `if` exists is
-used, and an entry without `if` is the fallback:
+used, and an entry without `if` is the fallback. Here the Windows build names its settings file
+differently from the Linux one:
 
 ```json
 "file": [
-  { "path": "{install}/game.toml", "if": "{install}/portable.txt" },
-  { "path": "{documents}/My Game/game.toml" }
+  { "path": "{data}/Game.ini", "if": "{install}/MyRecomp.exe" },
+  { "path": "{data}/game.ini" }
 ]
 ```
+
+A list isn't for keeping an old place after a move: see [Moving to `{data}`](#moving-to-data).
 
 ### `saves`
 
@@ -552,11 +639,15 @@ on the player's PC), and players who sign in can send them to their account and 
 PC. List folders, single files, or files matching a `*` pattern:
 
 ```json
-"saves": ["{local}/My Game/saves", "{install}/settings.toml"]
+"saves": ["{data}/saves", "{data}/settings.toml"]
 ```
 
-A game that keeps everything in `{data}` lists `{data}/saves`. Its `{data}/cache`, and the
-launcher's own work folders, are never copied, even when you list the whole of `{data}`. When a
+A `*` matches files in the last part of the path only, like `{data}/saves/*.sav`. One in a folder
+before it (`{data}/profiles/*/saves`) matches nothing, so nothing would be backed up: the
+Developer tab shows it as an error. List the folder above it instead (`{data}/profiles`).
+
+Its `{data}/cache`, and the launcher's own work folders, are never copied, even when you list the
+whole of `{data}`. When a
 player uninstalls the game, a copy of its saves inside its folder is made first, unless they ask
 for the saves to go too, and its Saves tab puts it back after a reinstall.
 
@@ -568,13 +659,41 @@ never copied, and nothing over 64 MB.
 You can move them in a later release. Keep the same number of entries in the same order, and change
 the path in place: a copy made from the old place goes into the new one when the player restores it,
 or when the launcher brings back their cloud save because the new place is empty. From
-`"saves": ["{home}/Games/MyGame/user"]` to this, a copy from before restores into the new folder:
+`"saves": ["{data}/user"]` to this, a copy from before restores into the new folder:
 
 ```json
-"saves": ["{install}/Game/user"]
+"saves": ["{data}/saves"]
 ```
 
+Don't merge old entries into one or drop any: each old entry gets its own new place, in the same
+order. Backups and cloud saves match entries by position, so a copy from before restores only into
+the entry at the same position.
+
 This only follows places your file or the catalog names, not ones the launcher noticed on its own.
+
+#### Moving to `{data}`
+
+When your game moves its data to `{data}`, list only the new place. Don't keep the old one anywhere
+in `recomplauncher.json`, inside `{install}` or outside it: not in `saves`, `folders`, `config` or
+logs, and not as an `if` that looks for an old copy. Don't copy the old files over yourself on first
+start either. Change the `saves` entries in place as above: the launcher's save backups and cloud
+saves carry the saves across, and a restore lands in the new place, when each old entry gets its
+own new place inside `{data}`, in the same order. So this:
+
+```json
+"saves": ["%APPDATA%/MyGame/saves", "{install}/settings.toml"]
+```
+
+becomes this, not just `["{data}"]`:
+
+```json
+"saves": ["{data}/saves", "{data}/settings.toml"]
+```
+
+A line in your changelog telling existing players is enough. If a project still merges or drops
+entries, copies from before won't restore into the new place, and its changelog line tells
+existing players that. An entry or copy code that's there only for a one-time move
+goes stale once everyone has moved, and nobody knows later whether it can go.
 
 ### `games`: several games in one release
 
@@ -647,7 +766,9 @@ Each entry is a file the launcher may edit before every start.
 
 - `id`: a name settings use to point at it. Defaults to `"main"`.
 - `format`: `"toml"`, `"ini"` or `"json"`. TOML and INI are edited line by line, so comments,
-  order and keys the launcher doesn't know about stay as they are.
+  order and keys the launcher doesn't know about stay as they are. New keys copy your file's
+  style (`key=value` or `key = value`); a new INI file gets `key=value`, a new TOML file
+  `key = value`.
 - `file`: where it is (see Paths).
 - `game_path`: the key that holds the path to the player's copy. Written on every start.
 - `ensure`: keys set only when they're missing or empty.
@@ -867,6 +988,7 @@ settings are written. It runs again whenever the player changes their copy.
   comes from its arguments and environment.
 - Print lines like `progress 0.4 Unpacking menu art` as you go. The number is from 0 to 1 and the
   text after it shows under the step.
+- Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
 - There's no time limit: a full build on a Steam Deck can take hours. A step that prints nothing at
   all for an hour is taken as stuck and stopped, so print a line now and then on long work.
 - Exit with 0 when it worked. Anything else shows as a failed setup: the player sees "Its setup
@@ -879,6 +1001,17 @@ settings are written. It runs again whenever the player changes their copy.
   ```sh
   echo "Missing: the Vulkan SDK and the .NET 10 SDK."
   echo "Install them, then press Set Up again: https://example.com/dkb-recomp#linux"
+  exit 1
+  ```
+- **A file the player picked that's wrong:** print `wrong-input <id> <reason>` (the input's id,
+  then why, in plain words) and exit with a code other than 0. Easy Setup goes back to that row,
+  marks it wrong with your reason, keeps the other picks and lets the player choose again; without
+  the line, the failure shows as above. Checking what you're given is your job: the launcher
+  passes most files as they are (an input with role `other` always), so refuse a wrong one this
+  way rather than failing later on.
+
+  ```sh
+  echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
   exit 1
   ```
 - **A step may hand off.** Your step can start the build in another program and exit with 0
@@ -940,13 +1073,13 @@ settings are written. It runs again whenever the player changes their copy.
   finished.
 - **Don't tag a release for changes players don't get**, like docs, the README or CI. Each release
   is a download for every player and a new run of your setup step.
-- To build into the player's install folder instead of their home folder, pass it to your setup step
+- To build into the game's folder instead of `{data}`, pass it to your setup step
   (`"args": ["--cli", "--prepare", "--game={input:game}", "--out", "{install}/YourGame"]`) and have the
   same program start the game from there (`"start": {"program": ["YourGame.exe"], "args": ["--play", "{install}/YourGame"]}`,
   and `folders.game`).
-  When that folder is gone, Play builds the game again, as it does for a folder under `{home}`.
+  When that folder is gone, Play builds the game again, as it does for a folder under `{data}`.
 - `"done"` (optional): the files the step leaves when it has finished, like
-  `["{home}/Games/YourGame/prepared.bin"]`. When they're all there, the game plays without asking
+  `["{data}/build/prepared.bin"]`. When they're all there, the game plays without asking
   for the copy (unless `start` uses `{input:game}`), and a game brought into the launcher with
   its build counts as set up. If one goes missing, the player is asked to set up again. List one your build always
   leaves, like `["{install}/YourGame/game.pak"]`.
@@ -1173,13 +1306,13 @@ What makes a recomp easy to play, wherever players get it from. Nothing here is 
 | GameCube, Wii | RVZ, ISO, GCZ (and WBFS for Wii) |
 | N64 | .z64, .n64 and .v64 (any byte order), zipped |
 | NES, SNES, GB, GBA, DS | the ROM, or zipped |
-| Switch, Switch 2 | NSP, XCI and NUP, not only extracted exefs/romfs (with the player's keys, see below) |
+| Switch, Switch 2 | NUP (no keys needed), and NSP and XCI with the player's keys (see below), not only extracted exefs/romfs |
 | Xbox | ISO (XISO), or an extracted folder |
 | Xbox 360 | ISO, or an extracted folder with default.xex |
 
 CHD is the format most disc-based backups come in, and the one players ask for most. Reading it is a small library ([libchdr](https://github.com/rtissera/libchdr), BSD licensed).
 
-**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP, XCI and NUP, for example), read the player's own keys from a file they point to, with an option like `--keys <path>`. Then a launcher can pass the keys file the player added (RecompLauncher can), instead of the player copying it into your folder. Never ship keys yourself.
+**Make the player's own copy and keys easy to use.** Where a decrypted dump exists (a decrypted PS3 ISO, a dumped PS4 or PS5 folder, a decrypted Vita game), accept it as is, so players don't have to run a separate tool first. Where the game has to be decrypted (Switch NSP and XCI, for example; a `.nup` is unencrypted and needs none), read the player's own keys from a file they point to, with an option like `--prod-keys <path>`. Then a launcher can pass the keys file the player picked for your game (RecompLauncher asks for it only for the formats whose `requires` names it), instead of the player copying it into your folder. Never ship keys yourself.
 
 **Check the copy, then say what's wrong.** If you know the good dumps (from [Redump](http://redump.org) or [No-Intro](https://no-intro.org)), check against them. When a file is wrong, say why in one line ("This is the PAL version. The recomp needs the USA one.") instead of crashing later.
 
@@ -1189,7 +1322,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 
 - **Tag every release with a version** (`v1.2.0`) and attach the builds to the GitHub release, not just to the README or Actions.
 - **Ship one program, and keep it the one players start.** Don't ship a builder that makes the game's program. If the game has to be built on the player's PC, the program you ship (`MyRecomp.exe`) builds it and then runs it, and the player never sees the built binary. Don't name it "builder", "compiler" or the like, and never change what the player starts after the build: `start.program`, their shortcut and their Steam entry stay on the program you shipped. [LostOdysseyRecomp](https://github.com/freefrank/LostOdysseyRecomp/blob/main/recomplauncher.json) works this way: `LostOdysseyRecomp.exe --prepare-content` is its setup step, and the same `LostOdysseyRecomp.exe` is the game.
-- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and staying out of Program Files.
+- **Name every file for what it is**, the same way every time: `yourgame-1.2.0-windows-x64.zip`, `-linux-x86_64.tar.gz` and `-linux-x86_64.AppImage`, `-macos-arm64.zip`. [Releases that install cleanly](#releases-that-install-cleanly) has the rest: the words a launcher picks a file by, one portable Linux build packed both ways that runs from wherever it's unpacked ([Your AppImage has to run unpacked](#your-appimage-has-to-run-unpacked)), `source` in a source archive's name, and no installers.
 - **Build for Linux and Mac too** when you can. A lot of players are on Steam Deck.
 - **Say what changed** in the release notes, even in one line.
 
@@ -1199,7 +1332,7 @@ CHD is the format most disc-based backups come in, and the one players ask for m
 - **Settings in a file a person can read**: TOML, INI or JSON, with every option written out and commented. Don't hide settings in the registry.
 - **Logs in a known place**, kept for the last few runs, so players can send them when something breaks.
 - **Controllers through SDL**, with buttons that can be remapped and a sensible default for Xbox, PlayStation and Switch pads.
-- **No admin rights, no installer required.** Unzip and play.
+- **No admin rights, no installer.** Unzip and play: RecompLauncher doesn't run installers (`.msi` or setup `.exe`).
 - **Don't download anything at first start** without asking.
 
 ### Extras that players notice
@@ -1229,7 +1362,7 @@ The launcher has tools for this. In Settings, open Developers and turn on Develo
    yellow. JSON mistakes show the line and column. It also sums up how the game is set up
    (launches with the player's copy, or needs a one-time step) and what it can do.
    It also flags, in yellow, a step that builds from the player's copy without `prepare.done`, and
-   paths your game writes to outside `{install}` and `{data}`. Those never stop your game.
+   in red, paths your game writes to outside `{install}` and `{data}`. Neither stops your game.
    No file yet? "Make a starter file" writes one next to your program to begin from.
 3. **Try it like a player.** Set it up with your own disc, change a setting, then open your
    settings file: only the keys you listed should have changed. Press Play: your game should start
@@ -1248,3 +1381,9 @@ Stuck, or want us to write the file with you? Open an issue, or send us your fil
 Recomp Achievements is RecompLauncher's achievement system: achievements pop up as players earn them, whole games can be Mastered, and Ranked points go on the leaderboards. It's separate from `recomplauncher.json`: a small C library in your recomp reports unlocks to the launcher, using the game's own achievements (Xbox 360), rules on console memory, or events you fire from your code.
 
 Everything you need is in the [Recomp Achievements repository](https://github.com/elripalda/RecompAchievements). Xbox 360 recomps on a recent ReXGlue build may already work without any change.
+
+You don't have to write the list yourself. Players who know your game can build it with the [List Builder](https://recomplauncher.com/achievements/make) on the website: achievements, leaderboards and the Now Playing line shown on their profiles. Each game has a post in the achievement-sets forum on our [Discord](https://discord.gg/FUzqGM2cvf), where you can plan it with them. The team checks every list before it goes live.
+
+- **Memory rules:** the makers write the rules, so your recomp only needs the library.
+- **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
+- **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.

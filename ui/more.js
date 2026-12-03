@@ -487,7 +487,7 @@ setTimeout(droidBack, 6000);
 
 // ---------- usage ----------
 // Installs and updates that finished or failed (the version once the Library has caught up).
-T.event.listen('install', ({ payload: p }) => {
+onInstall(({ payload: p }) => {
   if (!['done', 'error'].includes(p.phase)) return;
   const had = S.library[p.id] ? S.library[p.id].tag : '', msg = p.phase === 'error' ? String(p.msg || '').replace(/^BLOCKED\|[^|]*\|/, '') : null;
   setTimeout(() => {
