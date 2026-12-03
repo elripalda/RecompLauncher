@@ -428,6 +428,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it
   for one start. The effects are in `src-tauri/looks/`; `ui/looks.js` draws the same ones for the previews.
+- `src-tauri/src/prof.rs` asks the website for a player's gamer profile (level, ring, title, calling card) and
+  keeps the last answer for offline; `ui/player-card.js` draws it (the sidebar's account row, Settings > Account).
 - `src-tauri/src/lib.rs` has the commands the window calls, and starts games.
 - `src-tauri/src/test_control/` is the MCP server for testing a build with an agent, off unless
   it's asked for ([TEST-CONTROL.md](TEST-CONTROL.md)).

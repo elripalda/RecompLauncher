@@ -3763,5 +3763,6 @@
  "Rare Unlock": "レア解除",
  "points": "ポイント",
  "{n} points to Level {level}": "レベル{level}まで{n}ポイント",
- "{n} New Rewards": "新しい報酬 {n}件"
+ "{n} New Rewards": "新しい報酬 {n}件",
+ "Next reward at Level {n}: {what}": "レベル{n}の次の報酬：{what}"
 }

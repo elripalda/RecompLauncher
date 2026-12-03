@@ -3883,5 +3883,6 @@
  "Rare Unlock": "Mở Khóa Hiếm",
  "points": "điểm",
  "{n} points to Level {level}": "{n} điểm để lên Cấp {level}",
- "{n} New Rewards": "{n} Phần Thưởng Mới"
+ "{n} New Rewards": "{n} Phần Thưởng Mới",
+ "Next reward at Level {n}: {what}": "Phần thưởng tiếp theo ở Cấp {n}: {what}"
 }

@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Rzadkie Odblokowanie",
  "points": "punktów",
  "{n} points to Level {level}": "{n} punkt do Poziomu {level}|{n} punkty do Poziomu {level}|{n} punktów do Poziomu {level}",
- "{n} New Rewards": "{n} Nowa Nagroda|{n} Nowe Nagrody|{n} Nowych Nagród"
+ "{n} New Rewards": "{n} Nowa Nagroda|{n} Nowe Nagrody|{n} Nowych Nagród",
+ "Next reward at Level {n}: {what}": "Następna nagroda na Poziomie {n}: {what}"
 }

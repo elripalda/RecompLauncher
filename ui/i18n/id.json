@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Achievement Langka",
  "points": "poin",
  "{n} points to Level {level}": "{n} poin menuju Level {level}",
- "{n} New Rewards": "{n} Hadiah Baru"
+ "{n} New Rewards": "{n} Hadiah Baru",
+ "Next reward at Level {n}: {what}": "Hadiah berikutnya di Level {n}: {what}"
 }

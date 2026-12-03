@@ -1283,6 +1283,49 @@ body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 .acc-hero b{display:block;font-size:16px;margin-bottom:4px}.acc-hero span{color:var(--muted);font-size:14px;line-height:1.5}
 .acc-acts{margin:10px 0 12px}
 .acc-me{display:flex;gap:14px;align-items:center;padding:14px 0 6px}.acc-me b{display:block;font-size:17px}.acc-me span{color:var(--muted);font-size:13.5px}
+/* Gamer profiles (player-card.js). The player's picture in their ring: the ring fills with their
+   level, is one colour, two colours in quarters, or a picture frame around the face. */
+.pf-av{position:relative;width:var(--s);height:var(--s);border-radius:50%;flex:none;display:block;background:conic-gradient(var(--ring,#FFC857) calc(var(--p,100)*1%),var(--track,rgba(244,248,252,.18)) 0)}
+.pf-av>i{position:absolute;inset:max(2px,calc(var(--s)*.055));border-radius:50%;border:max(1.5px,calc(var(--s)*.035)) solid var(--avbg,var(--card));background:#1c2a40;overflow:hidden;display:grid;place-items:center;font:800 calc(var(--s)*.34)/1 Archivo,sans-serif;font-style:normal;color:#F4F8FC}
+.pf-av>i>img{width:100%;height:100%;object-fit:cover;display:block}
+.pf-av.pf-split{background:conic-gradient(var(--ring) 0 25%,var(--ring2) 0 50%,var(--ring) 0 75%,var(--ring2) 0)}
+.pf-av.pf-art{background:none}
+.pf-av.pf-art>i{inset:12.5%;border:0}
+.pf-av-frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none}
+/* Their card: the calling card behind (or its two colours), always dark so the words read on any
+   art and in the light theme too; their numbers under it. Every line is a whole number of pixels
+   high, so the card and what's under it sit on whole pixels and labels stay centred in their boxes. */
+.pf-card{margin:14px 0 4px;border-radius:var(--r-l);overflow:hidden;border:1px solid var(--line2)}
+.pf-hero{position:relative;background:linear-gradient(135deg,var(--t1,#16233a),var(--t2,#0f1829));color:#F4F8FC}
+.pf-hero-art{position:absolute;inset:0;background-size:cover}
+.pf-hero-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,13,22,.9),rgba(8,13,22,.7) 55%,rgba(8,13,22,.45))}
+.pf-hero-in{position:relative;display:flex;align-items:center;gap:18px;padding:20px}
+.pf-hero .pf-av{--avbg:#0b1220}
+.pf-id{flex:1;min-width:0;display:grid;gap:8px}
+.pf-name{display:flex;align-items:center;gap:10px;min-width:0}
+.pf-name b{font:800 22px/26px Archivo,sans-serif;font-stretch:112%;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-lvl{flex:none;height:24px;padding:0 10px;border-radius:var(--r-s);display:inline-flex;align-items:center;font-size:12px;line-height:16px;font-weight:700;color:#FFC857;border:1px solid rgba(255,200,87,.45);background:rgba(255,200,87,.1)}
+.pf-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:13px;line-height:20px;color:#C4CEDB}
+.pf-meta b{font-weight:700}
+.pf-meta i{width:3px;height:3px;border-radius:50%;background:rgba(244,248,252,.4)}
+.pf-bar{height:6px;border-radius:999px;background:rgba(244,248,252,.16);overflow:hidden}
+.pf-bar i{display:block;height:100%;border-radius:inherit;background:#FFC857}
+.pf-prog-t{display:flex;justify-content:space-between;gap:16px;font-size:13px;line-height:18px;color:#C4CEDB}
+.pf-prog-t span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-prog-t span:first-child{flex:none}
+.pf-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--card2)}
+.pf-stats div{padding:12px 6px;text-align:center;display:grid;gap:2px;min-width:0}
+.pf-stats div+div{border-left:1px solid var(--line)}
+.pf-stats strong{font:800 17px/20px Archivo,sans-serif;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-stats span{font-size:12px;line-height:16px;color:var(--muted)}
+/* The sidebar's account row with a profile: the ring around the picture, the level after the name. */
+.acc-btn.has-card{gap:11px;padding-left:13px}
+.acc-btn .pf-av{--avbg:var(--side)}
+body.light .acc-btn .pf-av{--track:rgba(11,18,32,.16)}
+.acc-btn.has-card .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.acc-lv{flex:none;margin-left:auto;margin-right:12px;min-width:26px;height:22px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-s);display:inline-grid;place-items:center;font:800 12px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums;color:#FFC857;border:1px solid rgba(255,200,87,.4);background:rgba(255,200,87,.1)}
+.side:is(.mini,.auto) .acc-lv{opacity:0;pointer-events:none}
+body.light .acc-lv{color:#7A5200;border-color:rgba(122,82,0,.35);background:rgba(255,200,87,.28)}
 .acc-space{display:grid;gap:8px;padding:14px 0 4px}.acc-space span{color:var(--muted);font-size:13px}
 .acc-bar{height:8px;border-radius:999px;background:var(--fill2);overflow:hidden}.acc-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#34F2E8,#377BB6)}
 .acc-now{font-style:normal;font-size:11px;font-weight:700;color:#06121A;background:var(--cyan);padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:2px}

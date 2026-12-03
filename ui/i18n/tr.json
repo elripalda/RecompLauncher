@@ -3763,5 +3763,6 @@
  "Rare Unlock": "Nadir Kilit Açma",
  "points": "puan",
  "{n} points to Level {level}": "Seviye {level} için {n} puan",
- "{n} New Rewards": "{n} Yeni Ödül"
+ "{n} New Rewards": "{n} Yeni Ödül",
+ "Next reward at Level {n}: {what}": "Seviye {n} ödülü: {what}"
 }

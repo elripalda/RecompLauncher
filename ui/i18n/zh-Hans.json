@@ -3764,5 +3764,6 @@
  "Rare Unlock": "稀有解锁",
  "points": "分",
  "{n} points to Level {level}": "距等级 {level} 还需 {n} 分",
- "{n} New Rewards": "{n} 个新奖励"
+ "{n} New Rewards": "{n} 个新奖励",
+ "Next reward at Level {n}: {what}": "等级 {n} 的下一个奖励：{what}"
 }
