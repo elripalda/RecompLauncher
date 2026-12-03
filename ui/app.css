@@ -3224,3 +3224,24 @@ body.light .gp-name .kick{text-shadow:none}
 .achp-mbadge,.achp-mbadge.silver{border-radius:var(--r-s);box-shadow:none}
 .achp-stat,.achp-un,.achp-star{border-radius:var(--r-m)}
 .achp-cov{border-radius:var(--r-s)}
+
+/* ---- Achievements page: a trophy case. Gold for what's won, flat like the rest of the new look ---- */
+.achp-stat{position:relative;display:grid;grid-template-columns:40px minmax(0,1fr);column-gap:14px;align-items:center}
+.achp-stat-ic{grid-row:1/3;width:40px;height:40px;border-radius:var(--r-m);display:grid;place-items:center;background:var(--tint);color:var(--tone)}
+.achp-stat-ic svg{width:22px;height:22px;fill:none;stroke:var(--tone);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.achp-stat.gold{--tone:var(--gold);--tint:rgba(242,193,78,.18);border-color:rgba(242,193,78,.35);background:linear-gradient(135deg,rgba(242,193,78,.14),rgba(242,193,78,.02) 70%)}
+.achp-stat.cyan{--tone:var(--cyan);--tint:rgba(52,242,232,.16)}
+.achp-stat.silver{--tone:#dfe5ee;--tint:rgba(201,210,222,.16)}
+.achp-stat.gold b small{color:var(--gold)}
+/* Unlocks are things won: a gold star. */
+.achp-star{background:rgba(242,193,78,.13)}
+.achp-star svg{fill:var(--gold)}
+/* Leaderboard: the top three get a medal and a tinted row. */
+.achp-lr.m1 .achp-rk,.achp-lr.m2 .achp-rk,.achp-lr.m3 .achp-rk{justify-self:center;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font-size:15px;color:#1a1300}
+.achp-lr.m1 .achp-rk{background:linear-gradient(180deg,#ffe08a,#e9b63f)}
+.achp-lr.m2 .achp-rk{background:linear-gradient(180deg,#f4f7fb,#aab4c2);color:#26303c}
+.achp-lr.m3 .achp-rk{background:linear-gradient(180deg,#f0b27a,#b8733d);color:#2a1406}
+.achp-lr.m1{background:linear-gradient(90deg,rgba(242,193,78,.12),transparent 60%)}
+.achp-lr.m2{background:linear-gradient(90deg,rgba(201,210,222,.08),transparent 60%)}
+.achp-lr.m3{background:linear-gradient(90deg,rgba(205,127,50,.09),transparent 60%)}
+.achp-lr.m1 strong+.achp-num{color:var(--gold)}

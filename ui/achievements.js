@@ -360,6 +360,11 @@ function achConsole(c) {
   // closes it to new players again, the tester sign-up and where their application stands).
   const WEB = 'https://recomplauncher.com/achievements';
   const STARP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
+  // Trophy-case icons for the profile's numbers: what each one is worth at a glance.
+  const TROPHY = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3M12 13v4M8.5 20h7M9.5 17h5v3h-5z"/></svg>';
+  const SPARK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2z"/></svg>';
+  const FLAGP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+  const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
   const EXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
   const TERMS = `Recomp Achievements is in beta. Things will change, and unlocks or points may be reset while we work on it.
 What we collect:
@@ -495,12 +500,12 @@ Your account's Terms and Privacy still apply.`;
     const recent = p.recent || [];
     const last = recent[0];
     const line = [p.rank ? tf('Rank #{rank} of {players} players', { rank: fmtN(p.rank), players: fmtN(p.players || 0) }) : t('No Ranked points yet'), last ? tf('Last unlock: {title}, {when}', { title: last.title, when: agoShort(last.at) }) : ''].filter(Boolean).join(' · ');
-    const stat = (v, k, small, info) => `<div class="achp-stat"><b>${v}${small ? `<small>${esc(small)}</small>` : ''}</b><span>${esc(k)}${info ? ` <i class="achp-i" title="${esc(info)}" aria-label="${esc(info)}">i</i>` : ''}</span></div>`;
+    const stat = (v, k, small, info, icon, tone) => `<div class="achp-stat ${tone}"><span class="achp-stat-ic">${icon}</span><b>${v}${small ? `<small>${esc(small)}</small>` : ''}</b><span>${esc(k)}${info ? ` <i class="achp-i" title="${esc(info)}" aria-label="${esc(info)}">i</i>` : ''}</span></div>`;
     const rk = (n) => (n ? '#' + fmtN(n) : '');
     const SCORE_NOTE = t('Points weighted by how rare each achievement is.');
     const profBtn = u.username ? `<button type="button" class="btn sm" data-act="url" data-url="${esc(profileUrl(u.username))}">${EXT}${esc(t('View Your Profile on the Web'))}</button>` : '';
     const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}</h2><span>${esc(line)}</span></div>${profBtn}
-      <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank))}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE)}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${stat(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
+      <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank), '', TROPHY, 'gold')}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE, SPARK, 'cyan')}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'), '', '', FLAGP, 'silver')}${stat(fmtN(p.mastered_count || 0), t('Mastered'), '', '', CROWN, 'gold')}</div>
       <p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(SCORE_NOTE)}</span></p></section>`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
     const tabBar = `<nav class="achp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.ptab === k}" class="${A.ptab === k ? 'on' : ''}" data-ach="ptab" data-k="${k}">${esc(l)}</button>`).join('')}</nav>`;
@@ -565,7 +570,9 @@ Your account's Terms and Privacy still apply.`;
     const picker = `<select class="sel" data-ach="bgame" aria-label="${esc(t('Game'))}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === A.bgame ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const sw = `<div class="seg achp-seg" role="tablist" aria-label="${esc(t('Rank By'))}">${[['points', t('Points')], ['score', t('Score')]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.by === k}" class="${A.by === k ? 'on' : ''}" data-ach="by" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
     const name = (r, you) => r.username ? `<button type="button" class="achp-pname" data-act="url" data-url="${esc(profileUrl(r.username))}">${esc(r.username)}</button>${you ? ` <em>· ${esc(t('You'))}</em>` : ''}` : '';
-    const row = (r, you) => `<div class="achp-lr${you ? ' you' : ''}"><span class="achp-rk">${esc(String(r.rank || '—'))}</span>${typeof avatar === 'function' ? avatar({ username: r.username, avatar: r.avatar }, 30) : ''}<strong>${name(r, you)}</strong><span class="achp-num">${fmtN((score ? r.score : r.points) || 0)}</span><span class="achp-num">${fmtN(r.unlocks || 0)}</span><span class="achp-num">${fmtN(r.mastered || 0)}</span></div>`;
+    // The top three wear gold, silver and bronze.
+    const medal = (rank) => (rank >= 1 && rank <= 3 ? ` m${rank}` : '');
+    const row = (r, you) => `<div class="achp-lr${you ? ' you' : ''}${medal(r.rank)}"><span class="achp-rk">${esc(String(r.rank || '—'))}</span>${typeof avatar === 'function' ? avatar({ username: r.username, avatar: r.avatar }, 30) : ''}<strong>${name(r, you)}</strong><span class="achp-num">${fmtN((score ? r.score : r.points) || 0)}</span><span class="achp-num">${fmtN(r.unlocks || 0)}</span><span class="achp-num">${fmtN(r.mastered || 0)}</span></div>`;
     let body;
     if (!rows) body = `<p class="muted" style="margin:12px">${esc(t('Loading the leaderboard…'))}</p>`;
     else if (!rows.length) body = `<p class="muted" style="margin:12px">${esc(t('Nobody has Ranked points here yet.'))}</p>`;
