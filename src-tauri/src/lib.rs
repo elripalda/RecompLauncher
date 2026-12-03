@@ -4806,6 +4806,12 @@ pub(crate) fn appimage_root(exe: &Path, install: &Path) -> Option<PathBuf> {
 /// folder. APPIMAGE is never set: there's no AppImage file anymore.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn appimage_vars(exe: &Path, install: &Path, pc_libs: Option<std::ffi::OsString>) -> Vec<(&'static str, std::ffi::OsString)> {
+    // These describe a Linux program inside an unpacked AppImage, and a Windows program is never
+    // one. Under Proton they'd only reach umu-run, Wine or Proton: host programs that must not load
+    // the AppImage's libraries (fefw-recomp's Ubuntu libzstd stopped umu-run's Python, #974).
+    if crate::proton::is_windows_program(exe) {
+        return vec![];
+    }
     let apprun = exe.file_name().is_some_and(|n| n == "AppRun");
     let root = if apprun { exe.parent().map(Path::to_path_buf) } else { appimage_root(exe, install) };
     let Some(root) = root else { return vec![] };
@@ -13905,6 +13911,40 @@ mod tests {
         assert_eq!(var(&vars, "APPDIR"), Some(d.clone()));
         assert_eq!(var(&vars, "OWD"), Some(d.join("usr/bin")));
         assert!(var(&vars, "ARGV0").is_none());
+    }
+
+    /// fefw-recomp's layout: an AppImage (for its setup step) unpacked at the top of the game's
+    /// folder, its libraries in usr/lib, and the Windows program it plays beside it.
+    fn appimage_beside_a_windows_program(name: &str) -> PathBuf {
+        let d = fresh_dir(name);
+        std::fs::write(d.join("AppRun"), "#!/bin/sh\n").unwrap();
+        std::fs::create_dir_all(d.join("usr/lib")).unwrap();
+        std::fs::create_dir_all(d.join("usr/bin")).unwrap();
+        std::fs::write(d.join("usr/bin/game"), "").unwrap();
+        for p in ["game.exe", "game.bat", "Game.EXE"] {
+            std::fs::write(d.join(p), "").unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn a_windows_program_beside_an_unpacked_appimage_gets_nothing_of_it() {
+        let d = appimage_beside_a_windows_program("appimage-vars-windows");
+        for p in ["game.exe", "game.bat", "Game.EXE"] {
+            assert!(appimage_vars(&d.join(p), &d, Some("/pc/lib".into())).is_empty(), "{p}");
+        }
+    }
+
+    #[test]
+    fn a_linux_program_beside_a_windows_one_still_gets_the_appimages_vars() {
+        let d = appimage_beside_a_windows_program("appimage-vars-windows-linux");
+        let vars = appimage_vars(&d.join("usr/bin/game"), &d, None);
+        assert_eq!(var(&vars, "APPDIR"), Some(d.clone()));
+        assert_eq!(var(&vars, "OWD"), Some(d.join("usr/bin")));
+        assert_eq!(var(&vars, "LD_LIBRARY_PATH"), Some(d.join("usr/lib")));
+        let vars = appimage_vars(&d.join("AppRun"), &d, None);
+        assert_eq!(var(&vars, "ARGV0"), Some(d.join("AppRun")));
+        assert!(var(&vars, "LD_LIBRARY_PATH").is_none());
     }
 
     #[test]

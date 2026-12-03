@@ -6,6 +6,10 @@ const vm = require('node:vm');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const appFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
+// What the desktop Check for Updates button says, shared with Big Picture's Downloads line.
+const looks = [appFn('checkedAgo'), appFn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 
 function downloadsContext(launcherUpd) {
   const c = vm.createContext({
@@ -15,14 +19,17 @@ function downloadsContext(launcherUpd) {
     TV: {},
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
+    tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
+    Date,
     verName: (v) => v,
-    backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
+    backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
+    hints: (list) => `<footer>${list.map(([k, l]) => `[${k}] ${l}`).join(' · ')}</footer>`,
     libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: 'Scanned before release and checked by the RecompStore team.', scanInfo: () => null, progress: () => '', cleanMsg: String,
     sfx: () => {}, calls: [],
   });
   c.selfUpdate = () => c.calls.push('selfUpdate');
   const latestPerGame = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').match(/^function latestPerGame\([^]*?^}/m)[0];
-  vm.runInContext(latestPerGame + fn(tv, 'scanTag') + fn(tv, 'pageDownloads'), c);
+  vm.runInContext(looks + latestPerGame + fn(tv, 'scanTag') + fn(tv, 'pageDownloads'), c);
   vm.runInContext(fn(tv, 'activate'), c);
   return c;
 }
@@ -71,4 +78,54 @@ test('an update-ready row shows how the new version was checked', () => {
   const html = c.pageDownloads();
   assert.deepEqual(asked, ['v0.0.11 update']);
   assert.match(html, /Update ready: v0\.0\.10 → v0\.0\.11<\/small><\/span><span class="scan-pill ok" title="[^"]+">/);
+});
+
+// The Check for Updates line under the title: the same state and words as the desktop button.
+const line = (html) => html.match(/<div class="tv-chk[^"]*">.*?<\/div>/)[0];
+
+test('Big Picture Downloads shows when updates were last looked at', () => {
+  const c = downloadsContext(null);
+  assert.equal(line(c.pageDownloads()), '<div class="tv-chk"></div>');
+  c.S.updLookedAt = Date.now() - 3 * 60e3;
+  assert.equal(line(c.pageDownloads()), '<div class="tv-chk"><span>Checked 3 min ago</span></div>');
+});
+
+test('Big Picture Downloads says what the check is doing and what it found', () => {
+  const c = downloadsContext(null);
+  c.S.updLookedAt = Date.now();
+  c.S.updBtn = { busy: true };
+  assert.match(line(c.pageDownloads()), /^<div class="tv-chk is-busy"><svg [^>]+>.*<\/svg><b>Checking…<\/b><span>Checked just now<\/span><\/div>$/);
+  c.S.updBtn = { found: 2 };
+  assert.match(line(c.pageDownloads()), /class="tv-chk is-found".*<b>2 Updates Found<\/b>/);
+  c.S.updBtn = { found: 0 };
+  assert.match(line(c.pageDownloads()), /class="tv-chk is-ok".*<b>Up to Date<\/b>/);
+  c.S.updBtn = { bad: true };
+  assert.match(line(c.pageDownloads()), /class="tv-chk is-bad".*<b>Couldn't Check<\/b>/);
+});
+
+test('Big Picture Downloads hints that Y checks for updates', () => {
+  assert.match(downloadsContext(null).pageDownloads(), /\[Y\] Check for Updates/);
+});
+
+// Big Picture's real controller press, on Downloads with nothing open on top.
+function pressOn(view) {
+  const c = downloadsContext(null);
+  c.TV = { on: true, view, back: [] };
+  c.document = { querySelectorAll: () => [] };
+  c.$ = () => null; c.root = {}; c.focused = () => null; c.performance = { now: () => 0 };
+  c.checks = 0; c.checkAll = () => { c.checks += 1; };
+  vm.runInContext(fn(tv, 'press'), c);
+  return c;
+}
+
+test('Y on Big Picture Downloads checks for updates', () => {
+  const c = pressOn('downloads');
+  c.press('y');
+  assert.equal(c.checks, 1);
+});
+
+test('Y on other Big Picture pages does not check for updates', () => {
+  const c = pressOn('library');
+  try { c.press('y'); } catch (e) { /* the rest of Y needs more of Big Picture */ }
+  assert.equal(c.checks, 0);
 });

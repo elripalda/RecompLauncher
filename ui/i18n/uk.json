@@ -3849,5 +3849,14 @@
  "Upload": "Завантажити",
  "Use a picture under 5 MB.": "Використай зображення менше 5 МБ.",
  "Make Achievements": "Створювати досягнення",
- "Pick a game, team up with other makers and build its achievements together.": "Вибери гру, об'єднайся з іншими авторами та створюйте її досягнення разом."
+ "Pick a game, team up with other makers and build its achievements together.": "Вибери гру, об'єднайся з іншими авторами та створюйте її досягнення разом.",
+ "Up to Date": "Усе оновлено",
+ "Couldn't Check": "Не вдалося перевірити",
+ "1 Update Found": "Знайдено 1 оновлення",
+ "{n} Updates Found": "Знайдено {n} оновлення|Знайдено {n} оновлення|Знайдено {n} оновлень",
+ "Checked just now": "Перевірено щойно",
+ "Checked 1 min ago": "Перевірено 1 хв тому",
+ "Checked {n} min ago": "Перевірено {n} хв тому|Перевірено {n} хв тому|Перевірено {n} хв тому",
+ "Checked 1 hour ago": "Перевірено 1 годину тому",
+ "Checked {n} hours ago": "Перевірено {n} годину тому|Перевірено {n} години тому|Перевірено {n} годин тому"
 }

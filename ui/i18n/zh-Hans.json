@@ -3849,5 +3849,14 @@
  "Upload": "上传",
  "Use a picture under 5 MB.": "请使用小于 5 MB 的图片。",
  "Make Achievements": "制作成就",
- "Pick a game, team up with other makers and build its achievements together.": "选一款游戏，与其他制作者组队，一起制作它的成就。"
+ "Pick a game, team up with other makers and build its achievements together.": "选一款游戏，与其他制作者组队，一起制作它的成就。",
+ "Up to Date": "已是最新",
+ "Couldn't Check": "无法检查",
+ "1 Update Found": "发现 1 个更新",
+ "{n} Updates Found": "发现 {n} 个更新",
+ "Checked just now": "刚刚检查过",
+ "Checked 1 min ago": "1 分钟前检查过",
+ "Checked {n} min ago": "{n} 分钟前检查过",
+ "Checked 1 hour ago": "1 小时前检查过",
+ "Checked {n} hours ago": "{n} 小时前检查过"
 }

@@ -20,22 +20,25 @@ jobs:
       upload: ${{ github.event_name == 'workflow_dispatch' }}
 
   build:
-    name: Build and test (${{ matrix.os }})
+    name: Build and test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
+          - name: Linux
+            os: ubuntu-24.04
             bundles: deb,appimage
             artifacts: |
               src-tauri/target/release/bundle/deb/*.deb
               src-tauri/target/release/bundle/appimage/*.AppImage
-          - os: windows-latest
+          - name: Windows
+            os: windows-latest
             bundles: nsis
             artifacts: src-tauri/target/release/bundle/nsis/*.exe
-          - os: macos-26
+          - name: macOS
+            os: macos-26
             bundles: app,dmg
             artifacts: artifacts/*
 

@@ -3848,5 +3848,14 @@
  "Upload": "อัปโหลด",
  "Use a picture under 5 MB.": "ใช้รูปที่เล็กกว่า 5 MB",
  "Make Achievements": "สร้างความสำเร็จ",
- "Pick a game, team up with other makers and build its achievements together.": "เลือกเกม ร่วมทีมกับผู้สร้างคนอื่น แล้วสร้างความสำเร็จของเกมนั้นด้วยกัน"
+ "Pick a game, team up with other makers and build its achievements together.": "เลือกเกม ร่วมทีมกับผู้สร้างคนอื่น แล้วสร้างความสำเร็จของเกมนั้นด้วยกัน",
+ "Up to Date": "เป็นเวอร์ชันล่าสุด",
+ "Couldn't Check": "ตรวจสอบไม่ได้",
+ "1 Update Found": "พบอัปเดต 1 รายการ",
+ "{n} Updates Found": "พบอัปเดต {n} รายการ",
+ "Checked just now": "เพิ่งตรวจสอบ",
+ "Checked 1 min ago": "ตรวจสอบเมื่อ 1 นาทีที่แล้ว",
+ "Checked {n} min ago": "ตรวจสอบเมื่อ {n} นาทีที่แล้ว",
+ "Checked 1 hour ago": "ตรวจสอบเมื่อ 1 ชั่วโมงที่แล้ว",
+ "Checked {n} hours ago": "ตรวจสอบเมื่อ {n} ชั่วโมงที่แล้ว"
 }
