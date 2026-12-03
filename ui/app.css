@@ -2751,6 +2751,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 .achp{--gold:#f2c14e;display:flex;flex-direction:column;gap:26px;max-width:1100px}
 .achp-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
 .achp-h{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.achp-head-btns{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .achp-sub{color:var(--muted);margin-top:6px;max-width:620px}
 .achp-head .btn svg,.achp .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .achp-pill{display:inline-flex;align-items:center;font:700 12px/1.4 Figtree,sans-serif;letter-spacing:.3px;padding:4px 11px;border-radius:999px;background:var(--gold);color:#1b1405;white-space:nowrap}
