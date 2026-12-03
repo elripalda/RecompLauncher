@@ -1899,7 +1899,7 @@
       [PT_IC.ses, t('Sessions'), fmtNum(count)],
       [PT_IC.long, t('Longest'), fmtTimeShort(longest)],
     ];
-    return `<div class="ph-play" data-key="play:${esc(a.id)}">${nums.map(([icon, k, v]) => `<div><span>${icon}${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+    return `<div class="ph-play${nums.length === 1 ? ' one' : ''}" data-key="play:${esc(a.id)}">${nums.map(([icon, k, v]) => `<div><span>${icon}${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
   }
   // About the original game, from IGDB as the desktop shows it (the whole summary in Big Picture, its
   // first part on a phone), or from Wikipedia when the catalog has nothing on it.
