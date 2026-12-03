@@ -191,6 +191,11 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-hhd small{display:block;font-size:12.5px;font-weight:600;opacity:.8}
 .ph-hhd b{display:block;font-size:19px;font-weight:800}
 .ph-hhd .ph-wm{height:18px;width:auto;margin-left:-2px;filter:drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+/* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
+#phone[data-theme="oled"] svg[aria-label="RecompLauncher"]{filter:brightness(0) invert(1)}
+#phone[data-theme="oled"] .ph-hhd .ph-wm{filter:brightness(0) invert(1) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+#phone[data-theme="light"] svg[aria-label="RecompLauncher"]{filter:brightness(0)}
+#phone[data-theme="light"] .ph-hhd .ph-wm{filter:brightness(0) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
 /* Sideways, the search and profile buttons sit right above the side bar, the picture centred on it, and the bar a
    little lower to make room. */
 .ph-land:not(.ph-flip) .ph-hhd>div{padding-right:calc(30px + var(--pnr))}
@@ -206,8 +211,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-hero .tint{position:absolute;inset:0;background:linear-gradient(180deg,rgba(var(--bgc),.97) 0%,rgba(var(--bgc),.85) 9%,rgba(var(--bgc),.6) 19%,rgba(var(--bgc),.3) 31%,rgba(var(--bgc),0) 47%,rgba(var(--bgc),0) 50%,rgba(var(--bgc),.82) 86%,rgb(var(--bgc)) 100%)}
 .ph-hero .info{position:absolute;left:var(--gl);right:var(--gr);bottom:56px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .ph-land .ph-hero .info{bottom:50px;gap:8px}
-.ph-hero .hl{width:170px;height:auto;max-height:96px;object-fit:contain;object-position:0 100%;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}
-.ph-land .ph-hero .hl{width:132px;max-height:70px}
+.ph-hero .hl{width:220px;max-width:70%;height:auto;max-height:128px;object-fit:contain;object-position:0 100%;filter:drop-shadow(0 6px 16px rgba(0,0,0,.5))}
+.ph-land .ph-hero .hl{width:170px;max-height:92px}
 .ph-hero .ht{font-size:27px;line-height:1.05}
 .ph-hero .hb{font-size:13.5px;line-height:1.4;max-width:420px;color:var(--mut);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .ph-hero .acts{display:flex;gap:10px;margin-top:2px}
@@ -337,7 +342,8 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* ---------- pushed pages: a game, and a page inside a tab ---------- */
 .ph-gp,.ph-sp{position:absolute;inset:0;background:var(--bg);overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;display:none;scrollbar-width:none;will-change:transform}
 .ph-gp{z-index:40}
-.ph-sp{z-index:30;box-shadow:-30px 0 60px -20px var(--shadow)}
+/* A page over the tabs ends above the system's gesture bar (its last line sat under it). */
+.ph-sp{z-index:30;box-shadow:-30px 0 60px -20px var(--shadow);padding-bottom:var(--sb)}
 .ph-gp.on,.ph-sp.on{display:block}
 /* The back button floats over the page's top; it takes no room, so the picture starts at the very top. */
 .ph-ptop{position:sticky;top:0;z-index:5;display:flex;justify-content:space-between;gap:8px;padding:0 var(--or) 0 calc(var(--ol) - 8px);height:0}
@@ -419,6 +425,9 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-copy.ok .ib{background:rgba(61,220,151,.16);color:#3ddc97}
 .ph-copy small+small{margin-top:4px}
 .ph-copy .ph-copywhat{color:var(--fg);font-weight:600}
+/* Easy Setup's sheet right after an install: what the game needs, then Play or Not Now. */
+.ph-sheet [data-easy] .ph-copy{margin-top:14px}
+.ph-easyacts{gap:10px;margin-top:16px}
 .ph-copy .ph-row{margin-top:10px}
 .ph-copy .ph-btn .ph-spin,.ph-copyacts .ph-btn .ph-spin{width:14px;height:14px;margin-right:6px}
 .ph-copyhow{align-items:flex-start;margin-top:4px}
@@ -434,6 +443,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-play{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .ph-play>div{grid-column:span 2}
 .ph-play>div:nth-child(n+4){grid-column:span 3}
+.ph-play>div:only-child{grid-column:1/-1}
 .ph-play>div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:16px;background:var(--p2);border:1px solid var(--edge);min-width:0}
 .ph-play span{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-play svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -514,11 +524,15 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-sheet.drag{transition:none}
 .ph-land .ph-sheet{left:50%;right:auto;width:470px;margin-left:-235px}
 .ph-sheet>*{animation:ph-rise 480ms var(--ease) both}
-.ph-grab{width:40px;height:5px;border-radius:9px;background:var(--edge2);margin:10px auto 0;animation:none !important}
+/* The handle stays at the top of a sheet however far it has scrolled, and a pull on it closes the sheet. */
+.ph-grab{position:sticky;top:0;z-index:3;height:26px;margin:0 -20px;background:var(--p1);border-radius:30px 30px 0 0;touch-action:none;animation:none !important}
+.ph-grab::before{content:'';position:absolute;left:50%;top:10px;width:40px;height:5px;margin-left:-20px;border-radius:9px;background:var(--edge2)}
 .ph-eyebrow{font:700 11px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:var(--acc);margin-top:18px}
 .ph-sheet h2.ph-disp{font-size:22px;line-height:1.15;margin-top:6px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 /* Bring Your Own Recomps: recomps it found, then the phone's other apps, each with Add. */
 .ph-byoh{font:800 17px var(--ff);margin-top:16px}
+.ph-byomore{margin-top:12px}
+.ph-byoother{margin-top:18px}
 .ph-byop{font-size:13px;line-height:1.45;margin:4px 0 10px}
 .ph-byolist{padding-top:2px;padding-bottom:2px;margin-bottom:24px}
 .ph-byorow .thumb{width:40px;height:40px;border-radius:10px;background:none}
@@ -620,6 +634,12 @@ body.phone-on .signin-qr{display:none}
 /* ---------- starting up ---------- */
 .ph-boot{position:absolute;inset:0;z-index:100;background:#0B1220;color:#F4F8FC;overflow:hidden;transition:opacity 520ms,transform 620ms var(--ease)}
 .ph-boot.out{opacity:0;transform:scale(1.08);pointer-events:none}
+/* As it fades, everything in it stands still. A fading layer is drawn as one picture, and with the
+   wall's columns, the glow and the bar still moving that picture was drawn again every frame: the
+   stutter as the wall gave way to Home. Still, it's drawn once and only faded. The logo and the name
+   go first, so they aren't left over Home. */
+.ph-boot.out *,.ph-boot.out *::before{animation-play-state:paused !important}
+.ph-boot.out .mid,.ph-boot.out .ph-bootbar,.ph-boot.out .ph-bootsay{opacity:0;transition:opacity 200ms}
 /* The wall is never see-through itself: opacity on it would make the phone draw all seven moving columns into
    one extra screen-sized picture every frame, more than a phone's web view keeps up with, so it stood still.
    It is dimmed by the veil over it instead (the same look as at 52%), and shown by fading out the veil's
@@ -842,9 +862,9 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 /* Home's shelf: every cover the same line through its middle; the one in focus grows and is ringed. */
 .ph-bpshelf{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 16px);height:150px;display:flex;gap:14px;align-items:center;overflow-x:auto;padding:0 var(--or) 0 var(--ol);scrollbar-width:none;touch-action:pan-x;z-index:2}
 .ph-bpshelf::-webkit-scrollbar{display:none}
-.ph-bpshelf button{flex:none;width:72px;border-radius:13px;transition:width 460ms var(--soft),box-shadow 300ms}
-.ph-bpshelf button .ph-cover{border-radius:13px}
-.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bpshelf button{flex:none;width:72px;border-radius:8px;transition:width 460ms var(--soft),box-shadow 300ms}
+.ph-bpshelf button .ph-cover{border-radius:8px}
+.ph-bpshelf button.f{width:92px;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
 .ph-bphero .ph-bpinfo{bottom:calc(var(--sb) + 172px)}
 /* A taller screen (a big phone): the design's own, bigger shelf. */
 @container ph-bp (min-height:500px){
@@ -921,7 +941,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
 .ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
 .ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
+.ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
 .ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
 .ph-flowcap b{display:block;font:700 17px var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-flowcap small{display:block;margin-top:2px;font-size:12.5px;color:var(--mut)}
@@ -964,14 +984,14 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpmenu .rows::-webkit-scrollbar{display:none}
 /* The controller's highlight: only while a controller (or keyboard) is in use. */
 .ph-bp.pad .ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.55)}
-.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
+.ph-bp.pad .ph-bpshelf .ph-bpon{outline:0;box-shadow:0 0 0 3px #34F2E8,0 18px 40px -10px rgba(52,242,232,.6)}
 .ph-bp.pad .ph-bptabs .in .ph-bpon{outline-offset:-1px}
 .ph-bp.pad .ph-bprow.set:has(.ph-bpon){outline:3px solid #F4F8FC;outline-offset:2px}
 .ph-bp.pad .ph-bprow.set .ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-bprow.ph-bpon{background:#F4F8FC;color:#0B1220;outline:0}
 .ph-bp.pad .ph-bprow.ph-bpon .ph-ic,.ph-bp.pad .ph-bprow.ph-bpon small{color:#0B1220}
 .ph-bp.pad .ph-bpgrid .ph-bpon,.ph-bp.pad .ph-bpline .ph-bpon{outline:0;box-shadow:none}
-.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8}
+.ph-bp.pad .ph-bpline .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
 .ph-bp.pad .ph-bpline .ph-bpon{transform:scale(1.05)}
 .ph-bp.pad [data-f].ph-bpon{outline:3px solid #F4F8FC;outline-offset:3px;box-shadow:0 0 0 7px rgba(52,242,232,.4)}
 .ph-bp.pad .ph-bptabs .in button.ph-bpon{outline-offset:-1px}
@@ -980,7 +1000,7 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 #phone.ph-bpon .ph-scrim{z-index:86}
 #phone.ph-bpon .ph-sheet{z-index:87;left:0;right:0;margin:0 auto;max-width:600px;max-height:92%;background:var(--p1);color:var(--fg)}
 #phone.ph-bppad .ph-sheet .ph-bpon{outline:3px solid #F4F8FC;outline-offset:2px;box-shadow:0 0 0 6px rgba(52,242,232,.45)}
-.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px #F4F8FC,0 0 0 6px #34F2E8}
+.ph-bp.pad .ph-bpgrid .ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8}
 .ph-bp.pad .ph-bpgrid .ph-bpon{transform:scale(1.04);transition:transform 260ms var(--soft)}
 .ph-bp button:focus-visible{outline:0}
 #phone.ph-lite .ph-bp .ph-bpbg img.blur{filter:none;transform:none}
@@ -1082,3 +1102,46 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-achlb b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-achlb em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
 .ph-achlb .you b{color:var(--acc)}
+
+/* ============================================================================================
+   The look (docs/design/brand-rules.md). Two shapes on the phone: pills for what you press (the
+   tab bar and the main buttons, as Android apps have them), 12px corners for cards, tiles and
+   panels; covers keep a small 6px. Flat colour on what you press, no glows.
+   ============================================================================================ */
+.ph-cover,.ph-gpt .ph-cover{border-radius:6px}
+.ph-lrow .ph-cover,.ph-svrow .ph-cover,.ph-verrow .ph-cover,.ph-myrev .ph-cover{border-radius:4px}
+.ph-bpc .ph-cover,.ph-bpgrid .ph-cover,.ph-fc .ph-cover,.ph-bpshelf button .ph-cover{border-radius:8px}
+.ph-wall .c img{border-radius:8px}
+.ph-con img{border-radius:4px}
+.ph-wide,.ph-con,.ph-cons.list .ph-con,.ph-panel,.ph-note,.ph-play{border-radius:12px}
+.ph-score b,.ph-fly{border-radius:6px}
+.ph-btn.pri{background:#34F2E8;box-shadow:none}
+.ph-avatar{background:#34F2E8}
+/* Console and genre: one quiet line, not two pills */
+.ph-gpt .tags{gap:0 8px;align-items:center}
+.ph-gpt .tags .ph-tag{height:auto;padding:0;border-radius:0;background:none;color:var(--acc);font:800 10.5px/1.4 var(--ff);letter-spacing:.11em;text-transform:uppercase}
+.ph-gpt .tags .ph-tag+.ph-tag::before{content:"·";margin-right:8px;opacity:.7}
+/* Play time: one panel with dividers, like the launcher's */
+.ph-gpb>.ph-play{grid-template-columns:repeat(3,minmax(0,1fr));gap:0;background:var(--p2);border:1px solid var(--edge);overflow:hidden}
+.ph-gpb>.ph-play>div,.ph-gpb>.ph-play>div:nth-child(n+4){grid-column:auto;background:none;border:0;border-radius:0;padding:11px 12px;border-left:1px solid var(--edge)}
+.ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
+.ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
+.ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+/* Only the time played (no session counted yet): one box across the row, not one cell and an empty filler beside it. */
+.ph-gpb>.ph-play.one{grid-template-columns:1fr}
+.ph-gpb>.ph-play.one::after{display:none}
+/* What's In It: the recomp's features as one even list with their icons, after About */
+.ph-win{display:flex;flex-direction:column;gap:8px}
+.ph-win h2{font:700 17px var(--ff);margin:0}
+.ph-win .ph-chips{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;justify-content:stretch;border:1px solid var(--edge2);border-radius:12px;background:var(--p1);padding:6px 14px}
+.ph-win .ph-chip{height:40px;border:0;border-radius:0;background:none;justify-content:flex-start;gap:10px;padding:0;font:600 13.5px var(--ff);min-width:0;color:var(--fg)}
+.ph-win .ph-chip svg{flex:none;color:var(--acc)}
+.ph-win .ph-chip span{overflow:hidden;text-overflow:ellipsis}
+/* More Like This: exactly three covers across, nothing cut off at the edge */
+.ph-more .ph-hs{display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - var(--ol) - var(--or) - 24px)/3);gap:12px;scroll-snap-type:x mandatory;scroll-padding-left:var(--ol)}
+.ph-more .ph-hs>.ph-gcard{width:auto;min-width:0}
+.ph-more .ph-hs>.ph-gcard .ph-cover{width:100%}
+/* Trending This Week: the rank number stands clear of the cover */
+.ph-rk .num{margin-right:7px;min-width:0;letter-spacing:-.02em}
+/* The phone's Big Picture: the same 12px on its panels */
+.ph-bpside,.ph-bpgbody .ph-about,.ph-bpempty,.ph-bpnote,.ph-bprow{border-radius:12px}

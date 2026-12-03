@@ -11,8 +11,14 @@ test('the Featured Banner never takes more than half the window\'s height', () =
   assert.match(sliderRule(), /height:clamp\(260px,min\(40vw,50vh\),520px\)/);
 });
 
+test('the banner\'s logo is big on a normal window', () => {
+  assert.match(css, /^\.sl-logo\{height:clamp\(80px,min\(12vw,22vh\),190px\)/m);
+});
+
 test('on a short window the banner\'s logo is smaller', () => {
-  assert.match(shortWindow(), /\.sl-logo\{height:80px\}/);
+  const cap = shortWindow().match(/\.sl-logo\{height:min\((\d+)px,16vh\)\}/);
+  assert.ok(cap, 'short window sets the logo height');
+  assert.ok(Number(cap[1]) < 190);
 });
 
 test('on a short window the banner\'s cover follows the window\'s height', () => {

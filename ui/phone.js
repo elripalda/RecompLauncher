@@ -30,8 +30,8 @@
   const TABS_FIRST = ['home', 'catalog', 'library', 'saves', 'settings'];
   // Home and Settings can't be taken off the menu: one is the way in, the other the way to put tabs back.
   const TABS_FIXED = ['home', 'settings'];
-  // A tab taken off the menu still opens from a link to it (Account's Saves), as a page over the
-  // tabs, as Achievements does from Home's trophy. The Library's panes swipe, so it isn't one.
+  // A tab taken off the menu still opens from a link to it (Account's Saves and Achievements), as
+  // a page over the tabs. The Library's panes swipe, so it isn't one.
   const TAB_PAGES = ['saves', 'ach'];
   const asPage = (k) => TAB_PAGES.includes(k) && !pref.tabs().includes(k);
   // Display size: a step either side of the design, named by how big it draws. A step further
@@ -45,7 +45,7 @@
   const ui = () => (S.settings && S.settings.ui) || {};
   const pref = {
     tabs: () => { const t0 = (ui().phone_tabs || []).filter((k) => TABS[k]); return t0.length >= 3 ? Object.keys(TABS).filter((k) => t0.includes(k)) : TABS_FIRST; },
-    labels: () => ui().phone_labels === true,
+    labels: () => ui().phone_labels !== false,
     haptics: () => ui().phone_haptics !== false,
     size: () => sizeKey(ui().phone_size),
     // Big Picture has its own size, and its own look: Phone (made for this screen) or Full (the
@@ -361,10 +361,10 @@
   function featured() {
     const all = pool();
     const picked = window.bannerApps && window.bannerApps();
-    if (picked) return picked.slice(0, 5);
+    if (picked) return picked.slice(0, 6);
     const wide = all.filter((a) => a.hero).sort(byDl);
     const lead = all.filter((a) => a.featured && (a.hero || a.cover));
-    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 5);
+    return uniq([...lead, ...wide, ...[...all].sort(byDl)].map((a) => a.id)).map(byId).slice(0, 6);
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
@@ -380,7 +380,8 @@
   }
   function heroSlide(a) {
     const info = window.bannerInfo ? window.bannerInfo(a.id) : {};
-    const kick = [info.tag || (a.featured ? t('Featured') : t('Popular Right Now')), conName(a)].filter(Boolean).join(' · ');
+    const k = window.bannerKick ? window.bannerKick(a.id) : { label: info.tag || '' };
+    const kick = [k.label || (a.featured ? t('Featured') : t('Popular Right Now')), k.fact, conName(a)].filter(Boolean).join(' · ');
     const text = info.text || a.blurb || '';
     const title = a.logo ? img(media(a.logo), 'hl', 'data-logo') + `<span class="ph-disp ht" hidden>${esc(a.name)}</span>` : `<span class="ph-disp ht">${esc(a.name)}</span>`;
     return `<button type="button" data-open="${esc(a.id)}" data-soft="1" data-key="h:${esc(a.id)}">${img(heroUrl(a), 'bg')}<span class="tint"></span>
@@ -441,7 +442,7 @@
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
     return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
-      ${pref.tabs().includes('ach') ? '' : `<button type="button" class="ph-ibtn glass ph-press" data-sub="ach" aria-label="${esc(t('Achievements'))}">${ic('trophy', 's')}</button>`}<button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
+      <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
       ${continueRow()}
@@ -600,6 +601,21 @@
     const said = ((a.launcher || {}).game || {}).label || ((a.boot || {}).files || {}).what || '';
     if (said && !/no game data/i.test(said)) return String(said);
     return typeof setupGuide === 'function' ? setupGuide(a) : '';
+  }
+  // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
+  // updated), a sheet says what it needs and looks for it, the way a PC opens its Easy Setup
+  // screen. The game is an app of its own, so the copy is handed over in its file picker: the sheet
+  // says how, or what to put on the phone and Look Again. It follows the look as it goes (refresh).
+  function easySheet(id) {
+    const a = appOf(id);
+    if (!a || !needsCopy(a)) return;
+    copyWant();
+    P.easy = id;
+    sheet(`<p class="ph-eyebrow">${esc(t('Easy Setup'))}</p>${sheetHead(a)}<div data-easy="${esc(a.id)}">${copyBox(a)}</div><div class="ph-row ph-easyacts"><button type="button" class="ph-btn pri wide ph-press" data-close="1" data-act="play" data-id="${esc(a.id)}">${ic('play', 's')}${esc(t('Play'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1">${esc(t('Not Now'))}</button></div>`);
+  }
+  function easyPaint() {
+    const box = P.easy && P.sheet && $('[data-easy]', el.sheet), a = box && appOf(P.easy);
+    if (a) paint(box, copyBox(a));
   }
   const copiesLine = () => (!CP.looked ? t('Your own copies of games, for the games that ask for them') : (CP.files || []).length ? tn(CP.files.length, '1 copy found on this phone', '{n} copies found on this phone') : t('None found on this phone yet'));
   // Settings > Your Game Copies: every copy found, and the games it's for.
@@ -823,6 +839,7 @@
         ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}</div>
       <div class="ph-panel ph-set" data-key="help"><h3>${esc(t('Help and Privacy'))}</h3>
         ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
+        ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
         ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}</div>
       <div class="ph-panel ph-set" data-key="over"><h3>${esc(t('Start Over'))}</h3>
@@ -860,7 +877,8 @@
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
     const stats = [
-      [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', t('Players')],
+      // "1 Player", not "1 Players", under a game only one person has played yet.
+      [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', Number(a.players) === 1 ? t('Player') : t('Players')],
       [sizeOf(a), t('Size')],
       [a.downloads ? fmtN(a.downloads) : '', t('Downloads')],
       [a.version ? String(verText(a.version)) : '', t('Version')],
@@ -882,10 +900,10 @@
         ${playBox(a)}
         <div class="ph-achbox" data-achbox="${id}">${achBox(a)}</div>
         ${gameAbout(a)}
+        ${tags.length ? `<div class="ph-win"><h2>${esc(t('What\'s In It'))}</h2><div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${window.FeatIcons ? window.FeatIcons.svg(window.FeatIcons.feat(x), 17) : ''}<span>${esc(x)}</span></span>`).join('')}</div></div>` : ''}
         <div class="ph-revbox" data-rev="${id}">${revSection(a)}</div>
         ${pageRows(a)}
         ${facts.length ? `<div class="ph-panel ph-facts aside">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>` : ''}
-        ${tags.length ? `<div class="ph-chips">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}
         ${more.length ? `<div class="ph-more full">${secHead(t('More Like This'))}<div class="ph-hs">${more.map((x) => card(x)).join('')}</div></div>` : ''}
       </div>`;
   }
@@ -1063,7 +1081,7 @@
       const b = { id: m.id, name: m.name || m.id, cover: m.cover };
       return `<button type="button" class="ph-gcard ph-press" ${web(m.id)} data-key="g:${esc(m.id)}">${coverBox(b)}<span class="ph-gname">${esc(b.name)}</span><span class="ph-gsub">${sub}</span></button>`;
     };
-    return `<div class="ph-panel ph-acct ph-achme"><b>${esc(u.username || t('Tester'))}</b><small class="ph-mut">${esc(t('Tester'))}</small>
+    return `<div class="ph-panel ph-acct ph-achme"><b>${esc(u.username || t('Player'))}</b>
         <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
       <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
@@ -1117,7 +1135,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
-    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in">${viewSaves(true)}</div>`;
+    if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
   }
@@ -1254,6 +1272,7 @@
   function closeSheet() {
     P.sheet = false;
     P.asking = false;
+    P.easy = '';
     P.rv = P.rvAll = null;
     el.sheet.classList.remove('on', 'drag', 'ph-rvsheet');
     if (bp && !bp.busy) bpLight(false);
@@ -1691,6 +1710,7 @@
     const before = new Set(Object.keys(S.library));
     P.byo = null;
     P.byoFound = [];
+    P.byoAll = false;
     sheet(byoHTML());
     await androidSync();
     P.byoFound = Object.keys(S.library).filter((k) => !before.has(k));
@@ -1711,7 +1731,14 @@
       const pic = x.icon ? `<img src="data:image/png;base64,${esc(x.icon)}" alt="" draggable="false">` : '';
       return `<div class="ph-srow ph-byorow" data-key="b:${esc(x.pkg)}"><span class="thumb">${pic}</span><div class="t"><b dir="auto">${esc(x.name || x.pkg)}</b><span>${esc(x.pkg)}</span></div>${have ? `<span class="ph-byoin">${ic('check', 's')}${esc(t('Added'))}</span>` : `<button type="button" class="ph-gb ph-press" data-act="byo-add" data-pkg="${esc(x.pkg)}">${esc(t('Add'))}</button>`}</div>`;
     };
-    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `<div class="ph-panel ph-set ph-byolist" data-key="apps">${P.byo.map(row).join('')}</div>` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
+    // Games first (the apps that tell Android they're games); the phone's other apps only when asked
+    // for, since some games don't say so.
+    const games = (P.byo || []).filter((x) => x.game), rest = (P.byo || []).filter((x) => !x.game);
+    const panel = (l, key) => `<div class="ph-panel ph-set ph-byolist" data-key="${key}">${l.map(row).join('')}</div>`;
+    const more = !rest.length ? '' : P.byoAll || !games.length
+      ? `${games.length ? `<p class="ph-byoh ph-byoother">${esc(t('Other Apps'))}</p>` : ''}${panel(rest, 'rest')}`
+      : `<button type="button" class="ph-btn sec wide ph-press ph-byomore" data-act="byo-all" data-key="more">${esc(tf('Show Other Apps ({n})', { n: rest.length }))}</button>`;
+    const list = P.byo == null ? '<div class="ph-byowait"><span class="ph-spin"></span></div>' : P.byo.length ? `${games.length ? panel(games, 'apps') : ''}${more}` : `<p class="ph-mut ph-byop">${esc(t('No other apps found on this phone.'))}</p>`;
     return `<div class="ph-byo"><p class="ph-eyebrow">${esc(t('Bring Your Own Recomps'))}</p>${recomps}
       <p class="ph-byoh">${esc(t('Add Another Game'))}</p><p class="ph-mut ph-byop">${esc(t('Any game on this phone can be in your Library: it opens from here and its play time is counted.'))}</p>${list}</div>`;
   }
@@ -1861,14 +1888,18 @@
     if (!g || !g.last_played) return '';
     const { recent, count, longest } = playStats(a.id, g.sessions);
     const now = Date.now() / 1000, sum = (from) => recent.filter((x) => x[0] >= from).reduce((n, x) => n + x[1], 0);
-    const nums = [
-      [PT_IC.all, t('Played'), g.played_secs >= 60 ? fmtTimeShort(g.played_secs) : t('Under a minute')],
+    const played = [PT_IC.all, t('Played'), g.played_secs >= 60 ? fmtTimeShort(g.played_secs) : t('Under a minute')];
+    // No session it could count yet (a launch too short to keep, or one from before sessions were
+    // kept): just the time played, not "Sessions 0" and "Not yet" beside it. The desktop's card
+    // stays hidden then too.
+    const nums = !count ? [played] : [
+      played,
       [PT_IC.week, t('This Week'), fmtTimeShort(sum(now - 7 * 86400))],
       [PT_IC.month, t('This Month'), fmtTimeShort(sum(now - 30 * 86400))],
       [PT_IC.ses, t('Sessions'), fmtNum(count)],
       [PT_IC.long, t('Longest'), fmtTimeShort(longest)],
     ];
-    return `<div class="ph-play" data-key="play:${esc(a.id)}">${nums.map(([icon, k, v]) => `<div><span>${icon}${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
+    return `<div class="ph-play${nums.length === 1 ? ' one' : ''}" data-key="play:${esc(a.id)}">${nums.map(([icon, k, v]) => `<div><span>${icon}${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`;
   }
   // About the original game, from IGDB as the desktop shows it (the whole summary in Big Picture, its
   // first part on a phone), or from Wikipedia when the catalog has nothing on it.
@@ -1908,8 +1939,11 @@
       idleDraw = 0;
       // The tabs out of sight wait for the wall to be gone too (endBoot).
       if (!P.on || bp || P.fading) return;
-      const near = [P.tab, ...neighbours()].find((k) => stale.has(k)) || [...stale][0];
-      if (near) drawView(near);
+      // Only the tab showing and its neighbours: the others are drawn when they come near (go, setPager),
+      // so a tab never visited holds no pictures.
+      const near = [P.tab, ...neighbours()].find((k) => stale.has(k));
+      if (!near) return;
+      drawView(near);
       drawLater();
     });
   }
@@ -1921,6 +1955,8 @@
     pcMix();
     stale.delete(k);
     paint(v, (VIEW[k] || viewHome)());
+    // Emptied while it was out of sight (letGo): back where it was.
+    if (v.dataset.y) { v.scrollTop = Number(v.dataset.y); delete v.dataset.y; }
     // A tall screen shows the end of All games without a scroll: the next rows come in right away.
     if (k === 'catalog') requestAnimationFrame(() => moreGames(v));
   }
@@ -1938,10 +1974,28 @@
     if (!b || !ind) return;
     ind.style.transform = P.land ? `translateY(${at * b.offsetHeight}px)` : `translateX(${at * b.offsetWidth * sx()}px)`;
   }
+  // A tab out of sight for a minute or more (more than one swipe away, or under Big Picture) lets go
+  // of its page and its pictures: kept, every tab the player opened held all its covers for good, and
+  // the phone's memory climbed by the minute. It's drawn again, at the same place, when it comes near.
+  const AWAY = 60000, away = {};
+  function letGo() {
+    const now = Date.now(), near = bp ? new Set() : new Set([P.tab, ...neighbours()]);
+    for (const v of el.pager.children) {
+      const k = v.id.slice(5);
+      if (near.has(k)) { delete away[k]; continue; }
+      if (!away[k]) { away[k] = now; continue; }
+      if (now - away[k] < AWAY || !v.childNodes.length) continue;
+      if (v.scrollTop) v.dataset.y = String(v.scrollTop);
+      v.innerHTML = '';
+      stale.add(k);
+    }
+  }
+  setInterval(() => { if (P.on && el && el.pager) letGo(); }, 20000);
   function setPager(anim) {
     // Tabs further than one swipe away skip being laid out and painted until they come near.
     const near = new Set([P.tab, ...neighbours()]);
     for (const v of el.pager.children) v.classList.toggle('far', !near.has(v.id.slice(5)));
+    for (const k of near) if (stale.has(k)) drawLater();
     el.pager.classList.toggle('anim', !!anim);
     el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
@@ -1998,6 +2052,7 @@
     for (const box of root.querySelectorAll('[data-copy]')) { const a = appOf(box.dataset.copy); if (a) paint(box, copyBox(a)); }
     for (const box of root.querySelectorAll('[data-achbox]')) { const a = appOf(box.dataset.achbox); if (a) paint(box, achBox(a)); }
     if (P.search) { const q = $('#ph-q', el.so); paint($('#ph-sores', el.so), searchResults(q ? q.value : '')); }
+    easyPaint();
     drawMini();
     applyLook();
   }
@@ -2180,6 +2235,14 @@
       case 'discord': return invoke('open_url', { url: discordUrl() }).catch(fail);
       case 'site': return invoke('open_url', { url: SITE }).catch(fail);
       case 'kofi': return invoke('open_url', { url: KOFI }).catch(fail);
+      case 'copy-logs': {
+        let log = '';
+        try { log = await invoke('android_log'); } catch (e) { return fail(e); }
+        if (!log) return toast(t('Nothing logged yet.'));
+        const head = `RecompLauncher ${S.version || ''} · ${engine()}\n\n`;
+        try { await navigator.clipboard.writeText(head + log); buzz('ok'); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
+        return;
+      }
       case 'lang': return langSheet();
       case 'bpsize-roll': { const k = SIZE_KEYS[(SIZE_KEYS.indexOf(pref.bpSize()) + 1) % SIZE_KEYS.length]; buzz(); await save('phone_bp_size', k); fit(); return bp ? bpDraw() : null; }
       case 'bpstyle-roll': return bpStyleSwap();
@@ -2199,6 +2262,7 @@
       case 'self-upd': return selfUpd();
       case 'find-recomps': return findRecomps();
       case 'copy-look': CP.asked = true; return cpLoad(true);
+      case 'byo-all': P.byoAll = true; buzz(); if (P.sheet && $('.ph-byo', el.sheet)) paint(el.sheet, '<div class="ph-grab"></div>' + byoHTML()); return;
       case 'byo-add': return byoAdd(b);
       case 'my-revs': return myRevsSheet();
       case 'report': return reportSheet(id);
@@ -2506,7 +2570,7 @@
     const f = document.activeElement;
     if (f && f.matches('button') && root.contains(f)) f.blur();
     const t0 = e.target, u = el.ui.getBoundingClientRect();
-    G = { x: e.clientX, y: e.clientY, at: performance.now(), ax: null, hs: t0.closest('.ph-hs,.ph-hero'), sheet: t0.closest('.ph-sheet'), layer: t0.closest('.ph-gp,.ph-sp'), inPager: !!t0.closest('.ph-pager'), inLib: !!t0.closest('.ph-lp') };
+    G = { x: e.clientX, y: e.clientY, at: performance.now(), ax: null, hs: t0.closest('.ph-hs,.ph-hero'), sheet: t0.closest('.ph-sheet'), grab: !!t0.closest('.ph-grab'), layer: t0.closest('.ph-gp,.ph-sp'), inPager: !!t0.closest('.ph-pager'), inLib: !!t0.closest('.ph-lp') };
     if (G.layer) G.edge = (e.clientX - u.left) / P.z - parseFloat(getComputedStyle(root).getPropertyValue('--pnl')) < 32;
     const c = t0.closest('[data-open]');
     if (c && !G.edge && !t0.closest('.ph-sheet')) hold = setTimeout(() => { pressed = true; buzz(); menuSheet(c.dataset.open); }, 520);
@@ -2521,7 +2585,7 @@
       clearTimeout(hold);
       const flat = Math.abs(dx) > Math.abs(dy);
       if (G.edge && flat && dx > 0) { G.ax = 'back'; G.layer.style.transition = 'none'; el.edge.style.transition = 'none'; }
-      else if (G.sheet && !flat && dy > 0 && G.sheet.scrollTop <= 0) { G.ax = 'sheet'; G.sheet.classList.add('drag'); }
+      else if (G.sheet && !flat && dy > 0 && (G.sheet.scrollTop <= 0 || G.grab)) { G.ax = 'sheet'; G.sheet.classList.add('drag'); }
       else if (flat && !G.hs && G.inPager && !P.sheet) {
         const to = P.libi - Math.sign(lx);
         // Inside the Library, a swipe moves between its panes first, then on to the next tab.
@@ -2898,7 +2962,7 @@
     const recent = (p.recent || []).slice(0, 6), rows = (pg.board || []).slice(0, 10);
     const gm = (m) => { const a = appOf(m.id) || { id: m.id, name: m.name || m.id, cover: m.cover }; return bpCover(a, 'ad:' + m.id, esc(m.kind === 'm' ? t('Mastered') : t('Beaten'))); };
     return `<div class="ph-bpscroll" data-key="ach"><div class="ph-bplist">
-      <div class="ph-bphead" data-key="ah"><h2>${esc(u.username || t('Tester'))}</h2><span class="ph-tag acc">${esc(t('Tester'))}</span></div>
+      <div class="ph-bphead" data-key="ah"><h2>${esc(u.username || t('Player'))}</h2></div>
       <div class="ph-panel ph-bpstats" data-f data-key="aprof">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
       <p class="ph-bpnote" data-f data-key="anote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <div class="ph-bphead" data-key="adh"><h2>${esc(t('Beaten and Mastered'))}</h2></div>
@@ -3336,6 +3400,11 @@
     });
   }
   window.screenSettle = settle;
+  // While Big Picture is open, the phone layout under it is out of reach: no focus, no taps, and
+  // screen readers don't list its menu and pages as if they were on screen.
+  function under(on) {
+    for (const x of [$('.ph-base', el.ui), el.mini, el.nav, el.sp, el.so, el.gp, el.edge]) if (x) x.inert = on;
+  }
   async function bpEnter(byPad) {
     if (bp) return;
     if (!P.on) enter();
@@ -3355,6 +3424,7 @@
     if (!still()) await wait(200);
     if (!bp || el.bp !== box) return;
     root.classList.add('ph-bpon');
+    under(true);
     // Sideways, with the system's bars hidden, behind the cover. The window still reaches under the
     // camera hole (phone: true), as the phone layout's does, so no black strip runs down that side.
     invoke('android_orientation', { landscape: true }).catch(() => {});
@@ -3383,6 +3453,7 @@
     applyLook();
     if (S.os === 'android') await settle(null, 480);
     await syncInsets();
+    under(false);
     refresh();
     root.classList.remove('ph-bpon');
     if (still() || !box.animate) return box.remove();
@@ -3401,6 +3472,7 @@
     bp = null;
     el.bp = el.bpbg = el.bpin = null;
     if (box) box.remove();
+    under(false);
     root.classList.remove('ph-bpon');
   }
   // The last controller gone: back to the phone layout, if a controller is what opened it.
@@ -3580,11 +3652,15 @@
 
   // Keep the pages current while things happen elsewhere.
   const phases = {};
-  T.event.listen('install', ({ payload: p }) => {
+  onInstall(({ payload: p }) => {
     if (!P.on || !p) return;
     const same = phases[p.id] === p.phase;
     phases[p.id] = p.phase;
-    if (p.phase === 'done') { P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000); }
+    if (p.phase === 'done') {
+      P.just = p.id; buzz('ok'); setTimeout(() => { P.just = ''; }, 2000);
+      // The library isn't read again yet: a game missing from it was installed for the first time.
+      if (!S.library[p.id] && !P.sheet) easySheet(p.id);
+    }
     // The launcher's own listener (app.js) updates the numbers first.
     if (same && p.phase === 'download') return setTimeout(() => tick(p.id), 0);
     soon();

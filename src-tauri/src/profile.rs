@@ -17,7 +17,7 @@ use crate::nup;
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct Profile {
     /// Named disc/DLC inputs and explicit key dependencies. See docs/SETUP-INPUTS.md.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::inputs::read")]
     pub inputs: Vec<crate::inputs::Input>,
     #[serde(skip)]
     pub input_paths: BTreeMap<String, PathBuf>,
@@ -313,16 +313,16 @@ pub struct GameCopy {
     /// used to recognise this game among the player's copies, only to check the one they pick.
     #[serde(skip)]
     pub generic: bool,
-    /// The game's own setup takes the copy (drag the ISO onto install.bat): the launcher asks for
-    /// it first and hands it to the setup, instead of placing it anywhere.
-    #[serde(skip)]
-    pub for_setup: bool,
     /// What the folder the game reads must hold once the copy is there (`default.xex`, `Media`).
     #[serde(skip)]
     pub contains: Vec<String>,
     /// A second file it needs beside the copy: the game's update (a title update package, say).
     #[serde(default)]
     pub update: Option<Extra>,
+    /// Takes an Xbox 360 title update or DLC package with the game's title ID: any input but the
+    /// game's own copy (an input for the game's title update, say).
+    #[serde(skip)]
+    pub takes_extras: bool,
 }
 
 fn sha256_file(p: &Path) -> std::io::Result<String> {
@@ -1210,7 +1210,7 @@ fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
     let f = b.get("files")?;
     let how = s(f, "how");
     let start = s(b, "start");
-    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "setup" | "env") {
+    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "env") {
         return None;
     }
     let flag = s(f, "flag");
@@ -1281,7 +1281,6 @@ fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
             name,
             extract,
             generic: true,
-            for_setup: how == "setup",
             contains: if how == "folder" { contains.clone() } else { vec![] },
             update,
             ..Default::default()
@@ -1747,12 +1746,15 @@ impl File {
     }
 
     /// How the file writes `=`: `key=value` or `key = value`, so a new line reads like the rest
-    /// (some games don't trim the spaces).
+    /// (some games don't trim the spaces). With no key to copy, INI gets `key=value` (every
+    /// reader takes it) and TOML its usual `key = value`.
     fn eq_style(&self) -> &'static str {
         let re = regex_lite::Regex::new(r"^\s*[A-Za-z0-9_.\-]+(\s*)=(\s*)\S").unwrap();
         match self.lines.iter().find_map(|l| re.captures(l).map(|c| (c[1].is_empty(), c[2].is_empty()))) {
             Some((true, true)) => "=",
-            _ => " = ",
+            Some(_) => " = ",
+            None if self.format == "ini" => "=",
+            None => " = ",
         }
     }
 
@@ -2867,6 +2869,15 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
         return Ok(());
     }
+    // An Xbox 360 title update or DLC has the game's title ID but isn't the game. The folder scan
+    // leaves them out (roms::is_extra_package); a pick by hand is refused here.
+    if !g.takes_extras {
+        match crate::roms::extra_package_kind(p) {
+            Some("update") => return Err("That's a title update for the game, not the game itself.".into()),
+            Some(_) => return Err("That's DLC for the game, not the game itself.".into()),
+            None => {}
+        }
+    }
     // A compressed disc image (.rvz, .chd...) for a recomp that reads plain ones: said now, rather
     // than the game failing to read it. One whose label names that kind takes it. An NKit image
     // keeps .iso at the end (Game.nkit.iso), so its name is looked at too.
@@ -3674,7 +3685,7 @@ mod tests {
         let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["game.exe"]},
             "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"new":{"vsync":"1"}}]}"#).unwrap();
         p.prepare(&dir, None).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync = 1");
+        assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync=1");
     }
 
     #[cfg(unix)]
@@ -4142,6 +4153,41 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// An input for an Xbox 360 game checked by its title ID, of the given role.
+    fn x360_input(role: &str) -> crate::inputs::Input {
+        serde_json::from_value(serde_json::json!({ "id": "i", "label": "Game", "role": role, "formats": [{ "type": "file" }], "check": { "ids": ["4D5307E6"] } })).unwrap()
+    }
+
+    #[test]
+    fn a_title_update_picked_as_the_game_is_refused() {
+        let d = tmp("x360-tu-as-game");
+        let tu = d.join("TU_1C422BA_0000104000000.00000000000G1");
+        std::fs::write(&tu, crate::roms::tests::stfs(0x000B_0000, "SkyRacer", "")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &tu).unwrap_err().contains("title update"));
+        // An input for the title update itself still takes it.
+        assert!(check_copy(&x360_input("other").as_copy(), &tu).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn dlc_picked_as_the_game_is_refused() {
+        let d = tmp("x360-dlc-as-game");
+        let dlc = d.join("0123456789ABCDEF");
+        std::fs::write(&dlc, crate::roms::tests::stfs(0x0000_0002, "SkyRacer", "Track Pack")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &dlc).unwrap_err().contains("DLC"));
+        assert!(check_copy(&x360_input("dlc").as_copy(), &dlc).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_arcade_game_package_picked_as_the_game_is_taken() {
+        let d = tmp("x360-xbla-as-game");
+        let game = d.join("FEDCBA9876543210");
+        std::fs::write(&game, crate::roms::tests::stfs(0x000D_0000, "SkyRacer", "SkyRacer")).unwrap();
+        assert!(check_copy(&x360_input("game").as_copy(), &game).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_ps4_folder_with_a_listed_title_id_is_taken() {
         let d = tmp("ps4-listed-id");
@@ -4365,6 +4411,31 @@ mod tests {
         f.set("video/vsync", "false");
         f.save().unwrap();
         assert_eq!(std::fs::read_to_string(&t).unwrap(), "fullscreen = true\nframe_rate = \"60\"\n\n[video]\nvsync = false\n");
+    }
+
+    #[test]
+    fn new_keys_follow_the_file_or_the_format() {
+        let d = tmp("eqstyle");
+        let write = |name: &str, format: &str, before: Option<&str>, set: &[(&str, &str)]| {
+            let p = d.join(name);
+            if let Some(b) = before {
+                std::fs::write(&p, b).unwrap();
+            }
+            let mut f = File::open(p.clone(), format);
+            for (k, v) in set {
+                f.set(k, v);
+            }
+            f.save().unwrap();
+            std::fs::read_to_string(&p).unwrap()
+        };
+        // A new INI file: no spaces, some games' readers don't trim them.
+        assert_eq!(write("new.ini", "ini", None, &[("Width", "1920"), ("Video/VSync", "1")]), "Width=1920\n\n[Video]\nVSync=1\n");
+        // Only comments and a section: still nothing to copy.
+        assert_eq!(write("empty.ini", "ini", Some("; settings\n[Video]\n"), &[("Video/VSync", "1")]), "; settings\n[Video]\nVSync=1\n");
+        // An INI written `key = value` keeps its style for new keys.
+        assert_eq!(write("spaced.ini", "ini", Some("[Video]\nWidth = 1280\n"), &[("Video/Height", "720")]), "[Video]\nWidth = 1280\nHeight = 720\n");
+        // A new TOML file: its usual `key = value`.
+        assert_eq!(write("new.toml", "toml", None, &[("fullscreen", "true"), ("video/vsync", "false")]), "fullscreen = true\n\n[video]\nvsync = false\n");
     }
 
     #[test]
@@ -4834,7 +4905,7 @@ mod lift_tests {
     fn rules(g: &GameCopy) -> Value {
         serde_json::json!({
             "kind": g.kind, "label": g.label, "check": serde_json::to_value(&g.check).unwrap(), "dumps": serde_json::to_value(&g.dumps).unwrap(),
-            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "for_setup": g.for_setup, "contains": g.contains,
+            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "contains": g.contains,
         })
     }
 
