@@ -6366,6 +6366,9 @@ function tabsToTop() {
 
 function back() {
   if (back.busy) return;
+  // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
+  // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
+  closeMenu();
   const b = S.back.pop();
   if (!b) return go('home');
   const main = $('#main'), cur = main.firstElementChild;
