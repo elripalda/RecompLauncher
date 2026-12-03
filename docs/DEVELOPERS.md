@@ -215,6 +215,10 @@ A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never 
 your release. Only your release's file is credited to your project ("From the project" in Launcher
 Support).
 
+Keep `recomplauncher.json` in your repo all the same, and have your release workflow or packaging
+script copy it into every release: at the top of the zip, and at the AppImage root. Don't add it to
+the archive by hand each time. A release made by hand forgets the file or ships an old copy.
+
 For a game whose project won't ship a file (it declined, or it no longer updates), the store can
 turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
 release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
