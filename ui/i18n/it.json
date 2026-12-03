@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Chiudi prima il gioco, poi azzera.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Il sito non è raggiungibile, quindi non è stato azzerato nulla. Riprova tra poco.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Azzerato, ma non è stato possibile spostare il file degli obiettivi del gioco, quindi il gioco li mostra ancora. Chiudi ciò che lo sta usando e azzera di nuovo.",
- "Achievements for {name} were reset.": "Gli obiettivi di {name} sono stati azzerati."
+ "Achievements for {name} were reset.": "Gli obiettivi di {name} sono stati azzerati.",
+ "Calling Card": "Biglietto da Visita",
+ "Avatar Ring": "Anello Avatar",
+ "Player Title": "Titolo",
+ "Profile Icon": "Icona del Profilo",
+ "Badge": "Badge",
+ "Your Profile": "Il Tuo Profilo",
+ "Level {n}": "Livello {n}",
+ "Top level reached": "Livello massimo raggiunto",
+ "Level Up": "Nuovo Livello",
+ "New Reward": "Nuova Ricompensa",
+ "Rare Unlock": "Sblocco Raro",
+ "points": "punti",
+ "{n} points to Level {level}": "{n} punti per il Livello {level}",
+ "{n} New Rewards": "{n} Nuove Ricompense"
 }

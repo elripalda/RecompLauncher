@@ -1304,7 +1304,8 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
     if !earlier {
         let e = entry_of(list.as_ref(), id);
         let title = e.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).map(str::to_string).unwrap_or_else(|| format!("Achievement {id}"));
-        let card = json!({"title": title, "points": e.as_ref().map(points_of).unwrap_or(0), "game": name, "casual": !reason.is_empty()});
+        let rate = with_store(&dir, |d| (rate_of(d.mine.get(game), id), false));
+        let card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
             let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
@@ -1578,6 +1579,10 @@ pub async fn sync(app: &AppHandle) {
                 // The page and the sidebar show the profile: it's asked for again.
                 let _ = app.emit("ach-profile", json!({}));
                 completion_toasts(app, &game, &v);
+                // Last, what the unlocks did to their profile: a new level, or a new reward.
+                for card in v.get("profile").map(|p| profile_cards(p, &crate::net::base())).unwrap_or_default() {
+                    toast(app, card);
+                }
             }
             Sent::Refused => {
                 // The website no longer has this session: it's started again (the same "local"
@@ -1628,6 +1633,65 @@ fn completion_toasts(app: &AppHandle, game: &str, v: &Value) {
             toast(app, json!({"title": title, "event": true}));
         }
     }
+}
+
+/// Under this share of a game's players (5%), an unlock is a Rare Unlock.
+const RARE_UNDER: f64 = 0.05;
+
+/// The share of a game's players who have an achievement (0 to 1), from the website's last answer
+/// for the game. None when it hasn't said: nobody has it yet, or the answer never came.
+fn rate_of(mine: Option<&Value>, id: u32) -> Option<f64> {
+    let r = mine?.get("rarity")?.get(id.to_string())?.get("rate")?.as_f64()?;
+    // Older answers gave a percentage (12.5) rather than a share (0.125).
+    let r = if r > 1.0 { r / 100.0 } else { r };
+    (r > 0.0 && r <= 1.0).then_some(r)
+}
+
+/// An unlock's popup. A Casual unlock adds no Ranked points, so it's never a Rare Unlock.
+fn unlock_card(title: &str, points: u64, game: &str, casual: bool, rate: Option<f64>) -> Value {
+    let mut card = json!({"title": title, "points": points, "game": game, "casual": casual});
+    if let Some(r) = rate {
+        card["rate"] = json!(r);
+        card["rare"] = json!(!casual && r < RARE_UNDER);
+    }
+    card
+}
+
+/// The popups a batch of unlocks brings for the player's profile, from the website's answer
+/// (`profile`: their level now, the level they rose from, and the rewards that are new). One popup
+/// at most: a new level with what it unlocked, or the rewards on their own. A player who was
+/// playing before profiles opened gets one look at their level, not a popup for everything they
+/// already had. `site` is where the website's pictures are.
+fn profile_cards(p: &Value, site: &str) -> Vec<Value> {
+    let level = match p.get("level") {
+        Some(l) if num(l, "level").is_some() => l.clone(),
+        _ => return Vec::new(),
+    };
+    if p.get("first").and_then(Value::as_bool).unwrap_or(false) {
+        return vec![json!({"welcome": true, "level": level})];
+    }
+    let mut rewards: Vec<Value> = p.get("rewards").and_then(Value::as_array).map(|l| l.iter().filter(|r| r.is_object()).map(|r| reward_of(r, site)).collect()).unwrap_or_default();
+    // What they can wear comes first: a calling card says more than the badge that came with it.
+    const KINDS: [&str; 5] = ["card", "ring", "title", "icon", "badge"];
+    rewards.sort_by_key(|r| KINDS.iter().position(|k| r.get("kind").and_then(Value::as_str) == Some(k)).unwrap_or(KINDS.len()));
+    if let Some(up) = p.get("up").filter(|u| num(u, "to").is_some()) {
+        return vec![json!({"level_up": up, "level": level, "rewards": rewards})];
+    }
+    if rewards.is_empty() {
+        return Vec::new();
+    }
+    vec![json!({"rewards": rewards})]
+}
+
+/// A reward as the popup shows it: the website's own, with its pictures' full addresses.
+fn reward_of(r: &Value, site: &str) -> Value {
+    let mut r = r.clone();
+    for k in ["art", "art_small"] {
+        if let Some(path) = r.get(k).and_then(Value::as_str).filter(|a| a.starts_with('/')).map(str::to_string) {
+            r[k] = json!(format!("{site}{path}"));
+        }
+    }
+    r
 }
 
 /// The consoles a list can say it's for. Dreamcast ("dc") lists unlock through events only.
@@ -3915,5 +3979,60 @@ mod tests {
         let install = Path::new("/games/x");
         assert_eq!(unexpand(Path::new("/games/x/user"), install), format!("{{game}}{}user", std::path::MAIN_SEPARATOR));
         assert_eq!(expand("{game}/user", install), PathBuf::from("/games/x/user"));
+    }
+
+    #[test]
+    fn an_unlock_is_rare_only_when_few_players_have_it() {
+        let mine = json!({"rarity": {"7": {"n": 3, "rate": 0.004}, "8": {"n": 40, "rate": 0.14}, "9": {"n": 0, "rate": 0}, "10": {"n": 5, "rate": 12.5}}});
+        assert_eq!(rate_of(Some(&mine), 7), Some(0.004));
+        assert_eq!(rate_of(Some(&mine), 8), Some(0.14));
+        // Nobody has it yet, or the website never said: no rate at all.
+        assert_eq!(rate_of(Some(&mine), 9), None);
+        assert_eq!(rate_of(Some(&mine), 99), None);
+        assert_eq!(rate_of(None, 7), None);
+        // An older answer's percentage is read as a share.
+        assert_eq!(rate_of(Some(&mine), 10), Some(0.125));
+
+        let rare = unlock_card("Untouchable", 50, "Dante's Inferno", false, Some(0.004));
+        assert_eq!(rare, json!({"title": "Untouchable", "points": 50, "game": "Dante's Inferno", "casual": false, "rate": 0.004, "rare": true}));
+        assert_eq!(unlock_card("Holy Warrior", 25, "g", false, Some(0.14))["rare"], false);
+        assert_eq!(unlock_card("Holy Warrior", 25, "g", false, Some(RARE_UNDER))["rare"], false);
+        // Casual unlocks add no Ranked points: never rare.
+        assert_eq!(unlock_card("Untouchable", 50, "g", true, Some(0.004))["rare"], false);
+        // No rate known: the card says nothing about how many players have it.
+        assert_eq!(unlock_card("A", 5, "g", false, None), json!({"title": "A", "points": 5, "game": "g", "casual": false}));
+    }
+
+    #[test]
+    fn a_batch_of_unlocks_brings_one_profile_popup_at_most() {
+        let site = "https://recomplauncher.com";
+        let level = json!({"level": 40, "points": 9170, "into": 170, "need": 1000, "pct": 17, "max": false});
+        let badge = json!({"id": 3, "kind": "badge", "name": "Level 40"});
+        let card = json!({"id": 9, "kind": "card", "name": "Night Drive", "art": "/media/profile/card-9.webp", "art_small": "/media/profile/card-9-s.webp"});
+
+        // A new level: one popup, with what it unlocked. What they can wear comes first, and its
+        // pictures have their whole address.
+        let up = profile_cards(&json!({"level": level, "up": {"from": 39, "to": 40}, "first": false, "rewards": [badge, card]}), site);
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0]["level_up"], json!({"from": 39, "to": 40}));
+        assert_eq!(up[0]["level"], level);
+        assert_eq!(up[0]["rewards"][0]["name"], "Night Drive");
+        assert_eq!(up[0]["rewards"][0]["art_small"], "https://recomplauncher.com/media/profile/card-9-s.webp");
+        assert_eq!(up[0]["rewards"][1]["name"], "Level 40");
+
+        // Rewards with no new level: one popup for them.
+        let got = profile_cards(&json!({"level": level, "up": null, "first": false, "rewards": [badge]}), site);
+        assert_eq!(got, vec![json!({"rewards": [badge]})]);
+
+        // Someone who was playing before profiles opened: one look at their level, whatever came with it.
+        let first = profile_cards(&json!({"level": level, "up": null, "first": true, "rewards": [badge, card]}), site);
+        assert_eq!(first, vec![json!({"welcome": true, "level": level})]);
+
+        // Nothing new, profiles switched off (no level), or an answer that isn't a profile: no popup.
+        assert!(profile_cards(&json!({"level": level, "up": null, "first": false, "rewards": []}), site).is_empty());
+        assert!(profile_cards(&json!({"rewards": [badge]}), site).is_empty());
+        assert!(profile_cards(&Value::Null, site).is_empty());
+        // A picture that already has an address, or isn't one of the website's paths, is left alone.
+        assert_eq!(reward_of(&json!({"art": "https://x.example/a.webp", "art_small": ""}), site), json!({"art": "https://x.example/a.webp", "art_small": ""}));
     }
 }

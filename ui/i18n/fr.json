@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Ferme d'abord le jeu, puis réinitialise.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Le site n'a pas pu être joint, donc rien n'a été réinitialisé. Réessaie dans un instant.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Réinitialisation faite, mais le fichier de succès du jeu n'a pas pu être déplacé, donc le jeu les affiche encore. Ferme ce qui l'utilise et réinitialise à nouveau.",
- "Achievements for {name} were reset.": "Les succès de {name} ont été réinitialisés."
+ "Achievements for {name} were reset.": "Les succès de {name} ont été réinitialisés.",
+ "Calling Card": "Carte de Visite",
+ "Avatar Ring": "Anneau d'Avatar",
+ "Player Title": "Titre",
+ "Profile Icon": "Icône de Profil",
+ "Badge": "Badge",
+ "Your Profile": "Votre Profil",
+ "Level {n}": "Niveau {n}",
+ "Top level reached": "Niveau maximum atteint",
+ "Level Up": "Niveau Supérieur",
+ "New Reward": "Nouvelle Récompense",
+ "Rare Unlock": "Déblocage Rare",
+ "points": "points",
+ "{n} points to Level {level}": "{n} points pour le Niveau {level}",
+ "{n} New Rewards": "{n} Nouvelles Récompenses"
 }

@@ -3739,5 +3739,19 @@
  "Close the game first, then reset.": "Feche o jogo primeiro e depois redefina.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Não foi possível falar com o site, então nada foi redefinido. Tente de novo daqui a pouco.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Redefinido, mas não foi possível mover o arquivo de conquistas do próprio jogo, então o jogo ainda mostra elas. Feche o que estiver usando o arquivo e redefina de novo.",
- "Achievements for {name} were reset.": "As conquistas de {name} foram redefinidas."
+ "Achievements for {name} were reset.": "As conquistas de {name} foram redefinidas.",
+ "Calling Card": "Cartão de Visita",
+ "Avatar Ring": "Anel de Avatar",
+ "Player Title": "Título",
+ "Profile Icon": "Ícone de Perfil",
+ "Badge": "Selo",
+ "Your Profile": "Seu Perfil",
+ "Level {n}": "Nível {n}",
+ "Top level reached": "Nível máximo alcançado",
+ "Level Up": "Subiu de Nível",
+ "New Reward": "Nova Recompensa",
+ "Rare Unlock": "Desbloqueio Raro",
+ "points": "pontos",
+ "{n} points to Level {level}": "{n} pontos para o Nível {level}",
+ "{n} New Rewards": "{n} Novas Recompensas"
 }

@@ -3869,5 +3869,19 @@
  "Close the game first, then reset.": "Hãy đóng trò chơi trước, rồi đặt lại.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Không kết nối được trang web nên chưa đặt lại gì. Hãy thử lại sau giây lát.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Đã đặt lại, nhưng không di chuyển được tệp thành tựu riêng của trò chơi, nên trò chơi vẫn hiện chúng. Hãy đóng thứ đang dùng tệp đó rồi đặt lại lần nữa.",
- "Achievements for {name} were reset.": "Đã đặt lại thành tựu của {name}."
+ "Achievements for {name} were reset.": "Đã đặt lại thành tựu của {name}.",
+ "Calling Card": "Danh Thiếp",
+ "Avatar Ring": "Vòng Avatar",
+ "Player Title": "Danh Hiệu",
+ "Profile Icon": "Biểu Tượng Hồ Sơ",
+ "Badge": "Huy hiệu",
+ "Your Profile": "Hồ Sơ Của Bạn",
+ "Level {n}": "Cấp {n}",
+ "Top level reached": "Đã đạt cấp cao nhất",
+ "Level Up": "Lên Cấp",
+ "New Reward": "Phần Thưởng Mới",
+ "Rare Unlock": "Mở Khóa Hiếm",
+ "points": "điểm",
+ "{n} points to Level {level}": "{n} điểm để lên Cấp {level}",
+ "{n} New Rewards": "{n} Phần Thưởng Mới"
 }

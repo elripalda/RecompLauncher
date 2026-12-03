@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Tutup game dulu, lalu atur ulang.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Situs tidak bisa dihubungi, jadi tidak ada yang diatur ulang. Coba lagi sebentar lagi.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Sudah diatur ulang, tapi file pencapaian milik game tidak bisa dipindahkan, jadi game masih menampilkannya. Tutup yang sedang memakainya lalu atur ulang lagi.",
- "Achievements for {name} were reset.": "Pencapaian untuk {name} sudah diatur ulang."
+ "Achievements for {name} were reset.": "Pencapaian untuk {name} sudah diatur ulang.",
+ "Calling Card": "Kartu Nama",
+ "Avatar Ring": "Cincin Avatar",
+ "Player Title": "Gelar",
+ "Profile Icon": "Ikon Profil",
+ "Badge": "Badge",
+ "Your Profile": "Profilmu",
+ "Level {n}": "Level {n}",
+ "Top level reached": "Level tertinggi tercapai",
+ "Level Up": "Naik Level",
+ "New Reward": "Hadiah Baru",
+ "Rare Unlock": "Achievement Langka",
+ "points": "poin",
+ "{n} points to Level {level}": "{n} poin menuju Level {level}",
+ "{n} New Rewards": "{n} Hadiah Baru"
 }

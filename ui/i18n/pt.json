@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Fecha o jogo primeiro e depois repõe.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Não foi possível contactar o site, por isso nada foi reposto. Tenta de novo daqui a pouco.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Reposto, mas não foi possível mover o ficheiro de conquistas do próprio jogo, por isso o jogo ainda as mostra. Fecha o que o estiver a usar e repõe de novo.",
- "Achievements for {name} were reset.": "As conquistas de {name} foram repostas."
+ "Achievements for {name} were reset.": "As conquistas de {name} foram repostas.",
+ "Calling Card": "Cartão de Visita",
+ "Avatar Ring": "Anel de Avatar",
+ "Player Title": "Título",
+ "Profile Icon": "Ícone de Perfil",
+ "Badge": "Emblema",
+ "Your Profile": "O Teu Perfil",
+ "Level {n}": "Nível {n}",
+ "Top level reached": "Nível máximo atingido",
+ "Level Up": "Subiste de Nível",
+ "New Reward": "Nova Recompensa",
+ "Rare Unlock": "Desbloqueio Raro",
+ "points": "pontos",
+ "{n} points to Level {level}": "{n} pontos para o Nível {level}",
+ "{n} New Rewards": "{n} Novas Recompensas"
 }
