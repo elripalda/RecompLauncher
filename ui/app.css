@@ -3135,7 +3135,8 @@ body.light .poster{box-shadow:inset 0 0 0 1px rgba(14,22,38,.1)}
 .menu,.dropmenu{border-radius:10px}
 .menu button,.dropmenu button{border-radius:var(--r-s)}
 .star-cta .sc-main::before{display:none;animation:none}
-.nav.on{box-shadow:none}
+/* The picked item is a plain lit row, no bar on its left: the sidebar and the Settings menu alike. */
+.nav.on,.set-tab.on{box-shadow:none}
 /* A dot is a dot: no halo around console or status dots */
 .c-dot{box-shadow:none;width:8px;height:8px}
 .badge.rank{box-shadow:none}
