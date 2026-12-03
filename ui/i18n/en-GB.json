@@ -384,5 +384,7 @@
  "Open a game's Easy Setup as soon as it finishes downloading": "Open a game's Easy Setup as soon as it finishes downloading",
  "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.": "{name} skips Easy Setup: it installs as it comes, and you set it up your own way.",
  "Update included in your .nup": "Update included in your .nup",
- "DLC included in your .nup": "DLC included in your .nup"
+ "DLC included in your .nup": "DLC included in your .nup",
+ "No Reports for This Game": "No Reports for This Game",
+ "Its developer doesn't take reports for games run from a launcher.": "Its developer doesn't take reports for games run from a launcher."
 }

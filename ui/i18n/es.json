@@ -3863,5 +3863,7 @@
  "Checked {n} min ago": "Comprobado hace {n} min",
  "Checked 1 hour ago": "Comprobado hace 1 hora",
  "Checked {n} hours ago": "Comprobado hace {n} horas",
+ "No Reports for This Game": "Sin informes para este juego",
+ "Its developer doesn't take reports for games run from a launcher.": "Su desarrollador no acepta informes de juegos ejecutados desde un launcher.",
  "Announcement": "Aviso"
 }

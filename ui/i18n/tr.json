@@ -3863,5 +3863,7 @@
  "Checked {n} min ago": "{n} dk önce kontrol edildi",
  "Checked 1 hour ago": "1 saat önce kontrol edildi",
  "Checked {n} hours ago": "{n} saat önce kontrol edildi",
+ "No Reports for This Game": "Bu Oyun İçin Rapor Yok",
+ "Its developer doesn't take reports for games run from a launcher.": "Geliştiricisi bir başlatıcıdan çalıştırılan oyunlar için rapor kabul etmiyor.",
  "Announcement": "Duyuru"
 }

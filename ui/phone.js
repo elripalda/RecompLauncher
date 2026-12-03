@@ -2131,6 +2131,8 @@
     root.classList.toggle('ph-solid', pref.solid());
     // Covers Only: the covers without their names under them (Settings, as on the desktop).
     root.classList.toggle('ph-bare', !!ui().hide_names);
+    // Animated avatar rings stop or start moving with Optimization Mode and Reduce Motion.
+    if (window.pfRingsRefresh) window.pfRingsRefresh();
     if (root.dataset.theme === theme) return;
     root.dataset.theme = theme;
     if (S.os === 'android') invoke('android_edges', { phone: true, light: theme === 'light' }).catch(() => {});

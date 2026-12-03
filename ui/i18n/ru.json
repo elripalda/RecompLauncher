@@ -3864,5 +3864,7 @@
  "Checked {n} min ago": "Проверено {n} мин назад|Проверено {n} мин назад|Проверено {n} мин назад",
  "Checked 1 hour ago": "Проверено 1 час назад",
  "Checked {n} hours ago": "Проверено {n} час назад|Проверено {n} часа назад|Проверено {n} часов назад",
+ "No Reports for This Game": "Отчёты по этой игре не принимаются",
+ "Its developer doesn't take reports for games run from a launcher.": "Разработчик не принимает отчёты об играх, запущенных через лаунчер.",
  "Announcement": "Объявление"
 }

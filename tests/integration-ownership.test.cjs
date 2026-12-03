@@ -270,3 +270,27 @@ test('cloud saves come from the project when its installed file names the save f
 test('the box works nothing out from the files itself', () => {
   assert.doesNotMatch(block, /fileCovers|builtinBoot|TURNKEY_HOW|a\.launcher\b|a\.boot\b/);
 });
+
+// no_ask: the store turned off Ask the Developer for this recomp (its developers asked not to be contacted).
+test('a recomp with no_ask shows the box without its Ask part', () => {
+  const html = render({ no_ask: true, support: { sdk: 'none' } });
+  assert.match(html, /Launcher Support/);
+  assert.match(html, /Easy Setup/);
+  assert.doesNotMatch(html, /sup-ask/);
+  assert.doesNotMatch(html, /Ask the Developer/);
+  assert.match(render({ support: { sdk: 'none' } }), /Ask the Developer/);
+});
+
+test('a recomp with no_ask is not asked to verify either', () => {
+  assert.doesNotMatch(render({ no_ask: true }, FOLDER, null, true), /sup-ask|Ask to Verify/);
+});
+
+test('a recomp with no_ask still shows a file problem, without Tell the Developer', () => {
+  const html = render({ no_ask: true }, PROBLEM, null, true);
+  assert.match(html, /sup-err/);
+  assert.doesNotMatch(html, /Tell the Developer/);
+});
+
+test('no_reports alone leaves the Ask box as it is (they are separate switches)', () => {
+  assert.match(render({ no_reports: true, support: { sdk: 'none' } }), /Ask the Developer/);
+});

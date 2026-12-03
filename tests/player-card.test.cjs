@@ -329,3 +329,37 @@ test('a new username from any layout: checked, sent once, and the website\'s no 
   await tick(); await tick();
   assert.equal(L.shown.reloads, 1);
 });
+
+test('an animated ring moves when drawn large, and shows its still picture when small or when motion is off', () => {
+  const { ctx } = launcher();
+  const classes = new Set(), phone = { on: false }, frames = [];
+  ctx.document = {
+    documentElement: {},
+    body: { classList: { contains: (c) => classes.has(c) } },
+    querySelector: (sel) => (phone.on && sel.includes('.ph-lite') ? {} : null),
+    querySelectorAll: () => frames,
+  };
+  const ring = { style: 'art', art: '/media/profile/ring-49-a.png', anim: '/media/profile/ring-49-b.webp' };
+  const still = /src="rlimg:\/\/\/media\/profile\/ring-49-a\.png"/, moving = /src="rlimg:\/\/\/media\/profile\/ring-49-b\.webp"/;
+  // A card (84), Big Picture (132), Customize (72) and the leaderboard's top three (64): it moves.
+  for (const size of [64, 72, 84, 132]) assert.match(ctx.pfAvatar(CARD.user, ring, CARD.level, size), moving, String(size));
+  // The side menu (26), the phone's header (40) and list rows (36): the still picture.
+  for (const size of [26, 36, 40]) assert.match(ctx.pfAvatar(CARD.user, ring, CARD.level, size), still, String(size));
+  // Lighter Launcher (on by itself on handhelds, phones and TV boxes), less motion, the phone's own switches.
+  for (const c of ['lighter', 'still']) { classes.add(c); assert.match(ctx.pfAvatar(CARD.user, ring, CARD.level, 84), still, c); classes.delete(c); }
+  phone.on = true;
+  assert.match(ctx.pfAvatar(CARD.user, ring, CARD.level, 84), still);
+  phone.on = false;
+  // A ring with no animation is its picture everywhere; an animation only from the website's own folder.
+  assert.match(ctx.pfAvatar(CARD.user, { style: 'art', art: ring.art }, CARD.level, 84), still);
+  assert.match(ctx.pfAvatar(CARD.user, { style: 'art', art: ring.art, anim: 'https://evil.example/x.webp' }, CARD.level, 84), still);
+  // Switching motion off swaps the rings already on screen, and back again.
+  const html = ctx.pfAvatar(CARD.user, ring, CARD.level, 84);
+  const attr = (n) => html.match(new RegExp(`${n}="([^"]+)"`))[1];
+  const img = { src: attr('src'), dataset: { still: attr('data-still'), anim: attr('data-anim') }, getAttribute() { return this.src; }, setAttribute(k, v) { this.src = v; } };
+  frames.push(img);
+  classes.add('lighter'); ctx.pfRingsRefresh();
+  assert.equal(img.src, 'rlimg:///media/profile/ring-49-a.png');
+  classes.delete('lighter'); ctx.pfRingsRefresh();
+  assert.equal(img.src, 'rlimg:///media/profile/ring-49-b.webp');
+});

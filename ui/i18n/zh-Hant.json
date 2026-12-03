@@ -3864,5 +3864,7 @@
  "Checked {n} min ago": "{n} 分鐘前檢查過",
  "Checked 1 hour ago": "1 小時前檢查過",
  "Checked {n} hours ago": "{n} 小時前檢查過",
+ "No Reports for This Game": "此遊戲不接受回報",
+ "Its developer doesn't take reports for games run from a launcher.": "其開發者不接受透過啟動器執行之遊戲的回報。",
  "Announcement": "公告"
 }
