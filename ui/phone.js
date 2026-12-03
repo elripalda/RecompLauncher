@@ -877,7 +877,8 @@
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
     const stats = [
-      [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', t('Players')],
+      // "1 Player", not "1 Players", under a game only one person has played yet.
+      [Number(a.players) > 0 ? fmtN(Number(a.players)) : '', Number(a.players) === 1 ? t('Player') : t('Players')],
       [sizeOf(a), t('Size')],
       [a.downloads ? fmtN(a.downloads) : '', t('Downloads')],
       [a.version ? String(verText(a.version)) : '', t('Version')],
