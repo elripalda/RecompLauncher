@@ -80,6 +80,10 @@ For raw copies, put the file name after
      only the `.exe`. With only a Windows program, the Linux or Mac download can't start, and
      recomplauncher.com doesn't show the file before the download. For an AppImage, see
      "AppImages" in DEVELOPERS.md.
+   - **A mods folder gets a button.** When the project keeps mods in a folder of its own
+     (`folders.mods`), add an `actions` button that opens it:
+     `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
+     where mods go. In DEVELOPERS.md: "`folders`, `actions` and `exit_codes`".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
