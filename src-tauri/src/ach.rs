@@ -1180,11 +1180,49 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
 
 fn unlocked_ids(dir: &Path, game: &str, test: bool) -> Vec<u32> {
     with_store(dir, |d| {
-        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test).map(|u| u.id).collect();
+        // Casual ones stay out, so the game checks them again and earning one live moves it up.
+        // The library starts every rule waiting for it to be false first, so one that's already
+        // true (a loaded save) doesn't fire again straight away.
+        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test && !is_casual(u)).map(|u| u.id).collect();
         v.sort();
         v.dedup();
         (v, false)
     })
+}
+
+/// What became of an unlock that came in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// First time: kept.
+    New,
+    /// It was Casual and has now been earned live: it takes the old one's place and goes to the
+    /// website again, which moves it up to Ranked.
+    Upgraded,
+    /// Already there (Ranked, or Casual again): nothing changes.
+    Had,
+}
+
+/// Casual as the tab shows it: what the website said, else what this PC decided.
+fn is_casual(u: &Unlock) -> bool {
+    u.ranked.map(|r| !r).unwrap_or(u.casual)
+}
+
+/// Adds an unlock to the store's list. One that was Casual before and comes in now with nothing
+/// against it (earned live in a session) replaces the old one and is sent again: before, the
+/// second time was dropped as "already unlocked", so a Casual unlock could never become Ranked.
+/// Pure, for tests.
+fn keep_unlock(unlocks: &mut Vec<Unlock>, u: Unlock) -> Kept {
+    match unlocks.iter_mut().find(|x| x.game == u.game && x.id == u.id && x.test == u.test) {
+        None => {
+            unlocks.push(u);
+            Kept::New
+        }
+        Some(x) if is_casual(x) && !u.casual && !u.earlier => {
+            *x = u;
+            Kept::Upgraded
+        }
+        Some(_) => Kept::Had,
+    }
 }
 
 /// What an unlock is recorded with: the running session's.
@@ -1228,19 +1266,25 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
     };
     let test = is_draft(list.as_ref());
     let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, test, ..Default::default() };
-    let (fresh, all_done) = with_store(&dir, |d| {
-        if d.unlocks.iter().any(|x| x.game == game && x.id == id && x.test == test) {
-            return ((false, false), false);
+    let (kept, all_done) = with_store(&dir, |d| {
+        let kept = keep_unlock(&mut d.unlocks, u.clone());
+        if kept == Kept::Had {
+            return ((kept, false), false);
         }
-        d.unlocks.push(u.clone());
         let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game && x.test == test).map(|x| x.id).collect();
-        ((true, all_unlocked(list.as_ref(), &have)), true)
+        ((kept, all_unlocked(list.as_ref(), &have)), true)
     });
-    if !fresh {
-        log_line(game, "*", &format!("{id} was already unlocked"));
-        return;
+    match kept {
+        Kept::Had => {
+            log_line(game, "*", &format!("{id} was already unlocked"));
+            return;
+        }
+        Kept::Upgraded => {
+            log_line(game, "*", &format!("{id} earned again live: it goes to the website again to move up from Casual"));
+            crate::trail::note(format!("Achievements {game}: {id} earned again live ({source}), was Casual"));
+        }
+        Kept::New => crate::trail::note(format!("Achievements {game}: {id} unlocked ({source}{})", if reason.is_empty() { String::new() } else { format!(", Casual: {reason}") })),
     }
-    crate::trail::note(format!("Achievements {game}: {id} unlocked ({source}{})", if reason.is_empty() { String::new() } else { format!(", Casual: {reason}") }));
     let _ = app.emit("ach-changed", json!({"game": game}));
     if !earlier {
         let e = entry_of(list.as_ref(), id);
@@ -3547,6 +3591,35 @@ mod tests {
         let f = find_unlock_file(&watch(&game, Some("4D5307E6")), Some(&rem)).unwrap();
         assert_eq!(f.file_name().unwrap(), "4D5307E6.toml");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_casual_unlock_earned_again_live_moves_up() {
+        let u = |id: u32, casual: bool, earlier: bool, session: &str| Unlock { game: "g".into(), id, source: "native".into(), session: session.into(), casual, earlier, reason: if earlier { "earlier".into() } else if casual { "save_loaded".into() } else { String::new() }, ..Default::default() };
+        let mut v = vec![];
+        assert_eq!(keep_unlock(&mut v, u(1, true, false, "a")), Kept::New);
+        // Casual again (or from the file at the start): nothing changes.
+        assert_eq!(keep_unlock(&mut v, u(1, true, false, "b")), Kept::Had);
+        assert_eq!(keep_unlock(&mut v, u(1, true, true, "b")), Kept::Had);
+        v[0].synced = true;
+        v[0].ranked = Some(false);
+        // Earned live: it takes the old one's place and goes to the website again.
+        assert_eq!(keep_unlock(&mut v, u(1, false, false, "c")), Kept::Upgraded);
+        assert_eq!(v.len(), 1);
+        assert!(!v[0].synced && v[0].ranked.is_none() && v[0].session == "c" && v[0].reason.is_empty());
+        // Ranked now: a later one changes nothing.
+        assert_eq!(keep_unlock(&mut v, u(1, false, false, "d")), Kept::Had);
+        assert_eq!(v[0].session, "c");
+        // Live here but the website said Casual (no session it could see): earning it again still counts.
+        let mut w = vec![Unlock { ranked: Some(false), synced: true, ..u(2, false, false, "a") }];
+        assert_eq!(keep_unlock(&mut w, u(2, false, false, "b")), Kept::Upgraded);
+        // The website said Ranked though this PC thought Casual: kept as it is.
+        let mut r = vec![Unlock { ranked: Some(true), synced: true, ..u(3, true, false, "a") }];
+        assert_eq!(keep_unlock(&mut r, u(3, false, false, "b")), Kept::Had);
+        // A draft test's unlock doesn't touch the real one.
+        let mut d = vec![u(4, true, false, "a")];
+        assert_eq!(keep_unlock(&mut d, Unlock { test: true, ..u(4, false, false, "b") }), Kept::New);
+        assert_eq!(d.len(), 2);
     }
 
     #[test]
