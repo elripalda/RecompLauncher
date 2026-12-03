@@ -3765,5 +3765,16 @@
  "points": "نقاط",
  "{n} points to Level {level}": "نقطتان للمستوى {level}|{n} نقاط للمستوى {level}|{n} نقطة للمستوى {level}|{n} نقطة للمستوى {level}",
  "{n} New Rewards": "مكافأتان جديدتان|{n} مكافآت جديدة|{n} مكافأة جديدة|{n} مكافأة جديدة",
- "Next reward at Level {n}: {what}": "المكافأة التالية عند المستوى {n}: {what}"
+ "Next reward at Level {n}: {what}": "المكافأة التالية عند المستوى {n}: {what}",
+ "Trophy Showcase": "خزانة الكؤوس",
+ "Mastered games on show": "الألعاب المتقنة المعروضة",
+ "Mastered {d}": "أُتقنت في {d}",
+ "Badges": "الأوسمة",
+ "Rarest Unlocks": "أندر الإنجازات المفتوحة",
+ "Share of players who have it": "نسبة اللاعبين الذين يملكونه",
+ "Share My Card": "مشاركة بطاقتي",
+ "This is what people see when you share your link.": "هذا ما يراه الآخرون عند مشاركة رابطك.",
+ "Copy Link": "نسخ الرابط",
+ "{name} on RecompLauncher": "{name} على RecompLauncher",
+ "Share on {where}": "شارك على {where}"
 }

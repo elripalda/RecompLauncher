@@ -3764,5 +3764,16 @@
  "points": "점",
  "{n} points to Level {level}": "레벨 {level}까지 {n}점",
  "{n} New Rewards": "새 보상 {n}개",
- "Next reward at Level {n}: {what}": "레벨 {n} 다음 보상: {what}"
+ "Next reward at Level {n}: {what}": "레벨 {n} 다음 보상: {what}",
+ "Trophy Showcase": "트로피 진열장",
+ "Mastered games on show": "전시 중인 마스터한 게임",
+ "Mastered {d}": "{d}에 마스터",
+ "Badges": "배지",
+ "Rarest Unlocks": "가장 희귀한 잠금 해제",
+ "Share of players who have it": "보유한 플레이어 비율",
+ "Share My Card": "내 카드 공유",
+ "This is what people see when you share your link.": "링크를 공유하면 이렇게 보입니다.",
+ "Copy Link": "링크 복사",
+ "{name} on RecompLauncher": "RecompLauncher의 {name}",
+ "Share on {where}": "{where}에 공유"
 }

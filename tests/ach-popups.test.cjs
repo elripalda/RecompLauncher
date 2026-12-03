@@ -21,7 +21,7 @@ function element() {
   };
 }
 
-// The popup window: i18n.js then toast.js, with nothing waiting in the core and no waits.
+// The popup window: i18n.js, badge.js then toast.js, with nothing waiting in the core and no waits.
 function popup() {
   const els = {};
   const document = { documentElement: {}, getElementById: (id) => (els[id] ||= element()), createElement: () => element() };
@@ -30,8 +30,9 @@ function popup() {
   const ctx = vm.createContext({ window, document, navigator: { languages: ['en-US'] }, setTimeout: (f) => { f(); return 0; }, clearTimeout() {}, setInterval: () => 0, clearInterval() {}, Intl, fetch: () => Promise.reject(new Error('none')) });
   vm.runInContext(read('i18n.js'), ctx);
   Object.assign(ctx, window);
+  vm.runInContext(read('badge.js'), ctx);
   vm.runInContext(read('toast.js'), ctx);
-  // get('ICONS'): something toast.js keeps to itself (a const), read where it lives.
+  // get('BDG_ICONS'): something the scripts keep to themselves (a const), read where it lives.
   return { ctx, els, text: (id) => els[id].textContent, get: (name) => vm.runInContext(name, ctx) };
 }
 
@@ -56,7 +57,7 @@ test('a rare unlock gets the gold edge and the gem; a Casual one never does', ()
   assert.equal(rare.rare, true);
   assert.equal(rare.tone, 'gold');
   assert.equal(rare.sub, 'g · 0.4% of players');
-  assert.ok(rare.pic.includes(get('ICONS').gem) && !rare.pic.includes(get('ICONS').trophy));
+  assert.ok(rare.pic.includes(get('BDG_ICONS').gem) && !rare.pic.includes(get('BDG_ICONS').trophy));
 
   const casual = ctx.cardOf({ title: 'Untouchable', points: 50, game: 'g', casual: true, rate: 0.004, rare: false });
   assert.equal(casual.kicker, 'Achievement Unlocked');
@@ -141,7 +142,7 @@ test('new rewards with no new level get a card of their own', () => {
 
 test("a badge is drawn from its shapes only: nothing else the website sends reaches the page", () => {
   const { ctx, get } = popup();
-  const svg = ctx.itemBadge({ color: 'red;background:url(x)', frame: ['M1 1"><script>', 'M2 2'], icon: [['script', { src: 'x' }], ['path', { d: 'M0 0h4', onload: 'x()' }], ['circle', { cx: 12, cy: 8, r: '6"/><img src=x>' }], 'path'] }, 52);
+  const svg = ctx.bdgItem({ color: 'red;background:url(x)', frame: ['M1 1"><script>', 'M2 2'], icon: [['script', { src: 'x' }], ['path', { d: 'M0 0h4', onload: 'x()' }], ['circle', { cx: 12, cy: 8, r: '6"/><img src=x>' }], 'path'] }, 52);
   assert.ok(!svg.includes('<script'));
   assert.ok(!svg.includes('onload'));
   assert.ok(!svg.includes('<img'));

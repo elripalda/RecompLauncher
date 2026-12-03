@@ -1326,6 +1326,36 @@ body.light .acc-btn .pf-av{--track:rgba(11,18,32,.16)}
 .acc-lv{flex:none;margin-left:auto;margin-right:12px;min-width:26px;height:22px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-s);display:inline-grid;place-items:center;font:800 12px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums;color:#FFC857;border:1px solid rgba(255,200,87,.4);background:rgba(255,200,87,.1)}
 .side:is(.mini,.auto) .acc-lv{opacity:0;pointer-events:none}
 body.light .acc-lv{color:#7A5200;border-color:rgba(122,82,0,.35);background:rgba(255,200,87,.28)}
+/* A page's own buttons on a card (Share My Card): light on the card's dark, in both themes. */
+.pf-acts{flex:none;display:grid;gap:8px}
+.pf-hero .btn{color:#F4F8FC;background:rgba(244,248,252,.08);border-color:rgba(244,248,252,.24)}
+.pf-hero .btn:hover{background:rgba(244,248,252,.16);border-color:rgba(244,248,252,.4)}
+@media (max-width:1000px){.pf-hero-in{flex-wrap:wrap}.pf-acts{flex:1 1 100%;grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* The gamer card on the Achievements page, and what comes with it: Trophy Showcase, Badges,
+   Rarest Unlocks and the Share My Card window. */
+.achp-prof.has-card{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}
+.achp-prof>.pf-hero{border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line2)}
+.achp-prof.has-card .achp-note{margin:-4px 0 0}
+.achp-sec-n{color:var(--muted);font-size:13px}
+.achp-show small{display:block;margin-top:5px;color:var(--dim);font-size:12.5px}
+.achp-show-m{display:flex;align-items:center;gap:6px;margin-top:5px;color:var(--gold);font-size:13px;font-weight:700}
+.achp-show-m svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.achp-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.achp-two>.achp-sec>.card{flex:1}
+.achp-rares .achp-un{grid-template-columns:36px minmax(0,1fr) auto}
+.achp-rares .bdg{display:block}
+.achp-rares div.achp-un:hover{background:none}
+@media (max-width:1000px){.achp-two{grid-template-columns:minmax(0,1fr)}}
+.achp-share .modal{width:min(620px,92vw)}
+.achp-share-pic{aspect-ratio:1200/630;border-radius:var(--r-m);overflow:hidden;background:var(--fill2);border:1px solid var(--line)}
+.achp-share-pic img{width:100%;height:100%;display:block;object-fit:cover;opacity:0;transition:opacity .2s ease}
+.achp-share-pic.on img{opacity:1}
+.achp-share-url{padding:10px 12px;border-radius:var(--r-s);background:var(--fill);border:1px solid var(--line);text-align:center;font-weight:600;font-size:14px;user-select:all;overflow-wrap:anywhere}
+.achp-share .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.achp-share-on{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.achp-share-on .btn{padding:0;color:var(--muted)}
+.achp-share-on .btn:hover{color:var(--ink)}
+.achp-share .achp-share-on .btn svg{width:18px;height:18px;fill:currentColor;stroke:none}
 .acc-space{display:grid;gap:8px;padding:14px 0 4px}.acc-space span{color:var(--muted);font-size:13px}
 .acc-bar{height:8px;border-radius:999px;background:var(--fill2);overflow:hidden}.acc-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#34F2E8,#377BB6)}
 .acc-now{font-style:normal;font-size:11px;font-weight:700;color:#06121A;background:var(--cyan);padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:2px}

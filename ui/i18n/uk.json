@@ -3765,5 +3765,16 @@
  "points": "балів",
  "{n} points to Level {level}": "{n} бал до Рівня {level}|{n} бали до Рівня {level}|{n} балів до Рівня {level}",
  "{n} New Rewards": "{n} Нова Нагорода|{n} Нові Нагороди|{n} Нових Нагород",
- "Next reward at Level {n}: {what}": "Наступна нагорода на Рівні {n}: {what}"
+ "Next reward at Level {n}: {what}": "Наступна нагорода на Рівні {n}: {what}",
+ "Trophy Showcase": "Вітрина Трофеїв",
+ "Mastered games on show": "Опановані ігри на вітрині",
+ "Mastered {d}": "Опановано {d}",
+ "Badges": "Значки",
+ "Rarest Unlocks": "Найрідкісніші Розблокування",
+ "Share of players who have it": "Частка гравців, які це мають",
+ "Share My Card": "Поділитися Візитівкою",
+ "This is what people see when you share your link.": "Це бачать люди, коли ви ділитеся посиланням.",
+ "Copy Link": "Копіювати Посилання",
+ "{name} on RecompLauncher": "{name} у RecompLauncher",
+ "Share on {where}": "Поділитися в {where}"
 }

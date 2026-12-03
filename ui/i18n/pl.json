@@ -3764,5 +3764,16 @@
  "points": "punktów",
  "{n} points to Level {level}": "{n} punkt do Poziomu {level}|{n} punkty do Poziomu {level}|{n} punktów do Poziomu {level}",
  "{n} New Rewards": "{n} Nowa Nagroda|{n} Nowe Nagrody|{n} Nowych Nagród",
- "Next reward at Level {n}: {what}": "Następna nagroda na Poziomie {n}: {what}"
+ "Next reward at Level {n}: {what}": "Następna nagroda na Poziomie {n}: {what}",
+ "Trophy Showcase": "Gablota z Trofeami",
+ "Mastered games on show": "Opanowane gry na pokaz",
+ "Mastered {d}": "Opanowano {d}",
+ "Badges": "Odznaki",
+ "Rarest Unlocks": "Najrzadsze Odblokowania",
+ "Share of players who have it": "Odsetek graczy, którzy to mają",
+ "Share My Card": "Udostępnij Moją Wizytówkę",
+ "This is what people see when you share your link.": "To widzą inni, gdy udostępniasz swój link.",
+ "Copy Link": "Kopiuj Link",
+ "{name} on RecompLauncher": "{name} w RecompLauncher",
+ "Share on {where}": "Udostępnij na {where}"
 }
