@@ -38,3 +38,31 @@ test('going back with nothing to go back to still closes the menu', () => {
   c.back();
   assert.equal(menus[0].removed, true);
 });
+
+// go() from the real file, on the same kind of page, with nothing loaded and no animation.
+function goPage() {
+  const menus = [{ removed: false, remove() { this.removed = true; } }];
+  const main = { scrollTop: 0 };
+  const c = vm.createContext({
+    S: { os: 'linux', view: 'game', arg: 'gow-a', tab: 'overview', back: [] },
+    $: (q) => (q === '#main' ? main : null),
+    $$: (q) => (q === '.menu' ? menus : []),
+    render: () => {}, homeMaybe: () => {}, loadLibs: () => {}, loadPads: () => {}, loadAllShots: () => {}, tabsToTop: () => {},
+    DISCOVER_PAGE: 1, window: {}, document: {},
+  });
+  vm.runInContext(`${app.match(/^function closeMenu\(\) .*$/m)[0]}\n${fn('go')}`, c);
+  return { c, menus };
+}
+
+test('going to another page (Ctrl+F to Discover, a link to another game) closes the menu', () => {
+  const { c, menus } = goPage();
+  c.go('discover');
+  assert.equal(menus[0].removed, true);
+  assert.equal(c.S.view, 'discover');
+});
+
+test('going to the page already open leaves its menu alone', () => {
+  const { c, menus } = goPage();
+  c.go('game', 'gow-a');
+  assert.equal(menus[0].removed, false);
+});
