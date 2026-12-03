@@ -1060,6 +1060,55 @@
     if (pending) return t('You\'re on the list. We approve testers in waves, and this page unlocks on its own once you\'re in.');
     return st.open === false ? t('Sign up as a tester on the Achievements page on your PC.') : t('Loading…');
   }
+  // A row of the leaderboard: anyone else's opens their profile; the player's own row is just there.
+  const lbRow = (u) => (r) => {
+    const inner = `<span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em>`;
+    if (!r.username || r.username === u.username) return `<div class="${r.username ? 'you' : ''}">${inner}</div>`;
+    return `<button type="button" class="ph-press" data-sub="player" data-k="${esc(r.username)}" data-key="lb:${esc(r.username)}">${inner}${ic('chev', 's')}</button>`;
+  };
+  // Another player's profile, opened from the leaderboard: their card and numbers as on the
+  // player's own Achievements page, then what they show off, and Report This Profile.
+  function playerHTML(name) {
+    const AT = window.achTV;
+    const o = AT ? AT.player(name) : null;
+    const c = o && o.card;
+    const head = subHead(t('Player Profile'), '');
+    if (!c) {
+      const line = !o || o.asking ? t('Loading the profile…') : o.gone ? `${t('This profile isn\'t available.')} ${t('The player may have changed their name or hidden their profile.')}` : t("Can't reach recomplauncher.com right now. Try again in a bit.");
+      return head + `<div class="ph-in"><p class="ph-mut ph-achlead">${esc(line)}</p>${o && o.err ? `<button type="button" class="ph-btn sec wide ph-press ph-achsign" data-act="pv-again" data-id="${esc(name)}">${esc(t('Try Again'))}</button>` : ''}</div>`;
+    }
+    const st = c.stats || {}, who = (c.user || {}).username || name, star = ic('star', 's');
+    const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+    const web = (id) => `data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}"`;
+    const gm = (g) => {
+      const a = appOf(g.id);
+      if (a) return card(a, esc(t('Mastered')));
+      const b = { id: g.id, name: g.name || g.id, cover: g.cover };
+      return `<button type="button" class="ph-gcard ph-press" ${web(g.id)} data-key="g:${esc(g.id)}">${coverBox(b)}<span class="ph-gname">${esc(b.name)}</span><span class="ph-gsub">${esc(t('Mastered'))}</span></button>`;
+    };
+    const shown = (c.showcase || []).slice(0, 3), worn = (c.badges || []).slice(0, 6), acts = (c.activity || []).slice(0, 8);
+    const nameOf = (id, label) => (appOf(id) || {}).name || label || id;
+    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
+    const actRow = (a) => {
+      const game = nameOf(a.game, a.label);
+      const big = a.kind === 'unlock' ? (a.title || game) : `${WORD[a.kind] || ''}: ${game}`;
+      const small = [a.kind === 'unlock' ? game : '', a.ranked == null ? '' : a.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · ');
+      return `<button type="button" class="ph-srow ph-press ph-achf" ${appOf(a.game) ? `data-open="${esc(a.game)}"` : web(a.game)}>${star}<div class="t"><b>${esc(big)}</b><span>${esc(small)}</span></div></button>`;
+    };
+    return head + `<div class="ph-in"><div class="ph-panel ph-acct ph-achme has-card"><div class="ph-pf">${window.pfHero(c, '', 64)}</div>
+        <div class="ph-stats">${box(fmtN(st.points || 0), t('Points'))}${box(fmtN(st.score || 0), t('Score'))}${box(fmtN(st.beaten || 0), t('Beaten'))}${box(fmtN(st.mastered || 0), t('Mastered'))}</div></div>
+      ${shown.length ? `<section class="ph-sec">${secHead(t('Trophy Showcase'))}<div class="ph-hs">${shown.map(gm).join('')}</div></section>` : ''}
+      ${worn.length ? `<section class="ph-sec">${secHead(t('Badges'))}<div class="ph-panel ph-pvbadges">${worn.map((b) => `<div>${bdgItem(b, 44)}<span>${esc(b.name || '')}</span></div>`).join('')}</div></section>` : ''}
+      ${acts.length ? `<section class="ph-sec">${secHead(t('Recent Activity'))}<div class="ph-panel ph-set">${acts.map(actRow).join('')}</div></section>` : ''}
+      <button type="button" class="ph-btn sec wide ph-press ph-achsign ph-pvrep" data-act="pv-report" data-id="${esc(who)}">${esc(t('Report This Profile'))}</button></div>`;
+  }
+  // The website's reasons for a report, as a sheet; one tap sends it.
+  function reportPlayerSheet(name) {
+    if (!(S.account && S.account.signedIn)) return toast(t('Sign in to report a profile.'));
+    const AT = window.achTV;
+    const rows = AT.WHY.map(([k, l]) => `<button type="button" class="ph-step ph-press" data-close="1" data-act="pv-why" data-id="${esc(name)}" data-k="${k}"><b>${esc(t(l))}</b></button>`).join('');
+    sheet(`<h2 class="ph-disp">${esc(t('Report This Profile'))}</h2><p class="ph-mut" style="margin:6px 0 14px">${esc(tf('Our team looks at every report. {name} isn\'t told who sent it.', { name }))}</p>${rows}`);
+  }
   function achHTML() {
     const AT = window.achTV, pg = AT ? AT.page() : { tester: false };
     const signed = !!(S.account && S.account.signedIn), star = ic('star', 's');
@@ -1091,7 +1140,7 @@
       <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
       <section class="ph-sec">${secHead(t('Recent Unlocks'))}${recent.length ? `<div class="ph-panel ph-set">${recent.map((r) => `<button type="button" class="ph-srow ph-press ph-achf" ${appOf(r.game) ? `data-open="${esc(r.game)}"` : web(r.game)}>${star}<div class="t"><b>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</b><span>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</span></div></button>`).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}</section>
-      ${rows.length ? `<section class="ph-sec">${secHead(t('Leaderboard'))}<div class="ph-panel ph-achlb">${rows.map((r) => `<div class="${r.username === u.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div></section>` : ''}`;
+      ${rows.length ? `<section class="ph-sec">${secHead(t('Leaderboard'))}<div class="ph-panel ph-achlb">${rows.map(lbRow(u)).join('')}</div></section>` : ''}`;
   }
   function accountHTML() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
@@ -1149,6 +1198,7 @@
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
+    if (s.t === 'player') return playerHTML(s.k);
     if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
     const top = ranked();
     return subHead(t('Trending This Week'), t('Ranked by players')) + `<div class="ph-in"><div style="padding:2px 0 40px">${top.map((a, i) => lrow(a, { rank: i + 1, sub: trendSub(a) })).join('')}</div></div>`;
@@ -2225,6 +2275,9 @@
     switch (b.dataset.act) {
       case 'back': return backGame();
       case 'subback': return closeSub();
+      case 'pv-report': return reportPlayerSheet(id);
+      case 'pv-why': try { await invoke('prof_report', { name: id, why: b.dataset.k, note: '' }); toast(t('Thanks. Your report is in.')); } catch (e) { toast(String((e && e.message) || e), true); } return;
+      case 'pv-again': window.achTV.again(id); return refresh();
       case 'search': return openSearch();
       case 'search-close': return closeSearch();
       case 'search-cons': closeSearch(); return openSub({ t: 'cons', pc: false });
@@ -3000,7 +3053,39 @@
       ${done.length ? `<div class="ph-bpline" data-key="adl">${done.map(gm).join('')}</div>` : `<p class="ph-bpnote" data-f data-key="adn">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}
       <div class="ph-bphead" data-key="arh"><h2>${esc(t('Recent Unlocks'))}</h2></div>
       ${recent.length ? recent.map((r, i) => `<button type="button" class="ph-bprow ph-press" data-bp="game" data-id="${esc(r.game)}" data-key="ar:${i}">${star}<span class="ph-col ph-grow"><span>${esc(r.title || tf('Achievement {n}', { n: r.id }))}</span><small>${esc([r.name || (appOf(r.game) || {}).name || '', r.rarity != null && AT ? AT.rarityText(r.rarity) : ''].filter(Boolean).join(' · '))}</small></span></button>`).join('') : `<p class="ph-bpnote" data-f data-key="arn">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`}
-      ${rows.length ? `<div class="ph-bphead" data-key="alh"><h2>${esc(t('Leaderboard'))}</h2></div><div class="ph-panel ph-bplb" data-f data-key="alb">${rows.map((r) => `<div class="${r.username === u.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div>` : ''}
+      ${rows.length ? `<div class="ph-bphead" data-key="alh"><h2>${esc(t('Leaderboard'))}</h2></div><div class="ph-panel ph-bplb">${rows.map((r) => (r.username && r.username !== u.username
+        ? `<button type="button" class="ph-press" data-bp="player" data-id="${esc(r.username)}" data-f data-key="alb:${esc(r.username)}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username)}</b><em>${esc(fmtN(r.points || 0))}</em></button>`
+        : `<div class="${r.username ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`)).join('')}</div>` : ''}
+    </div></div>`;
+  }
+  // Another player's profile in Big Picture: their card, numbers, showcase and recent activity, and
+  // Report This Profile (the same sheet as the phone layout's).
+  function bpPlayerHTML(name) {
+    const AT = window.achTV;
+    const o = AT ? AT.player(name) : null;
+    const c = o && o.card;
+    const head = `<div class="ph-bphead" data-key="pvh"><h2>${esc(t('Player Profile'))}</h2></div>`;
+    if (!c) {
+      const line = !o || o.asking ? t('Loading the profile…') : o.gone ? `${t('This profile isn\'t available.')} ${t('The player may have changed their name or hidden their profile.')}` : t("Can't reach recomplauncher.com right now. Try again in a bit.");
+      return `<div class="ph-bpscroll" data-key="pv"><div class="ph-bplist">${head}<p class="ph-bpnote" data-f data-key="pvl">${esc(line)}</p>${o && o.err ? `<button type="button" class="ph-btn sec ph-press" data-act="pv-again" data-id="${esc(name)}" data-f data-key="pva">${esc(t('Try Again'))}</button>` : ''}</div></div>`;
+    }
+    const st = c.stats || {}, who = (c.user || {}).username || name, star = ic('star');
+    const box = (v, k) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`;
+    const shown = (c.showcase || []).slice(0, 3), acts = (c.activity || []).slice(0, 6);
+    const nameOf = (id, label) => (appOf(id) || {}).name || label || id;
+    const gm = (g) => { const a = appOf(g.id) || { id: g.id, name: g.name || g.id, cover: g.cover }; return bpCover(a, 'pvg:' + g.id, esc(t('Mastered'))); };
+    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
+    const row = (a, i) => {
+      const game = nameOf(a.game, a.label);
+      const big = a.kind === 'unlock' ? (a.title || game) : `${WORD[a.kind] || ''}: ${game}`;
+      return `<button type="button" class="ph-bprow ph-press" data-bp="game" data-id="${esc(a.game)}" data-key="pvr:${i}">${star}<span class="ph-col ph-grow"><span>${esc(big)}</span><small>${esc(a.kind === 'unlock' ? game : '')}</small></span></button>`;
+    };
+    return `<div class="ph-bpscroll" data-key="pv"><div class="ph-bplist">${head}
+      <div class="ph-pf ph-bppf" data-f data-key="pvc">${window.pfHero(c, '', 72)}</div>
+      <div class="ph-panel ph-bpstats" data-key="pvs">${box(fmtN(st.points || 0), t('Points'))}${box(fmtN(st.score || 0), t('Score'))}${box(fmtN(st.beaten || 0), t('Beaten'))}${box(fmtN(st.mastered || 0), t('Mastered'))}</div>
+      ${shown.length ? `<div class="ph-bphead" data-key="pvsh"><h2>${esc(t('Trophy Showcase'))}</h2></div><div class="ph-bpline" data-key="pvsl">${shown.map(gm).join('')}</div>` : ''}
+      ${acts.length ? `<div class="ph-bphead" data-key="pvah"><h2>${esc(t('Recent Activity'))}</h2></div>${acts.map(row).join('')}` : ''}
+      <button type="button" class="ph-btn sec ph-press ph-bppvrep" data-act="pv-report" data-id="${esc(who)}" data-key="pvrep">${esc(t('Report This Profile'))}</button>
     </div></div>`;
   }
   // A game's achievements, on its page: how far the player is and the list (testers only).
@@ -3105,9 +3190,10 @@
     const n = dlIds().length;
     const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${BP_TABS.map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
     const hints = pad ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
-    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
+    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
     let body;
-    if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
+    if (bp.player) body = bpPlayerHTML(bp.player);
+    else if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
     else if (bp.game && appOf(bp.game)) body = bpGameHTML(appOf(bp.game));
     else if (k === 'home') body = bpHome();
     else if (k === 'downloads') body = bpDownloads();
@@ -3326,6 +3412,7 @@
     if (!bp) return false;
     if (P.sheet) { closeSheet(); return true; }
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches('input,textarea')) { document.activeElement.blur(); return true; }
+    if (bp.player) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { player: '', f: bp.pback || '' }); bpDraw(); }); return true; }
     if (bp.menu) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }); return true; }
     if (bp.game) {
       const b = bp.back || {};
@@ -3347,7 +3434,8 @@
       case 'tab': return bpTab(Number(d.i));
       case 'exit': return bpLeave();
       case 'back': return bpBack();
-      case 'game': return bpGame(d.id);
+      case 'game': bp.player = ''; return bpGame(d.id);
+      case 'player': if (window.achTV && window.achTV.isMine(d.id)) return; buzz(); bp.pback = bp.f; bp.player = d.id; bp.f = ''; return bpDraw();
       // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.
       case 'flow': if (performance.now() - (bp.swiped || 0) < 350) return; return d.id === bp.flow ? bpGame(d.id) : bpFlowGo(Number(d.i));
       case 'libview': buzz('tab'); await save('tv_view', flowOn() ? null : 'flow'); return bpDraw();

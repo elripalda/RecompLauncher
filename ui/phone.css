@@ -975,8 +975,14 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
 .ph-bpstats span{font-size:12px;color:var(--mut)}
 .ph-bplist .ph-bpline{margin:0 calc(-1 * var(--or)) 0 calc(-1 * var(--ol))}
 .ph-bplb{padding:6px 16px;background:rgba(20,31,51,.92)}
-.ph-bplb div{display:flex;gap:12px;align-items:center;min-height:36px;font-size:13.5px}
-.ph-bplb div+div{border-top:1px solid var(--edge)}
+.ph-bplb>div,.ph-bplb>button{display:flex;gap:12px;align-items:center;min-height:36px;font-size:13.5px}
+.ph-bplb>button{width:100%;border:0;background:none;color:inherit;font-family:inherit;text-align:left;border-radius:10px;padding:0 6px;margin:0 -6px;width:calc(100% + 12px)}
+.ph-bplb>*+*{border-top:1px solid var(--edge)}
+.ph-bp.pad .ph-bplb>button.ph-bpon{background:#F4F8FC;color:#0B1220}
+.ph-bp.pad .ph-bplb>button.ph-bpon span{color:#0B1220}
+/* Another player's profile in Big Picture (bpPlayerHTML) */
+.ph-bppf{border-radius:18px;overflow:hidden;border:1px solid rgba(244,248,252,.12);flex:none}
+.ph-bppvrep{align-self:flex-start;margin:6px 0 24px}
 .ph-bplb span{width:26px;color:var(--mut)}
 .ph-bplb b{flex:1}
 .ph-bplb em{font-style:normal;color:var(--acc);font-weight:700}
@@ -1116,6 +1122,14 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-achlb b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-achlb em{font-style:normal;color:var(--mut);font-variant-numeric:tabular-nums}
 .ph-achlb .you b{color:var(--acc)}
+.ph-achlb>button{display:flex;align-items:center;gap:12px;width:100%;padding:10px 4px;border:0;background:none;color:inherit;font:inherit;font-size:14px;text-align:left}
+.ph-achlb>button .ph-ic{color:var(--mut);flex:none}
+/* Another player's profile (playerHTML) */
+.ph-achlb>*+*,.ph-achlb>button+*{border-top:1px solid var(--edge)}
+.ph-pvbadges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 8px;width:calc(100% - var(--gl) - var(--gr));margin:0 var(--gr) 0 var(--gl);padding:14px 10px}
+.ph-pvbadges>div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.ph-pvbadges span{font-size:12.5px;font-weight:600;line-height:1.25}
+.ph-pvrep{margin-top:18px;margin-bottom:40px}
 
 /* ============================================================================================
    The look (docs/design/brand-rules.md). Two shapes on the phone: pills for what you press (the

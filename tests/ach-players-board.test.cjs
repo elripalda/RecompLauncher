@@ -33,7 +33,7 @@ test('the top three stand on their calling cards and the rest are rows, fifty at
   assert.match(body, /2nd.*3rd/s);
   // Rows 4 to 50, each opening the player's profile, then Show More.
   assert.equal(count(body, 'class="achp-pl-row"'), 47);
-  assert.match(body, /data-act="url" data-url="https:\/\/web\/u\/p4">\s*<span class="achp-pl-rank">4<\/span>/);
+  assert.match(body, /data-player="p4">\s*<span class="achp-pl-rank">4<\/span>/);
   assert.ok(!body.includes('>p51<'));
   assert.match(body, /data-ach="pmore"/);
   // Everything showing: no button, and it says the board is the top of a longer list.
@@ -61,7 +61,7 @@ test('fewer than three players are plain rows, and players level on the number s
 
 test('the viewer is marked, and their own place shows under the rows when it is further down', () => {
   const st = Object.assign({}, ST, { me: 'P2' });
-  assert.match(playersBoard(BOARD, st).body, /achp-pod-card you" data-act="url" data-url="https:\/\/web\/u\/p2"/);
+  assert.match(playersBoard(BOARD, st).body, /achp-pod-card you" data-player="p2"/);
   // Further down the answer than what's showing: their row from the answer.
   const far = playersBoard(BOARD, Object.assign({}, ST, { me: 'p77' })).body;
   assert.match(far, /class="achp-pl-row you"[^>]*>\s*<span class="achp-pl-rank">77<\/span>/);

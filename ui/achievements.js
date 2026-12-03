@@ -109,7 +109,7 @@ function achConsole(c) {
     if (!mineBest && myRow) mineBest = { value: myRow.value };
     const best = mineBest ? `<b>${esc(fmtValue(mineBest.value, fmt))}</b>${myRow && myRow.rank ? `<em>#${esc(String(myRow.rank))}</em>` : ''}${mineBest.ranked === false ? `<small>${esc(t('Casual'))}</small>` : ''}` : `<span class="muted">${esc(t('No entry yet'))}</span>`;
     const rows = top.length
-      ? `<ol class="ach-lb-top">${top.map((r, i) => `<li class="${nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || i + 1))}</span><button type="button" class="ach-lb-name" data-act="url" data-url="${esc(profileUrl(nameIn(r)))}">${esc(nameIn(r))}</button><b>${esc(r.display || fmtValue(r.value, fmt))}</b></li>`).join('')}</ol>`
+      ? `<ol class="ach-lb-top">${top.map((r, i) => `<li class="${nameIn(r) === me ? 'you' : ''}"><span>${esc(String(r.rank || i + 1))}</span><button type="button" class="ach-lb-name" data-player="${esc(nameIn(r))}">${esc(nameIn(r))}</button><b>${esc(r.display || fmtValue(r.value, fmt))}</b></li>`).join('')}</ol>`
       : `<p class="muted ach-lb-none">${esc(A.web[game] ? t('Nobody has an entry yet.') : t('Loading…'))}</p>`;
     return `<div class="card ach-lb"><div class="ach-lb-h"><b>${esc(b.title || web.title || t('Leaderboard'))}</b>${b.description || web.description ? `<span>${esc(b.description || web.description)}</span>` : ''}</div><div class="ach-lb-me"><span>${esc(t('Your Best'))}</span>${best}</div>${rows}</div>`;
   }
@@ -676,7 +676,7 @@ Your account's Terms and Privacy still apply.`;
     const val = (r) => fmtNum((score ? r.score : r.points) || 0);
     const av = (r, size) => pfAvatar(r, r.ring, { pct: r.pct, max: r.max }, size);
     const ttl = (x) => (x && x.name ? `<b class="achp-pl-ttl" style="--c:${bdgColour(x.color, '#C9D3DF')}">${esc(x.name)}</b>` : '');
-    const open = (r) => `data-act="url" data-url="${esc(profileUrl(r.username))}"`;
+    const open = (r) => `data-player="${esc(r.username)}"`;
     const lvl = (r) => tf('Level {n}', { n: Number(r.level) || 1 });
     // Players level on the number share a place, so two cards can both say 2nd.
     const SPOT = [[t('1st'), '#FFC857'], [t('2nd'), '#C9D3DF'], [t('3rd'), '#D99A6C']];
@@ -728,7 +728,7 @@ Your account's Terms and Privacy still apply.`;
     const me = (user() || {}).username;
     const score = A.by === 'score';
     const { sw, picker } = boardTools();
-    const name = (r, you) => r.username ? `<button type="button" class="achp-pname" data-act="url" data-url="${esc(profileUrl(r.username))}">${esc(r.username)}</button>${you ? ` <em>· ${esc(t('You'))}</em>` : ''}` : '';
+    const name = (r, you) => r.username ? `<button type="button" class="achp-pname" data-player="${esc(r.username)}">${esc(r.username)}</button>${you ? ` <em>· ${esc(t('You'))}</em>` : ''}` : '';
     // The top three wear gold, silver and bronze.
     const medal = (rank) => (rank >= 1 && rank <= 3 ? ` m${rank}` : '');
     const row = (r, you) => `<div class="achp-lr${you ? ' you' : ''}${medal(r.rank)}"><span class="achp-rk">${esc(String(r.rank || '—'))}</span>${typeof avatar === 'function' ? avatar({ username: r.username, avatar: r.avatar }, 30) : ''}<strong>${name(r, you)}</strong><span class="achp-num">${fmtN((score ? r.score : r.points) || 0)}</span><span class="achp-num">${fmtN(r.unlocks || 0)}</span><span class="achp-num">${fmtN(r.mastered || 0)}</span></div>`;
@@ -1058,6 +1058,9 @@ Your account's Terms and Privacy still apply.`;
     else if (k === 'pagain') loadPlayers(true);
     else if (k === 'gfilter') { A.gfilter = b.dataset.k; redraw(); }
     else if (k === 'share') shareCard();
+    else if (k === 'pv-report') reportPlayer(b.dataset.name);
+    else if (k === 'pv-again') loadOther(b.dataset.name);
+    else if (k === 'pv-copy') { try { await navigator.clipboard.writeText(b.dataset.v); toast(t('Copied.')); } catch (err) { /* nothing to copy to */ } }
     else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; A.prows = 50; redraw(); loadBoard(A.bgame); }
     else if (k === 'open-game') { const id = b.dataset.id; if (!id || !(byId(id) || S.library[id])) return; S.nextTab = A.allowed ? 'ach' : 'overview'; go('game', id); }
     else if (k === 'to-apply') { const f = $('#achp-apply'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -1075,6 +1078,13 @@ Your account's Terms and Privacy still apply.`;
       } catch (err) { f.busy = false; f.error = String((err && err.message) || err || t('Something went wrong. Try again in a bit.')); redraw(); }
     }
   });
+  // A player's name anywhere in the window (a leaderboard, a game's top players) opens their profile.
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('[data-player]');
+    if (!b || !b.dataset.player || b.closest('#tv, #phone')) return;
+    e.preventDefault();
+    window.openPlayer(b.dataset.player);
+  });
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.classList && e.target.classList.contains('achp-gcard')) { e.preventDefault(); e.target.click(); }
   });
@@ -1090,6 +1100,114 @@ Your account's Terms and Privacy still apply.`;
   T.event.listen('account', () => setTimeout(() => { A.profile = null; A.form = null; loadStatus(true); }, 800));
   T.event.listen('game', ({ payload }) => { const id = payload && payload.id; if (id && A.allowed) setTimeout(() => load(id), payload.state === 'running' ? 1500 : 300); });
 
+  // ---------- Another player's profile ----------
+  // Opened from a leaderboard (or anywhere a player's name is shown): their card as the website
+  // gives it (prof_card, the same open call the website's profile page makes), drawn here with the
+  // same parts as the player's own page. The website decides everything on it; nothing is counted
+  // here. Their own name opens their own Achievements page instead.
+  A.others = A.others || {};
+  const keyOf = (name) => String(name || '').toLowerCase();
+  const isMine = (name) => { const u = user(); return !!(u && u.username && keyOf(u.username) === keyOf(name)); };
+  async function loadOther(name) {
+    const k = keyOf(name);
+    const had = A.others[k];
+    if (had && had.asking) return;
+    A.others[k] = Object.assign({}, had || {}, { asking: true });
+    let got;
+    try { got = await invoke('prof_card', { name }); } catch (e) { got = null; }
+    const card = (got && got.card) || null;
+    A.others[k] = { card, offline: !!(got && got.offline), gone: !!got && !card && !got.offline, err: !got, at: Date.now() };
+    redraw();
+  }
+  // Asked again when it's older than a minute (the website keeps its answer that long anyway).
+  function other(name) {
+    const o = A.others[keyOf(name)];
+    if (!o || (!o.asking && Date.now() - (o.at || 0) > 60 * 1000)) loadOther(name);
+    return o || null;
+  }
+  window.openPlayer = (name) => {
+    if (!name) return;
+    if (isMine(name)) { A.ptab = 'ov'; return go('achievements'); }
+    loadOther(name);
+    go('player', String(name));
+  };
+
+  function activity(c) {
+    const list = (c.activity || []).slice(0, 8);
+    if (!list.length) return '';
+    return `<div class="card achp-list">${list.map((a) => {
+      const game = nameOf({ id: a.game, name: a.label });
+      const big = a.kind === 'unlock' ? (a.title || tf('Unlocked an achievement in {game}', { game })) : a.kind === 'mastered' ? tf('Mastered {game}', { game }) : tf('Beat {game}', { game });
+      const icon = a.kind === 'mastered' ? `<span class="achp-star gold">${CROWN}</span>` : a.kind === 'beaten' ? `<span class="achp-star">${FLAGP}</span>` : `<span class="achp-star">${STARP}</span>`;
+      return `<button type="button" class="achp-un" data-ach="open-game" data-id="${esc(a.game)}">${icon}<div><strong>${esc(big)}</strong><small>${esc(a.kind === 'unlock' ? game : a.kind === 'mastered' ? t('Every achievement unlocked') : t('Beaten'))}</small></div>${a.ranked == null ? '' : chip(a.ranked)}<span class="achp-when">${esc(agoShort(a.at))}</span></button>`;
+    }).join('')}</div>`;
+  }
+  function links(c) {
+    const ls = (c.socials || []).filter((s) => s && s.handle);
+    if (!ls.length) return '';
+    return `<div class="achp-pv-links">${ls.map((s) => (/^https:\/\//i.test(String(s.url || ''))
+      ? `<button type="button" class="btn sm" data-act="url" data-url="${esc(s.url)}">${EXT}<span><b>${esc(s.name)}</b> ${esc(s.handle)}</span></button>`
+      : `<button type="button" class="btn sm" data-ach="pv-copy" data-v="${esc(s.handle)}"><span><b>${esc(s.name)}</b> ${esc(s.handle)}</span></button>`)).join('')}</div>`;
+  }
+  const MORE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+  const FLAGR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
+
+  function playerStats(c) {
+    const st = c.stats || {};
+    const stat = (v, k, small, icon, tone) => `<div class="achp-stat ${tone}"><span class="achp-stat-ic">${icon}</span><b>${v}${small ? `<small>${esc(small)}</small>` : ''}</b><span>${esc(k)}</span></div>`;
+    const rk = (n) => (n ? '#' + fmtN(n) : '');
+    return `<div class="achp-stats">${stat(fmtN(st.points || 0), t('Points'), rk(st.rank), TROPHY, 'gold')}${stat(fmtN(st.score || 0), t('Score'), rk(st.score_rank), SPARK, 'cyan')}${stat(fmtN(st.beaten || 0), t('Beaten'), '', FLAGP, 'silver')}${stat(fmtN(st.mastered || 0), t('Mastered'), '', CROWN, 'gold')}</div>`;
+  }
+  function pagePlayer(name) {
+    const o = other(name);
+    const c = o && o.card;
+    const backTo = `<div class="achp-pv-top"><button type="button" class="btn sm" data-act="back">${CHEV_L}${esc(t('Back'))}</button><span>${esc(t('Player Profile'))}</span></div>`;
+    if (!c) {
+      const msg = !o || o.asking ? `<p class="muted achp-pl-wait">${esc(t('Loading the profile…'))}</p>`
+        : o.gone ? `<div class="card achp-pl-empty"><strong>${esc(t('This Profile Isn\'t Available'))}</strong><span>${esc(t('The player may have changed their name or hidden their profile.'))}</span></div>`
+          : `<div class="card achp-pl-empty"><strong>${esc(t('That Didn\'t Load'))}</strong><span>${esc(t("Can't reach recomplauncher.com right now. Try again in a bit."))}</span><button type="button" class="btn sm" data-ach="pv-again" data-name="${esc(name)}">${esc(t('Try Again'))}</button></div>`;
+      return `<div class="page achp achp-pv">${backTo}${msg}</div>`;
+    }
+    const u = c.user || {};
+    const acts = `<button type="button" class="btn sm" data-act="url" data-url="${esc(profileUrl(u.username || name))}">${EXT}${esc(t('Open on the Web'))}</button><button type="button" class="btn sm achp-pv-rep" data-ach="pv-report" data-name="${esc(u.username || name)}">${FLAGR}${esc(t('Report'))}</button>`;
+    const sec = (h, inner, link) => `<section class="achp-sec"><div class="achp-sec-h"><h3>${esc(h)}</h3>${link || ''}</div>${inner}</section>`;
+    const { show, pair } = profSecs(c, sec);
+    const top = (c.top_games || []).slice(0, 4);
+    const topHtml = top.length ? sec(t('Top Games'), `<div class="achp-grid" style="--c:${Math.min(2, top.length)}">${top.map(progCard).join('')}</div>`) : '';
+    const act = activity(c);
+    const since = u.since ? tf('Playing since {date}', { date: date(u.since) }) : '';
+    const lk = links(c);
+    const side = lk || since ? `<span class="achp-pv-since">${esc(since)}</span>${lk}` : '';
+    const prof = `<section class="card achp-prof has-card">${pfHero(c, acts)}${playerStats(c)}${side ? `<div class="achp-pv-foot">${side}</div>` : ''}</section>`;
+    const offline = o.offline ? `<p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span>${esc(t('Offline. This is the profile as it was the last time it loaded.'))}</span></p>` : '';
+    return `<div class="page achp achp-pv">${backTo}${offline}${prof}<div class="achp-pane">${show}${topHtml}${act ? sec(t('Recent Activity'), act) : ''}${pair}</div></div>`;
+  }
+  window.playerPage = pagePlayer;
+
+  // Report a profile: what's wrong with it, and an optional note. The website keeps one report per
+  // pair of players a week and decides what counts; the player reported is never told who sent it.
+  const WHY = [['name', N_('Their Username')], ['picture', N_('Their Picture')], ['links', N_('Their Links')], ['cheating', N_('Cheating')], ['other', N_('Something Else')]];
+  function reportPlayer(name) {
+    if (!user()) { toast(t('Sign in to report a profile.')); return; }
+    const s = modal(`<h2>${esc(t('Report This Profile'))}</h2><p class="muted">${esc(tf('Our team looks at every report. {name} isn\'t told who sent it.', { name }))}</p>
+      <div class="ach-kinds" role="radiogroup" aria-label="${esc(t('What\'s Wrong'))}">${WHY.map(([k, l], i) => `<label class="ach-kind"><input type="radio" name="pv-why" value="${k}"${i === 0 ? ' checked' : ''}><span>${esc(t(l))}</span></label>`).join('')}</div>
+      <label class="ach-note">${esc(t('Note (Optional)'))}<textarea class="field" id="pv-rnote" maxlength="500" rows="3" placeholder="${esc(t('Anything our team should know'))}"></textarea></label>
+      <p class="ach-rerr" role="alert"></p>
+      <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Send Report'))}</button></div>`, async (x, close) => {
+      if (x.dataset.x !== 'yes' || s.dataset.busy) return;
+      const why = (s.querySelector('input[name="pv-why"]:checked') || {}).value || 'other';
+      const note = s.querySelector('#pv-rnote').value.trim();
+      s.dataset.busy = '1'; x.disabled = true; x.textContent = t('Sending…');
+      let r;
+      try { r = await invoke('prof_report', { name, why, note }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+      delete s.dataset.busy; x.disabled = false; x.textContent = t('Send Report');
+      if (r && r.error) { s.querySelector('.ach-rerr').textContent = t(String(r.error)); return; }
+      close();
+      toast(t('Thanks. Your report is in.'));
+    }, t('Report This Profile'));
+  }
+  window.reportPlayer = reportPlayer;
+
   // What Big Picture mode shows (tv.js draws it, sized for the TV; reporting stays here).
   window.achTV = {
     A,
@@ -1101,5 +1219,10 @@ Your account's Terms and Privacy still apply.`;
     game(id) { if (!A.allowed) return null; if (A.games[id] === undefined) { A.games[id] = null; load(id, true); } const d = A.games[id]; if (d) { d.id = id; const b = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : []; if (b.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); } } return d; },
     page() { if (!A.tvAsked) { A.tvAsked = true; loadStatus(true); if (A.allowed) loadBoard('', 'points'); } return { status: A.status, tester: !!(A.status && A.status.tester && A.allowed), profile: A.profile, board: A.boards['|points'] || null, games: games() }; },
     left() { A.tvAsked = false; },
+    // Another player's card for Big Picture and the phone layout: null while it's on its way.
+    player(name) { return other(name); },
+    again(name) { loadOther(name); },
+    isMine,
+    WHY,
   };
 })();

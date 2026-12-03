@@ -1366,6 +1366,17 @@ body.light .acc-lv i::before{background:#D9A21B}
 .achp-prof.has-card{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px}
 .achp-prof>.pf-hero{border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line2)}
 .achp-prof.has-card .achp-note{margin:-4px 0 0}
+
+/* Another player's profile (achievements.js, pagePlayer) */
+.achp-pv-top{display:flex;align-items:center;gap:14px}
+.achp-pv-top>span{color:var(--muted);font-weight:600}
+.achp-pv-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 2px}
+.achp-pv-since{color:var(--muted)}
+.achp-pv-links{display:flex;gap:8px;flex-wrap:wrap}
+.achp-pv-links .btn b{font-weight:700;margin-right:2px}
+.achp-pv-links .btn span{color:var(--muted)}
+.achp-pv-links .btn span b{color:var(--ink)}
+.achp-pv-rep svg{opacity:.8}
 .achp-sec-n{color:var(--muted);font-size:13px}
 .achp-show small{display:block;margin-top:5px;color:var(--dim);font-size:12.5px}
 .achp-show-m{display:flex;align-items:center;gap:6px;margin-top:5px;color:var(--gold);font-size:13px;font-weight:700}

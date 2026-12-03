@@ -603,7 +603,7 @@
   }
 
   const updatesReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]).length + (S.launcherUpd ? 1 : 0);
-  const tabOf = () => (['about', 'saves', 'storage'].includes(TV.view) ? 'settings' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
+  const tabOf = () => (['about', 'saves', 'storage'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
   const clock = () => new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
   const bar = () => `<header class="tv-bar"><div class="tv-brand">${MARK}<img class="tv-wm" src="img/${document.body.classList.contains('light') ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher"></div>
     <nav class="tv-nav" aria-label="${esc(t('Sections'))}">${glyph('lb', 'tv-bumpg')}<span class="tv-tab-pill" aria-hidden="true"></span>${tvTabs().map(([k, n]) => `<button type="button" class="tv-tab${tabOf() === k ? ' on' : ''}" data-f data-key="tab:${k}" data-tab="${k}">${esc(t(n))}${k === 'downloads' && updatesReady() ? `<b class="tv-tab-n">${updatesReady()}</b>` : ''}</button>`).join('')}${glyph('rb', 'tv-bumpg')}</nav>
@@ -1358,13 +1358,55 @@
       : `<p class="tv-empty" data-f data-key="ach-nr">${esc(t('Your unlocks show here the moment you earn them.'))}</p>`);
     const rows = (pg.board || []).slice(0, 10);
     const me = u.username;
-    const lbHtml = rows.length ? sec(t('Leaderboard'), `<div class="tv-ach-lb" data-f data-key="ach-lb">${rows.map((r) => `<div class="${r.username === me ? 'you' : ''}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></div>`).join('')}</div>`) : '';
+    const lbHtml = rows.length ? sec(t('Leaderboard'), `<div class="tv-ach-lb">${rows.map((r) => `<button type="button" class="${r.username === me ? 'you' : ''}" data-f data-key="ach-lb:${esc(r.username || '')}" data-tvact="player" data-id="${esc(r.username || '')}"><span>${esc(String(r.rank || ''))}</span><b>${esc(r.username || '')}</b><em>${esc(fmtN(r.points || 0))}</em></button>`).join('')}</div>`) : '';
     const n = pg.status && pg.status.note;
     const note = n && typeof n === 'object' && (n.title || n.text) ? `<section class="tv-ach-pin" data-f data-key="ach-note"><b>${esc(n.title || '')}</b>${String(n.text || '').split(/\n+/).filter(Boolean).map((l) => `<p>${esc(l)}</p>`).join('')}</section>` : '';
     return `${backdrop(null)}${bar()}
       ${region(`<div class="tv-ach">${pageHead(t('Achievements'), t('Your Recomp Achievements across every game. Report problems from the desktop view.'))}${note}${prof}${evHtml}${doneHtml}${recHtml}${lbHtml}</div>`)}
       ${hints([['A', t('Select')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
   }
+  // Another player's profile, opened from the leaderboard: their card as on the desktop, drawn
+  // larger, with what they show off. Reporting it opens a sheet of the website's reasons.
+  function pagePlayerTV(name) {
+    const AT = window.achTV;
+    const o = AT ? AT.player(name) : null;
+    const c = o && o.card;
+    const hint = hints([['A', t('Select')], ['B', t('Back')]]);
+    if (!c) {
+      const line = !o || o.asking ? t('Loading the profile…') : o.gone ? `${t('This profile isn\'t available.')} ${t('The player may have changed their name or hidden their profile.')}` : t("Can't reach recomplauncher.com right now. Try again in a bit.");
+      const again = o && o.err ? btn('pv-again', 'pv-again', esc(t('Try Again')), { cls: 'main', id: name }) : '';
+      return `${backdrop(null)}${bar()}${region(`<div class="tv-ach">${pageHead(t('Player Profile'))}<p class="tv-ach-ok" data-f data-key="pv-line">${esc(line)}</p>${again ? `<div class="tv-acts">${again}</div>` : ''}</div>`)}${hint}`;
+    }
+    const st = c.stats || {}, who = (c.user || {}).username || name;
+    const rk = (n) => (n ? `<small>#${esc(fmtN(n))}</small>` : '');
+    const box = (v, k, sub) => `<div class="tv-ach-box"><b>${v}${sub || ''}</b><span>${esc(k)}</span></div>`;
+    const acts = `<div class="tv-acts">${btn('pv-report', 'pv-report', esc(t('Report This Profile')), { id: who })}</div>`;
+    const prof = `<section class="tv-ach-prof has-card" data-f data-key="pv-prof"><div class="tv-pf">${window.pfHero(c, '', 132)}</div>
+      <div class="tv-ach-boxes">${box(esc(fmtN(st.points || 0)), t('Points'), rk(st.rank))}${box(esc(fmtN(st.score || 0)), t('Score'), rk(st.score_rank))}${box(esc(fmtN(st.beaten || 0)), t('Beaten'))}${box(esc(fmtN(st.mastered || 0)), t('Mastered'))}</div></section>`;
+    const cover = (g) => { const a = byId(g.id), cv = (a && a.cover) || g.cover; return cv ? `<img src="${esc(media(cv))}" alt="" loading="lazy">` : ''; };
+    const nameOf = (g) => (byId(g.id) || {}).name || g.name || g.label || g.id;
+    const sec = (h, inner) => `<section class="tv-block"><h3>${esc(h)}</h3>${inner}</section>`;
+    const shown = (c.showcase || []).slice(0, 3);
+    const showHtml = shown.length ? sec(t('Trophy Showcase'), `<div class="tv-ach-done" style="--c:6">${shown.map((g) => `<button type="button" class="tv-ach-gm" data-f data-key="pv-g:${esc(g.id)}" data-tvact="page" data-id="${esc(g.id)}"><span class="cv"><span class="ph">${esc(nameOf(g))}</span>${cover(g)}</span>${achTag('m')}<b>${esc(nameOf(g))}</b></button>`).join('')}</div>`) : '';
+    const worn = (c.badges || []).slice(0, 6);
+    const bdgHtml = worn.length ? sec(t('Badges'), `<div class="tv-pv-badges" data-f data-key="pv-badges">${worn.map((b) => `<div>${bdgItem(b, 64)}<b>${esc(b.name || '')}</b></div>`).join('')}</div>`) : '';
+    const WORD = { mastered: t('Mastered'), beaten: t('Beaten') };
+    const acts2 = (c.activity || []).slice(0, 6);
+    const actHtml = acts2.length ? sec(t('Recent Activity'), `<div class="tv-list">${acts2.map((a, i) => `<button type="button" class="tv-item tv-ach-un" data-f data-key="pv-a:${i}" data-tvact="page" data-id="${esc(a.game)}"><span class="tv-ach-star">${ACH_STAR}</span><span class="k">${esc(a.kind === 'unlock' ? (a.title || nameOf({ id: a.game, name: a.label })) : `${WORD[a.kind] || ''}: ${nameOf({ id: a.game, name: a.label })}`)}<small>${esc([a.kind === 'unlock' ? nameOf({ id: a.game, name: a.label }) : '', a.ranked == null ? '' : a.ranked ? t('Ranked') : t('Casual')].filter(Boolean).join(' · '))}</small></span></button>`).join('')}</div>`) : '';
+    return `${backdrop(null)}${bar()}
+      ${region(`<div class="tv-ach">${pageHead(t('Player Profile'))}${prof}${acts}${showHtml}${bdgHtml}${actHtml}</div>`)}
+      ${hint}`;
+  }
+  // The website's reasons for a report, as a sheet; the note is left to the desktop and the website.
+  function reportPlayerTV(name) {
+    const AT = window.achTV;
+    if (!(S.account && S.account.signedIn)) { toast(t('Sign in to report a profile.')); return; }
+    const send = async (why) => {
+      try { await invoke('prof_report', { name, why, note: '' }); toast(t('Thanks. Your report is in.')); } catch (e) { fail(e); }
+    };
+    sheet(t('Report This Profile'), [...AT.WHY.map(([k, l]) => ({ label: t(l), run: () => send(k) })), { label: t('Cancel'), icon: 'close', gap: true, run: () => {} }]);
+  }
+
   // A game page's Achievements block: the banner, progress, every achievement with its tag and
   // rarity, the Bonus group and the leaderboards. Only for testers, and only when it has a list.
   function achGameTV(id) {
@@ -2814,7 +2856,7 @@
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
-    const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : (VIEWS[v] || pageHome)();
+    const html = v === 'game' ? pageGame(TV.arg) : v === 'shots' ? pageShots(TV.arg) : v === 'mods' ? pageMods(TV.arg) : v === 'gsettings' ? pageGameSettings(TV.arg) : v === 'gsaves' ? pageGameSaves(TV.arg) : v === 'player' ? pagePlayerTV(TV.arg) : (VIEWS[v] || pageHome)();
     const anim = keep ? '' : TV.enter || 'in';
     if (!keep) TV.panelKey = null;
     TV.enter = null;
@@ -3396,6 +3438,9 @@
       case 'selfupdate': sfx('select'); return selfUpdate();
       case 'install': sfx('select'); return startInstall(id).then(() => draw(true));
       case 'page': return go('game', id);
+      case 'player': if (window.achTV && window.achTV.isMine(id)) return go('achievements'); return go('player', id);
+      case 'pv-report': sfx('open'); return reportPlayerTV(id);
+      case 'pv-again': window.achTV.again(id); return draw(true);
       case 'back': return back();
       case 'leave': return leave();
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
