@@ -295,6 +295,12 @@ test('the build running now has an Open button just before its cross', () => {
   assert.match(html, /<button type="button" class="btn sm sq" data-act="build-open" data-id="odyssey2" aria-label="Open" title="Open"><svg[^]*?<\/svg><\/button><button type="button" class="btn sm sq" data-act="build-cancel" data-id="odyssey2"/);
 });
 
+test("a build after an update that hasn't sent its first step has no Open button yet", () => {
+  const html = desktopPage([], {}, { building: 'odyssey' });
+  assert.match(html, /data-act="build-cancel" data-id="odyssey"/);
+  assert.doesNotMatch(html, /build-open/);
+});
+
 test('a game waiting to build has no Open button', () => {
   const html = desktopPage([], {}, { buildQ: ['lostodyssey'] });
   assert.doesNotMatch(html, /build-open/);
@@ -317,7 +323,7 @@ test("Open on a running build goes to the game's page and opens the build's wind
   assert.deepEqual(openClick({ odyssey: { step: 'extras', extras: true } }), ['go game odyssey', 'window odyssey']);
 });
 
-test("Open on a build that hasn't sent its first step only goes to the game's page", () => {
+test("Open on a build that ended before the click only goes to the game's page", () => {
   assert.deepEqual(openClick({}), ['go game odyssey']);
 });
 

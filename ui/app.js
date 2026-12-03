@@ -5342,8 +5342,9 @@ function pageDownloads() {
     return `<div class="dl-row dl-moving">${wide(id)}<div class="mid">${nameLine(id, nextTag(id))}<span class="dl-phase" data-dl-phase="${esc(id)}">${dlLine(id)}</span>${progress(id)}</div>${two}${xBtn(id)}</div>`; };
   // A build for an update has the pill of the version it builds; a first Easy Setup has none.
   const buildTag = (id) => (id === S.building || updateBuildDue(id) ? (S.library[id] || {}).tag : '');
-  // Only the build running now has Open: one waiting its turn has no window to show yet.
-  const openBtn = (id) => `<button type="button" class="btn sm sq" data-act="build-open" data-id="${esc(id)}" aria-label="${esc(t('Open'))}" title="${esc(t('Open'))}">${OPEN_I}</button>`;
+  // Only a build that has sent its first step has Open: before that (waiting its turn, or a build
+  // after an update just starting) it has no window to show. That first step redraws the row.
+  const openBtn = (id) => (!(S.setupJobs || {})[id] ? '' : `<button type="button" class="btn sm sq" data-act="build-open" data-id="${esc(id)}" aria-label="${esc(t('Open'))}" title="${esc(t('Open'))}">${OPEN_I}</button>`);
   const buildRow = (id) => { const p = buildPct(id);
     return `<div class="dl-row dl-moving">${wide(id)}<div class="mid">${nameLine(id, buildTag(id))}<span class="dl-phase" data-build-line="${esc(id)}">${esc(buildLine(id))}</span><div class="prog" data-build-prog="${esc(id)}"><div class="track${p ? '' : ' busy'}"><i style="width:${p}%"></i></div></div></div>${openBtn(id)}${xBtn(id, 'build-cancel')}</div>`; };
   const quietRow = (id, sub, act) => { const a = appOf(id);
@@ -10104,8 +10105,8 @@ async function act(el, e) {
       renderSide();
       return render(true);
     }
-    // A build's Open on Downloads: its game's page with the build's window on top. A build after an
-    // update that hasn't sent its first step yet has no window to show, so only the page opens.
+    // A build's Open on Downloads: its game's page with the build's window on top. A build that ended
+    // between the row being drawn and the click has no window left, so only the page opens.
     case 'build-open': go('game', id); if ((S.setupJobs || {})[id]) setupModal(id); return;
     case 'dl-resume': return resumeDl(id);
     case 'play': return playGame(id);
