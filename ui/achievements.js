@@ -42,7 +42,7 @@ function achConsole(c) {
     if (box && onTab(id)) { const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 8; box.innerHTML = logLines(id); if (end) box.scrollTop = box.scrollHeight; }
   }
 
-  window.achTabs = (id) => (A.allowed && (byId(id) || S.library[id]) ? [['ach', t('Achievements'), `<b class="tab-beta">${esc(t('Dev'))}</b>`]] : []);
+  window.achTabs = (id) => (A.allowed && (byId(id) || S.library[id]) ? [['ach', t('Achievements'), `<b class="tab-beta">${esc(t('Beta'))}</b>`]] : []);
 
   const WEB_A = 'https://recomplauncher.com/achievements';
   const TYPES = { win: N_('Win'), progression: N_('Progression'), missable: N_('Missable') };
@@ -475,11 +475,11 @@ Your account's Terms and Privacy still apply.`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
     const tabBar = `<nav class="achp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.ptab === k}" class="${A.ptab === k ? 'on' : ''}" data-ach="ptab" data-k="${k}">${esc(l)}</button>`).join('')}</nav>`;
     const body = A.ptab === 'games' ? paneGames() : A.ptab === 'lb' ? paneBoard() : paneOverview();
-    return `<div class="page achp">${head(t('Your Recomp Achievements across every game. Thanks for testing: report anything odd on Discord.'), webBtn(t('Leaderboards on the Web')))}${noteCard()}${prof}${tabBar}${body}</div>`;
+    return `<div class="page achp">${head(t('Your Recomp Achievements across every game. Report anything odd on Discord.'), webBtn(t('Leaderboards on the Web')))}${noteCard()}${prof}${tabBar}${body}</div>`;
   }
 
   function progCard(g) {
-    return `<button type="button" class="card achp-prog" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row"><span>${esc(tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0) }))}</span><span>${esc(tf('{n} / {total} pts', { n: fmtN(g.points || 0), total: fmtN(g.points_total || 0) }))}</span></div></div></button>`;
+    return `<button type="button" class="card achp-prog" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row">${g.achievements ? `<span>${esc(tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements) }))}</span><span>${esc(tf('{n} / {total} pts', { n: fmtN(g.points || 0), total: fmtN(g.points_total || 0) }))}</span>` : `<span>${esc(tf('{n} pts', { n: fmtN(g.points || 0) }))}</span>`}</div></div></button>`;
   }
 
   function paneOverview() {
@@ -517,7 +517,7 @@ Your account's Terms and Privacy still apply.`;
     const card = (g) => {
       const inst = !!S.library[g.id], inCat = !!cat(g.id);
       const btn = inst ? `<button type="button" class="btn sm main" data-act="play" data-id="${esc(g.id)}">${esc(t('Play'))}</button>` : inCat ? `<button type="button" class="btn sm" data-act="install" data-id="${esc(g.id)}">${esc(t('Install'))}</button>` : '';
-      const info = g.mastered ? tf('{n} of {total} · {kind}', { n: fmtN(g.unlocked), total: fmtN(g.achievements), kind: g.mastered === 'ranked' ? t('Ranked') : t('Casual') }) : tf('{n} of {total} · {pts} pts', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0), pts: fmtN(g.points || 0) });
+      const info = g.mastered ? tf('{n} of {total} · {kind}', { n: fmtN(g.unlocked), total: fmtN(g.achievements), kind: g.mastered === 'ranked' ? t('Ranked') : t('Casual') }) : g.achievements ? tf('{n} of {total} · {pts} pts', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements), pts: fmtN(g.points || 0) }) : tf('{n} pts', { n: fmtN(g.points || 0) });
       return `<div class="achp-gcard" data-ach="open-game" data-id="${esc(g.id)}" role="button" tabindex="0"><div class="achp-cwrap">${cov(g)}${inst ? `<span class="achp-pill c achp-tagm">${esc(t('Installed'))}</span>` : ''}${g.mastered ? badge('m') : isBeaten(g, bset) ? badge('b') : ''}</div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row"><span>${esc(info)}</span>${btn}</div></div>`;
     };
     return `<div class="achp-pane"><p class="muted achp-sec-p">${esc(t('Every Xbox 360 game is open: the first time someone plays one, its achievements are added for everyone.'))}</p><div class="achp-top"><div class="chips">${Object.keys(f).map((k) => `<button type="button" class="chip${A.gfilter === k ? ' on' : ''}" data-ach="gfilter" data-k="${k}">${esc(labels[k])} ${fmtN(counts[k])}</button>`).join('')}</div></div>
