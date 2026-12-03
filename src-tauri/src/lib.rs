@@ -774,7 +774,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
 
     // Unpacked beside the game's folder first: a full drive or a bad download stops here, with the
     // game untouched.
-    report(Progress::new(id, "unpack", 0, 0));
+    report(Progress::step(id, "unpack"));
     let staging = home.join(".staging").join(folder_name(id));
     let staged = match stage_release(&got.file, &staging, &asset.name).await {
         // On Linux a game plays only from a plain folder, and its AppImage didn't unpack: the
@@ -786,7 +786,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
             let _ = std::fs::remove_file(&got.file);
             asset = tarball;
             got = install::download(&st.http, &asset, &home.join(".downloads"), id, cancel.clone(), &report).await?;
-            report(Progress::new(id, "unpack", 0, 0));
+            report(Progress::step(id, "unpack"));
             stage_release(&got.file, &staging, &asset.name).await?
         }
         other => other?,
@@ -821,6 +821,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // All of the new release in, or none of it (see swap). An update the launcher was closed in the
     // middle of is settled first.
     let gone = dropped.len();
+    report(Progress::step(id, if prev.is_some() { "swap" } else { "place" }));
     let (t2, files2, sha, record) = (target.clone(), files.clone(), got.sha256.clone(), prev.clone());
     let update = tokio::task::spawn_blocking(move || {
         if let Some(what) = swap::recover(&t2, record.as_ref()) {
@@ -837,6 +838,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         trail::note(format!("Install {id}: {gone} files of {} that {tag_got} no longer has, taken away", p.tag));
     }
     if !kept.is_empty() {
+        report(Progress::step(id, "settings"));
         if let Some(prof) = profile::find(&target, &tag_got, &entry) {
             prof.restore(&target, &kept);
         }
@@ -938,6 +940,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // and the next start keeps the ones the saved library has.
     match st.try_save() {
         Ok(()) => {
+            if prev.is_some() {
+                report(Progress::step(id, "tidy"));
+            }
             let _ = tokio::task::spawn_blocking(move || update.finish()).await;
         }
         Err(e) => {
