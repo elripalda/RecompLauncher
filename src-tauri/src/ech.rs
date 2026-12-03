@@ -240,11 +240,23 @@ async fn forget(host: &str) {
 /// and any other request the way it was built. What was set on the request itself (headers, body,
 /// timeout) is kept; the ECH client has the same settings as the launcher's usual one.
 pub async fn send(rb: reqwest::RequestBuilder) -> reqwest::Result<reqwest::Response> {
-    let route = Route { mode: mode(), resolvers: &RESOLVERS, base: crate::net::client_builder };
-    send_by(rb, &route).await
+    send_with_spare(rb, None).await
 }
 
-async fn send_by(rb: reqwest::RequestBuilder, route: &Route<'_>) -> reqwest::Result<reqwest::Response> {
+/// `send`, with a second copy of the request for sending again. A body that's a stream (a save
+/// going up with its progress) can be read only once, so the caller builds the spare itself;
+/// without one, the try with ECH after a block by name would never happen.
+pub async fn send_with_spare(rb: reqwest::RequestBuilder, spare: Option<reqwest::RequestBuilder>) -> reqwest::Result<reqwest::Response> {
+    let route = Route { mode: mode(), resolvers: &RESOLVERS, base: crate::net::client_builder };
+    send_by(rb, spare, &route).await
+}
+
+/// A copy of `request` to send again: its own when it can be copied, else the one the caller built.
+fn spare_of(request: &reqwest::Request, spare: Option<reqwest::RequestBuilder>) -> Option<reqwest::Request> {
+    request.try_clone().or_else(|| spare.and_then(|s| s.build().ok()))
+}
+
+async fn send_by(rb: reqwest::RequestBuilder, spare: Option<reqwest::RequestBuilder>, route: &Route<'_>) -> reqwest::Result<reqwest::Response> {
     let (plain, request) = rb.build_split();
     let request = request?;
     if route.mode == Mode::Never || !covered(request.url()) {
@@ -252,11 +264,12 @@ async fn send_by(rb: reqwest::RequestBuilder, route: &Route<'_>) -> reqwest::Res
     }
     let host = request.url().host_str().unwrap_or_default().to_ascii_lowercase();
     if route.mode == Mode::Always || needed(&host) {
-        return hidden_first(&plain, request, &host, route).await;
+        let spare = spare_of(&request, spare);
+        return hidden_first(&plain, request, spare, &host, route).await;
     }
     // Automatic: the usual way first. A copy to send again with ECH (None for a body that's a
-    // stream, which can only be sent once).
-    let spare = request.try_clone();
+    // stream, which can only be sent once, unless the caller built its own).
+    let spare = spare_of(&request, spare);
     let error = match plain.execute(request).await {
         Ok(answer) => return Ok(answer),
         Err(error) => error,
@@ -285,11 +298,10 @@ async fn send_by(rb: reqwest::RequestBuilder, route: &Route<'_>) -> reqwest::Res
 
 /// ECH first (Always, or a site that needed it on this network), then the usual way when there's
 /// no key or ECH doesn't connect.
-async fn hidden_first(plain: &reqwest::Client, request: reqwest::Request, host: &str, route: &Route<'_>) -> reqwest::Result<reqwest::Response> {
+async fn hidden_first(plain: &reqwest::Client, request: reqwest::Request, spare: Option<reqwest::Request>, host: &str, route: &Route<'_>) -> reqwest::Result<reqwest::Response> {
     let Some(hidden) = client(plain, host, route).await else {
         return plain.execute(request).await;
     };
-    let spare = request.try_clone();
     let error = match hidden.execute(request).await {
         Ok(answer) => return Ok(answer),
         Err(error) => error,
@@ -457,7 +469,37 @@ mod tests {
         let resolvers = [resolver];
         let route = Route { mode, resolvers: &resolvers, base: no_proxy };
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        rt.block_on(send_by(rb, &route))
+        rt.block_on(send_by(rb, None, &route))
+    }
+
+    /// A PUT whose body is a stream (read only once), with or without a spare built by the caller.
+    fn try_stream(host: &str, port: u16, resolver: &str, with_spare: bool) -> reqwest::Result<reqwest::Response> {
+        let to = SocketAddr::from(([127, 0, 0, 1], port));
+        let plain = no_proxy().resolve(host, to).build().unwrap();
+        let put = || {
+            let chunks = futures_util::stream::iter([Ok::<_, std::io::Error>(b"save".to_vec())]);
+            plain.put(format!("https://{host}:{port}/api/launcher.php")).body(reqwest::Body::wrap_stream(chunks))
+        };
+        let resolvers = [resolver];
+        let route = Route { mode: Mode::Automatic, resolvers: &resolvers, base: no_proxy };
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(send_by(put(), with_spare.then(put), &route))
+    }
+
+    #[test]
+    fn a_streamed_body_is_sent_again_with_ech_from_the_callers_spare() {
+        let (port, connections) = blocking_server();
+        let (doh, _) = resolver();
+        try_stream("spare.recomplauncher.com", port, &doh, true).unwrap_err();
+        assert_eq!(connections.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_streamed_body_without_a_spare_is_sent_once() {
+        let (port, connections) = blocking_server();
+        let (doh, _) = resolver();
+        try_stream("nospare.recomplauncher.com", port, &doh, false).unwrap_err();
+        assert_eq!(connections.load(Ordering::SeqCst), 1);
     }
 
     #[test]

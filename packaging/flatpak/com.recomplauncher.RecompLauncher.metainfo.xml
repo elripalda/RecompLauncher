@@ -61,6 +61,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.95.0-beta.1" date="2026-12-02">
+      <description>
+        <p>RecompLauncher is now on Android, released together with Windows, Mac and Linux. A new look across the launcher, Recomp Achievements in open beta, Easy Setup that now comes from each game's developer, Linux and Mac builds from their own release, and many fixes.</p>
+      </description>
+    </release>
     <release version="0.90.0-beta.70" date="2026-11-28">
       <description>
         <p>Xbox Live Arcade games are found in your game folders, launch options can set variables, setup shows the time left with Run in Background, the launcher gets through networks that block it by name, Steam overlay works from Steam shortcuts on Windows, and fixes for AppImages and crash logs.</p>

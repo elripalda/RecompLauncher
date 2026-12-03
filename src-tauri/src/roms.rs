@@ -443,7 +443,13 @@ fn x360_package(p: &Path) -> Option<Package> {
 
 /// An Xbox 360 update or DLC package: named for its game, but never a copy of the game itself.
 pub fn is_extra_package(r: &RomFile) -> bool {
-    r.system == "x360" && r.path.is_file() && x360_package(&r.path).is_some_and(|p| p.kind != "game")
+    r.system == "x360" && r.path.is_file() && extra_package_kind(&r.path).is_some()
+}
+
+/// "update" or "dlc" when the file is an Xbox 360 title update or DLC package. It carries its
+/// game's title ID, so an ID check alone takes it for the game.
+pub fn extra_package_kind(p: &Path) -> Option<&'static str> {
+    x360_package(p).map(|pkg| pkg.kind).filter(|k| *k != "game")
 }
 
 /// The start of a PS3 package, up to the end of its content ID. It's plain, so no keys are needed.
@@ -518,12 +524,12 @@ pub fn copy_ids(app: &Value) -> Vec<String> {
 /// The console a folder the file sits in is named for ("PS2", "Sony - PlayStation 2", "xbox"): the
 /// nearest such folder. "" when none is.
 pub fn folder_kind(p: &Path) -> &'static str {
-    const WORDS: [(&str, &str); 30] = [
+    const WORDS: [(&str, &str); 31] = [
         ("arcade", "arcade"), ("mame", "arcade"), ("fbneo", "arcade"), ("fba", "arcade"), ("finalburn", "arcade"),
         ("xbox 360", "x360"), ("xbox360", "x360"), ("x360", "x360"), ("original xbox", "xbox"), ("ogxbox", "xbox"), ("xbox", "xbox"),
         ("playstation 2", "ps2"), ("playstation2", "ps2"), ("ps2", "ps2"), ("playstation portable", "psp"), ("psp", "psp"),
         ("playstation 3", "ps3"), ("ps3", "ps3"), ("playstation 1", "ps1"), ("psx", "ps1"), ("ps1", "ps1"), ("psone", "ps1"), ("playstation", "playstation"),
-        ("gamecube", "gc"), ("ngc", "gc"), ("gc", "gc"), ("wii u", "wiiu"), ("wiiu", "wiiu"), ("wii", "wii"), ("dreamcast", "dc"),
+        ("gamecube", "gc"), ("ngc", "gc"), ("gc", "gc"), ("wii u", "wiiu"), ("wiiu", "wiiu"), ("wii", "wii"), ("dreamcast", "dc"), ("saturn", "saturn"),
     ];
     let word = |text: &str, w: &str| {
         let b = text.as_bytes();
@@ -1645,7 +1651,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny Xbox 360 package header: its magic, content type, game's title ID and names.
-    fn stfs(content_type: u32, title: &str, display: &str) -> Vec<u8> {
+    pub(crate) fn stfs(content_type: u32, title: &str, display: &str) -> Vec<u8> {
         let mut b = vec![0u8; STFS_HEADER + 0x100];
         b[..4].copy_from_slice(b"LIVE");
         b[0x344..0x348].copy_from_slice(&content_type.to_be_bytes());
@@ -2500,6 +2506,7 @@ pub(crate) mod tests {
         assert_eq!(folder_kind(Path::new("E:/xbox/backups/ps2/Black.iso")), "ps2");
         assert_eq!(folder_kind(Path::new("E:/Games/Black.iso")), "");
         assert_eq!(folder_kind(Path::new("E:/Gamecube Stuff/gcc/Black.iso")), "gc");
+        assert_eq!(folder_kind(Path::new("E:/Roms/Sega Saturn/Baroque (Japan).chd")), "saturn");
         // A PS2 disc never matches an original Xbox recomp; one of two only matches those two.
         let r = |p: &str, sys: &str| RomFile { path: PathBuf::from(p), system: sys.into(), title: "Black".into(), region: String::new(), size: 1 << 30 };
         assert!(!fits(&r("D:/Roms/PS2/Black (USA).iso", "ps2"), "xbox"));
@@ -2508,6 +2515,18 @@ pub(crate) mod tests {
         assert!(fits(&r("E:/Black.iso", "xdvdfs"), "xbox"));
         assert!(!fits(&r("E:/Black.iso", "xdvdfs"), "ps2"));
         assert!(fits(&r("E:/Black.iso", ""), "xbox"));
+    }
+
+    #[test]
+    fn a_chd_in_a_saturn_folder_is_a_saturn_disc() {
+        // A .chd is compressed, so what's on the disc can't be read: its folder says the console.
+        let d = tmp("saturn-chd");
+        fs::create_dir_all(d.join("Saturn")).unwrap();
+        let chd = d.join("Saturn/Baroque (Japan).chd");
+        fs::write(&chd, b"MComprHD").unwrap();
+        let rom = identify(&chd, 60 * 1024 * 1024).unwrap();
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(rom.system, "saturn");
     }
 
     #[test]

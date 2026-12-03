@@ -24,8 +24,8 @@ function ctx(ui) {
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', originName: (v) => v, byId: () => ({}),
     TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '',
   });
-  for (const name of ['esc', 'verText', 'showVer']) vm.runInContext(constLine(name), c);
-  vm.runInContext(fn('tile'), c);
+  for (const name of ['esc', 'verText', 'showVer', 'relKey', 'viaPx']) vm.runInContext(constLine(name), c);
+  for (const name of ['tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(name), c);
   const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);
   vm.runInContext(disc, c);
   return c;
@@ -64,23 +64,23 @@ test('the Library passes the installed release to its tiles only with the settin
 });
 
 test('a game page before install shows the latest version with its scan right after it', () => {
-  const strip = fn('gameStrip');
-  assert.match(strip, /ver = esc\(a\.version \|\| '—'\) \+ \(tag \? scanPill\(\{ id, tag \}\) : ''\)/);
+  const strip = fn('gameStatBoxes');
+  assert.match(strip, /ver = esc\(storeVersion\(a\) \|\| '—'\) \+ \(tag \? scanPill\(\{ id, tag \}\) : ''\)/);
 });
 
 test('a game page before install looks up the scan by the release tag, not the version', () => {
-  const strip = fn('gameStrip');
-  assert.match(strip, /const tag = a\.tag \|\| a\.version;/);
+  const strip = fn('gameStatBoxes');
+  assert.match(strip, /const tag = storeTag\(a\) \|\| a\.version;/);
 });
 
 test('with an update ready, the strip shows where it goes and the update\'s own check', () => {
-  const strip = fn('gameStrip');
+  const strip = fn('gameStatBoxes');
   assert.match(strip, /scanPill\(\{ id, tag: up, update: true \}\)/);
 });
 
 test('a Library game that is only saved shows its latest version', () => {
   const grid = fn('libraryGrid');
-  assert.match(grid, /x\.saved \? tile\(x\.a, \{ wide, w, ver: showVer\(\) \? x\.a\.version \|\| '' : null/);
+  assert.match(grid, /x\.saved \? tile\(x\.a, \{ wide, w, ver: showVer\(\) \? storeVersion\(x\.a\) : null/);
 });
 
 test('the Downloads page keeps its number boxes styled after the game page moved to its own strip', () => {
