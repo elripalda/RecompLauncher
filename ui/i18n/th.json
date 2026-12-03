@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "ปิดเกมก่อน แล้วค่อยรีเซ็ต",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "ติดต่อเว็บไซต์ไม่ได้ จึงยังไม่ได้รีเซ็ตอะไร ลองอีกครั้งในอีกสักครู่",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "รีเซ็ตแล้ว แต่ย้ายไฟล์ความสำเร็จของตัวเกมไม่ได้ เกมจึงยังแสดงอยู่ ปิดสิ่งที่ใช้ไฟล์นั้นแล้วรีเซ็ตอีกครั้ง",
- "Achievements for {name} were reset.": "รีเซ็ตความสำเร็จของ {name} แล้ว"
+ "Achievements for {name} were reset.": "รีเซ็ตความสำเร็จของ {name} แล้ว",
+ "Calling Card": "นามบัตร",
+ "Avatar Ring": "วงแหวนอวาตาร์",
+ "Player Title": "ฉายา",
+ "Profile Icon": "ไอคอนโปรไฟล์",
+ "Badge": "แบดจ์",
+ "Your Profile": "โปรไฟล์ของคุณ",
+ "Level {n}": "เลเวล {n}",
+ "Top level reached": "ถึงเลเวลสูงสุดแล้ว",
+ "Level Up": "เลเวลอัป",
+ "New Reward": "รางวัลใหม่",
+ "Rare Unlock": "การปลดล็อกหายาก",
+ "points": "คะแนน",
+ "{n} points to Level {level}": "อีก {n} คะแนนสู่เลเวล {level}",
+ "{n} New Rewards": "รางวัลใหม่ {n} รายการ"
 }

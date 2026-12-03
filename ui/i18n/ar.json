@@ -3750,5 +3750,19 @@
  "Close the game first, then reset.": "أغلق اللعبة أولًا، ثم أعد التعيين.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "تعذّر الوصول إلى الموقع، لذا لم تتم إعادة تعيين أي شيء. حاول مجددًا بعد قليل.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "تمت إعادة التعيين، لكن تعذّر نقل ملف الإنجازات الخاص باللعبة، لذا ما زالت اللعبة تعرضها. أغلق ما يستخدمه وأعد التعيين مجددًا.",
- "Achievements for {name} were reset.": "تمت إعادة تعيين إنجازات {name}."
+ "Achievements for {name} were reset.": "تمت إعادة تعيين إنجازات {name}.",
+ "Calling Card": "بطاقة التعريف",
+ "Avatar Ring": "حلقة الصورة الرمزية",
+ "Player Title": "اللقب",
+ "Profile Icon": "أيقونة الملف الشخصي",
+ "Badge": "شارة",
+ "Your Profile": "ملفك الشخصي",
+ "Level {n}": "المستوى {n}",
+ "Top level reached": "بلغت أعلى مستوى",
+ "Level Up": "مستوى جديد",
+ "New Reward": "مكافأة جديدة",
+ "Rare Unlock": "إنجاز نادر",
+ "points": "نقاط",
+ "{n} points to Level {level}": "نقطتان للمستوى {level}|{n} نقاط للمستوى {level}|{n} نقطة للمستوى {level}|{n} نقطة للمستوى {level}",
+ "{n} New Rewards": "مكافأتان جديدتان|{n} مكافآت جديدة|{n} مكافأة جديدة|{n} مكافأة جديدة"
 }

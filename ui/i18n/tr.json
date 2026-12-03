@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Önce oyunu kapat, sonra sıfırla.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Siteye ulaşılamadı, bu yüzden hiçbir şey sıfırlanmadı. Birazdan tekrar dene.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Sıfırlandı, ama oyunun kendi başarım dosyası taşınamadı, bu yüzden oyun onları hâlâ gösteriyor. Onu kullanan şeyi kapat ve yeniden sıfırla.",
- "Achievements for {name} were reset.": "{name} başarımları sıfırlandı."
+ "Achievements for {name} were reset.": "{name} başarımları sıfırlandı.",
+ "Calling Card": "Kartvizit",
+ "Avatar Ring": "Avatar Halkası",
+ "Player Title": "Unvan",
+ "Profile Icon": "Profil Simgesi",
+ "Badge": "Rozet",
+ "Your Profile": "Profiliniz",
+ "Level {n}": "Seviye {n}",
+ "Top level reached": "En yüksek seviyeye ulaşıldı",
+ "Level Up": "Seviye Atladın",
+ "New Reward": "Yeni Ödül",
+ "Rare Unlock": "Nadir Kilit Açma",
+ "points": "puan",
+ "{n} points to Level {level}": "Seviye {level} için {n} puan",
+ "{n} New Rewards": "{n} Yeni Ödül"
 }

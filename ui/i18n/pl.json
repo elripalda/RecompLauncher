@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Najpierw zamknij grę, potem zresetuj.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Nie udało się połączyć ze stroną, więc nic nie zostało zresetowane. Spróbuj ponownie za chwilę.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Zresetowano, ale nie udało się przenieść własnego pliku osiągnięć gry, więc gra nadal je pokazuje. Zamknij to, co go używa, i zresetuj ponownie.",
- "Achievements for {name} were reset.": "Osiągnięcia gry {name} zostały zresetowane."
+ "Achievements for {name} were reset.": "Osiągnięcia gry {name} zostały zresetowane.",
+ "Calling Card": "Wizytówka",
+ "Avatar Ring": "Pierścień Awatara",
+ "Player Title": "Tytuł",
+ "Profile Icon": "Ikona Profilu",
+ "Badge": "Odznaka",
+ "Your Profile": "Twój Profil",
+ "Level {n}": "Poziom {n}",
+ "Top level reached": "Osiągnięto najwyższy poziom",
+ "Level Up": "Nowy Poziom",
+ "New Reward": "Nowa Nagroda",
+ "Rare Unlock": "Rzadkie Odblokowanie",
+ "points": "punktów",
+ "{n} points to Level {level}": "{n} punkt do Poziomu {level}|{n} punkty do Poziomu {level}|{n} punktów do Poziomu {level}",
+ "{n} New Rewards": "{n} Nowa Nagroda|{n} Nowe Nagrody|{n} Nowych Nagród"
 }
