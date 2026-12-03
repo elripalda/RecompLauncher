@@ -43,6 +43,12 @@ test('an ending the page missed is told, so it leaves Getting ready', async () =
   assert.deepEqual(p.heard.map((x) => x.phase), ['done']);
 });
 
+test('a step after the download the page missed is told, though the phase is the same', async () => {
+  const p = page({ g: { id: 'g', phase: 'unpack', step: 'unpack', done: 0, total: 0, at: ago(10000) } }, [{ id: 'g', phase: 'unpack', step: 'swap', done: 0, total: 0 }]);
+  await p.ctx.catchUpInstalls();
+  assert.deepEqual(p.heard.map((x) => x.step), ['swap']);
+});
+
 test('an install the core no longer knows is let go and the library read again', async () => {
   const jobs = { g: { id: 'g', phase: 'prepare', done: 0, total: 0, at: ago(10000) } };
   const p = page(jobs, []);

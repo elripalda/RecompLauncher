@@ -10824,7 +10824,8 @@ async function catchUpInstalls() {
       // still has to find out.
       if (!p) { invoke('ui_note', { text: `Install ${id}: the page let go of it (was "${j.phase}"; the core no longer has it)` }).catch(() => {}); delete S.jobs[id]; ENDED[id] = Date.now(); gone = true; continue; }
       if (p.phase !== j.phase) invoke('ui_note', { text: `Install ${id}: the page missed "${p.phase}" (it was on "${j.phase}")` }).catch(() => {});
-      if (p.phase !== j.phase || p.done !== j.done) tellInstall(p);
+      // Every step after the download is the same phase at 0 bytes: a missed step differs only by it.
+      if (p.phase !== j.phase || p.done !== j.done || p.step !== j.step) tellInstall(p);
       else j.at = Date.now();
     }
     if (gone) refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
