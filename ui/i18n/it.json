@@ -3740,5 +3740,14 @@
  "Copy Logs": "Copia log",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Cosa ha fatto il launcher di recente, da incollare per lo sviluppatore quando qualcosa va storto",
  "Nothing logged yet.": "Ancora nulla registrato.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "L'installazione si è interrotta in modo imprevisto. Riprova e, se succede di nuovo, segnalalo allegando launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "L'installazione si è interrotta in modo imprevisto. Riprova e, se succede di nuovo, segnalalo allegando launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Togli gli obiettivi di questo gioco dal tuo profilo e ottienili di nuovo.",
+ "Reset Achievements": "Azzera Obiettivi",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Tutti gli obiettivi di questo gioco vengono tolti dal tuo profilo e da questo PC, così puoi ottenerli di nuovo come Ranked. Anche il file degli obiettivi del gioco viene messo da parte (resta accanto a quello vecchio), quindi il gioco li mostra di nuovo bloccati.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Tutti gli obiettivi di questo gioco vengono tolti dal tuo profilo e da questo PC, così puoi ottenerli di nuovo come Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Anche i tuoi punti e il Padroneggiato di questo gioco se ne vanno. Non si può annullare.",
+ "Close the game first, then reset.": "Chiudi prima il gioco, poi azzera.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Il sito non è raggiungibile, quindi non è stato azzerato nulla. Riprova tra poco.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Azzerato, ma non è stato possibile spostare il file degli obiettivi del gioco, quindi il gioco li mostra ancora. Chiudi ciò che lo sta usando e azzera di nuovo.",
+ "Achievements for {name} were reset.": "Gli obiettivi di {name} sono stati azzerati."
 }

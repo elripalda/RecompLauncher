@@ -3741,5 +3741,14 @@
  "Copy Logs": "Скопировать журнал",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Что лаунчер делал в последнее время — чтобы вставить для разработчика, если что-то пошло не так",
  "Nothing logged yet.": "Пока ничего не записано.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Установка неожиданно прервалась. Попробуйте ещё раз, а если это повторится, сообщите о проблеме и приложите launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Установка неожиданно прервалась. Попробуйте ещё раз, а если это повторится, сообщите о проблеме и приложите launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Убрать достижения этой игры из профиля и получить их заново.",
+ "Reset Achievements": "Сбросить Достижения",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Все достижения этой игры убираются из вашего профиля и с этого ПК, и их можно снова получить как Ranked. Собственный файл достижений игры тоже откладывается (он остаётся рядом со старым), так что игра снова показывает их закрытыми.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Все достижения этой игры убираются из вашего профиля и с этого ПК, и их можно снова получить как Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Ваши очки и «Освоено» для этой игры тоже пропадут. Это нельзя отменить.",
+ "Close the game first, then reset.": "Сначала закройте игру, затем сбросьте.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Не удалось связаться с сайтом, поэтому ничего не сброшено. Попробуйте ещё раз чуть позже.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Сброшено, но файл достижений самой игры переместить не удалось, поэтому игра всё ещё их показывает. Закройте то, что его использует, и сбросьте снова.",
+ "Achievements for {name} were reset.": "Достижения {name} сброшены."
 }

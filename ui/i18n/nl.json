@@ -3740,5 +3740,14 @@
  "Copy Logs": "Logboek kopiëren",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Wat de launcher onlangs deed, om te plakken voor de ontwikkelaar als er iets misgaat",
  "Nothing logged yet.": "Nog niets gelogd.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "De installatie is onverwacht gestopt. Probeer het opnieuw, en als het weer gebeurt, meld het dan met launcher-trail.log als bijlage."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "De installatie is onverwacht gestopt. Probeer het opnieuw, en als het weer gebeurt, meld het dan met launcher-trail.log als bijlage.",
+ "Take this game's achievements off your profile and earn them again.": "Haal de prestaties van deze game van je profiel en verdien ze opnieuw.",
+ "Reset Achievements": "Prestaties Resetten",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Alle prestaties van deze game gaan van je profiel en deze pc, zodat je ze allemaal opnieuw als Ranked kunt verdienen. Het eigen prestatiebestand van de game wordt ook opzij gezet (het blijft naast het oude staan), zodat de game ze weer als vergrendeld toont.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Alle prestaties van deze game gaan van je profiel en deze pc, zodat je ze allemaal opnieuw als Ranked kunt verdienen.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Je punten en Gemeesterd voor deze game gaan ook weg. Dit kan niet ongedaan worden gemaakt.",
+ "Close the game first, then reset.": "Sluit eerst de game en reset dan.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "De website was niet bereikbaar, dus er is niets gereset. Probeer het zo opnieuw.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Gereset, maar het eigen prestatiebestand van de game kon niet worden verplaatst, dus de game toont ze nog. Sluit wat het gebruikt en reset opnieuw.",
+ "Achievements for {name} were reset.": "De prestaties voor {name} zijn gereset."
 }

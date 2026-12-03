@@ -3730,5 +3730,14 @@
  "Copy Logs": "Copiar registros",
  "What the launcher did lately, to paste for the developer when something goes wrong": "O que o launcher fez recentemente, para colar para o desenvolvedor quando algo der errado",
  "Nothing logged yet.": "Nada registrado ainda.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "A instalação parou inesperadamente. Tente de novo e, se acontecer outra vez, relate o problema anexando o launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "A instalação parou inesperadamente. Tente de novo e, se acontecer outra vez, relate o problema anexando o launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Tire as conquistas deste jogo do seu perfil e ganhe de novo.",
+ "Reset Achievements": "Redefinir Conquistas",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Todas as conquistas deste jogo saem do seu perfil e deste PC, para você ganhar todas de novo como Ranked. O arquivo de conquistas do próprio jogo também é deixado de lado (fica ao lado do antigo), então o jogo mostra elas bloqueadas de novo.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Todas as conquistas deste jogo saem do seu perfil e deste PC, para você ganhar todas de novo como Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Seus pontos e o Dominado deste jogo também saem. Não dá para desfazer.",
+ "Close the game first, then reset.": "Feche o jogo primeiro e depois redefina.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Não foi possível falar com o site, então nada foi redefinido. Tente de novo daqui a pouco.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Redefinido, mas não foi possível mover o arquivo de conquistas do próprio jogo, então o jogo ainda mostra elas. Feche o que estiver usando o arquivo e redefina de novo.",
+ "Achievements for {name} were reset.": "As conquistas de {name} foram redefinidas."
 }

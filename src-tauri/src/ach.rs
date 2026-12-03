@@ -2924,6 +2924,74 @@ pub fn ach_reset(app: AppHandle, id: String) {
     });
 }
 
+/// The game's own unlock file where this PC last found it: in that folder, named after the title
+/// id its latest session had (else the only one there). Pure, for tests.
+fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option<PathBuf> {
+    let files = unlock_files_in(&expand(found, install));
+    match title {
+        Some(t) => files.into_iter().find(|f| is_title_file(f, t)),
+        None if files.len() == 1 => files.into_iter().next(),
+        None => None,
+    }
+}
+
+/// Where a reset moves the game's unlock file: next to it, under a name the watch never reads (it
+/// only reads <TITLE ID>.toml), so nothing is lost and the player can put it back.
+fn set_aside_name(f: &Path, at: u64) -> PathBuf {
+    let mut s = f.as_os_str().to_owned();
+    s.push(format!(".before-reset-{at}"));
+    PathBuf::from(s)
+}
+
+/// Reset (the Achievements tab): a player starts a game's achievements over. They come off the
+/// account first; only once the website has done that do they go from this PC, so the two never
+/// disagree. An Xbox 360 game keeps its own unlock file and would hand every entry back as Casual
+/// ("earlier") at the next start, and the game won't award what it already has: that file is set
+/// aside too, so the game shows them locked and each can be earned again live, as Ranked.
+#[tauri::command]
+pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    if live(|m| m.contains_key(&id)) {
+        return Ok(json!({"error": "running"}));
+    }
+    let r = call(&app, "POST", "reset", &[], Some(json!({"game": id}))).await;
+    let cleared = match &r {
+        Ok((200..=299, v)) => num(v, "cleared").unwrap_or(0),
+        _ => return Ok(json!({"error": "offline"})),
+    };
+    let (found, title) = with_store(&dir, |d| {
+        // A maker's draft-test unlocks aren't the account's: the website keeps those apart too.
+        d.unlocks.retain(|u| u.game != id || u.test);
+        d.lboards.retain(|e| e.game != id);
+        d.progress.remove(&id);
+        d.mine.remove(&id);
+        d.beaten.remove(&id);
+        d.mastered_seen.remove(&id);
+        let title = d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone());
+        ((d.found.get(&id).cloned(), title), true)
+    });
+    let install = install.map(PathBuf::from).unwrap_or_default();
+    let file = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref()));
+    let mut set_aside = None;
+    let mut file_error = false;
+    if let Some(f) = file {
+        let to = set_aside_name(&f, now());
+        match tokio::fs::rename(&f, &to).await {
+            Ok(()) => set_aside = Some(unexpand(&to, &install)),
+            Err(e) => {
+                file_error = true;
+                crate::trail::note(format!("Achievements {id}: reset couldn't move the unlock file {} ({e})", unexpand(&f, &install)));
+            }
+        }
+    }
+    log_line(&id, "*", &format!("reset by the player: {cleared} cleared on the account{}", set_aside.as_deref().map(|p| format!(", unlock file moved to {p}")).unwrap_or_default()));
+    crate::trail::note(format!("Achievements {id}: reset by the player ({cleared} cleared on the account{})", if set_aside.is_some() { ", unlock file set aside" } else { "" }));
+    let _ = app.emit("ach-changed", json!({"game": id}));
+    let _ = app.emit("ach-profile", json!({}));
+    Ok(json!({"cleared": cleared, "set_aside": set_aside, "file_error": file_error}))
+}
+
 /// Dev tools: the toast, to see it over a game. Async: the first toast makes its window, and a
 /// window made from a command on the main thread hangs the launcher on Windows.
 #[tauri::command(async)]
@@ -3620,6 +3688,30 @@ mod tests {
         let mut d = vec![u(4, true, false, "a")];
         assert_eq!(keep_unlock(&mut d, Unlock { test: true, ..u(4, false, false, "b") }), Kept::New);
         assert_eq!(d.len(), 2);
+    }
+
+    #[test]
+    fn a_reset_finds_the_games_own_unlock_file() {
+        let base = std::env::temp_dir().join(format!("rl-ach-reset-{}", std::process::id()));
+        let ach = base.join("User").join("achievements");
+        std::fs::create_dir_all(&ach).unwrap();
+        std::fs::write(ach.join("4D5307DB.toml"), "").unwrap();
+        let found = base.join("User").to_string_lossy().to_string();
+        assert_eq!(known_unlock_file(&found, &base, Some("4d5307db")), Some(ach.join("4D5307DB.toml")));
+        assert_eq!(known_unlock_file(&found, &base, None), Some(ach.join("4D5307DB.toml")));
+        // Another game's file next to it: only the title id says which is this one's.
+        std::fs::write(ach.join("584109FF.toml"), "").unwrap();
+        assert_eq!(known_unlock_file(&found, &base, None), None);
+        assert_eq!(known_unlock_file(&found, &base, Some("584109FF")), Some(ach.join("584109FF.toml")));
+        assert_eq!(known_unlock_file(&found, &base, Some("AAAAAAAA")), None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_reset_sets_the_file_aside_under_a_name_the_watch_skips() {
+        let to = set_aside_name(Path::new("/x/achievements/4D5307DB.toml"), 1796168868);
+        assert_eq!(to, PathBuf::from("/x/achievements/4D5307DB.toml.before-reset-1796168868"));
+        assert!(!title_file(&to));
     }
 
     #[test]
