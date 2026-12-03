@@ -232,7 +232,7 @@ test('the issue links the AI agent file and the guide', () => {
 
 test("the issue names each missing feature's part of the file", () => {
   const issue = issueOf(render({}, NO_DUMPS, { name: 'Dev', verified: true }, true));
-  assert.match(issue, /Verified Copies: `game\.dumps`/);
+  assert.match(issue, /Verified Copies: `dumps`, `check\.ids` or `check\.nup_build_id` on the `game` input \(or the first disc\)/);
 });
 
 test('the issue asks an unverified developer to sign up', () => {
