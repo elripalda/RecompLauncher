@@ -31,14 +31,22 @@ function launcher(answers = []) {
     invoke: (cmd, args) => { asked.push([cmd, args]); const a = answers.shift(); return typeof a === 'function' ? a() : Promise.resolve(a); },
     T: { event: { listen: (name, f) => { heard[name] = f; } } },
     renderAccountBits: () => drawn.push(S.prof.me),
+    // Settings > Account > Your Profile: what app.js and account.js give it.
+    date: (ms) => new Date(ms).toISOString().slice(0, 10),
+    go: (view) => { shown.went = view; },
+    toast: (msg, bad) => shown.toasts.push([msg, !!bad]),
+    loadAccount: async () => { shown.reloads += 1; if (shown.rename) S.account.user.username = shown.rename; },
+    modal: (html, onClick) => { shown.modal = { html, onClick, dataset: {}, closed: false }; return shown.modal; },
+    $: (sel) => (shown.els[sel] = shown.els[sel] || { value: 'Ruben', disabled: sel.includes('yes'), hidden: true, textContent: '', on: {}, focus() {}, select() {}, click() {}, addEventListener(n, f) { this.on[n] = f; } }),
   });
+  const shown = { reloads: 0, toasts: [], els: {}, modal: null, went: '', rename: '' };
   vm.runInContext(read('i18n.js'), ctx);
   Object.assign(ctx, window);
   vm.runInContext(read('badge.js'), ctx);
   vm.runInContext(read('player-card.js'), ctx);
   // What it puts on window is what the rest of the launcher calls.
   Object.assign(ctx, window);
-  return { ctx, S, drawn, asked, heard };
+  return { ctx, S, drawn, asked, heard, shown };
 }
 
 test('the ring fills with the level, or is the ring they wear', () => {
@@ -159,4 +167,138 @@ test('the card\'s picture is 84 wide, or the size a page asks for (Big Picture d
   assert.match(ctx.pfHero(CARD), /class="pf-av" style="--s:84px;/);
   assert.match(ctx.pfHero(CARD, '', 132), /class="pf-av" style="--s:132px;/);
   assert.match(ctx.pfHero(CARD, '', 'x'), /--s:84px;/);
+});
+
+// ---------- Settings > Account: Your Profile ----------
+const group = (title, inner) => `<section><h3>${title}</h3>${inner}</section>`;
+const row = (b, s, ctl) => `<div class="set-row"><b>${b}</b><span>${s}</span>${ctl}</div>`;
+const LOCKER = { rename: { days: 45, can: true, at: null }, avatar: '' };
+// Signed in with their card on screen, and the website's answers after it.
+async function profile(answers) {
+  const L = launcher([{ card: CARD }, ...answers]);
+  L.S.view = 'settings';
+  await L.ctx.loadMyCard();
+  return L;
+}
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
+
+test('Your Profile shows under the card: username, picture and look, and asks the website what can change', async () => {
+  const L = await profile([LOCKER]);
+  const html = L.ctx.pfSettings(group, row);
+  assert.match(html, /<h3>Your Profile<\/h3>/);
+  assert.match(html, /<b>Username<\/b><span>You can change your username once every 45 days\.<\/span><button type="button" class="btn sm" data-act="pf-name">Change<\/button>/);
+  assert.match(html, /<b>Your Picture<\/b>/);
+  assert.match(html, /data-act="pf-pic">Upload</);
+  assert.ok(!html.includes('pf-pic-off'), 'no picture of their own: nothing to remove');
+  assert.match(html, /data-act="pf-look">Customize</);
+  await tick();
+  assert.equal(L.asked[1][0], 'prof_locker');
+  assert.equal(L.drawn.length, 2, 'drawn again with the answer');
+  // Drawn again: not asked again.
+  L.ctx.pfSettings(group, row);
+  await tick();
+  assert.equal(L.asked.length, 2);
+});
+
+test('a name changed less than 45 days ago: the day it opens again, and Change is off', async () => {
+  const at = Date.UTC(2027, 0, 17) / 1000;
+  const L = await profile([{ rename: { days: 45, can: false, at }, avatar: '/media/avatars/7.jpg' }]);
+  L.ctx.pfSettings(group, row);
+  await tick();
+  const html = L.ctx.pfSettings(group, row);
+  assert.match(html, /You can change it again on 2027-01-17\./);
+  assert.match(html, /data-act="pf-name" disabled>Change</);
+  assert.match(html, /data-act="pf-pic-off">Remove<\/button><button type="button" class="btn sm" data-act="pf-pic">Upload</);
+});
+
+test('no card (profiles off, a hidden profile), or the website out of reach: no Your Profile', async () => {
+  const L = launcher([{ card: null }]);
+  await L.ctx.loadMyCard();
+  assert.equal(L.ctx.pfSettings(group, row), '');
+  const M = await profile([]);
+  M.S.account.offline = true;
+  assert.equal(M.ctx.pfSettings(group, row), '');
+  assert.equal(M.asked.length, 1, 'and nothing is asked');
+});
+
+test('the website not answering leaves the rows as they are and is not asked on every draw', async () => {
+  const L = await profile([() => Promise.reject(new Error('x'))]);
+  L.ctx.pfSettings(group, row);
+  await tick();
+  const html = L.ctx.pfSettings(group, row);
+  await tick();
+  assert.match(html, /data-act="pf-name">Change</);
+  assert.equal(L.asked.length, 2);
+  assert.equal(L.drawn.length, 1);
+});
+
+test('Change Username: only a name that can be one is sent, and the website\'s no is shown in the window', async () => {
+  const L = await profile([LOCKER, () => Promise.reject(new Error('That username is taken.')), { username: 'Ruben_2' }, { card: CARD }, { rename: { days: 45, can: false, at: 1800000000 }, avatar: '' }]);
+  L.ctx.pfSettings(group, row);
+  await tick();
+  await L.ctx.pfAct('pf-name', {});
+  const m = L.shown.modal, f = L.shown.els['#pf-name'], yes = L.shown.els['[data-x="yes"]'];
+  assert.match(m.html, /<h2>Change Username<\/h2>/);
+  assert.match(m.html, /value="Ruben"/);
+  assert.match(m.html, /3 to 20 letters, numbers or underscores\./);
+  assert.equal(yes.disabled, true, 'the name they have now is nothing to save');
+  for (const [v, ok] of [['ab', false], ['a b c', false], ['<script>', false], ['a_name_that_is_far_too_long', false], ['Ruben', false], ['Ruben_2', true]]) {
+    f.value = v; f.on.input();
+    assert.equal(yes.disabled, !ok, v);
+  }
+  // A name that can't be one is never sent, even if Save is reached.
+  f.value = '../x';
+  await m.onClick({ dataset: { x: 'yes' } }, () => { m.closed = true; });
+  assert.equal(L.asked.length, 2);
+  // Taken: the website's words, and the window stays.
+  f.value = 'Ruben_2';
+  const x = { dataset: { x: 'yes' }, disabled: false };
+  await m.onClick(x, () => { m.closed = true; });
+  assert.equal(JSON.stringify(L.asked[2]), JSON.stringify(['prof_change', { what: 'name', body: { username: 'Ruben_2' } }]));
+  const err = L.shown.els['#pf-name-err'];
+  assert.equal(err.textContent, 'That username is taken.');
+  assert.equal(err.hidden, false);
+  assert.equal(m.closed, false);
+  assert.equal(x.disabled, false);
+  assert.equal(m.dataset.busy, undefined);
+  // Free: it closes, says so, and the account and what can change next are asked for again.
+  L.shown.rename = 'Ruben_2';
+  await m.onClick(x, () => { m.closed = true; });
+  await tick(); await tick();
+  assert.equal(m.closed, true);
+  assert.deepEqual(L.shown.toasts.pop(), ['Username changed.', false]);
+  assert.equal(L.shown.reloads, 1);
+  assert.match(L.ctx.pfSettings(group, row), /data-act="pf-name" disabled/);
+});
+
+test('a picture is checked before it is sent: a PNG, JPG or WebP under 5 MB', async () => {
+  const { ctx } = launcher();
+  assert.equal(ctx.pfPicNo({ type: 'image/png', size: 1000 }), '');
+  assert.equal(ctx.pfPicNo({ type: 'image/jpeg', size: 5 * 1024 * 1024 }), '');
+  assert.equal(ctx.pfPicNo({ type: 'image/webp', size: 1 }), '');
+  for (const type of ['image/gif', 'image/svg+xml', 'application/x-msdownload', 'text/html', '']) assert.equal(ctx.pfPicNo({ type, size: 10 }), 'Use a PNG, JPG or WebP image.', type);
+  assert.equal(ctx.pfPicNo({ type: 'image/png', size: 5 * 1024 * 1024 + 1 }), 'Use a picture under 5 MB.');
+  assert.equal(ctx.pfPicNo(null), 'Use a PNG, JPG or WebP image.');
+});
+
+test('Remove takes the picture off, and a no from the website is said and the button comes back', async () => {
+  const L = await profile([{ rename: LOCKER.rename, avatar: '/media/avatars/7.jpg' }, () => Promise.reject(new Error('Try again in a bit.')), { avatar: '' }, { rename: LOCKER.rename, avatar: '' }]);
+  L.ctx.pfSettings(group, row);
+  await tick();
+  const el = { disabled: false };
+  await L.ctx.pfAct('pf-pic-off', el);
+  assert.deepEqual(L.shown.toasts.pop(), ['Try again in a bit.', true]);
+  assert.equal(el.disabled, false);
+  await L.ctx.pfAct('pf-pic-off', el);
+  assert.equal(JSON.stringify(L.asked[3]), JSON.stringify(['prof_change', { what: 'picture-off', body: {} }]));
+  assert.deepEqual(L.shown.toasts.pop(), ['Picture removed.', false]);
+  assert.ok(!L.ctx.pfSettings(group, row).includes('pf-pic-off'));
+});
+
+test('Customize opens the Achievements page on its Customize tab', async () => {
+  const L = await profile([LOCKER]);
+  L.S.ach = { ptab: 'ov' };
+  await L.ctx.pfAct('pf-look', {});
+  assert.equal(L.S.ach.ptab, 'cz');
+  assert.equal(L.shown.went, 'achievements');
 });

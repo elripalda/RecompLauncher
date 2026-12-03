@@ -90,5 +90,124 @@
   // New unlocks reached the account: the level or what they wear may have changed.
   T.event.listen('ach-profile', () => loadMyCard());
 
-  Object.assign(window, { pfAvatar, pfHero, pfCard, myCard, loadMyCard });
+  // ---------- Settings > Account: Your Profile ----------
+  // Their username and picture, changed here without the website. The website decides everything
+  // (a name once every 45 days, which pictures it takes); this asks it and shows what it said.
+  const NAME_OK = /^[A-Za-z0-9_]{3,20}$/;
+  const PIC_MAX = 5 * 1024 * 1024;
+  const PIC_KINDS = ['image/png', 'image/jpeg', 'image/webp'];
+  const nameNow = () => { const u = S.account && S.account.signedIn && S.account.user; return u && u.username ? String(u.username) : ''; };
+  const errOf = (e) => t(String(e && e.message ? e.message : e));
+  // The account's spots, Settings > Account among them, drawn again.
+  const again = () => renderAccountBits();
+
+  // What the website says they can change right now: when the next name change opens, and whether
+  // they have a picture of their own. Asked once per account, and again after a change.
+  function mine() { return P.mine && P.mineOf === nameNow().toLowerCase() ? P.mine : null; }
+  let mineFor = '';
+  async function loadMine(fresh) {
+    const of = nameNow().toLowerCase();
+    if (!of || (mineFor === of && !fresh)) return;
+    mineFor = of;
+    try {
+      const L = (await invoke('prof_locker')) || {};
+      if (nameNow().toLowerCase() !== of) return;
+      P.mine = { rename: L.rename || null, own: !!L.avatar }; P.mineOf = of;
+      again();
+    } catch (e) { /* the rows stand as they are; the website says no itself if a change can't be made */ }
+  }
+
+  // The rows under the player's card. Nothing without a card (profiles off, hidden, or offline).
+  function pfSettings(group, row) {
+    const a = S.account || {};
+    if (!myCard() || a.offline) return '';
+    const m = mine();
+    if (!m) loadMine();
+    const rn = (m && m.rename) || {};
+    const wait = rn.can === false && rn.at;
+    const nameHelp = wait ? tf('You can change it again on {date}.', { date: date(rn.at * 1000) }) : tf('You can change your username once every {n} days.', { n: Number(rn.days) || 45 });
+    const nameBtn = `<button type="button" class="btn sm" data-act="pf-name"${wait ? ' disabled' : ''}>${esc(t('Change'))}</button>`;
+    const picBtns = `<span class="acts">${m && m.own ? `<button type="button" class="btn sm" data-act="pf-pic-off">${esc(t('Remove'))}</button>` : ''}<button type="button" class="btn sm" data-act="pf-pic">${esc(t('Upload'))}</button></span>`;
+    const look = `<button type="button" class="btn sm" data-act="pf-look">${esc(t('Customize'))}</button>`;
+    return group(t('Your Profile'), row(t('Username'), nameHelp, nameBtn)
+      + row(t('Your Picture'), t('A PNG, JPG or WebP image under 5 MB.'), picBtns)
+      + row(t('Your Look'), t('Calling card, avatar ring, title, badges and links.'), look));
+  }
+
+  // After a change: the account (its name and picture), their card, and what can change next.
+  async function changed() {
+    await loadAccount(true);
+    await loadMyCard();
+    await loadMine(true);
+    again();
+  }
+
+  function nameModal() {
+    const was = nameNow();
+    const m = modal(`<h2>${esc(t('Change Username'))}</h2><p>${esc(tf('You can change your username once every {n} days.', { n: Number(((mine() || {}).rename || {}).days) || 45 }))}</p>
+      <input class="field" id="pf-name" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(was)}" aria-label="${esc(t('Username'))}">
+      <p class="muted pf-name-rule">${esc(t('3 to 20 letters, numbers or underscores.'))}</p>
+      <p class="err" id="pf-name-err" hidden></p>
+      <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes" disabled>${esc(t('Save'))}</button></div>`, async (x, close) => {
+      if (x.dataset.x !== 'yes') return;
+      const name = f.value.trim(), err = $('#pf-name-err', m);
+      if (!NAME_OK.test(name) || name === was) return f.focus();
+      x.disabled = true; err.hidden = true; m.dataset.busy = '1';
+      try {
+        await invoke('prof_change', { what: 'name', body: { username: name } });
+        delete m.dataset.busy; close();
+        toast(t('Username changed.'));
+        changed();
+      } catch (e) {
+        delete m.dataset.busy;
+        err.textContent = errOf(e); err.hidden = false; x.disabled = false; f.focus();
+      }
+    }, t('Change Username'));
+    const f = $('#pf-name', m), yes = $('[data-x="yes"]', m);
+    f.focus(); f.select();
+    f.addEventListener('input', () => { const v = f.value.trim(); yes.disabled = !NAME_OK.test(v) || v === was; $('#pf-name-err', m).hidden = true; });
+    f.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !yes.disabled) yes.click(); });
+  }
+
+  // Why a chosen file can't be their picture, or '' when it can be sent.
+  function picNo(file) {
+    if (!file || !PIC_KINDS.includes(file.type)) return t('Use a PNG, JPG or WebP image.');
+    if (file.size > PIC_MAX) return t('Use a picture under 5 MB.');
+    return '';
+  }
+  const picData = (file) => new Promise((ok, no) => {
+    const r = new FileReader();
+    r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, ''));
+    r.onerror = () => no(new Error('Use a PNG, JPG or WebP image.'));
+    r.readAsDataURL(file);
+  });
+  async function sendPic(file, btn) {
+    const no = picNo(file);
+    if (no) return toast(no, true);
+    if (btn) btn.disabled = true;
+    try {
+      await invoke('prof_picture', { data: await picData(file) });
+      toast(t('Picture changed.'));
+      await changed();
+    } catch (e) { toast(errOf(e), true); if (btn) btn.disabled = false; }
+  }
+  function pickPic(btn) {
+    const f = document.createElement('input');
+    f.type = 'file'; f.accept = PIC_KINDS.join(',');
+    f.addEventListener('change', () => { if (f.files && f.files[0]) sendPic(f.files[0], btn); });
+    f.click();
+  }
+
+  async function pfAct(act, el) {
+    if (act === 'pf-name') return nameModal();
+    if (act === 'pf-pic') return pickPic(el);
+    if (act === 'pf-look') { if (S.ach) S.ach.ptab = 'cz'; return go('achievements'); }
+    if (act === 'pf-pic-off') {
+      el.disabled = true;
+      try { await invoke('prof_change', { what: 'picture-off', body: {} }); toast(t('Picture removed.')); await changed(); }
+      catch (e) { toast(errOf(e), true); el.disabled = false; }
+    }
+  }
+
+  Object.assign(window, { pfAvatar, pfPic: pic, pfHero, pfCard, myCard, loadMyCard, pfSettings, pfAct, pfPicNo: picNo });
 })();
