@@ -1684,6 +1684,7 @@
  "by {name}": "Yapımcı: {name}",
  "code": "kod",
  "default": "varsayılan",
+ "Default": "Varsayılan",
  "downloads": "indirme",
  "installed": "yüklü",
  "it hit a debug breakpoint": "bir hata ayıklama kesme noktasına geldi",

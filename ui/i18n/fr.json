@@ -1684,6 +1684,7 @@
  "by {name}": "par {name}",
  "code": "le code",
  "default": "par défaut",
+ "Default": "Par défaut",
  "downloads": "téléchargements",
  "installed": "installée",
  "it hit a debug breakpoint": "il a atteint un point d'arrêt de débogage",

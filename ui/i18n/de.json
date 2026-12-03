@@ -1684,6 +1684,7 @@
  "by {name}": "von {name}",
  "code": "Code",
  "default": "Standard",
+ "Default": "Standard",
  "downloads": "Downloads",
  "installed": "installiert",
  "it hit a debug breakpoint": "es ist auf einen Debug-Haltepunkt gestoßen",

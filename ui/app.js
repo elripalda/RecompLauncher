@@ -5637,7 +5637,7 @@ function clockSelect(cur) {
 // it), more (rows for a card under it) }.
 const plSvg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI[k] || ''}</svg>`;
 const plIconBtn = (a, path) => `<button type="button" class="btn sm icon${a.danger ? ' danger' : ''}" data-act="${a.act}" data-path="${esc(a.path || path)}"${a.n != null ? ` data-n="${a.n}"` : ''} aria-label="${esc(a.label)}" title="${esc(a.label)}">${plSvg(a.icon)}</button>`;
-const plRow = (it) => `<div class="pl-row"><div class="pl-k"><div class="pl-p"><b class="path" title="${esc(it.path)}">${esc(it.path)}</b>${it.def ? `<span class="tag pl-def">${esc(t('default'))}</span>` : ''}</div><span class="pl-m">${esc(it.meta)}</span></div>`
+const plRow = (it) => `<div class="pl-row"><div class="pl-k"><div class="pl-p"><b class="path" title="${esc(it.path)}">${esc(it.path)}</b>${it.def ? `<span class="tag pl-def">${esc(t('Default'))}</span>` : ''}</div><span class="pl-m">${esc(it.meta)}</span></div>`
   + `<div class="acts">${it.acts.map((a) => plIconBtn(a, it.path)).join('')}</div></div>`;
 function pathGroup(g) {
   const rows = g.items.length ? g.items.map(plRow).join('') : `<p class="pl-empty">${esc(t('No folders yet.'))}</p>`;

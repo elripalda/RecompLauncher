@@ -1673,6 +1673,7 @@
  "by {name}": "de {name}",
  "code": "código",
  "default": "predeterminada",
+ "Default": "Predeterminada",
  "downloads": "descargas",
  "installed": "instalada",
  "it hit a debug breakpoint": "llegó a un punto de interrupción de depuración",
