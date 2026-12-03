@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Cierra el juego primero y luego restablece.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "No se pudo conectar con la web, así que no se restableció nada. Inténtalo de nuevo en un momento.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Restablecido, pero no se pudo mover el archivo de logros del propio juego, así que el juego aún los muestra. Cierra lo que lo esté usando y vuelve a restablecer.",
- "Achievements for {name} were reset.": "Se restablecieron los logros de {name}."
+ "Achievements for {name} were reset.": "Se restablecieron los logros de {name}.",
+ "Calling Card": "Tarjeta de Presentación",
+ "Avatar Ring": "Anillo de Avatar",
+ "Player Title": "Título",
+ "Profile Icon": "Icono de Perfil",
+ "Badge": "Insignia",
+ "Your Profile": "Tu Perfil",
+ "Level {n}": "Nivel {n}",
+ "Top level reached": "Nivel máximo alcanzado",
+ "Level Up": "Subida de Nivel",
+ "New Reward": "Nueva Recompensa",
+ "Rare Unlock": "Desbloqueo Raro",
+ "points": "puntos",
+ "{n} points to Level {level}": "{n} puntos para el Nivel {level}",
+ "{n} New Rewards": "{n} Recompensas Nuevas"
 }

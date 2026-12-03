@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "먼저 게임을 닫은 다음 초기화하세요.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "웹사이트에 연결할 수 없어 아무것도 초기화되지 않았습니다. 잠시 후 다시 시도하세요.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "초기화했지만 게임 자체의 도전 과제 파일을 옮기지 못해 게임에서는 아직 보입니다. 파일을 사용 중인 프로그램을 닫고 다시 초기화하세요.",
- "Achievements for {name} were reset.": "{name}의 도전 과제를 초기화했습니다."
+ "Achievements for {name} were reset.": "{name}의 도전 과제를 초기화했습니다.",
+ "Calling Card": "콜링 카드",
+ "Avatar Ring": "아바타 링",
+ "Player Title": "칭호",
+ "Profile Icon": "프로필 아이콘",
+ "Badge": "배지",
+ "Your Profile": "내 프로필",
+ "Level {n}": "레벨 {n}",
+ "Top level reached": "최고 레벨 달성",
+ "Level Up": "레벨 업",
+ "New Reward": "새 보상",
+ "Rare Unlock": "희귀 잠금 해제",
+ "points": "점",
+ "{n} points to Level {level}": "레벨 {level}까지 {n}점",
+ "{n} New Rewards": "새 보상 {n}개"
 }

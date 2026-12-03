@@ -3750,5 +3750,19 @@
  "Close the game first, then reset.": "请先关闭游戏，再重置。",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "无法连接网站，所以没有重置任何内容。请稍后再试。",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "已重置，但无法移动游戏自己的成就文件，所以游戏中仍会显示。请关闭正在使用它的程序后再重置一次。",
- "Achievements for {name} were reset.": "{name} 的成就已重置。"
+ "Achievements for {name} were reset.": "{name} 的成就已重置。",
+ "Calling Card": "名片",
+ "Avatar Ring": "头像环",
+ "Player Title": "称号",
+ "Profile Icon": "个人资料图标",
+ "Badge": "徽章",
+ "Your Profile": "你的个人资料",
+ "Level {n}": "等级 {n}",
+ "Top level reached": "已达到最高等级",
+ "Level Up": "升级",
+ "New Reward": "新奖励",
+ "Rare Unlock": "稀有解锁",
+ "points": "分",
+ "{n} points to Level {level}": "距等级 {level} 还需 {n} 分",
+ "{n} New Rewards": "{n} 个新奖励"
 }

@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "先にゲームを閉じてから、リセットしてください。",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "サイトに接続できなかったため、何もリセットされていません。少し待ってからもう一度お試しください。",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "リセットしましたが、ゲーム自身の実績ファイルを移動できなかったため、ゲーム内ではまだ表示されます。使用中のものを閉じて、もう一度リセットしてください。",
- "Achievements for {name} were reset.": "{name} の実績をリセットしました。"
+ "Achievements for {name} were reset.": "{name} の実績をリセットしました。",
+ "Calling Card": "コーリングカード",
+ "Avatar Ring": "アバターリング",
+ "Player Title": "称号",
+ "Profile Icon": "プロフィールアイコン",
+ "Badge": "バッジ",
+ "Your Profile": "プロフィール",
+ "Level {n}": "レベル{n}",
+ "Top level reached": "最高レベルに到達",
+ "Level Up": "レベルアップ",
+ "New Reward": "新しい報酬",
+ "Rare Unlock": "レア解除",
+ "points": "ポイント",
+ "{n} points to Level {level}": "レベル{level}まで{n}ポイント",
+ "{n} New Rewards": "新しい報酬 {n}件"
 }

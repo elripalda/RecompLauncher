@@ -3750,5 +3750,19 @@
  "Close the game first, then reset.": "Спершу закрийте гру, потім скиньте.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Не вдалося зв'язатися із сайтом, тож нічого не скинуто. Спробуйте ще раз трохи згодом.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Скинуто, але файл досягнень самої гри перемістити не вдалося, тож гра досі їх показує. Закрийте те, що його використовує, і скиньте знову.",
- "Achievements for {name} were reset.": "Досягнення {name} скинуто."
+ "Achievements for {name} were reset.": "Досягнення {name} скинуто.",
+ "Calling Card": "Візитівка",
+ "Avatar Ring": "Кільце Аватара",
+ "Player Title": "Титул",
+ "Profile Icon": "Іконка Профілю",
+ "Badge": "Значок",
+ "Your Profile": "Твій Профіль",
+ "Level {n}": "Рівень {n}",
+ "Top level reached": "Досягнуто найвищого рівня",
+ "Level Up": "Новий Рівень",
+ "New Reward": "Нова Нагорода",
+ "Rare Unlock": "Рідкісне Розблокування",
+ "points": "балів",
+ "{n} points to Level {level}": "{n} бал до Рівня {level}|{n} бали до Рівня {level}|{n} балів до Рівня {level}",
+ "{n} New Rewards": "{n} Нова Нагорода|{n} Нові Нагороди|{n} Нових Нагород"
 }

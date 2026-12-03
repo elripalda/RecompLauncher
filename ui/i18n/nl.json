@@ -3749,5 +3749,19 @@
  "Close the game first, then reset.": "Sluit eerst de game en reset dan.",
  "The website couldn't be reached, so nothing was reset. Try again in a moment.": "De website was niet bereikbaar, dus er is niets gereset. Probeer het zo opnieuw.",
  "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Gereset, maar het eigen prestatiebestand van de game kon niet worden verplaatst, dus de game toont ze nog. Sluit wat het gebruikt en reset opnieuw.",
- "Achievements for {name} were reset.": "De prestaties voor {name} zijn gereset."
+ "Achievements for {name} were reset.": "De prestaties voor {name} zijn gereset.",
+ "Calling Card": "Visitekaart",
+ "Avatar Ring": "Avatarring",
+ "Player Title": "Titel",
+ "Profile Icon": "Profielicoon",
+ "Badge": "Badge",
+ "Your Profile": "Jouw Profiel",
+ "Level {n}": "Level {n}",
+ "Top level reached": "Hoogste level bereikt",
+ "Level Up": "Level Omhoog",
+ "New Reward": "Nieuwe Beloning",
+ "Rare Unlock": "Zeldzame Ontgrendeling",
+ "points": "punten",
+ "{n} points to Level {level}": "{n} punten tot Level {level}",
+ "{n} New Rewards": "{n} Nieuwe Beloningen"
 }
