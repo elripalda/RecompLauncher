@@ -3846,5 +3846,16 @@
  "Picture removed.": "Foto verwijderd.",
  "Use a PNG, JPG or WebP image.": "Gebruik een PNG-, JPG- of WebP-afbeelding.",
  "Upload": "Uploaden",
- "Use a picture under 5 MB.": "Gebruik een afbeelding kleiner dan 5 MB."
+ "Use a picture under 5 MB.": "Gebruik een afbeelding kleiner dan 5 MB.",
+ "Make Achievements": "Prestaties maken",
+ "Pick a game, team up with other makers and build its achievements together.": "Kies een game, werk samen met andere makers en bouw samen de prestaties.",
+ "Up to Date": "Up-to-date",
+ "Couldn't Check": "Controleren mislukt",
+ "1 Update Found": "1 update gevonden",
+ "{n} Updates Found": "{n} updates gevonden",
+ "Checked just now": "Zojuist gecontroleerd",
+ "Checked 1 min ago": "1 min geleden gecontroleerd",
+ "Checked {n} min ago": "{n} min geleden gecontroleerd",
+ "Checked 1 hour ago": "1 uur geleden gecontroleerd",
+ "Checked {n} hours ago": "{n} uur geleden gecontroleerd"
 }

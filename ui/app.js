@@ -5272,6 +5272,38 @@ function didWhat(h) {
   if (h.from) return withNewVer('Updated {from} → {to}', { from: h.from, to: h.tag }, 'to');
   return withNewVer('Updated to {tag}', { tag: h.tag }, 'tag');
 }
+// What Downloads' Check for Updates (checkAll) says now, the same on the desktop and in Big Picture:
+// its look and its words. For a few seconds after a check, what it found.
+function checkAllState() {
+  const st = S.updBtn || {};
+  if (st.busy) return { look: 'busy', label: t('Checking…') };
+  if (st.bad) return { look: 'bad', label: t('Couldn\'t Check') };
+  if (st.found) return { look: 'found', label: tn(st.found, '1 Update Found', '{n} Updates Found') };
+  if (st.found === 0) return { look: 'ok', label: t('Up to Date') };
+  return { look: '', label: t('Check for Updates') };
+}
+// Its icon for each look: refresh (spinning while busy), a warning, a download arrow, a tick.
+const CHECK_ALL_P = {
+  '': '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  busy: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  bad: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
+  found: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const checkAllIcon = (look, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
+// The desktop's button, in the Downloads header.
+function checkAllBtn() {
+  const { look, label } = checkAllState();
+  const cls = look === 'found' ? ' main' : look ? ' ' + look : '';
+  // Kept while it checks, and the line kept even when empty: the button stays put.
+  const when = checkedAgo();
+  // Every label it can show, stacked in one spot with only the current one visible: the button is as
+  // wide as the longest, so it doesn't change size between states, in any language.
+  const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date'), tn((S.updBtn || {}).found || 2, '1 Update Found', '{n} Updates Found')];
+  const labels = all.map((l) => (l === label ? `<span>${esc(l)}</span>` : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
+  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}>${checkAllIcon(look)}<span class="dl-checkall-l">${labels}</span></button>`;
+  return `<div class="dl-checkall">${btn}<small>${esc(when)}</small></div>`;
+}
 // Downloads, one page: what's downloading or building (what's moving on top,
 // then every one waiting), the game updates that are ready, what didn't finish, and Recent. The
 // launcher's own update isn't here: it has its pill in the title bar.
@@ -5349,7 +5381,7 @@ function pageDownloads() {
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
   const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
-  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div></div>
+  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
     ${upRows ? shelf(t('Updates ready'), ups.length, updateAll, upRows) : ''}
     ${failRows ? shelf(t('Didn\'t finish'), fails.length, '', failRows) : ''}
@@ -5739,7 +5771,9 @@ function pageSettings() {
         <p class="muted" style="margin:0">${esc(t('RecompLauncher has no game files and never downloads any. Every recomp comes from its developer\'s own GitHub, and you set it up with your own copy of the game.'))}</p>`, `<button type="button" class="btn sm" data-act="about">${esc(t('More about it'))}</button>`)
         + starBanner()
         + group(t('Support'), row(t('Support RecompLauncher'), t('Help keep it running and growing, on Ko-fi'), `<button type="button" class="btn" data-act="url" data-url="${KOFI}">${HEART}${esc(t('Support Us'))}</button>`))
-        + (discordUrl() ? group(t('Community'), row(t('Discord'), t('News, help with a game, and a place to send your logs.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${DISCORD}${esc(t('Join the Discord'))}</button>`)) : '')
+        // Making achievements is on the website; the launcher only has the way there.
+        + group(t('Community'), (discordUrl() ? row(t('Discord'), t('News, help with a game, and a place to send your logs.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${DISCORD}${esc(t('Join the Discord'))}</button>`) : '')
+          + row(t('Make Achievements'), t('Pick a game, team up with other makers and build its achievements together.'), `<button type="button" class="btn" data-act="url" data-url="${SITE}/achievements/make">${esc(t('On recomplauncher.com'))}</button>`))
         + group(t('Troubleshoot'), row(t('Export Logs'), t('Saves the launcher\'s and your games\' logs in one zip on your desktop, to attach wherever you ask for help.'), `<button type="button" class="btn" data-act="export-logs">${esc(t('Export Logs'))}</button>`))
         + group(t('Start over'), row(t('Reset settings'), t('Every setting goes back to how it started. Your games, saves, library folders and pinned games stay.'), `<button type="button" class="btn" data-act="reset" data-k="settings">${esc(t('Reset settings'))}</button>`)
           + row(t('First-time setup'), t('Go through first-time setup again. Nothing is deleted.'), `<button type="button" class="btn" data-act="reset" data-k="setup">${esc(t('Run it again'))}</button>`));
@@ -6623,13 +6657,16 @@ function stillChecked(id, was) {
   if (was.download !== (S.dlArgs || {})[id]) return false;
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
-async function checkUpdates(loud) {
+// byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+// Answers true when it checked, 'stale' when a newer check took over, false when it failed.
+async function checkUpdates(loud, byButton) {
   const revision = updateCheckRevision;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
   const checked = Object.fromEntries(Object.entries(S.library).map(([id, g]) => [id, { ...g, download: (S.dlArgs || {})[id] }]));
   try {
     const updates = await invoke('check_updates', { force: !!loud });
-    if (revision !== updateCheckRevision) return false;
+    // Overtaken by a newer check (a release picked while it waited): not a failure, the newer one answers.
+    if (revision !== updateCheckRevision) return 'stale';
     // A version the player chose to skip (its download kept failing) stays out until a newer one.
     const skip = (S.settings.ui || {}).skip_ver || {};
     S.updates = Object.fromEntries(Object.entries(updates).filter(([id, tag]) => skip[id] !== tag && stillChecked(id, checked[id])));
@@ -6637,7 +6674,8 @@ async function checkUpdates(loud) {
     S.updBasis = checked;
     holdUpdates();
     S.updInfo = {};
-  } catch (e) { if (loud) fail(e); return false; }
+    S.updLookedAt = Date.now();
+  } catch (e) { if (loud && !byButton) fail(e); return false; }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);
@@ -6647,9 +6685,43 @@ async function checkUpdates(loud) {
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
-  if (waiting.length) toast(readyLine(waiting));
+  if (waiting.length && !byButton) toast(readyLine(waiting));
   if (['home', 'library', 'game'].includes(S.view)) render(true);
   return true;
+}
+// Downloads drawn again where it's showing: the desktop page, or Big Picture's.
+function redrawCheckAll() {
+  if (S.view === 'downloads') render(true);
+  if (window.tvRedraw) window.tvRedraw();
+}
+// Downloads' Check for Updates: every game and RecompLauncher in one press. For a few seconds the
+// button says how many game updates there are; a new RecompLauncher shows only as the title bar's
+// Update pill, as it always does. GitHub and the site are asked again once a minute at most.
+async function checkAll() {
+  if (S.updBtn && S.updBtn.busy) return;
+  clearTimeout(S.updBtnTimer);
+  S.updBtn = { busy: true };
+  redrawCheckAll();
+  const now = Date.now();
+  const fresh = now - (S.updCheckedAt || 0) >= 60e3;
+  if (fresh) S.updCheckedAt = now;
+  const selfFresh = now - (S.selfCheckedAt || 0) >= 60e3;
+  if (selfFresh) S.selfCheckedAt = now;
+  // At least a moment of "Checking…", so a quick answer doesn't look like nothing happened.
+  const pause = new Promise((r) => setTimeout(r, 900));
+  const [games, self] = await Promise.all([checkUpdates(fresh, true), lookForLauncher(false, selfFresh), pause]);
+  const found = Object.keys(S.updates).filter((id) => S.library[id]).length;
+  S.updBtn = { bad: games === false || !self || offNow(), found };
+  S.updBtnTimer = setTimeout(() => { S.updBtn = null; redrawCheckAll(); }, 4000);
+  redrawCheckAll();
+}
+// When the games were last looked at, for under the button.
+function checkedAgo() {
+  if (!S.updLookedAt) return '';
+  const mins = Math.floor((Date.now() - S.updLookedAt) / 60e3);
+  if (mins < 1) return t('Checked just now');
+  if (mins < 60) return tn(mins, 'Checked 1 min ago', 'Checked {n} min ago');
+  return tn(Math.floor(mins / 60), 'Checked 1 hour ago', 'Checked {n} hours ago');
 }
 
 // A new language: saved, then everything drawn again in it.
@@ -8453,9 +8525,10 @@ function viewShot(i, list = shotList()) {
 // from the last hour is reused); after that the core looks every six hours or so, and sooner when
 // the website pushes a new build ('launcher-update' in more.js). Each new version is announced once.
 const LL = { told: '' };
-async function lookForLauncher(atStart) {
+// force: ask the site now (Downloads' Check for Updates). False when the site couldn't be asked.
+async function lookForLauncher(atStart, force = false) {
   let v = null;
-  try { v = await invoke('launcher_update', { force: false }); } catch { return; }
+  try { v = await invoke('launcher_update', { force }); } catch { return false; }
   // A file that turned out wrong isn't offered any more, so the Update pill goes too.
   S.launcherUpd = v && v.version ? v : null;
   if (v && v.version && v.version !== LL.told) {
@@ -8468,6 +8541,7 @@ async function lookForLauncher(atStart) {
     else updateToast(v);
   }
   renderSide();
+  return true;
 }
 const selfAuto = () => !S.flatpak && !!(S.settings.ui || {}).self_auto_update;
 const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>';
@@ -10126,6 +10200,7 @@ async function act(el, e) {
     case 'theme': { const k = el.dataset.k; await saveUi({ theme: k === 'light' ? 'light' : '', oled: k === 'oled' }); return render(true); }
     case 'hide-name': { await saveSettings({ hide_name: el.dataset.k || '' }, true); return setSection('network', false); }
     case 'skip-backup': return invoke('skip_backup').catch(() => {});
+    case 'check-all': return checkAll();
     case 'check-upd': {
       el.disabled = true;
       // Once a minute at most asks the site; a second press within it reads what was just found.
@@ -10133,7 +10208,7 @@ async function act(el, e) {
       if (fresh) S.updCheckedAt = Date.now();
       const ok = await checkUpdates(fresh);
       el.disabled = false;
-      if (ok && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+      if (ok === true && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
       return render(true);
     }
     case 'lib-remove': {

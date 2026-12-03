@@ -1466,11 +1466,17 @@
     const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
     const buildItems = builds.map((id) => item(id, '', 'b:' + id, buildBar(id))).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
     const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(id, S.updates[id], true)))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
+    // Check for Updates is Y here, the desktop button's check (checkAll): this line says what it's
+    // doing or found, and when the games were last looked at. It's there even when empty, so the
+    // list under it doesn't move.
+    const chk = checkAllState(), ago = checkedAgo();
+    const chkWhat = chk.look ? `${checkAllIcon(chk.look, 22)}<b>${esc(chk.label)}</b>` : '';
+    const chkLine = `<div class="tv-chk${chk.look ? ' is-' + chk.look : ''}">${chkWhat}${ago ? `<span>${esc(ago)}</span>` : ''}</div>`;
     return `${backdrop(null)}${bar()}
-      ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}
+      ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}${chkLine}
         <div class="tv-list">${items.length ? items.join('') : `<p class="tv-empty">${esc(t('Nothing downloading.'))}</p>`}</div>
         ${done.length ? `<h3 class="tv-lh">${esc(t('Checked Before It Was Published'))}</h3><div class="tv-list">${done.join('')}</div>` : ''}`)}
-      ${hints([['A', t('Open')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
+      ${hints([['A', t('Open')], ['B', t('Back')], ['Y', t('Check for Updates')], ['LB+RB', t('Sections')]])}`;
   }
 
   // Coming Soon: what the catalog announces before its first release (Discover here leaves them out),
@@ -3639,6 +3645,8 @@
         break;
       case 'y': {
         if (TV.sheet) break;
+        // On Downloads, Y checks every game and RecompLauncher for updates (A still opens a game).
+        if (TV.view === 'downloads') { sfx('select'); checkAll(); break; }
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.

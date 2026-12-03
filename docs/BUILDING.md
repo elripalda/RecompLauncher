@@ -397,9 +397,10 @@ A separate `Arch Linux package` reusable workflow builds a native x86_64 `.pkg.t
 on Arch Linux for these events. Manual runs retain `installers-arch-x86_64` for three
 days. Release builds include the package in the draft; updates use `pacman -U`.
 
-A repository administrator must require `Build and test (windows-latest)`,
-`Build and test (ubuntu-24.04)` and `Build and test (macos-26)` in the target branch's ruleset
-to block merging when any platform check fails. The workflow alone does not enforce merge restrictions.
+A repository administrator must require `Build and test (Windows)`,
+`Build and test (Linux)` and `Build and test (macOS)` in the target branch's ruleset
+to block merging when any platform check fails. The names follow the system, not the runner
+label, so moving a job to a newer runner does not change them. The workflow alone does not enforce merge restrictions.
 
 ## How it's put together
 

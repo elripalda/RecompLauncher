@@ -3846,5 +3846,16 @@
  "Picture removed.": "사진을 삭제했습니다.",
  "Use a PNG, JPG or WebP image.": "PNG, JPG 또는 WebP 이미지를 사용하세요.",
  "Upload": "업로드",
- "Use a picture under 5 MB.": "5 MB 미만의 이미지를 사용하세요."
+ "Use a picture under 5 MB.": "5 MB 미만의 이미지를 사용하세요.",
+ "Make Achievements": "업적 만들기",
+ "Pick a game, team up with other makers and build its achievements together.": "게임을 고르고 다른 제작자들과 팀을 이뤄 업적을 함께 만들어 보세요.",
+ "Up to Date": "최신 상태",
+ "Couldn't Check": "확인하지 못함",
+ "1 Update Found": "업데이트 1개 발견",
+ "{n} Updates Found": "업데이트 {n}개 발견",
+ "Checked just now": "방금 확인함",
+ "Checked 1 min ago": "1분 전에 확인함",
+ "Checked {n} min ago": "{n}분 전에 확인함",
+ "Checked 1 hour ago": "1시간 전에 확인함",
+ "Checked {n} hours ago": "{n}시간 전에 확인함"
 }
