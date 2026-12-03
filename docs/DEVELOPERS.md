@@ -660,11 +660,17 @@ These fill in anywhere a path, an argument or a value is written:
 | `{install}` | Your game's folder |
 | `{data}` | `{install}/recompdata`: everything your game writes (see [Where your game writes](#where-your-game-writes)) |
 | `{input:<id>}` | A file the player picked, by its input's id. For the copy (`{input:game}`): the .iso or the folder; for a .cue, its .bin unless `label` names .cue |
-| `{documents}` | Documents |
-| `{local}` | AppData\Local, or ~/.local/share |
-| `{config}` | AppData\Roaming, or ~/.config |
-| `{home}` | The user's home folder |
+| `{documents}` | Documents. Read only, never written to |
+| `{local}` | AppData\Local, or ~/.local/share. Read only, never written to |
+| `{config}` | AppData\Roaming, or ~/.config. Read only, never written to |
+| `{appdata}` | Where the system keeps programs' own data, the folder SDL-based games save in: AppData\Roaming, Application Support on a Mac, ~/.local/share on Linux. Read only, never written to |
+| `{home}` | The user's home folder. Read only, never written to |
 | `{pad}` | The controller plugged in: `xbox` or `playstation` |
+
+Your game may read an old file from `{documents}`, `{local}`, `{config}`, `{appdata}` or `{home}`,
+but it writes only in `{install}` and `{data}` ([Where your game writes](#where-your-game-writes)).
+A path to one of them in `saves`, `config`, `folders`, `start`, `prepare.args`, `prepare.env` or
+`prepare.done` is an error in the Developer tab.
 
 Where a file can be in more than one place, write a list. The first entry whose `if` exists is
 used, and an entry without `if` is the fallback. Here the Windows build names its settings file
