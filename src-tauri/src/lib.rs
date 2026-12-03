@@ -14189,9 +14189,31 @@ mod prepare_env_tests {
     #[test]
     fn a_hand_off_that_only_uses_the_cpu_is_still_working() {
         let dir = fresh_dir("busy");
-        let win = "powershell -NoProfile -Command \"$e=(Get-Date).AddSeconds(7); while((Get-Date) -lt $e){}; Set-Content built.txt built\"";
-        let sh = "e=$(( $(date +%s) + 7 )); while [ $(date +%s) -lt $e ]; do :; done; echo built > built.txt";
-        let pr = hands_off(&dir, win, sh);
+        // The step ends only once the busy program has started (started.txt, or a minute at
+        // most), so the 4 second idle window times its work and not how long a busy Windows
+        // machine takes to start PowerShell.
+        #[cfg(windows)]
+        let mut pr = step_named(&dir, "handoff.bat", concat!(
+            "@echo off\r\n",
+            "echo handing off\r\n",
+            "start \"\" /b powershell -NoProfile -Command \"Set-Content started.txt x; $e=(Get-Date).AddSeconds(7); while((Get-Date) -lt $e){}; Set-Content built.txt built\"\r\n",
+            "set n=0\r\n",
+            ":wait\r\n",
+            "if exist started.txt exit /b 0\r\n",
+            "set /a n+=1\r\n",
+            "if %n% geq 60 exit /b 0\r\n",
+            "ping -n 2 127.0.0.1 >nul\r\n",
+            "goto wait\r\n",
+        ));
+        #[cfg(not(windows))]
+        let mut pr = step_named(&dir, "handoff.sh", concat!(
+            "#!/bin/sh\n",
+            "echo \"handing off\"\n",
+            "( touch started.txt; e=$(( $(date +%s) + 7 )); while [ $(date +%s) -lt $e ]; do :; done; echo built > built.txt ) &\n",
+            "n=0; while [ ! -e started.txt ] && [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done\n",
+            "exit 0\n",
+        ));
+        pr.done = vec![dir.join("built.txt").to_string_lossy().to_string()];
         let res = run_waiting(&dir, &pr, 4, &|| false, &|_, _| {});
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(res, Ok(()));
