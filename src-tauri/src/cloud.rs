@@ -854,6 +854,38 @@ fn phase(app: &AppHandle, id: &str, what: &str) {
     let _ = app.emit("save-sync", json!({"id": id, "phase": what}));
 }
 
+/// How often a save going up says how far it's got: often enough to move, not so often that the
+/// page redraws for every piece.
+const PROGRESS_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+const PROGRESS_CHUNK: usize = 64 * 1024;
+
+/// How much of a save has gone, 0 to 100.
+fn percent(sent: usize, total: usize) -> usize {
+    if total == 0 {
+        return 100;
+    }
+    sent.min(total) * 100 / total
+}
+
+/// A save's bytes as a body that says how far it's got ("save-progress", with a percentage) a few
+/// times a second, so the game's page can show it while a big save goes up. It counts what's handed
+/// to the connection, so it reaches 100 a moment before the site answers.
+fn progress_body(app: &AppHandle, id: &str, bytes: std::sync::Arc<Vec<u8>>) -> reqwest::Body {
+    let (app, id) = (app.clone(), id.to_string());
+    let total = bytes.len();
+    let mut said = std::time::Instant::now();
+    let chunks = (0..total).step_by(PROGRESS_CHUNK).map(move |at| {
+        let end = (at + PROGRESS_CHUNK).min(total);
+        let now = std::time::Instant::now();
+        if end == total || now.duration_since(said) >= PROGRESS_EVERY {
+            said = now;
+            let _ = app.emit("save-progress", json!({"id": id, "pct": percent(end, total)}));
+        }
+        Ok::<_, std::io::Error>(bytes[at..end].to_vec())
+    });
+    reqwest::Body::wrap_stream(futures_util::stream::iter(chunks))
+}
+
 /// Says "idle" when the work it covers ends, on every way out of it (errors included).
 pub(crate) struct Working {
     app: AppHandle,
@@ -973,21 +1005,26 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     let made_at = man.made.max(earliest);
     let (made, played) = (made_at.to_string(), man.played.to_string());
     let size = body.len() as u64;
+    let body = std::sync::Arc::new(body);
     let url = api();
-    let req = st
-        .http
-        .put(&url)
-        .query(&[("a", "save-put"), ("game", &cloud_id(&st, id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
-        .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
-        .header("Content-Type", "application/zip")
-        .body(body)
-        .timeout(std::time::Duration::from_secs(300));
+    // Built twice: the body is a stream, read once, and the spare is for sending it again with
+    // ECH (ech.rs). The length is set so it goes up whole, not in chunks the site has to join.
+    let put = || {
+        st.http
+            .put(&url)
+            .query(&[("a", "save-put"), ("game", &cloud_id(&st, id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
+            .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
+            .header("Content-Type", "application/zip")
+            .header("Content-Length", size)
+            .body(progress_body(app, id, body.clone()))
+            .timeout(std::time::Duration::from_secs(300))
+    };
     // The site resting for saves: not a try of this copy, so its own clock isn't moved.
     if !crate::net::forced() && crate::net::resting(&save_url("save-put"), true) {
         return Err(Error::Net("Can't reach recomplauncher.com right now.".into()));
     }
     let _working = working(app, id, "up");
-    let r = match crate::net::send(req, &save_url("save-put"), true).await {
+    let r = match crate::net::send_with_spare(put(), put(), &save_url("save-put"), true).await {
         Ok(r) => r,
         Err(e) => {
             copy_failed(id, name, if matches!(e, Error::Net(_)) { "no answer, cut off or too slow" } else { "error" });
@@ -3130,6 +3167,26 @@ mod status_tests {
         let local = vec![saves::Copy { name: "200.zip".into(), when: 200, size: 1, files: 1, hash: "b".into(), device: String::new(), played: 0 }];
         let s = saves::State { synced_hash: "a".into(), ..Default::default() };
         assert_eq!(waiting_copies(&local, &s), 0);
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::percent;
+
+    #[test]
+    fn half_a_save_sent_is_fifty_percent() {
+        assert_eq!(percent(50, 100), 50);
+    }
+
+    #[test]
+    fn percent_rounds_down_so_it_says_100_only_when_all_is_sent() {
+        assert_eq!(percent(999, 1000), 99);
+    }
+
+    #[test]
+    fn an_empty_save_is_all_sent() {
+        assert_eq!(percent(0, 0), 100);
     }
 }
 

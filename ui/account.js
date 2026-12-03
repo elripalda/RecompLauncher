@@ -359,6 +359,16 @@ function unknownCard(id) {
 // the way out is telling the developer.
 const FOLDER_SET_TOO_BIG = N_('Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.');
 
+const cardLabel = (b) => `${esc(b.label)}${b.note ? ` <small>· ${esc(b.note)}</small>` : ''}`;
+
+// The Saves tab's status heading alone, for the percentage of a save going up.
+function paintSaveCard(sid) {
+  if (inTV() || S.view !== 'game' || S.tab !== 'saves' || saveIdOf(S.arg) !== sid) return;
+  const el = $(`[data-save-label="${CSS.escape(sid)}"]`);
+  const b = el && saveBadgeFor(S.arg);
+  if (b) el.innerHTML = cardLabel(b);
+}
+
 // Where its saves stand, in the same words and colours as the line above Play, and the one thing
 // to do about it.
 function saveStatusCard(id, s) {
@@ -369,7 +379,6 @@ function saveStatusCard(id, s) {
   const phase = S.savePhase[sid], running = S.running.has(parentId(sid));
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const picked = s.spots.some((p) => p.from === 'player');
-  const note = b.note ? ` <small>· ${esc(b.note)}</small>` : '';
   const rows = b.rows.map(([k, v]) => `${k}: ${v}`).join(' · ');
   const text = statusCardText(st, b, picked);
   const offline = st.problem && st.problem.kind === 'offline' && s.status;
@@ -379,7 +388,7 @@ function saveStatusCard(id, s) {
   const url = step && step.url ? ` data-url="${esc(step.url)}"` : '';
   const btn = step ? `<button type="button" class="btn sm main" data-act="${step.act}" data-id="${esc(id)}"${url}${s.busy ? ' disabled' : ''}>${esc(t(step.label))}</button>` : '';
   return `<div class="card svs sb-${b.tone}" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon(b.mark, 30)}</span>
-    <div class="k"><b>${esc(b.label)}${note}</b>${text ? `<span>${esc(text)}</span>` : ''}${rows ? `<small>${esc(rows)}</small>` : ''}</div>
+    <div class="k"><b data-save-label="${esc(sid)}">${cardLabel(b)}</b>${text ? `<span>${esc(text)}</span>` : ''}${rows ? `<small>${esc(rows)}</small>` : ''}</div>
     <span class="acts">${btn}</span></div>${help}${space}</div>`;
 }
 
@@ -607,6 +616,10 @@ S.savePhase = {};
 // A newer save another PC made, that Play brings in by itself (saves_peek, or the Saves tab's
 // saves_info): the one thing the status needs the website for.
 S.saveNext = {};
+// How far a save going up has got (the save-progress event), and when it started. The percentage
+// waits a second: most saves are up before then, and a number flashing 0 to 100 reads as a glitch.
+const upProgress = {};
+const UP_PCT_AFTER = 1000;
 const statLoading = new Set();
 const peekLoading = new Set();
 
@@ -751,7 +764,16 @@ function saveBadgeFor(id) {
   const phase = S.savePhase[sid], running = S.running.has(parentId(sid));
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const b = next ? incomingBadge(next) : saveBadgeInfo(st, phase, running);
+  const pct = !next && b.mark === 'up' ? upPercent(sid) : '';
+  if (pct) b.note = pct;
   return { ...b, tip: badgeTip(b) };
+}
+
+// "42%" for a save going up, once it's been going a second; '' before, or with no progress yet.
+function upPercent(sid) {
+  const p = upProgress[sid];
+  if (!p || p.pct == null || Date.now() - p.at < UP_PCT_AFTER) return '';
+  return `${p.pct}%`;
 }
 
 function badgeInner(pageId) {
@@ -1235,13 +1257,26 @@ T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(
 T.event.listen('save-sync', ({ payload }) => {
   const sid = payload && payload.id;
   if (!sid) return;
+  if (payload.phase === 'up') upProgress[sid] = { at: Date.now(), pct: null };
   if (payload.phase !== 'idle') {
     S.savePhase[sid] = payload.phase;
     paintSaveBadges(sid);
     return refreshSavesTab(sid);
   }
   delete S.savePhase[sid];
+  delete upProgress[sid];
   loadSaveStatus(sid);
+});
+// How far a save going up has got, a few times a second. Only the status text is redrawn, not the
+// whole Saves tab, so the page doesn't rebuild under the player while it goes up.
+T.event.listen('save-progress', ({ payload }) => {
+  const sid = payload && payload.id;
+  const p = sid && upProgress[sid];
+  if (!p) return;
+  p.pct = payload.pct;
+  if (!upPercent(sid)) return;
+  paintSaveBadges(sid);
+  paintSaveCard(sid);
 });
 
 // Who's signed in: what's remembered first, then the website's answer.

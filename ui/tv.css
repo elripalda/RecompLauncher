@@ -1130,7 +1130,7 @@ body.light .tv-badge.soon{color:#1a1400}
 .tv-sbadge{--c:#8B97AA;margin:0;display:inline-flex;align-items:center;gap:10px;font-size:22px;font-weight:700;color:var(--c)}
 .tv-sbadge.sb-ok,.tv-svs.sb-ok{--c:#3ee08f}.tv-sbadge.sb-cy,.tv-svs.sb-cy{--c:#34F2E8}.tv-sbadge.sb-warn,.tv-svs.sb-warn{--c:#f5b83d}.tv-sbadge.sb-bad,.tv-svs.sb-bad{--c:#ff7a7a}
 .tv-sbadge svg{flex:none}
-.tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0)}
+.tv-sbadge small{font-size:20px;font-weight:600;color:var(--tvsoft,#c9d3e0);font-variant-numeric:tabular-nums}
 .tv-sbadge small::before{content:"· "}
 /* A short green mark after a sheet item's label: "Newer" on the save made later when both changed, and "New option" on Setup Options. */
 .tv-newer{margin-left:12px;font-style:normal;font-size:19px;font-weight:700;color:#3ee08f}
