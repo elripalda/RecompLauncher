@@ -329,9 +329,11 @@ jobs:
           notes="docs/PATCH-NOTES-$major_minor${beta:+-beta-$beta}.md"
           # The notes file's own heading isn't repeated in the release.
           if [ -f "$notes" ]; then sed '1{/^# /d}' "$notes" | sed '/./,$!d' > body.md; else : > body.md; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # A draft from an earlier run of this tag is rebuilt, never made twice (the release list
+          # can lag, so it's asked a few times before a new draft is made).
+          if id=$(bash tools/release-id.sh "$TAG" 3); then
             # Only ever a draft: a published release is never changed from here.
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .draft)" != "true" ]; then
               echo "$TAG is already published; nothing was changed." >&2
               exit 1
             fi
@@ -348,6 +350,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.name) \(.digest // \"\")\"" \
+          id=$(bash tools/release-id.sh "$TAG") || { echo "::error::No draft for $TAG."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.assets[] | "\(.name) \(.digest // "")"' \
             | bash tools/check-release-files.sh "$TAG"
