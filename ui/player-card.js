@@ -7,8 +7,6 @@
   // show: profiles switched off, or a hidden profile).
   const P = S.prof = { me: null, of: '' };
   const GOLD = '#FFC857';
-  // A colour from the website is used only when it is one (#RRGGBB).
-  const colour = (c, or) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? String(c) : or);
   // A picture from the website: only out of its own media folder, through the picture cache.
   const pic = (u) => (/^(https:\/\/(www\.)?recomp(store|launcher)\.com)?\/media\/[A-Za-z0-9._\/%-]+$/.test(String(u || '')) ? media(String(u)) : '');
 
@@ -21,7 +19,7 @@
     const frame = r.style === 'art' ? pic(r.art) : '';
     const cls = frame ? ' pf-art' : r.style === 'split' ? ' pf-split' : '';
     const p = r.style === 'level' ? (level && level.max ? 100 : Math.max(0, Math.min(100, Number(level && level.pct) || 0))) : 100;
-    return `<span class="pf-av${cls}" style="--s:${size}px;--p:${p};--ring:${colour(r.c1, GOLD)};--ring2:${colour(r.c2, '#EEF3F9')}"><i>${face}</i>${frame ? `<img class="pf-av-frame" src="${esc(frame)}" alt="">` : ''}</span>`;
+    return `<span class="pf-av${cls}" style="--s:${size}px;--p:${p};--ring:${bdgColour(r.c1, GOLD)};--ring2:${bdgColour(r.c2, '#EEF3F9')}"><i>${face}</i>${frame ? `<img class="pf-av-frame" src="${esc(frame)}" alt="">` : ''}</span>`;
   }
 
   // The signed-in player's card, when it's theirs (the account can change under it).
@@ -30,23 +28,22 @@
     return u && u.username && P.me && P.of === String(u.username).toLowerCase() ? P.me : null;
   }
 
-  // The card at the top of Settings > Account: who they are at a glance, on their calling card.
-  function pfCard(c) {
+  // The top of a player's card: who they are at a glance, on their calling card. acts is a page's
+  // own buttons for it (already HTML), shown at its end.
+  function pfHero(c, acts) {
     const u = c.user || {}, lv = c.level || {}, st = c.stats || {};
     const art = c.card ? pic(c.card.art) : '';
     const tone = c.card && Array.isArray(c.card.tone) ? c.card.tone : [];
     const pos = { top: 'center 20%', center: 'center 46%', bottom: 'center 72%' }[(c.card && c.card.pos) || 'center'] || 'center 46%';
     const meta = [
-      c.title && c.title.name ? `<b style="color:${colour(c.title.color, GOLD)}">${esc(c.title.name)}</b>` : '',
+      c.title && c.title.name ? `<b style="color:${bdgColour(c.title.color, GOLD)}">${esc(c.title.name)}</b>` : '',
       st.rank ? `<span>${esc(tf('Rank #{rank} of {players} players', { rank: fmtNum(st.rank), players: fmtNum(st.players || 0) }))}</span>` : '',
       c.country && c.country.name ? `<span>${esc(c.country.name)}</span>` : '',
     ].filter(Boolean).join('<i></i>');
     const next = c.next && Array.isArray(c.next.items) && c.next.items.length ? tf('Next reward at Level {n}: {what}', { n: c.next.level, what: c.next.items[0].name }) : '';
     const left = Math.max(0, (Number(lv.need) || 0) - (Number(lv.into) || 0));
     const pct = lv.max ? 100 : Math.max(0, Math.min(100, Number(lv.pct) || 0));
-    const stat = (n, name) => `<div><strong>${esc(n)}</strong><span>${esc(name)}</span></div>`;
-    return `<div class="pf-card">
-      <div class="pf-hero" style="--t1:${colour(tone[0], '#16233a')};--t2:${colour(tone[1], '#0f1829')}">
+    return `<div class="pf-hero" style="--t1:${bdgColour(tone[0], '#16233a')};--t2:${bdgColour(tone[1], '#0f1829')}">
         ${art ? `<div class="pf-hero-art" style="background-image:url('${esc(art)}');background-position:${pos}"></div>` : ''}
         <div class="pf-hero-in">
           ${pfAvatar(u, c.ring, lv, 84)}
@@ -56,8 +53,17 @@
             <div class="pf-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(tf('Level {n}', { n: Number(lv.level) || 1 }))}"><i style="width:${pct}%"></i></div>
             <div class="pf-prog-t"><span>${esc(lv.max ? t('Top level reached') : tf('{n} points to Level {level}', { n: left, level: (Number(lv.level) || 1) + 1 }))}</span>${next ? `<span>${esc(next)}</span>` : ''}</div>
           </div>
+          ${acts ? `<div class="pf-acts">${acts}</div>` : ''}
         </div>
-      </div>
+      </div>`;
+  }
+
+  // The card at the top of Settings > Account: the hero, and their numbers under it.
+  function pfCard(c) {
+    const st = c.stats || {};
+    const stat = (n, name) => `<div><strong>${esc(n)}</strong><span>${esc(name)}</span></div>`;
+    return `<div class="pf-card">
+      ${pfHero(c)}
       <div class="pf-stats">${stat(fmtNum(st.points || 0), t('Points'))}${stat(fmtNum(st.score || 0), t('Score'))}${stat(fmtNum(st.unlocks || 0), t('Unlocks'))}${stat(fmtNum(st.mastered || 0), t('Mastered'))}${stat(fmtNum(st.beaten || 0), t('Beaten'))}${stat(st.played ? fmtTime(st.played) : '0', t('Played'))}</div>
     </div>`;
   }
@@ -83,5 +89,5 @@
   // New unlocks reached the account: the level or what they wear may have changed.
   T.event.listen('ach-profile', () => loadMyCard());
 
-  Object.assign(window, { pfAvatar, pfCard, myCard, loadMyCard });
+  Object.assign(window, { pfAvatar, pfHero, pfCard, myCard, loadMyCard });
 })();

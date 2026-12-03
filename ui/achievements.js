@@ -69,6 +69,12 @@ function achConsole(c) {
     if (!(p > 0)) return t('Nobody yet');
     return tf('{pct}% of players', { pct: p < 0.1 ? '<0.1' : p < 1 ? p.toFixed(1) : String(Math.round(p)) });
   };
+  // The same share on its own, written the way the player's language writes a percentage: "0.4%".
+  const rarityPct = (rate) => {
+    const r = Number(rate) || 0;
+    const pct = (x, digits) => new Intl.NumberFormat(curLocale(), { style: 'percent', maximumFractionDigits: digits }).format(x);
+    return r < 0.001 ? '<' + pct(0.001, 1) : r < 0.01 ? pct(r, 1) : pct(r, 0);
+  };
   // Leaderboard values read the same everywhere (the site and the core use the same rules).
   function fmtValue(v, format) {
     v = Math.trunc(Number(v) || 0);
@@ -366,6 +372,8 @@ function achConsole(c) {
   const FLAGP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>';
   const CROWN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>';
   const EXT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>';
+  const SHARE = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+  const LINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>';
   const TERMS = `Recomp Achievements is in beta. Things will change, and unlocks or points may be reset while we work on it.
 What we collect:
 - Your username, and the achievements you unlock: the game, which achievement, and when.
@@ -504,7 +512,12 @@ Your account's Terms and Privacy still apply.`;
     const rk = (n) => (n ? '#' + fmtN(n) : '');
     const SCORE_NOTE = t('Points weighted by how rare each achievement is.');
     const profBtn = u.username ? `<button type="button" class="btn sm" data-act="url" data-url="${esc(profileUrl(u.username))}">${EXT}${esc(t('View Your Profile on the Web'))}</button>` : '';
-    const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}</h2><span>${esc(line)}</span></div>${profBtn}
+    // With a gamer profile, the top of the page is their card as the website shows it.
+    const card = myCard();
+    const top = card
+      ? pfHero(card, `<button type="button" class="btn sm" data-ach="share">${SHARE}${esc(t('Share My Card'))}</button>${profBtn}`)
+      : `${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}</h2><span>${esc(line)}</span></div>${profBtn}`;
+    const prof = `<section class="card achp-prof${card ? ' has-card' : ''}">${top}
       <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank), '', TROPHY, 'gold')}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE, SPARK, 'cyan')}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'), '', '', FLAGP, 'silver')}${stat(fmtN(p.mastered_count || 0), t('Mastered'), '', '', CROWN, 'gold')}</div>
       <p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(SCORE_NOTE)}</span></p></section>`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
@@ -541,7 +554,18 @@ Your account's Terms and Privacy still apply.`;
     const evs = p.events || [];
     const evHtml = evs.length ? `<div class="achp-grid" style="--c:${cols(evs.length, 3)}">${evs.map((e) => `<div class="card achp-ev${e.won ? ' won' : ''}"><span class="achp-ev-ic">${STARP}</span><div><strong>${esc(e.title || '')}</strong>${e.won ? `<span class="achp-ev-done">${esc(t('Finished'))}</span>` : `${bar(Number(e.have) || 0, Number(e.goal) || 0, true)}<small>${esc(tf('{n} of {total}', { n: fmtN(Number(e.have) || 0), total: fmtN(Number(e.goal) || 0) }))}</small>`}</div></div>`).join('')}</div>` : '';
     const sec = (h, inner, link) => `<section class="achp-sec"><div class="achp-sec-h"><h3>${esc(h)}</h3>${link || ''}</div>${inner}</section>`;
-    return `<div class="achp-pane">${evHtml ? sec(t('Events'), evHtml) : ''}${sec(t('Keep Going'), keep, `<button type="button" class="achp-link" data-ach="ptab" data-k="games">${esc(t('All Games'))}</button>`)}${sec(t('Recent Unlocks'), rec)}${sec(t('Beaten and Mastered'), mast)}${askCard()}</div>`;
+    const note = (text) => `<span class="achp-sec-n">${esc(text)}</span>`;
+    // From their gamer profile, as the website shows them: the mastered games they put on show,
+    // the badges they wear and their rarest unlocks.
+    const card = myCard() || {};
+    const shown = (card.showcase || []).slice(0, 3);
+    const show = shown.length ? sec(t('Trophy Showcase'), `<div class="achp-grid" style="--c:${shown.length}">${shown.map((g) => `<button type="button" class="card achp-prog achp-show" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong><span class="achp-show-m">${TROPHY}${esc(g.mastered_at ? tf('Mastered {d}', { d: date(g.mastered_at * 1000) }) : t('Mastered'))}</span><small>${esc([tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0) }), tf('{n} pts', { n: fmtN(g.points || 0) }), g.played >= 60 ? fmtTime(g.played) : ''].filter(Boolean).join(' · '))}</small></div></button>`).join('')}</div>`, note(t('Mastered games on show'))) : '';
+    const worn = card.badges || [];
+    const bdgs = worn.length ? sec(t('Badges'), `<div class="card achp-list achp-rares">${worn.map((b) => `<div class="achp-un">${bdgItem(b, 36)}<div><strong>${esc(b.name || '')}</strong><small>${esc(b.how || '')}</small></div></div>`).join('')}</div>`, note(tf('{n} of {total}', { n: fmtN(worn.length), total: fmtN(Math.max(worn.length, Number(card.badges_total) || 0)) }))) : '';
+    const rares = (card.rarest || []).filter((r) => r.rarity != null && r.title).slice(0, 4);
+    const rare = rares.length ? sec(t('Rarest Unlocks'), `<div class="card achp-list achp-rares">${rares.map((r) => `<button type="button" class="achp-un" data-ach="open-game" data-id="${esc(r.game)}">${bdgDraw(BDG_HEX, BDG_ICONS.gem, '#FFC857', 36)}<div><strong>${esc(r.title)}</strong><small>${esc(nameOf({ id: r.game, name: r.label || r.name }))}</small></div><span class="achp-pts">${esc(rarityPct(r.rarity))}</span></button>`).join('')}</div>`, note(t('Share of players who have it'))) : '';
+    const pair = bdgs && rare ? `<div class="achp-two">${bdgs}${rare}</div>` : bdgs || rare;
+    return `<div class="achp-pane">${evHtml ? sec(t('Events'), evHtml) : ''}${sec(t('Keep Going'), keep, `<button type="button" class="achp-link" data-ach="ptab" data-k="games">${esc(t('All Games'))}</button>`)}${sec(t('Recent Unlocks'), rec)}${show}${pair}${sec(t('Beaten and Mastered'), mast)}${askCard()}</div>`;
   }
   const askCard = () => `<section class="card achp-ask"><div><strong>${esc(t('Don\'t See a Game You Want?'))}</strong><span>${esc(t('Ask its developer to add Recomp Achievements. It\'s free, and most developers are happy to hear a game is wanted.'))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${WEB}">${esc(t('How Developers Add It'))}</button></section>`;
 
@@ -592,6 +616,28 @@ Your account's Terms and Privacy still apply.`;
     }
     return `<div class="achp-pane"><div class="achp-top"><span class="muted">${esc(score ? t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.') : t('Only Ranked points count.'))}</span><div class="achp-tools">${sw}${picker}</div></div>
       <div class="card achp-lb"><div class="achp-lr hd"><span>#</span><span></span><span>${esc(t('Player'))}</span><span class="achp-num">${esc(score ? t('Score') : t('Points'))}</span><span class="achp-num">${esc(t('Unlocks'))}</span><span class="achp-num">${esc(t('Mastered'))}</span></div>${body}</div>${gameBoards}</div>`;
+  }
+
+  // Share My Card: their card as a picture (what a link to their profile shows wherever it's
+  // pasted; the website draws it) and their short address to copy.
+  function shareCard() {
+    const u = user();
+    if (!u || !u.username) return;
+    const name = encodeURIComponent(u.username);
+    const url = `https://recomplauncher.com/u/${name}`;
+    // Their card as it is now (the one a link shows can be a few minutes behind).
+    const src = webUrl(`/og/u/${name}.jpg?fresh=1&t=${Date.now()}`);
+    const m = modal(`<h2>${esc(t('Share My Card'))}</h2><p>${esc(t('This is what people see when you share your link.'))}</p>
+      <div class="achp-share-pic"><img src="${esc(src)}" width="1200" height="630" alt="${esc(tf('{name} on RecompLauncher', { name: u.username }))}"></div>
+      <div class="achp-share-url">${esc(url.replace(/^https:\/\//, ''))}</div>
+      <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Close'))}</button><button type="button" class="btn main" data-x="copy">${LINK}${esc(t('Copy Link'))}</button></div>`, async (x) => {
+      if (x.dataset.x !== 'copy') return;
+      try { await navigator.clipboard.writeText(url); toast(t('Copied.')); } catch (e) { toast(t('Couldn\'t copy.'), true); }
+    }, t('Share My Card'));
+    m.classList.add('achp-share');
+    // The picture's place is held (and shimmers) until the website has drawn it.
+    const img = $('.achp-share-pic img', m);
+    img.addEventListener('load', () => img.parentNode.classList.add('on'));
   }
 
   // ---------- the intro page (signed out) ----------
@@ -680,6 +726,7 @@ Your account's Terms and Privacy still apply.`;
     const k = b.dataset.ach;
     if (k === 'ptab') { A.ptab = b.dataset.k; redraw(); if (A.ptab === 'lb') loadBoard(A.bgame); }
     else if (k === 'gfilter') { A.gfilter = b.dataset.k; redraw(); }
+    else if (k === 'share') shareCard();
     else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; redraw(); loadBoard(A.bgame); }
     else if (k === 'open-game') { const id = b.dataset.id; if (!id || !(byId(id) || S.library[id])) return; S.nextTab = A.allowed ? 'ach' : 'overview'; go('game', id); }
     else if (k === 'to-apply') { const f = $('#achp-apply'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
