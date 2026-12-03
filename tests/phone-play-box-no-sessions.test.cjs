@@ -20,3 +20,11 @@ test('with sessions it still shows all five numbers', () => {
 test('a lone tile spans the whole row', () => {
   assert.match(css, /\.ph-play>div:only-child\{grid-column:1\/-1\}/);
 });
+
+// On the game page the box is a 3-column table with a filler cell, so a lone tile sat in one
+// column with an empty half beside it.
+test("on the game page a lone tile isn't left beside an empty filler", () => {
+  assert.match(box, /class="ph-play\$\{nums\.length === 1 \? ' one' : ''\}"/);
+  assert.match(css, /\.ph-gpb>\.ph-play\.one\{grid-template-columns:1fr\}/);
+  assert.match(css, /\.ph-gpb>\.ph-play\.one::after\{display:none\}/);
+});

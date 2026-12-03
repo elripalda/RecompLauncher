@@ -1127,6 +1127,9 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
 .ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
 .ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+/* Only the time played (no session counted yet): one box across the row, not one cell and an empty filler beside it. */
+.ph-gpb>.ph-play.one{grid-template-columns:1fr}
+.ph-gpb>.ph-play.one::after{display:none}
 /* What's In It: the recomp's features as one even list with their icons, after About */
 .ph-win{display:flex;flex-direction:column;gap:8px}
 .ph-win h2{font:700 17px var(--ff);margin:0}
