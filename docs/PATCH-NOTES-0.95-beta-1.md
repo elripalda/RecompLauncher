@@ -29,7 +29,7 @@ We no longer write our own setup profiles for recomps. **Each game's developer n
 
 ## ✨ New Features
 
-- **A New Look**: rounder corners, flat buttons, an icon for each feature on game pages, a panel beside Play and a cleaner Catalog panel. Big Picture and the Android app share the same style.
+- **A New Look**: rounder corners, flat buttons, an icon for each feature on game pages and a cleaner Catalog panel. Big Picture and the Android app share the same style.
 - **Recomp Achievements Open Beta**: anyone who's signed in can earn achievements. Unlocks still waiting to reach your profile show in the Achievements tab, and the game page tab is marked Beta.
 - **Linux and Mac Builds From Their Own Release**: when a developer ships the Linux or Mac build in a separate release, you get that build. It installs, updates and shows as up to date like any other. (Thanks @Xarishark)
 - **Keep Found Games Out of Your Library**: a new setting keeps games that RecompLauncher finds on your drives out of your Library. (Thanks @Magikdidi24)
