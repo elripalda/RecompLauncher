@@ -6,6 +6,8 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+// The label the button shows: the one of its stacked labels that isn't hidden.
+const shown = (html) => html.match(/<span>([^<]*)<\/span>/)[1];
 
 // Downloads' Check for Updates with the game check and the launcher check answered by the test.
 function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {}) {
@@ -28,31 +30,34 @@ function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {
 test('the button counts the game updates it found', async () => {
   const c = page({ games: { a: 'v2', b: 'v2' } });
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /class="btn sm main"[^]*2 Updates Found/);
+  assert.match(c.checkAllBtn(), /class="btn sm main"/);
+  assert.equal(shown(c.checkAllBtn()), '2 Updates Found');
 });
 
 test('a new RecompLauncher alone leaves the button at Up to Date', async () => {
   const c = page({ games: {} });
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /class="btn sm ok"[^]*Up to Date/);
+  assert.match(c.checkAllBtn(), /class="btn sm ok"/);
+  assert.equal(shown(c.checkAllBtn()), 'Up to Date');
 });
 
 test('an update for a game that is no longer installed is not counted', async () => {
   const c = page({ games: { gone: 'v2' } });
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /Up to Date/);
+  assert.equal(shown(c.checkAllBtn()), 'Up to Date');
 });
 
 test('a launcher check that fails says Couldn\'t Check', async () => {
   const c = page({ selfOk: false });
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /class="btn sm bad"[^]*Couldn't Check/);
+  assert.match(c.checkAllBtn(), /class="btn sm bad"/);
+  assert.equal(shown(c.checkAllBtn()), "Couldn't Check");
 });
 
 test('a game check that fails says Couldn\'t Check', async () => {
   const c = page({ gamesOk: false });
   await c.checkAll();
-  assert.match(c.checkAllBtn(), /Couldn't Check/);
+  assert.equal(shown(c.checkAllBtn()), "Couldn't Check");
 });
 
 test('one press checks the games and the launcher, both asked fresh', async () => {
@@ -74,7 +79,8 @@ test('a second press within a minute reuses the last answers', async () => {
 test('while it checks, the button is disabled and says Checking…', () => {
   const c = page();
   c.S.updBtn = { busy: true };
-  assert.match(c.checkAllBtn(), /disabled>[^]*Checking…/);
+  assert.match(c.checkAllBtn(), / disabled>/);
+  assert.equal(shown(c.checkAllBtn()), 'Checking…');
 });
 
 test('under the button: when the games were last looked at', () => {
@@ -128,4 +134,22 @@ test('a game check that worked records when it looked', async () => {
   const g = gameCheck({});
   await g.c.checkUpdates(false);
   assert.ok(g.S.updLookedAt > 0);
+});
+
+test('the line under the button stays while it checks, so the button does not move', () => {
+  const c = page();
+  c.S.updLookedAt = Date.now();
+  c.S.updBtn = { busy: true };
+  assert.match(c.checkAllBtn(), /<small>Checked just now<\/small>/);
+  c.S.updLookedAt = 0;
+  assert.match(c.checkAllBtn(), /<small><\/small>/);
+});
+
+test('every state carries all labels, so the button keeps one width', () => {
+  const c = page();
+  const count = (html) => html.match(/<span( class="ghost" aria-hidden="true")?>[^<]*<\/span>/g).length;
+  const idle = c.checkAllBtn();
+  c.S.updBtn = { busy: true };
+  assert.equal(count(c.checkAllBtn()), count(idle));
+  assert.equal(count(idle), 5);
 });

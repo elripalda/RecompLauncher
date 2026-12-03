@@ -362,5 +362,5 @@ test('no Built pill on a game that never built after an update', () => {
 
 test('the Downloads header has Check for Updates, with when the games were last looked at', () => {
   const html = desktopPage([], {}, { updLookedAt: Date.now() - 3 * 60e3 });
-  assert.match(html, /<div class="head">.*<div class="dl-check"><button type="button" class="btn sm" data-act="check-all">.*Check for Updates<\/span><\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
+  assert.match(html, /<div class="head">.*<div class="dl-checkall"><button type="button" class="btn sm" data-act="check-all">.*<span>Check for Updates<\/span>.*<\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
 });

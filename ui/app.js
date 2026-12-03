@@ -5293,9 +5293,14 @@ function checkAllBtn() {
     glyph = icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 2.6);
     label = t('Up to Date');
   }
-  const when = st.busy ? '' : checkedAgo();
-  const btn = `<button type="button" class="btn sm${look}" data-act="check-all"${st.busy ? ' disabled' : ''}>${glyph}<span>${esc(label)}</span></button>`;
-  return `<div class="dl-check">${btn}${when ? `<small>${esc(when)}</small>` : ''}</div>`;
+  // Kept while it checks, and the line kept even when empty: the button stays put.
+  const when = checkedAgo();
+  // Every label it can show, stacked in one spot with only the current one visible: the button is as
+  // wide as the longest, so it doesn't change size between states, in any language.
+  const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date'), tn(st.found || 2, '1 Update Found', '{n} Updates Found')];
+  const labels = all.map((l) => (l === label ? `<span>${esc(l)}</span>` : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
+  const btn = `<button type="button" class="btn sm${look}" data-act="check-all"${st.busy ? ' disabled' : ''}>${glyph}<span class="dl-checkall-l">${labels}</span></button>`;
+  return `<div class="dl-checkall">${btn}<small>${esc(when)}</small></div>`;
 }
 // Downloads, one page: what's downloading or building (what's moving on top,
 // then every one waiting), the game updates that are ready, what didn't finish, and Recent. The
