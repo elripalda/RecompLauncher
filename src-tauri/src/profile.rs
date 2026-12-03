@@ -1746,12 +1746,15 @@ impl File {
     }
 
     /// How the file writes `=`: `key=value` or `key = value`, so a new line reads like the rest
-    /// (some games don't trim the spaces).
+    /// (some games don't trim the spaces). With no key to copy, INI gets `key=value` (every
+    /// reader takes it) and TOML its usual `key = value`.
     fn eq_style(&self) -> &'static str {
         let re = regex_lite::Regex::new(r"^\s*[A-Za-z0-9_.\-]+(\s*)=(\s*)\S").unwrap();
         match self.lines.iter().find_map(|l| re.captures(l).map(|c| (c[1].is_empty(), c[2].is_empty()))) {
             Some((true, true)) => "=",
-            _ => " = ",
+            Some(_) => " = ",
+            None if self.format == "ini" => "=",
+            None => " = ",
         }
     }
 
@@ -3682,7 +3685,7 @@ mod tests {
         let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["game.exe"]},
             "config":[{"format":"ini","file":[{"path":"{install}/game.ini"}],"new":{"vsync":"1"}}]}"#).unwrap();
         p.prepare(&dir, None).unwrap();
-        assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync = 1");
+        assert_eq!(std::fs::read_to_string(dir.join("game.ini")).unwrap().trim(), "vsync=1");
     }
 
     #[cfg(unix)]
@@ -4408,6 +4411,31 @@ mod tests {
         f.set("video/vsync", "false");
         f.save().unwrap();
         assert_eq!(std::fs::read_to_string(&t).unwrap(), "fullscreen = true\nframe_rate = \"60\"\n\n[video]\nvsync = false\n");
+    }
+
+    #[test]
+    fn new_keys_follow_the_file_or_the_format() {
+        let d = tmp("eqstyle");
+        let write = |name: &str, format: &str, before: Option<&str>, set: &[(&str, &str)]| {
+            let p = d.join(name);
+            if let Some(b) = before {
+                std::fs::write(&p, b).unwrap();
+            }
+            let mut f = File::open(p.clone(), format);
+            for (k, v) in set {
+                f.set(k, v);
+            }
+            f.save().unwrap();
+            std::fs::read_to_string(&p).unwrap()
+        };
+        // A new INI file: no spaces, some games' readers don't trim them.
+        assert_eq!(write("new.ini", "ini", None, &[("Width", "1920"), ("Video/VSync", "1")]), "Width=1920\n\n[Video]\nVSync=1\n");
+        // Only comments and a section: still nothing to copy.
+        assert_eq!(write("empty.ini", "ini", Some("; settings\n[Video]\n"), &[("Video/VSync", "1")]), "; settings\n[Video]\nVSync=1\n");
+        // An INI written `key = value` keeps its style for new keys.
+        assert_eq!(write("spaced.ini", "ini", Some("[Video]\nWidth = 1280\n"), &[("Video/Height", "720")]), "[Video]\nWidth = 1280\nHeight = 720\n");
+        // A new TOML file: its usual `key = value`.
+        assert_eq!(write("new.toml", "toml", None, &[("fullscreen", "true"), ("video/vsync", "false")]), "fullscreen = true\n\n[video]\nvsync = false\n");
     }
 
     #[test]
