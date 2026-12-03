@@ -22,8 +22,8 @@ Our first Android release. It runs on Android 8 or newer, on 64-bit phones, tabl
 
 Testing is over. Recomp Achievements is now in open beta, and anyone signed in to a RecompLauncher account can earn achievements in supported recomps, on PC and on Android.
 
-- **Earn Trophies as You Play**: unlocks pop up while you play, and the Achievements tab shows your trophies, points and progress for every game.
-- **Climb the Leaderboards**: see where you rank and show off your profile on [recomplauncher.com](https://recomplauncher.com/achievements).
+- **Earn Trophies as You Play**: unlocks pop up while you play and earn a gold star. The Achievements tab is your trophy case: your Points, Score, Beaten and Mastered each get their own trophy, next to your progress in every game.
+- **Climb the Leaderboards**: see where you rank, with gold, silver and bronze for the top three, and show off your profile on [recomplauncher.com](https://recomplauncher.com/achievements).
 - **Better Tracking**: games with achievements are easier to find, every game page has its own Achievements tab, and unlocks still on their way to your profile show as waiting instead of getting lost. Keep Going shows your progress like "1 of 54", and a Casual unlock you earn again live moves up to Ranked.
 - **Start Over**: Reset Achievements on a game's Achievements tab lets you earn them again from zero, for example to turn Casual unlocks into Ranked ones.
 - **Make Achievement Packs**: anyone can help make achievements for the games they love. Go to [recomplauncher.com/achievements](https://recomplauncher.com/achievements) and choose **Make Achievements** to join. Makers build each game's list together and get credit when it goes live.
