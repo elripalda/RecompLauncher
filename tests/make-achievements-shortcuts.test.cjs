@@ -33,7 +33,7 @@ test('Settings > General has a Make Achievements row under Community, with or wi
       SET_SECTIONS: [['about', 'About']], SET_ICONS: {}, DL_LIMITS: [0], OS_NAME: { windows: 'Windows' },
       okMark: () => '', ownedGames: () => [], homePinned: () => false, bgMode: () => '', setClock: () => {},
       autoInstall: () => false, autoUpdateAll: () => false, verName: String, discordUrl: () => discord,
-      KOFI: 'https://ko-fi.com/recomp', SITE: 'https://recomplauncher.com', HEART: '', DISCORD: '',
+      SUPPORT: 'https://recomplauncher.com/support', SITE: 'https://recomplauncher.com', HEART: '', DISCORD: '',
       starBanner: () => '',
     });
     c.window = c;

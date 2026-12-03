@@ -200,7 +200,7 @@ On Android there's no desktop view. There are two layouts instead:
   cover opens with the copy that was just tapped and swaps to the sharp one once it has decoded
   (`shownFirst`, `sharpen`), so it never flashes empty. Labels, buttons and headings on the phone
   are in title case (Display Size, Vibrate on Taps, Critic and Player Score); descriptions stay in
-  sentence case. About has Support Us (Ko-fi).
+  sentence case. About has Support Us (it opens recomplauncher.com/support; the website decides where that goes).
   The launcher's window opens before the core has finished starting, so the first `get_state` can
   come too early on a slow phone or emulator: app.js asks again for a few seconds. Settings that
   never came in are never written back (`S.settingsMissing`): a half-empty copy would be refused.

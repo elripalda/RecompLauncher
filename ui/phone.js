@@ -851,7 +851,7 @@
       <div class="ph-panel ph-set" data-key="about"><h3>${esc(t('About'))}</h3>
         ${link('lang', t('Language'), lang, 'data-act="lang"')}
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
-        ${link('heart', t('Support Us'), t('Help keep it running and growing, on Ko-fi'), 'data-act="kofi"')}
+        ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
         ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}</div></div>`;
   }
@@ -2318,7 +2318,7 @@
       }
       case 'discord': return invoke('open_url', { url: discordUrl() }).catch(fail);
       case 'site': return invoke('open_url', { url: SITE }).catch(fail);
-      case 'kofi': return invoke('open_url', { url: KOFI }).catch(fail);
+      case 'support': return invoke('open_url', { url: SUPPORT }).catch(fail);
       case 'copy-logs': {
         let log = '';
         try { log = await invoke('android_log'); } catch (e) { return fail(e); }
@@ -3179,7 +3179,7 @@
       ${head('about', t('About'))}
       ${go('lang', t('Language'), '', 'data-act="lang" data-key="s-lang"', lang)}
       ${go('discord', 'Discord', t('Help, news and other players'), 'data-act="discord" data-key="s-dc"')}
-      ${go('heart', t('Support Us'), t('Help keep it running and growing, on Ko-fi'), 'data-act="kofi" data-key="s-kofi"')}
+      ${go('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support" data-key="s-support"')}
       ${go('globe', 'recomplauncher.com', '', 'data-act="site" data-key="s-site"')}
       <div class="ph-bprow set" data-f data-key="s-ver"><span class="ph-col ph-grow"><span>${esc(tf('RecompLauncher {v}', { v: S.version || '' }))}</span><small>${esc(engine())}</small></span></div>
       <button type="button" class="ph-bprow ph-press" data-bp="exit" data-key="exitrow">${ic('phone', 's')}<span>${esc(t('Leave Big Picture Mode'))}</span></button></div></div>`;
