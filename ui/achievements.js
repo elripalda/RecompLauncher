@@ -182,6 +182,34 @@ function achConsole(c) {
     </div>`;
   }
 
+  // Start Over: a player takes a game's achievements off their profile to earn them again (the core
+  // does the work, ach_reset_game). Only once there's something to reset, and not while a maker
+  // tests a draft (those unlocks clear by themselves).
+  const resetRow = (id, d) => {
+    if (d.testing || !(d.unlocked || []).length) return '';
+    return `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Start Over'))}</b><span>${esc(t('Take this game\'s achievements off your profile and earn them again.'))}</span></div><button type="button" class="btn sm danger" data-ach="reset-game" data-id="${esc(id)}">${esc(t('Reset Achievements'))}</button></div>`;
+  };
+  function resetGame(id) {
+    const name = (byId(id) || S.library[id] || {}).name || id;
+    const g = (S.library && S.library[id]) || {};
+    // An Xbox 360 game keeps its own achievement file, which the reset moves aside.
+    const ownFile = !!(A.games[id] || {}).found;
+    const what = ownFile
+      ? t('Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game\'s own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.')
+      : t('Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.');
+    modal(`<h2>${esc(tf('Reset achievements for {name}?', { name }))}</h2><p>${esc(what)}</p><p class="muted">${esc(t('Your points and Mastered for this game go too. This can\'t be undone.'))}</p><div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep Them'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Reset'))}</button></div>`, async (x, close) => {
+      if (x.dataset.x !== 'yes') return;
+      close();
+      let r = {};
+      try { r = await invoke('ach_reset_game', { id, install: g.path || null }); } catch (err) { r = { error: 'offline' }; }
+      if (r.error === 'running') toast(t('Close the game first, then reset.'), true);
+      else if (r.error) toast(t('The website couldn\'t be reached, so nothing was reset. Try again in a moment.'), true);
+      else if (r.file_error) toast(t('Reset done, but the game\'s own achievement file couldn\'t be moved, so the game still shows them. Close anything using it and reset again.'), true);
+      else toast(tf('Achievements for {name} were reset.', { name }));
+      load(id, true);
+    }, t('Reset achievements'));
+  }
+
   window.achBody = (a) => {
     const id = a.id;
     const d = A.games[id];
@@ -211,7 +239,7 @@ function achConsole(c) {
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
       ${waitingRow(id, d)}
-      <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div></div>`;
+      <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
     let body = shown.length
       ? `<div class="card ach-list">${main.map((x) => row(x, d)).join('')}</div>`
       : `<div class="card"><p style="margin:0">${esc(t('No achievements for this game yet.'))}</p><p class="muted" style="margin:6px 0 0">${esc(t('A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.'))}</p></div>`;
@@ -306,6 +334,8 @@ function achConsole(c) {
       refreshGame();
     } else if (k === 'toast' || k === 'toast-m') {
       invoke('ach_test_toast', { id, mastered: k === 'toast-m' }).catch(() => {});
+    } else if (k === 'reset-game') {
+      resetGame(id);
     } else if (k === 'reset') {
       const name = (byId(id) || S.library[id] || {}).name || id;
       modal(`<h2>${esc(tf('Reset achievements for {name}?', { name }))}</h2><p>${esc(t('Its unlocks on this PC go, so they can be earned again. What the website has stays.'))}</p><div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep Them'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Reset'))}</button></div>`, async (x, close) => {

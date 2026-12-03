@@ -3740,5 +3740,14 @@
  "Copy Logs": "Salin Log",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Apa yang dilakukan launcher belakangan ini, untuk ditempel ke pengembang saat ada masalah",
  "Nothing logged yet.": "Belum ada yang dicatat.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalasi berhenti secara tak terduga. Coba lagi, dan jika terjadi lagi, laporkan dengan melampirkan launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Instalasi berhenti secara tak terduga. Coba lagi, dan jika terjadi lagi, laporkan dengan melampirkan launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Hapus pencapaian game ini dari profilmu dan raih lagi.",
+ "Reset Achievements": "Atur Ulang Pencapaian",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Semua pencapaian di game ini dihapus dari profilmu dan PC ini, jadi kamu bisa meraih semuanya lagi sebagai Ranked. File pencapaian milik game juga disisihkan (tetap di samping yang lama), jadi game menampilkannya terkunci lagi.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Semua pencapaian di game ini dihapus dari profilmu dan PC ini, jadi kamu bisa meraih semuanya lagi sebagai Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Poin dan Mastered-mu untuk game ini juga hilang. Ini tidak bisa dibatalkan.",
+ "Close the game first, then reset.": "Tutup game dulu, lalu atur ulang.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Situs tidak bisa dihubungi, jadi tidak ada yang diatur ulang. Coba lagi sebentar lagi.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Sudah diatur ulang, tapi file pencapaian milik game tidak bisa dipindahkan, jadi game masih menampilkannya. Tutup yang sedang memakainya lalu atur ulang lagi.",
+ "Achievements for {name} were reset.": "Pencapaian untuk {name} sudah diatur ulang."
 }

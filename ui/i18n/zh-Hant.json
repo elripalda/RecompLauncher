@@ -3741,5 +3741,14 @@
  "Copy Logs": "複製日誌",
  "What the launcher did lately, to paste for the developer when something goes wrong": "啟動器最近的操作紀錄，出問題時可貼給開發者",
  "Nothing logged yet.": "目前沒有紀錄。",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "安裝意外中止。請再試一次；如果再次發生，請附上 launcher-trail.log 回報。"
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "安裝意外中止。請再試一次；如果再次發生，請附上 launcher-trail.log 回報。",
+ "Take this game's achievements off your profile and earn them again.": "將這款遊戲的成就從你的個人檔案中移除，然後重新取得。",
+ "Reset Achievements": "重設成就",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "這款遊戲的所有成就都會從你的個人檔案和這台電腦中移除，你可以把它們全部重新以 Ranked 取得。遊戲本身的成就檔案也會被移到一旁（保留在舊檔案旁邊），因此遊戲會再次顯示為未解鎖。",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "這款遊戲的所有成就都會從你的個人檔案和這台電腦中移除，你可以把它們全部重新以 Ranked 取得。",
+ "Your points and Mastered for this game go too. This can't be undone.": "你在這款遊戲的點數和精通也會一併移除。此操作無法復原。",
+ "Close the game first, then reset.": "請先關閉遊戲，再重設。",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "無法連線到網站，所以沒有重設任何內容。請稍後再試。",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "已重設，但無法移動遊戲本身的成就檔案，所以遊戲中仍會顯示。請關閉正在使用它的程式後再重設一次。",
+ "Achievements for {name} were reset.": "{name} 的成就已重設。"
 }

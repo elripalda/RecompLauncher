@@ -3740,5 +3740,14 @@
  "Copy Logs": "ログをコピー",
  "What the launcher did lately, to paste for the developer when something goes wrong": "問題が起きたときに開発者へ貼り付けられる、ランチャーの最近の動作記録",
  "Nothing logged yet.": "まだ記録はありません。",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "インストールが予期せず停止しました。もう一度お試しください。再び起きる場合は、launcher-trail.log を添付して報告してください。"
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "インストールが予期せず停止しました。もう一度お試しください。再び起きる場合は、launcher-trail.log を添付して報告してください。",
+ "Take this game's achievements off your profile and earn them again.": "このゲームの実績をプロフィールから外して、もう一度獲得します。",
+ "Reset Achievements": "実績をリセット",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "このゲームのすべての実績がプロフィールとこの PC から外され、もう一度 Ranked として獲得できます。ゲーム自身の実績ファイルも横に移されるので（古いファイルの隣に残ります）、ゲーム内でもロック状態に戻ります。",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "このゲームのすべての実績がプロフィールとこの PC から外され、もう一度 Ranked として獲得できます。",
+ "Your points and Mastered for this game go too. This can't be undone.": "このゲームのポイントとマスターも消えます。元に戻せません。",
+ "Close the game first, then reset.": "先にゲームを閉じてから、リセットしてください。",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "サイトに接続できなかったため、何もリセットされていません。少し待ってからもう一度お試しください。",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "リセットしましたが、ゲーム自身の実績ファイルを移動できなかったため、ゲーム内ではまだ表示されます。使用中のものを閉じて、もう一度リセットしてください。",
+ "Achievements for {name} were reset.": "{name} の実績をリセットしました。"
 }

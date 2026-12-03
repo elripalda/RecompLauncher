@@ -3741,5 +3741,14 @@
  "Copy Logs": "Скопіювати журнал",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Що лаунчер робив останнім часом — щоб вставити для розробника, якщо щось пішло не так",
  "Nothing logged yet.": "Поки нічого не записано.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Встановлення несподівано зупинилося. Спробуйте ще раз, а якщо це повториться, повідомте про проблему й додайте launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Встановлення несподівано зупинилося. Спробуйте ще раз, а якщо це повториться, повідомте про проблему й додайте launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Прибрати досягнення цієї гри з профілю й здобути їх знову.",
+ "Reset Achievements": "Скинути Досягнення",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Усі досягнення цієї гри прибираються з вашого профілю та з цього ПК, і їх можна знову здобути як Ranked. Власний файл досягнень гри теж відкладається (він лишається поруч зі старим), тож гра знову показує їх закритими.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Усі досягнення цієї гри прибираються з вашого профілю та з цього ПК, і їх можна знову здобути як Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Ваші очки й «Опановано» для цієї гри теж зникнуть. Це не можна скасувати.",
+ "Close the game first, then reset.": "Спершу закрийте гру, потім скиньте.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Не вдалося зв'язатися із сайтом, тож нічого не скинуто. Спробуйте ще раз трохи згодом.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Скинуто, але файл досягнень самої гри перемістити не вдалося, тож гра досі їх показує. Закрийте те, що його використовує, і скиньте знову.",
+ "Achievements for {name} were reset.": "Досягнення {name} скинуто."
 }

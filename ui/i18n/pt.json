@@ -3740,5 +3740,14 @@
  "Copy Logs": "Copiar registos",
  "What the launcher did lately, to paste for the developer when something goes wrong": "O que o launcher fez recentemente, para colar ao programador quando algo corre mal",
  "Nothing logged yet.": "Ainda nada registado.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "A instalação parou inesperadamente. Tenta novamente e, se voltar a acontecer, comunica o problema com o launcher-trail.log em anexo."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "A instalação parou inesperadamente. Tenta novamente e, se voltar a acontecer, comunica o problema com o launcher-trail.log em anexo.",
+ "Take this game's achievements off your profile and earn them again.": "Remove as conquistas deste jogo do teu perfil para as ganhares de novo.",
+ "Reset Achievements": "Repor Conquistas",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Todas as conquistas deste jogo saem do teu perfil e deste PC, para as poderes ganhar de novo como Ranked. O ficheiro de conquistas do próprio jogo também é posto de lado (fica ao lado do antigo), por isso o jogo mostra-as bloqueadas outra vez.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Todas as conquistas deste jogo saem do teu perfil e deste PC, para as poderes ganhar de novo como Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Os teus pontos e o Dominado deste jogo também saem. Não é possível desfazer.",
+ "Close the game first, then reset.": "Fecha o jogo primeiro e depois repõe.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Não foi possível contactar o site, por isso nada foi reposto. Tenta de novo daqui a pouco.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Reposto, mas não foi possível mover o ficheiro de conquistas do próprio jogo, por isso o jogo ainda as mostra. Fecha o que o estiver a usar e repõe de novo.",
+ "Achievements for {name} were reset.": "As conquistas de {name} foram repostas."
 }

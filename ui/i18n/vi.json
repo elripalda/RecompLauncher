@@ -3860,5 +3860,14 @@
  "Copy Logs": "Sao chép nhật ký",
  "What the launcher did lately, to paste for the developer when something goes wrong": "Những gì trình khởi chạy làm gần đây, để dán cho nhà phát triển khi có sự cố",
  "Nothing logged yet.": "Chưa có gì được ghi lại.",
- "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Quá trình cài đặt bị dừng bất ngờ. Hãy thử lại, nếu vẫn xảy ra, hãy báo lỗi kèm tệp launcher-trail.log."
+ "The install stopped unexpectedly. Try again, and if it happens again, report it with launcher-trail.log attached.": "Quá trình cài đặt bị dừng bất ngờ. Hãy thử lại, nếu vẫn xảy ra, hãy báo lỗi kèm tệp launcher-trail.log.",
+ "Take this game's achievements off your profile and earn them again.": "Gỡ thành tựu của trò chơi này khỏi hồ sơ và đạt lại từ đầu.",
+ "Reset Achievements": "Đặt Lại Thành Tựu",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked. The game's own achievement file is moved aside too (it stays next to the old one), so the game shows them as locked again.": "Mọi thành tựu của trò chơi này sẽ bị gỡ khỏi hồ sơ và PC này, để bạn có thể đạt lại tất cả dưới dạng Ranked. Tệp thành tựu riêng của trò chơi cũng được để sang một bên (nằm cạnh tệp cũ), nên trò chơi sẽ hiện chúng là bị khóa lại.",
+ "Every achievement in this game comes off your profile and this PC, so you can earn them all again as Ranked.": "Mọi thành tựu của trò chơi này sẽ bị gỡ khỏi hồ sơ và PC này, để bạn có thể đạt lại tất cả dưới dạng Ranked.",
+ "Your points and Mastered for this game go too. This can't be undone.": "Điểm và Thành thạo của trò chơi này cũng mất. Không thể hoàn tác.",
+ "Close the game first, then reset.": "Hãy đóng trò chơi trước, rồi đặt lại.",
+ "The website couldn't be reached, so nothing was reset. Try again in a moment.": "Không kết nối được trang web nên chưa đặt lại gì. Hãy thử lại sau giây lát.",
+ "Reset done, but the game's own achievement file couldn't be moved, so the game still shows them. Close anything using it and reset again.": "Đã đặt lại, nhưng không di chuyển được tệp thành tựu riêng của trò chơi, nên trò chơi vẫn hiện chúng. Hãy đóng thứ đang dùng tệp đó rồi đặt lại lần nữa.",
+ "Achievements for {name} were reset.": "Đã đặt lại thành tựu của {name}."
 }
