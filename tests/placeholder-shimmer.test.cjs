@@ -9,6 +9,7 @@ const css = fs.readFileSync(path.join(__dirname, '../ui/app.css'), 'utf8');
 test('a cover placeholder only shimmers while its picture is on its way', () => {
   const base = css.match(/^\.poster \.ph\{[^}]*\}/m)[0];
   assert.doesNotMatch(base, /animation/, 'the placeholder itself stands still');
-  assert.match(css, /^\.poster \.ph:has\(~ img:not\(\.ld\)\),\.ghost \.ph\{animation:shimmer 1\.6s linear infinite\}/m);
+  assert.match(css, /^\.poster \.ph:has\(~ img:not\(\.ld\)\)\{animation:shimmer 1\.6s linear 5\}/m, 'a cover shimmers a few rounds, not forever');
+  assert.match(css, /^\.ghost \.ph\{animation:shimmer 1\.6s linear infinite\}/m, 'a row still loading keeps shimmering');
   assert.doesNotMatch(css, /\.ph:has\(~ img\),img ~ \.ph\{animation:none/, 'the old rule that left picture-less ones shimmering is gone');
 });
