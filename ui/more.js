@@ -322,7 +322,8 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   // The project's own pictures, not the game's that Show Game Media or Show Game Names put on its page.
   const own = (k) => pickArt(a, k, false);
   const hero = media(thumbOf(own('hero') || own('cover'), 960)), cover = media(thumbOf(own('cover'), 160));
-  const howTo = /^https:\/\//i.test(String(a.report_url || '')) ? a.report_url : '';
+  // Not for a game whose developer takes no reports for games run from a launcher (no_reports).
+  const howTo = !noReports(a) && /^https:\/\//i.test(String(a.report_url || '')) ? a.report_url : '';
   // Opened from the game page (not after a session): it says whether it's a new review or a change.
   const editing = !auto && !!prev;
   const kind = auto ? '' : editing ? t('Edit Your Review') : t('Write a Review');

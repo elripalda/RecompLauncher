@@ -34,3 +34,8 @@ test('Windows Security and Troubleshoot leave its developer out too', () => {
   assert.match(app, /a\.repo && !noReports\(a\) \? `<button type="button" class="btn" data-x="gh">/);
   assert.match(app, /noReports\(byId\(id\)\) \? '' : `<button type="button" class="btn main" data-x="send">/);
 });
+
+test("the review dialog offers no How to Report Bugs link for it", () => {
+  const more = fs.readFileSync(path.join(__dirname, '../ui/more.js'), 'utf8');
+  assert.match(more, /const howTo = !noReports\(a\) && /);
+});
