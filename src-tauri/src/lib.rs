@@ -2176,7 +2176,7 @@ fn support_answer(p: &profile::Profile) -> Value {
         "easy_setup": who("start", easy),
         "settings": who("settings", !p.settings.is_empty()),
         "prepare": who("prepare", p.prepare.is_some()),
-        "verified": who("game", game.map(|g| !g.dumps.is_empty() || !g.check.ids.is_empty()).unwrap_or(false)),
+        "verified": who("game", game.is_some_and(|g| g.knows_the_copy())),
         "saves": who("saves", !p.saves.is_empty()),
     })
 }
@@ -12076,6 +12076,64 @@ mod tests {
         for k in ["easy_setup", "settings", "prepare", "verified", "saves"] {
             assert_eq!(found[k], "p", "{k}");
         }
+    }
+
+    // Launcher Support's Verified Copies for a project's own file that writes the player's copy as
+    // `inputs`, with no `game` block.
+    fn verified_for(name: &str, mut inputs: serde_json::Value) -> serde_json::Value {
+        for i in inputs.as_array_mut().unwrap() {
+            i["label"] = format!("Your {}", i["id"].as_str().unwrap()).into();
+        }
+        let file = serde_json::json!({ "format": 1, "inputs": inputs, "start": { "program": ["game.exe"] } });
+        let dir = folder_with_file(name, file);
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.get("problem").is_none(), "{found}");
+        found["verified"].clone()
+    }
+
+    #[test]
+    fn launcher_support_counts_check_ids_on_the_game_input_as_verified_copies() {
+        // UCMR (#914): an extracted PS4 folder, checked by title id only, written as the input "game".
+        let ids = serde_json::json!({ "file": "eboot.bin", "ids": ["CUSA02320", "CUSA02343"] });
+        let found = verified_for("ucmr", serde_json::json!([
+            { "id": "game", "role": "game", "formats": [{ "type": "folder" }], "check": ids },
+            { "id": "update", "role": "update", "optional": true, "formats": [{ "type": "folder" }], "check": ids, "into": "update" }
+        ]));
+        assert_eq!(found, "p");
+    }
+
+    #[test]
+    fn launcher_support_counts_check_ids_on_the_first_disc_as_verified_copies() {
+        // A game on discs only (like reblue): no input named game, the check on every disc.
+        let disc = |n: u32| serde_json::json!({ "id": format!("disc{n}"), "role": "disc", "formats": [{ "type": "file", "extensions": ["chd"] }], "check": { "ids": ["SLUS00001"] } });
+        assert_eq!(verified_for("discs", serde_json::json!([disc(1), disc(2), disc(3)])), "p");
+    }
+
+    #[test]
+    fn launcher_support_counts_checks_that_tell_which_copy_it_is_as_verified_copies() {
+        // The exact build (a Switch or Wii U nup_build_id) and an N64 cartridge's game code name the
+        // copy as an id does; a file or path that has to be there, or a region alone, doesn't.
+        let checked = |name: &str, check: serde_json::Value| {
+            verified_for(name, serde_json::json!([{ "id": "game", "role": "game", "formats": [{ "type": "folder" }], "check": check }]))
+        };
+        let got: Vec<serde_json::Value> = vec![
+            checked("build", serde_json::json!({ "nup_build_id": "d9ba7db72ffafecd07f5f5535dec05734e59bce1" })),
+            checked("n64", serde_json::json!({ "n64_id": "NSM" })),
+            checked("file", serde_json::json!({ "file": "eboot.bin" })),
+            checked("xdvdfs", serde_json::json!({ "xdvdfs": "default.xex" })),
+            checked("region", serde_json::json!({ "n64_region": "E" })),
+        ];
+        assert_eq!(got, ["p", "p", "", "", ""]);
+    }
+
+    #[test]
+    fn launcher_support_does_not_count_a_checked_dlc_beside_an_unchecked_game() {
+        let found = verified_for("dlc-only", serde_json::json!([
+            { "id": "game", "role": "game", "formats": [{ "type": "folder" }] },
+            { "id": "dlc1", "role": "dlc", "optional": true, "formats": [{ "type": "folder" }], "check": { "ids": ["BLUS00001"] } }
+        ]));
+        assert_eq!(found, "");
     }
 
     // An installed game in `dir`, at release v1 (the catalog entries below are at v1 too).
