@@ -385,7 +385,10 @@ Your username, points, unlocks and Mastered games show on the leaderboards and t
 Play fair. Unlocks that look copied or cheated count as Casual, and players who abuse the system can be removed.
 You can stop at any time. Ask us on Discord and we'll clear your achievement data.
 Your account's Terms and Privacy still apply.`;
-  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false });
+  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false,
+    // The players' leaderboard from their gamer profiles: where it's for, each answer by its key
+    // (pkey), the website's regions and countries, and how many rows are showing.
+    region: '', country: '', pboards: {}, places: null, prows: 50 });
   const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); if (window.phoneRefresh) window.phoneRefresh(); };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -405,6 +408,30 @@ Your account's Terms and Privacy still apply.`;
   }
   async function loadList() {
     try { const r = await invoke('ach_games'); const l = Array.isArray(r.games) ? r.games : []; if (!same(l, A.list)) { A.list = l; redraw(); } } catch (e) { /* offline */ }
+  }
+  // The players' leaderboard (every game together): by points or score, for everyone or one place.
+  const pkey = () => `${A.by}|${A.region}|${A.country}`;
+  // An answer is kept and shown while a newer one is on its way (again: ask anyway), and a newer
+  // answer that failed doesn't take a board off the page.
+  const pAsking = new Set();
+  async function loadPlayers(again) {
+    const key = pkey();
+    if (!A.places && !pAsking.has('places')) {
+      pAsking.add('places');
+      invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
+    }
+    const had = A.pboards[key];
+    if (pAsking.has(key) || (had && !again)) return;
+    pAsking.add(key);
+    if (had && had.error) { delete A.pboards[key]; redraw(); }
+    let got;
+    try { got = await invoke('prof_board', { by: A.by, region: A.region, country: A.country }); } catch (e) { got = null; }
+    pAsking.delete(key);
+    got = got || { error: true };
+    if (got.error && had && !had.error) return;
+    if (same(got, A.pboards[key])) return;
+    A.pboards[key] = got;
+    redraw();
   }
   async function loadBoard(game, by = A.by) {
     const key = `${game || ''}|${by}`;
@@ -590,13 +617,115 @@ Your account's Terms and Privacy still apply.`;
       ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(all.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}</div>`;
   }
 
-  function paneBoard() {
-    const rows = A.boards[`${A.bgame}|${A.by}`] || null;
-    const me = (user() || {}).username;
-    const score = A.by === 'score';
+  // The controls both leaderboards share: Points or Score, and which game.
+  function boardTools() {
     const opts = [['', t('All Games')], ...games().map((g) => [g.id, nameOf(g)])];
     const picker = `<select class="sel" data-ach="bgame" aria-label="${esc(t('Game'))}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === A.bgame ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const sw = `<div class="seg achp-seg" role="tablist" aria-label="${esc(t('Rank By'))}">${[['points', t('Points')], ['score', t('Score')]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.by === k}" class="${A.by === k ? 'on' : ''}" data-ach="by" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
+    return { sw, picker };
+  }
+  function panePlayers(pb) {
+    if (!pb) loadPlayers();
+    const { sw, picker } = boardTools();
+    const mine = myCard();
+    const { sub, places, body } = playersBoard(pb, { by: A.by, region: A.region, country: A.country, rows: A.prows, places: A.places, mine, me: (user() || {}).username });
+    return `<div class="achp-pane achp-players"><div class="achp-pl-top"><div class="achp-tools">${places}</div><div class="achp-tools">${sw}${picker}</div></div>
+      ${sub ? `<p class="muted achp-sec-p">${esc(sub)}</p>` : ''}${body}
+      <p class="achp-pl-note">${esc(t('A player\'s region comes from the country they pick on their profile. Players who don\'t pick one show on Worldwide only.'))}${mine && !mine.country ? ` <button type="button" class="achp-pl-a" data-act="url" data-url="${esc(WEB_A + '/customize')}">${esc(t('Pick Your Country'))}</button>` : ''}</p></div>`;
+  }
+
+  // The players' leaderboard as the website shows it: the top three on their calling cards, then
+  // the rows. pb is the core's answer (prof_board) or nothing while it's on its way; st is what's
+  // picked (by, region, country, rows showing), the website's places, and the viewer (their name
+  // and card). Gives back the line under the controls, the place controls and the board itself.
+  function playersBoard(pb, st) {
+    const P = st.places || { regions: {}, countries: [] };
+    const regions = P.regions || {}, countries = Array.isArray(P.countries) ? P.countries : [];
+    const mine = st.mine || null, myName = String(st.me || '').toLowerCase();
+    const score = st.by === 'score';
+    const isMe = (r) => !!myName && String(r.username || '').toLowerCase() === myName;
+    const cname = (code) => { const c = countries.find((x) => x.code === code); return c ? c.name : code; };
+    const where = st.country ? cname(st.country) : st.region ? regions[st.region] || '' : '';
+    const cur = st.country ? 'c:' + st.country : st.region ? 'r:' + st.region : '';
+    // Worldwide, then the viewer's own region and country; every other place is in the list
+    // (regions, then countries A to Z).
+    const home = mine && mine.country;
+    const tabs = [['', t('Worldwide')]];
+    if (home && home.code && regions[home.region]) tabs.push(['r:' + home.region, regions[home.region]], ['c:' + home.code, home.name || home.code]);
+    const other = !tabs.some((x) => x[0] === cur);
+    const opt = (v, n) => `<option value="${esc(v)}"${v === cur && other ? ' selected' : ''}>${esc(n)}</option>`;
+    const places = `<div class="seg achp-seg" role="tablist" aria-label="${esc(t('Where'))}">${tabs.map(([v, n]) => `<button type="button" role="tab" aria-selected="${v === cur}" class="${v === cur ? 'on' : ''}" data-ach="in" data-v="${esc(v)}">${esc(n)}</button>`).join('')}</div>${Object.keys(regions).length || countries.length ? `<select class="sel achp-pl-pick${other ? ' on' : ''}" data-ach="place" aria-label="${esc(t('Another Place'))}"><option value="">${esc(tabs.length > 1 ? t('Another Place') : t('Pick a Place'))}</option>${Object.keys(regions).map((k) => opt('r:' + k, regions[k])).join('')}${countries.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((c) => opt('c:' + c.code, c.name)).join('')}</select>` : ''}`;
+    const empty = (h, p, btn) => `<div class="card achp-pl-empty"><strong>${esc(h)}</strong><span>${esc(p)}</span>${btn || ''}</div>`;
+    if (!pb) return { sub: '', places, body: `<p class="muted achp-pl-wait">${esc(t('Loading the leaderboard…'))}</p>` };
+    if (pb.error) return { sub: '', places, body: empty(t('That Didn\'t Load'), t("Can't reach recomplauncher.com right now. Try again in a bit."), `<button type="button" class="btn sm" data-ach="pagain">${esc(t('Try Again'))}</button>`) };
+
+    const rows = Array.isArray(pb.board) ? pb.board : [];
+    const total = Math.max(Number(pb.total) || 0, rows.length);
+    // The count goes in as a number, so languages with more than one plural pick the right word.
+    const count = where ? (total === 1 ? tf('{place}: {n} player.', { n: total, place: where }) : tf('{place}: {n} players.', { n: total, place: where }))
+      : total === 1 ? tf('{n} player worldwide.', { n: total }) : tf('{n} players worldwide.', { n: total });
+    const sub = count + (total ? ' ' + (score ? t('Ranked by score, where rarer unlocks count for more.') : t('Ranked by points from Ranked unlocks.')) : '');
+    if (!rows.length) {
+      return { sub, places, body: where
+        ? empty(t('No Players Here Yet'), tf('Players show under {place} once they pick their country on their profile and unlock a Ranked achievement.', { place: where }), `<button type="button" class="btn sm" data-ach="in" data-v="">${esc(t('See Worldwide'))}</button>`)
+        : empty(t('No Players Yet'), t('Play a game that has achievements in RecompLauncher. Your Ranked unlocks put you on the board.'), `<button type="button" class="btn sm" data-ach="ptab" data-k="games">${esc(t('See the Games'))}</button>`) };
+    }
+
+    const val = (r) => fmtNum((score ? r.score : r.points) || 0);
+    const av = (r, size) => pfAvatar(r, r.ring, { pct: r.pct, max: r.max }, size);
+    const ttl = (x) => (x && x.name ? `<b class="achp-pl-ttl" style="--c:${bdgColour(x.color, '#C9D3DF')}">${esc(x.name)}</b>` : '');
+    const open = (r) => `data-act="url" data-url="${esc(profileUrl(r.username))}"`;
+    const lvl = (r) => tf('Level {n}', { n: Number(r.level) || 1 });
+    // Players level on the number share a place, so two cards can both say 2nd.
+    const SPOT = [[t('1st'), '#FFC857'], [t('2nd'), '#C9D3DF'], [t('3rd'), '#D99A6C']];
+    const card = (r) => {
+      const art = r.card ? pfPic(r.card.art_small) : '';
+      const tone = r.card && Array.isArray(r.card.tone) ? r.card.tone : [];
+      const spot = SPOT[Math.max(0, Math.min(SPOT.length, Number(r.rank) || 1) - 1)];
+      return `<button type="button" class="card achp-pod-card${isMe(r) ? ' you' : ''}" ${open(r)}>
+        <span class="achp-pod-art" style="background-color:${bdgColour(tone[1], '#141f33')}${art ? `;background-image:url('${esc(art)}')` : ''}"><b style="color:${spot[1]}">${esc(spot[0])}</b>${r.country && r.country.name ? `<em>${esc(r.country.name)}</em>` : ''}</span>
+        <span class="achp-pod-body">${av(r, 64)}<span class="achp-pod-id"><span><strong>${esc(r.username)}</strong><strong class="achp-pod-val">${val(r)}</strong></span><span><span class="achp-pod-under">${[ttl(r.title), `<span>${esc(lvl(r))}</span>`].filter(Boolean).join('<i></i>')}</span><small>${esc(score ? t('score') : t('points'))}</small></span></span></span></button>`;
+    };
+    const line = (r, rank) => `<button type="button" class="achp-pl-row${isMe(r) ? ' you' : ''}" ${open(r)}>
+        <span class="achp-pl-rank">${fmtNum(rank)}</span>
+        <span class="achp-pl-who">${av(r, 36)}<span class="achp-pl-name"><span><strong>${esc(r.username)}</strong>${isMe(r) ? `<em>${esc(t('You'))}</em>` : ''}</span>${r.country && r.country.name ? `<small>${esc(r.country.name)}</small>` : ''}</span></span>
+        <span class="achp-pl-t">${ttl(r.title)}</span>
+        <span class="achp-pl-n">${Number(r.level) || 1}</span>
+        <span class="achp-pl-n">${fmtNum(r.mastered || 0)}</span>
+        <strong class="achp-pl-n achp-pl-val">${val(r)}</strong></button>`;
+
+    const pod = rows.length >= 3 ? rows.slice(0, 3) : [];
+    const upto = Math.max(pod.length, Number(st.rows) || 50);
+    const shown = rows.slice(pod.length, upto);
+    // The viewer's own place under the rows, when it's further down than what's showing.
+    let you = '';
+    if (myName && !rows.slice(0, upto).some(isMe)) {
+      const far = rows.find(isMe);
+      const ms = (mine && mine.stats) || {};
+      const rank = far ? far.rank : !cur && mine ? (score ? ms.score_rank : ms.rank) : 0;
+      const r = far || (rank && mine ? { username: (mine.user || {}).username, avatar: (mine.user || {}).avatar, ring: mine.ring, pct: (mine.level || {}).pct, max: (mine.level || {}).max, level: (mine.level || {}).level,
+        title: mine.title, country: mine.country, mastered: ms.mastered, points: ms.points, score: ms.score } : null);
+      if (r && rank) you = line(r, rank);
+    }
+    const all = upto >= rows.length;
+    const body = `${pod.length ? `<div class="achp-pod">${pod.map(card).join('')}</div>` : ''}
+      ${shown.length || you ? `<div class="card achp-pl">
+        <div class="achp-pl-row hd" aria-hidden="true"><span>${esc(t('Rank'))}</span><span>${esc(t('Player'))}</span><span class="achp-pl-t">${esc(t('Player Title'))}</span><span class="achp-pl-n">${esc(t('Level'))}</span><span class="achp-pl-n">${esc(t('Mastered'))}</span><span class="achp-pl-n">${esc(score ? t('Score') : t('Points'))}</span></div>
+        ${shown.map((r) => line(r, r.rank)).join('')}${you}</div>` : ''}
+      ${all ? (total > rows.length ? `<p class="achp-pl-end">${esc(tf('These are the top {n} of {total} players.', { n: rows.length, total: fmtNum(total) }))}</p>` : '')
+        : `<div class="achp-pl-more"><button type="button" class="btn sm" data-ach="pmore">${esc(t('Show More'))}</button></div>`}`;
+    return { sub, places, body };
+  }
+
+  function paneBoard() {
+    // Every game together: the players' board from their gamer profiles. A game's own top players,
+    // and every game together while profiles are switched off on the website, is the board from before.
+    const pb = A.bgame ? null : A.pboards[pkey()];
+    if (!A.bgame && !(pb && pb.off)) return panePlayers(pb);
+    const rows = A.boards[`${A.bgame}|${A.by}`] || null;
+    const me = (user() || {}).username;
+    const score = A.by === 'score';
+    const { sw, picker } = boardTools();
     const name = (r, you) => r.username ? `<button type="button" class="achp-pname" data-act="url" data-url="${esc(profileUrl(r.username))}">${esc(r.username)}</button>${you ? ` <em>· ${esc(t('You'))}</em>` : ''}` : '';
     // The top three wear gold, silver and bronze.
     const medal = (rank) => (rank >= 1 && rank <= 3 ? ` m${rank}` : '');
@@ -719,19 +848,33 @@ Your account's Terms and Privacy still apply.`;
     A.form[k] = e.target.value;
   });
   document.addEventListener('toggle', (e) => { if (e.target && e.target.classList && e.target.classList.contains('achp-terms') && A.form) A.form.terms = e.target.open; }, true);
+  // A new place for the players' leaderboard ("r:eu", "c:ES", or nothing for everyone): back to the first rows.
+  function setPlace(v) {
+    v = String(v || '');
+    const to = v.slice(0, 2) === 'c:' ? { region: '', country: v.slice(2) } : v.slice(0, 2) === 'r:' ? { region: v.slice(2), country: '' } : { region: '', country: '' };
+    if (to.region === A.region && to.country === A.country) return;
+    Object.assign(A, to, { prows: 50 });
+    redraw();
+    loadPlayers();
+  }
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-ach="bgame"]');
     if (sel) { A.bgame = sel.value; redraw(); loadBoard(A.bgame); }
+    const pl = e.target.closest && e.target.closest('[data-ach="place"]');
+    if (pl) setPlace(pl.value);
   });
   document.addEventListener('click', async (e) => {
     const b = e.target.closest && e.target.closest('[data-ach]');
     if (!b || !b.closest('.achp')) return;
     if (e.target.closest('[data-act]') && b.dataset.ach === 'open-game') return;
     const k = b.dataset.ach;
-    if (k === 'ptab') { A.ptab = b.dataset.k; redraw(); if (A.ptab === 'lb') loadBoard(A.bgame); }
+    if (k === 'ptab') { A.ptab = b.dataset.k; redraw(); if (A.ptab === 'lb') { loadBoard(A.bgame); if (!A.bgame) loadPlayers(true); } }
+    else if (k === 'in') setPlace(b.dataset.v);
+    else if (k === 'pmore') { A.prows += 50; redraw(); }
+    else if (k === 'pagain') loadPlayers(true);
     else if (k === 'gfilter') { A.gfilter = b.dataset.k; redraw(); }
     else if (k === 'share') shareCard();
-    else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; redraw(); loadBoard(A.bgame); }
+    else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; A.prows = 50; redraw(); loadBoard(A.bgame); }
     else if (k === 'open-game') { const id = b.dataset.id; if (!id || !(byId(id) || S.library[id])) return; S.nextTab = A.allowed ? 'ach' : 'overview'; go('game', id); }
     else if (k === 'to-apply') { const f = $('#achp-apply'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (k === 'pick') { const n = b.dataset.n; if (A.form.picks.has(n)) A.form.picks.delete(n); else A.form.picks.add(n); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(A.form.picks.has(n))); }

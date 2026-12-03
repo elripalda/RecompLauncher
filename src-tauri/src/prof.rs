@@ -1,5 +1,5 @@
 //! Gamer profiles, as the website has them (recompstore.com/api/profile.php): a player's card with
-//! their level, ring, title, calling card and numbers.
+//! their level, ring, title, calling card and numbers, and the players' leaderboard.
 //!
 //! The website decides all of it (levels, rewards, what a player wears). The launcher only asks and
 //! shows the answer, and keeps the last answer in the app's data folder (profile/) so a card still
@@ -65,6 +65,17 @@ fn settle(dir: &Path, name: &str, answer: Answer) -> Value {
     }
 }
 
+/// Asks the website's open profile pages (no account needed): the answer's code and what it said,
+/// or None when it couldn't be reached at all.
+async fn ask(app: &AppHandle, query: &[(&str, &str)]) -> Option<(u16, Value)> {
+    let st = app.state::<App>();
+    let req = st.http.get(API).query(query).timeout(Duration::from_secs(15));
+    // recompstore.com, with its name hidden when the network blocks it by name (ech.rs).
+    let r = crate::ech::send(req).await.ok()?;
+    let code = r.status().as_u16();
+    Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
+}
+
 /// A player's card (a=card): {card} as the website gives it, {card: null} when there's none to
 /// show, or the card kept from last time with offline: true. Anyone's card can be asked for; the
 /// website answers the same for everyone and keeps its answer a minute.
@@ -73,17 +84,68 @@ pub async fn prof_card(app: AppHandle, name: String) -> Res<Value> {
     if !name_ok(&name) {
         return Ok(json!({"card": null}));
     }
-    let st = app.state::<App>();
-    let req = st.http.get(API).query(&[("a", "card"), ("name", name.as_str())]).timeout(Duration::from_secs(15));
-    // recompstore.com, with its name hidden when the network blocks it by name (ech.rs).
-    let got = match crate::ech::send(req).await {
-        Ok(r) => {
-            let code = r.status().as_u16();
-            Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
+    let got = ask(&app, &[("a", "card"), ("name", name.as_str())]).await;
+    Ok(settle(&app.state::<App>().dir, &name, answer_of(got)))
+}
+
+/// Where a leaderboard is for: everyone, one region ("eu") or one country ("ES"). Anything that
+/// isn't a region's or a country's two letters means everyone.
+fn place_of(region: &str, country: &str) -> (String, String) {
+    let two = |s: &str| s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic());
+    if two(country) {
+        (String::new(), country.to_ascii_uppercase())
+    } else if two(region) {
+        (region.to_ascii_lowercase(), String::new())
+    } else {
+        (String::new(), String::new())
+    }
+}
+
+/// What the window gets for a leaderboard answer:
+/// - the website's board: {board, total};
+/// - the website's own no (profiles are switched off): {off: true}, and the window shows the
+///   leaderboard from before profiles;
+/// - anything else: {error: true}, and the window offers to try again.
+fn board_of(got: Option<(u16, Value)>) -> Value {
+    match got {
+        Some((200, v)) if v.get("board").map(Value::is_array).unwrap_or(false) => {
+            let rows = v["board"].as_array().map(Vec::len).unwrap_or(0) as u64;
+            json!({"board": v["board"], "total": v.get("total").and_then(Value::as_u64).unwrap_or(0).max(rows)})
         }
-        Err(_) => None,
-    };
-    Ok(settle(&st.dir, &name, answer_of(got)))
+        Some((404, v)) if v.get("error").and_then(Value::as_str).is_some() => json!({"off": true}),
+        _ => json!({"error": true}),
+    }
+}
+
+/// The players' leaderboard (a=board), by points or by score, for everyone or one place. The
+/// website keeps each board's answer a little while, the same for everyone.
+#[tauri::command]
+pub async fn prof_board(app: AppHandle, by: String, region: String, country: String) -> Res<Value> {
+    let by = if by == "score" { "score" } else { "points" };
+    let (region, country) = place_of(&region, &country);
+    let mut query = vec![("a", "board"), ("by", by)];
+    if !country.is_empty() {
+        query.push(("country", country.as_str()));
+    } else if !region.is_empty() {
+        query.push(("region", region.as_str()));
+    }
+    Ok(board_of(ask(&app, &query).await))
+}
+
+/// The regions and countries a leaderboard can be for, as the website names them. An answer that
+/// isn't the list (offline, profiles off) is an empty list: the leaderboard is then worldwide only.
+fn places_of(got: Option<(u16, Value)>) -> Value {
+    match got {
+        Some((200, v)) if v.get("regions").map(Value::is_object).unwrap_or(false) && v.get("countries").map(Value::is_array).unwrap_or(false) => {
+            json!({"regions": v["regions"], "countries": v["countries"]})
+        }
+        _ => json!({"regions": {}, "countries": []}),
+    }
+}
+
+#[tauri::command]
+pub async fn prof_places(app: AppHandle) -> Res<Value> {
+    Ok(places_of(ask(&app, &[("a", "places")]).await))
 }
 
 #[cfg(test)]
@@ -134,5 +196,44 @@ mod tests {
         assert_eq!(settle(&dir, "Ruben", Answer::Later), json!({"card": null, "offline": true}));
 
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_leaderboard_is_for_everyone_a_region_or_a_country() {
+        assert_eq!(place_of("", ""), (String::new(), String::new()));
+        assert_eq!(place_of("EU", ""), ("eu".to_string(), String::new()));
+        assert_eq!(place_of("", "es"), (String::new(), "ES".to_string()));
+        // A country wins over a region; anything that isn't two letters is nowhere.
+        assert_eq!(place_of("eu", "ES"), (String::new(), "ES".to_string()));
+        assert_eq!(place_of("europe", "E1"), (String::new(), String::new()));
+        assert_eq!(place_of("e&", "../"), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn a_board_is_shown_switched_off_or_asked_for_again() {
+        let rows = json!([{"rank": 1, "username": "ruben", "points": 9170}]);
+        assert_eq!(board_of(Some((200, json!({"ok": true, "board": rows, "total": 1240})))), json!({"board": rows, "total": 1240}));
+        // The count is never under the rows that came.
+        assert_eq!(board_of(Some((200, json!({"ok": true, "board": rows})))), json!({"board": rows, "total": 1}));
+        // An empty board is still a board.
+        assert_eq!(board_of(Some((200, json!({"ok": true, "board": [], "total": 0})))), json!({"board": [], "total": 0}));
+        // Profiles switched off on the website.
+        assert_eq!(board_of(Some((404, json!({"ok": false, "error": "Profiles are off."})))), json!({"off": true}));
+        // A busy website, a page from something in between, or no network.
+        assert_eq!(board_of(Some((500, json!({"error": "x"})))), json!({"error": true}));
+        assert_eq!(board_of(Some((404, Value::Null))), json!({"error": true}));
+        assert_eq!(board_of(Some((200, json!({"ok": true})))), json!({"error": true}));
+        assert_eq!(board_of(None), json!({"error": true}));
+    }
+
+    #[test]
+    fn places_are_the_websites_list_or_none() {
+        let regions = json!({"eu": "Europe"});
+        let countries = json!([{"code": "ES", "name": "Spain", "region": "eu"}]);
+        assert_eq!(places_of(Some((200, json!({"ok": true, "regions": regions, "countries": countries})))), json!({"regions": regions, "countries": countries}));
+        let none = json!({"regions": {}, "countries": []});
+        assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
+        assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
+        assert_eq!(places_of(None), none);
     }
 }

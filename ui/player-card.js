@@ -89,5 +89,5 @@
   // New unlocks reached the account: the level or what they wear may have changed.
   T.event.listen('ach-profile', () => loadMyCard());
 
-  Object.assign(window, { pfAvatar, pfHero, pfCard, myCard, loadMyCard });
+  Object.assign(window, { pfAvatar, pfPic: pic, pfHero, pfCard, myCard, loadMyCard });
 })();

@@ -3314,3 +3314,67 @@ body.light .gp-name .kick{text-shadow:none}
 .achp-lr.m2{background:linear-gradient(90deg,rgba(201,210,222,.08),transparent 60%)}
 .achp-lr.m3{background:linear-gradient(90deg,rgba(205,127,50,.09),transparent 60%)}
 .achp-lr.m1 strong+.achp-num{color:var(--gold)}
+
+/* The players' leaderboard (Achievements > Leaderboards, every game together), as the website has
+   it: the top three on their calling cards, then the rows. */
+.achp-pl-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.achp-pl-pick{max-width:220px;color:var(--muted)}
+.achp-pl-pick.on{color:var(--ink);border-color:var(--line3)}
+.achp-players .pf-av{--avbg:var(--card)}
+body.light .achp-players .pf-av{--track:rgba(11,18,32,.16)}
+.achp-pl-wait{margin:12px 0}
+.achp-pl-ttl{color:var(--c);font-size:13px;line-height:18px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.light .achp-pl-ttl{color:color-mix(in srgb,var(--c) 50%,#1a1205)}
+.achp-pod{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.achp-pod-card{display:block;padding:0!important;overflow:hidden;text-align:start;transition:border-color .12s}
+.achp-pod-card:hover{border-color:var(--line3)}
+.achp-pod-card.you{border-color:var(--cyan)}
+.achp-pod-art{position:relative;display:block;height:84px;background-size:cover;background-position:center}
+.achp-pod-art::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,rgba(11,18,32,.7) 0%,rgba(11,18,32,0) 70%)}
+.achp-pod-art b,.achp-pod-art em{position:absolute;top:12px;z-index:1;height:24px;padding:0 8px;border-radius:6px;background:rgba(8,13,22,.78);font-size:12px;line-height:24px;font-weight:800}
+.achp-pod-art b{inset-inline-start:12px}
+.achp-pod-art em{inset-inline-end:12px;max-width:60%;font-weight:600;font-style:normal;color:#dfe6ee;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.achp-pod-body{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;align-items:start;padding:10px 16px 14px}
+.achp-pod-body>.pf-av{margin-top:-38px}
+/* The name and number sit beside the picture; the title, level and unit get the card's whole width under them. */
+.achp-pod-id{display:contents}
+.achp-pod-id>span:first-child{align-self:end}
+.achp-pod-id>span:last-child{grid-column:1/-1}
+.achp-pod-id>span{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-width:0}
+.achp-pod-id strong{min-width:0;font-size:17px;line-height:24px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.achp-pod-id .achp-pod-val{flex:none;font:800 22px/26px Archivo,sans-serif;overflow:visible}
+.achp-pod-id small{flex:none;font-size:13px;line-height:18px;color:var(--muted)}
+.achp-pod-under{display:flex;align-items:center;gap:7px;min-width:0;font-size:13px;line-height:18px;color:var(--muted);white-space:nowrap}
+.achp-pod-under>i{flex:none;width:3px;height:3px;border-radius:50%;background:var(--dim)}
+.achp-pod-under>span{flex:none}
+.achp-pl{padding:0!important;overflow:hidden}
+.achp-pl-row{display:grid;grid-template-columns:56px minmax(0,1fr) 170px 64px 88px 104px;gap:16px;align-items:center;width:100%;min-height:58px;padding:0 20px;font-size:15px;line-height:20px;text-align:start;border-top:1px solid var(--line)}
+.achp-pl-row.hd{min-height:42px;border-top:0;font-size:13px;line-height:18px;color:var(--muted)}
+.achp-pl-row.hd>span{white-space:nowrap}
+button.achp-pl-row{transition:background-color .12s}
+button.achp-pl-row:hover{background:rgba(127,150,180,.07)}
+.achp-pl-row.you{background:rgba(52,242,232,.06);box-shadow:inset 0 0 0 1px var(--cyan)}
+.achp-pl-n{text-align:end}
+.achp-pl-rank{font:800 16px/20px Archivo,sans-serif;color:var(--muted)}
+.achp-pl-who{display:flex;align-items:center;gap:12px;min-width:0}
+.achp-pl-name{display:flex;flex-direction:column;min-width:0}
+.achp-pl-name>span{display:flex;align-items:center;gap:8px;min-width:0}
+.achp-pl-name strong{min-width:0;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.achp-pl-name small{font-size:13px;line-height:18px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.achp-pl-name em{flex:none;padding:0 6px;border-radius:4px;background:rgba(127,150,180,.18);font-size:11px;line-height:18px;font-weight:700;font-style:normal;color:var(--muted)}
+.achp-pl-t{min-width:0;display:flex}
+.achp-pl-val{font:800 16px/20px Archivo,sans-serif}
+.achp-pl-more{display:flex;justify-content:center}
+.achp-pl-end,.achp-pl-note{margin:0;font-size:13px;line-height:18px;color:var(--dim)}
+.achp-pl-end{text-align:center}
+.achp-pl-a{color:var(--muted);text-decoration:underline;text-underline-offset:3px;font-size:13px}
+.achp-pl-a:hover{color:var(--ink)}
+.achp-pl-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:36px 24px!important;text-align:center}
+.achp-pl-empty strong{font-size:18px}
+.achp-pl-empty span{color:var(--muted);max-width:520px}
+.achp-pl-empty .btn{margin-top:10px}
+@media (max-width:1180px){
+  .achp-pl-row{grid-template-columns:48px minmax(0,1fr) 64px 104px}
+  .achp-pl-row>.achp-pl-t,.achp-pl-row>.achp-pl-n:nth-child(5){display:none}
+}
+@media (max-width:900px){.achp-pod{grid-template-columns:minmax(0,1fr);gap:12px}}
