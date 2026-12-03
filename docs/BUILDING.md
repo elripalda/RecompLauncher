@@ -397,9 +397,10 @@ A separate `Arch Linux package` reusable workflow builds a native x86_64 `.pkg.t
 on Arch Linux for these events. Manual runs retain `installers-arch-x86_64` for three
 days. Release builds include the package in the draft; updates use `pacman -U`.
 
-A repository administrator must require `Build and test (windows-latest)`,
-`Build and test (ubuntu-24.04)` and `Build and test (macos-26)` in the target branch's ruleset
-to block merging when any platform check fails. The workflow alone does not enforce merge restrictions.
+A repository administrator must require `Build and test (Windows)`,
+`Build and test (Linux)` and `Build and test (macOS)` in the target branch's ruleset
+to block merging when any platform check fails. The names follow the system, not the runner
+label, so moving a job to a newer runner does not change them. The workflow alone does not enforce merge restrictions.
 
 ## How it's put together
 
@@ -428,6 +429,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it
   for one start. The effects are in `src-tauri/looks/`; `ui/looks.js` draws the same ones for the previews.
+- `src-tauri/src/prof.rs` asks the website for a player's gamer profile (level, ring, title, calling card) and
+  keeps the last answer for offline; `ui/player-card.js` draws it (the sidebar's account row, Settings > Account).
 - `src-tauri/src/lib.rs` has the commands the window calls, and starts games.
 - `src-tauri/src/test_control/` is the MCP server for testing a build with an agent, off unless
   it's asked for ([TEST-CONTROL.md](TEST-CONTROL.md)).

@@ -493,6 +493,20 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-devin input{flex:1;min-width:0;height:44px;padding:0 14px;border-radius:14px;border:1px solid var(--edge);background:var(--p1,rgba(255,255,255,.04));color:var(--fg);font:500 14px var(--ff);outline:none}
 .ph-devin input:focus{border-color:var(--acc)}
 .ph-devin .ph-btn{height:44px;padding:0 18px}
+.ph-devin input:disabled{opacity:.55}
+.ph-picacts .ph-btn{flex:1}
+/* Their gamer card on the phone: the desktop's card (.pf-hero), at phone sizes. */
+.ph-avatar.ph-ring{background:none;overflow:visible}
+.ph-pf{width:100%;border-radius:16px;overflow:hidden;border:1px solid var(--edge);text-align:left}
+.ph-pf .pf-hero-in{gap:14px;padding:16px}
+.ph-pf .pf-id{gap:6px}
+.ph-pf .pf-name b{font-size:19px;line-height:24px}
+.ph-pf .pf-meta{font-size:12.5px;line-height:18px;gap:2px 8px}
+.ph-pf .pf-meta i{display:none}
+.ph-pf .pf-meta b{flex-basis:100%}
+.ph-pf .pf-prog-t{display:grid;gap:2px;font-size:12.5px}
+.ph-pf .pf-prog-t span{white-space:normal}
+.ph-acct.has-card{padding:12px 12px 6px}
 @media (min-width:760px){
   .ph-land .ph-accgrid{display:grid;grid-template-columns:minmax(260px,340px) 1fr;grid-template-rows:auto 1fr;grid-template-areas:'me main' 'out main';column-gap:14px;align-items:start;padding:0 var(--gr) 30px var(--gl)}
   .ph-land .ph-accside{grid-area:me;padding:0}
@@ -1127,6 +1141,9 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-gpb>.ph-play>div:nth-child(3n+1){border-left:0}
 .ph-gpb>.ph-play>div:nth-child(n+4){border-top:1px solid var(--edge)}
 .ph-gpb>.ph-play::after{content:"";border-left:1px solid var(--edge);border-top:1px solid var(--edge)}
+/* Only the time played (no session counted yet): one box across the row, not one cell and an empty filler beside it. */
+.ph-gpb>.ph-play.one{grid-template-columns:1fr}
+.ph-gpb>.ph-play.one::after{display:none}
 /* What's In It: the recomp's features as one even list with their icons, after About */
 .ph-win{display:flex;flex-direction:column;gap:8px}
 .ph-win h2{font:700 17px var(--ff);margin:0}

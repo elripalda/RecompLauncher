@@ -1330,7 +1330,11 @@
     const p = pg.profile || {}, u = (S.account && S.account.user) || {};
     const rk = (n) => (n ? `<small>#${esc(fmtN(n))}</small>` : '');
     const box = (v, k, sub) => `<div class="tv-ach-box"><b>${v}${sub || ''}</b><span>${esc(k)}</span></div>`;
-    const prof = `<section class="tv-ach-prof" data-f data-key="ach-prof"><div class="tv-ach-who"><b>${esc(u.username || t('Tester'))}</b><span class="tv-ach-pill in">${esc(t('Tester'))}</span></div>
+    // With a gamer profile, their card (calling card, ring, level, title, rank) stands where the
+    // plain name was: the same card as the desktop's, drawn larger (player-card.js).
+    const card = window.myCard ? window.myCard() : null;
+    const who = card ? `<div class="tv-pf">${window.pfHero(card, '', 132)}</div>` : `<div class="tv-ach-who"><b>${esc(u.username || t('Player'))}</b></div>`;
+    const prof = `<section class="tv-ach-prof${card ? ' has-card' : ''}" data-f data-key="ach-prof">${who}
       <div class="tv-ach-boxes">${box(esc(fmtN(p.points || 0)), t('Points'), rk(p.rank))}${box(esc(fmtN(p.score || 0)), t('Score'), rk(p.score_rank))}${box(esc(fmtN(p.beaten_count || (p.beaten || []).length || 0)), t('Beaten'))}${box(esc(fmtN(p.mastered_count || 0)), t('Mastered'))}</div>
       <p class="tv-ach-i"><i aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(t('Points weighted by how rare each achievement is.'))}</span></p></section>`;
     // The catalog's copy of the cover first, else the one the website sends with the game.
@@ -1462,11 +1466,17 @@
     const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
     const buildItems = builds.map((id) => item(id, '', 'b:' + id, buildBar(id))).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
     const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(id, S.updates[id], true)))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
+    // Check for Updates is Y here, the desktop button's check (checkAll): this line says what it's
+    // doing or found, and when the games were last looked at. It's there even when empty, so the
+    // list under it doesn't move.
+    const chk = checkAllState(), ago = checkedAgo();
+    const chkWhat = chk.look ? `${checkAllIcon(chk.look, 22)}<b>${esc(chk.label)}</b>` : '';
+    const chkLine = `<div class="tv-chk${chk.look ? ' is-' + chk.look : ''}">${chkWhat}${ago ? `<span>${esc(ago)}</span>` : ''}</div>`;
     return `${backdrop(null)}${bar()}
-      ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}
+      ${region(`${pageHead(t('Downloads'), t('Each download is checked against GitHub\'s checksum before it\'s installed.'))}${chkLine}
         <div class="tv-list">${items.length ? items.join('') : `<p class="tv-empty">${esc(t('Nothing downloading.'))}</p>`}</div>
         ${done.length ? `<h3 class="tv-lh">${esc(t('Checked Before It Was Published'))}</h3><div class="tv-list">${done.join('')}</div>` : ''}`)}
-      ${hints([['A', t('Open')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
+      ${hints([['A', t('Open')], ['B', t('Back')], ['Y', t('Check for Updates')], ['LB+RB', t('Sections')]])}`;
   }
 
   // Coming Soon: what the catalog announces before its first release (Discover here leaves them out),
@@ -1538,7 +1548,8 @@
           ${head(t('When you close the window'))}
           ${sw('close_to_tray', t('Close to tray'), t('Keep RecompLauncher running when you close the window. Turn off to exit on close. Quit always exits.'))}`}
           ${head(t('Games and updates'))}
-          ${sw('notify', t('Notifications'), t('When a new recomp comes out for a game you own'))}
+          ${sw('notify', t('Notifications'), t('RecompLauncher updates, developers you follow, games you saved'))}
+          ${S.settings.notify ? sw('notify_owned', t('New Recomps for Your Games'), t('When a new recomp comes out for a game you own')) : ''}
           ${sw('auto_update_all', t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one'))}
           ${sw('backup_before_update', t('Back up saves before updates'), t('The newest five copies of each game\'s saves'))}
           ${sw('auto_install', t('Auto-Install'), t('Open a game\'s Easy Setup as soon as it finishes downloading'), S.settings.auto_install !== false)}
@@ -3634,6 +3645,8 @@
         break;
       case 'y': {
         if (TV.sheet) break;
+        // On Downloads, Y checks every game and RecompLauncher for updates (A still opens a game).
+        if (TV.view === 'downloads') { sfx('select'); checkAll(); break; }
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.

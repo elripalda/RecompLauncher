@@ -67,6 +67,7 @@ pub mod ghinfo;
 pub mod ping;
 pub mod plugins;
 pub mod push;
+pub mod prof;
 pub mod profile;
 pub mod proton;
 pub mod secret;
@@ -2526,6 +2527,18 @@ fn rename_id(v: &mut Value, old: &str, new: &str) {
     }
 }
 
+/// The catalog's ids that are new to the player: never seen, and not a listing that moved (the
+/// catalog's `replaced`, old id to new) from one already seen. `seen` keeps every id it has been
+/// given, so a listing that leaves the catalog for a while isn't news again when it comes back.
+fn new_listings(cat: &Value, seen: &mut Vec<String>, ids: &[String]) -> Vec<String> {
+    let known: std::collections::HashSet<&str> = seen.iter().map(String::as_str).collect();
+    let moved: std::collections::HashSet<&str> = cat.get("replaced").and_then(Value::as_object).into_iter().flatten().filter(|(old, _)| known.contains(old.as_str())).filter_map(|(_, new)| new.as_str()).collect();
+    let new: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str()) && !moved.contains(i.as_str())).cloned().collect();
+    let unseen: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str())).cloned().collect();
+    seen.extend(unseen);
+    new
+}
+
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     // The player's own (added by link) aren't news.
@@ -2533,16 +2546,15 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
-        let new_ids: Vec<String> = ids.iter().filter(|i| !l.seen_apps.contains(i)).cloned().collect();
-        l.seen_apps = ids.clone();
+        let new_ids = new_listings(cat, &mut l.seen_apps, &ids);
         let news = followed_news(cat, &mut l, &new_ids, first);
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
     };
     st.save();
     if notify {
@@ -2557,15 +2569,27 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
             }
         }
     }
-    if first_time || new_ids.is_empty() || !notify {
+    // New recomps for games in the player's ROM folders: their own switch, off by default.
+    if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
     let owned = roms::match_catalog(cat, &found);
-    for id in new_ids.iter().filter(|i| owned.contains_key(*i)) {
-        if let Some(a) = catalog::app(cat, id) {
-            ingame::notify(app, "New recomp for a game you own", &format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")));
-            let _ = app.emit("new-recomp", id);
-        }
+    let fresh: Vec<&Value> = new_ids.iter().filter(|i| owned.contains_key(*i)).filter_map(|id| catalog::app(cat, id)).collect();
+    if let Some((title, body)) = owned_news(&fresh) {
+        ingame::notify(app, &title, &body);
+    }
+    for a in &fresh {
+        let _ = app.emit("new-recomp", str_of(a, "id"));
+    }
+}
+
+/// The one notification for new recomps of games the player owns: several at once (a big ROM
+/// collection, or a catalog that grew a lot) are one notification, not one each.
+fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
+    match fresh {
+        [] => None,
+        [a] => Some(("New recomp for a game you own".into(), format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")))),
+        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out.", str_of(a, "name"), rest.len()))),
     }
 }
 
@@ -4735,6 +4759,12 @@ pub(crate) fn appimage_root(exe: &Path, install: &Path) -> Option<PathBuf> {
 /// folder. APPIMAGE is never set: there's no AppImage file anymore.
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn appimage_vars(exe: &Path, install: &Path, pc_libs: Option<std::ffi::OsString>) -> Vec<(&'static str, std::ffi::OsString)> {
+    // These describe a Linux program inside an unpacked AppImage, and a Windows program is never
+    // one. Under Proton they'd only reach umu-run, Wine or Proton: host programs that must not load
+    // the AppImage's libraries (fefw-recomp's Ubuntu libzstd stopped umu-run's Python, #974).
+    if crate::proton::is_windows_program(exe) {
+        return vec![];
+    }
     let apprun = exe.file_name().is_some_and(|n| n == "AppRun");
     let root = if apprun { exe.parent().map(Path::to_path_buf) } else { appimage_root(exe, install) };
     let Some(root) = root else { return vec![] };
@@ -6750,18 +6780,24 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     let need = i.as_copy();
     let mut copy = path;
     if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip" | "rar")) {
-        copy = unpack_copy(st, &need, &copy)?;
+        copy = unpack_copy(st, &need, i, &copy)?;
     }
     // A folder one level off (the one around the game's files, or one inside them): the right one
-    // is used instead of turning the player away.
+    // is used instead of turning the player away. copy_in only looks at files of a kind the input
+    // takes: a dump's romfs or exefs is full of the game's own files, none of them one, and the
+    // right pick there is the dump folder around it.
     if copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
-        if let Some(inner) = copy_in(&need, &copy).filter(|c| c != &copy) {
+        if let Some(inner) = copy_in(&need, i, &copy).filter(|c| c != &copy) {
             copy = inner;
         } else if let Some(up) = copy.parent().filter(|u| u.parent().is_some() && profile::check_copy(&need, u).is_ok()) {
             copy = up.to_path_buf();
         }
     }
     copy_ok(&need, &copy, &g.path, true)?;
+    // Kept, a pick of another kind would show as not picked, and setup would ask for it again.
+    if !i.fits(&copy) {
+        return Err(i.not_its_kind());
+    }
     Ok(copy)
 }
 
@@ -6788,22 +6824,23 @@ fn setup_key_remove(st: State<'_, App>, id: String, input: String) -> Res<()> {
 
 /// A copy picked as a .7z or .zip: unpacked into a folder beside it (as "Extract here" would), or
 /// into the launcher's own folder when that one can't be written to. The game inside it.
-fn unpack_copy(st: &App, need: &profile::GameCopy, file: &Path) -> Result<PathBuf, String> {
+fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Path) -> Result<PathBuf, String> {
     let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "game".into());
     let beside = file.parent().map(|d| d.join(&stem)).filter(|t| std::fs::create_dir_all(t).is_ok());
     let target = beside.unwrap_or_else(|| st.dir.join("game-copies").join(&stem));
     // Unpacked before: used as it is.
-    if let Some(found) = copy_in(need, &target) {
+    if let Some(found) = copy_in(need, i, &target) {
         return Ok(found);
     }
     let staging = st.dir.join("cache").join("unpack-copy");
     install::unpack(file, &target, &staging).map_err(|e| format!("Couldn't unpack it: {e}"))?;
-    copy_in(need, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
+    copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
-/// The game in an unpacked folder: the folder itself or one inside it, or its biggest file that
-/// passes the copy's checks.
-fn copy_in(need: &profile::GameCopy, dir: &Path) -> Option<PathBuf> {
+/// The game in an unpacked folder: the folder itself or one inside it, or its biggest file of a
+/// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
+/// beside the .nup it takes) is never the one.
+fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
     if !dir.is_dir() || std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {
         return None;
     }
@@ -6822,7 +6859,7 @@ fn copy_in(need: &profile::GameCopy, dir: &Path) -> Option<PathBuf> {
                     next.push(p);
                 } else if need.kind != "folder" {
                     let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if junk.contains(&ext.as_str()) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() {
+                    if junk.contains(&ext.as_str()) || !i.fits(&p) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() {
                         continue;
                     }
                     let size = e.metadata().map(|m| m.len()).unwrap_or(0);
@@ -11689,7 +11726,7 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
+            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
@@ -12726,6 +12763,71 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// A recomp that reads a .nup, a .nx or a dump folder with exefs/main, and a dump of that kind
+    /// (exefs/main, and a romfs whose biggest file is a game file).
+    fn dump_game(d: &std::path::Path) -> (crate::profile::Profile, std::path::PathBuf) {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [{ "id": "game", "label": "Your dump", "formats": [{ "type": "file", "extensions": ["nup", "nx"] }, { "type": "folder" }], "check": { "file": "exefs/main" } }],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let dump = d.join("My Games/Dump");
+        std::fs::create_dir_all(dump.join("exefs")).unwrap();
+        std::fs::create_dir_all(dump.join("romfs/Course")).unwrap();
+        std::fs::write(dump.join("exefs/main"), b"code").unwrap();
+        std::fs::write(dump.join("romfs/Course/Big.szs"), vec![0u8; 4096]).unwrap();
+        (p, dump)
+    }
+
+    #[test]
+    fn a_dumps_romfs_picked_takes_the_dump_around_it() {
+        let (d, game) = take_pick_dir("romfs");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("romfs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), dump);
+    }
+
+    #[test]
+    fn a_dumps_exefs_picked_takes_the_dump_around_it() {
+        let (d, game) = take_pick_dir("exefs");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("exefs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), dump);
+    }
+
+    #[test]
+    fn a_file_of_a_kind_the_input_does_not_take_is_turned_away() {
+        let (d, game) = take_pick_dir("wrong-kind");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("romfs/Course/Big.szs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap_err(), "That isn't something this game reads. It takes a folder, or one of these files:\n.nup, .nx");
+    }
+
+    #[test]
+    fn a_folder_with_its_nup_and_a_bigger_xci_takes_the_nup() {
+        let (d, game) = take_pick_dir("nup-and-xci");
+        let st = app_in(&d, Library::default());
+        let (p, _) = dump_game(&d);
+        let folder = d.join("Switch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Game.nup"), vec![0u8; 1024]).unwrap();
+        std::fs::write(folder.join("Game.xci"), vec![0u8; 8192]).unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder.clone());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), folder.join("Game.nup"));
+    }
+
     #[test]
     fn the_window_hears_where_an_unreadable_game_list_was_set_aside() {
         let d = std::env::temp_dir().join(format!("rl-state-aside-{}", std::process::id()));
@@ -13710,6 +13812,40 @@ mod tests {
         assert!(var(&vars, "ARGV0").is_none());
     }
 
+    /// fefw-recomp's layout: an AppImage (for its setup step) unpacked at the top of the game's
+    /// folder, its libraries in usr/lib, and the Windows program it plays beside it.
+    fn appimage_beside_a_windows_program(name: &str) -> PathBuf {
+        let d = fresh_dir(name);
+        std::fs::write(d.join("AppRun"), "#!/bin/sh\n").unwrap();
+        std::fs::create_dir_all(d.join("usr/lib")).unwrap();
+        std::fs::create_dir_all(d.join("usr/bin")).unwrap();
+        std::fs::write(d.join("usr/bin/game"), "").unwrap();
+        for p in ["game.exe", "game.bat", "Game.EXE"] {
+            std::fs::write(d.join(p), "").unwrap();
+        }
+        d
+    }
+
+    #[test]
+    fn a_windows_program_beside_an_unpacked_appimage_gets_nothing_of_it() {
+        let d = appimage_beside_a_windows_program("appimage-vars-windows");
+        for p in ["game.exe", "game.bat", "Game.EXE"] {
+            assert!(appimage_vars(&d.join(p), &d, Some("/pc/lib".into())).is_empty(), "{p}");
+        }
+    }
+
+    #[test]
+    fn a_linux_program_beside_a_windows_one_still_gets_the_appimages_vars() {
+        let d = appimage_beside_a_windows_program("appimage-vars-windows-linux");
+        let vars = appimage_vars(&d.join("usr/bin/game"), &d, None);
+        assert_eq!(var(&vars, "APPDIR"), Some(d.clone()));
+        assert_eq!(var(&vars, "OWD"), Some(d.join("usr/bin")));
+        assert_eq!(var(&vars, "LD_LIBRARY_PATH"), Some(d.join("usr/lib")));
+        let vars = appimage_vars(&d.join("AppRun"), &d, None);
+        assert_eq!(var(&vars, "ARGV0"), Some(d.join("AppRun")));
+        assert!(var(&vars, "LD_LIBRARY_PATH").is_none());
+    }
+
     #[test]
     fn a_program_in_a_plain_folder_gets_nothing_of_an_appimage() {
         let d = fresh_dir("appimage-vars-plain");
@@ -14622,5 +14758,46 @@ mod one_road_move_tests {
         for now in [Installed { tag: "v2".into(), ..planned.clone() }, Installed { path: PathBuf::from("/h/x"), ..planned.clone() }, Installed { args: "--b".into(), ..planned.clone() }, Installed { exe: Some(PathBuf::from("new.exe")), ..planned.clone() }] {
             assert!(!same_install(&now, &planned));
         }
+    }
+}
+
+#[cfg(test)]
+mod new_listings_tests {
+    use super::*;
+
+    fn ids(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn only_ids_never_seen_are_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert_eq!(new_listings(&json!({}), &mut seen, &ids(&["a", "b", "c"])), ids(&["c"]));
+        assert_eq!(seen, ids(&["a", "b", "c"]));
+    }
+
+    #[test]
+    fn a_listing_that_left_the_catalog_and_came_back_is_not_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a"])).is_empty());
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a", "b"])).is_empty(), "b was seen before it left");
+    }
+
+    #[test]
+    fn a_listing_that_moved_to_a_new_id_is_not_new() {
+        let c = json!({ "replaced": { "old": "moved", "never-seen": "other" } });
+        let mut seen = ids(&["old"]);
+        assert_eq!(new_listings(&c, &mut seen, &ids(&["moved", "other"])), ids(&["other"]));
+        assert!(seen.contains(&"moved".to_string()));
+    }
+
+    #[test]
+    fn several_new_recomps_for_owned_games_are_one_notification() {
+        let (a, b, c) = (json!({ "id": "a", "name": "A Recomp", "game": "A" }), json!({ "id": "b", "name": "B" }), json!({ "id": "c", "name": "C" }));
+        assert!(owned_news(&[]).is_none());
+        let (title, body) = owned_news(&[&a]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
+        let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
     }
 }

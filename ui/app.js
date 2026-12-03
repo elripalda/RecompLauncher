@@ -1601,8 +1601,6 @@ const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg 
 
 // Before playing: is everything this recomp needs here? Your copy of the game, the graphics
 // driver, the processor, the Windows runtime, and room on the drive.
-// The found copy isn't the right one: the player picks theirs.
-const fixBtn = (id) => `<button type="button" class="btn sm" data-act="found-fix" data-id="${esc(id)}">${esc(t('Not This One'))}</button>`;
 // Everything found for a game (its discs, update and extra content), loaded once per scan.
 async function loadCopies(id) {
   S.copyFiles = S.copyFiles || {};
@@ -1622,7 +1620,8 @@ function copyLine(id) {
   const gap = c && c.missing_discs.length ? ' · ' + tn(c.missing_discs.length, 'Disc {list} is missing', 'Discs {list} are missing').replace('{list}', c.missing_discs.join(', ')) : '';
   return `<button type="button" class="linkish copy-line" data-act="copies" data-id="${esc(id)}">${esc(t('Game detected'))} · ${esc(tn(n, '1 file found', '{n} files found'))}${esc(gap)}</button>`;
 }
-const pickBtn = (id) => `<button type="button" class="btn sm" data-act="found-fix" data-id="${esc(id)}">${esc(t('Choose Your Copy'))}</button>`;
+// Nothing found: "Not found", opening the same list, where Choose Another… points the game at a copy.
+const missLine = (id) => `<button type="button" class="linkish copy-line" data-act="copies" data-id="${esc(id)}">${esc(t('Not found'))}</button>`;
 // The player's copy as Before you play shows it: the file it's set up with (none yet: '') and the
 // formats to ask for. The copy is the game's main input (`copy`); its other files are rows of their
 // own (otherFileRows). Set up before and only due a new build (a new release): its copy is set up.
@@ -1634,15 +1633,18 @@ function copyState(id, su) {
 // The game's other files on Before you play, each as Easy Setup lists it: its update, more discs,
 // keys. Optional ones (DLC) and the ones the launcher fetches itself aren't asked for here. One the
 // player's .nup holds (Row::included) is in, said as Easy Setup says it.
-function otherFileRows(id, su) {
+// Before you play only says where each stands. Easy Setup (the game's main button) and the Manage
+// tab are where they're picked: a second way in here only confused players, and could start a setup
+// beside one already running.
+function otherFileRows(su) {
   return (su.inputs || []).filter((r) => r.active && !r.optional && !r.runtime).map((r) => ({ k: r.label, v: r.path || r.included ? true : null,
-    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : r.help || '',
-    fix: r.path || r.included ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Choose It'))}</button>` }));
+    d: r.path ? tf('Set up with {file}', { file: baseName(r.path) }) : r.included ? ssIncluded(r) : r.help || t('Not set up yet'),
+    todo: !r.path && !r.included, fix: '' }));
 }
-// Its last build was stopped partway: Before you play says so, with Set Up to build it again.
+// Its last build was stopped partway: Before you play says so, and the main button sets it up again.
 const BUILD_CUT = N_("Its last build didn't finish. Set it up again before you play.");
-function cutRow(id) {
-  return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(t('Set it up'))}</button>` };
+function cutRow() {
+  return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: '' };
 }
 function readyRows(a) {
   const id = a.id, g = S.library[id], pc = S.pc || {}, rows = [];
@@ -1660,17 +1662,19 @@ function readyRows(a) {
   // (or, after an update, built again from what its setup step kept)
   const builtOnly = !!(cs && !cs.file && st && ((st.ready && st.reason === 'built') || copyNotNeeded(id)));
   if (builtOnly && askCopy) rows.push({ k: t('Your copy of the game'), v: true, d: copyGoneText(id), fix: '' });
-  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file ? true : own ? null : null,
-    d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : t('Insert it once and the launcher sets the game up for you.'), html: !cs.file && own ? copyLine(id) : '',
-    tags: cs.file || own ? '' : fmtTags(cs.exts),
-    fix: cs.file ? '' : `<button type="button" class="btn sm main" data-act="setup" data-id="${esc(id)}">${esc(own ? t('Set it up') : t('Insert it'))}</button>` });
+  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file ? true : null,
+    d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : su.copy ? t('Not set up yet') : t('Not found'), html: !cs.file && own ? copyLine(id) : '',
+    tags: cs.file || own ? '' : fmtTags(cs.exts), todo: !cs.file, fix: '' });
   else if (!g && S.easy.has(id) && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : null,
     d: own ? t('It\'s set up for you after it installs.') : t('You insert it after it installs, and the launcher sets the game up.'), html: own ? copyLine(id) : '', tags: own ? '' : fmtTags(copyFormats(id).exts), fix: '' });
-  else if (a.needs && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : g && g.last_played ? true : null,
-    d: own ? '' : g && g.last_played ? t('Set up the first time you played') : t('Not found'), html: own ? copyLine(id) : '',
-    fix: own || (g && g.last_played) ? '' : pickBtn(id) });
-  if (su && su.needs && askCopy) rows.push(...otherFileRows(id, su));
-  if (st && st.detail === 'cut' && askCopy) rows.push(cutRow(id));
+  else if (a.needs && askCopy) {
+    const played = !!(g && g.last_played);
+    rows.push({ k: t('Your copy of the game'), v: own || played ? true : null,
+      d: !own && played ? t('Set up the first time you played') : '', html: own ? copyLine(id) : played ? '' : missLine(id),
+      todo: !own && !played, fix: '' });
+  }
+  if (su && su.needs && askCopy) rows.push(...otherFileRows(su));
+  if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   // Android: what a PC needs for a game (its graphics driver, processor, runtimes, drive) says
   // nothing about a phone. Android itself refuses an app the device can't run.
   if (S.os === 'android') return rows;
@@ -1726,7 +1730,8 @@ const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|
 function readyCard(a) {
   const rows = readyRows(a);
   if (!rows.length) return '';
-  const bad = rows.filter((r) => r.v === false || (r.v === null && r.fix)).length;
+  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does it).
+  const bad = rows.filter((r) => r.v === false || r.todo).length;
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map((r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`).join('')}</div>`;
 }
@@ -5267,6 +5272,38 @@ function didWhat(h) {
   if (h.from) return withNewVer('Updated {from} → {to}', { from: h.from, to: h.tag }, 'to');
   return withNewVer('Updated to {tag}', { tag: h.tag }, 'tag');
 }
+// What Downloads' Check for Updates (checkAll) says now, the same on the desktop and in Big Picture:
+// its look and its words. For a few seconds after a check, what it found.
+function checkAllState() {
+  const st = S.updBtn || {};
+  if (st.busy) return { look: 'busy', label: t('Checking…') };
+  if (st.bad) return { look: 'bad', label: t('Couldn\'t Check') };
+  if (st.found) return { look: 'found', label: tn(st.found, '1 Update Found', '{n} Updates Found') };
+  if (st.found === 0) return { look: 'ok', label: t('Up to Date') };
+  return { look: '', label: t('Check for Updates') };
+}
+// Its icon for each look: refresh (spinning while busy), a warning, a download arrow, a tick.
+const CHECK_ALL_P = {
+  '': '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  busy: '<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
+  bad: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>',
+  found: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+};
+const checkAllIcon = (look, size = 16) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${CHECK_ALL_P[look]}</svg>`;
+// The desktop's button, in the Downloads header.
+function checkAllBtn() {
+  const { look, label } = checkAllState();
+  const cls = look === 'found' ? ' main' : look ? ' ' + look : '';
+  // Kept while it checks, and the line kept even when empty: the button stays put.
+  const when = checkedAgo();
+  // Every label it can show, stacked in one spot with only the current one visible: the button is as
+  // wide as the longest, so it doesn't change size between states, in any language.
+  const all = [t('Check for Updates'), t('Checking…'), t('Couldn\'t Check'), t('Up to Date'), tn((S.updBtn || {}).found || 2, '1 Update Found', '{n} Updates Found')];
+  const labels = all.map((l) => (l === label ? `<span>${esc(l)}</span>` : `<span class="ghost" aria-hidden="true">${esc(l)}</span>`)).join('');
+  const btn = `<button type="button" class="btn sm${cls}" data-act="check-all"${look === 'busy' ? ' disabled' : ''}>${checkAllIcon(look)}<span class="dl-checkall-l">${labels}</span></button>`;
+  return `<div class="dl-checkall">${btn}<small>${esc(when)}</small></div>`;
+}
 // Downloads, one page: what's downloading or building (what's moving on top,
 // then every one waiting), the game updates that are ready, what didn't finish, and Recent. The
 // launcher's own update isn't here: it has its pill in the title bar.
@@ -5344,7 +5381,7 @@ function pageDownloads() {
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
   const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
-  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div></div>
+  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
     ${upRows ? shelf(t('Updates ready'), ups.length, updateAll, upRows) : ''}
     ${failRows ? shelf(t('Didn\'t finish'), fails.length, '', failRows) : ''}
@@ -5570,7 +5607,7 @@ function clockSelect(cur) {
   return `<select class="sel" data-act="clock" aria-label="${esc(t('Clock'))}">${opts}</select>`;
 }
 function pageSettings() {
-  const st = S.settings, ui = st.ui || {}, sw = (k, on, label, act = 'toggle') => `<button type="button" class="switch" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}" data-act="${act}" data-k="${k}"></button>`;
+  const st = S.settings, ui = st.ui || {}, sw = (k, on, label, act = 'toggle', off = false) => `<button type="button" class="switch" role="switch" aria-checked="${!!on && !off}" aria-label="${esc(label)}" data-act="${act}" data-k="${k}"${off ? ' disabled' : ''}></button>`;
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
   const pc = S.pc, ok = (v) => okMark(!!v);
   const nOwned = ownedGames().length;
@@ -5599,7 +5636,8 @@ function pageSettings() {
           + row(t('Show the AI-assisted tag'), t('The tag on game pages. What the developer used AI for is always in the game\'s Overview.'), sw('show_ai_tag', ui.show_ai_tag, t('Show the AI-assisted tag'), 'ui-toggle'))
           + row(t('Hidden games'), (ui.hidden || []).length ? t('Games you hid from the Catalog and Home. Right-click a game to hide it.') : t('Right-click a game in the Catalog and pick Hide from Catalog to keep it out of the way.'), `<button type="button" class="btn" data-act="hidden-list"${(ui.hidden || []).length ? '' : ' disabled'}>${esc(t('Show Hidden Games'))}</button>`))
         + (S.os === 'windows' ? group(t('Portable'), portableRow(row)) : S.os === 'linux' ? group(t('Windows recomps'), row(t('Play Windows recomps with Proton'), t('Recomps that only have a Windows version install that one and play through Proton. Steam\'s Proton, GE-Proton, umu-launcher and Wine are found on their own.') + ' ' + t('With this off, those recomps are left out of the Catalog, search and game pages.'), sw('proton', st.proton, t('Play Windows recomps with Proton'))) + geRow(row)) : '')
-        + group(t('Notifications and sharing'), row(t('Notifications'), S.os === 'windows' ? t('A Windows notification when a new recomp comes out for a game you own.') : t('A notification when a new recomp comes out for a game you own.'), sw('notify', st.notify, t('Notifications')))
+        + group(t('Notifications and sharing'), row(t('Notifications'), t('RecompLauncher updates, new versions from developers you follow, and games you saved from Coming Soon.'), sw('notify', st.notify, t('Notifications')))
+          + row(t('New Recomps for Your Games'), S.os === 'windows' ? t('A Windows notification when a new recomp comes out for a game you own.') : t('A notification when a new recomp comes out for a game you own.'), sw('notify_owned', st.notify_owned, t('New Recomps for Your Games'), 'toggle', !st.notify))
           + row(t('Discord status'), t('Shows the game you\'re playing on your Discord profile, with its cover and play time.'), sw('discord', st.discord !== false, t('Discord status')))
           + row(t('Share usage and diagnostics'), t('Your PC\'s parts, which games you play and for how long, and what went wrong when one crashes or won\'t install. It helps fix problems faster. No names, no files.'), `<span class="set-ctl2"><a href="#" data-act="url" data-url="https://recompstore.com/privacy#launcher">${esc(t('What\'s sent'))}</a>${sw('share_usage', st.data_asked && st.share_usage, t('Share usage and diagnostics'))}</span>`)
           + row(t('Share anonymous usage stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('share_stats', st.data_asked && st.share_stats, t('Share anonymous usage stats')))
@@ -5733,7 +5771,9 @@ function pageSettings() {
         <p class="muted" style="margin:0">${esc(t('RecompLauncher has no game files and never downloads any. Every recomp comes from its developer\'s own GitHub, and you set it up with your own copy of the game.'))}</p>`, `<button type="button" class="btn sm" data-act="about">${esc(t('More about it'))}</button>`)
         + starBanner()
         + group(t('Support'), row(t('Support RecompLauncher'), t('Help keep it running and growing, on Ko-fi'), `<button type="button" class="btn" data-act="url" data-url="${KOFI}">${HEART}${esc(t('Support Us'))}</button>`))
-        + (discordUrl() ? group(t('Community'), row(t('Discord'), t('News, help with a game, and a place to send your logs.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${DISCORD}${esc(t('Join the Discord'))}</button>`)) : '')
+        // Making achievements is on the website; the launcher only has the way there.
+        + group(t('Community'), (discordUrl() ? row(t('Discord'), t('News, help with a game, and a place to send your logs.'), `<button type="button" class="btn" data-act="url" data-url="${esc(discordUrl())}">${DISCORD}${esc(t('Join the Discord'))}</button>`) : '')
+          + row(t('Make Achievements'), t('Pick a game, team up with other makers and build its achievements together.'), `<button type="button" class="btn" data-act="url" data-url="${SITE}/achievements/make">${esc(t('On recomplauncher.com'))}</button>`))
         + group(t('Troubleshoot'), row(t('Export Logs'), t('Saves the launcher\'s and your games\' logs in one zip on your desktop, to attach wherever you ask for help.'), `<button type="button" class="btn" data-act="export-logs">${esc(t('Export Logs'))}</button>`))
         + group(t('Start over'), row(t('Reset settings'), t('Every setting goes back to how it started. Your games, saves, library folders and pinned games stay.'), `<button type="button" class="btn" data-act="reset" data-k="settings">${esc(t('Reset settings'))}</button>`)
           + row(t('First-time setup'), t('Go through first-time setup again. Nothing is deleted.'), `<button type="button" class="btn" data-act="reset" data-k="setup">${esc(t('Run it again'))}</button>`));
@@ -5794,6 +5834,8 @@ function morphNode(o, n) {
   // A picture that's already showing stays shown when its markup comes back without the mark
   // (its load event won't fire again for the same file): the blank covers after a redraw.
   const shown = o.tagName === 'IMG' && o.classList.contains('ld') && o.getAttribute('src') === n.getAttribute('src');
+  // The same picture softened as a backdrop (heroSoft) stays softened.
+  const soft = shown && o.classList.contains('soft');
   for (const a of Array.from(o.attributes)) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
@@ -5803,6 +5845,7 @@ function morphNode(o, n) {
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
   if (lit && !o.classList.contains('pad-focus')) o.classList.add('pad-focus');
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
+  if (soft && !o.classList.contains('soft')) o.classList.add('soft');
   const tag = o.tagName;
   if (tag === 'INPUT') {
     if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.hasAttribute('checked');
@@ -6614,13 +6657,16 @@ function stillChecked(id, was) {
   if (was.download !== (S.dlArgs || {})[id]) return false;
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
-async function checkUpdates(loud) {
+// byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+// Answers true when it checked, 'stale' when a newer check took over, false when it failed.
+async function checkUpdates(loud, byButton) {
   const revision = updateCheckRevision;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
   const checked = Object.fromEntries(Object.entries(S.library).map(([id, g]) => [id, { ...g, download: (S.dlArgs || {})[id] }]));
   try {
     const updates = await invoke('check_updates', { force: !!loud });
-    if (revision !== updateCheckRevision) return false;
+    // Overtaken by a newer check (a release picked while it waited): not a failure, the newer one answers.
+    if (revision !== updateCheckRevision) return 'stale';
     // A version the player chose to skip (its download kept failing) stays out until a newer one.
     const skip = (S.settings.ui || {}).skip_ver || {};
     S.updates = Object.fromEntries(Object.entries(updates).filter(([id, tag]) => skip[id] !== tag && stillChecked(id, checked[id])));
@@ -6628,7 +6674,8 @@ async function checkUpdates(loud) {
     S.updBasis = checked;
     holdUpdates();
     S.updInfo = {};
-  } catch (e) { if (loud) fail(e); return false; }
+    S.updLookedAt = Date.now();
+  } catch (e) { if (loud && !byButton) fail(e); return false; }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);
@@ -6638,9 +6685,43 @@ async function checkUpdates(loud) {
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
-  if (waiting.length) toast(readyLine(waiting));
+  if (waiting.length && !byButton) toast(readyLine(waiting));
   if (['home', 'library', 'game'].includes(S.view)) render(true);
   return true;
+}
+// Downloads drawn again where it's showing: the desktop page, or Big Picture's.
+function redrawCheckAll() {
+  if (S.view === 'downloads') render(true);
+  if (window.tvRedraw) window.tvRedraw();
+}
+// Downloads' Check for Updates: every game and RecompLauncher in one press. For a few seconds the
+// button says how many game updates there are; a new RecompLauncher shows only as the title bar's
+// Update pill, as it always does. GitHub and the site are asked again once a minute at most.
+async function checkAll() {
+  if (S.updBtn && S.updBtn.busy) return;
+  clearTimeout(S.updBtnTimer);
+  S.updBtn = { busy: true };
+  redrawCheckAll();
+  const now = Date.now();
+  const fresh = now - (S.updCheckedAt || 0) >= 60e3;
+  if (fresh) S.updCheckedAt = now;
+  const selfFresh = now - (S.selfCheckedAt || 0) >= 60e3;
+  if (selfFresh) S.selfCheckedAt = now;
+  // At least a moment of "Checking…", so a quick answer doesn't look like nothing happened.
+  const pause = new Promise((r) => setTimeout(r, 900));
+  const [games, self] = await Promise.all([checkUpdates(fresh, true), lookForLauncher(false, selfFresh), pause]);
+  const found = Object.keys(S.updates).filter((id) => S.library[id]).length;
+  S.updBtn = { bad: games === false || !self || offNow(), found };
+  S.updBtnTimer = setTimeout(() => { S.updBtn = null; redrawCheckAll(); }, 4000);
+  redrawCheckAll();
+}
+// When the games were last looked at, for under the button.
+function checkedAgo() {
+  if (!S.updLookedAt) return '';
+  const mins = Math.floor((Date.now() - S.updLookedAt) / 60e3);
+  if (mins < 1) return t('Checked just now');
+  if (mins < 60) return tn(mins, 'Checked 1 min ago', 'Checked {n} min ago');
+  return tn(Math.floor(mins / 60), 'Checked 1 hour ago', 'Checked {n} hours ago');
 }
 
 // A new language: saved, then everything drawn again in it.
@@ -8444,9 +8525,10 @@ function viewShot(i, list = shotList()) {
 // from the last hour is reused); after that the core looks every six hours or so, and sooner when
 // the website pushes a new build ('launcher-update' in more.js). Each new version is announced once.
 const LL = { told: '' };
-async function lookForLauncher(atStart) {
+// force: ask the site now (Downloads' Check for Updates). False when the site couldn't be asked.
+async function lookForLauncher(atStart, force = false) {
   let v = null;
-  try { v = await invoke('launcher_update', { force: false }); } catch { return; }
+  try { v = await invoke('launcher_update', { force }); } catch { return false; }
   // A file that turned out wrong isn't offered any more, so the Update pill goes too.
   S.launcherUpd = v && v.version ? v : null;
   if (v && v.version && v.version !== LL.told) {
@@ -8459,6 +8541,7 @@ async function lookForLauncher(atStart) {
     else updateToast(v);
   }
   renderSide();
+  return true;
 }
 const selfAuto = () => !S.flatpak && !!(S.settings.ui || {}).self_auto_update;
 const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>';
@@ -8875,18 +8958,6 @@ async function copiesModal(id) {
       toast(tf('It uses {file} from now on.', { file: baseName(path) }));
     }
   }, t('Your Copy of the Game'));
-}
-
-async function fixFound(id) {
-  const p = await pickFile(copyPickOpts(id)).catch(fail);
-  const path = p && (typeof p === 'string' ? p : p.path);
-  if (!path) return;
-  const drop = Object.assign({}, ((S.settings.ui || {}).found_drop) || {});
-  if (drop[id]) drop[id] = drop[id].filter((d) => d !== path);
-  await saveUi({ found_fix: Object.assign({}, ((S.settings.ui || {}).found_fix) || {}, { [id]: path }), found_drop: drop }, true);
-  await loadOwned();
-  render(true);
-  toast(tf('It uses {file} from now on.', { file: baseName(path) }));
 }
 
 // What a program's exit code means, when it's one of the usual Windows ones.
@@ -9536,6 +9607,10 @@ const TS_TEXT = [
   N_('Set this game up from its Easy Setup screen.'),
   N_('That file is already picked for another slot.'),
   N_('That file or folder isn\'t the kind this game asks for here.'),
+  // The first line of a pick that isn't one an input takes (inputs.rs not_its_kind); the file
+  // kinds follow on the next line.
+  N_('That isn\'t something this game reads. It takes one of these files:'),
+  N_('That isn\'t something this game reads. It takes a folder, or one of these files:'),
   N_('Close the game or stop setup first.'),
   N_('The selected files changed. Run setup again.'),
   N_('It came with old copies of files Windows has newer ones of'),
@@ -9815,6 +9890,8 @@ async function act(el, e) {
   // The Cloud saves switch lives in the Manage tab, and the saves handler only redraws the Saves tab.
   if (a === 'saves-cloud' && S.tab === 'installed' && window.accountAct) { await window.accountAct(a, el); return refreshGame(); }
   if (/^(acc|saves|myrep)-/.test(a) && window.accountAct) return window.accountAct(a, el);
+  // Settings > Account > Your Profile (player-card.js).
+  if (/^pf-/.test(a) && window.pfAct) return window.pfAct(a, el);
   if (/^beta-/.test(a) && window.moreAct) return window.moreAct(a, el);
   if (a === 'project-association') return changeProject(id);
   if (a === 'adopt' && window.adoptAct) return window.adoptAct(a, el);
@@ -10123,6 +10200,7 @@ async function act(el, e) {
     case 'theme': { const k = el.dataset.k; await saveUi({ theme: k === 'light' ? 'light' : '', oled: k === 'oled' }); return render(true); }
     case 'hide-name': { await saveSettings({ hide_name: el.dataset.k || '' }, true); return setSection('network', false); }
     case 'skip-backup': return invoke('skip_backup').catch(() => {});
+    case 'check-all': return checkAll();
     case 'check-upd': {
       el.disabled = true;
       // Once a minute at most asks the site; a second press within it reads what was just found.
@@ -10130,7 +10208,7 @@ async function act(el, e) {
       if (fresh) S.updCheckedAt = Date.now();
       const ok = await checkUpdates(fresh);
       el.disabled = false;
-      if (ok && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+      if (ok === true && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
       return render(true);
     }
     case 'lib-remove': {
@@ -10144,7 +10222,6 @@ async function act(el, e) {
     case 'rom-remove': await saveSettings({ rom_dirs: (S.settings.rom_dirs || []).filter((d) => d !== el.dataset.path) }); return scanRoms();
     case 'rom-scan': return scanRoms();
     case 'rom-emus': return emuFolders();
-    case 'found-fix': return fixFound(id);
     case 'copies': return copiesModal(id);
     case 'tv': return window.enterTV && window.enterTV();
     case 'star': return starModal();
@@ -10393,8 +10470,15 @@ document.addEventListener('contextmenu', (e) => {
   menu(at, [{ act: 'refresh', label: t('Refresh'), icon: 'refresh' }, { act: 'go-settings', label: t('Settings'), icon: 'gear' }, { act: 'about', label: t('About RecompLauncher'), icon: 'info' }]);
 });
 $('#brand').addEventListener('click', () => aboutModal());
+// The art at the top of a game's page is drawn far wider than some pictures are (a small header,
+// or the cover standing in when there's no art). Stretched that much it looks blurry, so it's
+// softened into a backdrop instead of shown sharp.
+function heroSoft(im) {
+  if (!im.matches('.gp-hero>img') || !im.naturalWidth || !im.clientWidth) return;
+  im.classList.toggle('soft', im.naturalWidth < im.clientWidth * 0.6);
+}
 // Pictures fade in as they arrive instead of popping in.
-document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) { e.target.classList.add('ld'); LOADED.add(e.target.getAttribute('src')); } }, true);
+document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) { e.target.classList.add('ld'); LOADED.add(e.target.getAttribute('src')); heroSoft(e.target); } }, true);
 // A picture that couldn't be had (the site was busy, the connection dropped) is asked for again a
 // little later, a few times, instead of leaving an empty tile until the page is drawn again.
 const RETRY_AFTER = [5000, 30000, 75000, 150000];
@@ -10409,6 +10493,7 @@ document.addEventListener('error', (e) => {
 // Pictures in a part of the page that was just redrawn: one that's in but was never shown gets shown.
 function reviveIn(root) {
   for (const im of (root || document).querySelectorAll('img')) {
+    if (im.complete && im.naturalWidth > 0) heroSoft(im);
     if (im.complete && im.naturalWidth > 0 && !im.classList.contains('ld')) { im.classList.add('ld'); LOADED.add(im.getAttribute('src')); }
   }
 }
