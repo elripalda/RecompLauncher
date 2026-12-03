@@ -153,3 +153,16 @@ test('every state carries all labels, so the button keeps one width', () => {
   assert.equal(count(c.checkAllBtn()), count(idle));
   assert.equal(count(idle), 5);
 });
+
+test('a game check overtaken by a newer one answers stale, not failed', async () => {
+  const g = gameCheck({ a: 'v2' });
+  // A release picked while this check waited starts a newer one.
+  g.c.invoke = async () => { g.c.updateCheckRevision += 1; return { a: 'v2' }; };
+  assert.equal(await g.c.checkUpdates(true, true), 'stale');
+});
+
+test('an overtaken game check does not make the button say Couldn\'t Check', async () => {
+  const c = page({ games: { a: 'v2' }, gamesOk: 'stale' });
+  await c.checkAll();
+  assert.equal(shown(c.checkAllBtn()), '1 Update Found');
+});

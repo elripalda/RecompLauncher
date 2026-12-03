@@ -6656,13 +6656,15 @@ function stillChecked(id, was) {
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
 // byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+// Answers true when it checked, 'stale' when a newer check took over, false when it failed.
 async function checkUpdates(loud, byButton) {
   const revision = updateCheckRevision;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
   const checked = Object.fromEntries(Object.entries(S.library).map(([id, g]) => [id, { ...g, download: (S.dlArgs || {})[id] }]));
   try {
     const updates = await invoke('check_updates', { force: !!loud });
-    if (revision !== updateCheckRevision) return false;
+    // Overtaken by a newer check (a release picked while it waited): not a failure, the newer one answers.
+    if (revision !== updateCheckRevision) return 'stale';
     // A version the player chose to skip (its download kept failing) stays out until a newer one.
     const skip = (S.settings.ui || {}).skip_ver || {};
     S.updates = Object.fromEntries(Object.entries(updates).filter(([id, tag]) => skip[id] !== tag && stillChecked(id, checked[id])));
@@ -6702,7 +6704,7 @@ async function checkAll() {
   const pause = new Promise((r) => setTimeout(r, 900));
   const [games, self] = await Promise.all([checkUpdates(fresh, true), lookForLauncher(false, selfFresh), pause]);
   const found = Object.keys(S.updates).filter((id) => S.library[id]).length;
-  S.updBtn = { bad: !games || !self || offNow(), found };
+  S.updBtn = { bad: games === false || !self || offNow(), found };
   S.updBtnTimer = setTimeout(() => { S.updBtn = null; if (S.view === 'downloads') render(true); }, 4000);
   if (S.view === 'downloads') render(true);
 }
@@ -10199,7 +10201,7 @@ async function act(el, e) {
       if (fresh) S.updCheckedAt = Date.now();
       const ok = await checkUpdates(fresh);
       el.disabled = false;
-      if (ok && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+      if (ok === true && !Object.keys(S.updates || {}).length) toast(offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
       return render(true);
     }
     case 'lib-remove': {
