@@ -18,6 +18,7 @@ const inTV = () => document.body.classList.contains('tv-on');
 
 async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
+  const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
   // Signed in (or out) just now: what each game's Saves tab knew is out of date.
   if (was !== !!S.account.signedIn) { S.saves = {}; S.savesAll = null; S.myReports = null; forgetSaveStatus(); }
@@ -33,6 +34,9 @@ async function loadAccount(fresh) {
   if (typeof playSync === 'function') playSync().then((changed) => changed && render(true));
   // Sponsor spots for this account (none when signed out).
   if (typeof sponsSync === 'function') sponsSync();
+  // The account's own Show sponsored content changed (on the website, or signing in or out): Home,
+  // game pages and Settings follow at once.
+  if (typeof sponsAccountOff === 'function' && sponsAccountOff() !== sponsWas) render(true);
   // Signed in and not asked yet: cloud saves for every game, or only the ones they pick.
   askCloudAll();
 }

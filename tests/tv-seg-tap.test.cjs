@@ -64,7 +64,7 @@ function rowElements(html) {
 function bigPicture() {
   const saves = [], sounds = [];
   let onClick;
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { os: 'linux', settings: { ui: {} }, libs: [], library: {}, owned: {}, monitors: [] },
     TV: {},
     t: (s) => s, N_: (s) => s, tc: (s) => s.split('|')[0], esc: String,
