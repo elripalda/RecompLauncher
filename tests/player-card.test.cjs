@@ -162,13 +162,6 @@ test('the core not answering leaves what is shown as it is', async () => {
   assert.equal(L.drawn.length, 1);
 });
 
-test('the card\'s picture is 84 wide, or the size a page asks for (Big Picture draws it larger)', () => {
-  const { ctx } = launcher();
-  assert.match(ctx.pfHero(CARD), /class="pf-av" style="--s:84px;/);
-  assert.match(ctx.pfHero(CARD, '', 132), /class="pf-av" style="--s:132px;/);
-  assert.match(ctx.pfHero(CARD, '', 'x'), /--s:84px;/);
-});
-
 // ---------- Settings > Account: Your Profile ----------
 const group = (title, inner) => `<section><h3>${title}</h3>${inner}</section>`;
 const row = (b, s, ctl) => `<div class="set-row"><b>${b}</b><span>${s}</span>${ctl}</div>`;
@@ -301,6 +294,13 @@ test('Customize opens the Achievements page on its Customize tab', async () => {
   await L.ctx.pfAct('pf-look', {});
   assert.equal(L.S.ach.ptab, 'cz');
   assert.equal(L.shown.went, 'achievements');
+});
+
+test('the card\'s picture is 84 wide, or the size a page asks for (Big Picture draws it larger)', () => {
+  const { ctx } = launcher();
+  assert.match(ctx.pfHero(CARD), /class="pf-av" style="--s:84px;/);
+  assert.match(ctx.pfHero(CARD, '', 132), /class="pf-av" style="--s:132px;/);
+  assert.match(ctx.pfHero(CARD, '', 'x'), /--s:84px;/);
 });
 
 // ---------- the same, for the phone layout and any other that draws its own rows ----------

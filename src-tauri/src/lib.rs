@@ -2527,6 +2527,18 @@ fn rename_id(v: &mut Value, old: &str, new: &str) {
     }
 }
 
+/// The catalog's ids that are new to the player: never seen, and not a listing that moved (the
+/// catalog's `replaced`, old id to new) from one already seen. `seen` keeps every id it has been
+/// given, so a listing that leaves the catalog for a while isn't news again when it comes back.
+fn new_listings(cat: &Value, seen: &mut Vec<String>, ids: &[String]) -> Vec<String> {
+    let known: std::collections::HashSet<&str> = seen.iter().map(String::as_str).collect();
+    let moved: std::collections::HashSet<&str> = cat.get("replaced").and_then(Value::as_object).into_iter().flatten().filter(|(old, _)| known.contains(old.as_str())).filter_map(|(_, new)| new.as_str()).collect();
+    let new: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str()) && !moved.contains(i.as_str())).cloned().collect();
+    let unseen: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str())).cloned().collect();
+    seen.extend(unseen);
+    new
+}
+
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     // The player's own (added by link) aren't news.
@@ -2534,16 +2546,15 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
-        let new_ids: Vec<String> = ids.iter().filter(|i| !l.seen_apps.contains(i)).cloned().collect();
-        l.seen_apps = ids.clone();
+        let new_ids = new_listings(cat, &mut l.seen_apps, &ids);
         let news = followed_news(cat, &mut l, &new_ids, first);
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
     };
     st.save();
     if notify {
@@ -2558,15 +2569,27 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
             }
         }
     }
-    if first_time || new_ids.is_empty() || !notify {
+    // New recomps for games in the player's ROM folders: their own switch, off by default.
+    if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
     let owned = roms::match_catalog(cat, &found);
-    for id in new_ids.iter().filter(|i| owned.contains_key(*i)) {
-        if let Some(a) = catalog::app(cat, id) {
-            ingame::notify(app, "New recomp for a game you own", &format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")));
-            let _ = app.emit("new-recomp", id);
-        }
+    let fresh: Vec<&Value> = new_ids.iter().filter(|i| owned.contains_key(*i)).filter_map(|id| catalog::app(cat, id)).collect();
+    if let Some((title, body)) = owned_news(&fresh) {
+        ingame::notify(app, &title, &body);
+    }
+    for a in &fresh {
+        let _ = app.emit("new-recomp", str_of(a, "id"));
+    }
+}
+
+/// The one notification for new recomps of games the player owns: several at once (a big ROM
+/// collection, or a catalog that grew a lot) are one notification, not one each.
+fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
+    match fresh {
+        [] => None,
+        [a] => Some(("New recomp for a game you own".into(), format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")))),
+        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out.", str_of(a, "name"), rest.len()))),
     }
 }
 
@@ -14623,5 +14646,46 @@ mod one_road_move_tests {
         for now in [Installed { tag: "v2".into(), ..planned.clone() }, Installed { path: PathBuf::from("/h/x"), ..planned.clone() }, Installed { args: "--b".into(), ..planned.clone() }, Installed { exe: Some(PathBuf::from("new.exe")), ..planned.clone() }] {
             assert!(!same_install(&now, &planned));
         }
+    }
+}
+
+#[cfg(test)]
+mod new_listings_tests {
+    use super::*;
+
+    fn ids(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn only_ids_never_seen_are_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert_eq!(new_listings(&json!({}), &mut seen, &ids(&["a", "b", "c"])), ids(&["c"]));
+        assert_eq!(seen, ids(&["a", "b", "c"]));
+    }
+
+    #[test]
+    fn a_listing_that_left_the_catalog_and_came_back_is_not_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a"])).is_empty());
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a", "b"])).is_empty(), "b was seen before it left");
+    }
+
+    #[test]
+    fn a_listing_that_moved_to_a_new_id_is_not_new() {
+        let c = json!({ "replaced": { "old": "moved", "never-seen": "other" } });
+        let mut seen = ids(&["old"]);
+        assert_eq!(new_listings(&c, &mut seen, &ids(&["moved", "other"])), ids(&["other"]));
+        assert!(seen.contains(&"moved".to_string()));
+    }
+
+    #[test]
+    fn several_new_recomps_for_owned_games_are_one_notification() {
+        let (a, b, c) = (json!({ "id": "a", "name": "A Recomp", "game": "A" }), json!({ "id": "b", "name": "B" }), json!({ "id": "c", "name": "C" }));
+        assert!(owned_news(&[]).is_none());
+        let (title, body) = owned_news(&[&a]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
+        let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
     }
 }
