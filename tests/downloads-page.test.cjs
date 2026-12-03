@@ -92,6 +92,21 @@ test("Big Picture's Downloads shows a running build with its bar", () => {
   assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 42%<\/span>/);
 });
 
+test("on Big Picture's Downloads, A on a running build opens its window too", () => {
+  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo" data-build-open="1">/);
+});
+
+test("on Big Picture's Downloads, a build that hasn't sent its first step only opens the game", () => {
+  const html = tvPage({ building: 'banjo' });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo">/);
+});
+
+test("on Big Picture's Downloads, a build waiting its turn only opens the game", () => {
+  const html = tvPage({ buildQ: ['zelda'] });
+  assert.doesNotMatch(html, /data-build-open/);
+});
+
 test("Big Picture's Downloads shows a build waiting its turn", () => {
   const html = tvPage({ buildQ: ['zelda'] });
   assert.match(html, /data-key="b:zelda".*?<small>Waiting to build<\/small>/);
@@ -117,7 +132,7 @@ function desktopPage(hist, library, more = {}) {
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
-  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
+  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
   const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
@@ -236,7 +251,7 @@ test("Finish the Update's build has the pill of the version it builds", () => {
 
 test('a game queued to build whose build already runs shows once, building', () => {
   const html = desktopPage([], {}, { buildQ: ['odyssey'], setupJobs: { odyssey: { step: 'extras', extras: true } } });
-  assert.equal(html.match(/data-id="odyssey"/g).length, 1);
+  assert.equal(html.match(/data-act="build-cancel" data-id="odyssey"/g).length, 1);
   assert.doesNotMatch(html, /Waiting to build/);
 });
 
@@ -288,6 +303,43 @@ test('the build comes after the downloads that are moving and before the ones wa
 test('a game queued to build says it waits to build', () => {
   const html = desktopPage([], {}, { buildQ: ['lostodyssey'] });
   assert.match(html, /<b>Lost Odyssey<\/b><span class="dl-sub"><span>Waiting to build<\/span>/);
+});
+
+test('the build running now has an Open button just before its cross', () => {
+  const html = desktopPage([], {}, BUILDING);
+  assert.match(html, /<button type="button" class="btn sm sq" data-act="build-open" data-id="odyssey2" aria-label="Open" title="Open"><svg[^]*?<\/svg><\/button><button type="button" class="btn sm sq" data-act="build-cancel" data-id="odyssey2"/);
+});
+
+test("a build after an update that hasn't sent its first step has no Open button yet", () => {
+  const html = desktopPage([], {}, { building: 'odyssey' });
+  assert.match(html, /data-act="build-cancel" data-id="odyssey"/);
+  assert.doesNotMatch(html, /build-open/);
+});
+
+test('a game waiting to build has no Open button', () => {
+  const html = desktopPage([], {}, { buildQ: ['lostodyssey'] });
+  assert.doesNotMatch(html, /build-open/);
+});
+
+test('a download has no Open button', () => {
+  assert.doesNotMatch(desktopPage([], {}, { jobs: MOVING }), /build-open/);
+});
+
+// The click on a build's Open, with the real action and stand-ins for the page and the window.
+function openClick(setupJobs) {
+  const calls = [];
+  const c = vm.createContext({ S: { setupJobs }, go: (view, id) => calls.push(`go ${view} ${id}`), setupModal: (id) => calls.push(`window ${id}`) });
+  const line = app.match(/^ {4}case 'build-open': .*$/m)[0].replace(/^ *case 'build-open': /, '');
+  vm.runInContext(`(function (id) { ${line} })('odyssey')`, c);
+  return calls;
+}
+
+test("Open on a running build goes to the game's page and opens the build's window", () => {
+  assert.deepEqual(openClick({ odyssey: { step: 'extras', extras: true } }), ['go game odyssey', 'window odyssey']);
+});
+
+test("Open on a build that ended before the click only goes to the game's page", () => {
+  assert.deepEqual(openClick({}), ['go game odyssey']);
 });
 
 test('Pause all shows while something can be paused', () => {
