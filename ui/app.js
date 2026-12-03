@@ -5272,6 +5272,31 @@ function didWhat(h) {
   if (h.from) return withNewVer('Updated {from} → {to}', { from: h.from, to: h.tag }, 'to');
   return withNewVer('Updated to {tag}', { tag: h.tag }, 'tag');
 }
+// Downloads' Check for Updates (checkAll), with what it found for a few seconds after a press.
+function checkAllBtn() {
+  const st = S.updBtn || {};
+  const icon = (d, w = 2.2) => `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  let look = '', glyph = icon(MI.refresh), label = t('Check for Updates');
+  if (st.busy) {
+    look = ' busy';
+    label = t('Checking…');
+  } else if (st.bad) {
+    look = ' bad';
+    glyph = icon('<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/>');
+    label = t('Couldn\'t Check');
+  } else if (st.found) {
+    look = ' main';
+    glyph = icon('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', 2.4);
+    label = tn(st.found, '1 Update Found', '{n} Updates Found');
+  } else if (st.found === 0) {
+    look = ' ok';
+    glyph = icon('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 2.6);
+    label = t('Up to Date');
+  }
+  const when = st.busy ? '' : checkedAgo();
+  const btn = `<button type="button" class="btn sm${look}" data-act="check-all"${st.busy ? ' disabled' : ''}>${glyph}<span>${esc(label)}</span></button>`;
+  return `<div class="dl-check">${btn}${when ? `<small>${esc(when)}</small>` : ''}</div>`;
+}
 // Downloads, one page: what's downloading or building (what's moving on top,
 // then every one waiting), the game updates that are ready, what didn't finish, and Recent. The
 // launcher's own update isn't here: it has its pill in the title bar.
@@ -5349,7 +5374,7 @@ function pageDownloads() {
   const shelf = (title, count, extra, rows) => `<section class="shelf"><div class="shelf-h"><h2>${esc(title)}${n(count)}</h2>${extra}</div><div class="dl-list">${rows}</div></section>`;
   const updateAll = ups.length > 1 ? `<button type="button" class="btn sm" data-act="update-all">${DOWN}${esc(t('Update all'))}</button>` : '';
   const clear = shown.length ? `<button type="button" class="btn sm" data-act="dl-clear" data-k="dl_cleared">${esc(t('Clear history'))}</button>` : '';
-  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div></div>
+  return `<div class="page dl-page" style="max-width:1100px"><div class="head"><div><h1>${esc(t('Downloads'))}</h1><p>${esc(t('Each download is matched against GitHub\'s checksum, and the store checks releases for viruses before offering them.'))}</p></div>${checkAllBtn()}</div>
     ${dlRows ? shelf(dlTitle(building, buildWaiting), dlCount, pauseBtn, dlRows) : ''}
     ${upRows ? shelf(t('Updates ready'), ups.length, updateAll, upRows) : ''}
     ${failRows ? shelf(t('Didn\'t finish'), fails.length, '', failRows) : ''}
@@ -6625,7 +6650,8 @@ function stillChecked(id, was) {
   if (was.download !== (S.dlArgs || {})[id]) return false;
   return ['repo', 'path', 'tag', 'installed_at', 'updated_at'].every((key) => g[key] === was[key]);
 }
-async function checkUpdates(loud) {
+// byButton: Downloads' Check for Updates, whose button says what it found, so no toasts here.
+async function checkUpdates(loud, byButton) {
   const revision = updateCheckRevision;
   // A release chosen while this check waits takes priority, even before its library refresh arrives.
   const checked = Object.fromEntries(Object.entries(S.library).map(([id, g]) => [id, { ...g, download: (S.dlArgs || {})[id] }]));
@@ -6639,7 +6665,8 @@ async function checkUpdates(loud) {
     S.updBasis = checked;
     holdUpdates();
     S.updInfo = {};
-  } catch (e) { if (loud) fail(e); return false; }
+    S.updLookedAt = Date.now();
+  } catch (e) { if (loud && !byButton) fail(e); return false; }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);
@@ -6649,9 +6676,38 @@ async function checkUpdates(loud) {
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
-  if (waiting.length) toast(readyLine(waiting));
+  if (waiting.length && !byButton) toast(readyLine(waiting));
   if (['home', 'library', 'game'].includes(S.view)) render(true);
   return true;
+}
+// Downloads' Check for Updates: every game and RecompLauncher in one press. For a few seconds the
+// button says how many game updates there are; a new RecompLauncher shows only as the title bar's
+// Update pill, as it always does. GitHub and the site are asked again once a minute at most.
+async function checkAll() {
+  if (S.updBtn && S.updBtn.busy) return;
+  clearTimeout(S.updBtnTimer);
+  S.updBtn = { busy: true };
+  if (S.view === 'downloads') render(true);
+  const now = Date.now();
+  const fresh = now - (S.updCheckedAt || 0) >= 60e3;
+  if (fresh) S.updCheckedAt = now;
+  const selfFresh = now - (S.selfCheckedAt || 0) >= 60e3;
+  if (selfFresh) S.selfCheckedAt = now;
+  // At least a moment of "Checking…", so a quick answer doesn't look like nothing happened.
+  const pause = new Promise((r) => setTimeout(r, 900));
+  const [games, self] = await Promise.all([checkUpdates(fresh, true), lookForLauncher(false, selfFresh), pause]);
+  const found = Object.keys(S.updates).filter((id) => S.library[id]).length;
+  S.updBtn = { bad: !games || !self || offNow(), found };
+  S.updBtnTimer = setTimeout(() => { S.updBtn = null; if (S.view === 'downloads') render(true); }, 4000);
+  if (S.view === 'downloads') render(true);
+}
+// When the games were last looked at, for under the button.
+function checkedAgo() {
+  if (!S.updLookedAt) return '';
+  const mins = Math.floor((Date.now() - S.updLookedAt) / 60e3);
+  if (mins < 1) return t('Checked just now');
+  if (mins < 60) return tn(mins, 'Checked 1 min ago', 'Checked {n} min ago');
+  return tn(Math.floor(mins / 60), 'Checked 1 hour ago', 'Checked {n} hours ago');
 }
 
 // A new language: saved, then everything drawn again in it.
@@ -8455,9 +8511,10 @@ function viewShot(i, list = shotList()) {
 // from the last hour is reused); after that the core looks every six hours or so, and sooner when
 // the website pushes a new build ('launcher-update' in more.js). Each new version is announced once.
 const LL = { told: '' };
-async function lookForLauncher(atStart) {
+// force: ask the site now (Downloads' Check for Updates). False when the site couldn't be asked.
+async function lookForLauncher(atStart, force = false) {
   let v = null;
-  try { v = await invoke('launcher_update', { force: false }); } catch { return; }
+  try { v = await invoke('launcher_update', { force }); } catch { return false; }
   // A file that turned out wrong isn't offered any more, so the Update pill goes too.
   S.launcherUpd = v && v.version ? v : null;
   if (v && v.version && v.version !== LL.told) {
@@ -8470,6 +8527,7 @@ async function lookForLauncher(atStart) {
     else updateToast(v);
   }
   renderSide();
+  return true;
 }
 const selfAuto = () => !S.flatpak && !!(S.settings.ui || {}).self_auto_update;
 const ARROW_R = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-5-5 5 5-5 5"/></svg>';
@@ -10128,6 +10186,7 @@ async function act(el, e) {
     case 'theme': { const k = el.dataset.k; await saveUi({ theme: k === 'light' ? 'light' : '', oled: k === 'oled' }); return render(true); }
     case 'hide-name': { await saveSettings({ hide_name: el.dataset.k || '' }, true); return setSection('network', false); }
     case 'skip-backup': return invoke('skip_backup').catch(() => {});
+    case 'check-all': return checkAll();
     case 'check-upd': {
       el.disabled = true;
       // Once a minute at most asks the site; a second press within it reads what was just found.

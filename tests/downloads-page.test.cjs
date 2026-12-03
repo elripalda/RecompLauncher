@@ -113,9 +113,10 @@ function desktopPage(hist, library, more = {}) {
     fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update ? `[safe ${h.tag}]` : ''), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
+    MI: { refresh: '' },
   });
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('pageDownloads');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllBtn') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
@@ -357,4 +358,9 @@ test('no Built pill when the build was for another version', () => {
 
 test('no Built pill on a game that never built after an update', () => {
   assert.doesNotMatch(desktopPage(BUILT_HIST, {}), /scan-pill built/);
+});
+
+test('the Downloads header has Check for Updates, with when the games were last looked at', () => {
+  const html = desktopPage([], {}, { updLookedAt: Date.now() - 3 * 60e3 });
+  assert.match(html, /<div class="head">.*<div class="dl-check"><button type="button" class="btn sm" data-act="check-all">.*Check for Updates<\/span><\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
 });

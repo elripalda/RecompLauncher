@@ -1611,6 +1611,14 @@ body.light .acc-lv{color:#7A5200;border-color:rgba(122,82,0,.35);background:rgba
 .dl-page{gap:20px}
 .dl-page .shelf{gap:10px}
 .dl-page .shelf-h h2{font-size:16px}
+/* Check for Updates: says what it found for a few seconds; its spinning icon while it looks. */
+.dl-check{display:flex;flex-direction:column;align-items:flex-end;gap:5px}
+.dl-check .btn{min-width:172px}
+.dl-check .btn.busy:disabled{opacity:1}
+.dl-check .btn.busy svg{animation:spin .9s linear infinite}
+.dl-check .btn.ok{color:var(--cyan);border-color:color-mix(in srgb,var(--cyan) 40%,transparent)}
+.dl-check .btn.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.dl-check small{color:var(--dim);font-size:12px;font-weight:600}
 .dl-page .dl-moving .cap{width:140px;height:66px;border-radius:11px}
 .dl-page .dl-moving .mid b{font-size:15.5px}
 .dl-page .dl-moving .dl-phase{font-size:13px}
