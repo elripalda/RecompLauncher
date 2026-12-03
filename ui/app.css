@@ -390,6 +390,9 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .gp-amb::after{content:"";position:absolute;inset:0;background:var(--noise),linear-gradient(180deg,rgba(11,18,32,0),var(--bg) 92%)}
 .gp-hero{position:relative;height:clamp(360px,40vw,560px);overflow:hidden;z-index:1}
 .gp-hero>img{width:100%;height:100%;object-fit:cover;display:block;-webkit-mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent);mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent)}
+/* Art much smaller than the space it fills (heroSoft in app.js): softened into a backdrop, a little
+   larger than the space so the blur doesn't fade at its edges. */
+.gp-hero>img.soft{filter:blur(14px) saturate(1.2);width:calc(100% + 56px);height:calc(100% + 56px);margin:-28px 0 0 -28px}
 .gp-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,.45) 0%,rgba(11,18,32,0) 28%)}
 body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 28%)}
 .gp-back{position:absolute;top:50px;left:40px;z-index:3}
