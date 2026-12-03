@@ -3765,5 +3765,15 @@
  "points": "очков",
  "{n} points to Level {level}": "{n} очко до Уровня {level}|{n} очка до Уровня {level}|{n} очков до Уровня {level}",
  "{n} New Rewards": "{n} Новая Награда|{n} Новые Награды|{n} Новых Наград",
- "Next reward at Level {n}: {what}": "Следующая награда на Уровне {n}: {what}"
+ "Next reward at Level {n}: {what}": "Следующая награда на Уровне {n}: {what}",
+ "Trophy Showcase": "Витрина Трофеев",
+ "Mastered games on show": "Освоенные игры на витрине",
+ "Mastered {d}": "Освоено {d}",
+ "Badges": "Значки",
+ "Rarest Unlocks": "Самые Редкие Разблокировки",
+ "Share of players who have it": "Доля игроков, у которых это есть",
+ "Share My Card": "Поделиться Визиткой",
+ "This is what people see when you share your link.": "Это видят люди, когда вы делитесь ссылкой.",
+ "Copy Link": "Копировать Ссылку",
+ "{name} on RecompLauncher": "{name} в RecompLauncher"
 }

@@ -3764,5 +3764,15 @@
  "points": "punti",
  "{n} points to Level {level}": "{n} punti per il Livello {level}",
  "{n} New Rewards": "{n} Nuove Ricompense",
- "Next reward at Level {n}: {what}": "Prossima ricompensa al Livello {n}: {what}"
+ "Next reward at Level {n}: {what}": "Prossima ricompensa al Livello {n}: {what}",
+ "Trophy Showcase": "Vetrina dei Trofei",
+ "Mastered games on show": "Giochi padroneggiati in mostra",
+ "Mastered {d}": "Padroneggiato il {d}",
+ "Badges": "Distintivi",
+ "Rarest Unlocks": "Sblocchi Più Rari",
+ "Share of players who have it": "Percentuale di giocatori che lo hanno",
+ "Share My Card": "Condividi il Mio Biglietto",
+ "This is what people see when you share your link.": "Ecco cosa vedono gli altri quando condividi il tuo link.",
+ "Copy Link": "Copia Link",
+ "{name} on RecompLauncher": "{name} su RecompLauncher"
 }

@@ -3765,5 +3765,15 @@
  "points": "分",
  "{n} points to Level {level}": "距等级 {level} 还需 {n} 分",
  "{n} New Rewards": "{n} 个新奖励",
- "Next reward at Level {n}: {what}": "等级 {n} 的下一个奖励：{what}"
+ "Next reward at Level {n}: {what}": "等级 {n} 的下一个奖励：{what}",
+ "Trophy Showcase": "奖杯展柜",
+ "Mastered games on show": "展示中的已精通游戏",
+ "Mastered {d}": "{d} 精通",
+ "Badges": "徽章",
+ "Rarest Unlocks": "最稀有的解锁",
+ "Share of players who have it": "拥有它的玩家比例",
+ "Share My Card": "分享我的名片",
+ "This is what people see when you share your link.": "分享链接时，别人看到的就是这个。",
+ "Copy Link": "复制链接",
+ "{name} on RecompLauncher": "RecompLauncher 上的 {name}"
 }

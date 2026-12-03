@@ -3764,5 +3764,15 @@
  "points": "ポイント",
  "{n} points to Level {level}": "レベル{level}まで{n}ポイント",
  "{n} New Rewards": "新しい報酬 {n}件",
- "Next reward at Level {n}: {what}": "レベル{n}の次の報酬：{what}"
+ "Next reward at Level {n}: {what}": "レベル{n}の次の報酬：{what}",
+ "Trophy Showcase": "トロフィーショーケース",
+ "Mastered games on show": "展示中のマスター済みゲーム",
+ "Mastered {d}": "{d}にマスター",
+ "Badges": "バッジ",
+ "Rarest Unlocks": "最も珍しい解除",
+ "Share of players who have it": "持っているプレイヤーの割合",
+ "Share My Card": "カードを共有",
+ "This is what people see when you share your link.": "リンクを共有すると、このように表示されます。",
+ "Copy Link": "リンクをコピー",
+ "{name} on RecompLauncher": "RecompLauncherの{name}"
 }

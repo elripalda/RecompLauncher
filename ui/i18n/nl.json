@@ -3764,5 +3764,15 @@
  "points": "punten",
  "{n} points to Level {level}": "{n} punten tot Level {level}",
  "{n} New Rewards": "{n} Nieuwe Beloningen",
- "Next reward at Level {n}: {what}": "Volgende beloning op Level {n}: {what}"
+ "Next reward at Level {n}: {what}": "Volgende beloning op Level {n}: {what}",
+ "Trophy Showcase": "Trofeeënkast",
+ "Mastered games on show": "Gemeesterde games in de vitrine",
+ "Mastered {d}": "Gemeesterd op {d}",
+ "Badges": "Badges",
+ "Rarest Unlocks": "Zeldzaamste Ontgrendelingen",
+ "Share of players who have it": "Aandeel spelers dat het heeft",
+ "Share My Card": "Mijn Kaart Delen",
+ "This is what people see when you share your link.": "Dit zien mensen wanneer je je link deelt.",
+ "Copy Link": "Link Kopiëren",
+ "{name} on RecompLauncher": "{name} op RecompLauncher"
 }

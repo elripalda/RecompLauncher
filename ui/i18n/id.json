@@ -3764,5 +3764,15 @@
  "points": "poin",
  "{n} points to Level {level}": "{n} poin menuju Level {level}",
  "{n} New Rewards": "{n} Hadiah Baru",
- "Next reward at Level {n}: {what}": "Hadiah berikutnya di Level {n}: {what}"
+ "Next reward at Level {n}: {what}": "Hadiah berikutnya di Level {n}: {what}",
+ "Trophy Showcase": "Etalase Trofi",
+ "Mastered games on show": "Game yang dikuasai dan dipajang",
+ "Mastered {d}": "Dikuasai {d}",
+ "Badges": "Lencana",
+ "Rarest Unlocks": "Achievement Paling Langka",
+ "Share of players who have it": "Persentase pemain yang memilikinya",
+ "Share My Card": "Bagikan Kartuku",
+ "This is what people see when you share your link.": "Inilah yang dilihat orang saat kamu membagikan tautanmu.",
+ "Copy Link": "Salin Tautan",
+ "{name} on RecompLauncher": "{name} di RecompLauncher"
 }

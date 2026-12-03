@@ -3764,5 +3764,15 @@
  "points": "คะแนน",
  "{n} points to Level {level}": "อีก {n} คะแนนสู่เลเวล {level}",
  "{n} New Rewards": "รางวัลใหม่ {n} รายการ",
- "Next reward at Level {n}: {what}": "รางวัลถัดไปที่เลเวล {n}: {what}"
+ "Next reward at Level {n}: {what}": "รางวัลถัดไปที่เลเวล {n}: {what}",
+ "Trophy Showcase": "ตู้โชว์ถ้วยรางวัล",
+ "Mastered games on show": "เกมที่เชี่ยวชาญซึ่งนำมาโชว์",
+ "Mastered {d}": "เชี่ยวชาญเมื่อ {d}",
+ "Badges": "เหรียญตรา",
+ "Rarest Unlocks": "การปลดล็อกที่หายากที่สุด",
+ "Share of players who have it": "สัดส่วนผู้เล่นที่มี",
+ "Share My Card": "แชร์นามบัตรของฉัน",
+ "This is what people see when you share your link.": "นี่คือสิ่งที่คนอื่นเห็นเมื่อคุณแชร์ลิงก์",
+ "Copy Link": "คัดลอกลิงก์",
+ "{name} on RecompLauncher": "{name} บน RecompLauncher"
 }

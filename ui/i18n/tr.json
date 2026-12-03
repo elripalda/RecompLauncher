@@ -3764,5 +3764,15 @@
  "points": "puan",
  "{n} points to Level {level}": "Seviye {level} için {n} puan",
  "{n} New Rewards": "{n} Yeni Ödül",
- "Next reward at Level {n}: {what}": "Seviye {n} ödülü: {what}"
+ "Next reward at Level {n}: {what}": "Seviye {n} ödülü: {what}",
+ "Trophy Showcase": "Kupa Vitrini",
+ "Mastered games on show": "Sergilenen ustalaşılmış oyunlar",
+ "Mastered {d}": "{d} tarihinde ustalaşıldı",
+ "Badges": "Rozetler",
+ "Rarest Unlocks": "En Nadir Kilit Açmalar",
+ "Share of players who have it": "Buna sahip oyuncuların oranı",
+ "Share My Card": "Kartımı Paylaş",
+ "This is what people see when you share your link.": "Bağlantını paylaştığında insanlar bunu görür.",
+ "Copy Link": "Bağlantıyı Kopyala",
+ "{name} on RecompLauncher": "RecompLauncher'da {name}"
 }

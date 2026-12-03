@@ -530,6 +530,20 @@ Your account's Terms and Privacy still apply.`;
     return `<button type="button" class="card achp-prog" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong>${bar(g.unlocked, g.achievements, g.mastered)}<div class="achp-row">${g.achievements ? `<span>${esc(tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements) }))}</span><span>${esc(tf('{n} / {total} pts', { n: fmtN(g.points || 0), total: fmtN(g.points_total || 0) }))}</span>` : `<span>${esc(tf('{n} pts', { n: fmtN(g.points || 0) }))}</span>`}</div></div></button>`;
   }
 
+  // From their gamer profile, as the website shows them: the mastered games they put on show, the
+  // badges they wear and their rarest unlocks. sec(heading, inside, note) wraps one section.
+  function profSecs(card, sec) {
+    const note = (text) => `<span class="achp-sec-n">${esc(text)}</span>`;
+    const shown = (card.showcase || []).slice(0, 3);
+    const show = shown.length ? sec(t('Trophy Showcase'), `<div class="achp-grid" style="--c:${shown.length}">${shown.map((g) => `<button type="button" class="card achp-prog achp-show" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong><span class="achp-show-m">${TROPHY}${esc(g.mastered_at ? tf('Mastered {d}', { d: date(g.mastered_at * 1000) }) : t('Mastered'))}</span><small>${esc([tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0) }), tf('{n} pts', { n: fmtN(g.points || 0) }), g.played >= 60 ? fmtTime(g.played) : ''].filter(Boolean).join(' · '))}</small></div></button>`).join('')}</div>`, note(t('Mastered games on show'))) : '';
+    const worn = card.badges || [];
+    const bdgs = worn.length ? sec(t('Badges'), `<div class="card achp-list achp-rares">${worn.map((b) => `<div class="achp-un">${bdgItem(b, 36)}<div><strong>${esc(b.name || '')}</strong><small>${esc(b.how || '')}</small></div></div>`).join('')}</div>`, note(tf('{n} of {total}', { n: fmtN(worn.length), total: fmtN(Math.max(worn.length, Number(card.badges_total) || 0)) }))) : '';
+    const rares = (card.rarest || []).filter((r) => r.rarity != null && r.title).slice(0, 4);
+    const rare = rares.length ? sec(t('Rarest Unlocks'), `<div class="card achp-list achp-rares">${rares.map((r) => `<button type="button" class="achp-un" data-ach="open-game" data-id="${esc(r.game)}">${bdgDraw(BDG_HEX, BDG_ICONS.gem, '#FFC857', 36)}<div><strong>${esc(r.title)}</strong><small>${esc(nameOf({ id: r.game, name: r.label || r.name }))}</small></div><span class="achp-pts">${esc(rarityPct(r.rarity))}</span></button>`).join('')}</div>`, note(t('Share of players who have it'))) : '';
+    const pair = bdgs && rare ? `<div class="achp-two">${bdgs}${rare}</div>` : bdgs || rare;
+    return { show, pair };
+  }
+
   function paneOverview() {
     const p = A.profile || {};
     // The same entries as the Games tab, so a game whose list size comes from the website's list
@@ -554,17 +568,7 @@ Your account's Terms and Privacy still apply.`;
     const evs = p.events || [];
     const evHtml = evs.length ? `<div class="achp-grid" style="--c:${cols(evs.length, 3)}">${evs.map((e) => `<div class="card achp-ev${e.won ? ' won' : ''}"><span class="achp-ev-ic">${STARP}</span><div><strong>${esc(e.title || '')}</strong>${e.won ? `<span class="achp-ev-done">${esc(t('Finished'))}</span>` : `${bar(Number(e.have) || 0, Number(e.goal) || 0, true)}<small>${esc(tf('{n} of {total}', { n: fmtN(Number(e.have) || 0), total: fmtN(Number(e.goal) || 0) }))}</small>`}</div></div>`).join('')}</div>` : '';
     const sec = (h, inner, link) => `<section class="achp-sec"><div class="achp-sec-h"><h3>${esc(h)}</h3>${link || ''}</div>${inner}</section>`;
-    const note = (text) => `<span class="achp-sec-n">${esc(text)}</span>`;
-    // From their gamer profile, as the website shows them: the mastered games they put on show,
-    // the badges they wear and their rarest unlocks.
-    const card = myCard() || {};
-    const shown = (card.showcase || []).slice(0, 3);
-    const show = shown.length ? sec(t('Trophy Showcase'), `<div class="achp-grid" style="--c:${shown.length}">${shown.map((g) => `<button type="button" class="card achp-prog achp-show" data-ach="open-game" data-id="${esc(g.id)}">${cov(g)}<div><strong>${esc(nameOf(g))}</strong><span class="achp-show-m">${TROPHY}${esc(g.mastered_at ? tf('Mastered {d}', { d: date(g.mastered_at * 1000) }) : t('Mastered'))}</span><small>${esc([tf('{n} of {total}', { n: fmtN(g.unlocked || 0), total: fmtN(g.achievements || 0) }), tf('{n} pts', { n: fmtN(g.points || 0) }), g.played >= 60 ? fmtTime(g.played) : ''].filter(Boolean).join(' · '))}</small></div></button>`).join('')}</div>`, note(t('Mastered games on show'))) : '';
-    const worn = card.badges || [];
-    const bdgs = worn.length ? sec(t('Badges'), `<div class="card achp-list achp-rares">${worn.map((b) => `<div class="achp-un">${bdgItem(b, 36)}<div><strong>${esc(b.name || '')}</strong><small>${esc(b.how || '')}</small></div></div>`).join('')}</div>`, note(tf('{n} of {total}', { n: fmtN(worn.length), total: fmtN(Math.max(worn.length, Number(card.badges_total) || 0)) }))) : '';
-    const rares = (card.rarest || []).filter((r) => r.rarity != null && r.title).slice(0, 4);
-    const rare = rares.length ? sec(t('Rarest Unlocks'), `<div class="card achp-list achp-rares">${rares.map((r) => `<button type="button" class="achp-un" data-ach="open-game" data-id="${esc(r.game)}">${bdgDraw(BDG_HEX, BDG_ICONS.gem, '#FFC857', 36)}<div><strong>${esc(r.title)}</strong><small>${esc(nameOf({ id: r.game, name: r.label || r.name }))}</small></div><span class="achp-pts">${esc(rarityPct(r.rarity))}</span></button>`).join('')}</div>`, note(t('Share of players who have it'))) : '';
-    const pair = bdgs && rare ? `<div class="achp-two">${bdgs}${rare}</div>` : bdgs || rare;
+    const { show, pair } = profSecs(myCard() || {}, sec);
     return `<div class="achp-pane">${evHtml ? sec(t('Events'), evHtml) : ''}${sec(t('Keep Going'), keep, `<button type="button" class="achp-link" data-ach="ptab" data-k="games">${esc(t('All Games'))}</button>`)}${sec(t('Recent Unlocks'), rec)}${show}${pair}${sec(t('Beaten and Mastered'), mast)}${askCard()}</div>`;
   }
   const askCard = () => `<section class="card achp-ask"><div><strong>${esc(t('Don\'t See a Game You Want?'))}</strong><span>${esc(t('Ask its developer to add Recomp Achievements. It\'s free, and most developers are happy to hear a game is wanted.'))}</span></div><button type="button" class="btn sm" data-act="url" data-url="${WEB}">${esc(t('How Developers Add It'))}</button></section>`;

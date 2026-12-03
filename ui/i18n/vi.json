@@ -3884,5 +3884,15 @@
  "points": "điểm",
  "{n} points to Level {level}": "{n} điểm để lên Cấp {level}",
  "{n} New Rewards": "{n} Phần Thưởng Mới",
- "Next reward at Level {n}: {what}": "Phần thưởng tiếp theo ở Cấp {n}: {what}"
+ "Next reward at Level {n}: {what}": "Phần thưởng tiếp theo ở Cấp {n}: {what}",
+ "Trophy Showcase": "Tủ Trưng Bày Cúp",
+ "Mastered games on show": "Trò chơi đã làm chủ được trưng bày",
+ "Mastered {d}": "Làm chủ {d}",
+ "Badges": "Huy Hiệu",
+ "Rarest Unlocks": "Mở Khóa Hiếm Nhất",
+ "Share of players who have it": "Tỷ lệ người chơi có nó",
+ "Share My Card": "Chia Sẻ Thiếp Của Tôi",
+ "This is what people see when you share your link.": "Đây là những gì mọi người thấy khi bạn chia sẻ liên kết.",
+ "Copy Link": "Sao Chép Liên Kết",
+ "{name} on RecompLauncher": "{name} trên RecompLauncher"
 }
