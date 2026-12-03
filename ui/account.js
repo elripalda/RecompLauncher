@@ -24,6 +24,8 @@ async function loadAccount(fresh) {
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
+  // Their gamer profile (level, ring, calling card), for the sidebar and Settings > Account.
+  loadMyCard();
   if (S.account.signedIn && !S.myReports && !S.account.offline) loadMyReports();
   // The saved list, kept with the account.
   if (S.account.signedIn && !S.account.offline && typeof libSync === 'function') libSync();
@@ -62,7 +64,12 @@ function renderAccountBits() {
   const b = $('#acc-btn');
   if (b) {
     const a = S.account || {};
-    b.innerHTML = a.signedIn ? `${avatar(a.user, 22)}<span class="lbl">${esc((a.user && a.user.username) || t('Account'))}</span>${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
+    // With a gamer profile: their picture in their ring, and their level beside their name.
+    const card = a.signedIn ? myCard() : null;
+    const face = card ? pfAvatar(card.user, card.ring, card.level, 26) : avatar(a.user, 22);
+    const level = card && card.level ? `<span class="acc-lv" title="${esc(tf('Level {n}', { n: card.level.level }))}">${esc(fmtNum(card.level.level))}</span>` : '';
+    b.classList.toggle('has-card', !!card);
+    b.innerHTML = a.signedIn ? `${face}<span class="lbl">${esc((a.user && a.user.username) || t('Account'))}</span>${level}${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
     b.title = a.signedIn ? t('Account') : t('Sign in');
   }
   if (S.view === 'settings' && ['account', 'reviews'].includes(S.setTab) && window.setSection) window.setSection(S.setTab, false);
@@ -149,7 +156,11 @@ function accountSection(group, row) {
   // Back Up Every Game says what it does now, like a game's own switch in its Manage tab.
   const all = (S.settings.ui || {}).cloud_all === true;
   const allNow = all ? t('On. Cloud saves are activated for all games. Turning it off disables cloud saves for every game. Saves stay intact.') : t('Off. Cloud saves are only active for the games you turn on in their Manage tab. Turning it on activates them for every game.');
-  return group(t('Account'), `<div class="acc-me">${avatar(a.user, 48)}<div><b>${esc(a.user.username)}</b><span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>
+  // With a gamer profile, their player card stands where the small account line was. The line
+  // itself stays when the website can't be reached, since that's where it says so.
+  const card = myCard();
+  const line = `<div class="acc-me">${card ? '' : avatar(a.user, 48)}<div>${card ? '' : `<b>${esc(a.user.username)}</b>`}<span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>`;
+  return group(t('Account'), `${card ? pfCard(card) : ''}${card && !a.offline ? '' : line}
       <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`)
     + group(t('Cloud saves'), `<div class="acc-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
       <p class="set-note" style="margin:12px 0 0">${esc(t('Turn them on or off for one game in its Manage tab. The newest five copies of each game are kept.'))}</p>`
