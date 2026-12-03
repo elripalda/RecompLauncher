@@ -1488,7 +1488,8 @@ const SUP_GIT = '<circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/>
 // The Ask box, most important first: no file that reaches players, a feature nobody does, features
 // we fill in for them, then only the verification. Null when there's nothing to ask.
 function supportAsk(a, source, rows) {
-  if (!a.repo) return null;
+  // no_ask: the store turned it off for this recomp (developers who asked not to be contacted about it).
+  if (!a.repo || a.no_ask) return null;
   const d = devOf(a);
   const verified = !!(d && d.verified);
   const who = (d && d.name) || a.author || repoOwner(a);
@@ -1548,7 +1549,7 @@ function supportProblemCard(a, problem) {
   const g = S.library[a.id];
   const version = (g && g.tag) || storeTag(a, g) || a.version || '';
   const ask = { kind: 'broken', verified: !!(d && d.verified), todo: [], game: a.name || a.id, version, error: problem };
-  const tell = a.repo ? `<button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(t('Tell the Developer'))}</button>` : '';
+  const tell = a.repo && !a.no_ask ? `<button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(t('Tell the Developer'))}</button>` : '';
   return `<div class="card sup-card"><div class="card-h sup-h"><h3>${esc(t('Launcher Support'))}</h3><span class="tag paused">${esc(t('File Problem'))}</span></div>
     <div class="sup-src">${byDev(a)}</div>
     <div class="sup-ask sup-problem"><p>${esc(t('This game\'s recomplauncher.json has a problem, so the launcher can\'t use it and sets nothing up from it. It still installs and plays; set it up the way its project explains.'))}</p><p class="sup-err">${esc(problem)}</p>${tell}</div></div>`;
