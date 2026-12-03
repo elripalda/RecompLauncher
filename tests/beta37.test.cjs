@@ -96,7 +96,7 @@ test('players show only when the catalog has them', () => {
   assert.equal(c.playersText({ players: 0 }), '');
   assert.equal(c.playersText({ players: 1 }), '1 PC, last 90 days');
   assert.equal(c.playersText({ players: 412 }), '412 PCs, last 90 days');
-  assert.match(app, /\[t\('Played on RecompLauncher'\), playersText\(a\), 1\]/);
+  assert.match(app, /\[t\('Played on RecompLauncher'\), playersText\(a\)\]/);
   assert.match(tv, /\[t\('Played on RecompLauncher'\), playersText\(a\)\]/);
 });
 
