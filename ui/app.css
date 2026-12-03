@@ -1323,9 +1323,15 @@ body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 .acc-btn .pf-av{--avbg:var(--side)}
 body.light .acc-btn .pf-av{--track:rgba(11,18,32,.16)}
 .acc-btn.has-card .lbl{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.acc-lv{flex:none;margin-left:auto;margin-right:12px;min-width:26px;height:22px;box-sizing:border-box;padding:0 6px;border-radius:var(--r-s);display:inline-grid;place-items:center;font:800 12px/1 Archivo,sans-serif;font-variant-numeric:tabular-nums;color:#FFC857;border:1px solid rgba(255,200,87,.4);background:rgba(255,200,87,.1)}
-.side:is(.mini,.auto) .acc-lv{opacity:0;pointer-events:none}
-body.light .acc-lv{color:#7A5200;border-color:rgba(122,82,0,.35);background:rgba(255,200,87,.28)}
+.acc-id{display:flex;flex-direction:column;gap:5px;min-width:0;line-height:1}
+.acc-name{overflow:hidden;text-overflow:ellipsis}
+.acc-lv{display:flex;align-items:center;gap:7px;margin-right:16px}
+.acc-lv b{flex:none;font:800 10.5px/1 Archivo,sans-serif;letter-spacing:.03em;font-variant-numeric:tabular-nums;color:#FFC857}
+.acc-lv i{flex:none;width:84px;height:3px;border-radius:2px;background:rgba(244,248,252,.14);overflow:hidden}
+.acc-lv i::before{content:"";display:block;width:var(--p,0%);height:100%;background:#FFC857}
+body.light .acc-lv b{color:#8A5D00}
+body.light .acc-lv i{background:rgba(11,18,32,.14)}
+body.light .acc-lv i::before{background:#D9A21B}
 /* A page's own buttons on a card (Share My Card): light on the card's dark, in both themes. */
 .pf-acts{flex:none;display:grid;gap:8px}
 .pf-hero .btn{color:#F4F8FC;background:rgba(244,248,252,.08);border-color:rgba(244,248,252,.24)}
