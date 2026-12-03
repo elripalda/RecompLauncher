@@ -80,3 +80,9 @@ test('a crash in a game whose developer takes no reports offers nowhere to send 
   assert.ok(usual.html.includes('data-x="report"'));
   assert.ok(!usual.html.includes('No Reports for This Game'));
 });
+
+// Send It to Ripalda is only for crashes the launcher had a hand in.
+test('a crash in the game itself offers no Send It to Ripalda', async () => {
+  const w = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game' });
+  assert.ok(!w.html.includes('data-x="send"'));
+});
