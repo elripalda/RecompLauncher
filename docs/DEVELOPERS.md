@@ -215,6 +215,10 @@ A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never 
 your release. Only your release's file is credited to your project ("From the project" in Launcher
 Support).
 
+Keep `recomplauncher.json` in your repo all the same, and have your release workflow or packaging
+script copy it into every release: at the top of the zip, and at the AppImage root. Don't add it to
+the archive by hand each time. A release made by hand forgets the file or ships an old copy.
+
 For a game whose project won't ship a file (it declined, or it no longer updates), the store can
 turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
 release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
@@ -960,6 +964,12 @@ the launcher. For the rest, the player gets a link to the mod's page.
   send.
 - `actions`: buttons under the settings. `open` opens one of your folders. `clear` empties one,
   written as a folder name and a subfolder (`"saves/cache"`). The launcher asks first.
+- **A mods folder gets a button.** When your game keeps mods in a folder of its own
+  (`folders.mods`, like `{data}/mods`), add an `actions` button that opens it:
+  `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. The launcher shows that folder
+  only through this button, or through the Mods tab for a Thunderstore or GameBanana source.
+  Without it, players don't know where mods go. That matters most when your game reads its data
+  from `{data}`: the folder next to the exe isn't the one it reads.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
   normally, so it isn't shown as a crash.

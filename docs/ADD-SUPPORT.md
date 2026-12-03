@@ -80,6 +80,10 @@ For raw copies, put the file name after
      only the `.exe`. With only a Windows program, the Linux or Mac download can't start, and
      recomplauncher.com doesn't show the file before the download. For an AppImage, see
      "AppImages" in DEVELOPERS.md.
+   - **A mods folder gets a button.** When the project keeps mods in a folder of its own
+     (`folders.mods`), add an `actions` button that opens it:
+     `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
+     where mods go. In DEVELOPERS.md: "`folders`, `actions` and `exit_codes`".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
@@ -88,6 +92,11 @@ For raw copies, put the file name after
    release workflow or packaging script so it's always included. Players only get the file in a
    release: one that's only in the repo does nothing for them. In DEVELOPERS.md: "Where the file
    goes".
+   - **The file is only in the release?** Some projects pack their releases by hand, with no
+     release workflow or packaging script in the repo, and keep `recomplauncher.json` only inside
+     the release archive. Start from that file and make your changes. Add it at the repo root in
+     the pull request, and ask the developer in the description to put it at the top of the next
+     release archive.
    - **Turn off every self-update.** Before you open a pull request, find each way the game or its
      setup step can update or replace itself: a check at start-up, a "check for updates" button,
      any download-and-replace, repair or self-patch path. Search the code, not only the menus.
