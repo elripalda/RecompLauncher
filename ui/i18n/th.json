@@ -3799,5 +3799,6 @@
  "Show More": "แสดงเพิ่ม",
  "These are the top {n} of {total} players.": "นี่คือ {n} อันดับแรกจากผู้เล่น {total} คน",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "ภูมิภาคของผู้เล่นมาจากประเทศที่เลือกไว้ในโปรไฟล์ ผู้เล่นที่ไม่ได้เลือกจะแสดงเฉพาะในทั่วโลก",
- "Pick Your Country": "เลือกประเทศของคุณ"
+ "Pick Your Country": "เลือกประเทศของคุณ",
+ "Share on {where}": "แชร์บน {where}"
 }

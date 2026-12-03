@@ -3800,5 +3800,6 @@
  "Show More": "Показати Більше",
  "These are the top {n} of {total} players.": "Це найкращі {n} з {total} гравців.",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "Регіон гравця визначається країною, яку він обрав у профілі. Гравці без обраної країни показані лише у списку «Увесь Світ».",
- "Pick Your Country": "Обери Свою Країну"
+ "Pick Your Country": "Обери Свою Країну",
+ "Share on {where}": "Поділитися в {where}"
 }

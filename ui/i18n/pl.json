@@ -3799,5 +3799,6 @@
  "Show More": "Pokaż Więcej",
  "These are the top {n} of {total} players.": "To najlepsze {n} z {total} graczy.",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "Region gracza wynika z kraju, który wybierze w profilu. Gracze bez wybranego kraju są tylko na liście Cały Świat.",
- "Pick Your Country": "Wybierz Swój Kraj"
+ "Pick Your Country": "Wybierz Swój Kraj",
+ "Share on {where}": "Udostępnij na {where}"
 }

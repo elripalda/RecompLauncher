@@ -3799,5 +3799,6 @@
  "Show More": "Daha Fazla Göster",
  "These are the top {n} of {total} players.": "Bunlar {total} oyuncu arasındaki ilk {n} oyuncu.",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "Bir oyuncunun bölgesi, profilinde seçtiği ülkeden gelir. Ülke seçmeyen oyuncular yalnızca Dünya Geneli'nde görünür.",
- "Pick Your Country": "Ülkenizi Seçin"
+ "Pick Your Country": "Ülkenizi Seçin",
+ "Share on {where}": "{where} üzerinde paylaş"
 }

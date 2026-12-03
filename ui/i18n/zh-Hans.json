@@ -3800,5 +3800,6 @@
  "Show More": "显示更多",
  "These are the top {n} of {total} players.": "这是 {total} 名玩家中的前 {n} 名。",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "玩家所在的地区取决于其在个人资料中选择的国家或地区。未选择的玩家只显示在全球榜中。",
- "Pick Your Country": "选择您的国家或地区"
+ "Pick Your Country": "选择您的国家或地区",
+ "Share on {where}": "分享到 {where}"
 }

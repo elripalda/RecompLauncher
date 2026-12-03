@@ -3799,5 +3799,6 @@
  "Show More": "더 보기",
  "These are the top {n} of {total} players.": "{total}명 중 상위 {n}명입니다.",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "플레이어의 지역은 프로필에서 고른 국가로 정해집니다. 국가를 고르지 않은 플레이어는 전 세계에만 표시됩니다.",
- "Pick Your Country": "국가 선택"
+ "Pick Your Country": "국가 선택",
+ "Share on {where}": "{where}에 공유"
 }

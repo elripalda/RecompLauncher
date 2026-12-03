@@ -3800,5 +3800,6 @@
  "Show More": "اعرض المزيد",
  "These are the top {n} of {total} players.": "هؤلاء أفضل {n} من أصل {total} لاعب.",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "منطقة اللاعب تُحدَّد من الدولة التي يختارها في ملفه الشخصي. من لا يختار دولة يظهر في قائمة العالم فقط.",
- "Pick Your Country": "اختر دولتك"
+ "Pick Your Country": "اختر دولتك",
+ "Share on {where}": "شارك على {where}"
 }

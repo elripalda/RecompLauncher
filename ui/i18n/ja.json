@@ -3799,5 +3799,6 @@
  "Show More": "もっと見る",
  "These are the top {n} of {total} players.": "{total}人中の上位{n}人です。",
  "A player's region comes from the country they pick on their profile. Players who don't pick one show on Worldwide only.": "プレイヤーの地域は、プロフィールで選んだ国から決まります。国を選んでいないプレイヤーは「全世界」にのみ表示されます。",
- "Pick Your Country": "国を選択"
+ "Pick Your Country": "国を選択",
+ "Share on {where}": "{where}で共有"
 }
