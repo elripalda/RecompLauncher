@@ -96,7 +96,14 @@ const ago = (ts) => {
   if (d < 1) return t('today'); if (d < 2) return t('yesterday'); if (d < 7) return t('this week'); if (d < 14) return t('last week'); if (d < 31) return t('this month');
   return new Date(ts * 1000).toLocaleDateString(curLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
 };
-const date = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString(curLocale(), { month: 'short', day: 'numeric', year: 'numeric' }); };
+// A bare day ("2026-11-29", as the catalog gives release dates) is that day wherever you are. Date
+// reads it as midnight UTC, which is the day before anywhere west of UTC.
+const DAY_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/;
+const date = (s) => {
+  const day = typeof s === 'string' && DAY_ONLY.exec(s);
+  const d = day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(s);
+  return isNaN(d) ? '' : d.toLocaleDateString(curLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
+};
 const catIcon = (k) => (GENRES[k] ? `<i class="cat-ico" style="--m:url(img/cat/${k}.png)" aria-hidden="true"></i>` : '');
 const osIcon = (k) => `<i class="os-ico" style="--m:url(img/${k}.svg)" title="${OS_NAME[k] || k}" aria-hidden="true"></i>`;
 const originName = (id) => ((S.cat && S.cat.origins) || []).find((o) => o.id === id)?.name || id || '';
