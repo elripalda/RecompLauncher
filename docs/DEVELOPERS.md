@@ -455,8 +455,8 @@ Which input for which file:
    inputs). The player picks them for this game; nothing is kept for every game. **A recomp for
    either Switch console should accept `.nup` first, the preferred format on both Switch consoles
    (unencrypted, no keys, and it can hold the update and DLC), and for a Switch NSP or XCI, ask
-   for keys**, by naming them in `requires` on that format. [Recomp Standards](#the-basics) says why, and names the tools a player makes a
-   .nup with:
+   for keys**, by naming them in `requires` on that format. [Recomp Standards](#the-basics) says
+   why, and names the tools a player makes a .nup with:
 
    ```json
    { "id": "game", "label": "Your game (.nup, or .xci/.nsp with keys)",
