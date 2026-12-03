@@ -3343,12 +3343,58 @@ impl PlayFrom {
     }
 }
 
+/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
 pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    start_game_from(app, id, &PlayFrom::default())
+    start_game_from_shortcut(app, id, &PlayFrom::default())
 }
 
-fn start_game_from(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
-    start_game_with_monitor_context(app, id, from, None)
+/// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
+/// time it goes in or out (prepare_tv_mode, leave_tv_mode). BIG_PICTURE is only the last Play's.
+static LAUNCHER_IN_TV: AtomicBool = AtomicBool::new(false);
+
+/// Big Picture at start, as the launcher decides it for itself: `--desktop` wins, then Big Picture
+/// at start or `--bigpicture`, and only once setup is done (the first-run setup is in a window).
+fn launcher_starts_in_tv(args: &[String], start_in_tv: bool, setup_done: bool) -> bool {
+    let desktop = args.iter().any(|a| a == "--desktop");
+    let asked = start_in_tv || args.iter().any(|a| a == "--bigpicture");
+    let tv = !desktop && asked && setup_done;
+    LAUNCHER_IN_TV.store(tv, Ordering::Relaxed);
+    tv
+}
+
+fn launcher_in_tv(on: bool) {
+    LAUNCHER_IN_TV.store(on, Ordering::Relaxed);
+}
+
+/// A game started from a shortcut, a desktop shortcut, a second launch (`--play`) or the tray gets
+/// the mode the launcher is in now, as Play does, and not the mode the last Play left behind.
+fn shortcut_start_in_tv() -> bool {
+    LAUNCHER_IN_TV.load(Ordering::Relaxed)
+}
+
+fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
+    let big_picture = shortcut_start_in_tv();
+    // As play() does, so what reads the last start's mode (the problem report, an update) agrees.
+    BIG_PICTURE.store(big_picture, Ordering::Relaxed);
+    let monitor = if big_picture { big_picture_game_monitor(app) } else { None };
+    start_game_with_monitor_context(app, id, from, big_picture, monitor)
+}
+
+/// The monitor a game started in Big Picture mode goes to: the one Big Picture uses (Windows).
+#[cfg(windows)]
+fn big_picture_game_monitor(app: &AppHandle) -> Option<display::MonitorInfo> {
+    let preference = app.state::<App>().lib.lock().unwrap().settings.tv_monitor.clone();
+    let monitors = display::enumerate_monitors(app);
+    let target = display::resolve_target_monitor(&monitors, Some(&preference));
+    if target.is_none() {
+        trail::note("Big Picture game monitor targeting skipped: no monitor was available");
+    }
+    target
+}
+
+#[cfg(not(windows))]
+fn big_picture_game_monitor(_app: &AppHandle) -> Option<display::MonitorInfo> {
+    None
 }
 
 /// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
@@ -3373,6 +3419,7 @@ fn start_game_with_monitor_context(
     app: &AppHandle,
     id: &str,
     from: &PlayFrom,
+    big_picture: bool,
     target_monitor: Option<display::MonitorInfo>,
 ) -> Res<()> {
     let st = app.state::<App>();
@@ -3731,7 +3778,7 @@ fn start_game_with_monitor_context(
     // its controller menus in Big Picture mode, say. The game's own `start.env` comes after.
     cmd.env("RECOMPLAUNCHER", "1")
         .env("RECOMPLAUNCHER_VERSION", env!("CARGO_PKG_VERSION"))
-        .env("RECOMPLAUNCHER_MODE", if BIG_PICTURE.load(Ordering::Relaxed) { "bigpicture" } else { "desktop" })
+        .env("RECOMPLAUNCHER_MODE", if big_picture { "bigpicture" } else { "desktop" })
         .env("RECOMPLAUNCHER_PAD", profile::pad_now());
     // The one folder a game writes everything to ({data}), for a game whose developer wrote it a
     // recomplauncher.json. Easy Setup skipped too: where its saves go mustn't change with how it
@@ -3911,7 +3958,7 @@ fn start_game_with_monitor_context(
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
     // the game closes.
     // The player can ask for the same on the desktop (Settings, While Playing).
-    let from_bp = BIG_PICTURE.load(Ordering::Relaxed) || minimize;
+    let from_bp = big_picture || minimize;
     if from_bp {
         let a = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -7104,21 +7151,8 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         }
     }
     ready_look(&app, &id).await;
-    #[cfg(windows)]
-    let monitor = if from_big_picture {
-        let preference = app.state::<App>().lib.lock().unwrap().settings.tv_monitor.clone();
-        let monitors = display::enumerate_monitors(&app);
-        let target = display::resolve_target_monitor(&monitors, Some(&preference));
-        if target.is_none() {
-            trail::note("Big Picture game monitor targeting skipped: no monitor was available");
-        }
-        target
-    } else {
-        None
-    };
-    #[cfg(not(windows))]
-    let monitor = None;
-    start_game_with_monitor_context(&app, &full, &PlayFrom::default(), monitor)
+    let monitor = if from_big_picture { big_picture_game_monitor(&app) } else { None };
+    start_game_with_monitor_context(&app, &full, &PlayFrom::default(), from_big_picture, monitor)
 }
 
 /// The game being played in each running recomp, by recomp id: its full id when it's one of
@@ -10129,11 +10163,13 @@ fn list_monitors(app: AppHandle) -> Res<Vec<display::MonitorInfo>> {
 
 #[tauri::command]
 fn prepare_tv_mode(app: AppHandle, monitor_id: Option<String>) -> Res<display::MonitorInfo> {
+    launcher_in_tv(true);
     display::prepare_tv_mode(&app, monitor_id).map_err(Error::Msg)
 }
 
 #[tauri::command]
 fn leave_tv_mode(app: AppHandle) -> Res<()> {
+    launcher_in_tv(false);
     display::leave_tv_mode(&app).map_err(Error::Msg)
 }
 
@@ -11162,7 +11198,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
                 }
                 ready_look(&app, &rid).await;
                 let sync = cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| start_game_from(&app, &id, &from)) {
+                if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                     show_main(&app);
                     let _ = app.emit("toast", e.to_string());
                 }
@@ -11171,6 +11207,8 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         None => {
             show_main(app);
             if argv.iter().any(|a| a == "--bigpicture") {
+                // The game a shortcut starts from now on follows it, without waiting for the page.
+                launcher_in_tv(true);
                 let _ = app.emit("bigpicture", true);
             }
         }
@@ -11452,7 +11490,7 @@ pub fn run() {
                 let _ = lib.save(&dir);
             }
             // Big Picture at start only once setup is done: the first-run setup is always in a window.
-            let tv = !std::env::args().any(|a| a == "--desktop") && (lib.settings.start_in_tv || std::env::args().any(|a| a == "--bigpicture")) && lib.settings.setup_done;
+            let tv = launcher_starts_in_tv(&std::env::args().collect::<Vec<_>>(), lib.settings.start_in_tv, lib.settings.setup_done);
             // ReShade left in a game's folder by a start that didn't finish (the launcher closed
             // while the game ran): taken away now.
             {
@@ -11626,7 +11664,7 @@ pub fn run() {
                         }
                         ready_look(&handle, &rid).await;
                         let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from(&handle, &id, &from)) {
+                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
                             let _ = handle.emit("toast", e.to_string());
                         }
@@ -11825,6 +11863,77 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    /// The launcher's mode is one value for the whole process, so the tests that set it take turns.
+    static LAUNCHER_MODE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn launcher_mode_turn() -> std::sync::MutexGuard<'static, ()> {
+        LAUNCHER_MODE_TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn play_args(extra: &[&str]) -> Vec<String> {
+        ["recomplauncher", "--play", "example-game"].iter().chain(extra).map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_play_start_with_the_launcher_in_big_picture_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&["recomplauncher".to_string()], false, true);
+        super::launcher_in_tv(true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_play_start_with_the_launcher_on_the_desktop_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&["recomplauncher".to_string()], true, true);
+        super::launcher_in_tv(false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_start_after_a_play_in_big_picture_follows_the_launcher_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::BIG_PICTURE.store(true, std::sync::atomic::Ordering::Relaxed);
+        super::launcher_in_tv(false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_big_picture_at_start_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&[]), true, true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_without_big_picture_at_start_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_in_tv(true);
+        super::launcher_starts_in_tv(&play_args(&[]), false, true);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_bigpicture_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--bigpicture"]), false, true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_desktop_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--desktop"]), true, true);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_before_setup_is_done_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--bigpicture"]), true, false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
     #[test]
     fn install_states_give_a_page_that_missed_a_message_where_each_install_is() {
         use super::install::Progress;
