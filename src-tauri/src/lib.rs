@@ -1981,6 +1981,10 @@ async fn restore_backup(st: State<'_, App>, id: String, name: String) -> Res<usi
 /// themselves, and Big Picture fits its stage to the screen, so neither changes.
 const TEXT_SIZE_BASE: f64 = if cfg!(mobile) { 1.0 } else { 0.93 };
 
+/// The Text Size for someone who never picked one: 110% on a computer, 100% on phones and tablets.
+/// Someone who picked a size (100% too) keeps it.
+const TEXT_SIZE_DEFAULT: f64 = if cfg!(mobile) { 1.0 } else { 1.1 };
+
 /// The window's zoom for a Text Size choice (1.0 is 100%).
 fn window_zoom(scale: f64) -> f64 {
     (scale * TEXT_SIZE_BASE * 1000.0).round() / 1000.0
@@ -10414,8 +10418,8 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
 /// Text Size from last time.
 fn apply_saved_zoom(app: &AppHandle, w: &tauri::WebviewWindow) {
     let z = app.state::<App>().lib.lock().unwrap().settings.ui.get("ui_scale").and_then(Value::as_f64).filter(|z| (0.5..=2.0).contains(z));
-    // Nobody picked a size yet: that is 100%.
-    let zoom = window_zoom(z.unwrap_or(1.0));
+    // Nobody picked a size yet: the default.
+    let zoom = window_zoom(z.unwrap_or(TEXT_SIZE_DEFAULT));
     if zoom != 1.0 {
         let _ = w.set_zoom(zoom);
     }
@@ -11852,6 +11856,11 @@ mod tests {
             assert!(super::window_zoom(pair[0]) < super::window_zoom(pair[1]));
         }
         assert!(super::window_zoom(1.1) > 1.0);
+    }
+
+    #[test]
+    fn text_size_default_is_110_on_a_computer() {
+        assert_eq!(super::TEXT_SIZE_DEFAULT, if cfg!(mobile) { 1.0 } else { 1.1 });
     }
 
     #[test]

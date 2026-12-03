@@ -294,18 +294,21 @@ const turnkeyFirst = (list) => [...list.filter(easyTag), ...list.filter((a) => !
 // Games added to the Library without installing them yet (like a store's library): id → when.
 // Text Size: the whole window zoomed, like a browser's zoom, and kept for next time.
 const UI_SCALES = [0.9, 1, 1.1, 1.25, 1.5];
-const uiScale = () => { const v = Number(((S.settings && S.settings.ui) || {}).ui_scale); return UI_SCALES.includes(v) ? v : 1; };
+// Never picked a size: 110% on a computer, 100% on phones and tablets (kept in step with
+// TEXT_SIZE_DEFAULT in lib.rs). A size someone picked, 100% too, is kept.
+const uiScaleDefault = () => (S.os === 'android' || S.os === 'ios' ? 1 : 1.1);
+const uiScale = () => { const v = Number(((S.settings && S.settings.ui) || {}).ui_scale); return UI_SCALES.includes(v) ? v : uiScaleDefault(); };
 async function setUiScale(v) {
   if (!UI_SCALES.includes(v)) return;
   try { await invoke('set_ui_scale', { scale: v }); } catch (e) { return fail(e); }
   await saveUi({ ui_scale: v }, true);
   render(true);
 }
-// Ctrl with + or - steps through the sizes, Ctrl+0 goes back to 100%.
+// Ctrl with + or - steps through the sizes, Ctrl+0 goes back to the default size.
 addEventListener('keydown', (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || !S.settings) return;
   const i = UI_SCALES.indexOf(uiScale());
-  const to = ['+', '='].includes(e.key) ? UI_SCALES[Math.min(i + 1, UI_SCALES.length - 1)] : e.key === '-' ? UI_SCALES[Math.max(i - 1, 0)] : e.key === '0' ? 1 : null;
+  const to = ['+', '='].includes(e.key) ? UI_SCALES[Math.min(i + 1, UI_SCALES.length - 1)] : e.key === '-' ? UI_SCALES[Math.max(i - 1, 0)] : e.key === '0' ? uiScaleDefault() : null;
   if (to == null) return;
   e.preventDefault();
   if (to !== uiScale()) setUiScale(to);
