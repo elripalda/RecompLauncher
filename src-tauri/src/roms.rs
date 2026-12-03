@@ -568,26 +568,53 @@ pub fn make_console_folders(root: &Path) -> Vec<String> {
     failed
 }
 
-/// Where the console folders go for a folder the player picked. Not in a whole drive or the home
-/// folder itself: that would put 30 folders at its top and make every scan read all of it. In a
-/// folder that already holds other things, they go in a ROMs folder inside it, so the player's
-/// files stay as they were and only that ROMs folder is scanned. In an empty folder, one named
-/// ROMs, or one that only holds console folders (a second run), they go straight in.
-pub fn console_folders_place(picked: &Path, home: Option<&Path>) -> Result<PathBuf, &'static str> {
-    if picked.parent().is_none() {
-        return Err("Pick a folder on the drive, not the whole drive.");
+/// What a system leaves in a folder on its own, which doesn't stop the folder counting as empty:
+/// anything named with a leading dot (on a Mac .DS_Store, the ._ files on other drives,
+/// .Spotlight-V100, .Trashes, .fseventsd; on Linux KDE's .directory and .Trash-1000), Windows'
+/// desktop.ini, Thumbs.db, $RECYCLE.BIN and System Volume Information, and lost+found.
+fn left_by_the_system(name: &str) -> bool {
+    name.starts_with('.') || ["desktop.ini", "thumbs.db", "$recycle.bin", "system volume information", "lost+found"].iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
+/// Whether console folders can be made in `dir`, for Settings to show by each ROM folder:
+/// - "empty": nothing in it (or only what the system leaves);
+/// - "consoles": only console folders made before, so the missing ones are added;
+/// - "files": anything else, so nothing the player has gets mixed in with them. The home folder
+///   itself counts as this too;
+/// - "drive": a whole drive, which would put 30 folders at its top;
+/// - "missing": not there, or not a folder (its drive unplugged, say).
+pub fn console_folders_state(dir: &Path, home: Option<&Path>) -> &'static str {
+    if dir.parent().is_none() {
+        return "drive";
     }
-    if home.is_some_and(|h| crate::emus::within(picked, h) && crate::emus::within(h, picked)) {
-        return Err("Pick a folder inside your home folder, not the home folder itself.");
+    if home.is_some_and(|h| crate::emus::within(dir, h) && crate::emus::within(h, dir)) {
+        return "files";
     }
-    let named_roms = picked.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("roms"));
-    let only_consoles = fs::read_dir(picked).map_or(true, |list| {
-        list.flatten().all(|e| {
-            let name = e.file_name().to_string_lossy().to_string();
-            name.starts_with('.') || (e.path().is_dir() && CONSOLE_FOLDERS.iter().any(|(_, f)| name.eq_ignore_ascii_case(f)))
-        })
-    });
-    Ok(if named_roms || only_consoles { picked.to_path_buf() } else { picked.join("ROMs") })
+    let Ok(list) = fs::read_dir(dir) else { return "missing" };
+    let mut consoles = false;
+    for e in list.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if left_by_the_system(&name) {
+            continue;
+        }
+        if e.path().is_dir() && CONSOLE_FOLDERS.iter().any(|(_, f)| name.eq_ignore_ascii_case(f)) {
+            consoles = true;
+            continue;
+        }
+        return "files";
+    }
+    if consoles { "consoles" } else { "empty" }
+}
+
+/// Console folders go only in an empty folder, or one that holds only console folders: never
+/// among the player's own files. Checked here as well as in the window that offers the folders.
+pub fn console_folders_check(dir: &Path, home: Option<&Path>) -> Result<(), &'static str> {
+    match console_folders_state(dir, home) {
+        "empty" | "consoles" => Ok(()),
+        "drive" => Err("Pick a folder on the drive, not the whole drive."),
+        "missing" => Err("That folder can't be found. Is its drive connected?"),
+        _ => Err("That folder has files in it. Pick an empty one."),
+    }
 }
 
 /// The ROM folders with `dir` added. Not when a listed one already holds it, and a listed one
@@ -2668,53 +2695,81 @@ pub(crate) mod tests {
 
     #[test]
     fn a_whole_drive_or_the_home_folder_isnt_used() {
-        let home = Path::new("/home/me");
-        assert!(console_folders_place(Path::new("/"), Some(home)).is_err());
-        assert!(console_folders_place(home, Some(home)).is_err());
+        let home = tmp("console-state-home");
+        let home_state = console_folders_state(&home, Some(&home));
+        let _ = fs::remove_dir_all(&home);
+        assert_eq!(console_folders_state(Path::new("/"), None), "drive");
+        assert_eq!(home_state, "files");
         if cfg!(windows) {
-            assert!(console_folders_place(Path::new("D:\\"), None).is_err());
+            assert_eq!(console_folders_state(Path::new("D:\\"), None), "drive");
         }
+        assert_eq!(console_folders_check(Path::new("/"), None), Err("Pick a folder on the drive, not the whole drive."));
     }
 
     #[test]
-    fn a_folder_with_other_things_in_it_gets_a_roms_folder() {
-        let d = tmp("console-place-busy");
-        fs::create_dir_all(d.join("Documents")).unwrap();
-        fs::write(d.join("notes.txt"), b"x").unwrap();
-        let place = console_folders_place(&d, None);
+    fn what_each_system_leaves_in_a_folder_still_counts_as_empty() {
+        let d = tmp("console-state-clutter");
+        // A Mac's, Linux's and Windows' own files and folders.
+        for f in [".DS_Store", "._Driver.cue", ".directory", "desktop.ini", "Thumbs.db"] {
+            fs::write(d.join(f), b"x").unwrap();
+        }
+        for f in [".Spotlight-V100", ".Trashes", ".fseventsd", ".Trash-1000", "$RECYCLE.BIN", "System Volume Information", "lost+found"] {
+            fs::create_dir_all(d.join(f)).unwrap();
+        }
+        let state = console_folders_state(&d, None);
+        let check = console_folders_check(&d, None);
         let _ = fs::remove_dir_all(&d);
-        assert_eq!(place, Ok(d.join("ROMs")));
+        assert_eq!(state, "empty");
+        assert_eq!(check, Ok(()));
     }
 
     #[test]
-    fn an_empty_folder_or_one_named_roms_is_used_as_it_is() {
-        let d = tmp("console-place-empty");
-        let empty = console_folders_place(&d, None);
-        fs::create_dir_all(d.join("Roms/Documents")).unwrap();
-        let named = console_folders_place(&d.join("Roms"), None);
+    fn a_folder_with_anything_else_in_it_isnt_used() {
+        let d = tmp("console-state-files");
+        let file = d.join("a file");
+        fs::create_dir_all(&file).unwrap();
+        fs::write(file.join("Driver.cue"), b"x").unwrap();
+        let folder = d.join("a folder");
+        fs::create_dir_all(folder.join("Documents")).unwrap();
+        let file_state = console_folders_state(&file, None);
+        let folder_state = console_folders_state(&folder, None);
+        let check = console_folders_check(&file, None);
         let _ = fs::remove_dir_all(&d);
-        assert_eq!(empty, Ok(d.clone()));
-        assert_eq!(named, Ok(d.join("Roms")));
+        assert_eq!(file_state, "files");
+        assert_eq!(folder_state, "files");
+        assert_eq!(check, Err("That folder has files in it. Pick an empty one."));
     }
 
     #[test]
-    fn making_them_again_in_the_same_place_changes_nothing() {
-        let d = tmp("console-place-again");
-        fs::write(d.join("notes.txt"), b"x").unwrap();
-        let first = console_folders_place(&d, None).unwrap();
-        make_console_folders(&first);
-        // The ROMs folder a first run made, picked again, or the folder around it.
-        let again = console_folders_place(&first, None);
-        let around = console_folders_place(&d, None);
-        // A folder of console folders alone (made in an empty folder) is used as it is.
-        let only = d.join("only");
-        make_console_folders(&only);
-        fs::write(only.join(".DS_Store"), b"x").unwrap();
-        let only_again = console_folders_place(&only, None);
+    fn a_folder_of_console_folders_made_before_gets_the_missing_ones() {
+        let d = tmp("console-state-again");
+        make_console_folders(&d);
+        fs::remove_dir_all(d.join("ps2")).unwrap();
+        // ROMs already sorted into them don't matter: only what's beside the console folders does.
+        fs::write(d.join("psx/Driver.cue"), b"x").unwrap();
+        fs::write(d.join(".DS_Store"), b"x").unwrap();
+        let state = console_folders_state(&d, None);
+        let check = console_folders_check(&d, None);
+        make_console_folders(&d);
+        let ps2_back = d.join("ps2").is_dir();
+        let kept = d.join("psx/Driver.cue").is_file();
         let _ = fs::remove_dir_all(&d);
-        assert_eq!(again, Ok(first.clone()));
-        assert_eq!(around, Ok(first));
-        assert_eq!(only_again, Ok(only));
+        assert_eq!(state, "consoles");
+        assert_eq!(check, Ok(()));
+        assert!(ps2_back && kept);
+    }
+
+    #[test]
+    fn a_folder_that_isnt_there_or_is_a_file_is_missing() {
+        let d = tmp("console-state-missing");
+        fs::write(d.join("a file"), b"x").unwrap();
+        let gone = console_folders_state(&d.join("gone"), None);
+        let file = console_folders_state(&d.join("a file"), None);
+        let check = console_folders_check(&d.join("gone"), None);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(gone, "missing");
+        assert_eq!(file, "missing");
+        assert_eq!(check, Err("That folder can't be found. Is its drive connected?"));
     }
 
     #[test]

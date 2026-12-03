@@ -68,7 +68,7 @@ To set environment variables too, write them before `%command%`, the way Steam d
 
 Any way you like. The launcher reads what each file is from the file itself, wherever it's kept, so you can keep your games on several disks and add each folder in **Settings → Games and folders**, under **Where do you keep your ROMs?**
 
-A folder's name only matters for a few discs the launcher can't tell apart by themselves: a `.chd`, an Xbox or Xbox 360 disc, and a PlayStation or PlayStation 2 disc. Keep those in a folder named for their console, like `PS2` or `Sega Saturn`. Arcade sets go in a folder named `Arcade` or `MAME`. The info button next to **Add a folder** lists every name it follows ([the full list](GAME-SCANNER.md#folder-names)). **Make Console Folders** makes a folder for each console for you, in Games/ROMs or a folder you pick. A folder that already has other things in it gets a `ROMs` folder for them instead.
+A folder's name only matters for a few discs the launcher can't tell apart by themselves: a `.chd`, an Xbox or Xbox 360 disc, and a PlayStation or PlayStation 2 disc. Keep those in a folder named for their console, like `PS2` or `Sega Saturn`. Arcade sets go in a folder named `Arcade` or `MAME`. The info button next to **Add a folder** lists every name it follows ([the full list](GAME-SCANNER.md#folder-names)). **Create Console Folders** makes a folder for each console for you, in one of your ROM folders or a new one you add. The folder has to be empty, so nothing you already have gets mixed in. One that holds only console folders from before gets the missing ones.
 
 ## Why does a game I set up with Easy Setup now say Set Up by You?
 

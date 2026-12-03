@@ -10888,20 +10888,32 @@ fn emulator_folders(st: State<'_, App>) -> Vec<emus::Found> {
     emus::find().into_iter().filter(|f| !have.iter().any(|h| emus::within(&f.path, h))).collect()
 }
 
-/// Make Console Folders: a folder for each console inside `dir`, and the ROM folders with `dir`
-/// added (never twice over a folder already listed). The window saves the list, as it does for
-/// every other ROM folder change; `failed` names the folders that couldn't be made.
+/// Create Console Folders: a folder for each console inside `dir`, which has to be empty (or hold
+/// only console folders made before), and the ROM folders with `dir` added (never twice over a
+/// folder already listed). The window saves the list, as it does for every other ROM folder
+/// change; `failed` names the folders that couldn't be made.
 #[tauri::command(async)]
 fn console_folders_make(st: State<'_, App>, dir: String) -> Res<Value> {
-    let picked = PathBuf::from(&dir);
-    if !picked.is_absolute() {
+    let root = PathBuf::from(&dir);
+    if !root.is_absolute() {
         return Err(Error::Msg("Pick folders, not names.".into()));
     }
-    let root = roms::console_folders_place(&picked, dirs::home_dir().as_deref()).map_err(|e| Error::Msg(e.into()))?;
+    roms::console_folders_check(&root, dirs::home_dir().as_deref()).map_err(|e| Error::Msg(e.into()))?;
     let failed = roms::make_console_folders(&root);
     let listed = st.lib.lock().unwrap().settings.rom_dirs.clone();
     let rom_dirs = roms::rom_dirs_with(&listed, &root);
     Ok(json!({ "dir": root, "failed": failed, "rom_dirs": rom_dirs }))
+}
+
+/// Whether console folders can be made in each of these folders (roms::console_folders_state),
+/// for the window that offers the player's ROM folders.
+#[tauri::command(async)]
+fn console_folders_targets(folders: Vec<String>) -> Vec<Value> {
+    let home = dirs::home_dir();
+    folders.into_iter().map(|dir| {
+        let state = roms::console_folders_state(Path::new(&dir), home.as_deref());
+        json!({ "dir": dir, "state": state })
+    }).collect()
 }
 
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
@@ -11719,6 +11731,7 @@ pub fn run() {
             emulator_folders,
             games_rom_folder,
             console_folders_make,
+            console_folders_targets,
             console_folder_names,
             android_copies,
             android_cloud_saves,
