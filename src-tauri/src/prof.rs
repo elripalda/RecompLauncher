@@ -148,6 +148,56 @@ pub async fn prof_places(app: AppHandle) -> Res<Value> {
     Ok(places_of(ask(&app, &[("a", "places")]).await))
 }
 
+/// What a signed-in player can change about their own profile from the launcher, by the website's
+/// name for it: what they wear, their Trophy Showcase, the badges shown first, their country and
+/// links, and "I've seen my new rewards". Anything else isn't sent.
+fn change_ok(what: &str) -> bool {
+    matches!(what, "equip" | "showcase" | "badges" | "about" | "seen")
+}
+
+/// What the website said to a signed-in call: its answer, or its own words for why not (they are
+/// written for the player: "Slow down a little."), or ours when it said nothing readable.
+fn said(got: Option<(u16, Value)>, ours: &str) -> Res<Value> {
+    match got {
+        Some((code, v)) if code < 400 && v.is_object() => Ok(v),
+        Some((_, v)) => Err(Error::Msg(v.get("error").and_then(Value::as_str).filter(|e| !e.trim().is_empty()).unwrap_or(ours).to_string())),
+        None => Err(Error::Msg(ours.to_string())),
+    }
+}
+
+/// A call as the signed-in player (this PC's sign-in goes with it): a read, or a change with its body.
+async fn ask_mine(app: &AppHandle, a: &str, body: Option<Value>) -> Res<Option<(u16, Value)>> {
+    let st = app.state::<App>();
+    let token = crate::cloud::token(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
+    let req = match body {
+        Some(b) => st.http.post(API).query(&[("a", a)]).json(&b),
+        None => st.http.get(API).query(&[("a", a)]),
+    };
+    let req = req.header("X-RL-Token", token).timeout(Duration::from_secs(20));
+    let Ok(r) = crate::ech::send(req).await else { return Ok(None) };
+    let code = r.status().as_u16();
+    Ok(Some((code, r.json::<Value>().await.unwrap_or(Value::Null))))
+}
+
+const NO_ANSWER: &str = "Can't reach recomplauncher.com right now. Try again in a bit.";
+
+/// Everything the signed-in player can wear or has yet to unlock, and what they wear now (a=locker).
+#[tauri::command]
+pub async fn prof_locker(app: AppHandle) -> Res<Value> {
+    said(ask_mine(&app, "locker", None).await?, NO_ANSWER)
+}
+
+/// One change to the signed-in player's own profile (see change_ok). The website checks it (an item
+/// that isn't theirs is refused there) and answers with how the profile now stands. The window asks
+/// for their card again afterwards, which replaces the one kept for offline.
+#[tauri::command]
+pub async fn prof_change(app: AppHandle, what: String, body: Value) -> Res<Value> {
+    if !change_ok(&what) || !body.is_object() {
+        return Err(Error::Msg("That isn't something you can change.".into()));
+    }
+    said(ask_mine(&app, &what, Some(body)).await?, NO_ANSWER)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,5 +285,32 @@ mod tests {
         assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
         assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
         assert_eq!(places_of(None), none);
+    }
+
+    #[test]
+    fn only_a_players_own_profile_changes_are_sent() {
+        for what in ["equip", "showcase", "badges", "about", "seen"] {
+            assert!(change_ok(what), "{what}");
+        }
+        for what in ["report", "locker", "card", "grant", "", "equip&x=1", "../admin"] {
+            assert!(!change_ok(what), "{what}");
+        }
+    }
+
+    #[test]
+    fn the_websites_own_words_reach_the_player_and_ours_when_it_has_none() {
+        let ours = "Try again in a bit.";
+        let msg = |r: Res<Value>| match r {
+            Err(Error::Msg(m)) => m,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(said(Some((200, json!({"ok": true, "wearing": {}}))), ours).unwrap(), json!({"ok": true, "wearing": {}}));
+        assert_eq!(msg(said(Some((422, json!({"ok": false, "error": "That one isn't yours yet."}))), ours)), "That one isn't yours yet.");
+        assert_eq!(msg(said(Some((429, json!({"error": "Slow down a little."}))), ours)), "Slow down a little.");
+        // A page from something in between, an empty reason, an answer that isn't one, or no network.
+        assert_eq!(msg(said(Some((502, Value::Null)), ours)), ours);
+        assert_eq!(msg(said(Some((500, json!({"error": " "}))), ours)), ours);
+        assert_eq!(msg(said(Some((200, Value::Null)), ours)), ours);
+        assert_eq!(msg(said(None, ours)), ours);
     }
 }

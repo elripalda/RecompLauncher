@@ -3384,3 +3384,61 @@ button.achp-pl-row:hover{background:rgba(127,150,180,.07)}
   .achp-pl-row>.achp-pl-t,.achp-pl-row>.achp-pl-n:nth-child(5){display:none}
 }
 @media (max-width:900px){.achp-pod{grid-template-columns:minmax(0,1fr);gap:12px}}
+
+/* Customize (Achievements > Customize): what the player wears, as on the website. Their card as
+   others will see it and Save on the left, what there is to pick on the right. */
+.cz-cols{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+.cz-left{display:flex;flex-direction:column;gap:14px;position:sticky;top:48px}
+.cz-right{display:flex;flex-direction:column;gap:26px;min-width:0}
+.cz-pv>.pf-hero{border-radius:var(--r-m);overflow:hidden;border:1px solid var(--line2)}
+.cz-wears{padding:0!important;overflow:hidden}
+.cz-wear{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;padding:0 16px;font-size:14px;line-height:20px;border-top:1px solid var(--line)}
+.cz-wear:first-child{border-top:0}
+.cz-wear>span:first-child{color:var(--muted)}
+.cz-wear strong{font-weight:700;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cz-wear-r{display:flex;align-items:center;gap:10px;min-width:0}
+.cz-wear-r small{color:var(--dim);font-size:12px;line-height:16px;white-space:nowrap}
+.cz-hint{margin:0;font-size:13px;line-height:18px;text-align:center}
+.cz-banner{margin:0;padding:12px 16px;border-radius:var(--r-m);border:1px solid rgba(255,200,87,.4);background:rgba(255,200,87,.08);font-size:14px;line-height:20px}
+.cz-bar-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.cz-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:14px}
+.cz-grid.wide{grid-template-columns:repeat(auto-fill,minmax(170px,1fr))}
+.cz-tile{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cz-pic{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:1/1;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);overflow:hidden;transition:border-color .12s}
+.cz-tile.wide .cz-pic{aspect-ratio:16/7}
+.cz-pic:hover{border-color:var(--line3)}
+.cz-pic[aria-pressed=true]{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
+.cz-pic>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cz-pic .pf-av{--avbg:var(--card)}
+.cz-pic>em{position:absolute;top:8px;inset-inline-end:8px;padding:0 6px;border-radius:4px;background:#FFC857;color:#1b1405;font-size:11px;line-height:18px;font-weight:800;font-style:normal}
+.cz-tt{padding:0 10px;font-size:15px;line-height:20px;font-weight:800;text-align:center;overflow-wrap:anywhere}
+.cz-none{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;border:1px dashed var(--line3);color:var(--dim)}
+.cz-none svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.cz-tile.locked .cz-pic{cursor:default}
+.cz-tile.locked .cz-pic>img,.cz-tile.locked .cz-pic>.pf-av,.cz-tile.locked .cz-pic>.cz-tt{opacity:.4}
+.cz-tile.locked .cz-pic:hover{border-color:var(--line)}
+.cz-bar{position:absolute;inset-inline:10px;bottom:10px;height:4px;border-radius:99px;background:rgba(127,150,180,.3);overflow:hidden}
+.cz-bar>i{display:block;height:100%;border-radius:inherit;background:#FFC857}
+.cz-cap{display:flex;flex-direction:column;min-width:0}
+.cz-cap strong{font-size:14px;line-height:20px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cz-cap span{display:flex;align-items:center;gap:5px;min-width:0;color:var(--muted);font-size:12px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cz-cap svg{flex:none;width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cz-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.cz-pickrow{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;min-height:60px;padding:8px 12px;border-radius:var(--r-m);border:1px solid var(--line);background:var(--card);text-align:start;transition:border-color .12s}
+.cz-pickrow:hover{border-color:var(--line3)}
+.cz-pickrow[aria-pressed=true]{border-color:var(--cyan);box-shadow:inset 0 0 0 1px var(--cyan)}
+.cz-pickrow strong{font-size:14px;line-height:20px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cz-pickrow>em{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cyan);color:#06121A;font-size:12px;line-height:22px;font-weight:800;font-style:normal}
+.cz-pickrow .achp-cov,.cz-pickrow>img{width:32px;height:44px;border-radius:4px;object-fit:cover}
+.cz-pickrow .bdg{display:block}
+.cz-about{display:flex;flex-direction:column;gap:18px}
+.cz-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.cz-field>span{font-size:14px;line-height:20px;font-weight:700}
+.cz-field small{color:var(--muted);font-size:13px;line-height:18px}
+.cz-field .sel{max-width:320px}
+.cz-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.cz-links label{display:grid;grid-template-columns:88px minmax(0,1fr);align-items:center;gap:8px}
+.cz-links i{color:var(--muted);font-size:13px;line-height:18px;font-style:normal}
+@media (max-width:1180px){.cz-cols{grid-template-columns:minmax(0,1fr)}.cz-left{position:static}}
+@media (max-width:760px){.cz-links{grid-template-columns:minmax(0,1fr)}}
+.cz-pickrow .achp-cov span{display:none}
