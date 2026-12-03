@@ -86,6 +86,6 @@ test('Create Console Folders sits in the card under the ROM list, and the folder
   assert.match(roms, /data-act="rom-scan"[^>]*>[^]*?<\/button><button type="button" class="btn sm icon" data-act="rom-names" aria-label="Console Folder Names"/);
   // The card under the list: the console folders row first, then Add Found Games to the Library.
   const more = roms.match(/<div class="card"><div class="set-row">[^]*<\/div><\/section>$/)[0];
-  assert.match(more, /<b>Create Console Folders<\/b>[^]*data-act="rom-make">Create<\/button>[^]*Add Found Games to the Library/);
+  assert.match(more, /<b>Create Console Folders<\/b>[^]*data-act="rom-make">Create\|folders<\/button>[^]*Add Found Games to the Library/);
   assert.doesNotMatch(roms.slice(0, roms.indexOf(more)), /rom-make/);
 });
