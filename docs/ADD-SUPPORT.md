@@ -92,6 +92,11 @@ For raw copies, put the file name after
    release workflow or packaging script so it's always included. Players only get the file in a
    release: one that's only in the repo does nothing for them. In DEVELOPERS.md: "Where the file
    goes".
+   - **The file is only in the release?** Some projects pack their releases by hand, with no
+     release workflow or packaging script in the repo, and keep `recomplauncher.json` only inside
+     the release archive. Start from that file and make your changes. Add it at the repo root in
+     the pull request, and ask the developer in the description to put it at the top of the next
+     release archive.
    - **Turn off every self-update.** Before you open a pull request, find each way the game or its
      setup step can update or replace itself: a check at start-up, a "check for updates" button,
      any download-and-replace, repair or self-patch path. Search the code, not only the menus.
