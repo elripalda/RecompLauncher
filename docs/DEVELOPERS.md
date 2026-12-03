@@ -520,16 +520,16 @@ Which input for which file:
 
 #### IDs for each console
 
-`ids` (and `nup_build_id` for a Switch build) is what earns your game Verified Copies in the
-Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
+`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) is what earns your game
+Verified Copies in the Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
 case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 
 | Console | What to write in `ids` | Example | Where to find it on your copy |
 | --- | --- | --- | --- |
 | GameCube, Wii | The disc ID, or its first 3 letters for every region | `"GZ2E01"`, `"GZ2"` | The first 6 bytes of the disc; Dolphin shows it as the game's ID |
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
-| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the `[0100…]` in an XCI's or `.nup`'s file name |
-| N64 | The cartridge's 4-letter game code (or `n64_id`) | `"NSME"` | The ROM header, at 0x3B |
+| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
+| N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
 | PlayStation, PS2 | The disc's serial | `"SLUS-21501"` | `SYSTEM.CNF` on the disc (the `BOOT` line), or the case |
 | PS3 | The title ID (`BL…`/`BC…` for discs, `NP…` for PSN games) | `"BLUS30443"` | `PARAM.SFO` in the game folder, usually also the folder's name |
