@@ -117,17 +117,26 @@
     } catch (e) { /* the rows stand as they are; the website says no itself if a change can't be made */ }
   }
 
-  // The rows under the player's card. Nothing without a card (profiles off, hidden, or offline).
-  function pfSettings(group, row) {
+  // What they can change right now, for whichever layout draws it (asked for when not known yet):
+  // null without a card (profiles off, hidden, or offline), else whether the name must wait, the
+  // words under Username, and whether they have a picture of their own to remove.
+  function pfMine() {
     const a = S.account || {};
-    if (!myCard() || a.offline) return '';
+    if (!myCard() || a.offline) return null;
     const m = mine();
     if (!m) loadMine();
     const rn = (m && m.rename) || {};
-    const wait = rn.can === false && rn.at;
-    const nameHelp = wait ? tf('You can change it again on {date}.', { date: date(rn.at * 1000) }) : tf('You can change your username once every {n} days.', { n: Number(rn.days) || 45 });
+    const wait = !!(rn.can === false && rn.at);
+    return { wait, own: !!(m && m.own), nameHelp: wait ? tf('You can change it again on {date}.', { date: date(rn.at * 1000) }) : tf('You can change your username once every {n} days.', { n: Number(rn.days) || 45 }) };
+  }
+
+  // The rows under the player's card. Nothing without a card.
+  function pfSettings(group, row) {
+    const m = pfMine();
+    if (!m) return '';
+    const { wait, nameHelp } = m;
     const nameBtn = `<button type="button" class="btn sm" data-act="pf-name"${wait ? ' disabled' : ''}>${esc(t('Change'))}</button>`;
-    const picBtns = `<span class="acts">${m && m.own ? `<button type="button" class="btn sm" data-act="pf-pic-off">${esc(t('Remove'))}</button>` : ''}<button type="button" class="btn sm" data-act="pf-pic">${esc(t('Upload'))}</button></span>`;
+    const picBtns = `<span class="acts">${m.own ? `<button type="button" class="btn sm" data-act="pf-pic-off">${esc(t('Remove'))}</button>` : ''}<button type="button" class="btn sm" data-act="pf-pic">${esc(t('Upload'))}</button></span>`;
     const look = `<button type="button" class="btn sm" data-act="pf-look">${esc(t('Customize'))}</button>`;
     return group(t('Your Profile'), row(t('Username'), nameHelp, nameBtn)
       + row(t('Your Picture'), t('A PNG, JPG or WebP image under 5 MB.'), picBtns)
@@ -142,6 +151,18 @@
     again();
   }
 
+  // Asks the website for a new username. '' when it's theirs now (said, and everything drawn
+  // again), else why not: the website's own words, or nothing to say for a name that is no change.
+  async function rename(name) {
+    const was = nameNow();
+    if (!NAME_OK.test(name)) return t('3 to 20 letters, numbers or underscores.');
+    if (name === was) return '';
+    try { await invoke('prof_change', { what: 'name', body: { username: name } }); } catch (e) { return errOf(e); }
+    toast(t('Username changed.'));
+    changed();
+    return '';
+  }
+
   function nameModal() {
     const was = nameNow();
     const m = modal(`<h2>${esc(t('Change Username'))}</h2><p>${esc(tf('You can change your username once every {n} days.', { n: Number(((mine() || {}).rename || {}).days) || 45 }))}</p>
@@ -153,15 +174,10 @@
       const name = f.value.trim(), err = $('#pf-name-err', m);
       if (!NAME_OK.test(name) || name === was) return f.focus();
       x.disabled = true; err.hidden = true; m.dataset.busy = '1';
-      try {
-        await invoke('prof_change', { what: 'name', body: { username: name } });
-        delete m.dataset.busy; close();
-        toast(t('Username changed.'));
-        changed();
-      } catch (e) {
-        delete m.dataset.busy;
-        err.textContent = errOf(e); err.hidden = false; x.disabled = false; f.focus();
-      }
+      const no = await rename(name);
+      delete m.dataset.busy;
+      if (!no) return close();
+      err.textContent = no; err.hidden = false; x.disabled = false; f.focus();
     }, t('Change Username'));
     const f = $('#pf-name', m), yes = $('[data-x="yes"]', m);
     f.focus(); f.select();
@@ -209,5 +225,5 @@
     }
   }
 
-  Object.assign(window, { pfAvatar, pfPic: pic, pfHero, pfCard, myCard, loadMyCard, pfSettings, pfAct, pfPicNo: picNo });
+  Object.assign(window, { pfAvatar, pfPic: pic, pfHero, pfCard, myCard, loadMyCard, pfSettings, pfAct, pfPicNo: picNo, pfMine, pfRename: rename });
 })();
