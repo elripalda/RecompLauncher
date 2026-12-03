@@ -509,7 +509,9 @@ body.light .known-fix b{color:#127a45}
 .acts{display:flex;gap:10px;align-items:center}
 .acts.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
 /* Side by side, the same size: a longer translation goes onto two lines inside its button. */
-.acts.grid2 .btn{white-space:normal;height:auto;min-height:42px;padding:8px 12px;line-height:1.2;text-align:center}
+/* A whole-pixel line (not 1.2, which is 16.8px here): a line that isn't whole is rounded up the
+   box, and the label sits a pixel high. */
+.acts.grid2 .btn{white-space:normal;height:auto;min-height:42px;padding:8px 12px;line-height:19px;text-align:center}
 .acts.grid2 .span2{grid-column:span 2}
 .builds .bld{display:flex;flex-direction:column;gap:3px;align-items:center;justify-content:center}
 .builds .bld small{font-size:11px;opacity:.7;overflow-wrap:anywhere;font-weight:400}
@@ -1210,7 +1212,7 @@ body.light #brand img,body.light .about>img,body.light .about-wm{filter:brightne
 .set-nav{position:sticky;top:54px;display:flex;flex-direction:column;gap:2px;max-height:calc(100vh - 164px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-nav::-webkit-scrollbar{display:none}
-.set-tab{flex:none;display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:12px;color:var(--muted);font-weight:600;font-size:14.5px;text-align:left;transition:background .15s,color .15s}
+.set-tab{flex:none;display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:12px;color:var(--muted);font-weight:600;font-size:14.5px;line-height:22px;text-align:left;transition:background .15s,color .15s}
 .set-tab svg{flex:none}
 .set-tab:hover{background:var(--fill2);color:var(--ink)}
 /* Picked the same way as the sidebar: a filled row and a cyan icon, no bar on the left. */
