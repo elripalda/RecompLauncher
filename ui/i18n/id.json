@@ -3846,5 +3846,16 @@
  "Picture removed.": "Foto dihapus.",
  "Use a PNG, JPG or WebP image.": "Gunakan gambar PNG, JPG, atau WebP.",
  "Upload": "Unggah",
- "Use a picture under 5 MB.": "Pakai gambar di bawah 5 MB."
+ "Use a picture under 5 MB.": "Pakai gambar di bawah 5 MB.",
+ "Make Achievements": "Buat Pencapaian",
+ "Pick a game, team up with other makers and build its achievements together.": "Pilih game, bergabung dengan pembuat lain, dan buat pencapaiannya bersama.",
+ "Up to Date": "Sudah terbaru",
+ "Couldn't Check": "Gagal memeriksa",
+ "1 Update Found": "1 pembaruan ditemukan",
+ "{n} Updates Found": "{n} pembaruan ditemukan",
+ "Checked just now": "Baru saja diperiksa",
+ "Checked 1 min ago": "Diperiksa 1 mnt lalu",
+ "Checked {n} min ago": "Diperiksa {n} mnt lalu",
+ "Checked 1 hour ago": "Diperiksa 1 jam lalu",
+ "Checked {n} hours ago": "Diperiksa {n} jam lalu"
 }

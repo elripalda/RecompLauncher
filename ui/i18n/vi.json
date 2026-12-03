@@ -3966,5 +3966,16 @@
  "Picture removed.": "Đã gỡ ảnh.",
  "Use a PNG, JPG or WebP image.": "Hãy dùng ảnh PNG, JPG hoặc WebP.",
  "Upload": "Tải Lên",
- "Use a picture under 5 MB.": "Hãy dùng ảnh dưới 5 MB."
+ "Use a picture under 5 MB.": "Hãy dùng ảnh dưới 5 MB.",
+ "Make Achievements": "Tạo thành tựu",
+ "Pick a game, team up with other makers and build its achievements together.": "Chọn một trò chơi, lập nhóm với những người làm khác và cùng nhau tạo thành tựu cho trò chơi đó.",
+ "Up to Date": "Đã mới nhất",
+ "Couldn't Check": "Không kiểm tra được",
+ "1 Update Found": "Tìm thấy 1 bản cập nhật",
+ "{n} Updates Found": "Tìm thấy {n} bản cập nhật",
+ "Checked just now": "Vừa kiểm tra",
+ "Checked 1 min ago": "Đã kiểm tra 1 phút trước",
+ "Checked {n} min ago": "Đã kiểm tra {n} phút trước",
+ "Checked 1 hour ago": "Đã kiểm tra 1 giờ trước",
+ "Checked {n} hours ago": "Đã kiểm tra {n} giờ trước"
 }

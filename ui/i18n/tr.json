@@ -3846,5 +3846,16 @@
  "Picture removed.": "Resim kaldırıldı.",
  "Use a PNG, JPG or WebP image.": "PNG, JPG veya WebP resmi kullanın.",
  "Upload": "Yükle",
- "Use a picture under 5 MB.": "5 MB'tan küçük bir resim kullanın."
+ "Use a picture under 5 MB.": "5 MB'tan küçük bir resim kullanın.",
+ "Make Achievements": "Başarım Oluştur",
+ "Pick a game, team up with other makers and build its achievements together.": "Bir oyun seçin, diğer yapımcılarla ekip kurun ve başarımlarını birlikte oluşturun.",
+ "Up to Date": "Güncel",
+ "Couldn't Check": "Kontrol edilemedi",
+ "1 Update Found": "1 güncelleme bulundu",
+ "{n} Updates Found": "{n} güncelleme bulundu",
+ "Checked just now": "Az önce kontrol edildi",
+ "Checked 1 min ago": "1 dk önce kontrol edildi",
+ "Checked {n} min ago": "{n} dk önce kontrol edildi",
+ "Checked 1 hour ago": "1 saat önce kontrol edildi",
+ "Checked {n} hours ago": "{n} saat önce kontrol edildi"
 }

@@ -3847,5 +3847,16 @@
  "Picture removed.": "Фото удалено.",
  "Use a PNG, JPG or WebP image.": "Используйте изображение PNG, JPG или WebP.",
  "Upload": "Загрузить",
- "Use a picture under 5 MB.": "Используйте изображение меньше 5 МБ."
+ "Use a picture under 5 MB.": "Используйте изображение меньше 5 МБ.",
+ "Make Achievements": "Создавать достижения",
+ "Pick a game, team up with other makers and build its achievements together.": "Выберите игру, объединитесь с другими авторами и вместе создайте её достижения.",
+ "Up to Date": "Всё обновлено",
+ "Couldn't Check": "Не удалось проверить",
+ "1 Update Found": "Найдено 1 обновление",
+ "{n} Updates Found": "Найдено {n} обновление|Найдено {n} обновления|Найдено {n} обновлений",
+ "Checked just now": "Проверено только что",
+ "Checked 1 min ago": "Проверено 1 мин назад",
+ "Checked {n} min ago": "Проверено {n} мин назад|Проверено {n} мин назад|Проверено {n} мин назад",
+ "Checked 1 hour ago": "Проверено 1 час назад",
+ "Checked {n} hours ago": "Проверено {n} час назад|Проверено {n} часа назад|Проверено {n} часов назад"
 }

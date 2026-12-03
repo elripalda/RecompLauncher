@@ -3846,5 +3846,16 @@
  "Picture removed.": "Photo retirée.",
  "Use a PNG, JPG or WebP image.": "Utilisez une image PNG, JPG ou WebP.",
  "Upload": "Importer",
- "Use a picture under 5 MB.": "Utilisez une image de moins de 5 Mo."
+ "Use a picture under 5 MB.": "Utilisez une image de moins de 5 Mo.",
+ "Make Achievements": "Créer des succès",
+ "Pick a game, team up with other makers and build its achievements together.": "Choisissez un jeu, faites équipe avec d'autres créateurs et créez ses succès ensemble.",
+ "Up to Date": "À jour",
+ "Couldn't Check": "Vérification impossible",
+ "1 Update Found": "1 mise à jour trouvée",
+ "{n} Updates Found": "{n} mises à jour trouvées",
+ "Checked just now": "Vérifié à l'instant",
+ "Checked 1 min ago": "Vérifié il y a 1 min",
+ "Checked {n} min ago": "Vérifié il y a {n} min",
+ "Checked 1 hour ago": "Vérifié il y a 1 heure",
+ "Checked {n} hours ago": "Vérifié il y a {n} heures"
 }

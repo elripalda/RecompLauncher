@@ -498,6 +498,8 @@ Your account's Terms and Privacy still apply.`;
   }
   const head = (sub, btn) => `<div class="head achp-head"><div><div class="achp-h"><h1>${esc(t('Achievements'))}</h1><span class="achp-pill">${esc(t('Beta'))}</span></div><p class="achp-sub">${esc(sub)}</p></div>${btn}</div>`;
   const webBtn = (label) => `<button type="button" class="btn" data-act="url" data-url="${WEB}">${EXT}${esc(label)}</button>`;
+  // Making achievements happens on the website (the makers' community): the launcher only points there.
+  const makeBtn = () => `<button type="button" class="btn" data-act="url" data-url="${WEB}/make">${EXT}${esc(t('Make Achievements'))}</button>`;
   // As many columns as there are cards (up to `max`), so a row never has a lone leftover.
   const cols = (n, max) => (n <= max ? n : n % max === 0 ? max : n % (max - 1) === 0 ? max - 1 : max);
   // Columns for a grid that can't change its count (a list of games): full rows when they divide
@@ -550,7 +552,7 @@ Your account's Terms and Privacy still apply.`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]].concat(card ? [['cz', t('Customize')]] : []);
     const tabBar = `<nav class="achp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.ptab === k}" class="${A.ptab === k ? 'on' : ''}" data-ach="ptab" data-k="${k}">${esc(l)}</button>`).join('')}</nav>`;
     const body = A.ptab === 'games' ? paneGames() : A.ptab === 'lb' ? paneBoard() : A.ptab === 'cz' && card ? paneCz() : paneOverview();
-    return `<div class="page achp">${head(t('Your Recomp Achievements across every game. Report anything odd on Discord.'), webBtn(t('Leaderboards on the Web')))}${noteCard()}${prof}${tabBar}${body}</div>`;
+    return `<div class="page achp">${head(t('Your Recomp Achievements across every game. Report anything odd on Discord.'), `<div class="achp-head-btns">${makeBtn()}${webBtn(t('Leaderboards on the Web'))}</div>`)}${noteCard()}${prof}${tabBar}${body}</div>`;
   }
 
   function progCard(g) {
