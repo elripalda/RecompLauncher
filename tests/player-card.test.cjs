@@ -295,3 +295,10 @@ test('Customize opens the Achievements page on its Customize tab', async () => {
   assert.equal(L.S.ach.ptab, 'cz');
   assert.equal(L.shown.went, 'achievements');
 });
+
+test('the card\'s picture is 84 wide, or the size a page asks for (Big Picture draws it larger)', () => {
+  const { ctx } = launcher();
+  assert.match(ctx.pfHero(CARD), /class="pf-av" style="--s:84px;/);
+  assert.match(ctx.pfHero(CARD, '', 132), /class="pf-av" style="--s:132px;/);
+  assert.match(ctx.pfHero(CARD, '', 'x'), /--s:84px;/);
+});
