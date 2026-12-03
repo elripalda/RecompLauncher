@@ -5628,6 +5628,26 @@ function clockSelect(cur) {
   const opts = CLOCKS.map(([c, label]) => `<option value="${c}"${(cur || '') === c ? ' selected' : ''}>${esc(tf(label, { time: clockSample(c) }))}</option>`).join('');
   return `<select class="sel" data-act="clock" aria-label="${esc(t('Clock'))}">${opts}</select>`;
 }
+// Settings' lists of folders (the Recomp Library's and the ROMs'), drawn the same way: what the list
+// is for under its heading, then each folder as a row with its actions as icon buttons (shown while
+// the row is pointed at or has focus, always on touch screens and in Big Picture), and the way to
+// add one as the list's last row.
+// g: { title, note, items: [{ path, meta, def, acts: [{ act, label, icon, path?, n?, danger? }] }],
+// add: { act, label, also? }, extra (header buttons), tail (under the card), foot (a line under
+// it), more (rows for a card under it) }.
+const plSvg = (k, s = 16) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI[k] || ''}</svg>`;
+const plIconBtn = (a, path) => `<button type="button" class="btn sm icon${a.danger ? ' danger' : ''}" data-act="${a.act}" data-path="${esc(a.path || path)}"${a.n != null ? ` data-n="${a.n}"` : ''} aria-label="${esc(a.label)}" title="${esc(a.label)}">${plSvg(a.icon)}</button>`;
+const plRow = (it) => `<div class="pl-row"><div class="pl-k"><div class="pl-p"><b class="path" title="${esc(it.path)}">${esc(it.path)}</b>${it.def ? `<span class="tag pl-def">${esc(t('default'))}</span>` : ''}</div><span class="pl-m">${esc(it.meta)}</span></div>`
+  + `<div class="acts">${it.acts.map((a) => plIconBtn(a, it.path)).join('')}</div></div>`;
+function pathGroup(g) {
+  const rows = g.items.length ? g.items.map(plRow).join('') : `<p class="pl-empty">${esc(t('No folders yet.'))}</p>`;
+  const add = `<button type="button" class="btn sm pl-dash" data-act="${g.add.act}">${plSvg('plus')}${esc(g.add.label)}</button>`
+    + (g.add.also || []).map((a) => `<button type="button" class="btn sm" data-act="${a.act}">${a.icon ? plSvg(a.icon) : ''}${esc(a.label)}</button>`).join('');
+  return `<section class="set-group pl"><div class="set-gh"><h3>${esc(g.title)}</h3>${g.extra ? `<span class="acts">${g.extra}</span>` : ''}</div>`
+    + `<p class="pl-note">${esc(g.note)}</p><div class="card">${rows}<div class="pl-addrow">${add}</div></div>${g.tail || ''}`
+    + (g.foot ? `<p class="pl-foot">${g.foot}</p>` : '')
+    + (g.more ? `<div class="card">${g.more}</div>` : '') + '</section>';
+}
 function pageSettings() {
   const st = S.settings, ui = st.ui || {}, sw = (k, on, label, act = 'toggle', off = false) => `<button type="button" class="switch" role="switch" aria-checked="${!!on && !off}" aria-label="${esc(label)}" data-act="${act}" data-k="${k}"${off ? ' disabled' : ''}></button>`;
   const libs = S.libs.length ? S.libs : [{ path: st.library_dir, default: true, games: Object.keys(S.library).length }];
@@ -5640,7 +5660,6 @@ function pageSettings() {
   // in Libraries gets a Kept Downloads button too.
   const keepToggle = sw('keep_downloads', st.keep_downloads, t('Keep downloaded files'));
   const keptIn = (dir) => String(dir).replace(/[\\/]+$/, '') + (String(dir).includes('\\') ? '\\' : '/') + '.downloads';
-  const keptLibBtn = (dir) => st.keep_downloads ? `<button type="button" class="btn sm" data-act="folder" data-path="${esc(keptIn(dir))}">${esc(t('Kept Downloads'))}</button>` : '';
   const libDir = String(st.library_dir || '');
   const keptFolder = keptIn(libDir);
   const keptOpen = `<button type="button" class="btn sm" data-act="folder" data-path="${esc(keptFolder)}">${esc(t('Open'))}</button>`;
@@ -5680,17 +5699,40 @@ function pageSettings() {
     case 'reviews':
       body = reviewsSection(group, row);
       break;
-    case 'library':
-      body = group(t('Recomp Library'), `<p class="set-note">${esc(t('Each game gets its own folder in a library. Add folders on other drives to spread games out; new games go to the default one unless you pick another when you install.'))}</p>
-        ${libs.map((l) => `<div class="set-row"><div class="k"><b class="path">${esc(l.path)}</b><span>${l.free != null ? esc(tf('{free} free', { free: fmtB(l.free) })) + ' · ' : ''}${esc(tn(l.games, '1 recomp', '{n} recomps'))}${l.default ? ' · ' + esc(t('default')) : ''}</span></div><div class="acts"><button type="button" class="btn sm" data-act="folder" data-path="${esc(l.path)}">${esc(t('Open'))}</button>${keptLibBtn(l.path)}${l.default ? '' : `<button type="button" class="btn sm" data-act="lib-default" data-path="${esc(l.path)}">${esc(t('Make default'))}</button><button type="button" class="btn sm danger" data-act="lib-remove" data-path="${esc(l.path)}" data-n="${l.games || 0}">${esc(t('Remove'))}</button>`}</div></div>`).join('')}${sharedLibraryNote(libs.map((l) => l.path))}`,
-        `<button type="button" class="btn sm" data-act="lib-add">${esc(t('Add a folder'))}</button>`)
+    case 'library': {
+      // Each folder a row with its own actions, the way to add one as the list's last row, and what
+      // the list is for in a note under its heading: the same for both lists.
+      const libRows = libs, romDirs = st.rom_dirs || [];
+      const libItems = libRows.map((l) => ({
+        path: l.path,
+        def: !!l.default,
+        meta: (l.free != null ? tf('{free} free', { free: fmtB(l.free) }) + ' · ' : '') + tn(l.games, '1 recomp', '{n} recomps'),
+        acts: [
+          { act: 'folder', label: t('Open'), icon: 'folder' },
+          st.keep_downloads && { act: 'folder', path: keptIn(l.path), label: t('Kept Downloads'), icon: 'down' },
+          !l.default && { act: 'lib-default', label: t('Make default'), icon: 'star' },
+          !l.default && { act: 'lib-remove', label: t('Remove'), icon: 'bin', danger: true, n: l.games || 0 },
+        ].filter(Boolean),
+      }));
+      const romItems = romDirs.map((d) => ({ path: d, meta: folderCounts(d), acts: [{ act: 'folder', label: t('Open'), icon: 'folder' }, { act: 'rom-remove', label: t('Remove'), icon: 'bin', danger: true }] }));
+      body = pathGroup({
+        title: t('Recomp Library'),
+        note: t('Each game gets its own folder in a library. Add folders on other drives to spread games out; new games go to the default one unless you pick another when you install.'),
+        items: libItems,
+        add: { act: 'lib-add', label: t('Add a folder') },
+        tail: sharedLibraryNote(libRows.map((l) => l.path)),
+      })
         + group(t('Installing'), row(t('Ask Where to Install'), t('Pick the folder for each new game when you install it, Easy Setup too. Off: new games go to the default library.'), sw('ask_where', ui.ask_where, t('Ask Where to Install'), 'ui-toggle'))
           + row(t('Easy Setup'), t('The launcher sets up new games with your copy. Off: they install as they come and you set them up yourself. Games you have keep how they are; change one in its Manage tab.'), sw('easy_skip_all', !ui.easy_skip_all, t('Easy Setup'), 'easy-all')))
-        + group(t('Where do you keep your ROMs?'), `<p class="set-note">${esc(t('Point the launcher at your ROMs, disc images and game backups. It shows which have recomps, sets them up with your copy, and lets you know when a new recomp comes out for one. Files are only read on this PC.'))}</p>
-        ${(st.rom_dirs || []).length ? (st.rom_dirs || []).map((d) => `<div class="set-row"><div class="k"><b class="path">${esc(d)}</b><span>${esc(folderCounts(d))}</span></div><div class="acts"><button type="button" class="btn sm" data-act="folder" data-path="${esc(d)}">${esc(t('Open'))}</button><button type="button" class="btn sm danger" data-act="rom-remove" data-path="${esc(d)}">${esc(t('Remove'))}</button></div></div>`).join('') : `<p class="set-empty">${esc(t('No folders yet.'))}</p>`}
-        ${nOwned ? `<p class="set-foot">${esc(tn(nOwned, '1 of your games has a recomp.', '{n} of your games have recomps.'))} <a href="#" data-go="home">${esc(t('See them on Home'))}</a></p>` : ''}
-        ${row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib'))}`,
-        `<span class="acts"><button type="button" class="btn sm icon" data-act="rom-scan" aria-label="${esc(t('Look again'))}" title="${esc(t('Look again'))}">${fbIcon('refresh', 16)}</button><button type="button" class="btn sm" data-act="rom-emus">${esc(t('From My Emulators'))}</button><button type="button" class="btn sm main" data-act="rom-add">${esc(t('Add a folder'))}</button></span>`)
+        + pathGroup({
+          title: t('Where do you keep your ROMs?'),
+          note: t('Point the launcher at your ROMs, disc images and game backups. It shows which have recomps, sets them up with your copy, and lets you know when a new recomp comes out for one. Files are only read on this PC.'),
+          items: romItems,
+          add: { act: 'rom-add', label: t('Add a folder'), also: [{ act: 'rom-emus', label: t('From My Emulators'), icon: 'apps' }] },
+          extra: `<button type="button" class="btn sm icon" data-act="rom-scan" aria-label="${esc(t('Look again'))}" title="${esc(t('Look again'))}">${fbIcon('refresh', 16)}</button>`,
+          foot: nOwned ? `${esc(tn(nOwned, '1 of your games has a recomp.', '{n} of your games have recomps.'))} <a href="#" data-go="home">${esc(t('See them on Home'))}</a>` : '',
+          more: row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib')),
+        })
         + group(t('Desktop shortcuts'), row(t('Shortcuts Go Through the Launcher'), t('Off: a game\'s desktop shortcut starts the game itself, for front ends like RetroBat. On: it opens the launcher, which brings your shader, cloud saves and play time along.'), sw('shortcut_launcher', ui.shortcut_launcher, t('Shortcuts Go Through the Launcher'), 'ui-toggle')))
         + (S.steam ? steamSyncGroup(group, row, sw) : '')
         + (S.os === 'windows' ? group(t('Picking files'), row(t('Use the Launcher\'s Own File Browser'), t('Off: Windows\' own window for picking files and folders. On: the launcher\'s, which marks the games it knows and can unzip.'), sw('own_picker', ui.own_picker, t('Use the Launcher\'s Own File Browser'), 'ui-toggle'))) : '')
@@ -5700,6 +5742,7 @@ function pageSettings() {
           <span class="acts"><input class="field sm" id="sgdb-key" type="password" autocomplete="off" spellcheck="false" value="${esc(ui.sgdb_key || '')}" aria-label="${esc(t('SteamGridDB API Key'))}"><button type="button" class="btn sm" data-act="sgdb-save">${esc(t('Save'))}</button></span></div>`
           + launchboxRow(ui));
       break;
+    }
     case 'bring':
       body = window.migratePage ? window.migratePage(group) : '';
       break;

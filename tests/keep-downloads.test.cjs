@@ -6,6 +6,8 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
+// Settings' folder lists (pathGroup and what it draws with), as the file has them.
+const lists = app.match(/^const plSvg = [^]*?^function pathGroup\([^]*?^}/m)[0];
 
 // A Settings page (Updates and Downloads unless another tab is given), drawn with the given settings.
 function updatesPage(settings, setTab = 'updates', libs = []) {
@@ -14,7 +16,7 @@ function updatesPage(settings, setTab = 'updates', libs = []) {
       os: 'windows', settings, libs, library: {}, owned: {}, roms: [],
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab, view: 'settings',
     },
-    t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
+    t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String, MI: {},
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     LANGS: [['en', 'English']], systemLang: () => 'en',
     SET_SECTIONS: [['updates', 'Updates'], ['library', 'Games and folders']], SET_ICONS: {}, DL_LIMITS: [0],
@@ -28,7 +30,7 @@ function updatesPage(settings, setTab = 'updates', libs = []) {
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => ''; c.launchboxRow = () => '';
-  vm.runInContext(fn(app, 'pageSettings'), c);
+  vm.runInContext(`${lists}\n${fn(app, 'pageSettings')}`, c);
   return c.pageSettings();
 }
 
@@ -50,8 +52,8 @@ test('with Keep downloaded files off, there is no Open for kept downloads', () =
 test('with Keep downloaded files on, every library has Kept Downloads for its own folder', () => {
   const libs = [{ path: '/home/me/Games', default: true, games: 1 }, { path: '/mnt/big/Games', games: 2 }];
   const html = updatesPage({ keep_downloads: true, library_dir: '/home/me/Games' }, 'library', libs);
-  assert.match(html, /data-path="\/home\/me\/Games\/\.downloads">Kept Downloads</);
-  assert.match(html, /data-path="\/mnt\/big\/Games\/\.downloads">Kept Downloads</);
+  assert.match(html, /data-path="\/home\/me\/Games\/\.downloads" aria-label="Kept Downloads"/);
+  assert.match(html, /data-path="\/mnt\/big\/Games\/\.downloads" aria-label="Kept Downloads"/);
 });
 
 test('with Keep downloaded files off, the libraries have no Kept Downloads', () => {
