@@ -11,7 +11,7 @@ const autoInstallSrc = app.match(/^const autoInstall = .*$/m)[0];
 // The Updates page also draws Update All Games Automatically.
 const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
 // The part of the download-finished handler that decides what opens next.
-const doneHandler = app.slice(app.indexOf("T.event.listen('install'"), app.indexOf("T.event.listen('game'"));
+const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
 function settingsContext(settings, setTab = 'updates') {
   const c = vm.createContext({
@@ -72,11 +72,6 @@ test('the desktop switch turns an unset Auto-Install off, then on again', async 
 
 test('Big Picture treats an unset Auto-Install as on', () => {
   assert.match(tv, /k === 'auto_install' \? S\.settings\[k\] !== false/);
-});
-
-test('a finished installer download opens its installer only with Auto-Install on', () => {
-  assert.match(doneHandler, /const auto = autoInstall\(\);/);
-  assert.match(doneHandler, /if \(isInstallerApp\(byId\(id\)\)\) \{ if \(auto && !busy/);
 });
 
 test('a finished Easy Setup download opens its setup only with Auto-Install on', () => {

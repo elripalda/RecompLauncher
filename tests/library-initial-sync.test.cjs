@@ -11,7 +11,7 @@ function fixture() {
   const S = { settings: { ui: { saved: { manual: 10 }, lib_synced: '', lib_queue: [] } }, account: { signedIn: true, user: { uid: 'player' } }, library: {}, view: 'library' };
   const server = { saved: {}, writes: [], fail: false };
   const c = vm.createContext({
-    S, setInterval: () => {}, render: () => {}, byId: () => null,
+    S, setInterval: () => {}, addEventListener: () => {}, render: () => {}, byId: () => null,
     saveUi: async (patch) => Object.assign(S.settings.ui, patch),
     invoke: async (command, args) => {
       if (command === 'library_pull') return { saved: Object.entries(server.saved).map(([id, at]) => ({ id, at })) };

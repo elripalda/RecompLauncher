@@ -104,7 +104,7 @@ test('Console Labels on Covers: a setting, the site\'s PNG over the top, badges 
   assert.match(fn(app, 'poster'), /class="poster\$\{lb \? ' local' : ''\}\$\{coverLabelPush\(a\)\}"[^]*\$\{coverLabel\(a\)\}/);
   assert.match(tv, /class="tv-poster\$\{coverLabelPush\(a\)\}"/);
   assert.match(css, /\.poster img\.cvl,\.tv-poster img\.cvl\{/);
-  assert.match(css, /\.poster\.cvl-on \.badge\.tl,\.poster\.cvl-on \.badge\.tr,\.poster\.cvl-on \.badge\.rank\{top:calc\(var\(--cvl-top\) \* 100% \+ 9px\)\}/);
+  assert.match(css, /\.poster\.cvl-on \.badge\.tl,\.poster\.cvl-on \.badge\.tr\{top:calc\(var\(--cvl-top\) \* 100% \+ 9px\)\}\.poster\.cvl-on \.badge\.rank\{top:calc\(var\(--cvl-top\) \* 100% \+ 10px\)\}/);
 });
 
 test('the media moves only when the player allows motion', () => {

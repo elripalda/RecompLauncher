@@ -28,17 +28,25 @@ jobs:
       - uses: actions/checkout@v6
       # The draft is found too (the tags endpoint only knows published releases), so this can be
       # run from the Actions page on the draft, after the signed installer goes in, before publishing.
-      - name: Check the release's files
+      - name: Find the release
+        id: rel
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.name) \(.digest // \"\")\"" \
+          id=$(bash tools/release-id.sh "$TAG") || { echo "::error::No release or draft for $TAG."; exit 1; }
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+      - name: Check the release's files
+        env:
+          ID: ${{ steps.rel.outputs.id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases/$ID" --jq '.assets[] | "\(.name) \(.digest // "")"' \
             | bash tools/check-release-files.sh "$TAG"
       # A file can have the right name and still be another build. The installer names its own
       # version inside (its version resource), and the one players get has to be signed.
       - name: The Windows installer is this version, and signed
+        env:
+          ID: ${{ steps.rel.outputs.id }}
         run: |
-          id=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | select(.name | endswith(\"-setup.exe\")) | .id" | head -n1)
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID" \
+            --jq '.assets[] | select(.name | endswith("-setup.exe")) | .id' | head -n1)
           [ -n "$id" ] || { echo "::error::No Windows installer on $TAG."; exit 1; }
           gh api -H "Accept: application/octet-stream" "repos/$GITHUB_REPOSITORY/releases/assets/$id" > setup.exe
           python3 - "$TAG" <<'PY'
