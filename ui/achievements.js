@@ -42,7 +42,7 @@ function achConsole(c) {
     if (box && onTab(id)) { const end = box.scrollTop + box.clientHeight >= box.scrollHeight - 8; box.innerHTML = logLines(id); if (end) box.scrollTop = box.scrollHeight; }
   }
 
-  window.achTabs = (id) => (A.allowed && (byId(id) || S.library[id]) ? [['ach', t('Achievements'), `<b class="tab-beta">${esc(t('Beta'))}</b>`]] : []);
+  window.achTabs = (id) => (A.allowed && (byId(id) || S.library[id]) ? [['ach', t('Achievements'), '']] : []);
 
   const WEB_A = 'https://recomplauncher.com/achievements';
   const TYPES = { win: N_('Win'), progression: N_('Progression'), missable: N_('Missable') };
@@ -499,7 +499,7 @@ Your account's Terms and Privacy still apply.`;
     const rk = (n) => (n ? '#' + fmtN(n) : '');
     const SCORE_NOTE = t('Points weighted by how rare each achievement is.');
     const profBtn = u.username ? `<button type="button" class="btn sm" data-act="url" data-url="${esc(profileUrl(u.username))}">${EXT}${esc(t('View Your Profile on the Web'))}</button>` : '';
-    const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}${A.status && A.status.alpha_tester === false ? '' : ` <span class="achp-pill c">${esc(t('Tester'))}</span>`}</h2><span>${esc(line)}</span></div>${profBtn}
+    const prof = `<section class="card achp-prof">${typeof avatar === 'function' ? avatar(u, 64) : ''}<div class="achp-prof-n"><h2>${esc(u.username || t('Player'))}</h2><span>${esc(line)}</span></div>${profBtn}
       <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank))}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE)}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${stat(fmtN(p.mastered_count || 0), t('Mastered'))}</div>
       <p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(SCORE_NOTE)}</span></p></section>`;
     const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
