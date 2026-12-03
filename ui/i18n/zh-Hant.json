@@ -3849,5 +3849,14 @@
  "Upload": "上傳",
  "Use a picture under 5 MB.": "請使用小於 5 MB 的圖片。",
  "Make Achievements": "製作成就",
- "Pick a game, team up with other makers and build its achievements together.": "選一款遊戲，與其他製作者組隊，一起製作它的成就。"
+ "Pick a game, team up with other makers and build its achievements together.": "選一款遊戲，與其他製作者組隊，一起製作它的成就。",
+ "Up to Date": "已是最新",
+ "Couldn't Check": "無法檢查",
+ "1 Update Found": "發現 1 個更新",
+ "{n} Updates Found": "發現 {n} 個更新",
+ "Checked just now": "剛剛檢查過",
+ "Checked 1 min ago": "1 分鐘前檢查過",
+ "Checked {n} min ago": "{n} 分鐘前檢查過",
+ "Checked 1 hour ago": "1 小時前檢查過",
+ "Checked {n} hours ago": "{n} 小時前檢查過"
 }

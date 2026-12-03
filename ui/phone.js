@@ -2337,7 +2337,7 @@
         const ok = await checkUpdates(fresh);
         b.disabled = false;
         const n = updatesList().length;
-        toast(n ? tn(n, '1 update ready', '{n} updates ready') : ok && offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
+        toast(n ? tn(n, '1 update ready', '{n} updates ready') : ok === true && offNow() ? t('Can\'t reach recomplauncher.com right now. Try again in a bit.') : t('Everything is up to date.'));
         return refresh();
       }
       case 'tv': return toTV();

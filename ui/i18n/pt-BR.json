@@ -3838,5 +3838,14 @@
  "Upload": "Enviar",
  "Use a picture under 5 MB.": "Use uma imagem com menos de 5 MB.",
  "Make Achievements": "Criar conquistas",
- "Pick a game, team up with other makers and build its achievements together.": "Escolha um jogo, junte-se a outros criadores e crie as conquistas dele em equipe."
+ "Pick a game, team up with other makers and build its achievements together.": "Escolha um jogo, junte-se a outros criadores e crie as conquistas dele em equipe.",
+ "Up to Date": "Atualizado",
+ "Couldn't Check": "Não foi possível verificar",
+ "1 Update Found": "1 atualização encontrada",
+ "{n} Updates Found": "{n} atualizações encontradas",
+ "Checked just now": "Verificado agora há pouco",
+ "Checked 1 min ago": "Verificado há 1 min",
+ "Checked {n} min ago": "Verificado há {n} min",
+ "Checked 1 hour ago": "Verificado há 1 hora",
+ "Checked {n} hours ago": "Verificado há {n} horas"
 }

@@ -3848,5 +3848,14 @@
  "Upload": "Carica",
  "Use a picture under 5 MB.": "Usa un'immagine sotto i 5 MB.",
  "Make Achievements": "Crea obiettivi",
- "Pick a game, team up with other makers and build its achievements together.": "Scegli un gioco, unisciti ad altri creatori e create insieme i suoi obiettivi."
+ "Pick a game, team up with other makers and build its achievements together.": "Scegli un gioco, unisciti ad altri creatori e create insieme i suoi obiettivi.",
+ "Up to Date": "Aggiornato",
+ "Couldn't Check": "Impossibile controllare",
+ "1 Update Found": "1 aggiornamento trovato",
+ "{n} Updates Found": "{n} aggiornamenti trovati",
+ "Checked just now": "Controllato adesso",
+ "Checked 1 min ago": "Controllato 1 min fa",
+ "Checked {n} min ago": "Controllato {n} min fa",
+ "Checked 1 hour ago": "Controllato 1 ora fa",
+ "Checked {n} hours ago": "Controllato {n} ore fa"
 }
