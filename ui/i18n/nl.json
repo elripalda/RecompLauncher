@@ -2251,6 +2251,8 @@
  "Set this game up from its Easy Setup screen.": "Stel deze game in via het scherm Eenvoudig instellen.",
  "That file is already picked for another slot.": "Dat bestand is al gekozen voor een ander vak.",
  "That file or folder isn't the kind this game asks for here.": "Dat bestand of die map is hier niet wat deze game nodig heeft.",
+ "That isn't something this game reads. It takes one of these files:": "Deze game kan dat niet lezen. Hij neemt een van deze bestanden:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "Deze game kan dat niet lezen. Hij neemt een map of een van deze bestanden:",
  "Close the game or stop setup first.": "Sluit eerst de game of stop het instellen.",
  "The selected files changed. Run setup again.": "De geselecteerde bestanden zijn veranderd. Start het instellen opnieuw.",
  "Already configured": "Al ingesteld",

@@ -6774,18 +6774,24 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     let need = i.as_copy();
     let mut copy = path;
     if matches!(profile::packed(&need, &copy).as_deref(), Some("7z" | "zip" | "rar")) {
-        copy = unpack_copy(st, &need, &copy)?;
+        copy = unpack_copy(st, &need, i, &copy)?;
     }
     // A folder one level off (the one around the game's files, or one inside them): the right one
-    // is used instead of turning the player away.
+    // is used instead of turning the player away. copy_in only looks at files of a kind the input
+    // takes: a dump's romfs or exefs is full of the game's own files, none of them one, and the
+    // right pick there is the dump folder around it.
     if copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
-        if let Some(inner) = copy_in(&need, &copy).filter(|c| c != &copy) {
+        if let Some(inner) = copy_in(&need, i, &copy).filter(|c| c != &copy) {
             copy = inner;
         } else if let Some(up) = copy.parent().filter(|u| u.parent().is_some() && profile::check_copy(&need, u).is_ok()) {
             copy = up.to_path_buf();
         }
     }
     copy_ok(&need, &copy, &g.path, true)?;
+    // Kept, a pick of another kind would show as not picked, and setup would ask for it again.
+    if !i.fits(&copy) {
+        return Err(i.not_its_kind());
+    }
     Ok(copy)
 }
 
@@ -6812,22 +6818,23 @@ fn setup_key_remove(st: State<'_, App>, id: String, input: String) -> Res<()> {
 
 /// A copy picked as a .7z or .zip: unpacked into a folder beside it (as "Extract here" would), or
 /// into the launcher's own folder when that one can't be written to. The game inside it.
-fn unpack_copy(st: &App, need: &profile::GameCopy, file: &Path) -> Result<PathBuf, String> {
+fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Path) -> Result<PathBuf, String> {
     let stem = file.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "game".into());
     let beside = file.parent().map(|d| d.join(&stem)).filter(|t| std::fs::create_dir_all(t).is_ok());
     let target = beside.unwrap_or_else(|| st.dir.join("game-copies").join(&stem));
     // Unpacked before: used as it is.
-    if let Some(found) = copy_in(need, &target) {
+    if let Some(found) = copy_in(need, i, &target) {
         return Ok(found);
     }
     let staging = st.dir.join("cache").join("unpack-copy");
     install::unpack(file, &target, &staging).map_err(|e| format!("Couldn't unpack it: {e}"))?;
-    copy_in(need, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
+    copy_in(need, i, &target).ok_or_else(|| format!("It's unpacked in {}, but the game isn't in it. Pick the game's file or folder from there.", target.display()))
 }
 
-/// The game in an unpacked folder: the folder itself or one inside it, or its biggest file that
-/// passes the copy's checks.
-fn copy_in(need: &profile::GameCopy, dir: &Path) -> Option<PathBuf> {
+/// The game in an unpacked folder: the folder itself or one inside it, or its biggest file of a
+/// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
+/// beside the .nup it takes) is never the one.
+fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
     if !dir.is_dir() || std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {
         return None;
     }
@@ -6846,7 +6853,7 @@ fn copy_in(need: &profile::GameCopy, dir: &Path) -> Option<PathBuf> {
                     next.push(p);
                 } else if need.kind != "folder" {
                     let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if junk.contains(&ext.as_str()) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() {
+                    if junk.contains(&ext.as_str()) || !i.fits(&p) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() {
                         continue;
                     }
                     let size = e.metadata().map(|m| m.len()).unwrap_or(0);
@@ -12748,6 +12755,71 @@ mod tests {
         let i = p.inputs.iter().find(|i| i.id == "dlc").unwrap();
         assert_eq!(super::take_pick(&st, &p, i, &g, dlc.clone()).unwrap(), dlc);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A recomp that reads a .nup, a .nx or a dump folder with exefs/main, and a dump of that kind
+    /// (exefs/main, and a romfs whose biggest file is a game file).
+    fn dump_game(d: &std::path::Path) -> (crate::profile::Profile, std::path::PathBuf) {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [{ "id": "game", "label": "Your dump", "formats": [{ "type": "file", "extensions": ["nup", "nx"] }, { "type": "folder" }], "check": { "file": "exefs/main" } }],
+            "start": { "program": ["g"] }
+        }))
+        .unwrap();
+        let dump = d.join("My Games/Dump");
+        std::fs::create_dir_all(dump.join("exefs")).unwrap();
+        std::fs::create_dir_all(dump.join("romfs/Course")).unwrap();
+        std::fs::write(dump.join("exefs/main"), b"code").unwrap();
+        std::fs::write(dump.join("romfs/Course/Big.szs"), vec![0u8; 4096]).unwrap();
+        (p, dump)
+    }
+
+    #[test]
+    fn a_dumps_romfs_picked_takes_the_dump_around_it() {
+        let (d, game) = take_pick_dir("romfs");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("romfs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), dump);
+    }
+
+    #[test]
+    fn a_dumps_exefs_picked_takes_the_dump_around_it() {
+        let (d, game) = take_pick_dir("exefs");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("exefs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), dump);
+    }
+
+    #[test]
+    fn a_file_of_a_kind_the_input_does_not_take_is_turned_away() {
+        let (d, game) = take_pick_dir("wrong-kind");
+        let st = app_in(&d, Library::default());
+        let (p, dump) = dump_game(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, dump.join("romfs/Course/Big.szs"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap_err(), "That isn't something this game reads. It takes a folder, or one of these files:\n.nup, .nx");
+    }
+
+    #[test]
+    fn a_folder_with_its_nup_and_a_bigger_xci_takes_the_nup() {
+        let (d, game) = take_pick_dir("nup-and-xci");
+        let st = app_in(&d, Library::default());
+        let (p, _) = dump_game(&d);
+        let folder = d.join("Switch");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Game.nup"), vec![0u8; 1024]).unwrap();
+        std::fs::write(folder.join("Game.xci"), vec![0u8; 8192]).unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder.clone());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), folder.join("Game.nup"));
     }
 
     #[test]

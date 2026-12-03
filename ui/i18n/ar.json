@@ -2251,6 +2251,8 @@
  "Set this game up from its Easy Setup screen.": "جهّز هذه اللعبة من شاشة الإعداد السهل الخاصة بها.",
  "That file is already picked for another slot.": "هذا الملف مختار بالفعل لخانة أخرى.",
  "That file or folder isn't the kind this game asks for here.": "هذا الملف أو المجلد ليس من النوع الذي تطلبه هذه اللعبة هنا.",
+ "That isn't something this game reads. It takes one of these files:": "لا تستطيع هذه اللعبة قراءة ذلك. إنها تقبل أحد هذه الملفات:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "لا تستطيع هذه اللعبة قراءة ذلك. إنها تقبل مجلدًا، أو أحد هذه الملفات:",
  "Close the game or stop setup first.": "أغلق اللعبة أو أوقف الإعداد أولًا.",
  "The selected files changed. Run setup again.": "تغيّرت الملفات المختارة. شغّل الإعداد مرة أخرى.",
  "Already configured": "تم الإعداد بالفعل",

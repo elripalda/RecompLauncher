@@ -2251,6 +2251,8 @@
  "Set this game up from its Easy Setup screen.": "このゲームの「かんたんセットアップ」画面からセットアップしてください。",
  "That file is already picked for another slot.": "そのファイルはすでに別の欄で選ばれています。",
  "That file or folder isn't the kind this game asks for here.": "そのファイルやフォルダーは、ここでこのゲームが求めている種類ではありません。",
+ "That isn't something this game reads. It takes one of these files:": "このゲームでは読み込めません。次のいずれかのファイルを選んでください:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "このゲームでは読み込めません。フォルダー、または次のいずれかのファイルを選んでください:",
  "Close the game or stop setup first.": "先にゲームを終了するか、セットアップを中止してください。",
  "The selected files changed. Run setup again.": "選んだファイルが変更されました。もう一度セットアップしてください。",
  "Already configured": "セットアップ済み",

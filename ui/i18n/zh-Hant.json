@@ -2251,6 +2251,8 @@
  "Set this game up from its Easy Setup screen.": "請從這款遊戲的輕鬆設定畫面進行設定。",
  "That file is already picked for another slot.": "這個檔案已在另一欄中選擇。",
  "That file or folder isn't the kind this game asks for here.": "這個檔案或資料夾不是這款遊戲在這裡需要的類型。",
+ "That isn't something this game reads. It takes one of these files:": "這款遊戲讀不了它。它接受以下檔案之一：",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "這款遊戲讀不了它。它接受一個資料夾，或以下檔案之一：",
  "Close the game or stop setup first.": "請先關閉遊戲或停止設定。",
  "The selected files changed. Run setup again.": "所選檔案已變更。請重新執行設定。",
  "Already configured": "已設定",

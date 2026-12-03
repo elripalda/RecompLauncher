@@ -2251,6 +2251,8 @@
  "Set this game up from its Easy Setup screen.": "이 게임의 간편 설정 화면에서 설정하세요.",
  "That file is already picked for another slot.": "그 파일은 이미 다른 칸에 선택되어 있습니다.",
  "That file or folder isn't the kind this game asks for here.": "그 파일이나 폴더는 이 게임이 여기서 요구하는 종류가 아닙니다.",
+ "That isn't something this game reads. It takes one of these files:": "이 게임은 그것을 읽을 수 없습니다. 다음 파일 중 하나를 받습니다:",
+ "That isn't something this game reads. It takes a folder, or one of these files:": "이 게임은 그것을 읽을 수 없습니다. 폴더 또는 다음 파일 중 하나를 받습니다:",
  "Close the game or stop setup first.": "먼저 게임을 종료하거나 설정을 중지하세요.",
  "The selected files changed. Run setup again.": "선택한 파일이 바뀌었습니다. 설정을 다시 실행하세요.",
  "Already configured": "이미 설정됨",

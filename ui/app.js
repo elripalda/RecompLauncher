@@ -9533,6 +9533,10 @@ const TS_TEXT = [
   N_('Set this game up from its Easy Setup screen.'),
   N_('That file is already picked for another slot.'),
   N_('That file or folder isn\'t the kind this game asks for here.'),
+  // The first line of a pick that isn't one an input takes (inputs.rs not_its_kind); the file
+  // kinds follow on the next line.
+  N_('That isn\'t something this game reads. It takes one of these files:'),
+  N_('That isn\'t something this game reads. It takes a folder, or one of these files:'),
   N_('Close the game or stop setup first.'),
   N_('The selected files changed. Run setup again.'),
   N_('It came with old copies of files Windows has newer ones of'),
