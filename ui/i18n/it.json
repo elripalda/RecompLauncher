@@ -1684,6 +1684,7 @@
  "by {name}": "di {name}",
  "code": "codice",
  "default": "predefinita",
+ "Default": "Predefinita",
  "downloads": "download",
  "installed": "installata",
  "it hit a debug breakpoint": "ha raggiunto un punto di interruzione di debug",

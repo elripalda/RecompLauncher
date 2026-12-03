@@ -1684,6 +1684,7 @@
  "by {name}": "بواسطة {name}",
  "code": "الشيفرة",
  "default": "الافتراضية",
+ "Default": "الافتراضية",
  "downloads": "تنزيل",
  "installed": "مثبت",
  "it hit a debug breakpoint": "وصل إلى نقطة توقف للتصحيح",

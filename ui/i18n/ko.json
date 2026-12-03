@@ -1684,6 +1684,7 @@
  "by {name}": "제작: {name}",
  "code": "코드",
  "default": "기본값",
+ "Default": "기본값",
  "downloads": "다운로드",
  "installed": "설치됨",
  "it hit a debug breakpoint": "디버그 중단점에 걸렸습니다",

@@ -1684,6 +1684,7 @@
  "by {name}": "作者：{name}",
  "code": "コード",
  "default": "既定",
+ "Default": "既定",
  "downloads": "ダウンロード",
  "installed": "インストール済み",
  "it hit a debug breakpoint": "デバッグ用のブレークポイントで止まりました",

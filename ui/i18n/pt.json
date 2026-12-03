@@ -1684,6 +1684,7 @@
  "by {name}": "de {name}",
  "code": "código",
  "default": "predefinida",
+ "Default": "Predefinida",
  "downloads": "transferências",
  "installed": "instalada",
  "it hit a debug breakpoint": "chegou a um ponto de interrupção de depuração",

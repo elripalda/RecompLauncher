@@ -1684,6 +1684,7 @@
  "by {name}": "door {name}",
  "code": "code",
  "default": "standaard",
+ "Default": "Standaard",
  "downloads": "downloads",
  "installed": "geïnstalleerd",
  "it hit a debug breakpoint": "hij raakte een debug-onderbrekingspunt",

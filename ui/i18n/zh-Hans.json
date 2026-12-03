@@ -1684,6 +1684,7 @@
  "by {name}": "作者：{name}",
  "code": "代码",
  "default": "默认",
+ "Default": "默认",
  "downloads": "次下载",
  "installed": "已安装",
  "it hit a debug breakpoint": "它触发了调试断点",

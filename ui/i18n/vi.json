@@ -1684,6 +1684,7 @@
  "by {name}": "Bởi {name}",
  "code": "mã",
  "default": "mặc định",
+ "Default": "Mặc định",
  "downloads": "lượt tải",
  "installed": "đã cài",
  "it hit a debug breakpoint": "nó chạm phải điểm dừng gỡ lỗi",

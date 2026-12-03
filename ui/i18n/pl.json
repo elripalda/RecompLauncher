@@ -1684,6 +1684,7 @@
  "by {name}": "autor: {name}",
  "code": "kod",
  "default": "domyślna",
+ "Default": "Domyślna",
  "downloads": "pobrań",
  "installed": "zainstalowana",
  "it hit a debug breakpoint": "natrafił na punkt przerwania debugowania",

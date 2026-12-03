@@ -1684,6 +1684,7 @@
  "by {name}": "автор: {name}",
  "code": "код",
  "default": "основная",
+ "Default": "Основная",
  "downloads": "загрузок",
  "installed": "установлена",
  "it hit a debug breakpoint": "она дошла до точки останова отладки",

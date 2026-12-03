@@ -1684,6 +1684,7 @@
  "by {name}": "oleh {name}",
  "code": "kode",
  "default": "default",
+ "Default": "Default",
  "downloads": "unduhan",
  "installed": "terpasang",
  "it hit a debug breakpoint": "ia mengenai breakpoint debug",

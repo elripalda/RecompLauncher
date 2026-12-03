@@ -1684,6 +1684,7 @@
  "by {name}": "作者：{name}",
  "code": "程式碼",
  "default": "預設",
+ "Default": "預設",
  "downloads": "次下載",
  "installed": "已安裝",
  "it hit a debug breakpoint": "它觸發了偵錯中斷點",

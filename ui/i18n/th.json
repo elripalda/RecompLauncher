@@ -1684,6 +1684,7 @@
  "by {name}": "โดย {name}",
  "code": "โค้ด",
  "default": "ค่าเริ่มต้น",
+ "Default": "ค่าเริ่มต้น",
  "downloads": "ดาวน์โหลด",
  "installed": "ติดตั้งแล้ว",
  "it hit a debug breakpoint": "มันชนจุดหยุดสำหรับดีบัก",
