@@ -1624,5 +1624,6 @@
  "{n} New Rewards": "{n} Nouvelles Récompenses",
  "Make Achievements": "Créer des succès",
  "Pick a game, team up with other makers and build its achievements together.": "Choisissez un jeu, faites équipe avec d'autres créateurs et créez ses succès ensemble.",
- "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Il n'y a aucun endroit où signaler ceci. Son développeur n'accepte pas les rapports de bogues venant des lanceurs."
+ "No Reports for This Game": "Aucun rapport pour ce jeu",
+ "Its developer doesn't take reports for games run from a launcher.": "Son développeur n'accepte pas les rapports pour les jeux lancés depuis un lanceur."
 }

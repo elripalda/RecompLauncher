@@ -3863,5 +3863,6 @@
  "Checked {n} min ago": "{n} dk önce kontrol edildi",
  "Checked 1 hour ago": "1 saat önce kontrol edildi",
  "Checked {n} hours ago": "{n} saat önce kontrol edildi",
- "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Bunu bildirebileceğin bir yer yok. Geliştiricisi başlatıcılardan gelen hata raporlarını kabul etmiyor."
+ "No Reports for This Game": "Bu Oyun İçin Rapor Yok",
+ "Its developer doesn't take reports for games run from a launcher.": "Geliştiricisi bir başlatıcıdan çalıştırılan oyunlar için rapor kabul etmiyor."
 }

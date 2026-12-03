@@ -290,3 +290,7 @@ test('a recomp with no_ask still shows a file problem, without Tell the Develope
   assert.match(html, /sup-err/);
   assert.doesNotMatch(html, /Tell the Developer/);
 });
+
+test('no_reports alone leaves the Ask box as it is (they are separate switches)', () => {
+  assert.match(render({ no_reports: true, support: { sdk: 'none' } }), /Ask the Developer/);
+});

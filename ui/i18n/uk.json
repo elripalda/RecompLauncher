@@ -3864,5 +3864,6 @@
  "Checked {n} min ago": "Перевірено {n} хв тому|Перевірено {n} хв тому|Перевірено {n} хв тому",
  "Checked 1 hour ago": "Перевірено 1 годину тому",
  "Checked {n} hours ago": "Перевірено {n} годину тому|Перевірено {n} години тому|Перевірено {n} годин тому",
- "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Повідомити про це нікуди. Розробник не приймає звіти про помилки з лаунчерів."
+ "No Reports for This Game": "Звіти щодо цієї гри не приймаються",
+ "Its developer doesn't take reports for games run from a launcher.": "Розробник не приймає звіти про ігри, запущені через лаунчер."
 }

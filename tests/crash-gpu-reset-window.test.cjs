@@ -25,7 +25,7 @@ async function crashWindow(code, secs, log, app_ = null) {
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
-  const lines = ['verKey', 'noReports', 'NO_REPORTS'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
   vm.runInContext(`${lines}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });
   await onClick({ dataset: { x: 'trouble' } }, () => {});
@@ -71,12 +71,12 @@ test('a lost audio device is not a driver reset', async () => {
   assert.ok(!w.html.includes(DRIVER));
 });
 
-// no_ask: its developer doesn't take reports from launchers, so the window offers none and says so.
+// no_reports: its developer doesn't take reports for games run from a launcher, so the window offers none and says so in red.
 test('a crash in a game whose developer takes no reports offers nowhere to send it', async () => {
-  const w = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game', no_ask: true });
-  assert.ok(w.html.includes('There\'s no place to report this.'));
+  const w = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game', no_reports: true });
+  assert.ok(w.html.includes('No Reports for This Game'));
   for (const x of ['data-x="send"', 'data-x="ghreport"', 'data-x="report"', 'id="c-note"']) assert.ok(!w.html.includes(x), x);
   const usual = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game' });
   assert.ok(usual.html.includes('data-x="report"'));
-  assert.ok(!usual.html.includes('There\'s no place to report this.'));
+  assert.ok(!usual.html.includes('No Reports for This Game'));
 });

@@ -3863,5 +3863,6 @@
  "Checked {n} min ago": "Controllato {n} min fa",
  "Checked 1 hour ago": "Controllato 1 ora fa",
  "Checked {n} hours ago": "Controllato {n} ore fa",
- "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Non c'è un posto dove segnalarlo. Il suo sviluppatore non accetta segnalazioni di bug dai launcher."
+ "No Reports for This Game": "Nessuna segnalazione per questo gioco",
+ "Its developer doesn't take reports for games run from a launcher.": "Il suo sviluppatore non accetta segnalazioni per giochi avviati da un launcher."
 }

@@ -3863,5 +3863,6 @@
  "Checked {n} min ago": "Diperiksa {n} mnt lalu",
  "Checked 1 hour ago": "Diperiksa 1 jam lalu",
  "Checked {n} hours ago": "Diperiksa {n} jam lalu",
- "There's no place to report this. Its developer doesn't take bug reports from launchers.": "Tidak ada tempat untuk melaporkan ini. Pengembangnya tidak menerima laporan bug dari launcher."
+ "No Reports for This Game": "Tidak Ada Laporan untuk Game Ini",
+ "Its developer doesn't take reports for games run from a launcher.": "Pengembangnya tidak menerima laporan untuk game yang dijalankan dari launcher."
 }
