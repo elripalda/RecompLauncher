@@ -6,6 +6,8 @@ const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+// The look, label and icon both Downloads pages share.
+const looks = [fn('checkAllState'), app.match(/^const CHECK_ALL_P = \{[^]*?^\};/m)[0], app.match(/^const checkAllIcon = .*$/m)[0]].join('\n');
 // The label the button shows: the one of its stacked labels that isn't hidden.
 const shown = (html) => html.match(/<span>([^<]*)<\/span>/)[1];
 
@@ -14,7 +16,7 @@ function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {
   const calls = { games: [], self: [] };
   const S = { library: { a: { tag: 'v1' }, b: { tag: 'v1' } }, updates: {}, view: 'downloads' };
   const c = vm.createContext({
-    S, calls, Date, MI: { refresh: '' },
+    S, calls, Date, window: {},
     t: (s) => s, esc: (s) => s,
     tn: (n, one, many) => (n === 1 ? one : many).replace('{n}', n),
     render() {}, offNow: () => offline,
@@ -23,7 +25,7 @@ function page({ games = {}, gamesOk = true, selfOk = true, offline = false } = {
     checkUpdates: async (force, byButton) => { calls.games.push({ force, byButton }); if (gamesOk) { S.updates = games; S.updLookedAt = Date.now(); } return gamesOk; },
     lookForLauncher: async (atStart, force) => { calls.self.push({ atStart, force }); return selfOk; },
   });
-  vm.runInContext([fn('checkAll'), fn('checkedAgo'), fn('checkAllBtn')].join('\n'), c);
+  vm.runInContext([fn('redrawCheckAll'), fn('checkAll'), fn('checkedAgo'), looks, fn('checkAllBtn')].join('\n'), c);
   return c;
 }
 
@@ -152,6 +154,15 @@ test('every state carries all labels, so the button keeps one width', () => {
   c.S.updBtn = { busy: true };
   assert.equal(count(c.checkAllBtn()), count(idle));
   assert.equal(count(idle), 5);
+});
+
+test('a check also redraws Big Picture, so its Downloads line follows the same check', async () => {
+  const c = page();
+  let redraws = 0;
+  c.window.tvRedraw = () => { redraws += 1; };
+  await c.checkAll();
+  // Once when it starts, once when it has the answer.
+  assert.equal(redraws, 2);
 });
 
 test('a game check overtaken by a newer one answers stale, not failed', async () => {

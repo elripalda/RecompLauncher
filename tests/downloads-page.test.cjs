@@ -8,6 +8,7 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const topFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 const topConst = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const topBlock = (name) => app.match(new RegExp(`^const ${name} = \\{[^]*?^\\};`, 'm'))[0];
 const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 
 const helpers = {
@@ -74,6 +75,8 @@ function tvPage(more = {}) {
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
     libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: '', progress: () => '', cleanMsg: String,
     scanInfo: () => ({ cls: 'ok', ic: '✓', text: 'Safe' }),
+    // The Check for Updates line has its own tests in tv-downloads.test.cjs.
+    checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
   vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
   return c.pageDownloads();
@@ -113,10 +116,9 @@ function desktopPage(hist, library, more = {}) {
     fmtB: String, byId: (id) => CATALOG[id], scanPill: (h) => (h.update ? `[safe ${h.tag}]` : ''), pic: () => '', thumbOf: String, N_: (s) => s,
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
-    MI: { refresh: '' },
   });
   const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllBtn') + topFn('pageDownloads');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
