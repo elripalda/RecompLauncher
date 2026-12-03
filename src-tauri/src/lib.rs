@@ -10888,6 +10888,27 @@ fn emulator_folders(st: State<'_, App>) -> Vec<emus::Found> {
     emus::find().into_iter().filter(|f| !have.iter().any(|h| emus::within(&f.path, h))).collect()
 }
 
+/// Make Console Folders: a folder for each console inside `dir`, and the ROM folders with `dir`
+/// added (never twice over a folder already listed). The window saves the list, as it does for
+/// every other ROM folder change; `failed` names the folders that couldn't be made.
+#[tauri::command(async)]
+fn console_folders_make(st: State<'_, App>, dir: String) -> Res<Value> {
+    let root = PathBuf::from(&dir);
+    if !root.is_absolute() {
+        return Err(Error::Msg("Pick folders, not names.".into()));
+    }
+    let failed = roms::make_console_folders(&root);
+    let listed = st.lib.lock().unwrap().settings.rom_dirs.clone();
+    let rom_dirs = roms::rom_dirs_with(&listed, &root);
+    Ok(json!({ "failed": failed, "rom_dirs": rom_dirs }))
+}
+
+/// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
+#[tauri::command]
+fn console_folder_names() -> Vec<Value> {
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
+}
+
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox
 /// allows ~/Games), without the system's picker.
 #[tauri::command(async)]
@@ -11694,6 +11715,8 @@ pub fn run() {
             take_link, ui_ready, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
+            console_folders_make,
+            console_folder_names,
             android_copies,
             android_cloud_saves,
             android_log,
