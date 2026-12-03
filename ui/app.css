@@ -1208,7 +1208,8 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-tab{flex:none;display:flex;align-items:center;gap:12px;height:44px;padding:0 14px;border-radius:12px;color:var(--muted);font-weight:600;font-size:14.5px;text-align:left;transition:background .15s,color .15s}
 .set-tab svg{flex:none}
 .set-tab:hover{background:var(--fill2);color:var(--ink)}
-.set-tab.on{background:var(--card2);color:var(--ink);box-shadow:inset 3px 0 0 var(--cyan)}
+/* Picked the same way as the sidebar: a filled row and a cyan icon, no bar on the left. */
+.set-tab.on{background:var(--card2);color:var(--ink)}
 .set-tab.on svg{color:var(--cyan)}
 .set-body{display:flex;flex-direction:column;gap:26px;min-width:0}
 .set-body.swap{animation:secIn .18s ease-out both}
