@@ -81,7 +81,6 @@ We no longer write our own setup profiles for recomps. **Each game's developer n
 - Fixed games ignoring launcher settings because a new ini file was written `key = value`. It's now `key=value`. (Thanks @Xarishark)
 - Fixed Easy Setup accepting an Xbox 360 title update or DLC as the game. (Thanks @Xarishark)
 - Fixed a game with no achievement list yet showing "1 of 0".
-- Fixed Hard Corps: Uprising popping an achievement with no name. It was an extra award from the game, not one of its achievements.
 - Fixed a scrollbar showing over the sidebar icons in a short window.
 - **Windows**: fixed the launcher closing when you opened it again while it was starting. (Thanks @thehobbit85)
 - **Linux**: fixed a library drive formatted for Windows being refused, and a failed setup leaving its game marked as set up. (Thanks @Magikdidi24)
