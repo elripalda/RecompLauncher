@@ -3830,5 +3830,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "Tim kami menyembunyikan profilmu untuk sementara. Kamu tetap bisa mengubahnya di sini.",
  "Add up to {n} links.": "Tambahkan paling banyak {n} tautan.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "Profilmu memakai nama penggunamu. Pilih satu di halaman akun, lalu kembali ke sini.",
- "Saving…": "Menyimpan…"
+ "Saving…": "Menyimpan…",
+ "Username": "Nama Pengguna",
+ "Your Look": "Tampilanmu",
+ "Change Username": "Ubah Nama Pengguna",
+ "You can change it again on {date}.": "Kamu bisa mengubahnya lagi pada {date}.",
+ "You can change your username once every {n} days.": "Kamu bisa mengubah nama pengguna sekali setiap {n} hari.",
+ "A PNG, JPG or WebP image under 5 MB.": "Gambar PNG, JPG, atau WebP di bawah 5 MB.",
+ "Calling card, avatar ring, title, badges and links.": "Kartu nama, cincin avatar, gelar, lencana, dan tautan.",
+ "3 to 20 letters, numbers or underscores.": "3 sampai 20 huruf, angka, atau garis bawah.",
+ "Username changed.": "Nama pengguna diubah.",
+ "Picture changed.": "Foto diubah.",
+ "Picture removed.": "Foto dihapus.",
+ "Use a PNG, JPG or WebP image.": "Gunakan gambar PNG, JPG, atau WebP.",
+ "Upload": "Unggah",
+ "Use a picture under 5 MB.": "Pakai gambar di bawah 5 MB."
 }

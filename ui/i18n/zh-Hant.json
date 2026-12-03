@@ -3831,5 +3831,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "我們的團隊已暫時隱藏您的個人檔案。您仍可在此修改。",
  "Add up to {n} links.": "最多可新增 {n} 個連結。",
  "Your profile goes by your username. Pick one on your account page, then come back.": "個人檔案會使用您的使用者名稱。請在帳號頁面選擇一個，然後再回來。",
- "Saving…": "正在儲存…"
+ "Saving…": "正在儲存…",
+ "Username": "使用者名稱",
+ "Your Look": "您的外觀",
+ "Change Username": "變更使用者名稱",
+ "You can change it again on {date}.": "您可以在 {date} 再次變更。",
+ "You can change your username once every {n} days.": "使用者名稱每 {n} 天可變更一次。",
+ "A PNG, JPG or WebP image under 5 MB.": "小於 5 MB 的 PNG、JPG 或 WebP 圖片。",
+ "Calling card, avatar ring, title, badges and links.": "名片、頭像環、稱號、徽章和連結。",
+ "3 to 20 letters, numbers or underscores.": "3 到 20 個字母、數字或底線。",
+ "Username changed.": "使用者名稱已變更。",
+ "Picture changed.": "頭像已變更。",
+ "Picture removed.": "頭像已移除。",
+ "Use a PNG, JPG or WebP image.": "請使用 PNG、JPG 或 WebP 圖片。",
+ "Upload": "上傳",
+ "Use a picture under 5 MB.": "請使用小於 5 MB 的圖片。"
 }

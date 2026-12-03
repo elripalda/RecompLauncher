@@ -3831,5 +3831,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "أخفى فريقنا ملفك الشخصي مؤقتًا. ما زال بإمكانك تعديله هنا.",
  "Add up to {n} links.": "أضف {n} روابط كحد أقصى.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "ملفك الشخصي يحمل اسم المستخدم. اختر اسمًا من صفحة حسابك ثم عُد.",
- "Saving…": "جارٍ الحفظ…"
+ "Saving…": "جارٍ الحفظ…",
+ "Username": "اسم المستخدم",
+ "Your Look": "مظهرك",
+ "Change Username": "تغيير اسم المستخدم",
+ "You can change it again on {date}.": "يمكنك تغييره مجددًا في {date}.",
+ "You can change your username once every {n} days.": "يمكنك تغيير اسم المستخدم مرة كل {n} يومًا.",
+ "A PNG, JPG or WebP image under 5 MB.": "صورة PNG أو JPG أو WebP أقل من 5 ميغابايت.",
+ "Calling card, avatar ring, title, badges and links.": "بطاقة التعريف، حلقة الصورة الرمزية، اللقب، الأوسمة والروابط.",
+ "3 to 20 letters, numbers or underscores.": "من 3 إلى 20 حرفًا أو رقمًا أو شرطة سفلية.",
+ "Username changed.": "تم تغيير اسم المستخدم.",
+ "Picture changed.": "تم تغيير الصورة.",
+ "Picture removed.": "تمت إزالة الصورة.",
+ "Use a PNG, JPG or WebP image.": "استخدم صورة PNG أو JPG أو WebP.",
+ "Upload": "رفع",
+ "Use a picture under 5 MB.": "استخدم صورة أصغر من 5 م.ب."
 }

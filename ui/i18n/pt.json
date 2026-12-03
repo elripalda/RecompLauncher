@@ -3830,5 +3830,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "A nossa equipa ocultou o teu perfil por agora. Ainda o podes alterar aqui.",
  "Add up to {n} links.": "Adiciona até {n} ligações.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "O teu perfil usa o teu nome de utilizador. Escolhe um na página da tua conta e volta.",
- "Saving…": "A guardar…"
+ "Saving…": "A guardar…",
+ "Username": "Nome de Utilizador",
+ "Your Look": "O Teu Estilo",
+ "Change Username": "Mudar Nome de Utilizador",
+ "You can change it again on {date}.": "Podes voltar a mudá-lo a {date}.",
+ "You can change your username once every {n} days.": "Podes mudar o teu nome de utilizador uma vez a cada {n} dias.",
+ "A PNG, JPG or WebP image under 5 MB.": "Uma imagem PNG, JPG ou WebP com menos de 5 MB.",
+ "Calling card, avatar ring, title, badges and links.": "Cartão de visita, anel de avatar, título, emblemas e ligações.",
+ "3 to 20 letters, numbers or underscores.": "De 3 a 20 letras, números ou sublinhados.",
+ "Username changed.": "Nome de utilizador alterado.",
+ "Picture changed.": "Foto alterada.",
+ "Picture removed.": "Foto removida.",
+ "Use a PNG, JPG or WebP image.": "Usa uma imagem PNG, JPG ou WebP.",
+ "Upload": "Carregar",
+ "Use a picture under 5 MB.": "Usa uma imagem com menos de 5 MB."
 }

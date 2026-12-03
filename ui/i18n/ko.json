@@ -3830,5 +3830,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "운영팀이 프로필을 잠시 숨겼습니다. 여기서 계속 수정할 수 있습니다.",
  "Add up to {n} links.": "링크는 최대 {n}개까지 추가할 수 있습니다.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "프로필에는 사용자 이름이 사용됩니다. 계정 페이지에서 정한 뒤 다시 오세요.",
- "Saving…": "저장하는 중…"
+ "Saving…": "저장하는 중…",
+ "Username": "사용자 이름",
+ "Your Look": "내 스타일",
+ "Change Username": "사용자 이름 변경",
+ "You can change it again on {date}.": "{date}에 다시 변경할 수 있습니다.",
+ "You can change your username once every {n} days.": "사용자 이름은 {n}일에 한 번 변경할 수 있습니다.",
+ "A PNG, JPG or WebP image under 5 MB.": "5 MB 미만의 PNG, JPG 또는 WebP 이미지.",
+ "Calling card, avatar ring, title, badges and links.": "콜링 카드, 아바타 링, 칭호, 배지, 링크.",
+ "3 to 20 letters, numbers or underscores.": "영문, 숫자 또는 밑줄 3~20자.",
+ "Username changed.": "사용자 이름을 변경했습니다.",
+ "Picture changed.": "사진을 변경했습니다.",
+ "Picture removed.": "사진을 삭제했습니다.",
+ "Use a PNG, JPG or WebP image.": "PNG, JPG 또는 WebP 이미지를 사용하세요.",
+ "Upload": "업로드",
+ "Use a picture under 5 MB.": "5 MB 미만의 이미지를 사용하세요."
 }

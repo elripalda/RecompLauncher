@@ -3830,5 +3830,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "Ekibimiz profilinizi şimdilik gizledi. Yine de buradan değiştirebilirsiniz.",
  "Add up to {n} links.": "En fazla {n} bağlantı ekleyin.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "Profiliniz kullanıcı adınızla görünür. Hesap sayfanızdan bir ad seçip geri gelin.",
- "Saving…": "Kaydediliyor…"
+ "Saving…": "Kaydediliyor…",
+ "Username": "Kullanıcı Adı",
+ "Your Look": "Görünümünüz",
+ "Change Username": "Kullanıcı Adını Değiştir",
+ "You can change it again on {date}.": "{date} tarihinde yeniden değiştirebilirsiniz.",
+ "You can change your username once every {n} days.": "Kullanıcı adınızı {n} günde bir değiştirebilirsiniz.",
+ "A PNG, JPG or WebP image under 5 MB.": "5 MB'tan küçük bir PNG, JPG veya WebP resmi.",
+ "Calling card, avatar ring, title, badges and links.": "Kartvizit, avatar halkası, unvan, rozetler ve bağlantılar.",
+ "3 to 20 letters, numbers or underscores.": "3 ila 20 harf, rakam veya alt çizgi.",
+ "Username changed.": "Kullanıcı adı değiştirildi.",
+ "Picture changed.": "Resim değiştirildi.",
+ "Picture removed.": "Resim kaldırıldı.",
+ "Use a PNG, JPG or WebP image.": "PNG, JPG veya WebP resmi kullanın.",
+ "Upload": "Yükle",
+ "Use a picture under 5 MB.": "5 MB'tan küçük bir resim kullanın."
 }

@@ -3831,5 +3831,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "Наша команда поки приховала твій профіль. Ти й далі можеш змінювати його тут.",
  "Add up to {n} links.": "Додай не більше {n} посилань.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "Профіль працює під твоїм іменем користувача. Обери його на сторінці акаунта й повертайся.",
- "Saving…": "Збереження…"
+ "Saving…": "Збереження…",
+ "Username": "Ім'я Користувача",
+ "Your Look": "Твій Стиль",
+ "Change Username": "Змінити Ім'я Користувача",
+ "You can change it again on {date}.": "Змінити його знову можна буде {date}.",
+ "You can change your username once every {n} days.": "Ім'я користувача можна змінювати раз на {n} днів.",
+ "A PNG, JPG or WebP image under 5 MB.": "Зображення PNG, JPG або WebP до 5 МБ.",
+ "Calling card, avatar ring, title, badges and links.": "Візитівка, кільце аватара, титул, значки та посилання.",
+ "3 to 20 letters, numbers or underscores.": "Від 3 до 20 літер, цифр або підкреслень.",
+ "Username changed.": "Ім'я користувача змінено.",
+ "Picture changed.": "Фото змінено.",
+ "Picture removed.": "Фото видалено.",
+ "Use a PNG, JPG or WebP image.": "Використай зображення PNG, JPG або WebP.",
+ "Upload": "Завантажити",
+ "Use a picture under 5 MB.": "Використай зображення менше 5 МБ."
 }
