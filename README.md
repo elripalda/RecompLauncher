@@ -1,9 +1,16 @@
-<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher: PC recomps, all in one place." width="100%"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher 0.95 Beta 1: every recomp, all in one place. Windows, macOS, Linux and Android." width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><b>Download the beta</b></a> ·
   <a href="https://recomplauncher.com">recomplauncher.com</a> ·
   <a href="https://discord.gg/FUzqGM2cvf">Discord</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/windows.svg" alt="Windows 10 or 11"></a>
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/macos.svg" alt="macOS on Apple Silicon"></a>
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/linux.svg" alt="Linux: AppImage, deb or Arch"></a>
+  <a href="https://recomplauncher.com/get"><img src="docs/images/platforms/android.svg" alt="Android 8 or newer"></a>
 </p>
 
 <p align="center">
