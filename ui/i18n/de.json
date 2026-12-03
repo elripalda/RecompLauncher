@@ -3865,5 +3865,6 @@
  "Checked 1 hour ago": "Vor 1 Stunde geprüft",
  "Checked {n} hours ago": "Vor {n} Stunden geprüft",
  "No Reports for This Game": "Keine Meldungen für dieses Spiel",
- "Its developer doesn't take reports for games run from a launcher.": "Der Entwickler nimmt keine Meldungen zu Spielen an, die über einen Launcher laufen."
+ "Its developer doesn't take reports for games run from a launcher.": "Der Entwickler nimmt keine Meldungen zu Spielen an, die über einen Launcher laufen.",
+ "Announcement": "Ankündigung"
 }
