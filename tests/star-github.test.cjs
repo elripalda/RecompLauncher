@@ -109,7 +109,7 @@ test('Settings > About always has the banner, and it opens the same window', asy
     const settings = { setup_done: true, library_dir: 'C:\\Recomp Library', ui };
     const { api } = load(settings);
     let opened = 0;
-    const c = vm.createContext({
+    const c = vm.createContext({ sponsAccountOff: () => false,
       S: { os: 'windows', arch: 'x64', version: '1.0.0', settings, libs: [], library: {}, owned: {}, roms: [], ids: {}, setTab: 'about', view: 'settings' },
       t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
       tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -136,7 +136,7 @@ test('Settings > About always has the banner, and it opens the same window', asy
 test('Big Picture has Star on GitHub in Settings > About, reachable with the pad', async () => {
   const tv = read('tv.js');
   let opened = 0;
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { os: 'windows', settings: {}, libs: [], library: {}, owned: {}, steam: false },
     TV: {}, t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -160,7 +160,7 @@ test('Big Picture\'s Star on GitHub sheet goes through the same starOpen, and th
   const tv = read('tv.js');
   let shown = null, opened = 0, works = true;
   const toasts = [];
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ sponsAccountOff: () => false,
     t: (s) => s, esc: (s) => s, GH_SVG: () => '', STAR_SVG: () => '', toast: (s) => toasts.push(s),
     sheet: (title, items, cls, head) => { shown = { items, head }; },
     starOpen: () => { opened++; return Promise.resolve(works); },
@@ -188,7 +188,7 @@ function enjoyAfterUp(ui) {
   assert.ok(start >= 0 && end > start);
   const box = { innerHTML: '' };
   let click;
-  const ctx = vm.createContext({
+  const ctx = vm.createContext({ sponsAccountOff: () => false,
     S: { settings: { ui } }, ENJOY: {}, t: (s) => s, esc: (s) => s, $: () => box,
     enjoyDue: () => true, saveUi: () => Promise.resolve(), starOpen() {},
     modal: (html, onClick) => { click = onClick; return {}; },

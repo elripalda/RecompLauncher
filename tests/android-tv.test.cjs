@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function settingsContext(os, touch = false) {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { os, settings: {}, libs: [], library: {}, owned: {}, steam: false },
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -47,7 +47,7 @@ test('Big Picture on a PC keeps them', () => {
 });
 
 function startContext(os, { pads = [], touch = 0 } = {}) {
-  const c = vm.createContext({ S: { os, settings: {}, desktopArg: true }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
+  const c = vm.createContext({ sponsAccountOff: () => false, S: { os, settings: {}, desktopArg: true }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
   for (const name of ['startsInTV', 'padHere', 'touchHere']) vm.runInContext(fn(app, name), c);
   return c;
 }

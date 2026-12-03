@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function context(on, state) {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { steam: true, settings: { steam_sync: on, ui: {} }, steamSyncState: state, view: 'settings', setTab: 'library' },
     t: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -119,7 +119,7 @@ test('in Big Picture, the launcher\'s own entry goes only with the third button'
 });
 
 test('Big Picture shows the setting, and Sync Now once it is on', () => {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { steam: true, settings: { steam_sync: false, ui: {} }, noSound: true },
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),

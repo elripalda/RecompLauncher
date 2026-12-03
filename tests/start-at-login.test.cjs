@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function settingsContext(os, can, on) {
-  return vm.createContext({
+  return vm.createContext({ sponsAccountOff: () => false,
     S: {
       os, canStartAtLogin: can, settings: { start_at_login: on }, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab: 'general', view: 'settings',

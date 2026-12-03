@@ -14,7 +14,7 @@ const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
 const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
 function settingsContext(settings, setTab = 'updates') {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: {
       os: 'windows', settings, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab, view: 'settings',

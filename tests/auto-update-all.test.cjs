@@ -11,7 +11,7 @@ const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, 
   .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate');
 
 function settingsContext(settings) {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: {
       os: 'windows', settings, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab: 'updates', view: 'settings',
@@ -165,7 +165,7 @@ test('turning the Settings switch on starts the updates already waiting', async 
 
 test('Big Picture\'s Turn off automatic updates reads in Title Case in English', () => {
   const src = fs.readFileSync(path.join(__dirname, '../ui/titlecase.js'), 'utf8');
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     document: { body: null, documentElement: { lang: 'en' }, addEventListener: () => {} },
     MutationObserver: class { observe() {} },
   });

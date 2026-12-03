@@ -37,6 +37,10 @@ pub struct User {
     /// {slug, name, verified}. Settings > Developers only shows for them.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dev: Option<serde_json::Value>,
+    /// The account's Show sponsored content from the website: false when it's off for the account
+    /// there, so it's off in the launcher too (app.js `sponsAccountOff`). Missing from older answers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sponsored: Option<bool>,
 }
 
 /// account.json in the app's data folder. Windows keeps the token sealed (secret.rs); elsewhere
@@ -2335,6 +2339,18 @@ pub async fn beta_leave(app: AppHandle, id: i64) -> Res<Value> {
 mod account_tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[test]
+    fn the_accounts_sponsored_choice_is_kept_with_the_account() {
+        // Off on the website: read, and kept in account.json for when the website can't be reached.
+        let u: User = serde_json::from_value(json!({"uid": "1", "username": "A", "sponsored": false})).unwrap();
+        assert_eq!(u.sponsored, Some(false));
+        assert_eq!(serde_json::to_value(&u).unwrap()["sponsored"], json!(false));
+        // An older answer without it: nothing assumed, nothing written.
+        let old: User = serde_json::from_value(json!({"uid": "1"})).unwrap();
+        assert_eq!(old.sponsored, None);
+        assert!(serde_json::to_value(&old).unwrap().get("sponsored").is_none());
+    }
 
     #[test]
     fn a_copy_that_does_not_get_through_waits_longer_each_time() {
