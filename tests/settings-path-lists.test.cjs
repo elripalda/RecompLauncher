@@ -26,7 +26,7 @@ function libraryPage(settings, libs = []) {
     homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
     autoInstall: () => false, autoUpdateAll: () => false,
-    tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), fmtB: String, folderCounts: () => '', sharedLibraryNote: () => '', fbIcon: () => '', dlssGroup: () => '', steamSyncGroup: () => '',
+    tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), fmtB: String, folderCounts: () => '', sharedLibraryNote: () => '', fbIcon: () => '', INFO_I: '', dlssGroup: () => '', steamSyncGroup: () => '',
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => ''; c.launchboxRow = () => '';
@@ -79,4 +79,13 @@ test('a row\'s buttons show on hover or focus, and always with touch, a controll
   // Any touch screen, a touch laptop's too (its main pointer can hover).
   assert.match(css, /@media \(hover:none\),\(any-pointer:coarse\)\{\.pl-row \.acts\{opacity:1;pointer-events:auto\}\}/);
   assert.match(css, /body\.pad-nav \.pl-row \.acts,body\.tv-on \.pl-row \.acts\{opacity:1;pointer-events:auto\}/);
+});
+
+test('Create Console Folders sits in the card under the ROM list, and the folder names button by Look again', () => {
+  const roms = section(libraryPage({ library_dir: 'C:\\Games', rom_dirs: ['E:\\ROMs'] }, libs), 'Where do you keep your ROMs\\?');
+  assert.match(roms, /data-act="rom-scan"[^>]*>[^]*?<\/button><button type="button" class="btn sm icon" data-act="rom-names" aria-label="Console Folder Names"/);
+  // The card under the list: the console folders row first, then Add Found Games to the Library.
+  const more = roms.match(/<div class="card"><div class="set-row">[^]*<\/div><\/section>$/)[0];
+  assert.match(more, /<b>Create Console Folders<\/b>[^]*data-act="rom-make">Create<\/button>[^]*Add Found Games to the Library/);
+  assert.doesNotMatch(roms.slice(0, roms.indexOf(more)), /rom-make/);
 });
