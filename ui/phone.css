@@ -443,6 +443,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-play{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .ph-play>div{grid-column:span 2}
 .ph-play>div:nth-child(n+4){grid-column:span 3}
+.ph-play>div:only-child{grid-column:1/-1}
 .ph-play>div{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:16px;background:var(--p2);border:1px solid var(--edge);min-width:0}
 .ph-play span{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ph-play svg{width:13px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}

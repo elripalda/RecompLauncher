@@ -1887,8 +1887,12 @@
     if (!g || !g.last_played) return '';
     const { recent, count, longest } = playStats(a.id, g.sessions);
     const now = Date.now() / 1000, sum = (from) => recent.filter((x) => x[0] >= from).reduce((n, x) => n + x[1], 0);
-    const nums = [
-      [PT_IC.all, t('Played'), g.played_secs >= 60 ? fmtTimeShort(g.played_secs) : t('Under a minute')],
+    const played = [PT_IC.all, t('Played'), g.played_secs >= 60 ? fmtTimeShort(g.played_secs) : t('Under a minute')];
+    // No session it could count yet (a launch too short to keep, or one from before sessions were
+    // kept): just the time played, not "Sessions 0" and "Not yet" beside it. The desktop's card
+    // stays hidden then too.
+    const nums = !count ? [played] : [
+      played,
       [PT_IC.week, t('This Week'), fmtTimeShort(sum(now - 7 * 86400))],
       [PT_IC.month, t('This Month'), fmtTimeShort(sum(now - 30 * 86400))],
       [PT_IC.ses, t('Sessions'), fmtNum(count)],
