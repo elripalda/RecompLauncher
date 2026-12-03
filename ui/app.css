@@ -1099,7 +1099,6 @@ body.first-run #app{display:none}
 .oob-box{width:min(720px,100%);display:flex;flex-direction:column;gap:10px;padding:18px;border-radius:22px;background:rgba(15,24,41,.75);border:1px solid var(--line);text-align:left}
 .oob-box.rows{padding:6px 22px}
 .oob-dir{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:14px;background:var(--fill)}
-.oob-dir svg{color:var(--cyan);flex:none}
 .oob-dir span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:14px}
 .oob-dir.big{padding:14px 16px}
 .oob-add{align-self:center}
