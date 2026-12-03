@@ -38,8 +38,12 @@ const HTTPS_RECORD: u64 = 65;
 
 /// How long one resolver gets to answer.
 const LOOKUP: Duration = Duration::from_secs(4);
-/// How long a key is used before it's looked up again (the site changes it now and then).
+/// How long a key is used before it's looked up again, when the DNS answer doesn't say. When it
+/// does, its TTL decides: the site changes its key now and then, and the record says how long the
+/// one in it can be trusted.
 const KEEP: Duration = Duration::from_secs(600);
+/// The shortest time a key is kept, so a TTL of a few seconds doesn't mean a lookup per request.
+const SHORTEST: Duration = Duration::from_secs(60);
 /// How long to go without ECH after no key was found, or a connection with one failed.
 const RETRY: Duration = Duration::from_secs(300);
 
@@ -71,11 +75,13 @@ fn mode() -> Mode {
     }
 }
 
-/// What the site's HTTPS record says: its ECH keys, and the addresses it hints at.
+/// What the site's HTTPS record says: its ECH keys, the addresses it hints at, and how long the
+/// answer can be kept (its TTL).
 #[derive(Debug, PartialEq)]
 struct Record {
     ech: Vec<u8>,
     addrs: Vec<SocketAddr>,
+    ttl: Option<Duration>,
 }
 
 /// The client for one site, or None while it's asked without ECH.
@@ -140,8 +146,10 @@ fn decode(text: &str) -> Option<Vec<u8>> {
 /// `1 . alpn=h3,h2 ipv4hint=1.2.3.4 ech=AEX+... ipv6hint=2606::1`.
 fn record(answer: &Value) -> Option<Record> {
     let rows = answer.get("Answer")?.as_array()?;
-    let ours = rows.iter().filter(|row| row["type"] == HTTPS_RECORD);
-    let data = ours.filter_map(|row| row["data"].as_str()).find(|data| data.contains("ech="))?;
+    let mut ours = rows.iter().filter(|row| row["type"] == HTTPS_RECORD);
+    let row = ours.find(|row| row["data"].as_str().is_some_and(|data| data.contains("ech=")))?;
+    let data = row["data"].as_str()?;
+    let ttl = row["TTL"].as_u64().map(Duration::from_secs);
     let mut ech = None;
     let mut addrs = Vec::new();
     for part in data.split_whitespace() {
@@ -156,7 +164,12 @@ fn record(answer: &Value) -> Option<Record> {
             addrs.extend(hinted.map(|ip| SocketAddr::new(ip, 0)));
         }
     }
-    Some(Record { ech: ech?, addrs })
+    Some(Record { ech: ech?, addrs, ttl })
+}
+
+/// How long a key from `found` is used before it's looked up again.
+fn keep_for(found: &Record) -> Duration {
+    found.ttl.map_or(KEEP, |ttl| ttl.max(SHORTEST))
 }
 
 /// Asks the resolvers for the site's record. The first one that answers decides: a site without
@@ -218,11 +231,12 @@ async fn client(plain: &reqwest::Client, host: &str, route: &Route<'_>) -> Optio
         return slot.client.clone();
     }
     let found = lookup(plain, host, route.resolvers).await;
+    let keep = found.as_ref().map_or(RETRY, keep_for);
     let client = found.and_then(|found| hidden_client((route.base)(), host, found));
     if client.is_none() {
         crate::trail::note(format!("note: no ECH key found for {host}"));
     }
-    let keep = if client.is_some() { KEEP } else { RETRY };
+    let keep = if client.is_some() { keep } else { RETRY };
     slots.insert(host.to_string(), Slot { client: client.clone(), until: Instant::now() + keep });
     client
 }
@@ -330,7 +344,11 @@ mod tests {
     const KEYS: &str = "AEX+DQBBkQAgACBoT5VhYTiaWYcaj5Fl2xh9sYET7gH350Ca603RZNj1cgAEAAEAAQASY2xvdWRmbGFyZS1lY2guY29tAAA=";
 
     fn answer(data: &str) -> Value {
-        serde_json::json!({ "Status": 0, "Answer": [{ "name": "recomplauncher.com", "type": 65, "TTL": 300, "data": data }] })
+        answer_kept(data, 300)
+    }
+
+    fn answer_kept(data: &str, ttl: u64) -> Value {
+        serde_json::json!({ "Status": 0, "Answer": [{ "name": "recomplauncher.com", "type": 65, "TTL": ttl, "data": data }] })
     }
 
     #[test]
@@ -441,6 +459,11 @@ mod tests {
     /// A DNS-over-HTTPS stand-in whose answer has a key and points the site at 127.0.0.1. Its
     /// address, and how many questions it has had.
     fn resolver() -> (String, Arc<AtomicUsize>) {
+        resolver_kept(300)
+    }
+
+    /// `resolver`, with an answer whose TTL is `ttl` seconds.
+    fn resolver_kept(ttl: u64) -> (String, Arc<AtomicUsize>) {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();
         let asked = Arc::new(AtomicUsize::new(0));
@@ -449,7 +472,7 @@ mod tests {
             for mut s in l.incoming().flatten() {
                 count.fetch_add(1, Ordering::SeqCst);
                 let _ = s.read(&mut [0u8; 2048]);
-                let body = answer(&format!("1 . ech={KEYS} ipv4hint=127.0.0.1")).to_string();
+                let body = answer_kept(&format!("1 . ech={KEYS} ipv4hint=127.0.0.1"), ttl).to_string();
                 let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/dns-json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
                 let _ = s.write_all(format!("{head}{body}").as_bytes());
             }
@@ -542,5 +565,54 @@ mod tests {
         try_send("always.recomplauncher.com", port, Mode::Always, &doh).unwrap_err();
         assert_eq!(questions.load(Ordering::SeqCst), 1);
         assert_eq!(connections.load(Ordering::SeqCst), 2);
+    }
+
+    // ---------- how long a key is kept ----------
+
+    fn block_on<F: std::future::Future>(f: F) -> F::Output {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(f)
+    }
+
+    /// How long the slot for `host` lasts from now, and whether it holds an ECH client.
+    fn slot_of(host: &str) -> (Duration, bool) {
+        let slots = SLOTS.blocking_lock();
+        let slot = slots.as_ref().and_then(|s| s.get(host)).expect("a slot");
+        (slot.until.saturating_duration_since(Instant::now()), slot.client.is_some())
+    }
+
+    #[test]
+    fn the_ttl_is_read_from_the_record() {
+        let found = record(&answer_kept(&format!("1 . ech={KEYS}"), 120)).unwrap();
+        assert_eq!(found.ttl, Some(Duration::from_secs(120)));
+    }
+
+    #[test]
+    fn a_key_is_kept_for_the_records_ttl() {
+        let found = Record { ech: vec![], addrs: vec![], ttl: Some(Duration::from_secs(120)) };
+        assert_eq!(keep_for(&found), Duration::from_secs(120));
+    }
+
+    #[test]
+    fn a_ttl_of_a_few_seconds_keeps_the_key_a_minute() {
+        let found = Record { ech: vec![], addrs: vec![], ttl: Some(Duration::from_secs(3)) };
+        assert_eq!(keep_for(&found), SHORTEST);
+    }
+
+    #[test]
+    fn an_answer_without_a_ttl_keeps_the_key_the_usual_time() {
+        let found = Record { ech: vec![], addrs: vec![], ttl: None };
+        assert_eq!(keep_for(&found), KEEP);
+    }
+
+    #[test]
+    fn a_looked_up_key_is_used_until_its_ttl_runs_out() {
+        let host = "ttl.recomplauncher.com";
+        let (doh, _) = resolver_kept(120);
+        let resolvers = [doh.as_str()];
+        let route = Route { mode: Mode::Always, resolvers: &resolvers, base: no_proxy };
+        assert!(block_on(client(&no_proxy().build().unwrap(), host, &route)).is_some());
+        let (left, has_client) = slot_of(host);
+        assert!(has_client);
+        assert!(left > Duration::from_secs(110) && left <= Duration::from_secs(120), "{left:?}");
     }
 }
