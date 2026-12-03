@@ -24,7 +24,7 @@ function updatesPage(settings, setTab = 'updates', libs = []) {
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
     autoInstall: () => false, autoUpdateAll: () => false,
     // What the Games and folders tab draws besides its libraries.
-    tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), fmtB: String, folderCounts: () => '', sharedLibraryNote: () => '', dlssGroup: () => '', steamSyncGroup: () => '',
+    tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), fmtB: String, folderCounts: () => '', sharedLibraryNote: () => '', fbIcon: () => '', dlssGroup: () => '', steamSyncGroup: () => '',
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => ''; c.launchboxRow = () => '';
