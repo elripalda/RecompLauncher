@@ -24,7 +24,7 @@ test("the game's menu has no Report to the Game's Developer for it", () => {
 
 test('the crash window offers no report for it and says why', () => {
   assert.match(app, /const gameOwn = [^\n]*!noReports\(a\)/);
-  assert.match(app, /noReports\(a\) \? '' : `<button type="button" class="btn[^`]*data-x="send">/);
+  assert.match(app, /noReports\(a\) \|\| !ours \? '' : `<button type="button" class="btn[^`]*data-x="send">/);
   assert.match(app, /noReports\(a\) \? '' : `<button type="button" class="btn" data-x="ghreport">/);
   assert.match(app, /noReports\(a\) \? '' : a \? `<button type="button" class="btn\$\{gameOwn \? ' main' : ''\}" data-x="report">/);
   assert.match(app, /\$\{noReports\(a\) \? `<div class="known-fix no-reports" role="note"><b>\$\{esc\(t\('No Reports for This Game'\)\)\}/);
