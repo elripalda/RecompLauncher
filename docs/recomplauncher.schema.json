@@ -11,7 +11,7 @@
     "inputs": {
       "type": "array",
       "maxItems": 32,
-      "description": "Named game/disc/DLC inputs, explicit shared-key requirements and NVIDIA DLSS (a file the launcher downloads from NVIDIA). One file per input, passed by one argument with its flag (--disc1={input:disc1}, --dlc1={input:dlc1}); a folder only for a copy that is a folder (an extracted PS3 game, a Switch game's exefs and romfs), never a folder of discs or DLC. See SETUP-INPUTS.md. No multidisc hashing, BIOS, firmware, font or system-library support.",
+      "description": "Named game/disc/DLC inputs, keys picked per game with explicit format requirements, the shared Wii U common key and NVIDIA DLSS (a file the launcher downloads from NVIDIA). One file per input, passed by one argument with its flag (--disc1={input:disc1}, --dlc1={input:dlc1}); a folder only for a copy that is a folder (an extracted PS3 game, a Switch game's exefs and romfs), never a folder of discs or DLC. See SETUP-INPUTS.md. No multidisc hashing. The launcher never manages, fetches, checks or keeps BIOS, firmware, fonts or system libraries across games; a project that needs one such file or folder asks for it with role other and checks it itself.",
       "items": {
         "type": "object",
         "required": [
@@ -27,6 +27,10 @@
             "type": "string",
             "minLength": 1
           },
+          "help": {
+            "type": "string",
+            "description": "A line under the label in Easy Setup: where the player finds the file, what it's for. Shown as written (not translated), like label."
+          },
           "role": {
             "enum": [
               "game",
@@ -34,10 +38,11 @@
               "dlc",
               "update",
               "key",
-              "runtime"
+              "runtime",
+              "other"
             ],
             "default": "game",
-            "description": "game: a game that is one file or folder (id \"game\", passed as {input:game}). disc: each disc of a game on several discs (ids disc1..discN, labels Disc 1..Disc N, a check on each, and no input with role game: the launcher makes Disc 1 the copy box). dlc: one optional package each (dlc1, dlc2..). update: a game's update, usually with into/name. key: with shared (switch.prod-keys...), never a file of the game's own. runtime: a file the launcher fetches itself (only with shared nvidia.dlss)."
+            "description": "game: a game that is one file or folder (id \"game\", passed as {input:game}). disc: each disc of a game on several discs (ids disc1..discN, labels Disc 1..Disc N, a check on each, and no input with role game: the launcher makes Disc 1 the copy box). dlc: one optional package each (dlc1, dlc2..). update: a game's update, usually with into/name. key: a keys file the player picks for this game (Switch prod.keys and title.keys: formats [{\"type\": \"file\", \"extensions\": [\"keys\"]}], named by a format's requires so only XCI/NSP asks for it), or with shared wiiu.common-key, kept once for every game. runtime: a file the launcher fetches itself (only with shared nvidia.dlss). other: one file or folder only your project needs (a firmware folder for one format of the game), passed to your setup unchecked: your setup checks it. Never the game, a disc, DLC, an update or keys, which have their own roles."
           },
           "optional": {
             "type": "boolean",
@@ -50,7 +55,7 @@
               "wiiu.common-key",
               "nvidia.dlss"
             ],
-            "description": "Shared across games, kept once by the launcher. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
+            "description": "Shared across games, kept once by the launcher: wiiu.common-key and nvidia.dlss. switch.prod-keys and switch.title-keys are still read in older files, as a .keys file the player picks for that game (nothing kept for every game); new files write a role key input with formats instead. nvidia.dlss is downloaded from NVIDIA on Windows and Linux PCs with an NVIDIA RTX card (first in RecompLauncher 0.90 Beta 37); launchers from then on skip optional inputs with a shared type or role they don't know."
           },
           "destination": {
             "type": "string",
@@ -86,7 +91,7 @@
                     "type": "string",
                     "pattern": "^[A-Za-z0-9_-]{1,64}$"
                   },
-                  "description": "IDs of required shared-key inputs in this manifest, activated only for this selected format."
+                  "description": "IDs of any inputs in this manifest (any role, required or optional) shown only while a file of this format is picked in an input that is shown itself; any input's formats can use it. A Switch game names its prod.keys and title.keys on its XCI and NSP formats, never on .nup; an XCI can also name the update a .nup holds. An input cannot require itself, directly or through another, and the game's copy (the main input) cannot be named."
                 }
               },
               "additionalProperties": false
@@ -209,9 +214,35 @@
                     "game",
                     "disc",
                     "dlc",
-                    "update"
+                    "update",
+                    "key",
+                    "other"
                   ]
                 }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "role"
+              ],
+              "properties": {
+                "role": {
+                  "const": "other"
+                }
+              }
+            },
+            "then": {
+              "description": "Passed to your setup unchecked: no check, dumps, extract, sha256 or contains. Its formats can name requires, as any input's can.",
+              "not": {
+                "anyOf": [
+                  { "required": ["check"] },
+                  { "required": ["dumps"] },
+                  { "required": ["extract"] },
+                  { "required": ["sha256"] },
+                  { "required": ["contains"] }
+                ]
               }
             }
           }
@@ -232,7 +263,7 @@
     },
     "repo": {
       "type": "string",
-      "description": "Your GitHub repo, owner/name. Only needed for profiles built into the launcher."
+      "description": "Your project's repo, owner/name: says which project the file is for, so a file copied into another project is never used for it."
     },
     "game": {
       "type": "object",
@@ -697,7 +728,7 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. Backups and cloud saves copy these.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these.",
       "items": {
         "type": "string"
       },
@@ -994,7 +1025,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Paths inside your release, tried in order. An .AppImage entry finds the AppImage installed under any name, and on Linux, where the launcher unpacks every AppImage into a plain folder, starts its AppRun; on a Mac a .app runs the program its Info.plist names (Beta 55 and newer; before that, name the program inside it, like MyGame.app/Contents/MacOS/MyGame)."
+      "description": "Paths inside your release, tried in order. An .AppImage entry finds the AppImage installed under any name, and on Linux, where the launcher unpacks every AppImage into a plain folder, starts its AppRun; on a Mac a .app runs the program its Info.plist names."
     },
     "args": {
       "type": "array",
