@@ -1463,19 +1463,19 @@ function supportSource(a, core, sup) {
 }
 // Each feature's state, as the core says (game_support / support_local): 'p' the project's own
 // file, 'l' RecompLauncher (our profile, or a part it fills in), '' nobody yet, 'na' a setup step
-// the project's own file leaves out (not needed, so not shown). Copy checks and save folders the
-// catalog names itself are RecompLauncher's too.
+// the project's own file leaves out (not needed, so not shown). Save folders the catalog names
+// itself are RecompLauncher's too. Verified Copies is only the core's answer: the catalog's
+// copy_ids help the game scanner, but don't count as a copy check (#914).
 function supportStates(a, core, source) {
   const own = source === 'own';
   const of = (k) => (core && (core[k] === 'p' || core[k] === 'l') ? core[k] : '');
   const named = (v) => Array.isArray(v) && v.length > 0;
-  const copyIds = Array.isArray(a.copy_ids) ? a.copy_ids.length > 0 : !!a.copy_ids;
   const or = (k, oursToo) => of(k) || (oursToo ? 'l' : '');
   return {
     easy_setup: of('easy_setup'),
     settings: of('settings'),
     prepare: of('prepare') || (own ? 'na' : ''),
-    verified: or('verified', copyIds),
+    verified: of('verified'),
     saves: or('saves', named(a.saves)),
   };
 }
