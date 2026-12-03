@@ -214,10 +214,16 @@ test('an unverified developer with Full Support is asked to verify', () => {
 const NO_DUMPS = { ...FOLDER, verified: '' };
 
 test('features we fill in are named in the Ask box', () => {
-  const html = render({ copy_ids: ['SLUS-20000'] }, NO_DUMPS, { name: 'Dev', verified: true }, true);
-  assert.match(rowOf(html, 'Verified Copies'), /img\/mark\.svg/);
-  assert.match(html, /RecompLauncher fills in Verified Copies for this game/);
+  const html = render({ saves: ['{install}/save'] }, { ...FOLDER, saves: '' }, { name: 'Dev', verified: true }, true);
+  assert.match(rowOf(html, 'Cloud Saves'), /img\/mark\.svg/);
+  assert.match(html, /RecompLauncher fills in Cloud Saves for this game/);
   assert.doesNotMatch(html, /Full Support<\/span>/);
+});
+
+test("the catalog's copy IDs don't count as Verified Copies", () => {
+  const html = render({ copy_ids: ['SLUS-20000'] }, NO_DUMPS, { name: 'Dev', verified: true }, true);
+  assert.doesNotMatch(rowOf(html, 'Verified Copies'), /img\/mark\.svg/);
+  assert.doesNotMatch(html, /RecompLauncher fills in Verified Copies/);
 });
 
 test("the verified developer's name gets the tick", () => {
@@ -232,7 +238,7 @@ test('the issue links the AI agent file and the guide', () => {
 
 test("the issue names each missing feature's part of the file", () => {
   const issue = issueOf(render({}, NO_DUMPS, { name: 'Dev', verified: true }, true));
-  assert.match(issue, /Verified Copies: `game\.dumps`/);
+  assert.match(issue, /Verified Copies: `dumps`, `check\.ids` or `check\.nup_build_id` on the `game` input \(or the first disc\)/);
 });
 
 test('the issue asks an unverified developer to sign up', () => {

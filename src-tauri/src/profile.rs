@@ -509,6 +509,14 @@ impl GameCopy {
     pub fn checks_anything(&self) -> bool {
         !self.check.is_empty() || !self.dumps.is_empty()
     }
+
+    /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
+    /// is there. Known good dumps, title ids, the exact build (nup_build_id) or the cartridge's game
+    /// code (n64_id) do; a file, an xdvdfs or iso9660 path, or a region or revision alone don't.
+    /// The website's rs_sdk_checks_copy is the same rule.
+    pub fn knows_the_copy(&self) -> bool {
+        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty() || !self.check.n64_id.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
