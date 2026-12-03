@@ -289,8 +289,11 @@ options `game` had, so anything `game` did, an input does too:
 
 - `check` (`file`, `iso9660`, `xdvdfs`, `nup_build_id`, `ids`): checked when the player picks it;
   another game's copy is refused with a plain reason. Never again on Play.
-- `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup, for the
-  verified badge; any other is checked by its shape and `check` only.
+- `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
+  is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
+  `check.ids`, `check.nup_build_id` or `check.n64_id` on the game input (or the first disc); a
+  `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
+  [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
   another drive). `contains` lists what the folder must hold; files the player already put there
   count as picked. Use `destination` instead for a file the launcher copies in and keeps.
