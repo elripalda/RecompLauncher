@@ -25,7 +25,8 @@
           },
           "label": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "description": "What to ask for, as the row's name in Easy Setup. Shown as written (not translated). Name the region or serial if only one works. Name .cue, .gdi or .m3u if your game reads that sheet; otherwise a copy kept as one is given as its first data track (.bin)."
           },
           "help": {
             "type": "string",
@@ -46,7 +47,8 @@
           },
           "optional": {
             "type": "boolean",
-            "default": false
+            "default": false,
+            "description": "Shown under Add-ons; the player can skip it. Not picked: every argument and env value with its {input:id} in it is left out, so write the flag and the file in one argument (--dlc1={input:dlc1}). An input with a shared type can't be optional, except nvidia.dlss."
           },
           "shared": {
             "enum": [
@@ -361,7 +363,7 @@
     },
     "prepare": {
       "type": "object",
-      "description": "Your own setup step, run without a window after the copy is checked.",
+      "description": "Your own setup step, run without a window after the copy is checked. Print progress <0-1> <text> lines as you go, and exit with 0 when it worked. On a failure the player sees the last 10 lines you printed, so print the reason last. A file the player picked that's wrong: print wrong-input <id> <reason> and exit with a code other than 0, and Easy Setup reopens that row.",
       "required": [
         "program"
       ],
@@ -379,7 +381,7 @@
         "done": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Files the step leaves when it has finished ({data}, {install}, {home}...). All there: the game counts as set up and plays without the copy unless start uses {game}. A step that hands its build off to another program and exits should list them: the launcher waits until they're all written again on this run."
+          "description": "Files the step leaves when it has finished, under {install} or {data} (like {data}/build/game.pak). All there: the game counts as set up and plays without the copy unless start uses {input:game}. A step that hands its build off to another program and exits should list them: the launcher waits until they're all written again on this run."
         },
         "env": {
           "type": "object",
@@ -394,7 +396,7 @@
         "keeps_copy": {
           "type": "boolean",
           "default": false,
-          "description": "Your step keeps what it needs from the copy in your build folder (the first folders.game) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {game} in it, so write the copy as one argument (--game={game}). List done too."
+          "description": "Your step keeps what it needs from the copy in your build folder (the first folders.game) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
         },
         "options": {
           "type": "array",
@@ -521,7 +523,7 @@
     },
     "folders": {
       "type": "object",
-      "description": "Named places. 'saves' and 'logs' are used by the launcher itself.",
+      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the first entry is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
       "additionalProperties": {
         "$ref": "#/definitions/places"
       }
@@ -728,14 +730,14 @@
     },
     "saves": {
       "type": "array",
-      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these.",
+      "description": "Where the game keeps its saves: folders, files, or files matching a * pattern. A * matches files in the last part of the path only ({data}/saves/*.sav), never a folder before it. Backups and cloud saves copy these. To move them in a later release, keep the same number of entries in the same order and change each path in place: copies are matched by position. Never keep the old place listed.",
       "items": {
         "type": "string"
       },
       "examples": [
         [
-          "{local}/My Game/saves",
-          "{install}/settings.toml"
+          "{data}/saves",
+          "{data}/settings.toml"
         ]
       ]
     },
@@ -957,11 +959,11 @@
   "definitions": {
     "inputCheck": {
       "type": "object",
-      "description": "How to tell it's the right game, checked when the player picks it. A wrong copy is refused with a plain reason.",
+      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason. Verified Copies counts only dumps, ids, nup_build_id or n64_id on the game input or the first disc.",
       "properties": {
         "file": {
           "type": "string",
-          "description": "A file in the folder, like default.xex."
+          "description": "A file in the folder, like eboot.bin. It only says a file is there, so it doesn't count for Verified Copies: add ids too, which an Xbox 360 or PS4 game needs, as every disc or game of those has the same file."
         },
         "xdvdfs": {
           "type": "string",
@@ -974,7 +976,12 @@
         "nup_build_id": {
           "type": "string",
           "pattern": "^[0-9A-Fa-f]{8,64}$",
-          "description": "The build ID of a Nintendo Switch or Switch 2 .nup package (hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way. Judged by the file's content, never its name. Needs no keys."
+          "description": "The build ID of a Nintendo Switch or Switch 2 .nup package (hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Every other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input whose formats take NSP or XCI files, or copies from two consoles."
+        },
+        "n64_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9]{2}$",
+          "description": "The 2-letter cartridge ID of an N64 ROM (SM), from its header. Another game's ROM is refused. Counts for Verified Copies, like ids."
         },
         "ids": {
           "type": "array",
@@ -982,7 +989,7 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9._-]{3,16}$"
           },
-          "description": "The disc or cartridge IDs it reads, as on the copy: a GameCube or Wii disc's (GZ2E01, or GZ2 for every region), an N64 cartridge's game code, a DS or Game Boy Advance cartridge's 4-letter game code (ACVE) from a .nds or .gba file, a PlayStation disc's serial, an extracted PS3, PS4 or PS5 game's title ID from its param.sfo (CUSA00242), or an Xbox 360 game's title ID (4D5307FA) from the default.xex in a disc image or folder, or from a DLC or Games on Demand package. Another game's copy is refused, and the player's copies are recognised by it, even when the game's own title has an edition or subtitle the catalog name doesn't."
+          "description": "The disc or cartridge IDs it reads, as on the copy, with no spaces (dashes and case don't matter): a GameCube or Wii disc's (GZ2E01, or GZ2 for every region), a Wii U .wua's title ID (00050000101C9400), a Switch or Switch 2 game's title ID (0100F2C0115B6000), an N64 cartridge's game code, a DS or Game Boy Advance cartridge's 4-letter game code (ACVE) from a .nds or .gba file, a PlayStation disc's serial, an extracted PS3 or PS4 game's title ID from its param.sfo (CUSA00242) or a PS5 game's from its sce_sys/param.json, or an Xbox 360 game's title ID (4D5307FA) from the default.xex in a disc image or folder, or from a DLC or Games on Demand package. Another game's copy is refused, and the player's copies are recognised by it, even when the game's own title has an edition or subtitle the catalog name doesn't."
         }
       },
       "additionalProperties": false
@@ -1054,7 +1061,7 @@
           },
           "if": {
             "type": "string",
-            "description": "Used only when this path exists."
+            "description": "Used only when this path exists. Not for keeping an old place after a move to {data}."
           }
         },
         "additionalProperties": false
