@@ -5702,8 +5702,8 @@ function pageSettings() {
     case 'library': {
       // Each folder a row with its own actions, the way to add one as the list's last row, and what
       // the list is for in a note under its heading: the same for both lists.
-      const libRows = libs, romDirs = st.rom_dirs || [];
-      const libItems = libRows.map((l) => ({
+      const romDirs = st.rom_dirs || [];
+      const libItems = libs.map((l) => ({
         path: l.path,
         def: !!l.default,
         meta: (l.free != null ? tf('{free} free', { free: fmtB(l.free) }) + ' · ' : '') + tn(l.games, '1 recomp', '{n} recomps'),
@@ -5720,7 +5720,7 @@ function pageSettings() {
         note: t('Each game gets its own folder in a library. Add folders on other drives to spread games out; new games go to the default one unless you pick another when you install.'),
         items: libItems,
         add: { act: 'lib-add', label: t('Add a folder') },
-        tail: sharedLibraryNote(libRows.map((l) => l.path)),
+        tail: sharedLibraryNote(libs.map((l) => l.path)),
       })
         + group(t('Installing'), row(t('Ask Where to Install'), t('Pick the folder for each new game when you install it, Easy Setup too. Off: new games go to the default library.'), sw('ask_where', ui.ask_where, t('Ask Where to Install'), 'ui-toggle'))
           + row(t('Easy Setup'), t('The launcher sets up new games with your copy. Off: they install as they come and you set them up yourself. Games you have keep how they are; change one in its Manage tab.'), sw('easy_skip_all', !ui.easy_skip_all, t('Easy Setup'), 'easy-all')))
