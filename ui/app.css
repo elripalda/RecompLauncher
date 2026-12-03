@@ -437,6 +437,9 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
 /* The crash window: what players found for this crash, and the note before Go Back. */
 .known-fix{display:flex;flex-direction:column;gap:4px;margin:2px 0 12px;padding:12px 14px;border-radius:12px;background:rgba(62,224,143,.1);border:1px solid rgba(62,224,143,.4);font-size:14px;line-height:1.45}
 .known-fix b{color:#3ee08f;font-size:13px}
+/* A game whose developer takes no crash reports from launchers: said in red, nothing to send. */
+.known-fix.no-reports{background:color-mix(in srgb,var(--bad) 10%,transparent);border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.known-fix.no-reports b{color:var(--bad)}
 body.light .known-fix b{color:#127a45}
 .go-back-note{margin:0 0 10px;padding:10px 14px;border-radius:12px;background:rgba(245,184,61,.1);border:1px solid rgba(245,184,61,.38);font-size:14px}
 .gp-note.held .btn{align-self:flex-start;margin-top:6px}

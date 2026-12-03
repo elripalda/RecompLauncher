@@ -3862,5 +3862,7 @@
  "Checked 1 min ago": "1분 전에 확인함",
  "Checked {n} min ago": "{n}분 전에 확인함",
  "Checked 1 hour ago": "1시간 전에 확인함",
- "Checked {n} hours ago": "{n}시간 전에 확인함"
+ "Checked {n} hours ago": "{n}시간 전에 확인함",
+ "No Reports for This Game": "이 게임은 신고를 받지 않습니다",
+ "Its developer doesn't take reports for games run from a launcher.": "개발자가 런처로 실행한 게임에 대한 신고를 받지 않습니다."
 }

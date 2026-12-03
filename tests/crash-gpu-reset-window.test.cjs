@@ -11,7 +11,7 @@ const PROCESSOR = 'your processor doesn\'t have an instruction it needs';
 
 // The crash window for one exit, with the game's log: what it says, and the code it gives
 // Troubleshoot (shown there as how the game closed, and in the reports).
-async function crashWindow(code, secs, log) {
+async function crashWindow(code, secs, log, app_ = null) {
   let html = '';
   let onClick = null;
   let shown = null;
@@ -21,11 +21,12 @@ async function crashWindow(code, secs, log) {
     invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : null),
     modal: (h, click) => { html = h; onClick = click; return {}; },
     troubleshootModal: (id, lastCode) => { shown = lastCode; },
-    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    byId: () => app_, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
-  vm.runInContext(`${app.match(/^const verKey = .*$/m)[0]}\n${code_}`, c);
+  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  vm.runInContext(`${lines}\n${code_}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });
   await onClick({ dataset: { x: 'trouble' } }, () => {});
   return { html, shown };
@@ -68,4 +69,14 @@ test('0xC000001D at start with nothing in the log still means the processor', as
 test('a lost audio device is not a driver reset', async () => {
   const w = await crashWindow(1, 40, ['audio: device lost, reopening']);
   assert.ok(!w.html.includes(DRIVER));
+});
+
+// no_reports: its developer doesn't take reports for games run from a launcher, so the window offers none and says so in red.
+test('a crash in a game whose developer takes no reports offers nowhere to send it', async () => {
+  const w = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game', no_reports: true });
+  assert.ok(w.html.includes('No Reports for This Game'));
+  for (const x of ['data-x="send"', 'data-x="ghreport"', 'data-x="report"', 'id="c-note"']) assert.ok(!w.html.includes(x), x);
+  const usual = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game' });
+  assert.ok(usual.html.includes('data-x="report"'));
+  assert.ok(!usual.html.includes('No Reports for This Game'));
 });

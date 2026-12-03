@@ -3862,5 +3862,7 @@
  "Checked 1 min ago": "1 min geleden gecontroleerd",
  "Checked {n} min ago": "{n} min geleden gecontroleerd",
  "Checked 1 hour ago": "1 uur geleden gecontroleerd",
- "Checked {n} hours ago": "{n} uur geleden gecontroleerd"
+ "Checked {n} hours ago": "{n} uur geleden gecontroleerd",
+ "No Reports for This Game": "Geen meldingen voor deze game",
+ "Its developer doesn't take reports for games run from a launcher.": "De ontwikkelaar accepteert geen meldingen voor games die via een launcher draaien."
 }

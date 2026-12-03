@@ -3862,5 +3862,7 @@
  "Checked 1 min ago": "Vérifié il y a 1 min",
  "Checked {n} min ago": "Vérifié il y a {n} min",
  "Checked 1 hour ago": "Vérifié il y a 1 heure",
- "Checked {n} hours ago": "Vérifié il y a {n} heures"
+ "Checked {n} hours ago": "Vérifié il y a {n} heures",
+ "No Reports for This Game": "Aucun rapport pour ce jeu",
+ "Its developer doesn't take reports for games run from a launcher.": "Son développeur n'accepte pas les rapports pour les jeux lancés depuis un launcher."
 }

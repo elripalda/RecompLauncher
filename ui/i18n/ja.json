@@ -3862,5 +3862,7 @@
  "Checked 1 min ago": "1 分前に確認",
  "Checked {n} min ago": "{n} 分前に確認",
  "Checked 1 hour ago": "1 時間前に確認",
- "Checked {n} hours ago": "{n} 時間前に確認"
+ "Checked {n} hours ago": "{n} 時間前に確認",
+ "No Reports for This Game": "このゲームの報告は受け付けていません",
+ "Its developer doesn't take reports for games run from a launcher.": "開発者はランチャーから起動したゲームの報告を受け付けていません。"
 }
