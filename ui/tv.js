@@ -1444,7 +1444,7 @@
 
   function pageDownloads() {
     const act = Object.keys(S.jobs), rec = S.recent.filter((r) => !S.jobs[r.id]).slice(0, 6);
-    const item = (id, inner, k, extra = '') => { const a = libAppOf(id); return `<button type="button" class="tv-item" data-f data-key="${k}" data-go-game="${esc(id)}">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${inner}</small></span>${extra}</button>`; };
+    const item = (id, inner, k, extra = '', more = '') => { const a = libAppOf(id); return `<button type="button" class="tv-item" data-f data-key="${k}" data-go-game="${esc(id)}"${more}>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(a.name)}<small>${inner}</small></span>${extra}</button>`; };
     const ups = Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]);
     // Recently installed, with how the store checked each one in the same pill as the desktop.
     // A opens the game.
@@ -1464,7 +1464,10 @@
     // Builds, as on the desktop: the ones running with their bar, then the ones waiting their turn.
     const builds = buildsNow();
     const buildsWaiting = S.buildQ.filter((id) => !S.jobs[id] && !builds.includes(id));
-    const buildItems = builds.map((id) => item(id, '', 'b:' + id, buildBar(id))).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
+    // A on a build that has sent its first step opens its window too, on the game's page, like the
+    // desktop's Open. Before that step it has no window, so A only opens the page.
+    const buildItem = (id) => item(id, '', 'b:' + id, buildBar(id), (S.setupJobs || {})[id] ? ' data-build-open="1"' : '');
+    const buildItems = builds.map(buildItem).concat(buildsWaiting.map((id) => item(id, esc(t('Waiting to build')), 'b:' + id)));
     const items = self.concat(act.map((id) => item(id, '', 'd:' + id, progress(id))), buildItems).concat(ups.map((id) => item(id, esc(tf('Update ready: {from} → {to}', { from: S.library[id].tag || '?', to: S.updates[id] })), 'u:' + id, scanTag(id, S.updates[id], true)))).concat(rec.map((r) => item(r.id, r.phase === 'error' ? esc(cleanMsg(r.msg)) : r.phase === 'cancelled' ? esc(t('Cancelled')) : esc(t('Installed and ready to play')), 'r:' + r.id)));
     // Check for Updates is Y here, the desktop button's check (checkAll): this line says what it's
     // doing or found, and when the games were last looked at. It's there even when empty, so the
@@ -3531,7 +3534,10 @@
     if (el.dataset.goGame) {
       // A tile grows into the page; buttons and list items just go there.
       if (el.matches('.tv-fcase, .tv-poster, .tv-card, .tv-dk')) return fly(el, el.dataset.goGame);
-      return go('game', el.dataset.goGame);
+      go('game', el.dataset.goGame);
+      // A build's row on Downloads: its window on top, unless the build ended since the row was drawn.
+      if (el.dataset.buildOpen && (S.setupJobs || {})[el.dataset.goGame]) tvSetup(el.dataset.goGame);
+      return;
     }
   }
 

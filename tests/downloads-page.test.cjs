@@ -92,6 +92,21 @@ test("Big Picture's Downloads shows a running build with its bar", () => {
   assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 42%<\/span>/);
 });
 
+test("on Big Picture's Downloads, A on a running build opens its window too", () => {
+  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo" data-build-open="1">/);
+});
+
+test("on Big Picture's Downloads, a build that hasn't sent its first step only opens the game", () => {
+  const html = tvPage({ building: 'banjo' });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo">/);
+});
+
+test("on Big Picture's Downloads, a build waiting its turn only opens the game", () => {
+  const html = tvPage({ buildQ: ['zelda'] });
+  assert.doesNotMatch(html, /data-build-open/);
+});
+
 test("Big Picture's Downloads shows a build waiting its turn", () => {
   const html = tvPage({ buildQ: ['zelda'] });
   assert.match(html, /data-key="b:zelda".*?<small>Waiting to build<\/small>/);
