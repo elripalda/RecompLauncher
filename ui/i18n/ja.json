@@ -3848,5 +3848,14 @@
  "Upload": "アップロード",
  "Use a picture under 5 MB.": "5 MB未満の画像を使ってください。",
  "Make Achievements": "実績を作る",
- "Pick a game, team up with other makers and build its achievements together.": "ゲームを選び、ほかの作成者と協力して実績を一緒に作りましょう。"
+ "Pick a game, team up with other makers and build its achievements together.": "ゲームを選び、ほかの作成者と協力して実績を一緒に作りましょう。",
+ "Up to Date": "最新です",
+ "Couldn't Check": "確認できませんでした",
+ "1 Update Found": "アップデートが 1 件あります",
+ "{n} Updates Found": "アップデートが {n} 件あります",
+ "Checked just now": "たった今確認しました",
+ "Checked 1 min ago": "1 分前に確認",
+ "Checked {n} min ago": "{n} 分前に確認",
+ "Checked 1 hour ago": "1 時間前に確認",
+ "Checked {n} hours ago": "{n} 時間前に確認"
 }
