@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher 0.95 Beta 1: every recomp, all in one place. Windows, macOS, Linux and Android." width="100%"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher v0.95 Beta 1: every recomp, all in one place. Windows, macOS, Linux and Android." width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><b>Download the beta</b></a> ·

@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher 0.95 Beta 1: mọi bản recomp, tất cả ở một nơi. Windows, macOS, Linux và Android." width="100%"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher v0.95 Beta 1: mọi bản recomp, tất cả ở một nơi. Windows, macOS, Linux và Android." width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><b>Tải bản beta</b></a> ·
