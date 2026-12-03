@@ -118,8 +118,8 @@ For raw copies, put the file name after
    - **Moving the game's data to `{data}`?** List only the new place. Don't keep the old one
      anywhere in `recomplauncher.json` (`saves`, `folders`, `config`, logs, or an `if` that looks
      for an old copy), inside `{install}` or outside it, and don't add code that copies the old
-     files over on first start. Change the `saves` entry in place: the launcher's save backups and
-     cloud saves carry the saves across, and a restore lands in the new place. Add a line to the
+     files over on first start. Change the `saves` entries in place, one new place per old entry
+     in the same order: the launcher's save backups and cloud saves carry the saves across, and a restore lands in the new place. Add a line to the
      project's changelog telling existing players. In DEVELOPERS.md: "Moving to `{data}`".
 9. **Finish with the report** below, for the developer.
 

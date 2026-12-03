@@ -177,8 +177,9 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   moves, backs up or uninstalls it. Something extra, like an online identity, goes in a folder of
   its own in `{data}` that `saves` lists. See [Where your game writes](#where-your-game-writes).
 - **Keeping the old place listed after a move to `{data}`, or copying old files over on first
-  start.** Backups and cloud saves already carry saves across the move, and an entry or copy code
-  kept only for a one-time move goes stale. See [Moving to `{data}`](#moving-to-data).
+  start.** Backups and cloud saves carry saves across the move when each old entry keeps its
+  position (see [Moving to `{data}`](#moving-to-data)), and an entry or copy code kept only for a
+  one-time move goes stale.
 - **Needing administrator rights for anything.** A recomp is unzip and play, and the launcher never
   asks for them. See [On the player's PC](#on-the-players-pc).
 - **A self-updater or an update check that runs when `RECOMPLAUNCHER=1`.** The launcher installs
@@ -664,6 +665,10 @@ or when the launcher brings back their cloud save because the new place is empty
 "saves": ["{data}/saves"]
 ```
 
+Don't merge old entries into one or drop any: each old entry gets its own new place, in the same
+order. Backups and cloud saves match entries by position, so a copy from before restores only into
+the entry at the same position.
+
 This only follows places your file or the catalog names, not ones the launcher noticed on its own.
 
 #### Moving to `{data}`
@@ -671,9 +676,23 @@ This only follows places your file or the catalog names, not ones the launcher n
 When your game moves its data to `{data}`, list only the new place. Don't keep the old one anywhere
 in `recomplauncher.json`, inside `{install}` or outside it: not in `saves`, `folders`, `config` or
 logs, and not as an `if` that looks for an old copy. Don't copy the old files over yourself on first
-start either. Change the `saves` entry in place as above: the launcher's save backups and cloud
-saves carry the saves across, and a restore lands in the new place. A line in your changelog
-telling existing players is enough. An entry or copy code that's there only for a one-time move
+start either. Change the `saves` entries in place as above: the launcher's save backups and cloud
+saves carry the saves across, and a restore lands in the new place, when each old entry gets its
+own new place inside `{data}`, in the same order. So this:
+
+```json
+"saves": ["%APPDATA%/MyGame/saves", "{install}/settings.toml"]
+```
+
+becomes this, not just `["{data}"]`:
+
+```json
+"saves": ["{data}/saves", "{data}/settings.toml"]
+```
+
+A line in your changelog telling existing players is enough. If a project still merges or drops
+entries, copies from before won't restore into the new place, and its changelog line tells
+existing players that. An entry or copy code that's there only for a one-time move
 goes stale once everyone has moved, and nobody knows later whether it can go.
 
 ### `games`: several games in one release
