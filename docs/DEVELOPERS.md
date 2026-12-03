@@ -28,7 +28,7 @@ runs is completely set up without a `prepare` step.
 | Launch | Drop in a disc, it's checked and set up, Play starts the game directly | `inputs` and `start` |
 | Settings | Your video and gameplay settings on the game's page and in Big Picture mode | `config` and `settings` |
 | Preparation | Your own setup step that runs once before Play | `prepare` |
-| Verification | A "verified" badge when the player's copy matches a known dump | `dumps` |
+| Verification | A "verified" badge when the player's copy is the one your game needs | `check.ids` or `dumps` on the `game` input ([IDs for each console](#ids-for-each-console)) |
 
 The rule: use `start` to pass inputs the game reads when it starts. Add `prepare` only when your
 game has separate work to do before Play, like importing assets or recompiling from the player's
@@ -505,19 +505,58 @@ Which input for which file:
     file is recognised by its contents, not its extension. This is a content check only: it needs
     and adds no keys, and nothing is copied. A wrong build is refused with the build it found. Give
     it both formats, file and folder.
-  - `ids`: the IDs your game reads, as on the copy: a GameCube or Wii disc's (`"GZ2E01"`, or
-    `"GZ2"` for every region), an N64 cartridge's game code, a DS or Game Boy Advance cartridge's
-    4-letter game code from a `.nds` or `.gba` file (`"ACVE"`, the whole code with its region letter),
-    a PlayStation or PS2 disc's serial,
-    an extracted PS3, PS4 or PS5 game's title ID from its `param.sfo` (`"CUSA00242"`), or an Xbox
-    360 game's title ID (`"4D5307FA"`), read from the `default.xex` in a disc image or an extracted
-    folder, and from a DLC or Games on Demand package. Another game's copy is refused with the ID it
-    has. For an Xbox 360 game, use this rather than `file: "default.xex"`: every Xbox 360 disc has
-    that file, so only the ID tells the games apart. For a PS4 game, list every region's title ID next
-    to `file: "eboot.bin"`: every PS4 game has an `eboot.bin`, and a game's own title often has an
-    edition or subtitle your catalog name doesn't, so the ID is how the launcher finds the
-    player's folder. The developer check warns when a check by `eboot.bin` or `param.sfo` lists
-    no `ids`.
+  - `ids`: the IDs your game reads, as on the copy (see [IDs for each console](#ids-for-each-console)
+    below). Another game's copy is refused with the ID it has. For an Xbox 360 game, use this
+    rather than `file: "default.xex"`: every Xbox 360 disc has that file, so only the ID tells the
+    games apart. For a PS4 game, list every region's title ID next to `file: "eboot.bin"`: every
+    PS4 game has an `eboot.bin`, and a game's own title often has an edition or subtitle your
+    catalog name doesn't, so the ID is how the launcher finds the player's folder. The developer
+    check warns when a check by `eboot.bin` or `param.sfo` lists no `ids`.
+
+  A check covers the whole input, not one format. When one input takes copies from two consoles
+  (a Switch game or a PS4 folder, say), list both consoles' IDs in `ids`. Don't add
+  `nup_build_id` to such an input: with it set, every copy picked for that input is read as a
+  Switch build, so the PS4 folder would be refused.
+
+#### IDs for each console
+
+`ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) is what earns your game
+Verified Copies in the Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
+case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
+
+| Console | What to write in `ids` | Example | Where to find it on your copy |
+| --- | --- | --- | --- |
+| GameCube, Wii | The disc ID, or its first 3 letters for every region | `"GZ2E01"`, `"GZ2"` | The first 6 bytes of the disc; Dolphin shows it as the game's ID |
+| Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
+| Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
+| N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
+| DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
+| PlayStation, PS2 | The disc's serial | `"SLUS-21501"` | `SYSTEM.CNF` on the disc (the `BOOT` line), or the case |
+| PS3 | The title ID (`BL…`/`BC…` for discs, `NP…` for PSN games) | `"BLUS30443"` | `PARAM.SFO` in the game folder, usually also the folder's name |
+| PS4 | Every region's title ID | `"CUSA00242"` | `sce_sys/param.sfo`, usually also the folder's name |
+| PS5 | The title ID | `"PPSA21559"` | `sce_sys/param.json` |
+| Xbox 360 | The title ID (8 hex digits) | `"4D5307FA"` | The header of the `default.xex` on the disc or in the folder |
+
+Not read yet: original Xbox, 3DS, NES, SNES, Genesis and the other cartridge consoles in
+[GAME-SCANNER.md](GAME-SCANNER.md). Use `dumps` for those; an `ids` the launcher can't read off
+the copy isn't checked.
+
+A disc image, then an extracted PS4 game with every region, then an Xbox 360 disc:
+
+```json
+{ "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
+  "check": { "ids": ["GZ2E01", "GZ2P01"] } }
+```
+
+```json
+{ "id": "game", "label": "Your game folder (CUSA02320, CUSA02343 or CUSA02344)", "formats": [{ "type": "folder" }],
+  "check": { "file": "eboot.bin", "ids": ["CUSA02320", "CUSA02343", "CUSA02344"] } }
+```
+
+```json
+{ "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
+  "check": { "ids": ["4D5307E6"] } }
+```
 
 The same check is how the launcher finds copies in the player's folders, so a disc image named
 `backup-07.iso` is still found. A copy is checked when the player picks it, never again on Play.

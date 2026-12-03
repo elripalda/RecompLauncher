@@ -29,8 +29,8 @@ update this page in the same commit.**
 | Switch (`switch`) | `.xci`, `.nsp`; an extracted game (`exefs/main.npdm` and `exefs/main`, or the same under `base/`) inside a folder named `Switch` | File type; the `Switch` folder for an extracted game | Title ID from an `.nsp`'s ticket, else from the file name (`[01007300020FA800]`); from `main.npdm` for an extracted game; from the name only for an `.xci` | `.nsz`, `.xcz` |
 | Switch 2 (`switch2`) | `.nup`; `.xci` and `.nsp` too; an extracted game inside a folder named `Switch2` or `Switch 2` | File type (a `.nup` fits Switch or Switch 2) | Title ID from the file name (`04...`). The `nup_build_id` check is separate (see DEVELOPERS.md) | |
 | 3DS (`3ds`) | `.3ds`, `.cci`, `.cia`, `.cxi`; one in a zip or 7z | File type | None | `.3dsx`, `.app` |
-| DS (`ds`) | `.nds`; one in a zip or 7z | File type | None | `.dsi` |
-| Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | None | `.sgb` |
+| DS (`ds`) | `.nds`; one in a zip or 7z | File type | Game code from the header (`ACVE`). Nothing is read from a zipped ROM | `.dsi` |
+| Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | A `.gba`'s game code from the header (`BPEE`). None for `.gb` and `.gbc`, nor from a zipped ROM | `.sgb` |
 | NES (`nes`) | `.nes`, `.fds`, `.unf`; one in a zip or 7z | File type | None | |
 | SNES (`snes`) | `.sfc`, `.smc`; one in a zip or 7z | File type | None | `.bs`, `.st` |
 | Virtual Boy (`vb`) | `.vb`, `.vboy`; one in a zip or 7z | File type | None | |
