@@ -278,18 +278,27 @@ struct Store {
     fixes: u32,
 }
 
+/// An Xbox 360 game's achievement table numbers its achievements in 16 bits. A bigger number from
+/// the game is something else it handed out (Hard Corps: Uprising writes 65536 to its unlock file,
+/// most likely a gamer picture): not an achievement, so no popup and nothing kept or sent.
+pub const NATIVE_ID_MAX: u32 = 0xFFFF;
+
 /// One-time fixes to a store written by an older launcher.
 /// 1: native unlocks marked "earlier" may have come from another game's unlock file (the watcher
 /// used to take the newest file it saw before it knew the game's title id), and the remembered
 /// folders with them. Both go; the right earlier unlocks come back the next time each game runs,
 /// from its own file.
+/// 2: native unlocks with a number no achievement can have (see `NATIVE_ID_MAX`) go.
 fn fix_store(s: &mut Store) -> bool {
-    if s.fixes >= 1 {
+    if s.fixes >= 2 {
         return false;
     }
-    s.unlocks.retain(|u| !(u.source == "native" && u.earlier));
-    s.found.clear();
-    s.fixes = 1;
+    if s.fixes < 1 {
+        s.unlocks.retain(|u| !(u.source == "native" && u.earlier));
+        s.found.clear();
+    }
+    s.unlocks.retain(|u| !(u.source == "native" && u.id > NATIVE_ID_MAX));
+    s.fixes = 2;
     true
 }
 
@@ -1129,7 +1138,13 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
             if let Some(nid) = id {
                 // A native list can give its achievements its own ids: "native" says which is which.
                 let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
-                let mapped = list.as_ref().map(entries).unwrap_or_default().iter().find(|a| num(a, "native") == Some(nid as u64)).and_then(|a| num(a, "id")).map(|x| x as u32).unwrap_or(nid);
+                let on_list = list.as_ref().map(entries).unwrap_or_default();
+                let mapped = on_list.iter().find(|a| num(a, "native") == Some(nid as u64)).and_then(|a| num(a, "id")).map(|x| x as u32).unwrap_or(nid);
+                // Not a number an achievement can have, and the list doesn't name it: something else the game handed out.
+                if mapped > NATIVE_ID_MAX && !on_list.iter().any(|a| num(a, "id") == Some(mapped as u64)) {
+                    log_line(game, "*", &format!("{nid} from the game isn't an achievement (its table can't hold that number): left out"));
+                    return;
+                }
                 let earlier = m.get("earlier").and_then(Value::as_bool).unwrap_or(false);
                 record(app, game, mapped, "native", num(m, "frame"), earlier, None);
             }
@@ -1810,6 +1825,7 @@ struct RexWatch {
 }
 
 /// `[unlocked.<id>]` sections and their `filetime`, from ReXGlue's achievements/<TITLE ID>.toml.
+/// A number no achievement can have (see `NATIVE_ID_MAX`) is left out.
 pub fn parse_unlock_file(text: &str) -> BTreeMap<u32, u64> {
     let mut out = BTreeMap::new();
     let mut cur: Option<u32> = None;
@@ -1819,7 +1835,7 @@ pub fn parse_unlock_file(text: &str) -> BTreeMap<u32, u64> {
             cur = sec.trim().strip_prefix("unlocked.").and_then(|x| {
                 let x = x.trim().trim_matches('"');
                 x.strip_prefix("0x").or_else(|| x.strip_prefix("0X")).map(|h| u32::from_str_radix(h, 16).ok()).unwrap_or_else(|| x.parse().ok())
-            });
+            }).filter(|id| *id <= NATIVE_ID_MAX);
             if let Some(id) = cur {
                 out.entry(id).or_insert(0);
             }
@@ -3729,6 +3745,19 @@ mod tests {
         assert_eq!(st.found.len(), 1);
     }
 
+    #[test]
+    fn the_upgrade_drops_numbers_no_achievement_can_have() {
+        let u = |source: &str, id: u32| Unlock { game: "g".into(), id, source: source.into(), ..Default::default() };
+        // A store the first fix already ran on: what it found then stays.
+        let mut st = Store { unlocks: vec![u("native", 1), u("native", 65536), u("native", 65535), u("memory", 70000)], fixes: 1, ..Default::default() };
+        st.found.insert("g".into(), "%APPDATA%\\x".into());
+        assert!(fix_store(&mut st));
+        let ids: Vec<u32> = st.unlocks.iter().map(|u| u.id).collect();
+        assert_eq!(ids, vec![1, 65535, 70000]);
+        assert_eq!(st.found.len(), 1);
+        assert!(!fix_store(&mut st));
+    }
+
 
     #[test]
     fn rexglue_unlock_files_are_read() {
@@ -3739,6 +3768,16 @@ mod tests {
         assert_eq!(filetime_unix(116444736000000000), 0);
         assert!(m[&12] > m[&3]);
         assert!(title_file(Path::new("x/achievements/4D5307E6.toml")) && !title_file(Path::new("x/achievements/settings.toml")));
+    }
+
+    #[test]
+    fn a_number_no_achievement_can_have_is_left_out_of_the_unlock_file() {
+        // Hard Corps: Uprising: its real achievement 1, and 65536 next to it.
+        let t = "[unlocked.1]\nfiletime = 133756128000000000\n\n[unlocked.65536]\nfiletime = 133756128000000000\n\n[unlocked.0x10001]\n[unlocked.65535]\nfiletime = 133756200000000000\n";
+        let m = parse_unlock_file(t);
+        assert_eq!(m.keys().copied().collect::<Vec<u32>>(), vec![1, 65535]);
+        assert_eq!(m[&65535], filetime_unix(133756200000000000));
+        assert!(new_entries(t, &BTreeMap::new()).iter().all(|(id, _)| *id <= NATIVE_ID_MAX));
     }
 
     #[test]
