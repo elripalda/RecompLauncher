@@ -6924,6 +6924,8 @@ function applyLighter() {
   // only by default keeps its animations (the blur and moving pictures stay off).
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches && S.os !== 'linux';
   document.body.classList.toggle('still', st.lighter === true || reduce);
+  // Animated avatar rings on screen follow at once (player-card.js).
+  if (typeof window !== 'undefined' && window.pfRingsRefresh) window.pfRingsRefresh();
 }
 // Linux: some PCs draw the window slowly (the web view's safer way of drawing, mostly). Frames
 // are timed only while something moves (a scroll, a key, a click, the controller), and once
