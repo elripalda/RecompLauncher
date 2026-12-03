@@ -3343,12 +3343,58 @@ impl PlayFrom {
     }
 }
 
+/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
 pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    start_game_from(app, id, &PlayFrom::default())
+    start_game_from_shortcut(app, id, &PlayFrom::default())
 }
 
-fn start_game_from(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
-    start_game_with_monitor_context(app, id, from, None)
+/// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
+/// time it goes in or out (prepare_tv_mode, leave_tv_mode). BIG_PICTURE is only the last Play's.
+static LAUNCHER_IN_TV: AtomicBool = AtomicBool::new(false);
+
+/// Big Picture at start, as the launcher decides it for itself: `--desktop` wins, then Big Picture
+/// at start or `--bigpicture`, and only once setup is done (the first-run setup is in a window).
+fn launcher_starts_in_tv(args: &[String], start_in_tv: bool, setup_done: bool) -> bool {
+    let desktop = args.iter().any(|a| a == "--desktop");
+    let asked = start_in_tv || args.iter().any(|a| a == "--bigpicture");
+    let tv = !desktop && asked && setup_done;
+    LAUNCHER_IN_TV.store(tv, Ordering::Relaxed);
+    tv
+}
+
+fn launcher_in_tv(on: bool) {
+    LAUNCHER_IN_TV.store(on, Ordering::Relaxed);
+}
+
+/// A game started from a shortcut, a desktop shortcut, a second launch (`--play`) or the tray gets
+/// the mode the launcher is in now, as Play does, and not the mode the last Play left behind.
+fn shortcut_start_in_tv() -> bool {
+    LAUNCHER_IN_TV.load(Ordering::Relaxed)
+}
+
+fn start_game_from_shortcut(app: &AppHandle, id: &str, from: &PlayFrom) -> Res<()> {
+    let big_picture = shortcut_start_in_tv();
+    // As play() does, so what reads the last start's mode (the problem report, an update) agrees.
+    BIG_PICTURE.store(big_picture, Ordering::Relaxed);
+    let monitor = if big_picture { big_picture_game_monitor(app) } else { None };
+    start_game_with_monitor_context(app, id, from, big_picture, monitor)
+}
+
+/// The monitor a game started in Big Picture mode goes to: the one Big Picture uses (Windows).
+#[cfg(windows)]
+fn big_picture_game_monitor(app: &AppHandle) -> Option<display::MonitorInfo> {
+    let preference = app.state::<App>().lib.lock().unwrap().settings.tv_monitor.clone();
+    let monitors = display::enumerate_monitors(app);
+    let target = display::resolve_target_monitor(&monitors, Some(&preference));
+    if target.is_none() {
+        trail::note("Big Picture game monitor targeting skipped: no monitor was available");
+    }
+    target
+}
+
+#[cfg(not(windows))]
+fn big_picture_game_monitor(_app: &AppHandle) -> Option<display::MonitorInfo> {
+    None
 }
 
 /// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
@@ -3373,6 +3419,7 @@ fn start_game_with_monitor_context(
     app: &AppHandle,
     id: &str,
     from: &PlayFrom,
+    big_picture: bool,
     target_monitor: Option<display::MonitorInfo>,
 ) -> Res<()> {
     let st = app.state::<App>();
@@ -3731,7 +3778,7 @@ fn start_game_with_monitor_context(
     // its controller menus in Big Picture mode, say. The game's own `start.env` comes after.
     cmd.env("RECOMPLAUNCHER", "1")
         .env("RECOMPLAUNCHER_VERSION", env!("CARGO_PKG_VERSION"))
-        .env("RECOMPLAUNCHER_MODE", if BIG_PICTURE.load(Ordering::Relaxed) { "bigpicture" } else { "desktop" })
+        .env("RECOMPLAUNCHER_MODE", if big_picture { "bigpicture" } else { "desktop" })
         .env("RECOMPLAUNCHER_PAD", profile::pad_now());
     // The one folder a game writes everything to ({data}), for a game whose developer wrote it a
     // recomplauncher.json. Easy Setup skipped too: where its saves go mustn't change with how it
@@ -3911,7 +3958,7 @@ fn start_game_with_monitor_context(
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
     // the game closes.
     // The player can ask for the same on the desktop (Settings, While Playing).
-    let from_bp = BIG_PICTURE.load(Ordering::Relaxed) || minimize;
+    let from_bp = big_picture || minimize;
     if from_bp {
         let a = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -5295,25 +5342,32 @@ fn group_cpu_time(group: u32) -> u64 {
     total
 }
 
-/// A /proc/<pid>/stat line's CPU time (utime + stime), when the process is in the group. The
-/// program's name, in brackets, can hold spaces: the fields are counted after its last ')'.
+/// A /proc/<pid>/stat line's CPU time (utime + stime, and cutime + cstime: the children it has
+/// already waited for), when the process is in the group. Without the children's time the group's
+/// total drops each time a short-lived child (a compiler run) ends, and a build made of many of
+/// them reads as idle. The program's name, in brackets, can hold spaces: the fields are counted
+/// after its last ')'.
 #[cfg(any(target_os = "linux", test))]
 fn stat_cpu_in_group(stat: &str, group: u32) -> Option<u64> {
     let (_, rest) = stat.rsplit_once(')')?;
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th.
+    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th,
+    // cutime and cstime the 16th and 17th.
     if fields.get(2)?.parse::<u32>().ok()? != group {
         return None;
     }
-    let user: u64 = fields.get(11)?.parse().ok()?;
-    let system: u64 = fields.get(12)?.parse().ok()?;
-    Some(user + system)
+    let mut total = 0u64;
+    for f in 11..=14 {
+        total += fields.get(f)?.parse::<u64>().ok()?;
+    }
+    Some(total)
 }
 
 /// The same on a Mac, which has no /proc: what `ps` says for the group, in hundredths of a second.
+/// `-S` adds in the children each process has already waited for, as on Linux.
 #[cfg(all(unix, not(target_os = "linux")))]
 fn group_cpu_time(group: u32) -> u64 {
-    let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
+    let Ok(out) = std::process::Command::new("ps").args(["-A", "-S", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
     let text = String::from_utf8_lossy(&out.stdout);
     let mut total = 0u64;
     for line in text.lines() {
@@ -5520,8 +5574,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 return Ok(());
             }
             let gone = !left_running();
-            h.look(&cpu_time, heard);
-            let idle = h.idle_for() > idle_for;
+            let now = Instant::now();
+            h.look(now, &cpu_time, heard);
+            let idle = h.idle_for(now) > idle_for;
             // Its last program ended right after writing the last of them.
             if gone && built() == Some(true) {
                 return Ok(());
@@ -5545,7 +5600,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             // when its program is, as before.
             if s.success() && left && built() == Some(false) {
                 trail::note("Setup step's program ended and left its build running: waiting for its done files.");
-                handoff = Some(Handoff::new(cpu_time()));
+                handoff = Some(Handoff::new(cpu_time(), Instant::now()));
                 continue;
             }
             // What the step started and left running (a helper) goes on with the temp folder it
@@ -5570,13 +5625,26 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             }
             return Err(step_failed(&code, &said));
         }
-        // No time limit: a full build on a Steam Deck can take hours. Only a step that has printed
-        // nothing for SILENT_FOR is given up on, and Cancel stops it any time.
-        if stopped() || heard.elapsed() > SILENT_FOR {
+        if let Some(why) = step_given_up(stopped(), handoff.is_some(), heard.elapsed()) {
             end_step(&mut child);
-            return Err(if stopped() { "Stopped.".into() } else { "Its setup step stopped answering: it printed nothing for an hour.".into() });
+            return Err(why.into());
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+
+/// Why the wait for a setup step ends now, if it does. No time limit: a full build on a Steam Deck
+/// can take hours. Cancel stops it any time, and a step that has printed nothing for SILENT_FOR is
+/// given up on. Not once it has handed off: a builder started with no output (like `pythonw`)
+/// never prints while it works, so the hand-off's own check (nothing printed and no CPU used for
+/// HANDOFF_IDLE_FOR) decides when it has stopped.
+fn step_given_up(stopped: bool, handing_off: bool, quiet_for: std::time::Duration) -> Option<&'static str> {
+    if stopped {
+        Some("Stopped.")
+    } else if !handing_off && quiet_for > SILENT_FOR {
+        Some("Its setup step stopped answering: it printed nothing for an hour.")
+    } else {
+        None
     }
 }
 
@@ -5595,28 +5663,27 @@ struct Handoff {
 }
 
 impl Handoff {
-    fn new(cpu: u64) -> Self {
-        let now = Instant::now();
+    fn new(cpu: u64, now: Instant) -> Self {
         Handoff { cpu, busy: now, looked: now, heard: now, shown: None }
     }
 
     /// Notes what it did since: printed (`heard`), or used more CPU time (read every CPU_EVERY).
-    fn look(&mut self, cpu_time: &dyn Fn() -> u64, heard: Instant) {
+    fn look(&mut self, now: Instant, cpu_time: &dyn Fn() -> u64, heard: Instant) {
         self.heard = self.heard.max(heard);
-        if self.looked.elapsed() < CPU_EVERY {
+        if now.saturating_duration_since(self.looked) < CPU_EVERY {
             return;
         }
-        self.looked = Instant::now();
+        self.looked = now;
         let cpu = cpu_time();
         if cpu > self.cpu {
-            self.busy = self.looked;
+            self.busy = now;
         }
         self.cpu = cpu;
     }
 
     /// How long it has done nothing: no line printed, no CPU time used.
-    fn idle_for(&self) -> std::time::Duration {
-        self.busy.max(self.heard).elapsed()
+    fn idle_for(&self, now: Instant) -> std::time::Duration {
+        now.saturating_duration_since(self.busy.max(self.heard))
     }
 
     /// "Still building…", with the last line it printed under it, kept at the step's last %.
@@ -7104,21 +7171,8 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         }
     }
     ready_look(&app, &id).await;
-    #[cfg(windows)]
-    let monitor = if from_big_picture {
-        let preference = app.state::<App>().lib.lock().unwrap().settings.tv_monitor.clone();
-        let monitors = display::enumerate_monitors(&app);
-        let target = display::resolve_target_monitor(&monitors, Some(&preference));
-        if target.is_none() {
-            trail::note("Big Picture game monitor targeting skipped: no monitor was available");
-        }
-        target
-    } else {
-        None
-    };
-    #[cfg(not(windows))]
-    let monitor = None;
-    start_game_with_monitor_context(&app, &full, &PlayFrom::default(), monitor)
+    let monitor = if from_big_picture { big_picture_game_monitor(&app) } else { None };
+    start_game_with_monitor_context(&app, &full, &PlayFrom::default(), from_big_picture, monitor)
 }
 
 /// The game being played in each running recomp, by recomp id: its full id when it's one of
@@ -10129,11 +10183,13 @@ fn list_monitors(app: AppHandle) -> Res<Vec<display::MonitorInfo>> {
 
 #[tauri::command]
 fn prepare_tv_mode(app: AppHandle, monitor_id: Option<String>) -> Res<display::MonitorInfo> {
+    launcher_in_tv(true);
     display::prepare_tv_mode(&app, monitor_id).map_err(Error::Msg)
 }
 
 #[tauri::command]
 fn leave_tv_mode(app: AppHandle) -> Res<()> {
+    launcher_in_tv(false);
     display::leave_tv_mode(&app).map_err(Error::Msg)
 }
 
@@ -11162,7 +11218,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
                 }
                 ready_look(&app, &rid).await;
                 let sync = cloud::sync_quiet(&app, &id).await;
-                if let Err(e) = sync.and_then(|()| start_game_from(&app, &id, &from)) {
+                if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                     show_main(&app);
                     let _ = app.emit("toast", e.to_string());
                 }
@@ -11171,6 +11227,8 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
         None => {
             show_main(app);
             if argv.iter().any(|a| a == "--bigpicture") {
+                // The game a shortcut starts from now on follows it, without waiting for the page.
+                launcher_in_tv(true);
                 let _ = app.emit("bigpicture", true);
             }
         }
@@ -11452,7 +11510,7 @@ pub fn run() {
                 let _ = lib.save(&dir);
             }
             // Big Picture at start only once setup is done: the first-run setup is always in a window.
-            let tv = !std::env::args().any(|a| a == "--desktop") && (lib.settings.start_in_tv || std::env::args().any(|a| a == "--bigpicture")) && lib.settings.setup_done;
+            let tv = launcher_starts_in_tv(&std::env::args().collect::<Vec<_>>(), lib.settings.start_in_tv, lib.settings.setup_done);
             // ReShade left in a game's folder by a start that didn't finish (the launcher closed
             // while the game ran): taken away now.
             {
@@ -11626,7 +11684,7 @@ pub fn run() {
                         }
                         ready_look(&handle, &rid).await;
                         let sync = cloud::sync_quiet(&handle, &id).await;
-                        if let Err(e) = sync.and_then(|()| start_game_from(&handle, &id, &from)) {
+                        if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
                             let _ = handle.emit("toast", e.to_string());
                         }
@@ -11730,7 +11788,7 @@ pub fn run() {
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
-            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
+            recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             convert_plan,
             convert_copy,
@@ -11825,6 +11883,77 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    /// The launcher's mode is one value for the whole process, so the tests that set it take turns.
+    static LAUNCHER_MODE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn launcher_mode_turn() -> std::sync::MutexGuard<'static, ()> {
+        LAUNCHER_MODE_TURN.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn play_args(extra: &[&str]) -> Vec<String> {
+        ["recomplauncher", "--play", "example-game"].iter().chain(extra).map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_play_start_with_the_launcher_in_big_picture_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&["recomplauncher".to_string()], false, true);
+        super::launcher_in_tv(true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_play_start_with_the_launcher_on_the_desktop_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&["recomplauncher".to_string()], true, true);
+        super::launcher_in_tv(false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_start_after_a_play_in_big_picture_follows_the_launcher_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::BIG_PICTURE.store(true, std::sync::atomic::Ordering::Relaxed);
+        super::launcher_in_tv(false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_big_picture_at_start_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&[]), true, true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_without_big_picture_at_start_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_in_tv(true);
+        super::launcher_starts_in_tv(&play_args(&[]), false, true);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_bigpicture_is_in_big_picture() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--bigpicture"]), false, true);
+        assert!(super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_with_desktop_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--desktop"]), true, true);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_cold_play_start_before_setup_is_done_is_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::launcher_starts_in_tv(&play_args(&["--bigpicture"]), true, false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
     #[test]
     fn install_states_give_a_page_that_missed_a_message_where_each_install_is() {
         use super::install::Progress;
@@ -14233,6 +14362,53 @@ mod prepare_env_tests {
         let stat = "4242 (my (odd) prog) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 0 0 20 0 1 0 100 0 0";
         assert_eq!(stat_cpu_in_group(stat, 4200), Some(42));
         assert_eq!(stat_cpu_in_group(stat, 4201), None);
+    }
+
+    /// A builder that prints nothing (started with no output, like `pythonw`) but keeps using the
+    /// CPU is waited for well past SILENT_FOR. Once it stops using the CPU, the hand-off's own check
+    /// gives up on it after HANDOFF_IDLE_FOR, not the hour.
+    #[test]
+    fn a_quiet_handoff_using_the_cpu_outlasts_the_hour() {
+        let start = Instant::now();
+        // Its last line was printed when it handed off.
+        let heard = start;
+        let cpu = std::cell::Cell::new(0u64);
+        let mut h = Handoff::new(0, start);
+        let mut t = std::time::Duration::ZERO;
+        while t < SILENT_FOR * 3 {
+            t += CPU_EVERY;
+            cpu.set(cpu.get() + 1);
+            let now = start + t;
+            h.look(now, &|| cpu.get(), heard);
+            assert!(h.idle_for(now) <= HANDOFF_IDLE_FOR, "busy at {t:?}");
+            assert_eq!(step_given_up(false, true, t), None, "kept at {t:?}");
+        }
+        let busy_until = t;
+        while h.idle_for(start + t) <= HANDOFF_IDLE_FOR {
+            t += CPU_EVERY;
+            h.look(start + t, &|| cpu.get(), heard);
+            assert_eq!(step_given_up(false, true, t), None);
+        }
+        assert!(t - busy_until <= HANDOFF_IDLE_FOR + CPU_EVERY, "idle after {:?}", t - busy_until);
+        // Cancel still ends a hand-off.
+        assert_eq!(step_given_up(true, true, t), Some("Stopped."));
+    }
+
+    /// A step that hasn't handed off is given up on once it has printed nothing for SILENT_FOR.
+    #[test]
+    fn a_step_silent_for_an_hour_is_given_up_on() {
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(step_given_up(false, false, SILENT_FOR - second), None);
+        assert_eq!(step_given_up(false, false, SILENT_FOR + second), Some("Its setup step stopped answering: it printed nothing for an hour."));
+        assert_eq!(step_given_up(true, false, second), Some("Stopped."));
+    }
+
+    /// A make that has waited for its compiler runs: their time (cutime 70, cstime 8) counts, so the
+    /// group's total doesn't drop when a compiler run ends.
+    #[test]
+    fn a_proc_stat_line_counts_the_children_it_waited_for() {
+        let stat = "4242 (make) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 70 8 20 0 1 0 100 0 0";
+        assert_eq!(stat_cpu_in_group(stat, 4200), Some(120));
     }
 
     #[test]

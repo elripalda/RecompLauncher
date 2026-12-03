@@ -151,17 +151,21 @@
     fit();
   }
   window.tvInsets = () => { if (TV.on) readCut(); };
+  // The announcement bar's button, for a game the launcher has (announce.js).
+  window.tvGame = (id) => { if (TV.on) go('game', id); };
   function fit() {
     const st = stage();
     if (!st) return;
     const [w, h] = stageSize();
     // Scaled to fit the 16:9 size, then stretched to the screen's own shape, so a 16:10 Steam Deck
     // or an ultrawide is filled edge to edge instead of getting bands.
-    const k = Math.min(innerWidth / w, innerHeight / h);
+    // The space it has: the window, less the announcement bar over it when one's up (announce.js).
+    const vw = root.clientWidth || innerWidth, vh = root.clientHeight || innerHeight;
+    const k = Math.min(vw / w, vh / h);
     // Mid-switch to full screen the window can measure nothing for a moment: sized again shortly,
     // rather than drawn at no size (only the sound, nothing to see).
     if (!(k > 0) || !isFinite(k)) { clearTimeout(fit.again); fit.again = setTimeout(fit, 120); return; }
-    const W = Math.round(innerWidth / k), H = Math.round(innerHeight / k);
+    const W = Math.round(vw / k), H = Math.round(vh / k);
     st.style.width = W + 'px';
     st.style.height = H + 'px';
     st.style.setProperty('--H', H + 'px');

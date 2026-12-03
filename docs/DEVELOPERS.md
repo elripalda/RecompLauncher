@@ -992,7 +992,9 @@ settings are written. It runs again whenever the player changes their copy.
   text after it shows under the step.
 - Print progress lines and errors in UTF-8. The launcher reads what your step prints as UTF-8.
 - There's no time limit: a full build on a Steam Deck can take hours. A step that prints nothing at
-  all for an hour is taken as stuck and stopped, so print a line now and then on long work.
+  all for an hour is taken as stuck and stopped, so print a line now and then on long work. Once
+  your step has handed off (below), the hour no longer counts: what it left running is waited for
+  as long as it prints or uses the CPU.
 - Exit with 0 when it worked. Anything else shows as a failed setup: the player sees "Its setup
   step stopped with code N.", the last 10 lines your step printed (stdout and stderr, `progress`
   lines and colour codes left out) and two buttons: Copy puts those lines with the game, its

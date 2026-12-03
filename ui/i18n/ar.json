@@ -3867,6 +3867,7 @@
  "Checked {n} hours ago": "تم التحقق قبل ساعتين|تم التحقق قبل {n} ساعات|تم التحقق قبل {n} ساعة|تم التحقق قبل {n} ساعة",
  "No Reports for This Game": "لا بلاغات لهذه اللعبة",
  "Its developer doesn't take reports for games run from a launcher.": "مطوّرها لا يقبل البلاغات عن الألعاب التي تُشغَّل من مشغّل.",
+ "Announcement": "إعلان",
  "Anything our team should know": "ما ينبغي أن يعرفه فريقنا",
  "Every achievement unlocked": "فُتحت كل الإنجازات",
  "Loading the profile…": "جارٍ تحميل الملف الشخصي…",
