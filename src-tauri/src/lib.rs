@@ -5295,25 +5295,32 @@ fn group_cpu_time(group: u32) -> u64 {
     total
 }
 
-/// A /proc/<pid>/stat line's CPU time (utime + stime), when the process is in the group. The
-/// program's name, in brackets, can hold spaces: the fields are counted after its last ')'.
+/// A /proc/<pid>/stat line's CPU time (utime + stime, and cutime + cstime: the children it has
+/// already waited for), when the process is in the group. Without the children's time the group's
+/// total drops each time a short-lived child (a compiler run) ends, and a build made of many of
+/// them reads as idle. The program's name, in brackets, can hold spaces: the fields are counted
+/// after its last ')'.
 #[cfg(any(target_os = "linux", test))]
 fn stat_cpu_in_group(stat: &str, group: u32) -> Option<u64> {
     let (_, rest) = stat.rsplit_once(')')?;
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th.
+    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th,
+    // cutime and cstime the 16th and 17th.
     if fields.get(2)?.parse::<u32>().ok()? != group {
         return None;
     }
-    let user: u64 = fields.get(11)?.parse().ok()?;
-    let system: u64 = fields.get(12)?.parse().ok()?;
-    Some(user + system)
+    let mut total = 0u64;
+    for f in 11..=14 {
+        total += fields.get(f)?.parse::<u64>().ok()?;
+    }
+    Some(total)
 }
 
 /// The same on a Mac, which has no /proc: what `ps` says for the group, in hundredths of a second.
+/// `-S` adds in the children each process has already waited for, as on Linux.
 #[cfg(all(unix, not(target_os = "linux")))]
 fn group_cpu_time(group: u32) -> u64 {
-    let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
+    let Ok(out) = std::process::Command::new("ps").args(["-A", "-S", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
     let text = String::from_utf8_lossy(&out.stdout);
     let mut total = 0u64;
     for line in text.lines() {
@@ -14233,6 +14240,14 @@ mod prepare_env_tests {
         let stat = "4242 (my (odd) prog) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 0 0 20 0 1 0 100 0 0";
         assert_eq!(stat_cpu_in_group(stat, 4200), Some(42));
         assert_eq!(stat_cpu_in_group(stat, 4201), None);
+    }
+
+    /// A make that has waited for its compiler runs: their time (cutime 70, cstime 8) counts, so the
+    /// group's total doesn't drop when a compiler run ends.
+    #[test]
+    fn a_proc_stat_line_counts_the_children_it_waited_for() {
+        let stat = "4242 (make) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 70 8 20 0 1 0 100 0 0";
+        assert_eq!(stat_cpu_in_group(stat, 4200), Some(120));
     }
 
     #[test]
