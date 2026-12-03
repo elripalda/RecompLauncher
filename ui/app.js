@@ -5794,6 +5794,8 @@ function morphNode(o, n) {
   // A picture that's already showing stays shown when its markup comes back without the mark
   // (its load event won't fire again for the same file): the blank covers after a redraw.
   const shown = o.tagName === 'IMG' && o.classList.contains('ld') && o.getAttribute('src') === n.getAttribute('src');
+  // The same picture softened as a backdrop (heroSoft) stays softened.
+  const soft = shown && o.classList.contains('soft');
   for (const a of Array.from(o.attributes)) {
     // Inline styles the layout code sets after a draw (grid columns, title sizes) stay until it sets them again.
     if (!n.hasAttribute(a.name) && a.name !== 'style') o.removeAttribute(a.name);
@@ -5803,6 +5805,7 @@ function morphNode(o, n) {
   for (const a of Array.from(n.attributes)) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
   if (lit && !o.classList.contains('pad-focus')) o.classList.add('pad-focus');
   if (shown && !o.classList.contains('ld')) o.classList.add('ld');
+  if (soft && !o.classList.contains('soft')) o.classList.add('soft');
   const tag = o.tagName;
   if (tag === 'INPUT') {
     if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.hasAttribute('checked');
@@ -10393,8 +10396,15 @@ document.addEventListener('contextmenu', (e) => {
   menu(at, [{ act: 'refresh', label: t('Refresh'), icon: 'refresh' }, { act: 'go-settings', label: t('Settings'), icon: 'gear' }, { act: 'about', label: t('About RecompLauncher'), icon: 'info' }]);
 });
 $('#brand').addEventListener('click', () => aboutModal());
+// The art at the top of a game's page is drawn far wider than some pictures are (a small header,
+// or the cover standing in when there's no art). Stretched that much it looks blurry, so it's
+// softened into a backdrop instead of shown sharp.
+function heroSoft(im) {
+  if (!im.matches('.gp-hero>img') || !im.naturalWidth || !im.clientWidth) return;
+  im.classList.toggle('soft', im.naturalWidth < im.clientWidth * 0.6);
+}
 // Pictures fade in as they arrive instead of popping in.
-document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) { e.target.classList.add('ld'); LOADED.add(e.target.getAttribute('src')); } }, true);
+document.addEventListener('load', (e) => { if (e.target instanceof HTMLImageElement) { e.target.classList.add('ld'); LOADED.add(e.target.getAttribute('src')); heroSoft(e.target); } }, true);
 // A picture that couldn't be had (the site was busy, the connection dropped) is asked for again a
 // little later, a few times, instead of leaving an empty tile until the page is drawn again.
 const RETRY_AFTER = [5000, 30000, 75000, 150000];
@@ -10409,6 +10419,7 @@ document.addEventListener('error', (e) => {
 // Pictures in a part of the page that was just redrawn: one that's in but was never shown gets shown.
 function reviveIn(root) {
   for (const im of (root || document).querySelectorAll('img')) {
+    if (im.complete && im.naturalWidth > 0) heroSoft(im);
     if (im.complete && im.naturalWidth > 0 && !im.classList.contains('ld')) { im.classList.add('ld'); LOADED.add(im.getAttribute('src')); }
   }
 }
