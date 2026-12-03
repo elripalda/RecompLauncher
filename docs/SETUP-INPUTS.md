@@ -1,8 +1,8 @@
-# Named Easy Setup inputs and shared keys
+# Named Easy Setup inputs and keys
 
 This extension to format 1 lets a project ask for multiple discs, required updates and optional
 DLC as separate named inputs. Easy Setup shows them in steps: **Game** (**Discs** when there are
-several) with the required files and shared keys, **Add-ons** with the optional ones, and
+several) with the required files and keys, **Add-ons** with the optional ones, and
 **Extras** with `prepare.options` and NVIDIA DLSS. A step with nothing in it isn't shown, so four
 discs and three DLC files are two pages, and a game that needs one file is one. Each file is a row
 (or, when the game needs just one, a box) with its buttons on it; a file found or kept from before
@@ -26,19 +26,33 @@ Which input for which file:
    count all go by role `disc`.
 3. **DLC:** `"role": "dlc"`, `"optional": true`, one input per package (`dlc1`, `dlc2`, ...).
 4. **An update:** `"role": "update"`, usually with `into` and `name`.
-5. **Keys:** a `shared` input (`switch.prod-keys` ...), never a file of the game's own the player picks.
+5. **Keys:** `"role": "key"` with `"formats": [{"type": "file", "extensions": ["keys"]}]`, one input
+   per file (`prod.keys` and `title.keys` are two rows). The player picks it for this game, like
+   any other file; nothing is kept for every game. Name it in `requires` on the formats that need
+   it, so only those ask for it (see below). The Wii U common key is the one key still `shared`.
 6. **A folder input only when the copy is a folder** (an extracted PS3 game, a Switch game's
    `exefs` and `romfs`); never a folder of discs or DLC. One file per input, one argument per
    file, the flag and the file together (`--disc2={input:disc2}`).
+7. **One other file or folder only your project needs** (a console's firmware folder your setup
+   reads for one format of the game): `"role": "other"`, passed unchecked; your setup checks it.
+   Never the game, a disc, DLC, an update or keys. See
+   [below](#a-file-or-folder-only-your-project-needs-role-other).
 
 ## Scope constraint for maintainers and coding agents
 
-**Do not expand this feature into a BIOS/firmware manager.** The agreed implementation supports
-four shared types: `switch.prod-keys`, `switch.title-keys`, `wiiu.common-key`, and `nvidia.dlss`.
-The runtime and JSON schema use a closed allowlist. BIOS images, firmware bundles, fonts, system
-libraries, emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope.
-Adding any shared type, or any other automatic download, requires a separate explicit
-user/maintainer decision; research notes are not authorization to implement their other findings.
+**The launcher never manages BIOS or firmware.** It never fetches, stores across games, checks,
+unpacks or hashes a BIOS image, a firmware bundle, fonts or system libraries. A project that needs
+one such file or folder may ask the player for it with [role `other`](#a-file-or-folder-only-your-project-needs-role-other):
+the launcher passes the path the player picked to that project's setup, remembers it for that game
+only, and leaves every check to the project.
+
+The shared types stay closed: `wiiu.common-key` and `nvidia.dlss`. The runtime and JSON schema use
+a closed allowlist. Switch `prod.keys` and `title.keys` stopped being shared (maintainer's
+decision, 2026-12-02): they're a file input per game. `switch.prod-keys` and `switch.title-keys`
+are still read in older files, as that file input (see below), but new files shouldn't write them.
+Emulator profiles, Switch 2 key compatibility and provider/cloud sync are out of scope. Adding any
+shared type, or any other automatic download, requires a separate explicit user/maintainer
+decision; research notes are not authorization to implement their other findings.
 
 `nvidia.dlss` is that decision, made by the maintainer for NVIDIA DLSS only (Beta 37): the one
 shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NVIDIA files
@@ -51,45 +65,171 @@ or mark a multidisc set as a verified dump. Labels come from the manifest and th
 The project's prepare program must perform its own content validation. An input with `dumps` is
 read whole and compared by CRC32 (see below); nothing else is.
 
-## Conditional keys: never inferred from NSP/XCI
+## Keys, only for XCI/NSP: never inferred from the extension
+
+Switch recomps take a `.nup` (unencrypted, no keys needed) and ask for keys only for an XCI or NSP,
+through `requires`:
 
 ```json
 {
   "format": 1,
   "inputs": [
     {
-      "id": "base",
-      "label": "Your game",
+      "id": "game",
+      "label": "Your game (.nup, or .xci/.nsp with keys)",
       "formats": [
-        {"type": "folder"},
-        {"type": "file", "extensions": ["nsp", "xci"], "requires": ["keys"]}
+        {"type": "file", "extensions": ["nup"]},
+        {"type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"]}
       ]
     },
-    {"id": "keys", "label": "Nintendo Switch prod.keys", "role": "key", "shared": "switch.prod-keys"}
+    {"id": "prod", "label": "Your Switch's prod.keys", "role": "key",
+     "formats": [{"type": "file", "extensions": ["keys"]}]},
+    {"id": "title", "label": "Your Switch's title.keys", "role": "key",
+     "formats": [{"type": "file", "extensions": ["keys"]}]}
   ],
-  "start": {"program": ["example.exe"], "args": ["--game={input:base}", "--keys={input:keys}"]}
+  "prepare": {"program": ["setup.exe"],
+    "args": ["--game={input:game}", "--prod-keys={input:prod}", "--title-keys={input:title}"]}
 }
 ```
 
 This is an illustrative integration: use arguments that the actual project supports.
 
-- Selecting a folder does not activate the keys input.
-- Selecting an NSP/XCI activates `keys` because **this profile explicitly declared the dependency**.
-- An NSP/XCI declaration without `requires` never creates a keys prompt.
-- An imported compatible key file is reused automatically by every project declaring that type.
-  There is no repeated opt-in per game. Missing files prompt once; replacement is available in
-  Easy Setup. The UI explains that the central copy is local and used by compatible projects.
-- A shared key not referenced by any format's `requires` is unconditional. Shared inputs cannot
-  be optional features. Defer optional system resources rather than adding them here.
-- Requirements refer only to shared-key input IDs. Recursive dependencies and arbitrary resource
-  dependencies are not supported. File extension rules must not overlap.
+- Picking a .nup does not ask for keys, and their arguments are left out.
+- Picking an XCI/NSP asks for `prod` and `title` because **this profile explicitly declared the
+  dependency**. An XCI/NSP format without `requires` never asks for keys.
+- A key is a file the player picks for this game, kept in that game's `setup_inputs` like any
+  other pick. Another game that needs keys asks for them again: nothing is kept or reused across
+  games. If the file is moved or deleted, it's asked for again.
+- An input no format's `requires` names is always shown.
+- File extension rules must not overlap.
+- **Older files:** `{"role": "key", "shared": "switch.prod-keys"}` (or `"switch.title-keys"`) is
+  still read, as exactly this input: a `.keys` file picked for that game, which `requires` can
+  name. Nothing is kept for every game any more. New files write the form above, not `shared`.
 
 The NSP container's name/extension does not establish encryption state. `prod.keys` is a keyset,
 not a universal guarantee of successful decryption. Some packages need title rights from a ticket
 or `title.keys`. The project decides what its reader needs and validates generation, rights ID,
-game version and supported package layout. The launcher checks keys-file shape, not decryption.
+game version and supported package layout. The launcher doesn't read a Switch keys file at all.
 A prepare failure remains a failure, preserves selected inputs, and allows changing the key file
 before retrying. No guessed firmware-version database or automatic title-key extraction is added.
+
+## `requires`: an input shown only for some files
+
+A format's `requires` lists inputs of this profile that are shown only while a file of that format
+is picked. It isn't only for keys: it can name **any input**, of any role, required or optional,
+and any input's formats can use it, not only the game's.
+
+- A row a format names is shown while a file of that format is picked in a row that's shown
+  itself. A required one then holds Set Up until it's picked, like any required row. An optional
+  one shows in Add-ons.
+- `requires` only shows rows. It never picks a file and never blocks anything except through the
+  row it shows. A file left picked in a row that isn't shown any more is not passed, and asks for
+  nothing.
+- An input can't require itself, directly or through others (A requires B requires A): the
+  launcher refuses the file. A name that isn't an input of this profile is refused too, and so is
+  the game's copy (the copy box, or Disc 1): it's picked first, so it can't wait for another row.
+
+A title update only an XCI needs (a .nup holds it), and DLC offered only with an XCI:
+
+```json
+{"id": "game", "label": "Your game (.nup or .xci)",
+ "formats": [{"type": "file", "extensions": ["nup"]},
+             {"type": "file", "extensions": ["xci"], "requires": ["update", "dlc", "prod"]}]},
+{"id": "update", "label": "The update (.nsp)", "role": "update",
+ "formats": [{"type": "file", "extensions": ["nsp"]}]},
+{"id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true,
+ "formats": [{"type": "file", "extensions": ["nsp"]}]}
+```
+
+An optional input can ask for the keys too. Here a player with a .nup sees prod.keys only once they
+add DLC that is an encrypted .nsp; DLC already unpacked to a folder needs none:
+
+```json
+{"id": "dlc", "label": "The DLC (optional)", "role": "dlc", "optional": true,
+ "formats": [{"type": "folder"},
+             {"type": "file", "extensions": ["nsp"], "requires": ["prod"]}]}
+```
+
+An optional input whose role or shared type the launcher doesn't know (from a newer SDK) is skipped
+and taken out of every format's `requires`, so the rest of the file still loads. Launchers from
+before this change refuse a file whose `requires` names anything but a required key.
+
+## A file or folder only your project needs (role `other`)
+
+Some setups need one more thing from the player's console that isn't the game: a firmware folder
+to read fonts from, say, and only for one format of the game. Ask for it with `"role": "other"`:
+
+```json
+{
+  "format": 1,
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your game (.xci, .nsp or .nup)",
+      "formats": [
+        {"type": "file", "extensions": ["xci"], "requires": ["keys"]},
+        {"type": "file", "extensions": ["nsp", "nup"], "requires": ["keys", "firmware"]}
+      ]
+    },
+    {"id": "keys", "label": "prod.keys from your own Nintendo Switch", "role": "key",
+     "formats": [{"type": "file", "extensions": ["keys"]}]},
+    {
+      "id": "firmware",
+      "label": "Your Switch's firmware folder",
+      "help": "The folder of .nca files you dumped from your own console. An XCI doesn't need it.",
+      "role": "other",
+      "formats": [{"type": "folder"}]
+    }
+  ],
+  "prepare": {
+    "program": ["setup.exe"],
+    "args": ["--game={input:game}", "--keys={input:keys}", "--firmware={input:firmware}"]
+  }
+}
+```
+
+- `label` says what to choose; `help` (optional, any input) is a line under it: where the player
+  finds it, what it's for. Both are shown as written.
+- `formats`: `{"type": "file", "extensions": [...]}`, `{"type": "folder"}`, or both for either.
+  The launcher checks only that it's there and is that kind (and extension). It never reads,
+  unpacks, hashes or compares it: no `check`, `dumps`, `extract`, `sha256` or `contains`. Its
+  own formats can name `requires`, like any input's. It isn't a shared type: it's kept for this
+  game only.
+- **Shown only when needed:** a format's [`requires`](#requires-an-input-shown-only-for-some-files)
+  can name it. Above, the firmware row shows only while an NSP or a NUP is picked (in the box too,
+  before Set Up); with an XCI it isn't asked for and `--firmware=...` is left out. Launchers from
+  before role `other` refuse a file with a required one, and one that names an optional one in
+  `requires`.
+- A required one holds Set Up until it's chosen; an optional one (`"optional": true`) sits in
+  Add-ons. It's a row on the setup screen (desktop and Big Picture) and on Before you play.
+- Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.
+- Remembered with the game's other picks (`setup_inputs`): updates and Finish the Update don't ask
+  again. Moved or deleted since, it's asked for again the way any other file is, unless the game
+  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, a file
+  only a format of the copy asks for isn't asked for either: your step builds from what it kept.
+- **Your setup checks it.** The launcher hands it over unchecked, so a wrong file or folder is
+  yours to refuse: print `wrong-input <id> <reason>` and exit with a code other than 0 (below).
+
+Use it for one file or folder your project needs that no other role covers. **Never** for the
+game itself, a disc, DLC or an update (`game`, `disc`, `dlc`, `update`), nor for keys (role `key`):
+those have their own roles, checks and steps. And never to have the launcher fetch or keep
+anything for several games: that's a shared type, and the list is closed.
+
+### Saying which file is wrong
+
+A setup step that finds one of its files wrong prints, before it exits with a code other than 0:
+
+```sh
+echo "wrong-input firmware No .nca files in that folder. Choose the folder you dumped from your Switch."
+exit 1
+```
+
+`<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
+Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
+keeps every other pick, and lets the player choose again. It works for any input the player picks
+(the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
+with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
+step that exits with 0 is set up, whatever it printed.
 
 ## Four discs and three optional DLC files
 
@@ -157,6 +297,52 @@ options `game` had, so anything `game` did, an input does too:
 
 A field the launcher doesn't know is ignored, so an input written for a newer launcher still reads.
 
+## An update or DLC in the player's .nup
+
+A Switch `.nup` can hold the base game together with its update and DLC. When your game input
+accepts .nup and the player's .nup holds the update or DLC, those rows show as included and their
+`{input:...}` arguments are left out: your setup reads them from the .nup. You write nothing extra
+for this:
+
+```json
+{
+  "inputs": [
+    { "id": "game", "label": "Your game (.nup, or .nsp with keys)",
+      "formats": [{ "type": "file", "extensions": ["nup"] },
+                  { "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "update", "label": "Game update 2.0.0 or newer (.nsp)", "role": "update", "optional": true,
+      "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true,
+      "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+    { "id": "keys", "label": "Your Switch's prod.keys", "role": "key",
+      "formats": [{ "type": "file", "extensions": ["keys"] }] }
+  ],
+  "prepare": { "program": ["setup.exe"],
+    "args": ["--game={input:game}", "--update={input:update}", "--dlc={input:dlc}"] }
+}
+```
+
+- "Accepts .nup" means a `file` format that lists `nup`, or `check.nup_build_id` on the game input.
+  An .nsp, an .xci or a folder never fills these rows.
+- The launcher reads only the .nup's title table (no keys, nothing extracted): an update is the
+  base game's id at a higher version (or the id with `0x800`), DLC are ids in the game's add-on
+  range (the base id plus `0x1000`).
+- The update row says "Update included in your .nup", with no version. The table's version is a
+  title version (393216), not the one players know (2.0.2), so it only goes in the launcher's log,
+  and it's never matched against the update your label names. If you need one exact
+  update, give the game input `check.nup_build_id` (the build the update makes) or let your setup
+  step check it.
+- The DLC row says "DLC included in your .nup", without naming the DLC. With several DLC rows,
+  they're all included only when the .nup holds at least as many DLC titles as you have DLC rows;
+  with fewer, none are, since the table doesn't say which is which.
+- A row the launcher places or checks against one file (`into`, `destination`, `name`, `sha256`)
+  is never included: the game reads that file, not the .nup.
+- **A required update the .nup holds doesn't hold Set Up back**, and `--update={input:update}` is
+  left out as for an empty optional input. So a setup step that takes a .nup must read the update
+  and DLC from it when their arguments aren't there, and fail with a plain message if what it
+  needs isn't in it either. Your setup step stays the final check.
+- The player can still choose a file for an included row; that file is used and passed instead.
+
 ## File placement
 
 Use `destination`, e.g. `"keys/prod.keys"` or `"content/disc1.iso"`, only when the project requires
@@ -167,8 +353,8 @@ reapplied before launch and after a setup/update. Removing optional content remo
 delivery copy on the next setup. Folders are passed by path; recursive folder staging is not part
 of this extension.
 
-Game files can be hard-linked (copied across volumes). Shared keys are always separate private
-copies, never hard-linked to the user's original or the central master. Prefer a path argument
+Game files can be hard-linked (copied across volumes). Keys are always separate private copies,
+never hard-linked to the user's original (or, for the Wii U common key, the central master). Prefer a path argument
 when a project supports it. No keys are staged into unrelated emulator directories, arbitrary
 user folders or beside game packages outside the install.
 
@@ -217,13 +403,17 @@ update takes it away, Play asks for setup again instead of starting without it. 
 needs only the files its `start` reads (or that are placed in its folder); the rest may be moved
 or deleted. Keep source files available after setup if a project reads them at runtime.
 
-New shared keys are used by each game at its next setup: picking them never sets another game up
-again.
-
-Imported keys live under the launcher's private `shared-keys/<shared-type>/` directory. These are
-not account credentials and do not use the RecompLauncher account token slot. Replacing keys is
+Switch keys are picks of that game like any other file. The Wii U common key is the one shared
+key: a new one is used by each game at its next setup (picking it never sets another game up
+again), and it lives under the launcher's private `shared-keys/wiiu.common-key/` directory. It is
+not an account credential and does not use the RecompLauncher account token slot. Replacing it is
 blocked while any game/setup is running. Remove Shared Keys explains its cross-project effect
 and removes the managed master plus identifiable managed delivery copies. User originals stay.
+Switch keys a launcher before 2026-12-02 copied into `shared-keys/switch.prod-keys/` and
+`shared-keys/switch.title-keys/` are no longer read; the player picks the file again per game.
+
+A file named `prod.keys`, `title.keys` or `common.key` in a game's folder is never save data,
+whoever put it there.
 
 Managed inputs are excluded from save/cloud snapshots and update backups; key contents never
 appear in launcher diagnostics. Inputs delivered by path stay outside game saves. Game-side
@@ -233,8 +423,8 @@ application sandbox or trust certification.
 ## Validation
 
 Run `cargo test --manifest-path src-tauri/Cargo.toml --lib inputs::tests` for the named-input backend
-and `node --test tests/setup-inputs.test.cjs tests/setup-steps.test.cjs` for UI requirements,
-disclosure, and escaping checks. For visual review, run `node tests/preview-server.cjs` and open
+and `node --test tests/setup-inputs.test.cjs tests/setup-steps.test.cjs tests/setup-other-input.test.cjs`
+for UI requirements, disclosure, and escaping checks. For visual review, run `node tests/preview-server.cjs` and open
 `http://127.0.0.1:4783/tests/setup-steps-preview.html` (add `?tv` for Big Picture): every step of
 several cases, from one file to four discs with DLC, keys and a required option. The preview uses
 simulated selections and never imports files or runs preparation. Its game/DLC labels are fixtures,
@@ -243,7 +433,8 @@ not a supported integration manifest.
 - Maximum 32 inputs, unique IDs, nonempty labels and one declaration per shared type.
 - Shared type/role and accepted formats validated by backend and documented in the JSON schema.
 - A multidisc set makes no verified-dump claim; each disc with `dumps` is checked on its own.
-- Test required slots, optional slots, conditional keys, reuse/replacement/removal, retry/cancel,
+- Test required slots, optional slots, conditional keys, keys asked again per game, the shared
+  Wii U key's reuse/replacement/removal, retry/cancel,
   paths with spaces, safe destination placement, update persistence and backup exclusions.
-- Keep desktop and Big Picture requirements identical. Adding BIOS/firmware support or content
-  hashing as a convenience would violate the scope above.
+- Keep desktop and Big Picture requirements identical. Managing, fetching or checking BIOS or
+  firmware, or content hashing as a convenience, would violate the scope above.

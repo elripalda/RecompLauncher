@@ -22,7 +22,7 @@ test('the desktop uninstall keeps a copy of the saves unless the tick is taken o
   const u = fn(app, 'confirmUninstall');
   assert.match(u, /<input type="checkbox" id="u-keep" checked>/);
   assert.match(u, /keep = !!\(\$\('#u-keep', s\) \|\| \{\}\)\.checked/);
-  assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, runUninstaller: unins, keepSaves: keep \}\)/);
+  assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
 });
 
 test('the desktop keep-saves tick is off while the folder stays', () => {

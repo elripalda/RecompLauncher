@@ -1,5 +1,5 @@
 // Achievements can be a tab of its own in the phone's menu (Settings, Menu Bar), and Home has a
-// trophy button for it otherwise. Before, it was only a shortcut on the Account page.
+// shortcut on the Account page otherwise. Home's top bar keeps to Search and the account.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -16,7 +16,8 @@ test('Achievements is one of the tabs a player can pick, with its own page and i
   assert.match(phone, /const TABS_FIRST = \['home', 'catalog', 'library', 'saves', 'settings'\];/);
 });
 
-test('Home has a trophy button for it while it is not a tab', () => {
+test('Home has no button for it: off the menu, it opens from the Account page', () => {
   const home = phone.match(/function viewHome\(\) \{[^]*?\n  \}\n/)[0];
-  assert.match(home, /pref\.tabs\(\)\.includes\('ach'\) \? '' : `<button[^`]*data-sub="ach"/);
+  assert.doesNotMatch(home, /data-sub="ach"/);
+  assert.match(phone, /link\('trophy', t\('Achievements'\), [^\n]*'data-sub="ach"'\)/);
 });

@@ -443,7 +443,13 @@ fn x360_package(p: &Path) -> Option<Package> {
 
 /// An Xbox 360 update or DLC package: named for its game, but never a copy of the game itself.
 pub fn is_extra_package(r: &RomFile) -> bool {
-    r.system == "x360" && r.path.is_file() && x360_package(&r.path).is_some_and(|p| p.kind != "game")
+    r.system == "x360" && r.path.is_file() && extra_package_kind(&r.path).is_some()
+}
+
+/// "update" or "dlc" when the file is an Xbox 360 title update or DLC package. It carries its
+/// game's title ID, so an ID check alone takes it for the game.
+pub fn extra_package_kind(p: &Path) -> Option<&'static str> {
+    x360_package(p).map(|pkg| pkg.kind).filter(|k| *k != "game")
 }
 
 /// The start of a PS3 package, up to the end of its content ID. It's plain, so no keys are needed.
@@ -1645,7 +1651,7 @@ pub(crate) mod tests {
     }
 
     /// A tiny Xbox 360 package header: its magic, content type, game's title ID and names.
-    fn stfs(content_type: u32, title: &str, display: &str) -> Vec<u8> {
+    pub(crate) fn stfs(content_type: u32, title: &str, display: &str) -> Vec<u8> {
         let mut b = vec![0u8; STFS_HEADER + 0x100];
         b[..4].copy_from_slice(b"LIVE");
         b[0x344..0x348].copy_from_slice(&content_type.to_be_bytes());

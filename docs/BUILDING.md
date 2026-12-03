@@ -162,6 +162,15 @@ The release build is optimized and stripped (about a third of the old debug buil
 builds sign it with the machine's debug key (`build.gradle.kts`); the workflow keeps that key
 between runs, so a new test APK installs over the last one.
 
+Releases (from 0.95 Beta 1) are signed with RecompLauncher's own key instead: `release.yml` passes it
+in as `RL_ANDROID_KEYSTORE` (from the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`
+secrets; alias `recomplauncher`, key password the same as the keystore's). Android only installs
+an update signed with the same key as the installed app, so that key never changes. A test APK
+and a release are signed differently: going from one to the other means uninstalling first.
+Each release's `versionCode` is made from its version so it always goes up: 0.95.0-beta.1 is
+9500001, 0.95.0-beta.2 is 9500002, 0.95.0 is 9500999. The release APK is
+`RecompLauncher_<version>_arm64.apk`.
+
 On Android there's no desktop view. There are two layouts instead:
 
 - **The phone layout** (`ui/phone.js`, `ui/phone.css`) when no controller is in use: an app made for
@@ -319,7 +328,12 @@ from the catalog's `android_saves` (set per game on the website), each starting 
 away anything else). Android doesn't say when a game closes, so Play marks the session open and the
 copy is made when the launcher is back in front (`android_back`, which finishes open sessions the
 way the PC's play watcher does). Phone copies go to the account under the cloud id `<id>.android`,
-apart from a PC's copies of the same game, since the two keep different files. Before Play the
+apart from a PC's copies of the same game, since the two usually keep different files. A game whose
+catalog entry has `android_saves_shared` (Phone and PC share saves, ticked on the website when both
+builds save the same files in the same number of folders, in the same order) uses its plain `<id>`
+on the phone too, so the phone and a PC restore each other's copies: restore puts the copy's first
+folder's files in this device's first save folder, and so on, and refuses a copy from the other kind
+of device whose folders don't line up (`made_elsewhere` in `saves.rs`). Before Play the
 cloud check works as on a PC; without All files access the game just plays with the phone's save.
 
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
@@ -391,6 +405,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
 
 - `src-tauri/src/assets.rs` picks which release file is the build for this PC.
 - `src-tauri/src/catalog.rs` reads the catalog and releases, with copies on disk.
+  Install and updates use the release the store checked (`tag`); a Linux or Mac build can come
+  from a release of its own (`linux_tag`, `macos_tag`; `catalog_tag_for` in `lib.rs`).
 - `src-tauri/src/install.rs` downloads, checks, unpacks, and finds the program to start.
 - `src-tauri/src/library.rs` keeps what's installed and the settings (`library.json`).
 - `src-tauri/src/manage.rs` moves games, backs up saves and checks the PC.
@@ -412,6 +428,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it
   for one start. The effects are in `src-tauri/looks/`; `ui/looks.js` draws the same ones for the previews.
+- `src-tauri/src/prof.rs` asks the website for a player's gamer profile (level, ring, title, calling card) and
+  keeps the last answer for offline; `ui/player-card.js` draws it (the sidebar's account row, Settings > Account).
 - `src-tauri/src/lib.rs` has the commands the window calls, and starts games.
 - `src-tauri/src/test_control/` is the MCP server for testing a build with an agent, off unless
   it's asked for ([TEST-CONTROL.md](TEST-CONTROL.md)).

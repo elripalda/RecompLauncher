@@ -1308,6 +1308,26 @@ pub fn latest_for<'a>(rels: &'a [Release], installed: &str) -> Option<&'a Releas
     Some(pick)
 }
 
+/// `newest`, or when it has no build for this PC (a pre-release of only the tools the game builds
+/// with), the newest release after it that has one: a stable one unless `newest` is a pre-release.
+/// Install and the update check both take this one.
+pub fn with_build<'a>(rels: &'a [Release], newest: &'a Release, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    if builds(newest) {
+        return Some(newest);
+    }
+    rels.iter().filter(|r| !r.draft && (!r.prerelease || newest.prerelease)).find(|r| builds(r))
+}
+
+/// The release to update an installed one to (`latest_for`) that has a build for this PC. The
+/// newest with a build can be older than the installed one: then none.
+pub fn update_for<'a>(rels: &'a [Release], installed: &str, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    let r = with_build(rels, latest_for(rels, installed)?, builds)?;
+    let cur = rels.iter().position(|x| crate::same_tag(&x.tag_name, installed));
+    let at = rels.iter().position(|x| std::ptr::eq(x, r));
+    let older = matches!((cur, at), (Some(c), Some(i)) if i > c);
+    (!older).then_some(r)
+}
+
 /// One app's entry in the catalog, by id.
 pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))

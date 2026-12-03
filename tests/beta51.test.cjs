@@ -13,7 +13,7 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 test('cards show only Easy Setup and the versions count', () => {
   const poster = fn(app, 'poster');
   assert.doesNotMatch(poster, /deckb|stb|greatOnDeck|STATE_NAME/);
-  const tvPoster = tv.match(/  function poster\(a, key, sub, rank\) \{[^]*?\n  \}/)[0];
+  const tvPoster = tv.match(/  function poster\(a, key, sub, rank, move\) \{[^]*?\n  \}/)[0];
   assert.doesNotMatch(tvPoster, /deckb|stb|greatOnDeck|STATE_NAME/);
   assert.match(tvPoster, /easyTag\(a\) \? `<span class="tv-easyb\$\{vers \? ' ico' : ''\}"/);
   // The game page keeps the project's state and Great on Deck.

@@ -45,6 +45,12 @@ class PackageArgs {
 }
 
 @InvokeArg
+class OpenArgs {
+  lateinit var pkg: String
+  var session: String? = null
+}
+
+@InvokeArg
 class PackagesArgs {
   var pkgs: Array<String> = arrayOf()
 }
@@ -234,42 +240,55 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       val action = activity.packageName + ".INSTALL_RESULT." + id
+      // Android's answer comes to the app itself, not to its screen: the screen can be rebuilt while
+      // Android's installer is in front, and the answer still has to arrive and be let go of.
+      val app = activity.applicationContext
       val receiver = object : BroadcastReceiver() {
+        private var over = false
+        private fun finish(end: () -> Unit) {
+          if (over) return
+          over = true
+          try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
+          end()
+        }
         override fun onReceive(ctx: Context, intent: Intent) {
-          when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-              @Suppress("DEPRECATION")
-              val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-              if (confirm != null) {
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(confirm)
+          // Whatever goes wrong here is a message on the game's page, never the launcher closing.
+          try {
+            when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+              PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm != null) {
+                  confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  (if (activity.isDestroyed) app else activity).startActivity(confirm)
+                }
+              }
+              PackageInstaller.STATUS_SUCCESS -> finish { invoke.resolve() }
+              else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                finish {
+                  invoke.reject(when (status) {
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
+                    PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
+                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
+                    else -> "Android couldn't install it. $msg".trim()
+                  })
+                }
               }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-              activity.unregisterReceiver(this)
-              invoke.resolve()
-            }
-            else -> {
-              activity.unregisterReceiver(this)
-              val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-              invoke.reject(when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
-                PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
-                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
-                PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
-                else -> "Android couldn't install it. $msg".trim()
-              })
-            }
+          } catch (e: Exception) {
+            finish { invoke.reject("Android couldn't install it: ${e.message}") }
           }
         }
       }
       val filter = IntentFilter(action)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
       } else {
         @Suppress("UnspecifiedRegisterReceiverFlag")
-        activity.registerReceiver(receiver, filter)
+        app.registerReceiver(receiver, filter)
       }
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
@@ -282,15 +301,18 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // Opens an installed game.
+  // Opens an installed game. RECOMPLAUNCHER says it was opened from here, as a PC game's
+  // variables do; RL_SESSION is its Recomp Achievements channel, when there is one.
   @Command
   fun open(invoke: Invoke) {
-    val args = invoke.parseArgs(PackageArgs::class.java)
+    val args = invoke.parseArgs(OpenArgs::class.java)
     val i = pm.getLaunchIntentForPackage(args.pkg) ?: pm.getLeanbackLaunchIntentForPackage(args.pkg)
     if (i == null) {
       invoke.reject("It isn't installed on this device.")
       return
     }
+    i.putExtra("RECOMPLAUNCHER", "1")
+    args.session?.let { i.putExtra("RL_SESSION", it) }
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(i)
     invoke.resolve()
@@ -326,6 +348,10 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         val one = JSObject()
         one.put("pkg", pkg)
         one.put("name", r.loadLabel(pm).toString())
+        // Says it's a game (Android 8 and newer), or flagged as one the older way.
+        @Suppress("DEPRECATION")
+        val game = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ai.category == ApplicationInfo.CATEGORY_GAME) || (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        one.put("game", game)
         one.put("icon", png(square(r.loadIcon(pm), 96)))
         list.put(one)
       }

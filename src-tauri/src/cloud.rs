@@ -672,9 +672,19 @@ fn catalog_saves(entry: &Value, android: bool) -> Vec<String> {
 
 /// The game's name in cloud saves. A phone's copies go under `<id>.android`, apart from a PC's: the
 /// Android build of a game keeps other files in other places, and a PC restoring them (or a phone
-/// restoring a PC's) would put them where they don't belong.
-fn cloud_id(id: &str) -> String {
-    cloud_id_for(id, cfg!(target_os = "android"))
+/// restoring a PC's) would put them where they don't belong. Not for a game whose catalog entry says
+/// its phone and PC builds share saves (`android_saves_shared`): the phone uses the PC's copies, and
+/// restore puts each of the copy's save folders in this device's folder at the same place in the list.
+fn cloud_id(st: &App, id: &str) -> String {
+    let android = cfg!(target_os = "android");
+    let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(shares_saves);
+    cloud_id_for(id, android && !shared)
+}
+
+/// Its Android build saves the same files as its PC build, in the same folders in the same order.
+/// Only with the Android save folders named: without them the phone has nothing to share.
+fn shares_saves(entry: &Value) -> bool {
+    entry.get("android_saves_shared").and_then(Value::as_bool) == Some(true) && !catalog_saves(entry, true).is_empty()
 }
 
 fn cloud_id_for(id: &str, android: bool) -> String {
@@ -722,7 +732,8 @@ fn copies_dir(st: &App, id: &str) -> PathBuf {
 }
 
 /// The folder the Saves page shows for the copies: the player's, else the library's .backups,
-/// where each game's copies sit beside the backups made before its updates.
+/// where each game's copies sit beside the backups made before its updates (a game kept outside
+/// the libraries has its own in the launcher's folder: Open Backups on its Saves tab shows them).
 pub fn shown_root(st: &App) -> PathBuf {
     match saves::chosen_root() {
         Some(p) if p.is_dir() => p,
@@ -761,7 +772,7 @@ pub struct CloudCopy {
 }
 
 async fn cloud_list(app: &AppHandle, id: &str) -> Res<(Vec<CloudCopy>, Value)> {
-    let v = get(app, &[("a", "saves"), ("game", &cloud_id(id))]).await?;
+    let v = get(app, &[("a", "saves"), ("game", &cloud_id(&app.state::<App>(), id))]).await?;
     let list: Vec<CloudCopy> = serde_json::from_value(v.get("versions").cloned().unwrap_or(json!([]))).unwrap_or_default();
     let mut list = list;
     list.sort_by(|a, b| b.made.cmp(&a.made));
@@ -966,7 +977,7 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     let req = st
         .http
         .put(&url)
-        .query(&[("a", "save-put"), ("game", &cloud_id(id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
+        .query(&[("a", "save-put"), ("game", &cloud_id(&st, id)), ("hash", &man.hash), ("made", &made), ("played", &played), ("device", &man.device)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
         .header("Content-Type", "application/zip")
         .body(body)
@@ -1132,7 +1143,9 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     can_reach(&spots)?;
     let (dir, id2, g2) = (st.dir.clone(), id.to_string(), g.clone());
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
-    let copy = blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await??;
+    let copy = blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await?;
+    note_copy(&st.dir, id, &g, copy.as_ref().err());
+    let copy = copy?;
     if g.cloud == Some(true) && signed_in(&st.dir) {
         if let Some(l) = newest_unsent(&st.dir, id, &g) {
             if let Err(e) = upload(app, id, &l.name).await {
@@ -1164,6 +1177,26 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
         }
     }
     Ok(copy)
+}
+
+/// The copy after a session couldn't be written. A fixed text, so the window can translate it.
+const NOT_COPIED: &str = "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.";
+
+/// A copy that couldn't be written is kept as the game's problem: its page says why instead of
+/// "Waiting to upload" for good: a drive that's full or read-only, or a Backup Folder the player
+/// picked that can't be written to. The next copy that's made clears it.
+fn note_copy(dir: &Path, id: &str, g: &Installed, failed: Option<&Error>) {
+    let mut s = saves::state(dir, id);
+    let was = s.problem.as_ref().is_some_and(|p| p.kind == "copy");
+    match failed {
+        Some(Error::Io(e)) => {
+            crate::trail::note(format!("Saves: {id}'s copy after playing wasn't made (copies go in {}): {e}", saves::dir_of(dir, id, g).display()));
+            s.problem = Some(saves::Problem { kind: "copy".into(), text: NOT_COPIED.into(), at: crate::library::now() });
+        }
+        None if was => s.problem = None,
+        _ => return,
+    }
+    saves::set_state(dir, id, &s);
 }
 
 /// When this PC's save was made, for the "which save?" choice: the time of the first copy holding
@@ -1235,7 +1268,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
     let req = st
         .http
         .get(&url)
-        .query(&[("a", "save-get"), ("game", &cloud_id(id)), ("v", &c.v)])
+        .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
         .timeout(std::time::Duration::from_secs(300));
     let r = crate::net::send(req, &save_url("save-get"), true).await?;
@@ -2036,7 +2069,7 @@ pub async fn saves_cloud_delete(app: AppHandle, id: String, v: String) -> Res<()
     if !deletable(&list, &v) {
         return Err(Error::Msg("The newest cloud save stays: the next PC you play on brings it in.".into()));
     }
-    let r = post(&app, "save-delete", json!({"game": cloud_id(&id), "v": v}), true).await?;
+    let r = post(&app, "save-delete", json!({"game": cloud_id(&app.state::<App>(), &id), "v": v}), true).await?;
     if let (Some(used), Some(quota)) = (r.get("used").and_then(Value::as_u64), r.get("quota").and_then(Value::as_u64)) {
         room_now(used, quota);
     }
@@ -2159,7 +2192,8 @@ pub async fn saves_open(app: AppHandle, id: String) -> Res<()> {
 }
 
 /// Where the launcher keeps this game's save copies (the backups folder the player picked, or
-/// beside the game in its library's .backups folder): not where the game itself saves.
+/// saves::dir_of: beside the game in its library, or the launcher's folder): not where the game
+/// itself saves.
 #[tauri::command]
 pub async fn saves_open_backups(app: AppHandle, id: String) -> Res<()> {
     let st = app.state::<App>();
@@ -3043,6 +3077,54 @@ mod status_tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_cant_be_written_is_said_and_the_next_copy_clears_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = tmp("not-copied");
+        let app = d.join("app");
+        sign_in_for_tests(&app, "A");
+        // The folder the copies go in can't be written to (a full or read-only drive): a game kept
+        // outside the libraries has its copies in the launcher's folder.
+        let inst = d.join("mine").join("game");
+        let protected = app.join("backups");
+        std::fs::create_dir_all(&protected).unwrap();
+        std::fs::create_dir_all(inst.join("save")).unwrap();
+        std::fs::write(inst.join("save/slot.sav"), "a save").unwrap();
+        let game = Installed { id: "g".into(), path: inst, files_in_place: true, ..Default::default() };
+        let spots = vec![Spot { template: "{install}/save".into(), from: "catalog" }];
+        let mode = |m| std::fs::set_permissions(&protected, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o555);
+        // Root writes there anyway: nothing to check then.
+        if std::fs::write(protected.join("probe"), "").is_ok() {
+            mode(0o755);
+            std::fs::remove_dir_all(d).unwrap();
+            return;
+        }
+        let failed = saves::backup(&app, "g", &spots, &game);
+        note_copy(&app, "g", &game, failed.as_ref().err());
+        let p = saves::state(&app, "g").problem.unwrap();
+        assert_eq!((p.kind.as_str(), p.text.as_str()), ("copy", NOT_COPIED));
+        mode(0o755);
+        let made = saves::backup(&app, "g", &spots, &game);
+        assert!(made.as_ref().unwrap().is_some());
+        note_copy(&app, "g", &game, made.as_ref().err());
+        assert!(saves::state(&app, "g").problem.is_none());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_copy_keeps_other_problems() {
+        let d = tmp("copy-other");
+        sign_in_for_tests(&d, "A");
+        let game = Installed { id: "g".into(), ..Default::default() };
+        note_failure(&d, "g", &Error::Msg(FULL_TEXT.into()));
+        note_copy(&d, "g", &game, None);
+        note_copy(&d, "g", &game, Some(&Error::Msg("A save folder that's too big.".into())));
+        assert_eq!(saves::state(&d, "g").problem.unwrap().kind, "full");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
     #[test]
     fn nothing_waits_without_a_queued_copy() {
         let local = vec![saves::Copy { name: "200.zip".into(), when: 200, size: 1, files: 1, hash: "b".into(), device: String::new(), played: 0 }];
@@ -3092,5 +3174,14 @@ mod android_tests {
     fn a_phone_keeps_its_cloud_copies_apart_from_a_pcs() {
         assert_eq!(cloud_id_for("srb2kart", false), "srb2kart");
         assert_eq!(cloud_id_for("srb2kart", true), "srb2kart.android");
+    }
+
+    #[test]
+    fn a_game_shares_phone_and_pc_saves_only_when_its_entry_says_so_and_names_phone_folders() {
+        assert!(shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/srb2kart"]})));
+        assert!(!shares_saves(&json!({"android_saves": ["{storage}/srb2kart"]})));
+        assert!(!shares_saves(&json!({"android_saves_shared": true})));
+        assert!(!shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/Android/data/com.x"]})));
+        assert!(!shares_saves(&json!({"android_saves_shared": "yes", "android_saves": ["{storage}/srb2kart"]})));
     }
 }
