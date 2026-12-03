@@ -1200,7 +1200,7 @@ function stateNote(a) {
   return ps && ps.kind !== 'quiet' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
-function poster(a, mine, inst, wide, w, rank) {
+function poster(a, mine, inst, wide, w, rank, move) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
   const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
@@ -1223,9 +1223,11 @@ function poster(a, mine, inst, wide, w, rank) {
     : inst > 1 && !prog ? `<span class="badge tl" title="${esc(tn(inst, '1 installed', '{n} installed'))}">${LAYERS}${esc(tn(inst, '1 installed', '{n} installed'))}</span>` : '';
   // Only two feature flags on a card: Easy Setup and the versions count (icons when both). Great
   // on Deck, Handhelds and the project's state are on the game's page.
-  // A chart's rank takes the top-left corner; what's usually there moves down under it.
-  const rk = rank ? `<span class="badge rank" title="${esc(tf('Number {n} this week', { n: rank }))}">#${fmtNum(rank)}</span>` : '';
-  const down = (h) => (rank ? h.replace('class="badge tl', 'class="badge tl low') : h);
+  // A chart's rank takes the top-left corner as a plain number in a square (gold for the top three,
+  // like the website). Like the site, that row's covers show only the rank and its change: no
+  // other tags (Installed, Update, the versions count and the rest show in every other row).
+  const rk = rank ? `<span class="badge rank${rank <= 3 ? ' top' : ''}" title="${esc(tf('Number {n} this week', { n: rank }))}">${fmtNum(rank)}</span>` : '';
+  const down = (h) => (rank ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
   if (wide) {
@@ -1234,7 +1236,7 @@ function poster(a, mine, inst, wide, w, rank) {
     const art = a.hero || a.cover, logo = a.logo;
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(a.name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(a.name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
-  return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(a.name)}</span>${pic(thumbOf(a.cover, Math.max(w || 0, tileThumb())), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : easy}${down(vers)}${fav}</div>`;
+  return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(a.name)}</span>${pic(thumbOf(a.cover, Math.max(w || 0, tileThumb())), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
 }
 
 // The line under one game of a recomp's tile: its setup still to do, that it's picked in the
@@ -1278,7 +1280,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name: a.name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name: a.name }) : tf('Add {name} to your Library', { name: a.name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
@@ -2015,15 +2017,17 @@ function trendList(pool) {
   const here = new Set(pool.map((a) => a.id));
   return c.entries.filter((e) => e && typeof e.id === 'string' && Number(e.rank) > 0 && here.has(e.id)).slice(0, 20).map((e) => ({ a: byId(e.id), e })).filter((x) => x.a && !x.a.soon);
 }
-// How it moved since last week: up or down by so many places, new, back again, or the same.
-function trendChip(e) {
+// How it moved since last week, as a small chip in the cover's bottom-right corner (the website's
+// look): up or down by so many places, new, back again, or the same. cls is the chip's own class.
+function trendChip(e, cls = 'badge tmove') {
+  const arrow = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
   if (!e || (S.trend && S.trend.first)) return '';
   const last = Number(e.last) || 0, rank = Number(e.rank) || 0;
-  if (e.move === 'up' && last > rank) return `<span class="tchip up" title="${esc(tf('Up {n} from last week', { n: last - rank }))}">▲ ${fmtNum(last - rank)}</span>`;
-  if (e.move === 'down' && rank > last && last) return `<span class="tchip down" title="${esc(tf('Down {n} from last week', { n: rank - last }))}">▼ ${fmtNum(rank - last)}</span>`;
-  if (e.move === 'new') return `<span class="tchip new">${esc(t('New Entry'))}</span>`;
-  if (e.move === 're') return `<span class="tchip re">${esc(t('Re-entry'))}</span>`;
-  return `<span class="tchip same" title="${esc(t('Same as last week'))}">–</span>`;
+  if (e.move === 'up' && last > rank) return `<span class="${cls} up" title="${esc(tf('Up {n} from last week', { n: last - rank }))}">${arrow('M12 6l7 9H5z')}${fmtNum(last - rank)}</span>`;
+  if (e.move === 'down' && rank > last && last) return `<span class="${cls} down" title="${esc(tf('Down {n} from last week', { n: rank - last }))}">${arrow('M12 18l7-9H5z')}${fmtNum(rank - last)}</span>`;
+  if (e.move === 'new') return `<span class="${cls} new" title="${esc(t('New Entry'))}">${esc(t('New'))}</span>`;
+  if (e.move === 're') return `<span class="${cls} re">${esc(t('Re-entry'))}</span>`;
+  return `<span class="${cls} same" title="${esc(t('Same as last week'))}">=</span>`;
 }
 // "By" the developer: their page's name with the tick when they're verified, else the project's owner.
 function byDev(a, tick = true) {
@@ -2031,12 +2035,10 @@ function byDev(a, tick = true) {
   if (!name) return '';
   return `<span class="bydev">${esc(tf('By {who}', { who: name }))}${tick && d && d.verified ? TICK(13) : ''}</span>`;
 }
-// The same as words, for Big Picture's line under a poster.
-function trendLine(e, a) {
-  const d = devOf(a), name = (d && d.name) || a.author || '';
-  const last = Number(e.last) || 0, rank = Number(e.rank) || 0, first = S.trend && S.trend.first;
-  const mv = first ? '' : e.move === 'up' && last > rank ? `▲ ${fmtNum(last - rank)}` : e.move === 'down' && last && rank > last ? `▼ ${fmtNum(rank - last)}` : e.move === 'new' ? t('New Entry') : e.move === 're' ? t('Re-entry') : '–';
-  return [mv, name ? tf('By {who}', { who: name }) : ''].filter(Boolean).join(' · ');
+// "By" the developer as plain words, for Big Picture's line under a poster.
+function byLine(a) {
+  const name = (devOf(a) || {}).name || a.author || '';
+  return name ? tf('By {who}', { who: name }) : '';
 }
 function trendShelf(pool) {
   const fallback = () => shelf('popular', t('Popular right now'), oneEach(pool.filter(notPC).sort(byDl)), { see: true, turnkey: true });
@@ -2045,7 +2047,7 @@ function trendShelf(pool) {
   const list = trendList(pool);
   if (!list.length) return fallback();
   const ranks = new Map(list.map((x) => [x.a.id, x.e]));
-  return shelf('trend', t('Trending This Week'), list.map((x) => x.a), { see: true, seeKey: 'popular', rank: (a) => Number((ranks.get(a.id) || {}).rank) || 0, sub: (a) => `${trendChip(ranks.get(a.id))}${byDev(a)}` });
+  return shelf('trend', t('Trending This Week'), list.map((x) => x.a), { see: true, seeKey: 'popular', rank: (a) => Number((ranks.get(a.id) || {}).rank) || 0, move: (a) => trendChip(ranks.get(a.id)), sub: (a) => byDev(a) });
 }
 
 // Games found in the scan that have no version in the Library, including saved games that
@@ -2252,7 +2254,7 @@ function shelf(key, title, list, o = {}) {
   const see = o.see ? seeAllBtn(o.seeKey || key) : `<span class="see gap" aria-hidden="true">${esc(t('See all'))}</span>`;
   return `<section class="shelf" data-shelf="${key}" data-n="${Math.min(24, list.length)}"><div class="shelf-h"><div><h2>${esc(title)}</h2>${o.note ? `<p>${esc(o.note)}</p>` : ''}</div>
     <div class="pager">${see}<button type="button" class="ar" data-act="shelf" data-d="-1" aria-label="${esc(t('Back'))}">${CHEV_L}</button><small></small><button type="button" class="ar" data-act="shelf" data-d="1" aria-label="${esc(t('More'))}">${CHEV_R}</button></div></div>
-    <div class="viewport"><div class="track">${(o.turnkey ? turnkeyFirst(list.slice(0, 24)) : list.slice(0, 24)).map((a) => tile(a, { mine: o.mine, quick: o.quick, sub: o.sub ? o.sub(a) : undefined, rank: o.rank ? o.rank(a) : 0 })).join('')}</div></div></section>`;
+    <div class="viewport"><div class="track">${(o.turnkey ? turnkeyFirst(list.slice(0, 24)) : list.slice(0, 24)).map((a) => tile(a, { mine: o.mine, quick: o.quick, sub: o.sub ? o.sub(a) : undefined, rank: o.rank ? o.rank(a) : 0, move: o.move ? o.move(a) : '' })).join('')}</div></div></section>`;
 }
 // Each shelf shows as many games as fit, and pages through the rest.
 function layoutShelves(scope = document) {
