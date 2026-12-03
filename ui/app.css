@@ -48,9 +48,11 @@ input,select,textarea{font:inherit;color:var(--ink)}
 #brand:hover{background:var(--fill2)}
 #brand img{width:34px;height:34px;flex:none}
 .word{font:700 semi-expanded 20px/1 Archivo,sans-serif;letter-spacing:-.025em}.word b{font-weight:700;color:var(--cyan)}
-/* Sections and pins share a scroll area so short windows keep every destination reachable. */
-.side-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin}
-.side-scroll::-webkit-scrollbar{width:8px}
+/* Sections and pins share a scroll area so short windows keep every destination reachable. It
+   scrolls with the wheel, touch or a controller but shows no scrollbar: in a short window the bar
+   sat over the sidebar's icons, which are only 76px wide when it's narrow. */
+.side-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.side-scroll::-webkit-scrollbar{display:none}
 .navs{display:flex;flex-direction:column;gap:2px;padding:8px 12px}
 .nav{position:relative;display:flex;align-items:center;gap:14px;height:46px;padding:0 0 0 16px;border-radius:14px;color:var(--muted);font-weight:600;font-size:15px;white-space:nowrap;text-align:left;width:100%;transition:background .15s,color .15s}
 .nav svg{flex:none}
