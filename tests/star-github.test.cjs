@@ -118,7 +118,7 @@ test('Settings > About always has the banner, and it opens the same window', asy
       SET_SECTIONS: [['about', 'About']], SET_ICONS: {}, DL_LIMITS: [0], OS_NAME: { windows: 'Windows' },
       okMark: () => '', ownedGames: () => [], homePinned: () => false, bgMode: () => '', setClock: () => {},
       autoInstall: () => false, autoUpdateAll: () => false, verName: String, discordUrl: () => '',
-      KOFI: 'https://ko-fi.com/recomp', SITE: 'https://recomplauncher.com', HEART: '', DISCORD: '',
+      SUPPORT: 'https://recomplauncher.com/support', SITE: 'https://recomplauncher.com', HEART: '', DISCORD: '',
       starBanner: api.starBanner, starModal: () => { opened++; },
     });
     c.window = c;
