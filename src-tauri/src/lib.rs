@@ -3334,9 +3334,9 @@ impl PlayFrom {
     }
 }
 
+/// A start from the tray: the same start as a shortcut's, so it gets the launcher's mode now too.
 pub(crate) fn start_game(app: &AppHandle, id: &str) -> Res<()> {
-    let big_picture = BIG_PICTURE.load(Ordering::Relaxed);
-    start_game_with_monitor_context(app, id, &PlayFrom::default(), big_picture, None)
+    start_game_from_shortcut(app, id, &PlayFrom::default())
 }
 
 /// The launcher is in Big Picture mode, or is starting in it. Set at startup, then by the page each
@@ -3357,8 +3357,8 @@ fn launcher_in_tv(on: bool) {
     LAUNCHER_IN_TV.store(on, Ordering::Relaxed);
 }
 
-/// A game started from a shortcut, a desktop shortcut or a second launch (`--play`) gets the mode
-/// the launcher is in now, as Play does, and not the mode the last Play left behind.
+/// A game started from a shortcut, a desktop shortcut, a second launch (`--play`) or the tray gets
+/// the mode the launcher is in now, as Play does, and not the mode the last Play left behind.
 fn shortcut_start_in_tv() -> bool {
     LAUNCHER_IN_TV.load(Ordering::Relaxed)
 }
@@ -11877,6 +11877,14 @@ mod tests {
     fn a_play_start_with_the_launcher_on_the_desktop_is_on_the_desktop() {
         let _turn = launcher_mode_turn();
         super::launcher_starts_in_tv(&["recomplauncher".to_string()], true, true);
+        super::launcher_in_tv(false);
+        assert!(!super::shortcut_start_in_tv());
+    }
+
+    #[test]
+    fn a_start_after_a_play_in_big_picture_follows_the_launcher_on_the_desktop() {
+        let _turn = launcher_mode_turn();
+        super::BIG_PICTURE.store(true, std::sync::atomic::Ordering::Relaxed);
         super::launcher_in_tv(false);
         assert!(!super::shortcut_start_in_tv());
     }
