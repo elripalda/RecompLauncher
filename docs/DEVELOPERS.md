@@ -41,9 +41,11 @@ players, on any host. Only what the launcher can use counts: a file that
 doesn't fit the format is skipped whole (the box says the launcher can't read it), Easy Setup
 needs `start` and the player's copy: `game`, or a required input of role `game` or `disc` that
 isn't a shared type, never one without `start` (the cases are in
-[easy-setup-cases.json](easy-setup-cases.json), which the launcher and recomplauncher.com both
-test against), and Verified Copies needs `game.dumps` or
-`game.check.ids`, not only a `check.file`. When everything you can control comes from
+[easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against), and Verified
+Copies needs a check that tells which copy it is on the player's copy (the input `game`, or the
+first disc): `dumps`, `check.ids`, `check.nup_build_id` or `check.n64_id`. A `check.file`, an
+`xdvdfs` or `iso9660` path, or a region alone only says a file is there, so it doesn't count.
+When everything you can control comes from
 your own file, the box says Full Support. A free
 [developer account](https://recomplauncher.com/developers?signup=1) puts the verified tick next to
 your name there.

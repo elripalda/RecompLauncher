@@ -64,7 +64,7 @@ For raw copies, put the file name after
      it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
-   - Setup step and verification (`prepare` and `game.dumps`): a windowless setup step with
+   - Setup step and verification (`prepare`, and `dumps` on the `game` input): a windowless setup step with
      progress lines, and the known good copies of the game. In DEVELOPERS.md: "Preparation and
      verification", and "Vendor SDKs the build needs" for DLSS and the like.
    - **The setup step runs again after every new release.** When the game is already set up, it
