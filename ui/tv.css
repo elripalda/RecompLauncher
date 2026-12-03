@@ -877,6 +877,17 @@ body.light .tv-ach-ok{color:#8a6400}
 .tv-ach-pill.in{position:static;height:34px;font-size:16px;background:linear-gradient(180deg,#34F2E8,#377BB6);color:#08101c}
 .tv-ach-prof{margin-top:22px;padding:28px 32px;border-radius:28px;background:linear-gradient(120deg,rgba(52,242,232,.12),rgba(55,123,182,.06) 50%,transparent),rgba(var(--tvrgb),.72);border:1px solid rgba(var(--tvinkrgb,244,248,252),.14);display:flex;flex-direction:column;gap:20px;max-width:1500px}
 .tv-ach-who{display:flex;align-items:center;gap:16px}
+/* Their gamer card in Big Picture: the desktop's card (.pf-hero), at television sizes. */
+.tv-pf{border-radius:20px;overflow:hidden;border:1px solid rgba(244,248,252,.14)}
+.tv-pf .pf-hero-in{gap:28px;padding:28px 32px}
+.tv-pf .pf-id{gap:12px}
+.tv-pf .pf-name{gap:16px}
+.tv-pf .pf-name b{font:800 semi-expanded 36px/44px Archivo,sans-serif}
+.tv-pf .pf-lvl{height:36px;padding:0 16px;border-radius:8px;font-size:18px;line-height:24px}
+.tv-pf .pf-meta{gap:6px 14px;font-size:20px;line-height:28px}
+.tv-pf .pf-meta i{width:4px;height:4px}
+.tv-pf .pf-bar{height:10px}
+.tv-pf .pf-prog-t{font-size:19px;line-height:26px}
 .tv-ach-who>b{font:800 semi-expanded 32px/1.1 Archivo,sans-serif}
 .tv-ach-boxes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
 .tv-ach-box{padding:18px 22px;border-radius:20px;background:rgba(var(--tvinkrgb,244,248,252),.06);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1)}

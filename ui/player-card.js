@@ -29,8 +29,9 @@
   }
 
   // The top of a player's card: who they are at a glance, on their calling card. acts is a page's
-  // own buttons for it (already HTML), shown at its end.
-  function pfHero(c, acts) {
+  // own buttons for it (already HTML), shown at its end. size is how large their picture is (Big
+  // Picture draws it larger).
+  function pfHero(c, acts, size) {
     const u = c.user || {}, lv = c.level || {}, st = c.stats || {};
     const art = c.card ? pic(c.card.art) : '';
     const tone = c.card && Array.isArray(c.card.tone) ? c.card.tone : [];
@@ -46,7 +47,7 @@
     return `<div class="pf-hero" style="--t1:${bdgColour(tone[0], '#16233a')};--t2:${bdgColour(tone[1], '#0f1829')}">
         ${art ? `<div class="pf-hero-art" style="background-image:url('${esc(art)}');background-position:${pos}"></div>` : ''}
         <div class="pf-hero-in">
-          ${pfAvatar(u, c.ring, lv, 84)}
+          ${pfAvatar(u, c.ring, lv, Number(size) || 84)}
           <div class="pf-id">
             <div class="pf-name"><b>${esc(u.username || '')}</b><span class="pf-lvl">${esc(tf('Level {n}', { n: Number(lv.level) || 1 }))}</span></div>
             ${meta ? `<div class="pf-meta">${meta}</div>` : ''}

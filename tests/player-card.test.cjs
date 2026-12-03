@@ -153,3 +153,10 @@ test('the core not answering leaves what is shown as it is', async () => {
   assert.equal(L.ctx.myCard().level.level, 40);
   assert.equal(L.drawn.length, 1);
 });
+
+test('the card\'s picture is 84 wide, or the size a page asks for (Big Picture draws it larger)', () => {
+  const { ctx } = launcher();
+  assert.match(ctx.pfHero(CARD), /class="pf-av" style="--s:84px;/);
+  assert.match(ctx.pfHero(CARD, '', 132), /class="pf-av" style="--s:132px;/);
+  assert.match(ctx.pfHero(CARD, '', 'x'), /--s:84px;/);
+});
