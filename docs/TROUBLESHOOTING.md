@@ -66,6 +66,8 @@ If it shows a box instead of its window, the box says why:
 4. Try **Reinstall** from the game's page. Your saves stay.
 5. Still stuck? Send the log from the crash screen, or ask in the [Discord](https://discord.gg/FUzqGM2cvf).
 
+If Play says **This release is an installer**, the recomp's download is only a setup program (an `.msi` or a setup `.exe`). RecompLauncher plays recomps that come as portable files and doesn't run installers. Run its setup yourself from **Open Its Folder** on the game's page, then choose the program it installed with **Set Game Executable** in the game's Manage tab. You can also ask the recomp's developer for a zip.
+
 ## Windows recomps on Linux won't start
 
 Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher says the Steam Runtime didn't finish downloading, use **Repair Runtime** in Settings and start the game again.
@@ -74,11 +76,13 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 - Check your connection, then pause and resume it from **Downloads**.
 - Make sure the drive with your Recomp Library has enough space.
-- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again.
+- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again. When the developer replaced the file under the same name a moment ago, the launcher asks GitHub again by itself and downloads the new file, checked against its new checksum.
 
 ## The launcher says it's offline
 
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
+
+If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
 
 ## Cloud saves aren't syncing
 

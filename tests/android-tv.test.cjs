@@ -15,7 +15,7 @@ function settingsContext(os, touch = false) {
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s, sub) => `${s}|${sub}`,
     homePinned: () => false, bgMode: () => '', langName: () => 'English',
-    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', startAtLoginNote: () => '',
+    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
   });
   c.window = c;
   c.monitorPicked = () => ''; c.monitorName = () => '';
@@ -66,12 +66,9 @@ test('A PC starts where its settings say, whatever is plugged in', () => {
   assert.equal(startContext('windows', { touch: 10, pads: [{ id: 'pad' }] }).startsInTV(), false);
 });
 
-test('a controller leaves the phone layout alone when Open with a controller is off', () => {
+test('a controller goes to the phone layout first while it is up (it asks, switches or keeps the phone view)', () => {
   // Both ways a controller opens Big Picture mode on Android ask the phone layout first.
-  const press = tv.slice(tv.indexOf('if (!TV.on) {'), tv.indexOf('if (S.settings.pad_desktop === false)'));
-  assert.match(press, /android\(\)\) \{ if \(!window\.phonePadTv \|\| window\.phonePadTv\(\)\) enter\(\); return; \}/);
+  assert.match(tv, /if \(!TV\.on && android\(\) && window\.phonePad && window\.phoneOn && window\.phoneOn\(\)\) return void window\.phonePad\(b, kind\);/);
   const plug = tv.slice(tv.indexOf("addEventListener('gamepadconnected'"), tv.indexOf("addEventListener('gamepaddisconnected'"));
-  assert.match(plug, /\(window\.phonePadTv && !window\.phonePadTv\(\)\)\) return;/);
-  // A phone's own Big Picture mode asks the same (tv.js pad()).
-  assert.match(tv, /if \(b !== 'menu-hold' && \(!window\.phonePadTv \|\| window\.phonePadTv\(\)\)\) pb\.enter\(true\);/);
+  assert.match(plug, /if \(window\.phonePadHello\) return window\.phonePadHello\(\);/);
 });

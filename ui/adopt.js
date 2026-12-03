@@ -4,7 +4,7 @@
 // Library. From then on they update like the rest.
 
 const ADOPT = { list: [], move: false, busy: false, el: null };
-const FROM_WORD = { steam: N_('In Steam'), launcher: N_('From another launcher'), folder: N_('A folder you picked'), appimage: N_('An AppImage on this PC'), linked: N_('Found its game: Play starts it from here now') };
+const FROM_WORD = { steam: N_('In Steam'), launcher: N_('From another launcher'), folder: N_('A folder you picked'), appimage: N_('An AppImage on this PC') };
 
 function adoptName(f) { const a = f.id && byId(f.id); return a ? a.name : f.name; }
 function adoptKey(f) { return String(f.path).toLowerCase(); }
@@ -23,7 +23,7 @@ function adoptRow(f, i) {
   const a = f.id && byId(f.id);
   const ver = f.tag ? f.tag : t('version not known');
   const sameFolder = Object.values(S.library).some((g) => adoptKey(g) === adoptKey(f));
-  const pickOne = f.from !== 'linked' && !sameFolder
+  const pickOne = !sameFolder
     ? `<button type="button" class="btn sm" data-x="project" data-i="${i}">${esc(t(f.id || f.any ? 'Change…' : 'Choose project…'))}</button>`
     : '';
   return `<div class="adopt-row${f.have ? ' have' : ''}"><label class="adopt-l">
@@ -72,7 +72,7 @@ async function adoptOpen(found) {
     if (w === 'pick') {
       const p = await pickFile({ title: t('A game\'s folder, or another launcher\'s folder'), directory: true, multiple: false }).catch(fail);
       if (!p) return;
-      try { const got = await invoke('adopt_pick', { path: Array.isArray(p) ? p[0] : p }); adoptMerge(got); if (got.some((f) => f.from === 'linked')) refreshState().then(() => render(true)); } catch (e) { fail(e); }
+      try { const got = await invoke('adopt_pick', { path: Array.isArray(p) ? p[0] : p }); adoptMerge(got); } catch (e) { fail(e); }
       return adoptDraw();
     }
     if (w === 'yes') return adoptAdd(close);

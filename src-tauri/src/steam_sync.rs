@@ -403,12 +403,8 @@ fn apply(a: &Account, arts: &Arts) -> Result<(), Error> {
 /// Ready to play from Steam: fully set up, by the same answer Play and the game's page give.
 /// Otherwise Steam would open the launcher to set it up, not the game, so it isn't added yet.
 fn ready(st: &App, recomp: &str, g: &Installed, game: Option<(&games::Game, &[games::Game])>) -> bool {
-    if g.exe.is_none() || !g.installer_setup.is_empty() {
-        return false;
-    }
-    // Its own setup program still to run, for any of the reasons Play would run it for (asked
-    // without using up the once-only ones, which are Play's to answer).
-    if crate::own_setup::pending(st, recomp, g).is_some() {
+    // Nothing Play would start: no program, or a download that's only an installer.
+    if crate::own_program(g).is_err() {
         return false;
     }
     // A setup step that changed, a build that's gone, an update or files still to pick: not set
