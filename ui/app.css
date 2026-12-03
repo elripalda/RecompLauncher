@@ -1350,6 +1350,10 @@ body.light .acc-lv{color:#7A5200;border-color:rgba(122,82,0,.35);background:rgba
 .achp-share-pic.on img{opacity:1}
 .achp-share-url{padding:10px 12px;border-radius:var(--r-s);background:var(--fill);border:1px solid var(--line);text-align:center;font-weight:600;font-size:14px;user-select:all;overflow-wrap:anywhere}
 .achp-share .btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.achp-share-on{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.achp-share-on .btn{padding:0;color:var(--muted)}
+.achp-share-on .btn:hover{color:var(--ink)}
+.achp-share .achp-share-on .btn svg{width:18px;height:18px;fill:currentColor;stroke:none}
 .acc-space{display:grid;gap:8px;padding:14px 0 4px}.acc-space span{color:var(--muted);font-size:13px}
 .acc-bar{height:8px;border-radius:999px;background:var(--fill2);overflow:hidden}.acc-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#34F2E8,#377BB6)}
 .acc-now{font-style:normal;font-size:11px;font-weight:700;color:#06121A;background:var(--cyan);padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:2px}

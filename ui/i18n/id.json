@@ -3774,5 +3774,6 @@
  "Share My Card": "Bagikan Kartuku",
  "This is what people see when you share your link.": "Inilah yang dilihat orang saat kamu membagikan tautanmu.",
  "Copy Link": "Salin Tautan",
- "{name} on RecompLauncher": "{name} di RecompLauncher"
+ "{name} on RecompLauncher": "{name} di RecompLauncher",
+ "Share on {where}": "Bagikan ke {where}"
 }

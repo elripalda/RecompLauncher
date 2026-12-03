@@ -3774,5 +3774,6 @@
  "Share My Card": "내 카드 공유",
  "This is what people see when you share your link.": "링크를 공유하면 이렇게 보입니다.",
  "Copy Link": "링크 복사",
- "{name} on RecompLauncher": "RecompLauncher의 {name}"
+ "{name} on RecompLauncher": "RecompLauncher의 {name}",
+ "Share on {where}": "{where}에 공유"
 }

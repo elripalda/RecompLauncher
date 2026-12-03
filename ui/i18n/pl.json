@@ -3774,5 +3774,6 @@
  "Share My Card": "Udostępnij Moją Wizytówkę",
  "This is what people see when you share your link.": "To widzą inni, gdy udostępniasz swój link.",
  "Copy Link": "Kopiuj Link",
- "{name} on RecompLauncher": "{name} w RecompLauncher"
+ "{name} on RecompLauncher": "{name} w RecompLauncher",
+ "Share on {where}": "Udostępnij na {where}"
 }

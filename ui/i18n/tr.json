@@ -3774,5 +3774,6 @@
  "Share My Card": "Kartımı Paylaş",
  "This is what people see when you share your link.": "Bağlantını paylaştığında insanlar bunu görür.",
  "Copy Link": "Bağlantıyı Kopyala",
- "{name} on RecompLauncher": "RecompLauncher'da {name}"
+ "{name} on RecompLauncher": "RecompLauncher'da {name}",
+ "Share on {where}": "{where} üzerinde paylaş"
 }

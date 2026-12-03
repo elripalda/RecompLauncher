@@ -3774,5 +3774,6 @@
  "Share My Card": "Mijn Kaart Delen",
  "This is what people see when you share your link.": "Dit zien mensen wanneer je je link deelt.",
  "Copy Link": "Link Kopiëren",
- "{name} on RecompLauncher": "{name} op RecompLauncher"
+ "{name} on RecompLauncher": "{name} op RecompLauncher",
+ "Share on {where}": "Delen op {where}"
 }

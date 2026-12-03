@@ -3775,5 +3775,6 @@
  "Share My Card": "مشاركة بطاقتي",
  "This is what people see when you share your link.": "هذا ما يراه الآخرون عند مشاركة رابطك.",
  "Copy Link": "نسخ الرابط",
- "{name} on RecompLauncher": "{name} على RecompLauncher"
+ "{name} on RecompLauncher": "{name} على RecompLauncher",
+ "Share on {where}": "شارك على {where}"
 }

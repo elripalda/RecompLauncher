@@ -3774,5 +3774,6 @@
  "Share My Card": "カードを共有",
  "This is what people see when you share your link.": "リンクを共有すると、このように表示されます。",
  "Copy Link": "リンクをコピー",
- "{name} on RecompLauncher": "RecompLauncherの{name}"
+ "{name} on RecompLauncher": "RecompLauncherの{name}",
+ "Share on {where}": "{where}で共有"
 }

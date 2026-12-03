@@ -3894,5 +3894,6 @@
  "Share My Card": "Chia Sẻ Thiếp Của Tôi",
  "This is what people see when you share your link.": "Đây là những gì mọi người thấy khi bạn chia sẻ liên kết.",
  "Copy Link": "Sao Chép Liên Kết",
- "{name} on RecompLauncher": "{name} trên RecompLauncher"
+ "{name} on RecompLauncher": "{name} trên RecompLauncher",
+ "Share on {where}": "Chia sẻ lên {where}"
 }

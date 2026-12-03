@@ -3775,5 +3775,6 @@
  "Share My Card": "分享我的名片",
  "This is what people see when you share your link.": "分享链接时，别人看到的就是这个。",
  "Copy Link": "复制链接",
- "{name} on RecompLauncher": "RecompLauncher 上的 {name}"
+ "{name} on RecompLauncher": "RecompLauncher 上的 {name}",
+ "Share on {where}": "分享到 {where}"
 }

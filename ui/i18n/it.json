@@ -3774,5 +3774,6 @@
  "Share My Card": "Condividi il Mio Biglietto",
  "This is what people see when you share your link.": "Ecco cosa vedono gli altri quando condividi il tuo link.",
  "Copy Link": "Copia Link",
- "{name} on RecompLauncher": "{name} su RecompLauncher"
+ "{name} on RecompLauncher": "{name} su RecompLauncher",
+ "Share on {where}": "Condividi su {where}"
 }

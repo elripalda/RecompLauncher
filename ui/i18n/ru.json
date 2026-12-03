@@ -3775,5 +3775,6 @@
  "Share My Card": "Поделиться Визиткой",
  "This is what people see when you share your link.": "Это видят люди, когда вы делитесь ссылкой.",
  "Copy Link": "Копировать Ссылку",
- "{name} on RecompLauncher": "{name} в RecompLauncher"
+ "{name} on RecompLauncher": "{name} в RecompLauncher",
+ "Share on {where}": "Поделиться в {where}"
 }

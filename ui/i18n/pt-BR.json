@@ -3764,5 +3764,6 @@
  "Share My Card": "Compartilhar Meu Cartão",
  "This is what people see when you share your link.": "É isso que as pessoas veem quando você compartilha seu link.",
  "Copy Link": "Copiar Link",
- "{name} on RecompLauncher": "{name} no RecompLauncher"
+ "{name} on RecompLauncher": "{name} no RecompLauncher",
+ "Share on {where}": "Compartilhar no {where}"
 }
