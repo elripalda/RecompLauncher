@@ -284,6 +284,7 @@
       root.classList.add('tv-cover', 'out');
       await wait(still() ? 0 : 220);
       TV.on = false;
+      unwatchNav();
       root.innerHTML = '';
       document.body.classList.remove('tv-on');
       if (window.startPhone) window.startPhone();
@@ -300,6 +301,7 @@
     root.classList.add('tv-cover', 'out');
     await wait(still() ? 0 : 220);
     TV.on = false;
+    unwatchNav();
     root.innerHTML = '';
     document.body.classList.remove('tv-on');
     try { await W.setFullscreen(false); } catch (e) { /* fine */ }
@@ -3148,7 +3150,10 @@
   }
 
   function moveTabPill(slide) {
-    const p = $('.tv-tab-pill', stage()), on = $('.tv-tab.on', stage());
+    // Out of Big Picture (or between pages) there's no stage: nothing to measure.
+    const st = stage();
+    if (!st) return;
+    const p = $('.tv-tab-pill', st), on = $('.tv-tab.on', st);
     if (!p) return;
     watchNav();
     if (!on) { p.style.opacity = '0'; TV.tabPill = null; return; }
@@ -3164,8 +3169,16 @@
   // measured again then, so it never sits beside the open section.
   let navSeen = null;
   const navRO = window.ResizeObserver ? new ResizeObserver(() => moveTabPill(false)) : null;
+  // Leaving Big Picture takes the bar away: it's watched no more (its last resize, to nothing,
+  // came after the stage was gone and threw an error each time).
+  function unwatchNav() {
+    if (navRO) navRO.disconnect();
+    navSeen = null;
+  }
   function watchNav() {
-    const nav = $('.tv-nav', stage());
+    const st = stage();
+    if (!st) return;
+    const nav = $('.tv-nav', st);
     if (!navRO || !nav || nav === navSeen) return;
     navRO.disconnect();
     navRO.observe(nav);
