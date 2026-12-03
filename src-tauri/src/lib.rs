@@ -10893,20 +10893,23 @@ fn emulator_folders(st: State<'_, App>) -> Vec<emus::Found> {
 /// every other ROM folder change; `failed` names the folders that couldn't be made.
 #[tauri::command(async)]
 fn console_folders_make(st: State<'_, App>, dir: String) -> Res<Value> {
-    let root = PathBuf::from(&dir);
-    if !root.is_absolute() {
+    let picked = PathBuf::from(&dir);
+    if !picked.is_absolute() {
         return Err(Error::Msg("Pick folders, not names.".into()));
     }
+    let root = roms::console_folders_place(&picked, dirs::home_dir().as_deref()).map_err(|e| Error::Msg(e.into()))?;
     let failed = roms::make_console_folders(&root);
     let listed = st.lib.lock().unwrap().settings.rom_dirs.clone();
     let rom_dirs = roms::rom_dirs_with(&listed, &root);
-    Ok(json!({ "failed": failed, "rom_dirs": rom_dirs }))
+    Ok(json!({ "dir": root, "failed": failed, "rom_dirs": rom_dirs }))
 }
 
 /// The folder names the scanner reads a console from, for Settings' Console Folder Names window.
 #[tauri::command]
 fn console_folder_names() -> Vec<Value> {
-    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name })).collect()
+    // Each console's name too, for when the catalog (which names them in the player's list) isn't loaded.
+    let label = |console: &str| ghinfo::CONSOLES.iter().find(|(id, ..)| *id == console).map(|(_, name, _)| *name);
+    roms::folder_names().into_iter().map(|(console, name)| json!({ "console": console, "name": name, "label": label(console) })).collect()
 }
 
 /// ~/Games/ROMs, made if it isn't there: a ROM folder the Flatpak reads directly (its sandbox

@@ -80,6 +80,20 @@ test('the folders go where the player picks', async () => {
   assert.deepEqual(asked, [['console_folders_make', '/mnt/picked']]);
 });
 
+test('the message names the place the core used, like a ROMs folder inside the one picked', async () => {
+  const c = ctx(() => ({ dir: '/mnt/picked/ROMs', failed: [], rom_dirs: ['/mnt/other', '/mnt/picked/ROMs'] }));
+  c.answer = 'pick';
+  await c.makeConsoleFolders();
+  assert.equal(c.toasts.at(-1), 'Console folders made in /mnt/picked/ROMs.');
+});
+
+test('the names window names consoles by the core when the catalog isn\'t loaded', async () => {
+  const c = ctx(() => [{ console: 'x360', name: 'xbox 360', label: 'Xbox 360' }, { console: 'arcade', name: 'mame', label: null }]);
+  await c.consoleFolderNames();
+  assert.match(c.shown, /<b>Xbox 360<\/b> <span class="muted">xbox 360<\/span>/);
+  assert.match(c.shown, /<b>Arcade<\/b> <span class="muted">mame<\/span>/);
+});
+
 test('folders that couldn\'t be made are named', async () => {
   const c = ctx(() => ({ failed: ['psx', 'ps2'], rom_dirs: ['/mnt/picked'] }));
   c.answer = 'pick';

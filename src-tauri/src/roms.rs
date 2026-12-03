@@ -568,6 +568,28 @@ pub fn make_console_folders(root: &Path) -> Vec<String> {
     failed
 }
 
+/// Where the console folders go for a folder the player picked. Not in a whole drive or the home
+/// folder itself: that would put 30 folders at its top and make every scan read all of it. In a
+/// folder that already holds other things, they go in a ROMs folder inside it, so the player's
+/// files stay as they were and only that ROMs folder is scanned. In an empty folder, one named
+/// ROMs, or one that only holds console folders (a second run), they go straight in.
+pub fn console_folders_place(picked: &Path, home: Option<&Path>) -> Result<PathBuf, &'static str> {
+    if picked.parent().is_none() {
+        return Err("Pick a folder on the drive, not the whole drive.");
+    }
+    if home.is_some_and(|h| crate::emus::within(picked, h) && crate::emus::within(h, picked)) {
+        return Err("Pick a folder inside your home folder, not the home folder itself.");
+    }
+    let named_roms = picked.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("roms"));
+    let only_consoles = fs::read_dir(picked).map_or(true, |list| {
+        list.flatten().all(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            name.starts_with('.') || (e.path().is_dir() && CONSOLE_FOLDERS.iter().any(|(_, f)| name.eq_ignore_ascii_case(f)))
+        })
+    });
+    Ok(if named_roms || only_consoles { picked.to_path_buf() } else { picked.join("ROMs") })
+}
+
 /// The ROM folders with `dir` added. Not when a listed one already holds it, and a listed one
 /// inside it goes: either way no file is scanned or counted under two folders.
 pub fn rom_dirs_with(dirs: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
@@ -2642,6 +2664,57 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(failed, vec!["psx".to_string()]);
         assert!(ps2_made);
+    }
+
+    #[test]
+    fn a_whole_drive_or_the_home_folder_isnt_used() {
+        let home = Path::new("/home/me");
+        assert!(console_folders_place(Path::new("/"), Some(home)).is_err());
+        assert!(console_folders_place(home, Some(home)).is_err());
+        if cfg!(windows) {
+            assert!(console_folders_place(Path::new("D:\\"), None).is_err());
+        }
+    }
+
+    #[test]
+    fn a_folder_with_other_things_in_it_gets_a_roms_folder() {
+        let d = tmp("console-place-busy");
+        fs::create_dir_all(d.join("Documents")).unwrap();
+        fs::write(d.join("notes.txt"), b"x").unwrap();
+        let place = console_folders_place(&d, None);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(place, Ok(d.join("ROMs")));
+    }
+
+    #[test]
+    fn an_empty_folder_or_one_named_roms_is_used_as_it_is() {
+        let d = tmp("console-place-empty");
+        let empty = console_folders_place(&d, None);
+        fs::create_dir_all(d.join("Roms/Documents")).unwrap();
+        let named = console_folders_place(&d.join("Roms"), None);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(empty, Ok(d.clone()));
+        assert_eq!(named, Ok(d.join("Roms")));
+    }
+
+    #[test]
+    fn making_them_again_in_the_same_place_changes_nothing() {
+        let d = tmp("console-place-again");
+        fs::write(d.join("notes.txt"), b"x").unwrap();
+        let first = console_folders_place(&d, None).unwrap();
+        make_console_folders(&first);
+        // The ROMs folder a first run made, picked again, or the folder around it.
+        let again = console_folders_place(&first, None);
+        let around = console_folders_place(&d, None);
+        // A folder of console folders alone (made in an empty folder) is used as it is.
+        let only = d.join("only");
+        make_console_folders(&only);
+        fs::write(only.join(".DS_Store"), b"x").unwrap();
+        let only_again = console_folders_place(&only, None);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(again, Ok(first.clone()));
+        assert_eq!(around, Ok(first));
+        assert_eq!(only_again, Ok(only));
     }
 
     #[test]

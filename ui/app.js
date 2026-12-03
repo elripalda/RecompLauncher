@@ -526,18 +526,20 @@ async function makeConsoleFolders() {
     await saveSettings({ rom_dirs: made.rom_dirs });
     await scanRoms();
   }
-  const folders = made.failed.join(', ');
-  if (folders) toast(tf('Couldn\'t make {folders} in {dir}. The other console folders are there.', { folders, dir }));
-  else toast(tf('Console folders made in {dir}.', { dir }));
+  // The core picks the place: a ROMs folder inside a picked folder that holds other things.
+  const at = made.dir || dir, folders = made.failed.join(', ');
+  if (folders) toast(tf('Couldn\'t make {folders} in {dir}. The other console folders are there.', { folders, dir: at }));
+  else toast(tf('Console folders made in {dir}.', { dir: at }));
 }
 // The folder names the scanner reads a console from, by console, from the core's own list, so
 // what this shows is what it follows.
 async function consoleFolderNames() {
   const list = (await invoke('console_folder_names').catch(fail)) || [];
-  const byConsole = new Map();
-  for (const f of list) byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]);
-  // "playstation" is the one name that fits two consoles.
-  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : originName(c));
+  const byConsole = new Map(), names = {};
+  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
+  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
+  // else; the core's when it isn't loaded (offline, or before it comes).
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
   const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
   const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2) and for arcade sets. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
   const carts = t('Cartridge games are known by their file type, so their folders can have any name.');

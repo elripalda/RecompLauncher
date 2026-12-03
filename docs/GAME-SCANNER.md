@@ -102,7 +102,10 @@ in `roms.rs`, so a name added there shows up by itself. **Make Console Folders**
 for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
 `psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
 scanner reads; the cartridge consoles' folders (`snes`, `n64`, `gba`…) only help sort. Tests in
-`roms.rs` hold the two lists to that.
+`roms.rs` hold the two lists to that. The folders go in Games/ROMs or a folder the player picks.
+In a picked folder that already holds other things they go in a `ROMs` folder inside it, and a
+whole drive or the home folder itself is refused (`console_folders_place`), so the button never
+fills the top of a drive or makes every scan read all of it.
 
 ## How a found file is matched to a recomp
 
