@@ -385,7 +385,10 @@ Your username, points, unlocks and Mastered games show on the leaderboards and t
 Play fair. Unlocks that look copied or cheated count as Casual, and players who abuse the system can be removed.
 You can stop at any time. Ask us on Discord and we'll clear your achievement data.
 Your account's Terms and Privacy still apply.`;
-  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false });
+  Object.assign(A, { status: null, profile: null, list: null, boards: {}, ptab: 'ov', gfilter: 'all', bgame: '', by: 'points', form: null, onPage: false,
+    // The players' leaderboard from their gamer profiles: where it's for, each answer by its key
+    // (pkey), the website's regions and countries, and how many rows are showing.
+    region: '', country: '', pboards: {}, places: null, prows: 50 });
   const redraw = () => { if (S.view === 'achievements') render(true); if (window.tvRefresh) window.tvRefresh(); if (window.phoneRefresh) window.phoneRefresh(); };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -405,6 +408,30 @@ Your account's Terms and Privacy still apply.`;
   }
   async function loadList() {
     try { const r = await invoke('ach_games'); const l = Array.isArray(r.games) ? r.games : []; if (!same(l, A.list)) { A.list = l; redraw(); } } catch (e) { /* offline */ }
+  }
+  // The players' leaderboard (every game together): by points or score, for everyone or one place.
+  const pkey = () => `${A.by}|${A.region}|${A.country}`;
+  // An answer is kept and shown while a newer one is on its way (again: ask anyway), and a newer
+  // answer that failed doesn't take a board off the page.
+  const pAsking = new Set();
+  async function loadPlayers(again) {
+    const key = pkey();
+    if (!A.places && !pAsking.has('places')) {
+      pAsking.add('places');
+      invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
+    }
+    const had = A.pboards[key];
+    if (pAsking.has(key) || (had && !again)) return;
+    pAsking.add(key);
+    if (had && had.error) { delete A.pboards[key]; redraw(); }
+    let got;
+    try { got = await invoke('prof_board', { by: A.by, region: A.region, country: A.country }); } catch (e) { got = null; }
+    pAsking.delete(key);
+    got = got || { error: true };
+    if (got.error && had && !had.error) return;
+    if (same(got, A.pboards[key])) return;
+    A.pboards[key] = got;
+    redraw();
   }
   async function loadBoard(game, by = A.by) {
     const key = `${game || ''}|${by}`;
@@ -520,9 +547,9 @@ Your account's Terms and Privacy still apply.`;
     const prof = `<section class="card achp-prof${card ? ' has-card' : ''}">${top}
       <div class="achp-stats">${stat(fmtN(p.points || 0), t('Points'), rk(p.rank), '', TROPHY, 'gold')}${stat(fmtN(p.score || 0), t('Score'), rk(p.score_rank), SCORE_NOTE, SPARK, 'cyan')}${stat(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'), '', '', FLAGP, 'silver')}${stat(fmtN(p.mastered_count || 0), t('Mastered'), '', '', CROWN, 'gold')}</div>
       <p class="achp-note"><i class="achp-i" aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(SCORE_NOTE)}</span></p></section>`;
-    const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]];
+    const tabs = [['ov', t('Overview')], ['games', t('Games')], ['lb', t('Leaderboard')]].concat(card ? [['cz', t('Customize')]] : []);
     const tabBar = `<nav class="achp-tabs" role="tablist">${tabs.map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.ptab === k}" class="${A.ptab === k ? 'on' : ''}" data-ach="ptab" data-k="${k}">${esc(l)}</button>`).join('')}</nav>`;
-    const body = A.ptab === 'games' ? paneGames() : A.ptab === 'lb' ? paneBoard() : paneOverview();
+    const body = A.ptab === 'games' ? paneGames() : A.ptab === 'lb' ? paneBoard() : A.ptab === 'cz' && card ? paneCz() : paneOverview();
     return `<div class="page achp">${head(t('Your Recomp Achievements across every game. Report anything odd on Discord.'), webBtn(t('Leaderboards on the Web')))}${noteCard()}${prof}${tabBar}${body}</div>`;
   }
 
@@ -590,13 +617,115 @@ Your account's Terms and Privacy still apply.`;
       ${list.length ? `<div class="achp-games" style="--c:${evenCols(list.length, 5)};--cn:${evenCols(list.length, 4)}">${list.map(card).join('')}</div>` : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Here'))}</strong><span>${esc(all.length ? t('No games match this filter yet.') : t('Xbox 360 games appear here as players play them.'))}</span></div></div>`}</div>`;
   }
 
-  function paneBoard() {
-    const rows = A.boards[`${A.bgame}|${A.by}`] || null;
-    const me = (user() || {}).username;
-    const score = A.by === 'score';
+  // The controls both leaderboards share: Points or Score, and which game.
+  function boardTools() {
     const opts = [['', t('All Games')], ...games().map((g) => [g.id, nameOf(g)])];
     const picker = `<select class="sel" data-ach="bgame" aria-label="${esc(t('Game'))}">${opts.map(([v, l]) => `<option value="${esc(v)}"${v === A.bgame ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
     const sw = `<div class="seg achp-seg" role="tablist" aria-label="${esc(t('Rank By'))}">${[['points', t('Points')], ['score', t('Score')]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${A.by === k}" class="${A.by === k ? 'on' : ''}" data-ach="by" data-k="${k}">${esc(l)}</button>`).join('')}</div>`;
+    return { sw, picker };
+  }
+  function panePlayers(pb) {
+    if (!pb) loadPlayers();
+    const { sw, picker } = boardTools();
+    const mine = myCard();
+    const { sub, places, body } = playersBoard(pb, { by: A.by, region: A.region, country: A.country, rows: A.prows, places: A.places, mine, me: (user() || {}).username });
+    return `<div class="achp-pane achp-players"><div class="achp-pl-top"><div class="achp-tools">${places}</div><div class="achp-tools">${sw}${picker}</div></div>
+      ${sub ? `<p class="muted achp-sec-p">${esc(sub)}</p>` : ''}${body}
+      <p class="achp-pl-note">${esc(t('A player\'s region comes from the country they pick on their profile. Players who don\'t pick one show on Worldwide only.'))}${mine && !mine.country ? ` <button type="button" class="achp-pl-a" data-act="url" data-url="${esc(WEB_A + '/customize')}">${esc(t('Pick Your Country'))}</button>` : ''}</p></div>`;
+  }
+
+  // The players' leaderboard as the website shows it: the top three on their calling cards, then
+  // the rows. pb is the core's answer (prof_board) or nothing while it's on its way; st is what's
+  // picked (by, region, country, rows showing), the website's places, and the viewer (their name
+  // and card). Gives back the line under the controls, the place controls and the board itself.
+  function playersBoard(pb, st) {
+    const P = st.places || { regions: {}, countries: [] };
+    const regions = P.regions || {}, countries = Array.isArray(P.countries) ? P.countries : [];
+    const mine = st.mine || null, myName = String(st.me || '').toLowerCase();
+    const score = st.by === 'score';
+    const isMe = (r) => !!myName && String(r.username || '').toLowerCase() === myName;
+    const cname = (code) => { const c = countries.find((x) => x.code === code); return c ? c.name : code; };
+    const where = st.country ? cname(st.country) : st.region ? regions[st.region] || '' : '';
+    const cur = st.country ? 'c:' + st.country : st.region ? 'r:' + st.region : '';
+    // Worldwide, then the viewer's own region and country; every other place is in the list
+    // (regions, then countries A to Z).
+    const home = mine && mine.country;
+    const tabs = [['', t('Worldwide')]];
+    if (home && home.code && regions[home.region]) tabs.push(['r:' + home.region, regions[home.region]], ['c:' + home.code, home.name || home.code]);
+    const other = !tabs.some((x) => x[0] === cur);
+    const opt = (v, n) => `<option value="${esc(v)}"${v === cur && other ? ' selected' : ''}>${esc(n)}</option>`;
+    const places = `<div class="seg achp-seg" role="tablist" aria-label="${esc(t('Where'))}">${tabs.map(([v, n]) => `<button type="button" role="tab" aria-selected="${v === cur}" class="${v === cur ? 'on' : ''}" data-ach="in" data-v="${esc(v)}">${esc(n)}</button>`).join('')}</div>${Object.keys(regions).length || countries.length ? `<select class="sel achp-pl-pick${other ? ' on' : ''}" data-ach="place" aria-label="${esc(t('Another Place'))}"><option value="">${esc(tabs.length > 1 ? t('Another Place') : t('Pick a Place'))}</option>${Object.keys(regions).map((k) => opt('r:' + k, regions[k])).join('')}${countries.slice().sort((a, b) => String(a.name).localeCompare(String(b.name))).map((c) => opt('c:' + c.code, c.name)).join('')}</select>` : ''}`;
+    const empty = (h, p, btn) => `<div class="card achp-pl-empty"><strong>${esc(h)}</strong><span>${esc(p)}</span>${btn || ''}</div>`;
+    if (!pb) return { sub: '', places, body: `<p class="muted achp-pl-wait">${esc(t('Loading the leaderboard…'))}</p>` };
+    if (pb.error) return { sub: '', places, body: empty(t('That Didn\'t Load'), t("Can't reach recomplauncher.com right now. Try again in a bit."), `<button type="button" class="btn sm" data-ach="pagain">${esc(t('Try Again'))}</button>`) };
+
+    const rows = Array.isArray(pb.board) ? pb.board : [];
+    const total = Math.max(Number(pb.total) || 0, rows.length);
+    // The count goes in as a number, so languages with more than one plural pick the right word.
+    const count = where ? (total === 1 ? tf('{place}: {n} player.', { n: total, place: where }) : tf('{place}: {n} players.', { n: total, place: where }))
+      : total === 1 ? tf('{n} player worldwide.', { n: total }) : tf('{n} players worldwide.', { n: total });
+    const sub = count + (total ? ' ' + (score ? t('Ranked by score, where rarer unlocks count for more.') : t('Ranked by points from Ranked unlocks.')) : '');
+    if (!rows.length) {
+      return { sub, places, body: where
+        ? empty(t('No Players Here Yet'), tf('Players show under {place} once they pick their country on their profile and unlock a Ranked achievement.', { place: where }), `<button type="button" class="btn sm" data-ach="in" data-v="">${esc(t('See Worldwide'))}</button>`)
+        : empty(t('No Players Yet'), t('Play a game that has achievements in RecompLauncher. Your Ranked unlocks put you on the board.'), `<button type="button" class="btn sm" data-ach="ptab" data-k="games">${esc(t('See the Games'))}</button>`) };
+    }
+
+    const val = (r) => fmtNum((score ? r.score : r.points) || 0);
+    const av = (r, size) => pfAvatar(r, r.ring, { pct: r.pct, max: r.max }, size);
+    const ttl = (x) => (x && x.name ? `<b class="achp-pl-ttl" style="--c:${bdgColour(x.color, '#C9D3DF')}">${esc(x.name)}</b>` : '');
+    const open = (r) => `data-act="url" data-url="${esc(profileUrl(r.username))}"`;
+    const lvl = (r) => tf('Level {n}', { n: Number(r.level) || 1 });
+    // Players level on the number share a place, so two cards can both say 2nd.
+    const SPOT = [[t('1st'), '#FFC857'], [t('2nd'), '#C9D3DF'], [t('3rd'), '#D99A6C']];
+    const card = (r) => {
+      const art = r.card ? pfPic(r.card.art_small) : '';
+      const tone = r.card && Array.isArray(r.card.tone) ? r.card.tone : [];
+      const spot = SPOT[Math.max(0, Math.min(SPOT.length, Number(r.rank) || 1) - 1)];
+      return `<button type="button" class="card achp-pod-card${isMe(r) ? ' you' : ''}" ${open(r)}>
+        <span class="achp-pod-art" style="background-color:${bdgColour(tone[1], '#141f33')}${art ? `;background-image:url('${esc(art)}')` : ''}"><b style="color:${spot[1]}">${esc(spot[0])}</b>${r.country && r.country.name ? `<em>${esc(r.country.name)}</em>` : ''}</span>
+        <span class="achp-pod-body">${av(r, 64)}<span class="achp-pod-id"><span><strong>${esc(r.username)}</strong><strong class="achp-pod-val">${val(r)}</strong></span><span><span class="achp-pod-under">${[ttl(r.title), `<span>${esc(lvl(r))}</span>`].filter(Boolean).join('<i></i>')}</span><small>${esc(score ? t('score') : t('points'))}</small></span></span></span></button>`;
+    };
+    const line = (r, rank) => `<button type="button" class="achp-pl-row${isMe(r) ? ' you' : ''}" ${open(r)}>
+        <span class="achp-pl-rank">${fmtNum(rank)}</span>
+        <span class="achp-pl-who">${av(r, 36)}<span class="achp-pl-name"><span><strong>${esc(r.username)}</strong>${isMe(r) ? `<em>${esc(t('You'))}</em>` : ''}</span>${r.country && r.country.name ? `<small>${esc(r.country.name)}</small>` : ''}</span></span>
+        <span class="achp-pl-t">${ttl(r.title)}</span>
+        <span class="achp-pl-n">${Number(r.level) || 1}</span>
+        <span class="achp-pl-n">${fmtNum(r.mastered || 0)}</span>
+        <strong class="achp-pl-n achp-pl-val">${val(r)}</strong></button>`;
+
+    const pod = rows.length >= 3 ? rows.slice(0, 3) : [];
+    const upto = Math.max(pod.length, Number(st.rows) || 50);
+    const shown = rows.slice(pod.length, upto);
+    // The viewer's own place under the rows, when it's further down than what's showing.
+    let you = '';
+    if (myName && !rows.slice(0, upto).some(isMe)) {
+      const far = rows.find(isMe);
+      const ms = (mine && mine.stats) || {};
+      const rank = far ? far.rank : !cur && mine ? (score ? ms.score_rank : ms.rank) : 0;
+      const r = far || (rank && mine ? { username: (mine.user || {}).username, avatar: (mine.user || {}).avatar, ring: mine.ring, pct: (mine.level || {}).pct, max: (mine.level || {}).max, level: (mine.level || {}).level,
+        title: mine.title, country: mine.country, mastered: ms.mastered, points: ms.points, score: ms.score } : null);
+      if (r && rank) you = line(r, rank);
+    }
+    const all = upto >= rows.length;
+    const body = `${pod.length ? `<div class="achp-pod">${pod.map(card).join('')}</div>` : ''}
+      ${shown.length || you ? `<div class="card achp-pl">
+        <div class="achp-pl-row hd" aria-hidden="true"><span>${esc(t('Rank'))}</span><span>${esc(t('Player'))}</span><span class="achp-pl-t">${esc(t('Player Title'))}</span><span class="achp-pl-n">${esc(t('Level'))}</span><span class="achp-pl-n">${esc(t('Mastered'))}</span><span class="achp-pl-n">${esc(score ? t('Score') : t('Points'))}</span></div>
+        ${shown.map((r) => line(r, r.rank)).join('')}${you}</div>` : ''}
+      ${all ? (total > rows.length ? `<p class="achp-pl-end">${esc(tf('These are the top {n} of {total} players.', { n: rows.length, total: fmtNum(total) }))}</p>` : '')
+        : `<div class="achp-pl-more"><button type="button" class="btn sm" data-ach="pmore">${esc(t('Show More'))}</button></div>`}`;
+    return { sub, places, body };
+  }
+
+  function paneBoard() {
+    // Every game together: the players' board from their gamer profiles. A game's own top players,
+    // and every game together while profiles are switched off on the website, is the board from before.
+    const pb = A.bgame ? null : A.pboards[pkey()];
+    if (!A.bgame && !(pb && pb.off)) return panePlayers(pb);
+    const rows = A.boards[`${A.bgame}|${A.by}`] || null;
+    const me = (user() || {}).username;
+    const score = A.by === 'score';
+    const { sw, picker } = boardTools();
     const name = (r, you) => r.username ? `<button type="button" class="achp-pname" data-act="url" data-url="${esc(profileUrl(r.username))}">${esc(r.username)}</button>${you ? ` <em>· ${esc(t('You'))}</em>` : ''}` : '';
     // The top three wear gold, silver and bronze.
     const medal = (rank) => (rank >= 1 && rank <= 3 ? ` m${rank}` : '');
@@ -620,6 +749,149 @@ Your account's Terms and Privacy still apply.`;
     }
     return `<div class="achp-pane"><div class="achp-top"><span class="muted">${esc(score ? t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.') : t('Only Ranked points count.'))}</span><div class="achp-tools">${sw}${picker}</div></div>
       <div class="card achp-lb"><div class="achp-lr hd"><span>#</span><span></span><span>${esc(t('Player'))}</span><span class="achp-num">${esc(score ? t('Score') : t('Points'))}</span><span class="achp-num">${esc(t('Unlocks'))}</span><span class="achp-num">${esc(t('Mastered'))}</span></div>${body}</div>${gameBoards}</div>`;
+  }
+
+  // ---- Customize: what the player wears on their profile, as on the website -----------------------
+  // The website decides what they have and checks every change; this only shows it and sends what
+  // changed. cz = { L: the website's answer (prof_locker), S: what's picked now, was: what's saved }.
+  const CZ_KINDS = [['card', t('Calling Cards'), t('Calling Card')], ['ring', t('Avatar Rings'), t('Avatar Ring')], ['title', t('Titles'), t('Player Title')], ['icon', t('Profile Icons'), t('Profile Icon')]];
+  const CZ_SHOW = 3, CZ_BADGES = 6, CZ_LINKS = 5;
+  const czId = (x) => Number(x && x.id) || 0;
+  // What's saved on the website, in the shape of what can be picked.
+  function czWas(L) {
+    const w = L.wearing || {};
+    return { card: czId(w.card), ring: czId(w.ring), title: czId(w.title), icon: czId(w.icon),
+      showcase: (Array.isArray(L.showcase) ? L.showcase : []).map(String), badges: (Array.isArray(L.badges_shown) ? L.badges_shown : []).map(Number),
+      country: String(L.country || ''), socials: Object.assign({}, L.socials && typeof L.socials === 'object' && !Array.isArray(L.socials) ? L.socials : {}) };
+  }
+  const czLinks = (socials) => { const out = {}; Object.keys(socials || {}).forEach((k) => { const v = String(socials[k] || '').trim(); if (v) out[k] = v; }); return out; };
+  // The changes to send, one for each thing that differs from what's saved, in the website's words.
+  function czCalls(S, was) {
+    const calls = [];
+    ['card', 'ring', 'title', 'icon'].forEach((k) => { if (S[k] !== was[k]) calls.push(['equip', { slot: k, id: S[k] }]); });
+    if (!same(S.showcase, was.showcase)) calls.push(['showcase', { games: S.showcase.slice() }]);
+    if (!same(S.badges, was.badges)) calls.push(['badges', { ids: S.badges.slice() }]);
+    const links = czLinks(S.socials);
+    if (S.country !== was.country || !same(links, czLinks(was.socials))) calls.push(['about', { country: S.country, socials: links }]);
+    return calls;
+  }
+  // A pick in a list with a most: picked again it comes off, and a full list takes no more.
+  const czToggle = (arr, id, most) => { const i = arr.indexOf(id); if (i >= 0) arr.splice(i, 1); else if (arr.length < most) arr.push(id); };
+
+  function czHtml(cz, me, places) {
+    const { L, S, was } = cz;
+    const items = L.items || {};
+    const DEF = { ring: { id: 0, name: t('Level'), how: t('Fills as You Level'), style: 'level', c1: '#FFC857', c2: '#EEF3F9', owned: true },
+      card: { id: 0, name: t('No Card'), how: t('Plain'), owned: true }, title: { id: 0, name: t('No Title'), how: t('Plain'), owned: true },
+      icon: { id: 0, name: t('Your Picture'), how: '', owned: true } };
+    const list = (k) => [DEF[k]].concat(Array.isArray(items[k]) ? items[k] : []);
+    const cur = (k) => list(k).find((i) => czId(i) === S[k]) || DEF[k];
+    const lv = L.level || { level: 1, pct: 0 };
+    const face = (ic) => ({ username: me.username, avatar: czId(ic) ? ic.art : L.avatar || me.avatar });
+    const none = '<span class="cz-none" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></span>';
+    const LOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+
+    // Their card as others will see it with what's picked.
+    const card = cur('card'), title = cur('title');
+    const preview = pfHero({ user: face(cur('icon')), level: lv, ring: cur('ring'), card: czId(card) ? card : null, title: czId(title) ? title : null,
+      stats: {} });
+    const again = L.rename && !L.rename.can && L.rename.at ? tf('Can change again {d}', { d: date(L.rename.at * 1000) }) : '';
+    const wear = CZ_KINDS.map(([k, , one]) => `<div class="cz-wear"><span>${esc(one)}</span><strong>${esc(cur(k).name)}</strong></div>`).join('')
+      + `<div class="cz-wear"><span>${esc(t('Player Name'))}</span><span class="cz-wear-r">${again ? `<small>${esc(again)}</small>` : ''}<strong>${esc(me.username)}</strong></span></div>`;
+
+    const tile = (k, it) => {
+      const id = czId(it), on = S[k] === id, locked = !it.owned;
+      let inner;
+      if (k === 'card') { const art = id ? pfPic(it.art_small || it.art) : ''; inner = art ? `<img src="${esc(art)}" alt="" loading="lazy">` : none; }
+      else if (k === 'ring') inner = pfAvatar(face(cur('icon')), it, lv, 72);
+      else if (k === 'title') inner = id ? `<b class="cz-tt" style="color:${bdgColour(it.color, '#FFC857')}">${esc(it.name)}</b>` : none;
+      else inner = pfAvatar(face(it), { style: 'solid', c1: '#3a4658' }, lv, 72);
+      const p = locked && it.progress && it.progress.need > 0 ? it.progress : null;
+      const bar = p ? `<i class="cz-bar"><i style="width:${Math.round(Math.min(1, p.have / p.need) * 100)}%"></i></i>` : '';
+      const how = [it.how || '', p ? tf('{have} of {need}', { have: fmtNum(p.have), need: fmtNum(p.need) }) : ''].filter(Boolean).join(' · ');
+      return `<div class="cz-tile${k === 'card' ? ' wide' : ''}${locked ? ' locked' : ''}">
+        <button type="button" class="cz-pic" data-ach="cz-pick" data-id="${id}" aria-pressed="${on}"${locked ? ' aria-disabled="true"' : ''} aria-label="${esc(it.name + (locked ? '. ' + t('Locked') + '. ' + (it.how || '') : ''))}">${inner}${it.new ? `<em>${esc(t('New'))}</em>` : ''}${bar}</button>
+        <div class="cz-cap"><strong>${esc(it.name)}</strong><span title="${esc(how)}">${locked ? LOCK : ''}${esc(how)}</span></div></div>`;
+    };
+    const kindItems = Array.isArray(items[S.tab]) ? items[S.tab] : [];
+    const grid = `<div class="cz-bar-top"><div class="seg achp-seg" role="tablist">${CZ_KINDS.map(([k, many]) => `<button type="button" role="tab" aria-selected="${S.tab === k}" class="${S.tab === k ? 'on' : ''}" data-ach="cz-tab" data-k="${k}">${esc(many)}</button>`).join('')}</div>
+        <span class="achp-sec-n">${esc(tf('{n} of {t} unlocked', { n: fmtNum(kindItems.filter((i) => i.owned).length), t: fmtNum(kindItems.length) }))}</span></div>
+      <div class="cz-grid${S.tab === 'card' ? ' wide' : ''}" role="tabpanel">${list(S.tab).map((it) => tile(S.tab, it)).join('')}</div>`;
+
+    const order = (arr, id) => { const i = arr.indexOf(id); return i < 0 ? '' : `<em>${i + 1}</em>`; };
+    const head = (h, n) => `<div class="achp-sec-h"><h3>${esc(h)}</h3>${n ? `<span class="achp-sec-n">${esc(n)}</span>` : ''}</div>`;
+    const can = Array.isArray(L.can_showcase) ? L.can_showcase : [];
+    const show = can.length ? `<section class="achp-sec">${head(t('Trophy Showcase'), tf('Up to {n} games you\'ve Mastered', { n: CZ_SHOW }))}
+      <div class="cz-picks">${can.map((g) => `<button type="button" class="cz-pickrow" data-ach="cz-show" data-id="${esc(g.id)}" aria-pressed="${S.showcase.includes(String(g.id))}">${cov(g)}<strong>${esc(nameOf(g))}</strong>${order(S.showcase, String(g.id))}</button>`).join('')}</div></section>` : '';
+    const mine = (Array.isArray(items.badge) ? items.badge : []).filter((b) => b.owned);
+    const bdg = mine.length > 1 ? `<section class="achp-sec">${head(t('Badges Shown First'), tf('Up to {n}, in the order you pick them', { n: CZ_BADGES }))}
+      <div class="cz-picks badges">${mine.map((b) => `<button type="button" class="cz-pickrow" data-ach="cz-badge" data-id="${czId(b)}" aria-pressed="${S.badges.includes(czId(b))}">${bdgItem(b, 36)}<strong>${esc(b.name)}</strong>${order(S.badges, czId(b))}</button>`).join('')}</div></section>` : '';
+    const countries = (places && Array.isArray(places.countries) ? places.countries : []).slice().sort((x, y) => String(x.name).localeCompare(String(y.name)));
+    const about = `<section class="achp-sec">${head(t('About You'))}
+      <div class="card cz-about">
+        <label class="cz-field"><span>${esc(t('Country'))}</span><select class="sel" data-cz="country"><option value="">${esc(t('Not Shown'))}</option>${countries.map((c) => `<option value="${esc(c.code)}"${c.code === S.country ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
+          <small>${esc(t('Puts you on your country\'s and region\'s leaderboards. Nobody\'s place is guessed.'))}</small></label>
+        <div class="cz-field"><span>${esc(tf('Links (up to {n})', { n: CZ_LINKS }))}</span>
+          <div class="cz-links">${(Array.isArray(L.social_places) ? L.social_places : []).map((p) => `<label><i>${esc(p.name)}</i><input class="field" type="text" data-cz="soc" data-k="${esc(p.key)}" value="${esc(S.socials[p.key] || '')}" placeholder="${esc(tf('{place} name', { place: p.name }))}" aria-label="${esc(p.name)}" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join('')}</div>
+          <small>${esc(t('Only your name on each one. We build the link, so it always goes to the real site.'))}</small></div>
+      </div></section>`;
+
+    const dirty = czCalls(S, was).length > 0;
+    return `<div class="achp-pane cz">${L.hidden ? `<p class="cz-banner">${esc(t('Our team has hidden your profile for now. You can still change it here.'))}</p>` : ''}
+      <div class="cz-cols">
+        <div class="cz-left">
+          <div class="cz-pv">${preview}</div>
+          <div class="card cz-wears">${wear}</div>
+          ${cz.err ? `<p class="achp-err" role="alert">${esc(cz.err)}</p>` : ''}
+          <div class="acts grid2"><button type="button" class="btn" data-ach="cz-undo"${dirty && !cz.busy ? '' : ' disabled'}>${esc(t('Reset'))}</button><button type="button" class="btn main" data-ach="cz-save"${dirty && !cz.busy ? '' : ' disabled'}>${esc(cz.busy ? t('Saving…') : t('Save'))}</button></div>
+          <p class="muted cz-hint">${esc(t('Changes show everywhere once you save.'))}</p>
+        </div>
+        <div class="cz-right"><section class="achp-sec">${grid}</section>${show}${bdg}${about}</div>
+      </div></div>`;
+  }
+
+  async function loadCz(again) {
+    if (A.czAsking || (A.cz && A.cz.L && !again)) return;
+    A.czAsking = true;
+    if (!A.places) invoke('prof_places').catch(() => null).then((p) => { A.places = p || { regions: {}, countries: [] }; redraw(); });
+    try {
+      const L = await invoke('prof_locker');
+      const was = czWas(L);
+      A.cz = { L, was, S: Object.assign({ tab: (A.cz && A.cz.S && A.cz.S.tab) || 'card' }, JSON.parse(JSON.stringify(was))), err: '', busy: false };
+      // Their new rewards have now been shown to them.
+      if (Object.values(L.items || {}).some((l) => Array.isArray(l) && l.some((i) => i.new))) invoke('prof_change', { what: 'seen', body: {} }).catch(() => {});
+    } catch (e) { A.cz = { L: null, loadErr: String((e && e.message) || e || '') }; }
+    A.czAsking = false;
+    redraw();
+  }
+  function paneCz() {
+    const cz = A.cz, u = user() || {};
+    const empty = (h, p, btn) => `<div class="achp-pane"><div class="card achp-pl-empty"><strong>${esc(h)}</strong><span>${esc(p)}</span>${btn || ''}</div></div>`;
+    if (!u.username) return empty(t('Pick a Username First'), t('Your profile goes by your username. Pick one on your account page, then come back.'));
+    if (!cz) { loadCz(); return `<div class="achp-pane"><p class="muted achp-pl-wait">${esc(t('Loading…'))}</p></div>`; }
+    if (!cz.L) return empty(t('That Didn\'t Load'), cz.loadErr || t('Can\'t reach recomplauncher.com right now. Try again in a bit.'), `<button type="button" class="btn sm" data-ach="cz-again">${esc(t('Try Again'))}</button>`);
+    return czHtml(cz, u, A.places);
+  }
+  // Sends what changed, one after the other; what went through isn't sent again if a later one is refused.
+  async function saveCz() {
+    const cz = A.cz;
+    if (!cz || !cz.L || cz.busy) return;
+    const calls = czCalls(cz.S, cz.was);
+    if (!calls.length) return;
+    if (Object.keys(czLinks(cz.S.socials)).length > CZ_LINKS) { cz.err = tf('Add up to {n} links.', { n: CZ_LINKS }); return redraw(); }
+    cz.busy = true; cz.err = ''; redraw();
+    for (const [what, body] of calls) {
+      try { await invoke('prof_change', { what, body }); }
+      catch (e) { cz.err = String((e && e.message) || e || t('Something went wrong. Try again in a bit.')); break; }
+      if (what === 'equip') cz.was[body.slot] = body.id;
+      else if (what === 'showcase') cz.was.showcase = body.games.slice();
+      else if (what === 'badges') cz.was.badges = body.ids.slice();
+      else { cz.was.country = body.country; cz.was.socials = Object.assign({}, body.socials); }
+    }
+    cz.busy = false;
+    if (!cz.err) toast(t('Saved.'));
+    redraw();
+    loadMyCard();
   }
 
   // Where a card can be shared with one click, as on the website: each opens that site's own "new
@@ -734,19 +1006,57 @@ Your account's Terms and Privacy still apply.`;
     A.form[k] = e.target.value;
   });
   document.addEventListener('toggle', (e) => { if (e.target && e.target.classList && e.target.classList.contains('achp-terms') && A.form) A.form.terms = e.target.open; }, true);
+  // A new place for the players' leaderboard ("r:eu", "c:ES", or nothing for everyone): back to the first rows.
+  function setPlace(v) {
+    v = String(v || '');
+    const to = v.slice(0, 2) === 'c:' ? { region: '', country: v.slice(2) } : v.slice(0, 2) === 'r:' ? { region: v.slice(2), country: '' } : { region: '', country: '' };
+    if (to.region === A.region && to.country === A.country) return;
+    Object.assign(A, to, { prows: 50 });
+    redraw();
+    loadPlayers();
+  }
+  // Customize's country and links: kept as they're typed (the page isn't drawn again under the
+  // player's typing), and Save and Undo wake up when something differs from what's saved.
+  document.addEventListener('input', (e) => {
+    const el = e.target.closest && e.target.closest('.achp [data-cz]');
+    const cz = A.cz;
+    if (!el || !cz || !cz.L) return;
+    if (el.dataset.cz === 'country') cz.S.country = el.value;
+    else cz.S.socials[el.dataset.k] = el.value;
+    const dirty = czCalls(cz.S, cz.was).length > 0 && !cz.busy;
+    document.querySelectorAll('[data-ach="cz-undo"],[data-ach="cz-save"]').forEach((b) => { b.disabled = !dirty; });
+  });
   document.addEventListener('change', (e) => {
     const sel = e.target.closest && e.target.closest('[data-ach="bgame"]');
     if (sel) { A.bgame = sel.value; redraw(); loadBoard(A.bgame); }
+    const pl = e.target.closest && e.target.closest('[data-ach="place"]');
+    if (pl) setPlace(pl.value);
   });
   document.addEventListener('click', async (e) => {
     const b = e.target.closest && e.target.closest('[data-ach]');
     if (!b || !b.closest('.achp')) return;
     if (e.target.closest('[data-act]') && b.dataset.ach === 'open-game') return;
     const k = b.dataset.ach;
-    if (k === 'ptab') { A.ptab = b.dataset.k; redraw(); if (A.ptab === 'lb') loadBoard(A.bgame); }
+    if (k === 'ptab') { A.ptab = b.dataset.k; redraw(); if (A.ptab === 'lb') { loadBoard(A.bgame); if (!A.bgame) loadPlayers(true); } else if (A.ptab === 'cz') loadCz(true); }
+    else if (k === 'in') setPlace(b.dataset.v);
+    else if (k.slice(0, 3) === 'cz-') {
+      const cz = A.cz;
+      if (k === 'cz-again') { A.cz = null; return redraw(); }
+      if (!cz || !cz.L || cz.busy) return;
+      const S = cz.S;
+      if (k === 'cz-tab') S.tab = b.dataset.k;
+      else if (k === 'cz-pick') { if (b.getAttribute('aria-disabled') === 'true') return; S[S.tab] = Number(b.dataset.id) || 0; }
+      else if (k === 'cz-show') czToggle(S.showcase, String(b.dataset.id), CZ_SHOW);
+      else if (k === 'cz-badge') czToggle(S.badges, Number(b.dataset.id), CZ_BADGES);
+      else if (k === 'cz-undo') { cz.S = Object.assign({ tab: S.tab }, JSON.parse(JSON.stringify(cz.was))); cz.err = ''; }
+      else if (k === 'cz-save') return saveCz();
+      redraw();
+    }
+    else if (k === 'pmore') { A.prows += 50; redraw(); }
+    else if (k === 'pagain') loadPlayers(true);
     else if (k === 'gfilter') { A.gfilter = b.dataset.k; redraw(); }
     else if (k === 'share') shareCard();
-    else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; redraw(); loadBoard(A.bgame); }
+    else if (k === 'by') { A.by = b.dataset.k === 'score' ? 'score' : 'points'; A.prows = 50; redraw(); loadBoard(A.bgame); }
     else if (k === 'open-game') { const id = b.dataset.id; if (!id || !(byId(id) || S.library[id])) return; S.nextTab = A.allowed ? 'ach' : 'overview'; go('game', id); }
     else if (k === 'to-apply') { const f = $('#achp-apply'); if (f) f.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
     else if (k === 'pick') { const n = b.dataset.n; if (A.form.picks.has(n)) A.form.picks.delete(n); else A.form.picks.add(n); b.classList.toggle('on'); b.setAttribute('aria-pressed', String(A.form.picks.has(n))); }

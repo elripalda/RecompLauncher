@@ -2527,6 +2527,18 @@ fn rename_id(v: &mut Value, old: &str, new: &str) {
     }
 }
 
+/// The catalog's ids that are new to the player: never seen, and not a listing that moved (the
+/// catalog's `replaced`, old id to new) from one already seen. `seen` keeps every id it has been
+/// given, so a listing that leaves the catalog for a while isn't news again when it comes back.
+fn new_listings(cat: &Value, seen: &mut Vec<String>, ids: &[String]) -> Vec<String> {
+    let known: std::collections::HashSet<&str> = seen.iter().map(String::as_str).collect();
+    let moved: std::collections::HashSet<&str> = cat.get("replaced").and_then(Value::as_object).into_iter().flatten().filter(|(old, _)| known.contains(old.as_str())).filter_map(|(_, new)| new.as_str()).collect();
+    let new: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str()) && !moved.contains(i.as_str())).cloned().collect();
+    let unseen: Vec<String> = ids.iter().filter(|i| !known.contains(i.as_str())).cloned().collect();
+    seen.extend(unseen);
+    new
+}
+
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     // The player's own (added by link) aren't news.
@@ -2534,16 +2546,15 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     if ids.is_empty() {
         return;
     }
-    let (first_time, new_ids, notify, found, news, out_now) = {
+    let (first_time, new_ids, notify, notify_owned, found, news, out_now) = {
         let mut l = st.lib.lock().unwrap();
         let first = l.seen_apps.is_empty();
-        let new_ids: Vec<String> = ids.iter().filter(|i| !l.seen_apps.contains(i)).cloned().collect();
-        l.seen_apps = ids.clone();
+        let new_ids = new_listings(cat, &mut l.seen_apps, &ids);
         let news = followed_news(cat, &mut l, &new_ids, first);
         let saved: Vec<String> = l.settings.ui.get("saved").and_then(Value::as_object).map(|o| o.keys().cloned().collect()).unwrap_or_default();
         let out_now = saved_out_now(cat, &saved, &l.seen_soon);
         l.seen_soon = soon_ids(cat);
-        (first, new_ids, l.settings.notify, l.roms.clone(), news, out_now)
+        (first, new_ids, l.settings.notify, l.settings.notify_owned, l.roms.clone(), news, out_now)
     };
     st.save();
     if notify {
@@ -2558,15 +2569,27 @@ pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
             }
         }
     }
-    if first_time || new_ids.is_empty() || !notify {
+    // New recomps for games in the player's ROM folders: their own switch, off by default.
+    if first_time || new_ids.is_empty() || !notify || !notify_owned {
         return;
     }
     let owned = roms::match_catalog(cat, &found);
-    for id in new_ids.iter().filter(|i| owned.contains_key(*i)) {
-        if let Some(a) = catalog::app(cat, id) {
-            ingame::notify(app, "New recomp for a game you own", &format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")));
-            let _ = app.emit("new-recomp", id);
-        }
+    let fresh: Vec<&Value> = new_ids.iter().filter(|i| owned.contains_key(*i)).filter_map(|id| catalog::app(cat, id)).collect();
+    if let Some((title, body)) = owned_news(&fresh) {
+        ingame::notify(app, &title, &body);
+    }
+    for a in &fresh {
+        let _ = app.emit("new-recomp", str_of(a, "id"));
+    }
+}
+
+/// The one notification for new recomps of games the player owns: several at once (a big ROM
+/// collection, or a catalog that grew a lot) are one notification, not one each.
+fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
+    match fresh {
+        [] => None,
+        [a] => Some(("New recomp for a game you own".into(), format!("{} is out, and you already have {}.", str_of(a, "name"), str_of(a, "game")))),
+        [a, rest @ ..] => Some((format!("{} new recomps for games you own", fresh.len()), format!("{} and {} more are out.", str_of(a, "name"), rest.len()))),
     }
 }
 
@@ -11690,7 +11713,7 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
+            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
             cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
@@ -14623,5 +14646,46 @@ mod one_road_move_tests {
         for now in [Installed { tag: "v2".into(), ..planned.clone() }, Installed { path: PathBuf::from("/h/x"), ..planned.clone() }, Installed { args: "--b".into(), ..planned.clone() }, Installed { exe: Some(PathBuf::from("new.exe")), ..planned.clone() }] {
             assert!(!same_install(&now, &planned));
         }
+    }
+}
+
+#[cfg(test)]
+mod new_listings_tests {
+    use super::*;
+
+    fn ids(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn only_ids_never_seen_are_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert_eq!(new_listings(&json!({}), &mut seen, &ids(&["a", "b", "c"])), ids(&["c"]));
+        assert_eq!(seen, ids(&["a", "b", "c"]));
+    }
+
+    #[test]
+    fn a_listing_that_left_the_catalog_and_came_back_is_not_new() {
+        let mut seen = ids(&["a", "b"]);
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a"])).is_empty());
+        assert!(new_listings(&json!({}), &mut seen, &ids(&["a", "b"])).is_empty(), "b was seen before it left");
+    }
+
+    #[test]
+    fn a_listing_that_moved_to_a_new_id_is_not_new() {
+        let c = json!({ "replaced": { "old": "moved", "never-seen": "other" } });
+        let mut seen = ids(&["old"]);
+        assert_eq!(new_listings(&c, &mut seen, &ids(&["moved", "other"])), ids(&["other"]));
+        assert!(seen.contains(&"moved".to_string()));
+    }
+
+    #[test]
+    fn several_new_recomps_for_owned_games_are_one_notification() {
+        let (a, b, c) = (json!({ "id": "a", "name": "A Recomp", "game": "A" }), json!({ "id": "b", "name": "B" }), json!({ "id": "c", "name": "C" }));
+        assert!(owned_news(&[]).is_none());
+        let (title, body) = owned_news(&[&a]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
+        let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
+        assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
     }
 }
