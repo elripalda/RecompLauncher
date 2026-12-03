@@ -302,3 +302,30 @@ test('Customize opens the Achievements page on its Customize tab', async () => {
   assert.equal(L.S.ach.ptab, 'cz');
   assert.equal(L.shown.went, 'achievements');
 });
+
+// ---------- the same, for the phone layout and any other that draws its own rows ----------
+test('what can change is said plainly for other layouts: the wait, its words, a picture to remove', async () => {
+  const at = Date.UTC(2027, 0, 17) / 1000;
+  const L = await profile([{ rename: { days: 45, can: false, at }, avatar: '/media/avatars/7.jpg' }]);
+  assert.equal(JSON.stringify(L.ctx.pfMine()), JSON.stringify({ wait: false, own: false, nameHelp: 'You can change your username once every 45 days.' }), 'before the website has said');
+  await tick();
+  assert.equal(JSON.stringify(L.ctx.pfMine()), JSON.stringify({ wait: true, own: true, nameHelp: 'You can change it again on 2027-01-17.' }));
+  L.S.account.offline = true;
+  assert.equal(L.ctx.pfMine(), null);
+});
+
+test('a new username from any layout: checked, sent once, and the website\'s no comes back as words', async () => {
+  const L = await profile([LOCKER, () => Promise.reject(new Error('That username is reserved.')), { username: 'Ruben_2' }, { card: CARD }, LOCKER]);
+  L.ctx.pfMine();
+  await tick();
+  assert.equal(await L.ctx.pfRename('a b'), '3 to 20 letters, numbers or underscores.');
+  assert.equal(await L.ctx.pfRename('Ruben'), '', 'the name they have: nothing to do');
+  assert.equal(L.asked.length, 2, 'neither was sent');
+  assert.equal(await L.ctx.pfRename('recomp_x'), 'That username is reserved.');
+  assert.equal(L.shown.toasts.length, 0);
+  L.shown.rename = 'Ruben_2';
+  assert.equal(await L.ctx.pfRename('Ruben_2'), '');
+  assert.deepEqual(L.shown.toasts.pop(), ['Username changed.', false]);
+  await tick(); await tick();
+  assert.equal(L.shown.reloads, 1);
+});

@@ -368,6 +368,9 @@
   }
   function avatarBtn() {
     const u = S.account && S.account.signedIn ? S.account.user : null;
+    // With a gamer profile: their picture in their ring (player-card.js).
+    const c = u && window.myCard ? window.myCard() : null;
+    if (c) return `<button type="button" class="ph-ibtn ph-avatar ph-ring ph-press" data-sub="account" aria-label="${esc(t('Account'))}">${window.pfAvatar(c.user, c.ring, c.level, 40)}</button>`;
     const inner = u && u.avatar ? img(u.avatar) : u ? esc((u.username || '?').slice(0, 1).toUpperCase()) : ic('user', 's');
     return `<button type="button" class="ph-ibtn ph-avatar ph-press" data-sub="account" aria-label="${esc(t('Account'))}">${inner}</button>`;
   }
@@ -1081,7 +1084,9 @@
       const b = { id: m.id, name: m.name || m.id, cover: m.cover };
       return `<button type="button" class="ph-gcard ph-press" ${web(m.id)} data-key="g:${esc(m.id)}">${coverBox(b)}<span class="ph-gname">${esc(b.name)}</span><span class="ph-gsub">${sub}</span></button>`;
     };
-    return `<div class="ph-panel ph-acct ph-achme"><b>${esc(u.username || t('Player'))}</b>
+    // With a gamer profile, their card stands over their numbers in place of the plain name.
+    const gc = window.myCard ? window.myCard() : null;
+    return `<div class="ph-panel ph-acct ph-achme${gc ? ' has-card' : ''}">${gc ? `<div class="ph-pf">${window.pfHero(gc, '', 64)}</div>` : `<b>${esc(u.username || t('Player'))}</b>`}
         <div class="ph-stats">${box(fmtN(p.points || 0), t('Points'))}${box(fmtN(p.score || 0), t('Score'))}${box(fmtN(p.beaten_count || (p.beaten || []).length || 0), t('Beaten'))}${box(fmtN(p.mastered_count || 0), t('Mastered'))}</div></div>
       <p class="ph-mut ph-achnote">${esc(t('Score is Points weighted by how rare each achievement is. Only Ranked unlocks count.'))}</p>
       <section class="ph-sec">${secHead(t('Beaten and Mastered'))}${done.length ? `<div class="ph-hs">${done.map(gm).join('')}</div>` : `<p class="ph-mut ph-achlead">${esc(t('Beat a game and it lands here; unlock every achievement and it\'s Mastered.'))}</p>`}</section>
@@ -1102,7 +1107,16 @@
     const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024, pct = Math.min(100, Math.round((used / quota) * 100));
     const all = ui().cloud_all === true;
     const link = (icon, title, sub, attr) => `<button type="button" class="ph-srow ph-press" ${attr}>${ic(icon, 's')}<div class="t"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
-    const me = `<div class="ph-panel ph-acct"><span class="ph-ibtn ph-avatar huge">${face}</span><b>${esc(user.username)}</b><small class="ph-mut">${esc(acc.offline ? t('Signed in. The website can\'t be reached right now.') : t('Signed in on this phone'))}</small>
+    // With a gamer profile: their card on top, and their name and picture changed right here.
+    const gc = window.myCard ? window.myCard() : null, mine = gc && window.pfMine ? window.pfMine() : null;
+    const who = gc ? `<div class="ph-pf">${window.pfHero(gc, '', 64)}</div>` : `<span class="ph-ibtn ph-avatar huge">${face}</span><b>${esc(user.username)}</b>`;
+    const prof = mine ? `<div class="ph-panel ph-set" data-key="prof"><h3>${esc(t('Your Profile'))}</h3>
+      <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('Username'))}</b><span>${esc(mine.nameHelp)}</span></div></div>
+      <div class="ph-devin"><input id="ph-uname" type="text" maxlength="20" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(user.username)}" aria-label="${esc(t('Username'))}"${mine.wait ? ' disabled' : ''}><button type="button" class="ph-btn sec ph-press" data-act="pf-name-save"${mine.wait ? ' disabled' : ''}>${esc(t('Save'))}</button></div>
+      <div class="ph-srow ph-devname"><div class="t"><b>${esc(t('Your Picture'))}</b><span>${esc(t('A PNG, JPG or WebP image under 5 MB.'))}</span></div></div>
+      <div class="ph-devin ph-picacts">${mine.own ? `<button type="button" class="ph-btn sec ph-press" data-act="pf-pic-off">${esc(t('Remove'))}</button>` : ''}<button type="button" class="ph-btn sec ph-press" data-act="pf-pic">${esc(t('Upload'))}</button></div>
+      ${link('globe', t('Customize'), t('Calling card, avatar ring, title, badges and links.'), `data-act="url" data-url="${esc(SITE + '/achievements/customize')}"`)}</div>` : '';
+    const me = `<div class="ph-panel ph-acct${gc ? ' has-card' : ''}">${who}<small class="ph-mut">${esc(acc.offline ? t('Signed in. The website can\'t be reached right now.') : t('Signed in on this phone'))}</small>
       <div class="ph-stats">${stats.map(([v, k, attr]) => `<button type="button" class="ph-press" ${attr}><b>${fmtNum(v)}</b><span>${esc(k)}</span></button>`).join('')}</div></div>`;
     const cloud = `<div class="ph-panel ph-set"><h3>${esc(t('Cloud Saves'))}</h3>
       <div class="ph-space"><div class="ph-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
@@ -1115,7 +1129,7 @@
       ${link('saves', t('Saves'), t('Back them up, or restore an older one'), 'data-tab="saves"')}
       ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
       ${link('globe', t('Manage Account on the Website'), t('Opens recomplauncher.com in your browser'), 'data-act="account-site"')}</div>`;
-    return subHead(t('Account'), '') + `<div class="ph-in"><div class="ph-accgrid"><div class="ph-accside">${me}</div><div class="ph-accmain">${cloud}${more}</div><div class="ph-accout"><button type="button" class="ph-btn wide red ph-press" data-act="signout">${esc(t('Sign Out'))}</button></div></div></div>`;
+    return subHead(t('Account'), '') + `<div class="ph-in"><div class="ph-accgrid"><div class="ph-accside">${me}</div><div class="ph-accmain">${prof}${cloud}${more}</div><div class="ph-accout"><button type="button" class="ph-btn wide red ph-press" data-act="signout">${esc(t('Sign Out'))}</button></div></div></div>`;
   }
   function subHTML(s) {
     if (s.t === 'con') {
@@ -2226,6 +2240,16 @@
       case 'signup': return window.signIn && window.signIn(true);
       case 'signout': if (typeof signOut === 'function') await signOut(); return refresh();
       case 'account-site': return invoke('open_url', { url: SITE + '/account' }).catch(fail);
+      // Your Profile on the account page (player-card.js does the asking and the saying).
+      case 'pf-name-save': {
+        const f = root.querySelector('#ph-uname');
+        b.disabled = true;
+        const no = await window.pfRename(((f || {}).value || '').trim());
+        b.disabled = false;
+        if (no) return toast(no, true);
+        return buzz('ok');
+      }
+      case 'pf-pic': case 'pf-pic-off': return window.pfAct(b.dataset.act, b);
       case 'dev-save': {
         const v = ((root.querySelector('#ph-devname') || {}).value || '').trim();
         await saveUi({ device_name: v }, true);
