@@ -379,7 +379,7 @@
         "done": {
           "type": "array",
           "items": { "type": "string" },
-          "description": "Files the step leaves when it has finished ({data}, {install}, {home}...). All there: the game counts as set up and plays without the copy unless start uses {game}."
+          "description": "Files the step leaves when it has finished ({data}, {install}, {home}...). All there: the game counts as set up and plays without the copy unless start uses {game}. A step that hands its build off to another program and exits should list them: the launcher waits until they're all written again on this run."
         },
         "env": {
           "type": "object",

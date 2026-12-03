@@ -5342,25 +5342,32 @@ fn group_cpu_time(group: u32) -> u64 {
     total
 }
 
-/// A /proc/<pid>/stat line's CPU time (utime + stime), when the process is in the group. The
-/// program's name, in brackets, can hold spaces: the fields are counted after its last ')'.
+/// A /proc/<pid>/stat line's CPU time (utime + stime, and cutime + cstime: the children it has
+/// already waited for), when the process is in the group. Without the children's time the group's
+/// total drops each time a short-lived child (a compiler run) ends, and a build made of many of
+/// them reads as idle. The program's name, in brackets, can hold spaces: the fields are counted
+/// after its last ')'.
 #[cfg(any(target_os = "linux", test))]
 fn stat_cpu_in_group(stat: &str, group: u32) -> Option<u64> {
     let (_, rest) = stat.rsplit_once(')')?;
     let fields: Vec<&str> = rest.split_whitespace().collect();
-    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th.
+    // After the name: state, ppid, pgrp, ... utime is the 14th field of the line, stime the 15th,
+    // cutime and cstime the 16th and 17th.
     if fields.get(2)?.parse::<u32>().ok()? != group {
         return None;
     }
-    let user: u64 = fields.get(11)?.parse().ok()?;
-    let system: u64 = fields.get(12)?.parse().ok()?;
-    Some(user + system)
+    let mut total = 0u64;
+    for f in 11..=14 {
+        total += fields.get(f)?.parse::<u64>().ok()?;
+    }
+    Some(total)
 }
 
 /// The same on a Mac, which has no /proc: what `ps` says for the group, in hundredths of a second.
+/// `-S` adds in the children each process has already waited for, as on Linux.
 #[cfg(all(unix, not(target_os = "linux")))]
 fn group_cpu_time(group: u32) -> u64 {
-    let Ok(out) = std::process::Command::new("ps").args(["-A", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
+    let Ok(out) = std::process::Command::new("ps").args(["-A", "-S", "-o", "pgid=", "-o", "time="]).output() else { return 0 };
     let text = String::from_utf8_lossy(&out.stdout);
     let mut total = 0u64;
     for line in text.lines() {
@@ -5567,8 +5574,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 return Ok(());
             }
             let gone = !left_running();
-            h.look(&cpu_time, heard);
-            let idle = h.idle_for() > idle_for;
+            let now = Instant::now();
+            h.look(now, &cpu_time, heard);
+            let idle = h.idle_for(now) > idle_for;
             // Its last program ended right after writing the last of them.
             if gone && built() == Some(true) {
                 return Ok(());
@@ -5592,7 +5600,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             // when its program is, as before.
             if s.success() && left && built() == Some(false) {
                 trail::note("Setup step's program ended and left its build running: waiting for its done files.");
-                handoff = Some(Handoff::new(cpu_time()));
+                handoff = Some(Handoff::new(cpu_time(), Instant::now()));
                 continue;
             }
             // What the step started and left running (a helper) goes on with the temp folder it
@@ -5617,13 +5625,26 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             }
             return Err(step_failed(&code, &said));
         }
-        // No time limit: a full build on a Steam Deck can take hours. Only a step that has printed
-        // nothing for SILENT_FOR is given up on, and Cancel stops it any time.
-        if stopped() || heard.elapsed() > SILENT_FOR {
+        if let Some(why) = step_given_up(stopped(), handoff.is_some(), heard.elapsed()) {
             end_step(&mut child);
-            return Err(if stopped() { "Stopped.".into() } else { "Its setup step stopped answering: it printed nothing for an hour.".into() });
+            return Err(why.into());
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+
+/// Why the wait for a setup step ends now, if it does. No time limit: a full build on a Steam Deck
+/// can take hours. Cancel stops it any time, and a step that has printed nothing for SILENT_FOR is
+/// given up on. Not once it has handed off: a builder started with no output (like `pythonw`)
+/// never prints while it works, so the hand-off's own check (nothing printed and no CPU used for
+/// HANDOFF_IDLE_FOR) decides when it has stopped.
+fn step_given_up(stopped: bool, handing_off: bool, quiet_for: std::time::Duration) -> Option<&'static str> {
+    if stopped {
+        Some("Stopped.")
+    } else if !handing_off && quiet_for > SILENT_FOR {
+        Some("Its setup step stopped answering: it printed nothing for an hour.")
+    } else {
+        None
     }
 }
 
@@ -5642,28 +5663,27 @@ struct Handoff {
 }
 
 impl Handoff {
-    fn new(cpu: u64) -> Self {
-        let now = Instant::now();
+    fn new(cpu: u64, now: Instant) -> Self {
         Handoff { cpu, busy: now, looked: now, heard: now, shown: None }
     }
 
     /// Notes what it did since: printed (`heard`), or used more CPU time (read every CPU_EVERY).
-    fn look(&mut self, cpu_time: &dyn Fn() -> u64, heard: Instant) {
+    fn look(&mut self, now: Instant, cpu_time: &dyn Fn() -> u64, heard: Instant) {
         self.heard = self.heard.max(heard);
-        if self.looked.elapsed() < CPU_EVERY {
+        if now.saturating_duration_since(self.looked) < CPU_EVERY {
             return;
         }
-        self.looked = Instant::now();
+        self.looked = now;
         let cpu = cpu_time();
         if cpu > self.cpu {
-            self.busy = self.looked;
+            self.busy = now;
         }
         self.cpu = cpu;
     }
 
     /// How long it has done nothing: no line printed, no CPU time used.
-    fn idle_for(&self) -> std::time::Duration {
-        self.busy.max(self.heard).elapsed()
+    fn idle_for(&self, now: Instant) -> std::time::Duration {
+        now.saturating_duration_since(self.busy.max(self.heard))
     }
 
     /// "Still building…", with the last line it printed under it, kept at the step's last %.
@@ -14342,6 +14362,53 @@ mod prepare_env_tests {
         let stat = "4242 (my (odd) prog) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 0 0 20 0 1 0 100 0 0";
         assert_eq!(stat_cpu_in_group(stat, 4200), Some(42));
         assert_eq!(stat_cpu_in_group(stat, 4201), None);
+    }
+
+    /// A builder that prints nothing (started with no output, like `pythonw`) but keeps using the
+    /// CPU is waited for well past SILENT_FOR. Once it stops using the CPU, the hand-off's own check
+    /// gives up on it after HANDOFF_IDLE_FOR, not the hour.
+    #[test]
+    fn a_quiet_handoff_using_the_cpu_outlasts_the_hour() {
+        let start = Instant::now();
+        // Its last line was printed when it handed off.
+        let heard = start;
+        let cpu = std::cell::Cell::new(0u64);
+        let mut h = Handoff::new(0, start);
+        let mut t = std::time::Duration::ZERO;
+        while t < SILENT_FOR * 3 {
+            t += CPU_EVERY;
+            cpu.set(cpu.get() + 1);
+            let now = start + t;
+            h.look(now, &|| cpu.get(), heard);
+            assert!(h.idle_for(now) <= HANDOFF_IDLE_FOR, "busy at {t:?}");
+            assert_eq!(step_given_up(false, true, t), None, "kept at {t:?}");
+        }
+        let busy_until = t;
+        while h.idle_for(start + t) <= HANDOFF_IDLE_FOR {
+            t += CPU_EVERY;
+            h.look(start + t, &|| cpu.get(), heard);
+            assert_eq!(step_given_up(false, true, t), None);
+        }
+        assert!(t - busy_until <= HANDOFF_IDLE_FOR + CPU_EVERY, "idle after {:?}", t - busy_until);
+        // Cancel still ends a hand-off.
+        assert_eq!(step_given_up(true, true, t), Some("Stopped."));
+    }
+
+    /// A step that hasn't handed off is given up on once it has printed nothing for SILENT_FOR.
+    #[test]
+    fn a_step_silent_for_an_hour_is_given_up_on() {
+        let second = std::time::Duration::from_secs(1);
+        assert_eq!(step_given_up(false, false, SILENT_FOR - second), None);
+        assert_eq!(step_given_up(false, false, SILENT_FOR + second), Some("Its setup step stopped answering: it printed nothing for an hour."));
+        assert_eq!(step_given_up(true, false, second), Some("Stopped."));
+    }
+
+    /// A make that has waited for its compiler runs: their time (cutime 70, cstime 8) counts, so the
+    /// group's total doesn't drop when a compiler run ends.
+    #[test]
+    fn a_proc_stat_line_counts_the_children_it_waited_for() {
+        let stat = "4242 (make) S 1 4200 4200 0 -1 4194304 100 0 0 0 30 12 70 8 20 0 1 0 100 0 0";
+        assert_eq!(stat_cpu_in_group(stat, 4200), Some(120));
     }
 
     #[test]
