@@ -3828,5 +3828,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "運営チームがあなたのプロフィールを一時的に非表示にしています。ここでの変更は引き続き可能です。",
  "Add up to {n} links.": "リンクは{n}件まで追加できます。",
  "Your profile goes by your username. Pick one on your account page, then come back.": "プロフィールにはユーザー名が使われます。アカウントページで決めてから戻ってきてください。",
- "Saving…": "保存しています…"
+ "Saving…": "保存しています…",
+ "Username": "ユーザー名",
+ "Your Look": "あなたのスタイル",
+ "Change Username": "ユーザー名を変更",
+ "You can change it again on {date}.": "{date}に再び変更できます。",
+ "You can change your username once every {n} days.": "ユーザー名は{n}日に1回変更できます。",
+ "A PNG, JPG or WebP image under 5 MB.": "5 MB未満のPNG、JPG、WebP画像。",
+ "Calling card, avatar ring, title, badges and links.": "コーリングカード、アバターリング、称号、バッジ、リンク。",
+ "3 to 20 letters, numbers or underscores.": "3〜20文字の英数字またはアンダースコア。",
+ "Username changed.": "ユーザー名を変更しました。",
+ "Picture changed.": "画像を変更しました。",
+ "Picture removed.": "画像を削除しました。",
+ "Use a PNG, JPG or WebP image.": "PNG、JPG、WebPの画像を使用してください。",
+ "Upload": "アップロード",
+ "Use a picture under 5 MB.": "5 MB未満の画像を使ってください。"
 }

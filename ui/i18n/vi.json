@@ -3948,5 +3948,19 @@
  "Our team has hidden your profile for now. You can still change it here.": "Đội ngũ của chúng tôi tạm thời ẩn hồ sơ của bạn. Bạn vẫn có thể chỉnh sửa tại đây.",
  "Add up to {n} links.": "Thêm tối đa {n} liên kết.",
  "Your profile goes by your username. Pick one on your account page, then come back.": "Hồ sơ dùng tên người dùng của bạn. Hãy chọn tên ở trang tài khoản rồi quay lại.",
- "Saving…": "Đang lưu…"
+ "Saving…": "Đang lưu…",
+ "Username": "Tên Người Dùng",
+ "Your Look": "Phong Cách Của Bạn",
+ "Change Username": "Đổi Tên Người Dùng",
+ "You can change it again on {date}.": "Bạn có thể đổi lại vào {date}.",
+ "You can change your username once every {n} days.": "Bạn có thể đổi tên người dùng {n} ngày một lần.",
+ "A PNG, JPG or WebP image under 5 MB.": "Ảnh PNG, JPG hoặc WebP dưới 5 MB.",
+ "Calling card, avatar ring, title, badges and links.": "Danh thiếp, vòng avatar, danh hiệu, huy hiệu và liên kết.",
+ "3 to 20 letters, numbers or underscores.": "Từ 3 đến 20 chữ cái, chữ số hoặc dấu gạch dưới.",
+ "Username changed.": "Đã đổi tên người dùng.",
+ "Picture changed.": "Đã đổi ảnh.",
+ "Picture removed.": "Đã gỡ ảnh.",
+ "Use a PNG, JPG or WebP image.": "Hãy dùng ảnh PNG, JPG hoặc WebP.",
+ "Upload": "Tải Lên",
+ "Use a picture under 5 MB.": "Hãy dùng ảnh dưới 5 MB."
 }

@@ -150,9 +150,34 @@ pub async fn prof_places(app: AppHandle) -> Res<Value> {
 
 /// What a signed-in player can change about their own profile from the launcher, by the website's
 /// name for it: what they wear, their Trophy Showcase, the badges shown first, their country and
-/// links, and "I've seen my new rewards". Anything else isn't sent.
+/// links, "I've seen my new rewards", a new username (the website allows one every 45 days) and
+/// taking their picture off. Anything else isn't sent.
 fn change_ok(what: &str) -> bool {
-    matches!(what, "equip" | "showcase" | "badges" | "about" | "seen")
+    matches!(what, "equip" | "showcase" | "badges" | "about" | "seen" | "name" | "picture-off")
+}
+
+/// The largest picture the website takes.
+const PICTURE_MAX: usize = 5 * 1024 * 1024;
+
+/// Whether these bytes are a picture the website takes: a PNG, JPG or WebP under 5 MB. The website
+/// checks it again and makes its own copy; this saves sending what it would only refuse.
+fn picture_ok(bytes: &[u8]) -> Result<(), &'static str> {
+    let kind = bytes.starts_with(b"\x89PNG\r\n\x1a\n") || bytes.starts_with(&[0xFF, 0xD8, 0xFF]) || (bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP");
+    if !kind {
+        return Err("Use a PNG, JPG or WebP image.");
+    }
+    if bytes.len() > PICTURE_MAX {
+        return Err("Use a picture under 5 MB.");
+    }
+    Ok(())
+}
+
+/// A picture as the form the website's a=picture reads: one file, named "file".
+fn picture_form(bytes: &[u8], boundary: &str) -> Vec<u8> {
+    let mut out = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"picture\"\r\nContent-Type: application/octet-stream\r\n\r\n").into_bytes();
+    out.extend(bytes);
+    out.extend(format!("\r\n--{boundary}--\r\n").as_bytes());
+    out
 }
 
 /// What the website said to a signed-in call: its answer, or its own words for why not (they are
@@ -196,6 +221,38 @@ pub async fn prof_change(app: AppHandle, what: String, body: Value) -> Res<Value
         return Err(Error::Msg("That isn't something you can change.".into()));
     }
     said(ask_mine(&app, &what, Some(body)).await?, NO_ANSWER)
+}
+
+/// The signed-in player's own picture, chosen in the window and sent as base64 (a=picture). The
+/// website answers with where its copy of it now is.
+#[tauri::command]
+pub async fn prof_picture(app: AppHandle, data: String) -> Res<Value> {
+    use base64::Engine;
+    // Base64 is a third longer than what it holds: anything past that is over the limit already.
+    if data.len() > PICTURE_MAX / 3 * 4 + 8 {
+        return Err(Error::Msg("Use a picture under 5 MB.".into()));
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|_| Error::Msg("Use a PNG, JPG or WebP image.".into()))?;
+    picture_ok(&bytes).map_err(|e| Error::Msg(e.into()))?;
+    let st = app.state::<App>();
+    let token = crate::cloud::token(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
+    let boundary = format!("----RecompLauncher{}", (0..12).map(|_| format!("{:02x}", crate::usage::rand_byte())).collect::<String>());
+    let req = st
+        .http
+        .post(API)
+        .query(&[("a", "picture")])
+        .header("X-RL-Token", token)
+        .header("Content-Type", format!("multipart/form-data; boundary={boundary}"))
+        .body(picture_form(&bytes, &boundary))
+        .timeout(Duration::from_secs(60));
+    let got = match crate::ech::send(req).await {
+        Ok(r) => {
+            let code = r.status().as_u16();
+            Some((code, r.json::<Value>().await.unwrap_or(Value::Null)))
+        }
+        Err(_) => None,
+    };
+    said(got, NO_ANSWER)
 }
 
 #[cfg(test)]
@@ -289,10 +346,10 @@ mod tests {
 
     #[test]
     fn only_a_players_own_profile_changes_are_sent() {
-        for what in ["equip", "showcase", "badges", "about", "seen"] {
+        for what in ["equip", "showcase", "badges", "about", "seen", "name", "picture-off"] {
             assert!(change_ok(what), "{what}");
         }
-        for what in ["report", "locker", "card", "grant", "", "equip&x=1", "../admin"] {
+        for what in ["report", "locker", "card", "grant", "", "equip&x=1", "../admin", "picture", "username", "password", "email"] {
             assert!(!change_ok(what), "{what}");
         }
     }
@@ -312,5 +369,29 @@ mod tests {
         assert_eq!(msg(said(Some((500, json!({"error": " "}))), ours)), ours);
         assert_eq!(msg(said(Some((200, Value::Null)), ours)), ours);
         assert_eq!(msg(said(None, ours)), ours);
+    }
+
+    #[test]
+    fn only_a_real_picture_under_the_limit_is_sent() {
+        let png = [b"\x89PNG\r\n\x1a\n".as_slice(), &[0u8; 64]].concat();
+        let webp = [b"RIFF".as_slice(), &[1, 2, 3, 4], b"WEBPVP8 ", &[0u8; 32]].concat();
+        assert!(picture_ok(&png).is_ok());
+        assert!(picture_ok(&[0xFF, 0xD8, 0xFF, 0xE0, 0, 16]).is_ok());
+        assert!(picture_ok(&webp).is_ok());
+        for bad in [b"".as_slice(), b"GIF89a", b"<svg xmlns=", b"MZ\x90\x00", b"RIFF\x00\x00\x00\x00WAVEfmt ", b"\x89PNG"] {
+            assert_eq!(picture_ok(bad), Err("Use a PNG, JPG or WebP image."), "{bad:?}");
+        }
+        let big = [b"\x89PNG\r\n\x1a\n".as_slice(), &vec![0u8; PICTURE_MAX]].concat();
+        assert_eq!(picture_ok(&big), Err("Use a picture under 5 MB."));
+    }
+
+    #[test]
+    fn a_picture_goes_as_one_file_in_a_form() {
+        let form = picture_form(&[1, 2, 255, 0, 13, 10], "b0");
+        let head = b"--b0\r\nContent-Disposition: form-data; name=\"file\"; filename=\"picture\"\r\nContent-Type: application/octet-stream\r\n\r\n";
+        assert!(form.starts_with(head));
+        assert_eq!(&form[head.len()..head.len() + 6], &[1, 2, 255, 0, 13, 10]);
+        assert!(form.ends_with(b"\r\n--b0--\r\n"));
+        assert_eq!(form.len(), head.len() + 6 + 10);
     }
 }

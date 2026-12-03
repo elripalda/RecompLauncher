@@ -2190,6 +2190,7 @@ body.light .ach-ok{color:#8a6400}
 
 /* Add From GitHub */
 .modal .err{margin:8px 0 0;color:var(--bad);font-size:13.5px}
+.modal .pf-name-rule{margin:8px 0 0;font-size:13.5px;color:var(--muted)}
 .btn svg{flex:none}
 button.choice{width:100%;text-align:left;color:inherit;font:inherit}
 button.choice:hover,button.choice:focus-visible{border-color:var(--cyan)}

@@ -9818,6 +9818,8 @@ async function act(el, e) {
   // The Cloud saves switch lives in the Manage tab, and the saves handler only redraws the Saves tab.
   if (a === 'saves-cloud' && S.tab === 'installed' && window.accountAct) { await window.accountAct(a, el); return refreshGame(); }
   if (/^(acc|saves|myrep)-/.test(a) && window.accountAct) return window.accountAct(a, el);
+  // Settings > Account > Your Profile (player-card.js).
+  if (/^pf-/.test(a) && window.pfAct) return window.pfAct(a, el);
   if (/^beta-/.test(a) && window.moreAct) return window.moreAct(a, el);
   if (a === 'project-association') return changeProject(id);
   if (a === 'adopt' && window.adoptAct) return window.adoptAct(a, el);
