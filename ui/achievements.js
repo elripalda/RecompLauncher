@@ -514,7 +514,10 @@ Your account's Terms and Privacy still apply.`;
 
   function paneOverview() {
     const p = A.profile || {};
-    const playing = ((p.games) || []).filter((g) => g.last).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 3);
+    // The same entries as the Games tab, so a game whose list size comes from the website's list
+    // (not the player's profile) reads "1 of 54" here too, not just its points.
+    const all = new Map(games().map((g) => [g.id, g]));
+    const playing = ((p.games) || []).filter((g) => g.last).sort((a, b) => (b.last || 0) - (a.last || 0)).slice(0, 3).map((g) => all.get(g.id) || g);
     const keep = playing.length
       ? `<div class="achp-grid" style="--c:${playing.length}">${playing.map(progCard).join('')}</div>`
       : `<div class="card achp-empty">${STARP}<div><strong>${esc(t('Nothing Started Yet'))}</strong><span>${esc(t('Start a game with achievements and your progress shows here.'))}</span></div><button type="button" class="btn sm" data-ach="ptab" data-k="games">${esc(t('See the Games'))}</button></div>`;
