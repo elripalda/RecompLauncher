@@ -96,6 +96,21 @@ own check: a folder named exactly `Switch`, `Switch2` or `Switch 2` (any case) a
 game with a plain `exefs` (no `base/`) has to sit right inside that folder, so an update kept
 next to its game isn't taken for one.
 
+Players see these names in Settings → Games and folders, from the info button next to **Look
+again** (Console Folder Names). That window reads them from `FOLDER_WORDS` and `SWITCH_FOLDERS`
+in `roms.rs`, so a name added there shows up by itself. **Create Console Folders** makes a folder
+for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
+`psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
+scanner reads; the cartridge consoles' folders (`snes`, `n64`, `gba`…) only help sort. Tests in
+`roms.rs` hold the two lists to that. The player picks one of their ROM folders, or adds a new
+one, and it has to be empty, so nothing they have gets mixed in (`console_folders_state`). What a
+system leaves on its own doesn't count: anything named with a leading dot (`.DS_Store`, `._` files,
+`.Spotlight-V100`, `.Trashes`, `.fseventsd`, `.directory`, `.Trash-1000`), `desktop.ini`,
+`Thumbs.db`, `$RECYCLE.BIN`, `System Volume Information` and `lost+found`. A folder that holds
+only console folders made before gets the missing ones. A whole drive is refused, so the top of a
+drive never fills with 30 folders. The core checks this again when it makes them
+(`console_folders_check`).
+
 ## How a found file is matched to a recomp
 
 1. **Console.** The file has to be for the recomp's `origin` (from the table above). A file the

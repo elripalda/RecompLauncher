@@ -507,6 +507,81 @@ async function addRomFolder() {
   await saveSettings({ rom_dirs: uniq([...(S.settings.rom_dirs || []), typeof p === 'string' ? p : p.path]) });
   return scanRoms();
 }
+// Which folder gets the console folders: the ROM folders listed in Settings, each with whether it
+// can take them (the core says: empty, or holding only console folders made before), and a way to
+// add an empty one. Resolves to 'dir:<path>', 'pick' or null.
+async function pickTreeFolder() {
+  const dirs = S.settings.rom_dirs || [];
+  const states = dirs.length ? (await invoke('console_folders_targets', { folders: dirs }).catch(fail)) || [] : [];
+  const SAY = {
+    empty: t('Empty'),
+    consoles: t('Has console folders. The missing ones are added.'),
+    files: t('Has files in it, so it can\'t be used.'),
+    drive: t('A whole drive. Use a folder on it.'),
+    missing: t('Not found. Is its drive connected?'),
+  };
+  const ok = (s) => s.state === 'empty' || s.state === 'consoles';
+  const card = (s, i) => (ok(s)
+    ? `<button type="button" class="pick-card pick-btn" data-x="d${i}"><b class="path">${esc(s.dir)}</b><span>${esc(SAY[s.state])}</span></button>`
+    : `<div class="pick-card off" aria-disabled="true"><b class="path">${esc(s.dir)}</b><span>${esc(SAY[s.state] || '')}</span></div>`);
+  const none = states.some(ok) ? '' : `<p class="muted">${esc(dirs.length ? t('None of your ROM folders is empty. Add an empty one to make them in.') : t('You have no ROM folders yet. Add an empty one to make them in.'))}</p>`;
+  const title = t('Where Should the Console Folders Go?');
+  const html = `<h2>${esc(title)}</h2><p>${esc(t('A folder for each console, in one of your ROM folders. It has to be empty, so nothing you already have gets mixed in.'))}</p>${none}
+    <div class="pick-list">${states.map(card).join('')}<button type="button" class="pick-card pick-btn" data-x="pick"><b>${esc(t('Add an Empty Folder…'))}</b><span>${esc(t('Pick or make an empty folder. It joins your ROM folders.'))}</span></button></div>`;
+  return new Promise((res) => {
+    let picked = null;
+    const box = modal(html, (x, close) => {
+      const k = x.dataset.x, s = k && k[0] === 'd' ? states[Number(k.slice(1))] : null;
+      if (k === 'pick') picked = 'pick';
+      else if (s) picked = 'dir:' + s.dir;
+      else return;
+      close();
+    }, title);
+    new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
+  });
+}
+// Create Console Folders: a folder for each console in an empty folder (one of the player's ROM
+// folders, or a new one they add). The core checks it's empty again, makes them and says what the
+// ROM folders become, so a folder already listed is never scanned twice.
+async function makeConsoleFolders() {
+  const where = await pickTreeFolder();
+  if (!where) return;
+  let dir = where.startsWith('dir:') ? where.slice(4) : '';
+  if (where === 'pick') {
+    const p = await pickFile({ title: t('An empty folder for your console folders'), directory: true }).catch(fail);
+    if (!p) return;
+    dir = typeof p === 'string' ? p : p.path;
+    const [st] = (await invoke('console_folders_targets', { folders: [dir] }).catch(fail)) || [];
+    if (!st) return;
+    if (st.state !== 'empty' && st.state !== 'consoles') return toast(t('That folder has files in it. Pick an empty one, or make a new folder in the picker.'), true);
+  }
+  const made = await invoke('console_folders_make', { dir }).catch(fail);
+  if (!made) return;
+  // Looked through only when the list changed: new console folders are empty. What was made is
+  // said last, so the scan's own message doesn't cover it.
+  const listed = S.settings.rom_dirs || [];
+  if (made.rom_dirs.length !== listed.length || made.rom_dirs.some((d, i) => d !== listed[i])) {
+    await saveSettings({ rom_dirs: made.rom_dirs });
+    await scanRoms();
+  }
+  const folders = made.failed.join(', ');
+  if (folders) toast(tf('Couldn\'t make {folders} in {dir}. The other console folders are there.', { folders, dir }));
+  else toast(tf('Console folders made in {dir}.', { dir }));
+}
+// The folder names the scanner reads a console from, by console, from the core's own list, so
+// what this shows is what it follows.
+async function consoleFolderNames() {
+  const list = (await invoke('console_folder_names').catch(fail)) || [];
+  const byConsole = new Map(), names = {};
+  for (const f of list) { byConsole.set(f.console, [...(byConsole.get(f.console) || []), f.name]); names[f.console] = f.label; }
+  // "playstation" is the one name that fits two consoles. The catalog's names first, as everywhere
+  // else; the core's when it isn't loaded (offline, or before it comes).
+  const label = (c) => (c === 'playstation' ? t('PlayStation or PlayStation 2') : c === 'arcade' ? t('Arcade') : originName(c) !== c ? originName(c) : names[c] || c);
+  const rows = [...byConsole].map(([c, names]) => `<li><b>${esc(label(c))}</b> <span class="muted">${esc(names.join(', '))}</span></li>`).join('');
+  const how = t('The launcher reads what a file is from the file itself. A folder\'s name only decides for a disc it can\'t read inside (like a .chd), for a disc two consoles share (Xbox and Xbox 360, PlayStation and PlayStation 2) and for arcade sets. Any part of a folder\'s name can say it, in any case; a Switch folder has to be named exactly.');
+  const carts = t('Cartridge games are known by their file type, so their folders can have any name.');
+  await ask(t('Console Folder Names'), `<p>${esc(how)}</p><ul class="lacks">${rows}</ul><p class="muted">${esc(carts)}</p>`, [{ label: t('Close'), v: null, main: true }]);
+}
 const setupDone = (id) => !!(((S.settings && S.settings.ui) || {}).setup_ok || {})[id];
 // Where a recomp lives: GitHub, GitLab for a project kept as gitlab:group/project, SourceForge
 // for sourceforge:<name>, or a Forgejo server for forgejo:<server>/<owner>/<name>.
@@ -5729,9 +5804,11 @@ function pageSettings() {
           note: t('Point the launcher at your ROMs, disc images and game backups. It shows which have recomps, sets them up with your copy, and lets you know when a new recomp comes out for one. Files are only read on this PC.'),
           items: romItems,
           add: { act: 'rom-add', label: t('Add a folder'), also: [{ act: 'rom-emus', label: t('From My Emulators'), icon: 'apps' }] },
-          extra: `<button type="button" class="btn sm icon" data-act="rom-scan" aria-label="${esc(t('Look again'))}" title="${esc(t('Look again'))}">${fbIcon('refresh', 16)}</button>`,
+          extra: `<button type="button" class="btn sm icon" data-act="rom-scan" aria-label="${esc(t('Look again'))}" title="${esc(t('Look again'))}">${fbIcon('refresh', 16)}</button><button type="button" class="btn sm icon" data-act="rom-names" aria-label="${esc(t('Console Folder Names'))}" title="${esc(t('Console Folder Names'))}">${INFO_I}</button>`,
           foot: nOwned ? `${esc(tn(nOwned, '1 of your games has a recomp.', '{n} of your games have recomps.'))} <a href="#" data-go="home">${esc(t('See them on Home'))}</a>` : '',
-          more: row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib')),
+          // Under the list: a folder for each console, made in an empty ROM folder, and what a look does with what it finds.
+          more: row(t('Create Console Folders'), t('A folder for each console, made in an empty ROM folder, to sort your ROMs and disc images into.'), `<button type="button" class="btn sm" data-act="rom-make">${esc(tc(N_('Create|folders')))}</button>`)
+            + row(t('Add Found Games to the Library'), t('On: recomps for the games it finds go into your Library, ready to set up. Off: they show on Home, and you add the ones you want.'), sw('found_lib_off', !ui.found_lib_off, t('Add Found Games to the Library'), 'found-lib')),
         })
         + group(t('Desktop shortcuts'), row(t('Shortcuts Go Through the Launcher'), t('Off: a game\'s desktop shortcut starts the game itself, for front ends like RetroBat. On: it opens the launcher, which brings your shader, cloud saves and play time along.'), sw('shortcut_launcher', ui.shortcut_launcher, t('Shortcuts Go Through the Launcher'), 'ui-toggle')))
         + (S.steam ? steamSyncGroup(group, row, sw) : '')
@@ -10298,6 +10375,8 @@ async function act(el, e) {
     }
     case 'lib-add': return addLibrary().then(loadLibs);
     case 'rom-add': return addRomFolder();
+    case 'rom-make': return makeConsoleFolders();
+    case 'rom-names': return consoleFolderNames();
     case 'rom-remove': await saveSettings({ rom_dirs: (S.settings.rom_dirs || []).filter((d) => d !== el.dataset.path) }); return scanRoms();
     case 'rom-scan': return scanRoms();
     case 'rom-emus': return emuFolders();
