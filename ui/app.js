@@ -3711,14 +3711,18 @@ const SYSTEM_EXTS = [
   [/^(amiga|amigacd32|cd32)$/, ['adf', 'hdf', 'ipf', 'lha', 'dms', 'zip', '7z', 'rar']],
 ];
 const extsFor = (origin) => { const o = String(origin || '').toLowerCase().replace(/[\s_.]/g, ''); const m = SYSTEM_EXTS.find(([re]) => re.test(o)); return m ? m[1] : null; };
-// What the player's copy of a game can be, to show before they pick it: a cartridge console's own
-// files (.nes, .sfc…), an N64 ROM in any byte order, or a disc image (.iso, plus the kinds its setup
+// What the player's copy of a game can be, to show before they pick it: the file types the
+// project's own file names for it (an Android game's .apk), else a cartridge console's own files
+// (.nes, .sfc…), an N64 ROM in any byte order, or a disc image (.iso, plus the kinds its setup
 // names, like .rvz), and a copied folder where it takes one.
 const DISC_SHOWN = ['iso', 'xiso', 'gcm', 'rvz', 'wbfs', 'wia', 'gcz', 'nkit', 'chd', 'cso', 'ciso', 'img', 'bin', 'cue', 'pbp'];
 function copyFormats(id) {
   const a = byId(id) || { id };
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : {};
   const folder = su.kind === 'folder' || su.kind === 'iso_or_folder';
+  // Named by the project: those and only those, the same types its picker offers (copyPickOpts).
+  const declared = inputCopyExts(id);
+  if (declared.length) return { type: declared.every((e) => DISC_SHOWN.includes(e)) ? 'disc' : 'file', exts: declared, folder };
   const own = extsFor(a.origin);
   if (own) return { type: 'file', exts: own, folder: false, console: originName(a.origin) };
   const b = (a && a.boot) || {};
@@ -3742,12 +3746,14 @@ const copyDrop = (f) => (f.type === 'rom' ? t('Drop your ROM here') : f.type ===
 function inputCopyExts(id) {
   const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : null;
   const a = byId(id) || {};
-  // A `game` block asks for the copy itself, and its types are worked out as before. A manifest
-  // can have both: then a named input of role game is a second file, with types of its own.
-  const hasGame = su ? !!su.kind : !!(a.launcher && a.launcher.game);
-  if (hasGame) return [];
-  const isCopy = (r) => ['game', 'disc'].includes(r.role || 'game') && !r.optional && !r.shared && !r.runtime;
   const clean = (list) => [...new Set(list.map((e) => String(e).toLowerCase().replace(/^\./, '')).filter(Boolean))];
+  // Installed, the copy is the setup's main input (kind, copy_extensions): a `game` block, which
+  // names no types, or the project's first named input of role game, with the types it names. A
+  // manifest can have both: then a named input of role game is a second file, with types of its own.
+  if (su && su.kind) return clean(su.copy_extensions || []);
+  // A `game` block asks for the copy itself, and its types are worked out as before.
+  if (!su && a.launcher && a.launcher.game) return [];
+  const isCopy = (r) => ['game', 'disc'].includes(r.role || 'game') && !r.optional && !r.shared && !r.runtime;
   // Installed: only this game's inputs (a recomp of several games leaves the others inactive).
   if (su) {
     const rows = (su.inputs || []).filter((r) => r.active !== false && isCopy(r));
