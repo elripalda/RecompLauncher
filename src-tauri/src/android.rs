@@ -386,7 +386,7 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
         call::<Value>("uninstall", json!({ "pkg": pkg }))?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
-        let _ = std::fs::remove_dir(&g.path);
+        remove_folder(&g.path);
     }
     st.save();
     Ok(json!({ "left": 0, "android": true }))
@@ -411,6 +411,7 @@ pub fn sync(st: &App) -> bool {
         crate::trail::note("Android sync: Android couldn't list the installed apps, so the Library was left as it is");
         return false;
     };
+    find_doors(&by_pkg, &own, &on_device);
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
@@ -439,7 +440,7 @@ pub fn sync(st: &App) -> bool {
             changed = true;
         } else if !here && listed && !st.jobs.lock().unwrap().contains_key(id) {
             if let Some(g) = l.forget(id) {
-                let _ = std::fs::remove_dir(&g.path);
+                remove_folder(&g.path);
             }
             changed = true;
         }
@@ -447,7 +448,7 @@ pub fn sync(st: &App) -> bool {
     for pkg in &own {
         if !on_device.contains_key(pkg) {
             if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
-                let _ = std::fs::remove_dir(&g.path);
+                remove_folder(&g.path);
             }
             changed = true;
         }
@@ -457,6 +458,34 @@ pub fn sync(st: &App) -> bool {
         st.save();
     }
     changed
+}
+
+/// Which installed games carry a save door (door.rs), asked each time the Library follows the device:
+/// a game's update can add one. Left as it was when Android couldn't say.
+fn find_doors(by_pkg: &HashMap<String, &Value>, own: &[String], on_device: &HashMap<String, i64>) {
+    let mut ids: HashMap<String, String> = by_pkg.iter().map(|(pkg, e)| (pkg.clone(), str_of(e, "id").to_string())).collect();
+    ids.extend(own.iter().map(|pkg| (pkg.clone(), format!("{OWN}{pkg}"))));
+    let pkgs: Vec<&String> = ids.keys().filter(|p| on_device.contains_key(*p)).collect();
+    let Ok(v) = call::<Value>("doors", json!({ "pkgs": pkgs })) else { return };
+    let Some(found) = v.as_object() else { return };
+    let doors = found
+        .iter()
+        .filter_map(|(pkg, n)| Some((ids.get(pkg)?.clone(), (pkg.clone(), n.as_u64()? as usize))))
+        .collect();
+    crate::door::set(doors);
+}
+
+/// A game's folder in the launcher's storage, once the game is gone: empty but for the launcher's
+/// copy of saves behind its save door, which goes with it (the cloud and the copies keep the saves).
+fn remove_folder(path: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(path.join(".savedoor"));
+    let _ = std::fs::remove_dir(path);
+}
+
+/// One of the save door commands (`doorPull`, `doorPush`) for a game's package and the launcher's
+/// copy of its saves. Waits for Android, so never on the async threads.
+pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
+    call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
 }
 
 /// The start of the id an app the player added from the phone's own apps has in the Library

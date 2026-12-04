@@ -56,6 +56,12 @@ class PackagesArgs {
 }
 
 @InvokeArg
+class DoorArgs {
+  lateinit var pkg: String
+  lateinit var dir: String
+}
+
+@InvokeArg
 class TextArgs {
   var text: String = ""
 }
@@ -136,6 +142,37 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         out.put(pkg, one)
       }
       invoke.resolve(out)
+    }
+  }
+
+  // Save doors (SaveDoors.kt): which of these games have one, with how many save folders each.
+  @Command
+  fun doors(invoke: Invoke) {
+    val args = invoke.parseArgs(PackagesArgs::class.java)
+    offScreen(invoke) {
+      val out = JSObject()
+      for ((pkg, n) in SaveDoors.find(activity, args.pkgs)) out.put(pkg, n)
+      invoke.resolve(out)
+    }
+  }
+
+  // The launcher's copy of a game's saves brought up to date through its door.
+  @Command
+  fun doorPull(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveDoors.pull(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
+    }
+  }
+
+  // The launcher's copy of a game's saves sent back through its door.
+  @Command
+  fun doorPush(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveDoors.push(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
     }
   }
 

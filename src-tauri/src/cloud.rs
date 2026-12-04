@@ -656,10 +656,15 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
     // Android: only the places the Android build keeps its saves in shared storage. The PC build's
     // (its profile, a recomp's games, the player's picks) are other files, in folders a phone
     // doesn't have.
+    // Named folders win over a save door: that's how the store corrects a game.
     if cfg!(target_os = "android") {
         let cat = crate::cached_catalog(st);
         let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-        return saves::spots(&[], &catalog_saves(&entry, true), g);
+        let named = catalog_saves(&entry, true);
+        if !named.is_empty() {
+            return saves::spots(&[], &named, g);
+        }
+        return saves::spots(&crate::door::templates(id), &[], g);
     }
     if let Some(p) = own_saves(st, id) {
         // Only the game's own: the recomp's other places are the other games'. Its override too:
@@ -719,14 +724,21 @@ fn android_side(entry: &Value) -> &Value {
 /// restore puts each of the copy's save folders in this device's folder at the same place in the list.
 fn cloud_id(st: &App, id: &str) -> String {
     let android = cfg!(target_os = "android");
-    let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(shares_saves);
+    let has_door = !crate::door::templates(id).is_empty();
+    let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(|e| shares_saves(e, has_door));
     cloud_id_for(id, android && !shared)
 }
 
 /// Its Android build saves the same files as its PC build, in the same folders in the same order.
-/// Only with the Android save folders named: without them the phone has nothing to share.
-fn shares_saves(entry: &Value) -> bool {
-    android_side(entry).get("android_saves_shared").and_then(Value::as_bool) == Some(true) && !catalog_saves(entry, true).is_empty()
+/// Only with the Android save folders named, or reached through the game's save door: without them
+/// the phone has nothing to share. A door names no folders, so the developer's `android_saves_shared`
+/// counts for it as well as the listing's.
+fn shares_saves(entry: &Value, has_door: bool) -> bool {
+    let says = |v: &Value| v.get("android_saves_shared").and_then(Value::as_bool) == Some(true);
+    if !catalog_saves(entry, true).is_empty() {
+        return says(android_side(entry));
+    }
+    has_door && (says(entry) || entry.get("launcher").is_some_and(says))
 }
 
 fn cloud_id_for(id: &str, android: bool) -> String {
@@ -742,12 +754,25 @@ fn cloud_id_for(id: &str, android: bool) -> String {
 /// text, so the window can translate it.
 pub const FILES_ACCESS: &str = "Allow All files access for RecompLauncher so it can reach this game's saves.";
 
-/// Checked before anything reads or writes a game's save folders.
+/// Checked before anything reads or writes a game's save folders. Only folders in shared storage
+/// need All files access; a game's save door (door.rs) doesn't.
 fn can_reach(spots: &[Spot]) -> Res<()> {
-    if cfg!(target_os = "android") && !spots.is_empty() && saves::storage().is_none() {
+    let in_storage = spots.iter().any(|s| s.template.starts_with("{storage}"));
+    if cfg!(target_os = "android") && in_storage && saves::storage().is_none() {
         return Err(Error::Msg(FILES_ACCESS.into()));
     }
     Ok(())
+}
+
+/// `can_reach`, then the launcher's copy of saves behind a save door brought up to date, so what is
+/// read next is what the game has now.
+async fn reach(spots: &[Spot], g: &Installed) -> Res<()> {
+    can_reach(spots)?;
+    if !spots.iter().any(|s| crate::door::is_door(&s.template)) {
+        return Ok(());
+    }
+    let (spots, g) = (spots.to_vec(), g.clone());
+    blocking(move || crate::door::pull(&g, &spots)).await?
 }
 
 /// The save folders a profile names are the developer's only when the profile came with the
@@ -1219,7 +1244,7 @@ pub async fn after_session(app: &AppHandle, id: &str) -> Res<Option<saves::Copy>
     let g = game(&st, id)?;
     let spots = spots_of(&st, id, &g);
     // Without access the session stays open, and is finished once access is given.
-    can_reach(&spots)?;
+    reach(&spots, &g).await?;
     let (dir, id2, g2) = (st.dir.clone(), id.to_string(), g.clone());
     // The copy ends the session's wait (saves::backup); one that fails to go up is kept as pending.
     let copy = blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await?;
@@ -1368,7 +1393,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
     let tmp = d.join(format!("cloud-{}.download", c.v.chars().filter(|x| x.is_ascii_alphanumeric()).collect::<String>()));
     tokio::fs::write(&tmp, &bytes).await.map_err(|e| not_kept(&tmp, e))?;
     let spots = spots_of(&st, id, &g);
-    can_reach(&spots)?;
+    reach(&spots, &g).await?;
     let (dir, id2, t2) = (st.dir.clone(), id.to_string(), tmp.clone());
     let checked = checked.map(String::from);
     let n = blocking(move || match checked {
@@ -1504,7 +1529,7 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
     let spots = spots_of(&st, &id, &g);
     // Android before All files access: the game plays with what's on the phone, and the player is
     // told why nothing came down. Nothing about the sync changes.
-    if let Err(e) = can_reach(&spots) {
+    if let Err(e) = reach(&spots, &g).await {
         if manual {
             return Err(e);
         }
@@ -1656,7 +1681,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
         let (list, _) = cloud_list(&app, &id).await?;
         let top = list.first().filter(|c| c.v == cloud_version).ok_or_else(changed)?;
         let spots = spots_of(&st, &id, &g);
-        can_reach(&spots)?;
+        reach(&spots, &g).await?;
         let (g2, spots2) = (g.clone(), spots.clone());
         let (entries, infos, hash, _) = blocking(move || saves::current(&spots2, &g2)).await?;
         if hash != local_hash || entries.len() != infos.len() {
@@ -1931,7 +1956,7 @@ pub async fn saves_upload_now(app: AppHandle, id: String) -> Res<Value> {
             // A fresh copy of what's there now (a running game's saves wait until it closes).
             if !running {
                 let spots = spots_of(&st, &id, &g);
-                can_reach(&spots)?;
+                reach(&spots, &g).await?;
                 let (dir, id2, g2) = (st.dir.clone(), id.clone(), g.clone());
                 blocking(move || saves::backup(&dir, &id2, &spots, &g2)).await??;
             }
@@ -2040,7 +2065,7 @@ pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>
     if spots.is_empty() {
         return Err(Error::Msg(SAVES_UNKNOWN.into()));
     }
-    can_reach(&spots)?;
+    reach(&spots, &g).await?;
     after_session(&app, &id).await
 }
 
@@ -2074,11 +2099,18 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
                 }
                 let spots = spots_of(&st, &g.id, g);
                 let [spot] = spots.as_slice() else { return None };
+                // The launcher's copy behind a save door isn't the game's saves until it's pulled.
+                if crate::door::is_door(&spot.template) {
+                    return None;
+                }
                 saves::share_file(spot, g, None).map(|file| (g, file))
             }).collect();
             candidates.sort_unstable_by(|(a, af), (b, bf)| bf.modified.cmp(&af.modified).then_with(|| a.id.cmp(&b.id)));
             let spots = spots_of(&st, &id, &target);
             let [spot] = spots.as_slice() else { return None };
+            if crate::door::is_door(&spot.template) {
+                return None;
+            }
             let (g, source, destination) = candidates.into_iter().find_map(|(g, source)| {
                 let (source, destination) = saves::share_pair(spot, &target, source)?;
                 Some((g, source, destination))
@@ -2133,7 +2165,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
         return Err(still_open(&program));
     }
     let spots = spots_of(&st, &id, &g);
-    can_reach(&spots)?;
+    reach(&spots, &g).await?;
     let (dir, id2) = (st.dir.clone(), id.clone());
     let file = saves::dir_of(&st.dir, &id, &g).join(&name);
     blocking(move || saves::restore(&dir, &id2, &file, &spots, &g)).await?
@@ -3289,25 +3321,40 @@ mod android_tests {
 
     #[test]
     fn a_game_shares_phone_and_pc_saves_only_when_its_entry_says_so_and_names_phone_folders() {
-        assert!(shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/srb2kart"]})));
-        assert!(!shares_saves(&json!({"android_saves": ["{storage}/srb2kart"]})));
-        assert!(!shares_saves(&json!({"android_saves_shared": true})));
-        assert!(!shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/Android/data/com.x"]})));
-        assert!(!shares_saves(&json!({"android_saves_shared": "yes", "android_saves": ["{storage}/srb2kart"]})));
+        assert!(shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/srb2kart"]}), false));
+        assert!(!shares_saves(&json!({"android_saves": ["{storage}/srb2kart"]}), false));
+        assert!(!shares_saves(&json!({"android_saves_shared": true}), false));
+        assert!(!shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/Android/data/com.x"]}), false));
+        assert!(!shares_saves(&json!({"android_saves_shared": "yes", "android_saves": ["{storage}/srb2kart"]}), false));
     }
 
     #[test]
     fn a_phone_reads_the_developers_android_save_places_when_the_listing_has_none() {
         let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}});
         assert_eq!(catalog_saves(&e, true), vec!["{storage}/MyGame/saves".to_string()]);
-        assert!(shares_saves(&e));
+        assert!(shares_saves(&e, false));
     }
 
     #[test]
     fn the_listings_android_save_places_win_over_the_developers() {
         let e = json!({"android_saves": ["{storage}/Fixed"], "launcher": {"android_saves": ["{storage}/Dev"], "android_saves_shared": true}});
         assert_eq!(catalog_saves(&e, true), vec!["{storage}/Fixed".to_string()]);
-        assert!(!shares_saves(&e));
+        assert!(!shares_saves(&e, false));
+    }
+
+    #[test]
+    fn a_game_with_a_save_door_shares_phone_and_pc_saves_when_the_developer_says_so() {
+        let e = json!({"launcher": {"android_saves_shared": true}});
+        assert!(shares_saves(&e, true));
+        assert!(!shares_saves(&e, false));
+        assert!(shares_saves(&json!({"android_saves_shared": true}), true));
+        assert!(!shares_saves(&json!({"launcher": {}}), true));
+    }
+
+    #[test]
+    fn named_android_save_places_decide_sharing_even_with_a_save_door() {
+        let e = json!({"android_saves": ["{storage}/Fixed"], "launcher": {"android_saves_shared": true}});
+        assert!(!shares_saves(&e, true));
     }
 
     #[test]

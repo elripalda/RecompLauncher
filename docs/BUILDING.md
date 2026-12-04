@@ -336,6 +336,19 @@ folder's files in this device's first save folder, and so on, and refuses a copy
 of device whose folders don't line up (`made_elsewhere` in `saves.rs`). Before Play the
 cloud check works as on a PC; without All files access the game just plays with the phone's save.
 
+A game that keeps its saves in its own private folders can carry the save door
+(`docs/android/RecompSaveDoor.java`, a ContentProvider at `<package>.recompsaves` that answers only
+this launcher, checked by package name and signing certificate). Each time the Library follows the
+device (`android::sync`), `doors` in `ApkPlugin.kt` asks the installed games which have one and how
+many save folders it names; door.rs keeps the answer. Such a game's save places are `{door}/0`,
+`{door}/1`, ..., unless the catalog names `android_saves`, which win. `saves::resolve` puts them in
+`.savedoor` in the game's folder in the launcher's own storage: a copy of the game's saves.
+`cloud::reach` brings the copy up to date through the door before anything reads it (`doorPull`;
+an unreachable door is an error, never an empty save), and `saves::restore` sends it back
+(`doorPush`) before the restore counts as done. Files go up under a temporary name and are moved
+into place, so the game never finds half a save. No All files access is needed for a door.
+`android_saves_shared` (the listing's or the developer's) lets a door game share the PC's copies.
+
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
 never shows at start-up, and `render()` builds nothing for it. Android also draws lighter by default
 (no moving backdrop, no blurs), as a handheld PC does. The phone layout patches the page that's
