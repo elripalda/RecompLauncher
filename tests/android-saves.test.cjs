@@ -47,9 +47,11 @@ test('a phone uses only its Android save places, and keeps its cloud copies apar
 
 test('a game whose phone and PC builds share saves uses one cloud name on both', () => {
   const id = cloud.match(/fn cloud_id\(st: &App, id: &str\) -> String \{[^]*?\n}\n/)[0];
-  assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(shares_saves\)/);
+  assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(\|e\| shares_saves\(e, has_door\)\)/);
   assert.match(id, /cloud_id_for\(id, android && !shared\)/);
-  assert.match(cloud, /fn shares_saves\(entry: &Value\) -> bool \{\r?\n    android_side\(entry\)\.get\("android_saves_shared"\)\.and_then\(Value::as_bool\) == Some\(true\) && !catalog_saves\(entry, true\)\.is_empty\(\)/);
+  const shares = cloud.match(/fn shares_saves\(entry: &Value, has_door: bool\) -> bool \{[^]*?\n}\n/)[0];
+  assert.match(shares, /if !catalog_saves\(entry, true\)\.is_empty\(\) \{\r?\n        return says\(android_side\(entry\)\);/);
+  assert.match(shares, /has_door && /);
 });
 
 test("a developer's recomplauncher.json can name the Android save places, and the listing's own win", () => {

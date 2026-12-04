@@ -22,6 +22,7 @@ pub mod catalog;
 pub mod cloud;
 pub mod devtools;
 pub mod display;
+pub mod door;
 pub mod dllcheck;
 pub mod discord;
 pub mod dlss;

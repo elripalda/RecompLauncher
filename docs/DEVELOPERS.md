@@ -772,6 +772,50 @@ after asking for All files access) and say where:
 An APK has no `recomplauncher.json`, so these go in the file in your PC release. The website can
 also set them for a listing, and its setting wins when both exist.
 
+### Save door: cloud saves for Android builds that keep saves private
+
+Most Android builds save in their own private folders (SDL's pref path, Godot's `user://`, LÖVE's
+save folder, `getFilesDir()`), which no other app can reach. Instead of moving your saves, add
+RecompLauncher's save door to your app. It's one Java file, with no library and no permission. It
+answers RecompLauncher only (it checks the launcher's package name and signing certificate), and
+only for the folders you name. The launcher finds it by itself, and players get cloud saves with
+nothing to set up.
+
+1. Copy [`docs/android/RecompSaveDoor.java`](android/RecompSaveDoor.java) unchanged into your app,
+   at `src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java`. It works in a Kotlin app too.
+2. Add this inside `<application>` in your `AndroidManifest.xml`, with your save folders:
+
+```xml
+<provider
+    android:name="com.recomplauncher.savedoor.RecompSaveDoor"
+    android:authorities="${applicationId}.recompsaves"
+    android:exported="true">
+    <meta-data android:name="recomplauncher.saves" android:value="{files}/saves" />
+</provider>
+```
+
+and this inside `<manifest>`, so your app can check who's asking:
+
+```xml
+<queries>
+    <package android:name="com.recomplauncher.app" />
+</queries>
+```
+
+- `recomplauncher.saves`: your save folders, separated by `;`. Each starts with `{files}` (your
+  app's internal files folder, `getFilesDir()`), `{data}` (your app's whole private folder) or
+  `{external}` (your folder in `Android/data`, `getExternalFilesDir(null)`). Only plain folder names
+  after it. Name the folder that holds your saves, not settings, caches or downloaded game data.
+- The authority must be your package name followed by `.recompsaves`, or the launcher won't find it.
+- Phone and PC sharing saves: write `android_saves_shared: true` in the `recomplauncher.json` of your
+  PC release, and name the same number of folders, in the same order, as your `saves`. Leave it out
+  when your phone and PC builds save different files.
+- `android_saves` (the folders in shared storage, above) wins when both are set.
+
+The launcher copies the files while your game is closed: before it plays and after you come back
+from it. Releases of RecompLauncher are signed with its own key, so a door never opens for a build
+someone else signed.
+
 ### `games`: several games in one release
 
 A release that carries a whole series lists its games. Players see each one as a game of its own:

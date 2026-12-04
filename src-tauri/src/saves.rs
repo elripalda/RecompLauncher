@@ -147,9 +147,22 @@ fn fill_storage(t: &str, root: Option<&Path>) -> String {
 
 /// A template on this PC.
 pub fn resolve(template: &str, install: &Path) -> PathBuf {
+    if let Some(rest) = template.strip_prefix("{door}") {
+        return door_copy(install, rest);
+    }
     let t = fill_storage(template, storage().as_deref());
     let t = crate::profile::fill(&t, install, None);
     PathBuf::from(if cfg!(windows) { t.replace('/', "\\") } else { t })
+}
+
+/// Where the launcher keeps its copy of a game's saves that it reaches through the game's save door
+/// (door.rs): in the game's folder in the launcher's own storage, one folder per save folder.
+fn door_copy(install: &Path, rest: &str) -> PathBuf {
+    let mut p = install.join(".savedoor");
+    for part in rest.split('/').filter(|x| !x.is_empty()) {
+        p.push(part);
+    }
+    p
 }
 
 /// A Windows game on Linux, started through Proton (or Wine): its AppData and Documents are the
@@ -1189,9 +1202,9 @@ fn moved_places(copy: &[String], now: &[Spot]) -> Option<Vec<Spot>> {
 }
 
 /// A copy made on the other kind of device: a phone keeps a game's saves in its shared storage
-/// (`{storage}`), a PC never does.
+/// (`{storage}`) or reaches them through the game's save door (`{door}`), a PC never does.
 fn made_elsewhere(copy: &[String], android: bool) -> bool {
-    let phone = |t: &String| t.starts_with("{storage}");
+    let phone = |t: &String| t.starts_with("{storage}") || crate::door::is_door(t);
     if android { copy.iter().any(|t| !phone(t)) } else { copy.iter().any(phone) }
 }
 
@@ -1315,6 +1328,9 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
         fs::rename(&tmp, &dest).map_err(|why| not_written(&dest, why))?;
         n += 1;
     }
+    // A game reached through its save door gets the files only now. Before the copy counts as put
+    // back: when the game didn't take them, its saves are as they were and must still be seen so.
+    crate::door::push(g, &same)?;
     let mut st = state(app_dir, id);
     st.last_hash = man.hash.clone();
     // A successful restore replaces the save that was queued for upload. Keep its archive in
