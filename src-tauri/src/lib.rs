@@ -4339,8 +4339,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
     let mut run_p = p.clone();
     if let Some(m) = main.as_ref().filter(|_| from_kept) {
-        run_p.inputs.retain(|i| i.id != m.id);
-        run_p.skipped_inputs.push(m.id.clone());
+        inputs::leave_out(&mut run_p, std::slice::from_ref(&m.id));
     }
     inputs::resolve(&run_p, &g, &st.dir).map_err(Error::Msg)?;
     if let Some(pr) = &p.prepare {
@@ -6418,8 +6417,7 @@ fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile
     let mut now = p.clone();
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
     let freed: Vec<String> = p.inputs.iter().filter(|i| i.picked() && !i.optional && !has(&i.id)).map(|i| i.id.clone()).collect();
-    now.inputs.retain(|i| !freed.contains(&i.id));
-    now.skipped_inputs.extend(freed);
+    inputs::leave_out(&mut now, &freed);
     now
 }
 
@@ -12150,6 +12148,49 @@ mod tests {
         super::clear_pending(rid);
         assert!(!firmware(&super::with_window_copy(rid, &p, g.clone())), "the window closed: gone");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A Switch game set up from an .xci: the .nsp format's title.keys was never asked for, so it
+    /// has no file, and Play left it out while the .nsp format still named it (0.95 Beta 1:
+    /// "Format dependencies must name an input in this profile.").
+    #[test]
+    fn play_starts_a_switch_game_whose_other_format_names_a_key_never_asked_for() {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [
+                    { "type": "file", "extensions": ["xci"], "requires": ["prod-keys"] },
+                    { "type": "file", "extensions": ["nsp"], "requires": ["prod-keys", "title-keys"] }
+                ] },
+                { "id": "prod-keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+                { "id": "title-keys", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+            ],
+            "prepare": { "program": ["build.sh"], "args": ["--game={input:game}", "--keys={input:prod-keys}", "--title={input:title-keys}"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] }
+        }))
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-switch-play-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let xci = dir.join("game.xci");
+        let keys = dir.join("prod.keys");
+        std::fs::write(&xci, b"xci").unwrap();
+        std::fs::write(&keys, b"keys").unwrap();
+        let mut g = Installed { path: dir.join("install"), ..Default::default() };
+        g.setup_inputs.insert("game".into(), xci.clone());
+        g.setup_inputs.insert("prod-keys".into(), keys.clone());
+        let rows = crate::inputs::rows(&p, &g, &dir).unwrap();
+        let now = super::without_freed(&p, &rows);
+        assert_eq!(now.skipped_inputs, vec!["title-keys".to_string()]);
+        assert_eq!(crate::inputs::validate(&now), Ok(()));
+        assert!(crate::inputs::resolve(&now, &g, &dir).is_ok(), "Play stages it as before");
+        // Free Up Space took the copy and the keys too: the build still starts.
+        let _ = std::fs::remove_file(&xci);
+        let _ = std::fs::remove_file(&keys);
+        let rows = crate::inputs::rows(&p, &g, &dir).unwrap();
+        let now = super::without_freed(&p, &rows);
+        assert!(now.inputs.is_empty());
+        assert_eq!(crate::inputs::validate(&now), Ok(()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
