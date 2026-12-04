@@ -17,12 +17,12 @@
     {
       "id": "launcher",
       "format": "json",
-      "file": [{ "path": "{documents}/Streetball Revival/launcher.json" }],
+      "file": [{ "path": "{data}/launcher.json" }],
       "game_path": "disc"
     }
   ],
   "folders": {
-    "saves": [{ "path": "{documents}/Streetball Revival" }]
+    "saves": [{ "path": "{data}/saves" }]
   },
   "settings": [
     {

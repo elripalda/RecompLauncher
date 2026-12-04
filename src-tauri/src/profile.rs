@@ -107,7 +107,7 @@ pub struct Prepare {
     /// once, whether a setup from before format 3 was current (lib.rs, old_setup).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub version: String,
-    /// Files the step leaves when it has finished ({home}, {local}, {install}...). All there: the
+    /// Files the step leaves when it has finished, under {install} or {data}. All there: the
     /// game is set up, even when another launcher built it.
     #[serde(default, deserialize_with = "paths_lenient", skip_serializing_if = "Vec::is_empty")]
     pub done: Vec<String>,

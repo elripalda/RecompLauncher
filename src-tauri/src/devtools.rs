@@ -743,14 +743,15 @@ fn outside_item(p: &profile::Profile) -> Option<Item> {
     ))
 }
 
-/// prepare.keeps_copy: run again without the copy, leaving out the arguments with {game} in them.
+/// prepare.keeps_copy: run again without the copy, leaving out the arguments with {input:game} in them.
 /// Only what would make that run go wrong, or never happen, is said; nothing stops the game.
 fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
     let Some(pr) = p.prepare.as_ref().filter(|pr| pr.keeps_copy) else { return vec![] };
     let mut out = vec![];
-    // "--game", "{game}": leaving out "{game}" alone would hand --game the next argument.
-    if pr.args.iter().any(|a| a == "{game}") {
-        out.push(warn("\"{game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={game}\"."));
+    // "--game", "{input:game}": leaving out "{input:game}" alone would hand --game the next
+    // argument. Older files write the same copy as "{game}".
+    if pr.args.iter().any(|a| a == "{input:game}" || a == "{game}") {
+        out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
     }
     if p.build_home(dir).is_none() {
         out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as the first \"folders.game\" (not the game's own folder). Without it, players are asked for their copy again."));
@@ -940,6 +941,23 @@ mod tests {
             "folders": { "game": [{ "path": "{install}/Game" }] }
         })).unwrap();
         assert!(super::keeps_copy_items(&fine, &std::env::temp_dir().join("x")).is_empty());
+    }
+
+    #[test]
+    fn keeps_copy_warns_when_input_game_is_an_argument_of_its_own() {
+        let with_args = |args: serde_json::Value| -> crate::profile::Profile {
+            serde_json::from_value(serde_json::json!({
+                "prepare": { "program": ["Builder.exe"], "args": args, "done": ["{install}/Game/game"], "keeps_copy": true },
+                "start": { "program": ["Builder.exe"] },
+                "folders": { "game": [{ "path": "{install}/Game" }] }
+            })).unwrap()
+        };
+        let dir = std::env::temp_dir().join("x");
+        let split = super::keeps_copy_items(&with_args(serde_json::json!(["--game", "{input:game}"])), &dir);
+        assert_eq!(split.len(), 1);
+        assert!(split[0].text.contains("argument of its own"), "{}", split[0].text);
+        let joined = super::keeps_copy_items(&with_args(serde_json::json!(["--game={input:game}"])), &dir);
+        assert!(joined.is_empty());
     }
 
     #[test]
