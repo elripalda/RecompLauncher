@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
@@ -70,7 +71,52 @@ test('Before you play has no button that sets the game up or picks its copy', ()
   assert.doesNotMatch(card, /found-fix/);
 });
 
-test('a copy not set up yet still counts as a thing to do on Before you play', () => {
-  assert.match(fn(app, 'readyCard'), /const bad = rows\.filter\(\(r\) => r\.v === false \|\| r\.todo\)\.length;/);
-  assert.match(fn(app, 'readyRows'), /todo: !cs\.file, fix: ''/);
+// Before you play as the game page renders it (Big Picture shows the same rows): the real readyRows,
+// readyCard, copyState and okMark, with the game's setup state and the PC stubbed.
+function card({ owned, su, library = {} }) {
+  const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+  const c = vm.createContext({
+    S: { os: 'windows', easy: new Set(['sky']), library, owned, setup: { sky: su }, pc: {} },
+    t: (s) => s, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), esc: String, baseName: (p) => p.split('/').pop(),
+    tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
+    status: () => 'get', buildWaits: () => false, setupStatus: () => null, copyNotNeeded: () => false,
+    copyFormats: () => ({ exts: ['iso'] }), fmtTags: (e) => e.join(' '), copyLine: () => '<button type="button" data-act="copies">Game detected · 1 file found</button>',
+    missLine: () => '', otherFileRows: () => [], systemRows: () => [], copyGoneText: () => '',
+  });
+  const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
+  vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + ['copyState', 'readyRows', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
+  const a = { id: 'sky', name: 'Sky' };
+  return { rows: Array.from(c.readyRows(a)), html: c.readyCard(a) };
+}
+const notSetUp = { needs: 'x', copy: null, copy_extensions: ['iso'], inputs_ready: false, inputs: [] };
+const found = { sky: { path: 'C:/games/sky.iso' } };
+
+test('a copy found on this PC, the game not set up yet, is a tick and not a thing to do', () => {
+  const { rows, html } = card({ owned: found, su: notSetUp });
+  const copy = rows.find((r) => r.k === 'Your copy of the game');
+  assert.equal(copy.v, true);
+  assert.ok(!copy.todo);
+  assert.doesNotMatch(html, /things? to do/);
+  assert.match(html, /Everything it needs is here/);
+  assert.match(html, /mark ok/);
+  assert.doesNotMatch(html, /mark (maybe|no)/);
+  // The row still opens the list of copies found.
+  assert.match(html, /data-act="copies"/);
+  // Not installed yet: still Before you play, with nothing on it to do.
+  assert.match(html, /<h3>Before you play<\/h3>/);
+});
+
+test('a copy found on this PC is a tick on a game that\'s set up too', () => {
+  const { html } = card({ owned: found, su: { ...notSetUp, copy: 'C:/games/sky.iso', inputs_ready: true }, library: { sky: {} } });
+  assert.doesNotMatch(html, /things? to do/);
+  assert.match(html, /mark ok/);
+  assert.match(html, /<h3>Ready to play<\/h3>/);
+});
+
+test('no copy found is still a thing to do on Before you play', () => {
+  const { rows, html } = card({ owned: {}, su: notSetUp });
+  const copy = rows.find((r) => r.k === 'Your copy of the game');
+  assert.equal(copy.v, null);
+  assert.equal(copy.todo, true);
+  assert.match(html, /1 thing to do/);
 });
