@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "inputs", "games", "system"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];

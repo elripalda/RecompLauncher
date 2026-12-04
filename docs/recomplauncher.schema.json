@@ -741,6 +741,24 @@
         ]
       ]
     },
+    "android_saves": {
+      "type": "array",
+      "description": "Where the game's Android build keeps its saves, for cloud saves in RecompLauncher on Android. Folders or files in the phone's shared storage, each starting {storage}/ (the folder a file manager opens at). A game's private folders, Android/data and Android/obb can't be read by any other app, so they aren't allowed: keep saves in shared storage to use this. A * matches files in the last part of the path only.",
+      "items": {
+        "type": "string",
+        "pattern": "^\\{storage\\}/"
+      },
+      "examples": [
+        [
+          "{storage}/MyGame/saves"
+        ]
+      ]
+    },
+    "android_saves_shared": {
+      "type": "boolean",
+      "description": "The Android build saves the same files as the PC build, in the same number of save places as \"saves\", in the same order. RecompLauncher on a phone then uses the PC's cloud saves, so players carry one save between phone and PC. Needs android_saves.",
+      "default": false
+    },
     "games": {
       "type": "array",
       "minItems": 2,

@@ -748,6 +748,30 @@ entries, copies from before won't restore into the new place, and its changelog 
 existing players that. An entry or copy code that's there only for a one-time move
 goes stale once everyone has moved, and nobody knows later whether it can go.
 
+### `android_saves` and `android_saves_shared`: cloud saves on Android
+
+RecompLauncher on Android backs up an Android build's saves only when they're in the phone's shared
+storage, the folders a file manager shows. Android keeps every app's private folders (its internal
+storage, `Android/data` and `Android/obb`) away from all other apps, the launcher included, so saves
+kept there can't be copied. To have cloud saves on phones, write your saves under shared storage
+(for example `/storage/emulated/0/MyGame/saves`, from `Environment.getExternalStorageDirectory()`,
+after asking for All files access) and say where:
+
+```json
+"saves": ["{data}/saves"],
+"android_saves": ["{storage}/MyGame/saves"],
+"android_saves_shared": true
+```
+
+- `android_saves`: the Android build's save places, each starting `{storage}/`. Same rules as
+  `saves`: folders, files, or a `*` in the last part only.
+- `android_saves_shared`: `true` when the phone and PC builds save the same files, in the same
+  number of places as `saves`, in the same order. The phone then uses the PC's cloud saves, so a
+  player picks up on either. Leave it out when the files differ: the phone's copies stay apart.
+
+An APK has no `recomplauncher.json`, so these go in the file in your PC release. The website can
+also set them for a listing, and its setting wins when both exist.
+
 ### `games`: several games in one release
 
 A release that carries a whole series lists its games. Players see each one as a game of its own:

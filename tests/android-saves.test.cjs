@@ -49,7 +49,14 @@ test('a game whose phone and PC builds share saves uses one cloud name on both',
   const id = cloud.match(/fn cloud_id\(st: &App, id: &str\) -> String \{[^]*?\n}\n/)[0];
   assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(shares_saves\)/);
   assert.match(id, /cloud_id_for\(id, android && !shared\)/);
-  assert.match(cloud, /fn shares_saves\(entry: &Value\) -> bool \{\r?\n    entry\.get\("android_saves_shared"\)\.and_then\(Value::as_bool\) == Some\(true\) && !catalog_saves\(entry, true\)\.is_empty\(\)/);
+  assert.match(cloud, /fn shares_saves\(entry: &Value\) -> bool \{\r?\n    android_side\(entry\)\.get\("android_saves_shared"\)\.and_then\(Value::as_bool\) == Some\(true\) && !catalog_saves\(entry, true\)\.is_empty\(\)/);
+});
+
+test("a developer's recomplauncher.json can name the Android save places, and the listing's own win", () => {
+  const side = cloud.match(/fn android_side\(entry: &Value\) -> &Value \{[^]*?\n}\n/)[0];
+  assert.match(side, /if has\(entry\) \{\r?\n        return entry;/);
+  assert.match(side, /entry\.get\("launcher"\)/);
+  assert.match(cloud, /string_list\(android_side\(entry\), "android_saves"\)/);
   const saves = read('src-tauri/src/saves.rs');
   assert.match(saves, /\} else if made_elsewhere\(&man\.spots, cfg!\(target_os = "android"\)\) \{[^]*?return Err\(/);
 });
