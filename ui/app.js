@@ -118,7 +118,7 @@ const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseri
 window.dropIcon = (k) => {
   const [kind, v] = String(k || '').split(':');
   if (kind === 'c') return `<span class="c-dot" style="--c:${CONSOLE_COLORS[v] || CONSOLE_COLORS.other}"></span>`;
-  if (kind === 'os' && ['windows', 'linux', 'macos'].includes(v)) return osIcon(v);
+  if (kind === 'os' && ['windows', 'linux', 'macos', 'android'].includes(v)) return osIcon(v);
   return '';
 };
 const isAI = (a) => !!(a && a.ai);
@@ -1091,12 +1091,15 @@ async function useProton(id) {
 // The systems a recomp has a build for, in a fixed order.
 const runsOn = (a) => ['windows', 'linux', 'macos'].filter((k) => (a.systems || []).includes(k) || !!(a.assets && a.assets[k]) || (k === S.os && !!S.builds[a.id]));
 // Runs On. On Linux: native builds, Linux or Proton, or Windows only, kept between launches.
-const RUNS_LINUX = [['', N_('Any')], ['linux', N_('Linux (native)')], ['proton', N_('Linux or Proton')], ['winonly', N_('Windows only')]];
-const RUNS_OTHER = [['', N_('Any')], ['windows', 'Windows'], ['linux', 'Linux'], ['macos', 'Mac']];
+// Android: ones that also have an Android version, for playing on a phone too.
+const RUNS_LINUX = [['', N_('Any')], ['linux', N_('Linux (native)')], ['proton', N_('Linux or Proton')], ['winonly', N_('Windows only')], ['android', 'Android']];
+const RUNS_OTHER = [['', N_('Any')], ['windows', 'Windows'], ['linux', 'Linux'], ['macos', 'Mac'], ['android', 'Android']];
+const hasAndroid = (a) => (a.systems || []).includes('android') || !!(a.assets && a.assets.android);
 const runsList = () => (S.os === 'linux' ? RUNS_LINUX : RUNS_OTHER);
 const runsPick = () => (S.os === 'linux' ? String((S.settings.ui || {}).runs_linux || '') : S.find.runs || '');
 function runsFits(a, k) {
   if (!k) return true;
+  if (k === 'android') return hasAndroid(a);
   const on = runsOn(a);
   if (k === 'proton') return on.includes('linux') || on.includes('windows');
   if (k === 'winonly') return on.includes('windows') && !on.includes('linux');
@@ -2425,7 +2428,7 @@ function discoverList(ended = false, leftOut = false) {
   return out;
 }
 
-const RUNS_ICO = { windows: 'os:windows', linux: 'os:linux', macos: 'os:macos', proton: 'os:linux', winonly: 'os:windows' };
+const RUNS_ICO = { windows: 'os:windows', linux: 'os:linux', macos: 'os:macos', android: 'os:android', proton: 'os:linux', winonly: 'os:windows' };
 const runsSel = () => `<label class="pill-sel">${esc(t('Runs On'))}<select class="sel" data-act="runs-sel">${runsList().map(([k, n]) => `<option value="${k}"${RUNS_ICO[k] ? ` data-ico="${RUNS_ICO[k]}"` : ''}${runsPick() === k ? ' selected' : ''}>${esc(t(n))}</option>`).join('')}</select></label>`;
 // Discover's controls: on the page, and again in the bar pinned to the top once those scroll away.
 const sortOpts = () => [['popular', t('Popular')], ['new', t('Newest')], ['updated', t('Recently updated')], ['stars', t('Most stars')], ['az', t('A to Z')]];
