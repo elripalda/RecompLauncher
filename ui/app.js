@@ -11314,6 +11314,20 @@ T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetL
 function startDraw(keepScroll) {
   try { render(keepScroll); } catch (e) { pageError('Drawing the page at start', e); }
 }
+// The page tells the core once it has drawn a second of frames while in sight. On Linux a start by
+// Steam that tried the graphics card keeps it then; one whose window stayed blank, or whose page
+// stopped first, never says so and starts on the processor the next time (sysenv.rs, GpuCheck).
+function confirmDrawing() {
+  let frames = 0, since = 0;
+  const step = (now) => {
+    // Out of sight, frames may not come at all: counted again once it's back.
+    if (document.hidden || S.away) { frames = 0; since = 0; setTimeout(() => requestAnimationFrame(step), 1000); return; }
+    if (!since) since = now;
+    if (++frames >= 20 && now - since >= 1000) { invoke('ui_drew').catch(() => {}); return; }
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
 function pageError(what, e) {
   console.error(`${what} failed:`, e);
   // WebKit's stack has no message line: the error itself goes first.
@@ -11409,6 +11423,7 @@ function pageError(what, e) {
   const ready = () => { if (!shown) { shown = true; invoke('ui_ready').catch(() => {}); } };
   requestAnimationFrame(() => requestAnimationFrame(ready));
   setTimeout(ready, 150);
+  confirmDrawing();
   // Started by a game link from the website: that game's page.
   invoke('take_link').then((id) => { if (id) setTimeout(() => openLinkedGame(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
   // A shortcut asked to play a recomp that still needs setting up: its Set Up window.

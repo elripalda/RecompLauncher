@@ -10130,6 +10130,11 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     let proxy = (l.settings.proxy.clone(), l.settings.proxy_url.clone(), l.settings.proxy_user.clone(), l.settings.proxy_pass.clone());
     // Start with your PC changes only through its own command (the system's list changes with it).
     let start_at_login = l.settings.start_at_login;
+    // Graphics Mode changed: Auto tries the graphics card again at the next start.
+    #[cfg(target_os = "linux")]
+    if l.settings.linux_graphics != settings.linux_graphics {
+        sysenv::forget_gpu_check(&st.dir);
+    }
     l.settings = settings;
     l.settings.tray_told |= told;
     l.settings.save_dir = save_dir;
@@ -10522,6 +10527,16 @@ const UI_READY_WAIT_MS: u64 = 4000;
 fn ui_ready(app: AppHandle) {
     UI_READY.store(true, Ordering::Relaxed);
     launched_while_starting(&app);
+}
+
+/// The page drew frames while it was in sight: on Linux, a start by Steam that tried the graphics
+/// card keeps it (see sysenv::GpuCheck).
+#[tauri::command]
+fn ui_drew(st: State<'_, App>) {
+    #[cfg(target_os = "linux")]
+    sysenv::gpu_drew(&st.dir);
+    #[cfg(not(target_os = "linux"))]
+    let _ = st;
 }
 
 /// An error the window carried on past (a page that couldn't be drawn at start), for the trail:
@@ -11429,6 +11444,10 @@ pub fn run() {
                 portable_remap(&dir);
             }
             trail::start(&dir);
+            #[cfg(target_os = "linux")]
+            if let Some(note) = sysenv::graphics_note() {
+                trail::note(note);
+            }
             update_check_last(&dir);
             #[cfg(target_os = "linux")]
             if let Some(image) = std::env::var_os("APPIMAGE") {
@@ -11768,6 +11787,8 @@ pub fn run() {
                         if let Some(rest) = splash.as_ref().and_then(|_| SPLASH_MIN.checked_sub(opened.elapsed())) {
                             tokio::time::sleep(rest).await;
                         }
+                        #[cfg(target_os = "linux")]
+                        sysenv::gpu_check_shown(&handle.state::<App>().dir);
                         let _ = w.show();
                         discord::send(discord::Msg::Shown(true));
                         // Sized while it was still hidden, it counted as out of sight: shown now.
@@ -11785,7 +11806,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
