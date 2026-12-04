@@ -267,7 +267,56 @@ impl Game {
             Game::Hosted(h) => h.kill(),
         }
     }
+
+    /// Stops it the way the player asked (Stop, the quick menu's Close, another game's Play): first
+    /// asked to close, so it can finish a save it's writing and shut down cleanly; ended at once if it
+    /// can't be asked, or once it hasn't closed within `CLOSE_WAIT`. Whether it closed by itself.
+    pub async fn stop(&mut self, game: &str) -> bool {
+        self.stop_within(game, CLOSE_WAIT).await.is_some()
+    }
+
+    /// Its exit code when it closed by itself; None when it was ended.
+    async fn stop_within(&mut self, game: &str, wait: Duration) -> Option<Option<i32>> {
+        if self.ask_to_close(game).await {
+            if let Ok(code) = tokio::time::timeout(wait, self.wait()).await {
+                return Some(code);
+            }
+        }
+        self.kill().await;
+        None
+    }
+
+    /// Windows: WM_CLOSE to its windows, as their close button sends (none shown, or one not
+    /// answering: it can't be asked). It looks through the game's processes and windows, so off the
+    /// async threads.
+    #[cfg(windows)]
+    async fn ask_to_close(&self, game: &str) -> bool {
+        let game = game.to_string();
+        tokio::task::spawn_blocking(move || crate::win::ask_game_to_close(&game) > 0).await.unwrap_or(false)
+    }
+
+    /// Linux and macOS: SIGTERM, which games and their toolkits (SDL among them) take as a quit.
+    #[cfg(unix)]
+    async fn ask_to_close(&self, _game: &str) -> bool {
+        extern "C" {
+            fn kill(pid: std::ffi::c_int, sig: std::ffi::c_int) -> std::ffi::c_int;
+        }
+        // The same number on Linux and macOS.
+        const SIGTERM: std::ffi::c_int = 15;
+        let Some(pid) = self.id().and_then(|p| std::ffi::c_int::try_from(p).ok()) else { return false };
+        unsafe { kill(pid, SIGTERM) == 0 }
+    }
+
+    /// Anywhere else it can't be asked.
+    #[cfg(not(any(windows, unix)))]
+    async fn ask_to_close(&self, _game: &str) -> bool {
+        false
+    }
 }
+
+/// How long a game asked to close gets before it's ended: long enough to finish writing a save and
+/// shut down, short enough that Stop still stops. A game that asks "Quit?" on close is ended after it.
+pub const CLOSE_WAIT: Duration = Duration::from_secs(8);
 
 /// Asks the copy Steam started to start the game. `Err(None)`: it can't be reached (it gave up
 /// waiting, or the request can't be sent), so the launcher starts the game itself as before.
@@ -460,5 +509,65 @@ mod tests {
         let gone = listen().unwrap().host().clone();
         let r = start_through(&gone, &printer(), None);
         assert!(matches!(r, Err(None)));
+    }
+
+    /// A shell standing in for a game, once it has set what it does on SIGTERM (`trap`).
+    #[cfg(unix)]
+    async fn shell_game(trap: &str) -> Game {
+        use tokio::io::AsyncBufReadExt;
+        let script = format!("{trap}; echo ready; while :; do sleep 0.05; done");
+        let mut c = tokio::process::Command::new("sh").args(["-c", &script]).stdout(std::process::Stdio::piped()).kill_on_drop(true).spawn().unwrap();
+        let mut line = String::new();
+        tokio::io::BufReader::new(c.stdout.take().unwrap()).read_line(&mut line).await.unwrap();
+        Game::Own(c)
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_game_asked_to_stop_closes_by_itself() {
+        let mut game = shell_game("trap 'exit 7' TERM").await;
+        assert_eq!(game.stop_within("close-test", Duration::from_secs(10)).await, Some(Some(7)), "it ran its own handler and closed");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_game_that_ignores_the_ask_is_ended_after_the_wait() {
+        let mut game = shell_game("trap '' TERM").await;
+        let started = std::time::Instant::now();
+        assert_eq!(game.stop_within("ignore-test", Duration::from_millis(500)).await, None);
+        assert!(started.elapsed() >= Duration::from_millis(500), "it got the whole wait first");
+        assert_eq!(game.id(), None, "and it's gone");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_game_window_asked_to_stop_closes_by_itself() {
+        let script = "Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = 'RecompLauncher close test'; [Windows.Forms.Application]::Run($f); exit 7";
+        let c = tokio::process::Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", script]).creation_flags(0x0800_0000).kill_on_drop(true).spawn().unwrap();
+        let mut game = Game::Own(c);
+        let id = "play-host-close-test";
+        assert!(crate::win::track_game_process(id, game.raw_handle().unwrap()));
+        let shown = std::time::Instant::now();
+        while crate::game_window::closable_window_count(id) == 0 {
+            assert!(shown.elapsed() < Duration::from_secs(60), "the test window never appeared");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        let closed = game.stop_within(id, Duration::from_secs(10)).await;
+        crate::win::forget_game_process(id);
+        assert_eq!(closed, Some(Some(7)), "its window got the close and it ran on to its own exit");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn a_game_with_no_window_is_ended_at_once() {
+        let c = tokio::process::Command::new("ping").args(["-n", "60", "127.0.0.1"]).creation_flags(0x0800_0000).kill_on_drop(true).spawn().unwrap();
+        let mut game = Game::Own(c);
+        let id = "play-host-no-window-test";
+        assert!(crate::win::track_game_process(id, game.raw_handle().unwrap()));
+        let started = std::time::Instant::now();
+        let closed = game.stop_within(id, Duration::from_secs(10)).await;
+        crate::win::forget_game_process(id);
+        assert_eq!(closed, None);
+        assert!(started.elapsed() < Duration::from_secs(3), "no window to ask, so no wait");
     }
 }
