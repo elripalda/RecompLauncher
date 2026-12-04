@@ -1768,9 +1768,10 @@ function readyRows(a) {
   // (or, after an update, built again from what its setup step kept)
   const builtOnly = !!(cs && !cs.file && st && ((st.ready && st.reason === 'built') || copyNotNeeded(id)));
   if (builtOnly && askCopy) rows.push({ k: t('Your copy of the game'), v: true, d: copyGoneText(id), fix: '' });
-  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file ? true : null,
+  // A copy found on this PC is fine as it is, set up or not: Easy Setup (the main button) uses it.
+  else if (cs && askCopy) rows.push({ k: t('Your copy of the game'), v: cs.file || own ? true : null,
     d: cs.file ? tf('Set up with {file}', { file: baseName(cs.file) }) : own ? '' : su.copy ? t('Not set up yet') : t('Not found'), html: !cs.file && own ? copyLine(id) : '',
-    tags: cs.file || own ? '' : fmtTags(cs.exts), todo: !cs.file, fix: '' });
+    tags: cs.file || own ? '' : fmtTags(cs.exts), todo: !cs.file && !own, fix: '' });
   else if (!g && S.easy.has(id) && askCopy) rows.push({ k: t('Your copy of the game'), v: own ? true : null,
     d: own ? t('It\'s set up for you after it installs.') : t('You insert it after it installs, and the launcher sets the game up.'), html: own ? copyLine(id) : '', tags: own ? '' : fmtTags(copyFormats(id).exts), fix: '' });
   else if (a.needs && askCopy) {
@@ -1836,7 +1837,8 @@ const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|
 function readyCard(a) {
   const rows = readyRows(a);
   if (!rows.length) return '';
-  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does it).
+  // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
+  // it), unless it's a copy found on this PC.
   const bad = rows.filter((r) => r.v === false || r.todo).length;
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
     ${rows.map((r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`).join('')}</div>`;
