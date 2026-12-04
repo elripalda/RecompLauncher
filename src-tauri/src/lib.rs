@@ -8607,11 +8607,13 @@ async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: b
 /// Release info comes from disk while it's younger than six hours, so this only asks the site
 /// for games whose info is older (one at a time). `force`: the player pressed Check for Updates.
 #[tauri::command]
-async fn check_updates(st: State<'_, App>, force: Option<bool>) -> Res<HashMap<String, String>> {
-    check_updates_for(&st, force.unwrap_or(false)).await
+async fn check_updates(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<HashMap<String, String>> {
+    check_updates_for(&st, Some(&app), force.unwrap_or(false)).await
 }
 
-async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>> {
+/// `app`: the window to tell when a game's release list was asked for again ("releases-fresh"), so
+/// an open game page or Updates tab shows the newer list. None in tests.
+async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Res<HashMap<String, String>> {
     let games: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let associations: HashMap<String, (String, PathBuf)> = games.iter().map(|g| (g.id.clone(), (g.repo.clone(), g.path.clone()))).collect();
     // Manual checks refresh the approved release too; a cached tag can otherwise hide a newly
@@ -8651,6 +8653,9 @@ async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>
         if behind && !force {
             if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
                 rels = newer;
+                if let Some(app) = app {
+                    let _ = app.emit("releases-fresh", json!({ "repo": repo }));
+                }
             }
         }
         // Added from the player's own folder without a version: the release out when its program

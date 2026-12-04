@@ -109,13 +109,13 @@ fn manual_checks_refresh_the_approved_release() {
     if isolated("update_check_tests::manual_checks_refresh_the_approved_release") { return; }
     let site = Site::new(1);
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
-        assert!(check_updates_for(&site.app, true).await.unwrap().is_empty());
+        assert!(check_updates_for(&site.app, None, true).await.unwrap().is_empty());
         assert_eq!(site.catalogs.load(Ordering::SeqCst), 1);
         site.approved.store(2, Ordering::SeqCst);
         // Background checks keep using the session's cached approval.
-        assert!(check_updates_for(&site.app, false).await.unwrap().is_empty());
+        assert!(check_updates_for(&site.app, None, false).await.unwrap().is_empty());
         assert_eq!(site.catalogs.load(Ordering::SeqCst), 1);
-        let updates = check_updates_for(&site.app, true).await.unwrap();
+        let updates = check_updates_for(&site.app, None, true).await.unwrap();
         // v3 is already released too, but the site has only approved v2.
         assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
         assert_eq!(site.catalogs.load(Ordering::SeqCst), 2);
@@ -133,7 +133,7 @@ fn a_background_check_asks_again_for_releases_older_than_the_approval() {
     std::fs::write(&saved, json!([{"tag_name": "v1", "assets": []}]).to_string()).unwrap();
     let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
     std::fs::File::options().write(true).open(&saved).unwrap().set_modified(hour_ago).unwrap();
-    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
     assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
     assert_eq!(site.lists.load(Ordering::SeqCst), 1);
 }
@@ -157,7 +157,7 @@ fn a_linux_build_asks_again_for_its_own_release() {
     // Windows is on v1, which the list has; Linux's own v2 isn't in it yet.
     let site = Site::with_linux_tag(1, Some(2));
     hour_old_list_with_v1(&site);
-    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
     assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
     assert_eq!(site.lists.load(Ordering::SeqCst), 1);
 }
@@ -169,7 +169,7 @@ fn a_linux_build_on_its_own_release_ignores_a_newer_windows_one() {
     // Windows has moved to v3, missing from the list; Linux stays on v1, which the list has.
     let site = Site::with_linux_tag(3, Some(1));
     hour_old_list_with_v1(&site);
-    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
     assert_eq!(updates.get("game"), None);
     assert_eq!(site.lists.load(Ordering::SeqCst), 0);
 }
@@ -181,7 +181,7 @@ fn a_list_saved_minutes_ago_is_not_asked_for_again() {
     let releases = site.app.dir.join("cache/releases");
     std::fs::create_dir_all(&releases).unwrap();
     std::fs::write(releases.join("sourceforge_approval-probe.json"), json!([{"tag_name": "v1", "assets": []}]).to_string()).unwrap();
-    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, None, false)).unwrap();
     assert_eq!(updates.get("game"), None);
 }
 
@@ -190,9 +190,9 @@ fn manual_checks_keep_cached_approval_when_the_site_fails() {
     if isolated("update_check_tests::manual_checks_keep_cached_approval_when_the_site_fails") { return; }
     let site = Site::new(2);
     tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(async {
-        assert_eq!(check_updates_for(&site.app, true).await.unwrap().get("game").map(String::as_str), Some("v2"));
+        assert_eq!(check_updates_for(&site.app, None, true).await.unwrap().get("game").map(String::as_str), Some("v2"));
         site.approved.store(0, Ordering::SeqCst);
-        assert_eq!(check_updates_for(&site.app, true).await.unwrap().get("game").map(String::as_str), Some("v2"));
+        assert_eq!(check_updates_for(&site.app, None, true).await.unwrap().get("game").map(String::as_str), Some("v2"));
         assert_eq!(site.catalogs.load(Ordering::SeqCst), 2);
     });
 }
@@ -246,14 +246,14 @@ fn hookshot_release(tag: &str, prerelease: bool, files: &[&str]) -> Value {
 #[test]
 fn the_badge_offers_the_release_of_the_project_a_game_moved_to() {
     let hookshot = MovedHookshot::new("badge");
-    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&hookshot.0, false)).unwrap();
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&hookshot.0, None, false)).unwrap();
     assert_eq!(updates.get("hookshot").map(String::as_str), Some("v2.3.2"));
 }
 
 #[test]
 fn the_update_check_leaves_a_moved_games_own_project_until_its_next_install() {
     let hookshot = MovedHookshot::new("own-project");
-    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&hookshot.0, false)).unwrap();
+    tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&hookshot.0, None, false)).unwrap();
     let repo = hookshot.0.lib.lock().unwrap().installed["hookshot"].repo.clone();
     assert_eq!(repo, "NotRexed/Hookshot");
 }
