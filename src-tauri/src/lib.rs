@@ -2539,6 +2539,18 @@ fn new_listings(cat: &Value, seen: &mut Vec<String>, ids: &[String]) -> Vec<Stri
     new
 }
 
+/// The list asked for again in the background: new recomps for games the player owns are noted and
+/// the window is told ("catalog-fresh"). Nothing when the site can't be reached.
+pub(crate) async fn catalog_in_background(app: &AppHandle) {
+    let st = app.state::<App>();
+    if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
+        if !f.offline {
+            note_new_apps(app, &st, &f.data);
+            let _ = app.emit("catalog-fresh", ());
+        }
+    }
+}
+
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     // The player's own (added by link) aren't news.
@@ -8434,13 +8446,7 @@ fn net_state() -> Value {
 fn back_online(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let st = app.state::<App>();
-        if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
-            if !f.offline {
-                note_new_apps(&app, &st, &f.data);
-                let _ = app.emit("catalog-fresh", ());
-            }
-        }
+        catalog_in_background(&app).await;
         cloud::upload_pending(&app).await;
     });
 }
@@ -8535,15 +8541,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
             move_to_one_road(&st, &f.data);
             if stale {
                 let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let st = app.state::<App>();
-                    if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
-                        if !f.offline {
-                            note_new_apps(&app, &st, &f.data);
-                            let _ = app.emit("catalog-fresh", ());
-                        }
-                    }
-                });
+                tauri::async_runtime::spawn(async move { catalog_in_background(&app).await });
             }
             return Ok(f);
         }
@@ -11583,12 +11581,7 @@ pub fn run() {
                         if !st.lib.lock().unwrap().settings.check_updates {
                             continue;
                         }
-                        if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
-                            if !f.offline {
-                                note_new_apps(&h, &st, &f.data);
-                                let _ = h.emit("catalog-fresh", ());
-                            }
-                        }
+                        catalog_in_background(&h).await;
                     }
                 });
             }
