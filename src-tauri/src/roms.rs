@@ -1374,8 +1374,10 @@ fn npdm_program_id(f: &mut fs::File) -> Option<String> {
 
 /// An NSP's title ID, from its ticket's name. An NSP is a PFS0, whose list of files is plain, and a
 /// ticket is named for its rights ID, which starts with the title ID
-/// ("01007300020FA0000000000000000008.tik"). None when it has no ticket: then only its encrypted
-/// files say.
+/// ("01007300020FA0000000000000000008.tik"). One with several tickets (the game with its update or
+/// DLC merged in) says the game's own, whatever order they're listed in; one without the game's
+/// (an update or DLC on its own) says its first. None when it has no ticket: then only its
+/// encrypted files say.
 fn nsp_title_id(f: &mut fs::File) -> Option<String> {
     let mut head = [0u8; 0x10];
     read_at(f, 0, &mut head).ok()?;
@@ -1390,11 +1392,17 @@ fn nsp_title_id(f: &mut fs::File) -> Option<String> {
     }
     let mut names = vec![0u8; names_len];
     read_at(f, 0x10 + count * 0x18, &mut names).ok()?;
-    names.split(|&b| b == 0).filter_map(|n| std::str::from_utf8(n).ok()).find_map(|name| {
-        let lower = name.to_ascii_lowercase();
-        let rights = lower.strip_suffix(".tik")?;
-        switch_title_id(rights.get(..16)?)
-    })
+    let ids: Vec<String> = names
+        .split(|&b| b == 0)
+        .filter_map(|n| std::str::from_utf8(n).ok())
+        .filter_map(|name| {
+            let lower = name.to_ascii_lowercase();
+            let rights = lower.strip_suffix(".tik")?;
+            switch_title_id(rights.get(..16)?)
+        })
+        .collect();
+    // The game's own title ID ends in 000; its update's ends in 800, its DLC's in 001 and on.
+    ids.iter().find(|id| id.ends_with("000")).or(ids.first()).cloned()
 }
 
 /// The title ID a Switch dump's own name carries, the way dumps are usually named
