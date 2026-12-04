@@ -115,8 +115,8 @@ fn headless_wayland(wayland: bool, wlr_backends: &str, x_display: bool, gdk_chos
 
 /// The launcher's own start on Linux, before any window: when Steam starts it (a Steam shortcut,
 /// Gaming Mode on a Steam Deck), Steam hands it Steam's own libraries and overlay, which the
-/// launcher's web view can crash on, so it starts itself again without them; and under Gaming
-/// Mode's compositor the web view draws with a renderer that works there.
+/// launcher's web view can crash on, so it starts itself again without them; and the web view
+/// draws with a renderer that works where it runs (see graphics_workarounds).
 #[cfg(target_os = "linux")]
 pub fn prepare_start(data: Option<std::path::PathBuf>) {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
@@ -128,9 +128,19 @@ pub fn prepare_start(data: Option<std::path::PathBuf>) {
     let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
     let appimage = std::env::var_os("APPIMAGE").is_some();
     // The player's choice in Settings → Appearance wins over the guess; their own variables win over both.
-    let mode = data.map(|d| graphics_mode(&d)).unwrap_or_default();
+    let mode = data.as_deref().map(graphics_mode).unwrap_or_default();
     let wayland = (std::env::var_os("WAYLAND_DISPLAY").is_some() || var("XDG_SESSION_TYPE").eq_ignore_ascii_case("wayland")) && !var("GDK_BACKEND").starts_with("x11");
-    let graphics = graphics_workarounds(&mode, gamescope, from_steam, nvidia, wayland, appimage, has_hardware_rendering());
+    let hardware = has_hardware_rendering();
+    // Started by Steam on an AMD or Intel graphics card: drawn on the card, unless the card didn't
+    // draw the window the last time this version tried (see GpuCheck).
+    let trial = steam_gpu_trial(&mode, gamescope, from_steam, nvidia, hardware);
+    let failed = trial && data.as_deref().is_some_and(|d| gpu_check_failed(std::fs::read_to_string(d.join(GPU_CHECK)).ok().as_deref(), env!("CARGO_PKG_VERSION")));
+    let graphics = graphics_workarounds(&mode, gamescope, from_steam, nvidia, wayland, appimage, hardware, failed);
+    let _ = GPU_CHECK_STATE.set(match (trial, failed) {
+        (true, false) => GpuCheck::Trying,
+        (true, true) => GpuCheck::FellBack,
+        _ => GpuCheck::Off,
+    });
     // A headless wlroots session (a game-streaming host's virtual screen): WebKit draws the
     // window's frame there but leaves the page blank. Through XWayland it draws everything.
     if headless_wayland(wayland, &var("WLR_BACKENDS"), std::env::var_os("DISPLAY").is_some(), std::env::var_os("GDK_BACKEND").is_some()) {
@@ -217,6 +227,83 @@ fn graphics_mode(data: &std::path::Path) -> String {
         .unwrap_or_default()
 }
 
+/// The file in the data folder that says the graphics card was trying to draw the window and
+/// never said it did: "pending <version>".
+#[cfg(any(test, target_os = "linux"))]
+const GPU_CHECK: &str = "graphics-check";
+
+/// Whether a start by Steam draws on the graphics card this time.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GpuCheck {
+    /// Not a start by Steam on Auto, or no card to try.
+    Off,
+    /// On the card, until the page says it drew (gpu_drew).
+    Trying,
+    /// On the processor: the card didn't draw the window the last time this version tried.
+    FellBack,
+}
+
+#[cfg(target_os = "linux")]
+static GPU_CHECK_STATE: OnceLock<GpuCheck> = OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn gpu_check_state() -> GpuCheck {
+    GPU_CHECK_STATE.get().copied().unwrap_or(GpuCheck::Off)
+}
+
+/// Auto, started by Steam (Gaming Mode, or a Steam shortcut), on a graphics card WebKit can draw
+/// with that isn't NVIDIA's. Those used to draw on the processor, and Big Picture stuttered on
+/// every move on a Steam Deck in Gaming Mode; on the card it's smooth there (#761).
+#[cfg(any(test, target_os = "linux"))]
+fn steam_gpu_trial(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, hardware: bool) -> bool {
+    mode.is_empty() && (gamescope || from_steam) && hardware && !nvidia
+}
+
+/// The card was left trying for this version and the page never said it drew: a window that
+/// stayed blank, or a page that stopped before its first picture.
+#[cfg(any(test, target_os = "linux"))]
+fn gpu_check_failed(file: Option<&str>, version: &str) -> bool {
+    file.is_some_and(|f| f.trim() == format!("pending {version}"))
+}
+
+/// The window is being shown at start: until the page says it drew, this start counts as one the
+/// card didn't draw.
+#[cfg(target_os = "linux")]
+pub fn gpu_check_shown(data: &std::path::Path) {
+    if gpu_check_state() == GpuCheck::Trying {
+        let _ = std::fs::write(data.join(GPU_CHECK), format!("pending {}", env!("CARGO_PKG_VERSION")));
+    }
+}
+
+/// The page drew frames on the card: the next start by Steam draws on it again.
+#[cfg(target_os = "linux")]
+pub fn gpu_drew(data: &std::path::Path) {
+    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if gpu_check_state() == GpuCheck::Trying && data.join(GPU_CHECK).exists() {
+        let _ = std::fs::remove_file(data.join(GPU_CHECK));
+        if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            crate::trail::note("Graphics: the graphics card draws the window");
+        }
+    }
+}
+
+/// Graphics Mode changed: Auto tries the card again at the next start.
+#[cfg(target_os = "linux")]
+pub fn forget_gpu_check(data: &std::path::Path) {
+    let _ = std::fs::remove_file(data.join(GPU_CHECK));
+}
+
+/// How the window draws, for the trail at start.
+#[cfg(target_os = "linux")]
+pub fn graphics_note() -> Option<&'static str> {
+    match gpu_check_state() {
+        GpuCheck::Off => None,
+        GpuCheck::Trying => Some("Graphics: started by Steam, drawing on the graphics card"),
+        GpuCheck::FellBack => Some("Graphics: started by Steam, drawing on the processor: the graphics card didn't draw the window at the last start (Graphics Mode Faster tries it again)"),
+    }
+}
+
 #[cfg(any(test, target_os = "linux"))]
 #[derive(Debug, Default, PartialEq)]
 struct GraphicsWorkarounds {
@@ -226,18 +313,23 @@ struct GraphicsWorkarounds {
 }
 
 /// Direct NVIDIA Wayland launches keep acceleration, with the narrower explicit-sync fix.
-/// Steam/Gamescope, NVIDIA on X11, and AppImages without a render node retain their fallback.
-/// Faster and Safer remain explicit choices; environment overrides are applied at startup.
+/// Starts by Steam (Gaming Mode, a Steam shortcut) draw on an AMD or Intel card, unless it didn't
+/// draw the last time (`gpu_failed`). Steam with NVIDIA or no render node, NVIDIA on X11, and
+/// AppImages without a render node retain their fallback. Faster and Safer remain explicit
+/// choices; environment overrides are applied at startup.
 #[cfg(any(test, target_os = "linux"))]
-fn graphics_workarounds(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, wayland: bool, appimage: bool, hardware: bool) -> GraphicsWorkarounds {
+#[allow(clippy::too_many_arguments)]
+fn graphics_workarounds(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, wayland: bool, appimage: bool, hardware: bool, gpu_failed: bool) -> GraphicsWorkarounds {
+    let steam = gamescope || from_steam;
+    let steam_on_cpu = steam && !(steam_gpu_trial(mode, gamescope, from_steam, nvidia, hardware) && !gpu_failed);
     match mode {
         "fast" => GraphicsWorkarounds::default(),
         "safe" => GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false },
-        _ if nvidia && wayland && hardware && !gamescope && !from_steam => GraphicsWorkarounds {
+        _ if nvidia && wayland && hardware && !steam => GraphicsWorkarounds {
             explicit_sync_off: true, ..Default::default()
         },
         _ => GraphicsWorkarounds {
-            dmabuf_off: gamescope || from_steam || nvidia || (appimage && !hardware),
+            dmabuf_off: steam_on_cpu || nvidia || (appimage && !hardware),
             compositing_off: nvidia && wayland,
             explicit_sync_off: false,
         },
@@ -530,13 +622,13 @@ mod tests {
     fn auto_keeps_acceleration_on_direct_nvidia_wayland_launches() {
         let accelerated = GraphicsWorkarounds { explicit_sync_off: true, ..Default::default() };
         for appimage in [false, true] {
-            assert_eq!(graphics_workarounds("", false, false, true, true, appimage, true), accelerated);
+            assert_eq!(graphics_workarounds("", false, false, true, true, appimage, true, false), accelerated);
         }
-        // Steam/Gamescope and a missing render node retain the old fallback, even on Wayland.
+        // NVIDIA under Steam/Gamescope and a missing render node retain the old fallback, even on Wayland.
         let fallback = GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false };
-        assert_eq!(graphics_workarounds("", true, false, true, true, false, true), fallback);
-        assert_eq!(graphics_workarounds("", false, true, true, true, false, true), fallback);
-        assert_eq!(graphics_workarounds("", false, false, true, true, false, false), fallback);
+        assert_eq!(graphics_workarounds("", true, false, true, true, false, true, false), fallback);
+        assert_eq!(graphics_workarounds("", false, true, true, true, false, true, false), fallback);
+        assert_eq!(graphics_workarounds("", false, false, true, true, false, false, false), fallback);
     }
 
     #[test]
@@ -544,8 +636,8 @@ mod tests {
         for nvidia in [false, true] {
             for wayland in [false, true] {
                 for steam in [false, true] {
-                    assert_eq!(graphics_workarounds("fast", steam, steam, nvidia, wayland, true, true), GraphicsWorkarounds::default());
-                    assert_eq!(graphics_workarounds("safe", steam, steam, nvidia, wayland, true, true), GraphicsWorkarounds {
+                    assert_eq!(graphics_workarounds("fast", steam, steam, nvidia, wayland, true, true, false), GraphicsWorkarounds::default());
+                    assert_eq!(graphics_workarounds("safe", steam, steam, nvidia, wayland, true, true, false), GraphicsWorkarounds {
                         dmabuf_off: true, compositing_off: true, explicit_sync_off: false,
                     });
                 }
@@ -618,15 +710,54 @@ mod tests {
     #[test]
     fn auto_keeps_appimages_on_the_fast_path_when_a_gpu_is_there() {
         // AMD/Intel desktop AppImage: the default renderer is fine and much cheaper.
-        assert_eq!(graphics_workarounds("", false, false, false, false, true, true), GraphicsWorkarounds::default());
-        assert_eq!(graphics_workarounds("", false, false, false, true, true, true), GraphicsWorkarounds::default());
+        assert_eq!(graphics_workarounds("", false, false, false, false, true, true, false), GraphicsWorkarounds::default());
+        assert_eq!(graphics_workarounds("", false, false, false, true, true, true, false), GraphicsWorkarounds::default());
         // No render node (a VM, a remote display, software rendering): keep the safe renderer.
         let fallback = GraphicsWorkarounds { dmabuf_off: true, ..Default::default() };
-        assert_eq!(graphics_workarounds("", false, false, false, false, true, false), fallback);
-        // NVIDIA X11, Steam and Gaming Mode keep their existing transport workaround.
-        assert_eq!(graphics_workarounds("", false, false, true, false, true, true), fallback);
-        assert_eq!(graphics_workarounds("", false, true, false, false, false, true), fallback);
-        assert_eq!(graphics_workarounds("", true, false, false, false, false, true), fallback);
+        assert_eq!(graphics_workarounds("", false, false, false, false, true, false, false), fallback);
+        // NVIDIA X11 keeps its existing transport workaround.
+        assert_eq!(graphics_workarounds("", false, false, true, false, true, true, false), fallback);
+    }
+
+    #[test]
+    fn steam_starts_draw_on_an_amd_or_intel_card() {
+        // Gaming Mode on a Steam Deck, and a Steam shortcut on the desktop, as an AppImage or not (#761).
+        for appimage in [false, true] {
+            assert_eq!(graphics_workarounds("", true, false, false, false, appimage, true, false), GraphicsWorkarounds::default());
+            assert_eq!(graphics_workarounds("", false, true, false, false, appimage, true, false), GraphicsWorkarounds::default());
+            assert_eq!(graphics_workarounds("", true, true, false, true, appimage, true, false), GraphicsWorkarounds::default());
+        }
+        assert!(steam_gpu_trial("", true, false, false, true));
+        assert!(steam_gpu_trial("", false, true, false, true));
+    }
+
+    #[test]
+    fn steam_starts_stay_on_the_processor_where_the_card_cant_or_didnt_draw() {
+        let cpu = GraphicsWorkarounds { dmabuf_off: true, ..Default::default() };
+        // The card didn't draw the window the last time this version tried.
+        assert_eq!(graphics_workarounds("", true, false, false, false, true, true, true), cpu);
+        assert_eq!(graphics_workarounds("", false, true, false, false, false, true, true), cpu);
+        // No render node.
+        assert_eq!(graphics_workarounds("", true, false, false, false, false, false, false), cpu);
+        assert!(!steam_gpu_trial("", true, false, false, false));
+        // NVIDIA, on X11 or Wayland.
+        assert_eq!(graphics_workarounds("", true, false, true, false, false, true, false), cpu);
+        assert_eq!(graphics_workarounds("", true, false, true, true, false, true, false), GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false });
+        assert!(!steam_gpu_trial("", true, true, true, true));
+        // A start that isn't Steam's is no trial, and a mode the player picked is theirs.
+        assert!(!steam_gpu_trial("", false, false, false, true));
+        assert!(!steam_gpu_trial("fast", true, false, false, true));
+        assert!(!steam_gpu_trial("safe", true, false, false, true));
+    }
+
+    #[test]
+    fn only_a_pending_check_of_this_version_falls_back() {
+        assert!(gpu_check_failed(Some("pending 0.95.0-beta.2"), "0.95.0-beta.2"));
+        assert!(gpu_check_failed(Some("pending 0.95.0-beta.2\n"), "0.95.0-beta.2"));
+        // A new version tries the card again.
+        assert!(!gpu_check_failed(Some("pending 0.95.0-beta.1"), "0.95.0-beta.2"));
+        assert!(!gpu_check_failed(None, "0.95.0-beta.2"));
+        assert!(!gpu_check_failed(Some(""), "0.95.0-beta.2"));
     }
 
     #[test]
