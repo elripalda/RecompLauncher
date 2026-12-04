@@ -126,15 +126,7 @@ async fn act(app: AppHandle, p: Push) {
             }
             let _ = app.emit("push", json!({"type": "game", "id": id}));
         }
-        Push::Catalog => {
-            let st = app.state::<App>();
-            if let Ok(f) = crate::catalog::catalog_refresh(&st.http, &st.dir).await {
-                if !f.offline {
-                    crate::note_new_apps(&app, &st, &f.data);
-                    let _ = app.emit("catalog-fresh", ());
-                }
-            }
-        }
+        Push::Catalog => crate::catalog_in_background(&app).await,
     }
 }
 

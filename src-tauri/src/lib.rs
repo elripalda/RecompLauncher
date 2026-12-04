@@ -2549,6 +2549,18 @@ fn new_listings(cat: &Value, seen: &mut Vec<String>, ids: &[String]) -> Vec<Stri
     new
 }
 
+/// The list asked for again in the background: new recomps for games the player owns are noted and
+/// the window is told ("catalog-fresh"). Nothing when the site can't be reached.
+pub(crate) async fn catalog_in_background(app: &AppHandle) {
+    let st = app.state::<App>();
+    if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
+        if !f.offline {
+            note_new_apps(app, &st, &f.data);
+            let _ = app.emit("catalog-fresh", ());
+        }
+    }
+}
+
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
     // The player's own (added by link) aren't news.
@@ -8498,13 +8510,7 @@ fn net_state() -> Value {
 fn back_online(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let st = app.state::<App>();
-        if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
-            if !f.offline {
-                note_new_apps(&app, &st, &f.data);
-                let _ = app.emit("catalog-fresh", ());
-            }
-        }
+        catalog_in_background(&app).await;
         cloud::upload_pending(&app).await;
     });
 }
@@ -8599,15 +8605,7 @@ async fn get_catalog(app: AppHandle, st: State<'_, App>, force: bool) -> Res<cat
             move_to_one_road(&st, &f.data);
             if stale {
                 let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let st = app.state::<App>();
-                    if let Ok(f) = catalog::catalog_refresh(&st.http, &st.dir).await {
-                        if !f.offline {
-                            note_new_apps(&app, &st, &f.data);
-                            let _ = app.emit("catalog-fresh", ());
-                        }
-                    }
-                });
+                tauri::async_runtime::spawn(async move { catalog_in_background(&app).await });
             }
             return Ok(f);
         }
@@ -8671,11 +8669,13 @@ async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: b
 /// Release info comes from disk while it's younger than six hours, so this only asks the site
 /// for games whose info is older (one at a time). `force`: the player pressed Check for Updates.
 #[tauri::command]
-async fn check_updates(st: State<'_, App>, force: Option<bool>) -> Res<HashMap<String, String>> {
-    check_updates_for(&st, force.unwrap_or(false)).await
+async fn check_updates(app: AppHandle, st: State<'_, App>, force: Option<bool>) -> Res<HashMap<String, String>> {
+    check_updates_for(&st, Some(&app), force.unwrap_or(false)).await
 }
 
-async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>> {
+/// `app`: the window to tell when a game's release list was asked for again ("releases-fresh"), so
+/// an open game page or Updates tab shows the newer list. None in tests.
+async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Res<HashMap<String, String>> {
     let games: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
     let associations: HashMap<String, (String, PathBuf)> = games.iter().map(|g| (g.id.clone(), (g.repo.clone(), g.path.clone()))).collect();
     // Manual checks refresh the approved release too; a cached tag can otherwise hide a newly
@@ -8703,7 +8703,23 @@ async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>
             failed += 1;
             continue;
         };
-        let Ok(rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        let age = f.age;
+        let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
+        // The store let out a release the list on disk doesn't have yet: that list is older than
+        // the approval, so it's asked for again instead of hiding the update until it expires. At
+        // most every ten minutes, so a tag the project took down isn't asked for on every check.
+        // The release checked for the build this game plays (a Linux or Mac build can have its own),
+        // as the badge reads it below.
+        let approved = checked_tag(&g, entry);
+        let behind = age >= 600 && approved.is_some_and(|t| !rels.iter().any(|r| same_tag(&r.tag_name, &t)));
+        if behind && !force {
+            if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
+                rels = newer;
+                if let Some(app) = app {
+                    let _ = app.emit("releases-fresh", json!({ "repo": repo }));
+                }
+            }
+        }
         // Added from the player's own folder without a version: the release out when its program
         // was made is the one they have, so an update isn't offered for the version they're on.
         // One with a tag spelled differently from its release (1.0.0 for v1.0.0, from another
@@ -11663,6 +11679,13 @@ pub fn run() {
                                 let _ = h.emit("launcher-update", v);
                             }
                         }
+                        // The list too: the window only asks for it as it opens, so a launcher left
+                        // open showed a new RecompLauncher but no game update let out since (#427).
+                        // The window checks for updates when the approved releases changed.
+                        if !st.lib.lock().unwrap().settings.check_updates {
+                            continue;
+                        }
+                        catalog_in_background(&h).await;
                     }
                 });
             }
