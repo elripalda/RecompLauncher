@@ -8644,7 +8644,9 @@ async fn check_updates_for(st: &App, force: bool) -> Res<HashMap<String, String>
         // The store let out a release the list on disk doesn't have yet: that list is older than
         // the approval, so it's asked for again instead of hiding the update until it expires. At
         // most every ten minutes, so a tag the project took down isn't asked for on every check.
-        let approved = entry.and_then(catalog_tag);
+        // The release checked for the build this game plays (a Linux or Mac build can have its own),
+        // as the badge reads it below.
+        let approved = checked_tag(&g, entry);
         let behind = age >= 600 && approved.is_some_and(|t| !rels.iter().any(|r| same_tag(&r.tag_name, &t)));
         if behind && !force {
             if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {

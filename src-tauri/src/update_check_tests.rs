@@ -25,12 +25,19 @@ struct Site {
     app: App,
     approved: Arc<AtomicUsize>,
     catalogs: Arc<AtomicUsize>,
+    /// Release lists the site sent.
+    lists: Arc<AtomicUsize>,
     stop: std::sync::mpsc::Sender<()>,
     server: Option<std::thread::JoinHandle<()>>,
 }
 
 impl Site {
     fn new(approved: usize) -> Self {
+        Self::with_linux_tag(approved, None)
+    }
+
+    /// `linux`: the release the store checked for the game's Linux build (`linux_tag`), if it has one.
+    fn with_linux_tag(approved: usize, linux: Option<usize>) -> Self {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.set_nonblocking(true).unwrap();
         std::env::set_var("RL_API", format!("http://{}", listener.local_addr().unwrap()));
@@ -38,6 +45,8 @@ impl Site {
         let catalogs = Arc::new(AtomicUsize::new(0));
         let version = approved.clone();
         let requests = catalogs.clone();
+        let lists = Arc::new(AtomicUsize::new(0));
+        let sent = lists.clone();
         let (stop, stopped) = std::sync::mpsc::channel();
         let server = std::thread::spawn(move || loop {
             if stopped.try_recv().is_ok() {
@@ -58,9 +67,14 @@ impl Site {
             let approved = version.load(Ordering::SeqCst);
             let body = if request.starts_with("GET /pc-catalog.json ") {
                 requests.fetch_add(1, Ordering::SeqCst);
-                json!({"apps": [{"id": "game", "repo": REPO, "tag": format!("v{approved}")}]})
+                let mut entry = json!({"id": "game", "repo": REPO, "tag": format!("v{approved}")});
+                if let Some(linux) = linux {
+                    entry["linux_tag"] = json!(format!("v{linux}"));
+                }
+                json!({"apps": [entry]})
             } else {
                 assert!(request.starts_with("GET /api/sf.php?repo=approval-probe "), "{request}");
+                sent.fetch_add(1, Ordering::SeqCst);
                 let files = ["game-windows-x64.zip", "game-linux-x64.tar.gz", "game-linux-arm64.tar.gz", "game-macos-arm64.zip", "game-macos-x64.zip"];
                 json!([3, 2, 1].map(|v| json!({"tag_name": format!("v{v}"), "assets": files.map(|name| json!({"name": name, "browser_download_url": "https://example.invalid/game.zip", "size": 10}))})))
             };
@@ -78,7 +92,7 @@ impl Site {
             jobs: Mutex::new(HashMap::new()), running: Mutex::new(HashMap::new()), pids: Mutex::new(HashMap::new()), started: Mutex::new(HashMap::new()),
             download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::new(HashSet::new()), uninstalling: Mutex::default(), overlay_open: AtomicBool::new(false), looked: Mutex::new(HashSet::new()), headless: AtomicBool::new(false),
         };
-        Self { app, approved, catalogs, stop, server: Some(server) }
+        Self { app, approved, catalogs, lists, stop, server: Some(server) }
     }
 }
 
@@ -121,6 +135,43 @@ fn a_background_check_asks_again_for_releases_older_than_the_approval() {
     std::fs::File::options().write(true).open(&saved).unwrap().set_modified(hour_ago).unwrap();
     let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
     assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
+    assert_eq!(site.lists.load(Ordering::SeqCst), 1);
+}
+
+/// A list with only v1 on disk, saved an hour ago: young enough to be used as it is.
+#[cfg(target_os = "linux")]
+fn hour_old_list_with_v1(site: &Site) {
+    let releases = site.app.dir.join("cache/releases");
+    std::fs::create_dir_all(&releases).unwrap();
+    let saved = releases.join("sourceforge_approval-probe.json");
+    std::fs::write(&saved, json!([{"tag_name": "v1", "assets": []}]).to_string()).unwrap();
+    let hour_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+    std::fs::File::options().write(true).open(&saved).unwrap().set_modified(hour_ago).unwrap();
+}
+
+// A game's Linux build can have a release of its own (`linux_tag`): that's the one the list must have.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_build_asks_again_for_its_own_release() {
+    if isolated("update_check_tests::a_linux_build_asks_again_for_its_own_release") { return; }
+    // Windows is on v1, which the list has; Linux's own v2 isn't in it yet.
+    let site = Site::with_linux_tag(1, Some(2));
+    hour_old_list_with_v1(&site);
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    assert_eq!(updates.get("game").map(String::as_str), Some("v2"));
+    assert_eq!(site.lists.load(Ordering::SeqCst), 1);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_linux_build_on_its_own_release_ignores_a_newer_windows_one() {
+    if isolated("update_check_tests::a_linux_build_on_its_own_release_ignores_a_newer_windows_one") { return; }
+    // Windows has moved to v3, missing from the list; Linux stays on v1, which the list has.
+    let site = Site::with_linux_tag(3, Some(1));
+    hour_old_list_with_v1(&site);
+    let updates = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap().block_on(check_updates_for(&site.app, false)).unwrap();
+    assert_eq!(updates.get("game"), None);
+    assert_eq!(site.lists.load(Ordering::SeqCst), 0);
 }
 
 #[test]
