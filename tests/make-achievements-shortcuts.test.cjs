@@ -37,7 +37,7 @@ test('Settings > General has a Make Achievements row under Community, with or wi
       starBanner: () => '',
     });
     c.window = c;
-    for (const k of ['clockRow', 'hideNameItem', 'monitorPicked', 'monitorName', 'launchboxRow', 'portableRow', 'geRow', 'networkGroup', 'selfUpdatesGroup']) c[k] = () => '';
+    for (const k of ['clockRow', 'hideNameItem', 'graphicsItem', 'monitorPicked', 'monitorName', 'launchboxRow', 'portableRow', 'geRow', 'networkGroup', 'selfUpdatesGroup']) c[k] = () => '';
     vm.runInContext(fn(read('app.js'), 'pageSettings'), c);
     const html = c.pageSettings();
     const at = html.indexOf('<h3>Community</h3>'), end = html.indexOf('<h3>Troubleshoot</h3>');

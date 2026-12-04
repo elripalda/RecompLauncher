@@ -5618,6 +5618,10 @@ const SET_ICONS = {
 };
 // Hide the Site's Name (ech.rs): how the launcher's own sites are asked on a network that blocks
 // them by name. The same three choices as Big Picture's Networking.
+// Linux: Graphics Mode (settings.linux_graphics), read when the launcher starts. The desktop view's
+// Settings → Appearance and Big Picture's Settings show the same choices.
+const GFX_MODES = [['', N_('Auto')], ['fast', N_('Faster')], ['safe', N_('Safer')]];
+const GFX_NOTE = N_('How the launcher draws its window. Faster is smoother; Safer fixes a blank or flickering window. Takes effect the next time the launcher opens.');
 const HIDE_NAME = [['', N_('Automatic')], ['always', N_('Always')], ['never', N_('Never')]];
 const HIDE_NAME_NOTE = N_('For networks that block the launcher\'s sites by name. To hide the name, the launcher can ask Cloudflare and Google for the site\'s key. Automatic does that only when the usual way is blocked.');
 function hideNameRow() {
@@ -5877,7 +5881,7 @@ function pageSettings() {
         + row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), sw('game_names', ui.game_names, t('Show Game Names'), 'game-names'))
         + row(t('Show Game Media'), t('Every version of a game shows the same cover, background, logo and icon: the recommended version\'s. The versions list keeps each one\'s own icon, and pictures you picked yourself stay.'), sw('game_media', ui.game_media, t('Show Game Media'), 'ui-toggle'))
         // Linux: how the window is drawn, read when the launcher starts.
-        + (S.os === 'linux' ? `<div class="set-row"><div class="k"><b>${esc(t('Graphics Mode'))}</b><span>${esc(t('How the launcher draws its window. Faster is smoother; Safer fixes a blank or flickering window. Takes effect the next time the launcher opens.'))}</span></div><div class="seg" role="radiogroup" aria-label="${esc(t('Graphics Mode'))}">${[['', t('Auto')], ['fast', t('Faster')], ['safe', t('Safer')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.linux_graphics || '') === k}" data-act="gfx-mode" data-k="${k}">${esc(n)}</button>`).join('')}</div></div>` : ''))
+        + (S.os === 'linux' ? `<div class="set-row"><div class="k"><b>${esc(t('Graphics Mode'))}</b><span>${esc(t(GFX_NOTE))}</span></div><div class="seg" role="radiogroup" aria-label="${esc(t('Graphics Mode'))}">${GFX_MODES.map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.linux_graphics || '') === k}" data-act="gfx-mode" data-k="${k}">${esc(t(n))}</button>`).join('')}</div></div>` : ''))
         + group(t('Sidebar'), `<p class="set-note">${esc(t('Pick which sections the sidebar shows, and their order.'))}</p>` + sideRows(),
           `<button type="button" class="btn sm" data-act="side-reset">${esc(t('Reset'))}</button>`);
       break;

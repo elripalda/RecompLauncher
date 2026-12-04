@@ -1560,6 +1560,14 @@
     const choices = HIDE_NAME.map(([k, n]) => `<span class="${k === now[0] ? 'on' : ''}">${esc(t(n))}</span>`).join('');
     return `<button type="button" class="tv-item" data-f data-key="s:hidename" data-tvact="hidename" data-seg="1" data-val="${esc(t(now[1]))}"><span class="k">${esc(t('Hide the Site\'s Name'))}<small>${esc(t(HIDE_NAME_NOTE))}</small></span><span class="tv-seg">${choices}</span></button>`;
   }
+  // Graphics Mode, as in the desktop view's Settings → Appearance (GFX_MODES in app.js): a player in
+  // Steam's Gaming Mode can change it without leaving Big Picture. Linux only.
+  function graphicsItem() {
+    if (S.os !== 'linux') return '';
+    const now = GFX_MODES.find(([k]) => k === (S.settings.linux_graphics || '')) || GFX_MODES[0];
+    const choices = GFX_MODES.map(([k, n]) => `<span class="${k === now[0] ? 'on' : ''}">${esc(t(n))}</span>`).join('');
+    return `<button type="button" class="tv-item" data-f data-key="s:gfx" data-tvact="gfxmode" data-seg="1" data-val="${esc(t(now[1]))}"><span class="k">${esc(t('Graphics Mode'))}<small>${esc(t(GFX_NOTE))}</small></span><span class="tv-seg">${choices}</span></button>`;
+  }
   // Settings in groups, with the focused one shown large on the right (what it does, and its value).
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
@@ -1581,6 +1589,7 @@
             return `<button type="button" class="tv-item" data-f data-key="s:monitor" data-tvact="monitor" data-val="${esc(now)}"><span class="k">${esc(t('Monitor'))}<small>${esc(now)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`;
           })()}
           <button type="button" class="tv-item" data-f data-key="s:size" data-tvact="size" data-seg="1" data-val="${esc(t(size))}"><span class="k">${esc(t('Size'))}<small>${esc(t('How big everything is in Big Picture mode'))}</small></span><span class="tv-seg">${[N_('Auto'), N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === size ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>
+          ${graphicsItem()}
           ${(() => { const v = { flow: 'Cover Flow' }[(S.settings.ui || {}).tv_view] || 'Grid'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Grid'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -3597,6 +3606,10 @@
     sfx('select');
     if (act === 'size') { await saveSettings({ tv_size: roll(['', 'small', 'medium', 'large'], S.settings.tv_size || '') }); TV.pill = null; TV.tabPill = null; }
     else if (act === 'libview') await saveUi({ tv_view: roll(['', 'flow'], ui.tv_view || '') });
+    else if (act === 'gfxmode') {
+      await saveSettings({ linux_graphics: roll(GFX_MODES.map(([k]) => k), S.settings.linux_graphics || '') });
+      toast(t('Graphics Mode changes the next time the launcher opens.'));
+    }
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });

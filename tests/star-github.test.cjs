@@ -142,7 +142,7 @@ test('Big Picture has Star on GitHub in Settings > About, reachable with the pad
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     homePinned: () => false, bgMode: () => '', langName: () => 'English',
-    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
+    svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', graphicsItem: () => '', startAtLoginNote: () => '',
     monitorPicked: () => '', monitorName: () => '', touchHere: () => false, sfx: () => {},
     starSheet: () => { opened++; },
   });

@@ -35,6 +35,7 @@ const ROWS = {
   glyphs: { vals: ['', 'xbox', 'ps', 'nintendo', 'steam'], set: (s, v) => { s.ui.tv_glyphs = v; }, get: (s) => s.ui.tv_glyphs || '' },
   clock: { vals: ['', '12', '24'], set: (s, v) => { s.ui.clock = v; }, get: (s) => s.ui.clock || '' },
   hidename: { vals: ['', 'always', 'never'], set: (s, v) => { s.hide_name = v; }, get: (s) => s.hide_name || '' },
+  gfxmode: { vals: ['', 'fast', 'safe'], set: (s, v) => { s.linux_graphics = v; }, get: (s) => s.linux_graphics || '' },
 };
 
 // Just enough of a page for the handler: a row (button) with its label and its choices.
@@ -77,13 +78,13 @@ function bigPicture() {
     sfx: (n) => sounds.push(n),
     saveUi: async (p) => { saves.push(p); c.S.settings.ui = { ...c.S.settings.ui, ...p }; },
     saveSettings: async (p) => { saves.push(p); Object.assign(c.S.settings, p); },
-    draw: () => {}, setTone: () => {}, focus: () => {},
+    draw: () => {}, setTone: () => {}, focus: () => {}, toast: () => {},
     $$: (sel, el) => (sel === '.tv-seg > span' ? el.segs : []),
     root: { addEventListener: (type, f) => { if (type === 'click') onClick = f; } },
   });
-  vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
+  vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const GFX_MODES =') + line(app, 'const GFX_NOTE =') + line(app, 'const clockSample ='), c);
   vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };'), c);
-  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
+  vm.runInContext(['hideNameItem', 'graphicsItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');
   return {
@@ -102,7 +103,7 @@ function bigPicture() {
   };
 }
 
-test('all nine rows are drawn with their choices, the saved one lit', () => {
+test('all ten rows are drawn with their choices, the saved one lit', () => {
   const bp = bigPicture();
   for (const [act, { vals }] of Object.entries(ROWS)) {
     for (let i = 0; i < vals.length; i++) {
