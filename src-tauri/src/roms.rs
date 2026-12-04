@@ -1374,8 +1374,10 @@ fn npdm_program_id(f: &mut fs::File) -> Option<String> {
 
 /// An NSP's title ID, from its ticket's name. An NSP is a PFS0, whose list of files is plain, and a
 /// ticket is named for its rights ID, which starts with the title ID
-/// ("01007300020FA0000000000000000008.tik"). None when it has no ticket: then only its encrypted
-/// files say.
+/// ("01007300020FA0000000000000000008.tik"). One with several tickets (the game with its update or
+/// DLC merged in) says the game's own, whatever order they're listed in; one without the game's
+/// (an update or DLC on its own) says its first. None when it has no ticket: then only its
+/// encrypted files say.
 fn nsp_title_id(f: &mut fs::File) -> Option<String> {
     let mut head = [0u8; 0x10];
     read_at(f, 0, &mut head).ok()?;
@@ -1390,11 +1392,17 @@ fn nsp_title_id(f: &mut fs::File) -> Option<String> {
     }
     let mut names = vec![0u8; names_len];
     read_at(f, 0x10 + count * 0x18, &mut names).ok()?;
-    names.split(|&b| b == 0).filter_map(|n| std::str::from_utf8(n).ok()).find_map(|name| {
-        let lower = name.to_ascii_lowercase();
-        let rights = lower.strip_suffix(".tik")?;
-        switch_title_id(rights.get(..16)?)
-    })
+    let ids: Vec<String> = names
+        .split(|&b| b == 0)
+        .filter_map(|n| std::str::from_utf8(n).ok())
+        .filter_map(|name| {
+            let lower = name.to_ascii_lowercase();
+            let rights = lower.strip_suffix(".tik")?;
+            switch_title_id(rights.get(..16)?)
+        })
+        .collect();
+    // The game's own title ID ends in 000; its update's ends in 800, its DLC's in 001 and on.
+    ids.iter().find(|id| id.ends_with("000")).or(ids.first()).cloned()
 }
 
 /// The title ID a Switch dump's own name carries, the way dumps are usually named
@@ -2295,6 +2303,60 @@ pub(crate) mod tests {
         let p = d.join("ASTRAL CHAIN.nsp");
         fs::write(&p, pfs0(&["f37d68f25842223eaf7bcca5ffea058b.cnmt.nca", "01007300020fa0000000000000000008.tik"])).unwrap();
         assert_eq!(copy_id(&p).as_deref(), Some("01007300020FA000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    // Luigi's Mansion 3: the game 0100DCA0064A6000, its update ...6800, its DLC ...7001 and on.
+    const LM3: &str = "0100dca0064a6000";
+    const LM3_UPDATE: &str = "0100dca0064a6800";
+
+    fn tik(id: &str) -> String {
+        format!("{id}0000000000000008.tik")
+    }
+
+    fn cert(id: &str) -> String {
+        format!("{id}0000000000000008.cert")
+    }
+
+    #[test]
+    fn a_merged_nsp_says_the_games_title_id_even_with_the_updates_ticket_first() {
+        let d = tmp("switch-merged");
+        let p = d.join("Luigi's Mansion 3.nsp");
+        let files = [tik(LM3_UPDATE), cert(LM3_UPDATE), tik(LM3), cert(LM3)];
+        fs::write(&p, pfs0(&files.iter().map(String::as_str).collect::<Vec<_>>())).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let game = serde_json::json!({ "id": "lm3", "copy_ids": ["0100DCA0064A6000"] });
+        assert!(fits_copy_ids(&game, &p).is_ok());
+        assert!(known_dump(&game, &p));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plain_nsp_says_its_title_id() {
+        let d = tmp("switch-plain");
+        let p = d.join("game.nsp");
+        fs::write(&p, pfs0(&[&cert(LM3), &tik(LM3), "f37d68f25842223eaf7bcca5ffea058b.cnmt.nca"])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_only_nsp_still_says_the_updates_title_id() {
+        let d = tmp("switch-update-only");
+        let p = d.join("update.nsp");
+        fs::write(&p, pfs0(&[&tik(LM3_UPDATE), &tik("0100dca0064a7001")])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6800"));
+        let game = serde_json::json!({ "id": "lm3", "copy_ids": ["0100DCA0064A6000"] });
+        assert_eq!(fits_copy_ids(&game, &p), Err("0100DCA0064A6800".to_string()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_with_its_dlc_merged_says_the_games_title_id() {
+        let d = tmp("switch-dlc");
+        let p = d.join("game+dlc.nsp");
+        fs::write(&p, pfs0(&[&tik("0100dca0064a7001"), &tik("0100dca0064a7002"), &tik(LM3)])).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0100DCA0064A6000"));
         let _ = fs::remove_dir_all(&d);
     }
 
