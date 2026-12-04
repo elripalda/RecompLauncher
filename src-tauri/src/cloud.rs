@@ -687,11 +687,29 @@ fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 /// phone's shared storage (`android_saves`, docs/BUILDING.md), as the game's own folder there is out
 /// of the launcher's reach.
 fn catalog_saves(entry: &Value, android: bool) -> Vec<String> {
-    let list = |k: &str| -> Vec<String> { entry.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default() };
     if android {
-        return list("android_saves").into_iter().filter(|t| saves::storage_place_ok(t)).collect();
+        return string_list(android_side(entry), "android_saves").into_iter().filter(|t| saves::storage_place_ok(t)).collect();
     }
-    list("saves")
+    string_list(entry, "saves")
+}
+
+fn string_list(v: &Value, k: &str) -> Vec<String> {
+    v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// Where a game's Android save places come from. The listing's own (set on the website) when it has
+/// them, as that is how the store corrects a game; else the developer's recomplauncher.json, which
+/// the catalog carries as `launcher`. Both keys are read from the same side, so `android_saves_shared`
+/// always describes the folders actually used.
+fn android_side(entry: &Value) -> &Value {
+    let has = |v: &Value| v.get("android_saves").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
+    if has(entry) {
+        return entry;
+    }
+    match entry.get("launcher") {
+        Some(dev) if has(dev) => dev,
+        _ => entry,
+    }
 }
 
 /// The game's name in cloud saves. A phone's copies go under `<id>.android`, apart from a PC's: the
@@ -708,7 +726,7 @@ fn cloud_id(st: &App, id: &str) -> String {
 /// Its Android build saves the same files as its PC build, in the same folders in the same order.
 /// Only with the Android save folders named: without them the phone has nothing to share.
 fn shares_saves(entry: &Value) -> bool {
-    entry.get("android_saves_shared").and_then(Value::as_bool) == Some(true) && !catalog_saves(entry, true).is_empty()
+    android_side(entry).get("android_saves_shared").and_then(Value::as_bool) == Some(true) && !catalog_saves(entry, true).is_empty()
 }
 
 fn cloud_id_for(id: &str, android: bool) -> String {
@@ -3276,5 +3294,25 @@ mod android_tests {
         assert!(!shares_saves(&json!({"android_saves_shared": true})));
         assert!(!shares_saves(&json!({"android_saves_shared": true, "android_saves": ["{storage}/Android/data/com.x"]})));
         assert!(!shares_saves(&json!({"android_saves_shared": "yes", "android_saves": ["{storage}/srb2kart"]})));
+    }
+
+    #[test]
+    fn a_phone_reads_the_developers_android_save_places_when_the_listing_has_none() {
+        let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}});
+        assert_eq!(catalog_saves(&e, true), vec!["{storage}/MyGame/saves".to_string()]);
+        assert!(shares_saves(&e));
+    }
+
+    #[test]
+    fn the_listings_android_save_places_win_over_the_developers() {
+        let e = json!({"android_saves": ["{storage}/Fixed"], "launcher": {"android_saves": ["{storage}/Dev"], "android_saves_shared": true}});
+        assert_eq!(catalog_saves(&e, true), vec!["{storage}/Fixed".to_string()]);
+        assert!(!shares_saves(&e));
+    }
+
+    #[test]
+    fn a_pc_never_reads_the_developers_android_save_places() {
+        let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"]}});
+        assert!(catalog_saves(&e, false).is_empty());
     }
 }
