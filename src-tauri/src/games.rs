@@ -182,13 +182,20 @@ pub fn inputs_for(game: &Game, all: &[Game], inputs: &[crate::inputs::Input]) ->
 /// A profile for playing one game: only its inputs, and its saves in place of the shared ones
 /// when it has its own.
 pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
-    let kept = inputs_for(game, all, &p.inputs);
+    let mut kept: BTreeSet<String> = inputs_for(game, all, &p.inputs).into_iter().map(|i| i.id).collect();
+    // What this game's formats require comes too, even when another game lists it: a key one
+    // copy needs is asked for with it, never left named and missing.
+    loop {
+        let more: Vec<String> = p.inputs.iter().filter(|i| kept.contains(&i.id)).flat_map(|i| &i.formats).flat_map(|f| &f.requires).filter(|id| !kept.contains(*id)).cloned().collect();
+        if more.is_empty() {
+            break;
+        }
+        kept.extend(more);
+    }
     // The other games' inputs are still declared, only not asked for here: their {input:...}
     // arguments are left out of this game's command line instead of failing it as unknown.
-    let dropped = p.inputs.iter().filter(|i| !kept.iter().any(|k| k.id == i.id)).map(|i| i.id.clone());
-    p.skipped_inputs.extend(dropped);
-    p.inputs = kept;
-    p.input_paths.retain(|k, _| p.inputs.iter().any(|i| &i.id == k));
+    let dropped: Vec<String> = p.inputs.iter().filter(|i| !kept.contains(&i.id)).map(|i| i.id.clone()).collect();
+    crate::inputs::leave_out(p, &dropped);
     if !game.saves.is_empty() {
         p.saves = game.saves.clone();
     }
@@ -349,6 +356,24 @@ mod tests {
         let a = with_game_art(&recomp, &game);
         assert_eq!(a["project_cover"], "https://cdn.example/g2-p.jpg");
         assert_eq!(a["cover"], "https://cdn.example/g2.jpg");
+    }
+
+    #[test]
+    fn a_game_keeps_what_its_formats_require_even_when_another_game_lists_it() {
+        let mut p: crate::profile::Profile = serde_json::from_value(json!({ "inputs": [
+            { "id": "a", "label": "Game A", "role": "game", "formats": [{ "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+            { "id": "b", "label": "Game B", "role": "game", "formats": [{ "type": "file", "extensions": ["xci"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ], "start": { "program": ["game"], "args": ["{input:a}", "{input:b}", "{input:keys}"] } })).unwrap();
+        let all: Vec<Game> = serde_json::from_value(json!([{ "id": "ga", "name": "A", "inputs": ["a"] }, { "id": "gb", "name": "B", "inputs": ["b", "keys"] }])).unwrap();
+        let mut b = p.clone();
+        scope(&mut p, &all[0], &all);
+        assert_eq!(p.inputs.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["a", "keys"]);
+        assert_eq!(p.skipped_inputs, ["b"]);
+        assert_eq!(crate::inputs::validate(&p), Ok(()));
+        scope(&mut b, &all[1], &all);
+        assert_eq!(b.inputs.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(), ["b", "keys"]);
+        assert_eq!(crate::inputs::validate(&b), Ok(()));
     }
 
     #[test]

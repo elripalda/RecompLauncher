@@ -275,12 +275,23 @@ pub fn prepare(p: &mut Profile, dlss_applies: bool) {
             crate::trail::note(format!("Setup: an optional input this launcher doesn't know ({} {}) is skipped", i.role, i.shared));
         }
     }
-    p.inputs.retain(|i| !skip.contains(&i.id));
-    // A format that requires a skipped input asks for it no more: the rest of the file still loads.
-    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
-        f.requires.retain(|id| !skip.contains(id));
+    leave_out(p, &skip);
+}
+
+/// Takes inputs out of a profile for this run (newer than this launcher, another game's, gone
+/// with Free Up Space). Every place that drops an input goes through here, so a format that
+/// requires one asks for it no more instead of naming an input that isn't there, and its
+/// {input:...} arguments are left out instead of read as misspelled.
+pub fn leave_out(p: &mut Profile, ids: &[String]) {
+    if ids.is_empty() {
+        return;
     }
-    p.skipped_inputs.extend(skip);
+    p.inputs.retain(|i| !ids.contains(&i.id));
+    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
+        f.requires.retain(|id| !ids.contains(id));
+    }
+    p.input_paths.retain(|k, _| !ids.contains(k));
+    p.skipped_inputs.extend(ids.iter().filter(|id| !p.skipped_inputs.contains(id)).cloned().collect::<Vec<_>>());
 }
 
 /// The file name of a shared key type the launcher keeps once for every game.
@@ -1082,6 +1093,30 @@ mod tests {
         assert!(resolve(&p, &g, &dir).is_ok());
         fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn leaving_out_any_inputs_of_a_valid_profile_keeps_it_valid() {
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["prod"] }, { "type": "file", "extensions": ["nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": ["title"] }] },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+            { "id": "firmware", "label": "Firmware", "role": "other", "optional": true, "formats": [{ "type": "folder", "requires": ["prod"] }] }
+        ], "start": { "program": ["game"], "args": ["{input:game}", "{input:prod}", "{input:title}", "{input:firmware}"] } })).unwrap();
+        assert_eq!(validate(&p), Ok(()));
+        let ids: Vec<String> = p.inputs.iter().map(|i| i.id.clone()).collect();
+        for mask in 0..(1u32 << ids.len()) {
+            let out: Vec<String> = ids.iter().enumerate().filter(|(n, _)| mask & (1 << n) != 0).map(|(_, id)| id.clone()).collect();
+            let mut q = p.clone();
+            leave_out(&mut q, &out);
+            assert!(q.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| &f.requires).all(|id| !out.contains(id)), "{out:?}");
+            assert_eq!(q.skipped_inputs, out);
+            // Taking out the copy makes the next input the copy, which the rule for the copy judges
+            // on its own; every other set stays valid.
+            if !out.contains(&"game".to_string()) {
+                assert_eq!(validate(&q), Ok(()), "{out:?}");
+            }
+        }
+    }
+
     #[test]
     fn an_input_that_requires_itself_directly_or_through_another_is_refused() {
         let with = |prod: &[&str], title: &[&str]| -> Profile {
