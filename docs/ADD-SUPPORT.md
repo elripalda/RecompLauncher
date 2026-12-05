@@ -19,6 +19,7 @@ https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/DEVELOPERS.
 | [examples/streetball.json](examples/streetball.json) | A PS2 recomp with settings passed on the command line |
 | [examples/multidisc-inputs.json](examples/multidisc-inputs.json) | Several files from the player |
 | [FLATPAK.md](FLATPAK.md) | Your recomp in the RecompLauncher Flatpak |
+| [ANDROID.md](ANDROID.md) | Android builds: the APK, signing, releases and testing |
 
 For raw copies, put the file name after
 `https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/`.
