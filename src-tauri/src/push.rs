@@ -89,9 +89,15 @@ fn little() -> Duration {
     Duration::from_secs_f64(2.0 + 58.0 * crate::net::random())
 }
 
-/// How long one kind of push (one game's, for a game) is ignored after it's been acted on.
-fn quiet_for(_: &Push) -> Duration {
-    Duration::from_secs(6 * 3600)
+/// How long one kind of push (one game's, for a game) is ignored after it's been acted on. The
+/// list's own push comes each time a release goes out on the site, so it's taken again after 20
+/// minutes: asking costs a few bytes when nothing changed, and a second release the same day isn't
+/// left for the half-hourly look.
+fn quiet_for(p: &Push) -> Duration {
+    match p {
+        Push::Catalog => Duration::from_secs(20 * 60),
+        _ => Duration::from_secs(6 * 3600),
+    }
 }
 
 /// The project a pushed game's releases are asked of: the one the catalog lists now, as the update
