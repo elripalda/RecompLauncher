@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Önce oyunu kapatın ve indirmelerinin bitmesini bekleyin.",
  "Project association saved. Your game files were not changed.": "Proje ilişkilendirmesi kaydedildi. Oyun dosyalarınız değiştirilmedi.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "Geliştirici onu tamamlanmış sayıyor: Hedeflediği her şey içinde. Yine de arada bir düzeltmeler gelebilir.",
- "Feature complete": "Özellikleri tamamlandı",
+ "Feature Complete": "Özellikleri tamamlandı",
  "Drop in Your Copy": "Kopyanızı bırakın",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Oyunun kendi kopyanızı (bir disk görüntüsü veya ROM) seçin, bunlar sizin için kurulsun; ayarları da doğrudan başlatıcıda.",
  "{name} shader": "{name} shader'ı",

@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Сначала закройте игру и дождитесь окончания её загрузок.",
  "Project association saved. Your game files were not changed.": "Привязка к проекту сохранена. Файлы игры не изменились.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "Разработчик считает проект завершённым: всё задуманное уже есть. Исправления ещё могут иногда выходить.",
- "Feature complete": "Функционально завершён",
+ "Feature Complete": "Функционально завершён",
  "Drop in Your Copy": "Вставьте свою копию",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Выберите свою копию игры (образ диска или ROM), и эти игры настроятся сами, а их параметры будут прямо в лаунчере.",
  "{name} shader": "Шейдер: {name}",

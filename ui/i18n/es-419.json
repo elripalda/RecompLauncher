@@ -2277,7 +2277,7 @@
  "Close the game and wait for its downloads first.": "Cierra el juego y espera primero a que terminen sus descargas.",
  "Project association saved. Your game files were not changed.": "Asociación de proyecto guardada. Tus archivos del juego no se modificaron.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "El desarrollador lo da por terminado: ya tiene todo lo que se propuso. Aún pueden llegar correcciones de vez en cuando.",
- "Feature complete": "Funcionalmente completo",
+ "Feature Complete": "Funcionalmente completo",
  "Drop in Your Copy": "Pon tu copia",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Elige tu copia del juego (una imagen de disco o una ROM) y se configuran solos, con sus opciones en el propio lanzador.",
  "{name} shader": "Shader {name}",

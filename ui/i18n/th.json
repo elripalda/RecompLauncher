@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "ปิดเกมและรอให้การดาวน์โหลดของเกมเสร็จก่อน",
  "Project association saved. Your game files were not changed.": "บันทึกการเชื่อมโยงโปรเจกต์แล้ว ไฟล์เกมของคุณไม่ได้ถูกเปลี่ยน",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "ผู้พัฒนาถือว่าเสร็จสมบูรณ์แล้ว ทุกอย่างที่ตั้งใจไว้มีครบ อาจยังมีการแก้ไขออกมาเป็นครั้งคราว",
- "Feature complete": "ฟีเจอร์ครบแล้ว",
+ "Feature Complete": "ฟีเจอร์ครบแล้ว",
  "Drop in Your Copy": "ใส่สำเนาเกมของคุณ",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "เลือกสำเนาเกมของคุณ (ดิสก์อิมเมจหรือ ROM) แล้วเกมเหล่านี้จะถูกตั้งค่าให้ พร้อมการตั้งค่าในตัวเปิดเกม",
  "{name} shader": "เชดเดอร์ {name}",
