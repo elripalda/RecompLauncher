@@ -2814,9 +2814,19 @@ impl GameCopy {
     /// Only checks that `check_copy` applies to this kind of input can identify it. A file
     /// inside an extracted folder says nothing about an arbitrary package or ROM file.
     pub fn identifies_kind(&self, folder: bool) -> bool {
+        self.identifies_as(folder, true)
+    }
+
+    /// The same for one copy. A build ID is read only from a folder or a .nup, so it says nothing
+    /// about a Switch NSP or XCI.
+    pub fn identifies_copy(&self, p: &Path, folder: bool) -> bool {
+        self.identifies_as(folder, folder || !switch_dump(p) || nup::is_package(p))
+    }
+
+    fn identifies_as(&self, folder: bool, build: bool) -> bool {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
-        !c.nup_build_id.is_empty() || if folder {
+        (build && !c.nup_build_id.is_empty()) || if folder {
             !self.generic && own(&c.file)
         } else {
             !c.n64_id.is_empty() || (!self.generic && (own(&c.xdvdfs) || own(&c.iso9660)))
@@ -2930,8 +2940,14 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     }
     if !g.check.nup_build_id.is_empty() {
         // By the package's magic, not its name; only its headers and `main`'s first bytes are read.
-        let id = if nup::is_package(p) { nup::build_id_of_package(p) } else { Err("That isn't a Nintendo Switch .nup package.".into()) };
-        return check_nup_build(&g.check.nup_build_id, id);
+        if nup::is_package(p) {
+            return check_nup_build(&g.check.nup_build_id, nup::build_id_of_package(p));
+        }
+        // A Switch NSP or XCI keeps its build encrypted, so it can't be read without keys: like a
+        // copy whose ID can't be read, it isn't refused for it. Its ids and dumps check it.
+        if !switch_dump(p) {
+            return Err("That isn't a Nintendo Switch .nup package.".into());
+        }
     }
     let wants_n64 = !g.check.n64_region.is_empty() || !g.check.n64_id.is_empty() || g.check.n64_rev.is_some() || [".z64", ".n64", ".v64"].iter().any(|e| g.name.to_lowercase().ends_with(e));
     if wants_n64 {
@@ -2959,6 +2975,11 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// A Switch NSP or XCI, by its name: a build ID can't be read from one without keys.
+fn switch_dump(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e.eq_ignore_ascii_case("nsp") || e.eq_ignore_ascii_case("xci"))
 }
 
 /// The build a package or folder is, against the one the recomp needs.
@@ -4779,6 +4800,45 @@ mod tests {
         assert!(g("e0f3ccfa").identifies_by_contents() && g("e0f3ccfa").identifies());
         // No check, no change: any file is still accepted.
         assert!(check_copy(&g(""), &d.join("a.nup")).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn nup_build_id_leaves_a_switch_nsp_or_xci_to_its_other_checks() {
+        use crate::nup::tests::{nso, package};
+        let d = tmp("nup-mixed");
+        let mut id = [0u8; 32];
+        id[..4].copy_from_slice(&[0xe0, 0xf3, 0xcc, 0xfa]);
+        std::fs::create_dir_all(d.join("dump").join("exefs")).unwrap();
+        std::fs::write(d.join("dump").join("exefs").join("main"), nso(&id)).unwrap();
+        std::fs::write(d.join("game.nup"), package(&[(0, vec![("main", nso(&id), 0)])])).unwrap();
+        // An input that takes a folder or an NSP/XCI (with keys), with the base game's title ID.
+        let g = |build: &str| GameCopy {
+            kind: "iso_or_folder".into(),
+            label: "Your game folder, or .xci/.nsp with keys.".into(),
+            check: Check { nup_build_id: build.into(), ids: vec!["01002DA013484000".into()], ..Default::default() },
+            ..Default::default()
+        };
+        // Its build can't be read without keys, so it's checked by its title ID, not refused.
+        for name in ["Game [01002DA013484000][v0].nsp", "Game [01002DA013484000][v0].xci", "Game.NSP"] {
+            std::fs::write(d.join(name), [0u8; 0x200]).unwrap();
+            assert!(check_copy(&g("e0f3ccfa"), &d.join(name)).is_ok(), "{name}");
+            assert!(!g("e0f3ccfa").identifies_copy(&d.join(name), false), "{name}");
+        }
+        // A title update (its own title ID) and another game are still refused by ids.
+        std::fs::write(d.join("Game [01002DA013484800][v65536].nsp"), [0u8; 0x200]).unwrap();
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("Game [01002DA013484800][v65536].nsp")).is_err());
+        std::fs::write(d.join("Other [0100000000010000][v0].xci"), [0u8; 0x200]).unwrap();
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("Other [0100000000010000][v0].xci")).unwrap_err().contains("different game"));
+        // A folder and a .nup are still read for their build: the right one passes, a wrong one doesn't.
+        for copy in [d.join("dump"), d.join("game.nup")] {
+            assert!(check_copy(&g("e0f3ccfa"), &copy).is_ok(), "{}", copy.display());
+            assert!(check_copy(&g("11223344"), &copy).unwrap_err().contains("11223344"), "{}", copy.display());
+            assert!(g("e0f3ccfa").identifies_copy(&copy, copy.is_dir()));
+        }
+        // Any other file still isn't a .nup.
+        std::fs::write(d.join("game.bin"), b"text").unwrap();
+        assert!(check_copy(&g("e0f3ccfa"), &d.join("game.bin")).unwrap_err().contains("isn't a Nintendo Switch .nup"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
