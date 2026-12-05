@@ -3917,5 +3917,11 @@
  "Report": "檢舉",
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
- "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就"
+ "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
+ "A link asked RecompLauncher to start this game.": "有連結要求 RecompLauncher 啟動這個遊戲。",
+ "A link asked RecompLauncher to install this game.": "有連結要求 RecompLauncher 安裝這個遊戲。",
+ "Play {name}?": "要玩 {name} 嗎？",
+ "{name} is already installed.": "{name} 已安裝。",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} 尚未安裝。請先在它的頁面上按「安裝」。",
+ "{name} isn't installed.": "{name} 未安裝。"
 }

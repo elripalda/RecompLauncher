@@ -3916,5 +3916,11 @@
  "Report": "Signaler",
  "Report This Profile": "Signaler ce Profil",
  "Top Games": "Jeux Principaux",
- "Unlocked an achievement in {game}": "A débloqué un succès dans {game}"
+ "Unlocked an achievement in {game}": "A débloqué un succès dans {game}",
+ "A link asked RecompLauncher to start this game.": "Un lien a demandé à RecompLauncher de lancer ce jeu.",
+ "A link asked RecompLauncher to install this game.": "Un lien a demandé à RecompLauncher d'installer ce jeu.",
+ "Play {name}?": "Jouer à {name} ?",
+ "{name} is already installed.": "{name} est déjà installé.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} n'est pas encore installé. Appuyez d'abord sur Installer sur sa page.",
+ "{name} isn't installed.": "{name} n'est pas installé."
 }

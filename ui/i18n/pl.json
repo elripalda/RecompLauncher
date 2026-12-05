@@ -3916,5 +3916,11 @@
  "Report": "Zgłoś",
  "Report This Profile": "Zgłoś Ten Profil",
  "Top Games": "Najczęściej Grane",
- "Unlocked an achievement in {game}": "Odblokowano osiągnięcie w {game}"
+ "Unlocked an achievement in {game}": "Odblokowano osiągnięcie w {game}",
+ "A link asked RecompLauncher to start this game.": "Link poprosił RecompLauncher o uruchomienie tej gry.",
+ "A link asked RecompLauncher to install this game.": "Link poprosił RecompLauncher o zainstalowanie tej gry.",
+ "Play {name}?": "Zagrać w {name}?",
+ "{name} is already installed.": "Gra {name} jest już zainstalowana.",
+ "{name} isn't installed yet. Press Install on its page first.": "Gra {name} nie jest jeszcze zainstalowana. Najpierw naciśnij Zainstaluj na jej stronie.",
+ "{name} isn't installed.": "Gra {name} nie jest zainstalowana."
 }
