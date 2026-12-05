@@ -1200,14 +1200,15 @@ function keepEnded(a, f) {
 }
 const STATE_NAME = { ended: N_('Ended'), paused: N_('On hold'), complete: N_('Feature complete') };
 const STATE_PILL = { ended: N_('Project ended'), paused: N_('On hold'), complete: N_('Feature complete') };
-// A check mark before "Feature complete", on the page and in its notice.
+// A check mark before "Feature complete" on its pill.
 const STATE_ICON = { complete: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' };
-// The page's pill for it, and (ended or on hold) the notice by Play/Install.
+// The page's pill for it (Feature complete explains itself in the pill's tooltip), and (ended or on
+// hold) the notice by Play/Install.
 function statePill(a) {
   const ps = projectState(a);
   if (!ps) return '';
   return ps.kind === 'quiet' ? `<span class="tag quiet" title="${esc(t('No new release in a while. It may still get updates.'))}">${esc(ps.label)}</span>`
-    : `<span class="tag ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
+    : `<span class="tag ${ps.kind}"${ps.kind === 'complete' ? ` title="${esc(ps.note)}"` : ''}>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
 }
 // The site found the installed version (or the update on offer) crashing for a lot of players: say
 // so by Play, with the version to go back to when there is one.
@@ -1291,9 +1292,10 @@ async function moveListing(from, to) {
     else toast(tf('Moved to {name}. Nothing else changed.', { name }));
   } catch (e) { fail(e); }
 }
+// Feature complete has no notice: its pill says it, with the explanation in its tooltip.
 function stateNote(a) {
   const ps = projectState(a);
-  return ps && ps.kind !== 'quiet' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
+  return ps && ps.kind !== 'quiet' && ps.kind !== 'complete' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
 function poster(a, mine, inst, wide, w, rank, move) {
