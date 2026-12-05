@@ -2380,7 +2380,7 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], dirs: &HashMap<String, PathB
         // By its disc ID: one that's this game's. One that can't be read (a folder, an Xbox disc)
         // counts only when there's another check that tells it apart.
         let id_fits = |p: &Path| {
-            let by_contents = need.identifies_kind(is_dir(p));
+            let by_contents = need.identifies_copy(p, is_dir(p));
             if want.is_empty() {
                 by_contents
             } else {
