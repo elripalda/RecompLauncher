@@ -3427,7 +3427,7 @@ function gameBody(a) {
     else {
       const latest = latestRel(a, r.list, inst);
       body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
-      <div class="card rels">${r.list.filter((x) => !x.draft).slice(0, 10).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
+      <div class="card rels">${shownRels(r.list, 10, inst && inst.tag).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
     }
   } else if (S.tab === 'saves') {
     body = savesTab(a);
@@ -3585,6 +3585,18 @@ function latestRel(a, list, inst) {
   if (named) return named.tag_name;
   const stable = list.find((x) => !x.draft && !x.prerelease);
   return stable ? stable.tag_name : '';
+}
+// The releases a Versions list shows: the newest `max` (never drafts), and after them, where their
+// dates put them, the newest stable release and the one installed (`have`, its tag) when those are
+// older. A project with many nightlies (Longshot puts out several a day) pushed its last stable
+// release out of the newest few, and players had no way back to it.
+function shownRels(list, max, have) {
+  const rels = (list || []).filter((x) => !x.draft);
+  const out = rels.slice(0, max);
+  const add = (x) => { if (x && !out.includes(x)) out.push(x); };
+  add(rels.find((x) => !x.prerelease));
+  if (have) add(rels.find((x) => relKey(x.tag_name) === relKey(have)));
+  return out.sort((x, y) => rels.indexOf(x) - rels.indexOf(y));
 }
 // One release in the Updates tab as a drawer. Only the newest starts open, so its notes are right
 // there and older ones don't push them down; what the player opens or closes stays that way
