@@ -8885,6 +8885,9 @@ fn version_from_files(g: &Installed, rels: &[Release]) -> Option<String> {
 /// How often a running launcher looks for a newer RecompLauncher.
 pub(crate) const LAUNCHER_CHECK_EVERY: u64 = 6 * 3600;
 
+/// How often a running launcher asks for the list again (game updates let out since it opened).
+pub(crate) const CATALOG_CHECK_EVERY: u64 = 30 * 60;
+
 /// launcher/version.json, kept on disk. A copy younger than `max_age` seconds is used as it is;
 /// otherwise the site is asked, and the copy on disk is used when it can't be reached.
 pub(crate) async fn version_json(st: &App, max_age: u64, player: bool) -> Option<Value> {
@@ -11696,10 +11699,19 @@ pub fn run() {
                                 let _ = h.emit("launcher-update", v);
                             }
                         }
-                        // The list too: the window only asks for it as it opens, so a launcher left
-                        // open showed a new RecompLauncher but no game update let out since (#427).
-                        // The window checks for updates when the approved releases changed.
-                        if !st.lib.lock().unwrap().settings.check_updates {
+                    }
+                });
+            }
+            // The list, every half hour or so while it runs: the window only asks for it as it
+            // opens, so a launcher left open showed game updates hours after the website (#427).
+            // An unchanged list is a few bytes (its ETag). The window checks for updates when the
+            // approved releases changed.
+            {
+                let h = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    loop {
+                        tokio::time::sleep(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
+                        if !h.state::<App>().lib.lock().unwrap().settings.check_updates {
                             continue;
                         }
                         catalog_in_background(&h).await;
