@@ -1056,6 +1056,25 @@ function oneEach(list, keep) {
   }
   return out;
 }
+// A search lists every version that matches, not only the one each game opens on, so a recomp is
+// always found by its own name (a game's other versions, like Perfect Dark Zero Restored, never
+// showed). A game's versions stay side by side, where the first of them came, the one you'd play first.
+function sideBySide(list) {
+  const groups = new Map();
+  for (const a of list) { const g = verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
+  if (!groups.size) return list;
+  const out = [];
+  for (const a of list) {
+    const g = verGroup(a);
+    if (!g) { out.push(a); continue; }
+    const here = groups.get(g.id);
+    if (!here) continue;
+    groups.delete(g.id);
+    const lead = leadOf(g, here);
+    out.push(lead, ...here.filter((x) => x !== lead));
+  }
+  return out;
+}
 const forOS = (a) => (a.systems || []).includes(S.os) || !!(a.assets && a.assets[S.os]) || !!S.builds[a.id] || viaProton(a);
 // On Linux with Proton on, a recomp with only a Windows version plays through Proton.
 const viaProton = (a) => S.os === 'linux' && !!S.settings.proton && ((a.systems || []).includes('windows') || !!(a.assets && a.assets.windows));
@@ -2417,7 +2436,7 @@ function discoverList(ended = false, leftOut = false) {
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name)); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
   if (!ended && !leftOut) S.findCount = recompCount(list);
-  let out = oneEach(list.sort(soonLast), f.sort === 'new');
+  let out = q && !games ? sideBySide(list.sort(soonLast)) : oneEach(list.sort(soonLast), f.sort === 'new');
   if (games) {
     out = out.map(asGame);
     if (f.sort === 'az') out.sort((x, y) => x.name.localeCompare(y.name));
