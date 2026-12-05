@@ -253,7 +253,8 @@ pub struct App {
     http: reqwest::Client,
     lib: Mutex<Library>,
     jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
-    running: Mutex<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
+    /// Games being played, with what stops each; taken at Stop (`send_stop`) while the game closes.
+    running: Mutex<HashMap<String, Option<tokio::sync::oneshot::Sender<()>>>>,
     pids: Mutex<HashMap<String, u32>>,
     started: Mutex<HashMap<String, u64>>,
     /// One download at a time; the rest wait their turn.
@@ -3935,7 +3936,7 @@ fn start_game_with_monitor_context(
     let id = id.to_string();
     let run = RUN_NEXT.fetch_add(1, Ordering::Relaxed);
     RUNS.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), run);
-    st.running.lock().unwrap().insert(id.clone(), tx);
+    st.running.lock().unwrap().insert(id.clone(), Some(tx));
     pads::game_started();
     if let Some(pid) = child.id() {
         st.pids.lock().unwrap().insert(id.clone(), pid);
@@ -4026,7 +4027,12 @@ fn start_game_with_monitor_context(
         let mut stopped = false;
         let code = tokio::select! {
             c = child.wait() => c,
-            _ = rx => { stopped = true; child.kill().await; None }
+            _ = rx => {
+                stopped = true;
+                let closed = child.stop(&id).await;
+                trail::note(format!("{id}: stopped from the launcher ({})", if closed { "it closed when asked" } else { "ended" }));
+                None
+            }
         };
         // Some games start through a small program that opens the game and closes (a launcher, an
         // updater): it's still being played while a program from its folder runs. Play time, and
@@ -7169,12 +7175,11 @@ async fn play(app: AppHandle, id: String, replace: Option<bool>, big_picture: Op
         let st = app.state::<App>();
         let others: Vec<String> = st.running.lock().unwrap().keys().filter(|k| **k != id).cloned().collect();
         for o in &others {
-            if let Some(tx) = st.running.lock().unwrap().remove(o) {
-                let _ = tx.send(());
-            }
+            send_stop(&st, o);
         }
-        // Give them a moment to close.
-        for _ in 0..50 {
+        // Give them time to close: the wait they get to close by themselves, and a moment after.
+        let until = Instant::now() + play_host::CLOSE_WAIT + std::time::Duration::from_secs(2);
+        while Instant::now() < until {
             if others.iter().all(|o| !st.pids.lock().unwrap().contains_key(o)) {
                 break;
             }
@@ -7267,7 +7272,14 @@ fn resume_game(app: AppHandle) {
 
 #[tauri::command(async)]
 fn stop(st: State<'_, App>, id: String) {
-    if let Some(tx) = st.running.lock().unwrap().remove(&id) {
+    send_stop(&st, &id);
+}
+
+/// Tells a game's task to stop it (`Game::stop`). The game stays in `running` until it has closed,
+/// which can take a few seconds, so nothing that needs it closed goes ahead while it shuts down. A
+/// second Stop meanwhile does nothing.
+fn send_stop(st: &App, id: &str) {
+    if let Some(tx) = st.running.lock().unwrap().get_mut(id).and_then(Option::take) {
         let _ = tx.send(());
     }
 }
@@ -8362,9 +8374,7 @@ fn overlay_action(app: AppHandle, action: String) {
             let st = app.state::<App>();
             let ids: Vec<String> = st.running.lock().unwrap().keys().cloned().collect();
             for id in ids {
-                if let Some(tx) = st.running.lock().unwrap().remove(&id) {
-                    let _ = tx.send(());
-                }
+                send_stop(&st, &id);
             }
         }
         "launcher" => {
@@ -13561,6 +13571,27 @@ mod tests {
         assert_eq!(refusal(uninstall_game(&st, "g".into(), true, None)), UNINSTALLING);
         assert!(st.lib.lock().unwrap().installed.contains_key("g"), "the refused one left it alone");
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn stop_tells_the_games_task_to_stop_it() {
+        let (d, st) = one_game("stop-sent");
+        let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
+        st.running.lock().unwrap().insert("g".into(), Some(tx));
+        send_stop(&st, "g");
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(rx.try_recv().is_ok());
+    }
+
+    #[test]
+    fn a_game_still_closing_after_stop_cant_be_uninstalled() {
+        let (d, st) = one_game("closing");
+        let (tx, _rx) = tokio::sync::oneshot::channel::<()>();
+        st.running.lock().unwrap().insert("g".into(), Some(tx));
+        send_stop(&st, "g");
+        let refused = refusal(uninstall_game(&st, "g".into(), true, None));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(refused, "Close the game first.");
     }
 
     #[test]

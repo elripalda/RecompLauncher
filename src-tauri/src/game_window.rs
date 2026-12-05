@@ -448,6 +448,87 @@ pub fn watch_game_window(game: String, target: MonitorBounds) {
     });
 }
 
+/// The windows a player could close the game by: shown (minimized ones too), top-level and not owned
+/// by another window (a dialog), of the game's tracked processes still running. Whether any of
+/// them is hung (not reading its messages for a while, as a frozen game's isn't).
+fn closable_windows(state: &mut GameProcesses) -> (Vec<windows::Win32::Foundation::HWND>, bool) {
+    use windows::Win32::UI::WindowsAndMessaging::*;
+    discover_children(&mut state.processes, &process_snapshot());
+    let mut list = WindowList(Vec::new());
+    let _ = unsafe { EnumWindows(Some(collect_window), windows::Win32::Foundation::LPARAM(&mut list as *mut _ as isize)) };
+    let active = active_identities(&state.processes);
+    let mut hung = false;
+    let found: Vec<_> = list
+        .0
+        .into_iter()
+        .filter(|&(hwnd, pid)| {
+            active_process(pid, &active).is_some()
+                && unsafe { IsWindowVisible(hwnd) }.as_bool()
+                && unsafe { GetAncestor(hwnd, GA_ROOT) } == hwnd
+                && !unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|owner| !owner.0.is_null())
+        })
+        .map(|(hwnd, _)| {
+            hung |= unsafe { IsHungAppWindow(hwnd) }.as_bool();
+            hwnd
+        })
+        .collect();
+    (found, hung)
+}
+
+/// Asks the game to close as its window's close button would: WM_CLOSE to each window
+/// `closable_windows` finds. How many were asked; 0 when it can't be (no window yet, the game isn't
+/// tracked, or a window is hung, so the message would never be read), and the caller ends it at once.
+pub fn ask_game_to_close(game: &str) -> usize {
+    use windows::Win32::Foundation::{LPARAM, WPARAM};
+    use windows::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    let Some(state) = game_processes_for(game) else { return 0 };
+    // Big Picture placement holds this while it moves the game's window, and moving the window of a
+    // game that froze waits on it for good: then the game isn't asked, and Stop still ends it.
+    let Some(mut state) = lock_within(&state, Duration::from_secs(1)) else {
+        crate::trail::note(format!("{game}: its window is busy being placed, so it's ended without asking"));
+        return 0;
+    };
+    if state.cancelled {
+        return 0;
+    }
+    let (found, hung) = closable_windows(&mut state);
+    if hung {
+        crate::trail::note(format!("{game}: its window isn't answering, so it's ended without asking"));
+        return 0;
+    }
+    found.iter().filter(|&&hwnd| unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }.is_ok()).count()
+}
+
+fn lock_within(state: &Mutex<GameProcesses>, wait: Duration) -> Option<std::sync::MutexGuard<'_, GameProcesses>> {
+    let since = Instant::now();
+    loop {
+        match state.try_lock() {
+            Ok(guard) => return Some(guard),
+            Err(std::sync::TryLockError::WouldBlock) if since.elapsed() < wait => std::thread::sleep(Duration::from_millis(20)),
+            Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn closable_window_count(game: &str) -> usize {
+    game_processes_for(game).map(|s| closable_windows(&mut s.lock().unwrap()).0.len()).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod close_tests {
+    use super::*;
+
+    #[test]
+    fn a_game_whose_window_is_being_placed_isnt_waited_on_for_good() {
+        let state = Mutex::new(GameProcesses { processes: vec![], last_monitor: None, cancelled: false });
+        let _placing = state.lock().unwrap();
+        let started = Instant::now();
+        assert!(lock_within(&state, Duration::from_millis(200)).is_none());
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+}
+
 #[cfg(test)]
 mod targeting_tests {
     use super::*;

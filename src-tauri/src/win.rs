@@ -31,7 +31,7 @@ pub struct MonitorBounds {
 }
 
 #[cfg(windows)]
-pub use crate::game_window::{forget_game_process, game_monitor, track_game_process, watch_game_window};
+pub use crate::game_window::{ask_game_to_close, forget_game_process, game_monitor, track_game_process, watch_game_window};
 
 #[cfg(windows)]
 pub use imp::*;
