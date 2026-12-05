@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "أغلق اللعبة وانتظر انتهاء تنزيلاتها أولًا.",
  "Project association saved. Your game files were not changed.": "تم حفظ ربط المشروع. لم تتغير ملفات لعبتك.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "يعتبره المطور مكتملًا: كل ما خُطط له موجود. قد تصدر إصلاحات من حين لآخر.",
- "Feature complete": "مكتمل الميزات",
+ "Feature Complete": "مكتمل الميزات",
  "Drop in Your Copy": "ضع نسختك",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "اختر نسختك من اللعبة (صورة قرص أو ملف ROM) وسيتم إعداد هذه الألعاب لك، مع إعداداتها داخل المشغل مباشرة.",
  "{name} shader": "شيدر {name}",

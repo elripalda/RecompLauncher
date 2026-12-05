@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Hãy đóng trò chơi và chờ các bản tải xuống của nó xong trước.",
  "Project association saved. Your game files were not changed.": "Đã lưu liên kết dự án. Tệp trò chơi của bạn không bị thay đổi.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "Nhà phát triển coi dự án đã hoàn thành: mọi thứ dự định đều đã có. Thỉnh thoảng vẫn có thể có bản sửa lỗi.",
- "Feature complete": "Đã đủ tính năng",
+ "Feature Complete": "Đã đủ tính năng",
  "Drop in Your Copy": "Thả bản sao của bạn vào",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Chọn bản trò chơi của bạn (ảnh đĩa hoặc ROM) và các trò chơi này sẽ được thiết lập sẵn, với cài đặt ngay trong trình khởi chạy.",
  "{name} shader": "Shader {name}",
