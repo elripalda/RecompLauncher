@@ -11229,12 +11229,36 @@ T.event.listen('goto', ({ payload: p }) => {
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
-// A game link from the website (recomplauncher://game/<id>): that game's page, once the catalog is
+// A link from the website: recomplauncher://game/<id> opens that game's page, once the catalog is
 // in and the first-time setup is done. A game the catalog doesn't have: Discover, with a word on why.
-// Only the page opens: installing and playing stay the player's own presses.
+// recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They
+// do nothing until the player says yes, so a link on a web page can't change their PC by itself.
 let linkWait = 0;
-function openLinkedGame(id) {
-  id = String(id || '');
+async function linkAsk(action, id) {
+  const lib = S.library[parentId(id)];
+  const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
+  const name = a.name || id;
+  if (action === 'uninstall') {
+    if (!lib) return toast(tf('{name} isn\'t installed.', { name }), true);
+    return confirmUninstall(id);
+  }
+  if (action === 'launch') {
+    if (!lib) return toast(tf('{name} isn\'t installed yet. Press Install on its page first.', { name }), true);
+    const v = await ask(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Play'), v: 'play', main: true }]);
+    if (v === 'play') playGame(id);
+    return;
+  }
+  if (action === 'install') {
+    if (lib && !(S.updates[parentId(id)])) return toast(tf('{name} is already installed.', { name }), true);
+    const v = await ask(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Install'), v: 'install', main: true }]);
+    if (v === 'install') startInstall(id);
+  }
+}
+function openLinkedGame(link) {
+  const action = link && typeof link === 'object' ? String(link.action || 'open') : 'open';
+  const id = String(link && typeof link === 'object' ? link.id : link || '');
   if (!/^[A-Za-z0-9-]{1,80}$/.test(id)) return;
   invoke('take_link').catch(() => {});
   clearTimeout(linkWait);
@@ -11252,7 +11276,11 @@ function openLinkedGame(id) {
       render(true);
       if (window.tvRefresh) window.tvRefresh();
     }
-    if (known()) { if (tv) window.tvGoto('game', id); else go('game', id); return; }
+    if (known()) {
+      if (tv) window.tvGoto('game', id); else go('game', id);
+      if (action !== 'open') linkAsk(action, id);
+      return;
+    }
     if (tv) window.tvGoto('discover'); else go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
@@ -11431,7 +11459,7 @@ function pageError(what, e) {
   setTimeout(ready, 150);
   confirmDrawing();
   // Started by a game link from the website: that game's page.
-  invoke('take_link').then((id) => { if (id) setTimeout(() => openLinkedGame(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
+  invoke('take_link').then((link) => { if (link) setTimeout(() => openLinkedGame(link), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
   // A shortcut asked to play a recomp that still needs setting up: its Set Up window.
   // The same for a game with new setup options to answer before it plays.
   invoke('take_options_asked').then((id) => { if (id) setTimeout(() => newOptsFromShortcut(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
