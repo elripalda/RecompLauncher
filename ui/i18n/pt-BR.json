@@ -3906,5 +3906,11 @@
  "Report": "Denunciar",
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
- "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}"
+ "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
+ "A link asked RecompLauncher to start this game.": "Um link pediu ao RecompLauncher para iniciar este jogo.",
+ "A link asked RecompLauncher to install this game.": "Um link pediu ao RecompLauncher para instalar este jogo.",
+ "Play {name}?": "Jogar {name}?",
+ "{name} is already installed.": "{name} já está instalado.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} ainda não está instalado. Clique primeiro em Instalar na página dele.",
+ "{name} isn't installed.": "{name} não está instalado."
 }

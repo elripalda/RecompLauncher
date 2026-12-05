@@ -3916,5 +3916,11 @@
  "Report": "Bildir",
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
- "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı"
+ "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
+ "A link asked RecompLauncher to start this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu başlatmasını istedi.",
+ "A link asked RecompLauncher to install this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu yüklemesini istedi.",
+ "Play {name}?": "{name} oynansın mı?",
+ "{name} is already installed.": "{name} zaten yüklü.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} henüz yüklü değil. Önce sayfasındaki Yükle'ye bas.",
+ "{name} isn't installed.": "{name} yüklü değil."
 }

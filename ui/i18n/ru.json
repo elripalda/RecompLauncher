@@ -3917,5 +3917,11 @@
  "Report": "Пожаловаться",
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
- "Unlocked an achievement in {game}": "Разблокировано достижение в {game}"
+ "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
+ "A link asked RecompLauncher to start this game.": "Ссылка попросила RecompLauncher запустить эту игру.",
+ "A link asked RecompLauncher to install this game.": "Ссылка попросила RecompLauncher установить эту игру.",
+ "Play {name}?": "Играть в {name}?",
+ "{name} is already installed.": "{name}: уже установлено.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name}: ещё не установлено. Сначала нажмите «Установить» на странице игры.",
+ "{name} isn't installed.": "{name}: не установлено."
 }
