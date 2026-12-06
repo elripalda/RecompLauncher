@@ -971,6 +971,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "retroachievements": {
+      "type": "boolean",
+      "description": "The game signs in to RetroAchievements itself, in casual mode, through the RetroAchievements part of the Recomp Achievements library (github.com/elripalda/RecompAchievements). Its page on recomplauncher.com then shows a small \"Works with RetroAchievements (casual)\" note. Only set it when the release really does this. RetroAchievements progress is never shown in RecompLauncher.",
+      "default": false
     }
   },
   "additionalProperties": false,

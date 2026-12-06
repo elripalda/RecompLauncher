@@ -1479,7 +1479,7 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 ### Extras that players notice
 
 - **recomplauncher.json (this guide)**: one-click setup and your settings on the game's page in RecompLauncher.
-- **[Recomp Achievements](https://github.com/elripalda/RecompAchievements)**: achievements, Beaten and Mastered, leaderboards.
+- **[Recomp Achievements](https://github.com/elripalda/RecompAchievements)**: achievements, Beaten and Mastered, leaderboards. It can also sign players in to RetroAchievements (casual) for console recomps.
 - **A "Get it on RecompLauncher" badge** in your README, from the [press kit](https://recomplauncher.com/press).
 - **A short "How to play" at the top of the README**: what copy of the game you need, and where to put it.
 
@@ -1528,3 +1528,17 @@ You don't have to write the list yourself. Players who know your game can build 
 - **Memory rules:** the makers write the rules, so your recomp only needs the library.
 - **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
 - **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.
+
+### RetroAchievements (casual)
+
+RetroAchievements lets recomps and decomps use its existing achievement sets in casual mode. The Recomp Achievements library has an optional RetroAchievements part for this: players sign in to their own RetroAchievements account from your game's menu, and the same memory reading drives both systems. It fits recomps of console games whose memory RetroAchievements sets read (N64 and similar). Decomps that use events, and Xbox 360 recomps, can't use it.
+
+The two stay separate. RetroAchievements unlocks go from your game straight to retroachievements.org and never count toward Recomp Achievements, and RecompLauncher never shows anyone's RetroAchievements progress. The steps, the rules (casual only, use the set as it is, a name of your own for your game) and the credit to show are in the library's [RetroAchievements guide](https://github.com/elripalda/RecompAchievements/blob/main/docs/retroachievements.md).
+
+When your release does this, add `retroachievements` to your `recomplauncher.json`, and its page on recomplauncher.com shows a small "Works with RetroAchievements (casual)" note:
+
+```json
+"retroachievements": true
+```
+
+Leave it out when the game doesn't sign in to RetroAchievements itself.
