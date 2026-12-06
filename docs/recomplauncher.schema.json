@@ -977,7 +977,7 @@
   "definitions": {
     "inputCheck": {
       "type": "object",
-      "description": "How to tell it's the right game, checked when the player picks it and never again on Play. A wrong copy is refused with a plain reason. Verified Copies counts only dumps, ids, nup_build_id or n64_id on the game input or the first disc.",
+      "description": "How to tell it's the right game, checked when the player picks it. A wrong copy is refused with a plain reason. Verified Copies counts dumps, ids, nup_build_id, n64_id or mac_bundle_ids on the game input or the first disc.",
       "properties": {
         "file": {
           "type": "string",
@@ -1000,6 +1000,11 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9]{2}$",
           "description": "The 2-letter cartridge ID of an N64 ROM (SM), from its header. Another game's ROM is refused. Counts for Verified Copies, like ids."
+        },
+        "mac_bundle_ids": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[A-Za-z0-9.-]+$" },
+          "description": "Accepted CFBundleIdentifier values from an installed .app's Contents/Info.plist. Exact, case-sensitive matches. Use on a game input with only a folder format. Counts for Verified Copies."
         },
         "ids": {
           "type": "array",

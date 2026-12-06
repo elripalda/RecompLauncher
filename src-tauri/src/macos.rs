@@ -9,21 +9,32 @@ pub fn is_bundle(path: &Path) -> bool {
     path.extension().map(|s| s.eq_ignore_ascii_case("app")).unwrap_or(false) && path.is_dir()
 }
 
-pub fn bundle_executable(app: &Path, arch: &str) -> Option<PathBuf> {
+fn bundle_info(app: &Path) -> Option<(PathBuf, plist::Dictionary)> {
     if !is_bundle(app) {
         return None;
     }
-    let info = app.join("Contents/Info.plist");
-    // Metadata should be small, including when supplied by an untrusted release.
-    if fs::metadata(&info).ok()?.len() > 1024 * 1024 {
-        return None;
-    }
     let root = fs::canonicalize(app).ok()?;
-    if !fs::canonicalize(&info).ok()?.starts_with(&root) {
+    let info = fs::canonicalize(root.join("Contents/Info.plist")).ok()?;
+    if !info.starts_with(&root) {
         return None;
     }
-    let value = plist::Value::from_file(info).ok()?;
-    let name = value.as_dictionary()?.get("CFBundleExecutable")?.as_string()?;
+    // Metadata should be small, including when supplied by an untrusted release.
+    let metadata = fs::metadata(&info).ok()?;
+    if !metadata.is_file() || metadata.len() > 1024 * 1024 {
+        return None;
+    }
+    Some((root, plist::Value::from_file(info).ok()?.into_dictionary()?))
+}
+
+pub fn bundle_identifier(app: &Path) -> Option<String> {
+    let (_, info) = bundle_info(app)?;
+    let id = info.get("CFBundleIdentifier")?.as_string()?;
+    (!id.is_empty()).then(|| id.to_owned())
+}
+
+pub fn bundle_executable(app: &Path, arch: &str) -> Option<PathBuf> {
+    let (root, info) = bundle_info(app)?;
+    let name = info.get("CFBundleExecutable")?.as_string()?;
     let mut components = Path::new(name).components();
     if !matches!(components.next(), Some(Component::Normal(_))) || components.next().is_some() || name.contains('\\') {
         return None;

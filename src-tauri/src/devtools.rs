@@ -436,7 +436,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
 
 /// What "game.check" lets the launcher do with the player's copy.
 fn check_item(c: &profile::Check) -> Item {
-    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() {
+    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() && c.mac_bundle_ids.is_empty() {
         return warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders.");
     }
     // Every PlayStation game folder has these, so without title IDs the folder is found only by

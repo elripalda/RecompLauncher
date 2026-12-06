@@ -291,7 +291,7 @@ options `game` had, so anything `game` did, an input does too:
   another game's copy is refused with a plain reason. Never again on Play.
 - `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
   is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
-  `check.ids`, `check.nup_build_id` or `check.n64_id` on the game input (or the first disc); a
+  `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the game input (or the first disc); a
   `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
   [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
@@ -300,6 +300,23 @@ options `game` had, so anything `game` did, an input does too:
 - `extract`: a disc image unpacked on setup into `into` (or `game-files`): `xdvdfs` (Xbox, Xbox
   360) or `iso9660` (PS2, PSP).
 - With role `update`, `sha256` (the one known file) or `name` checks the file when it's picked.
+
+For an installed Mac game, give the game input one folder format and a list of its bundle IDs.
+The player can pick the `.app` or the folder directly containing it, when only one app matches:
+
+```json
+{
+  "id": "game",
+  "role": "game",
+  "label": "Your installed Mac game",
+  "formats": [{"type": "folder"}],
+  "check": {"mac_bundle_ids": ["com.example.macgame"]}
+}
+```
+
+The check reads `CFBundleIdentifier` from `Contents/Info.plist` inside the app. It requires an
+exact, case-sensitive match. The project still checks versions, executable architecture and data
+files it needs in its own setup or start program.
 
 A field the launcher doesn't know is ignored, so an input written for a newer launcher still reads.
 

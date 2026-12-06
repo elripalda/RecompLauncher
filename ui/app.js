@@ -9854,6 +9854,8 @@ const TS_TEXT = [
   N_('That\'s a compressed file, not a program. Unpack it first, then pick the program inside.'),
   N_('That isn\'t a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).'),
   N_('That folder is empty. Pick the folder with your copy of the game.'),
+  N_('Pick your copy of the Mac game (.app).'),
+  N_('That Mac app is a different game.'),
   N_('That folder only has pictures, videos or documents in it. Pick the folder with your copy of the game.'),
   N_('Sign in first.'),
   N_('That isn\'t a recomp.'),
