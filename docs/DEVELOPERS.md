@@ -534,6 +534,7 @@ case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
 | Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
 | N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
+| 3DS | The title ID (16 hex digits, `00040000…`) | `"0004000000030100"` | The header of the `.3ds`, `.cci`, `.cxi` or `.cia` |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
 | PlayStation, PS2 | The disc's serial | `"SLUS-21501"` | `SYSTEM.CNF` on the disc (the `BOOT` line), or the case |
 | PS3 | The title ID (`BL…`/`BC…` for discs, `NP…` for PSN games) | `"BLUS30443"` | `PARAM.SFO` in the game folder, usually also the folder's name |
@@ -541,11 +542,11 @@ case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 | PS5 | The title ID | `"PPSA21559"` | `sce_sys/param.json` |
 | Xbox 360 | The title ID (8 hex digits) | `"4D5307FA"` | The header of the `default.xex` on the disc or in the folder |
 
-Not read yet: original Xbox, 3DS, NES, SNES, Genesis and the other cartridge consoles in
+Not read yet: original Xbox, NES, SNES, Genesis and the other cartridge consoles in
 [GAME-SCANNER.md](GAME-SCANNER.md). Use `dumps` for those; an `ids` the launcher can't read off
 the copy isn't checked.
 
-A disc image, then an extracted PS4 game with every region, then an Xbox 360 disc:
+A disc image, then an extracted PS4 game with every region, then an Xbox 360 disc, then a 3DS copy:
 
 ```json
 { "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
@@ -560,6 +561,11 @@ A disc image, then an extracted PS4 game with every region, then an Xbox 360 dis
 ```json
 { "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
   "check": { "ids": ["4D5307E6"] } }
+```
+
+```json
+{ "id": "game", "label": "Your 3DS ROM (.3ds, .cci, .cxi or .cia)", "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
+  "check": { "ids": ["0004000000030100"] } }
 ```
 
 The same check is how the launcher finds copies in the player's folders, so a disc image named
