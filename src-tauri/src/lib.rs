@@ -3428,6 +3428,14 @@ fn spawn_game(cmd: &mut tokio::process::Command, host: Option<&play_host::Host>,
     cmd.spawn().map(play_host::Game::Own)
 }
 
+/// Whether the launcher's window steps aside for a game (minimized while it plays, brought back when
+/// it closes): in Big Picture mode, or when the player asks for it (While Playing). Never for a start
+/// from a shortcut with no window (headless): there's no window to step aside, and bringing one back
+/// would keep the launcher open after the game, when its job is done.
+fn steps_aside(big_picture: bool, minimize: bool, headless: bool) -> bool {
+    (big_picture || minimize) && !headless
+}
+
 fn start_game_with_monitor_context(
     app: &AppHandle,
     id: &str,
@@ -3971,7 +3979,7 @@ fn start_game_with_monitor_context(
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
     // the game closes.
     // The player can ask for the same on the desktop (Settings, While Playing).
-    let from_bp = big_picture || minimize;
+    let from_bp = steps_aside(big_picture, minimize, st.headless.load(Ordering::Relaxed));
     if from_bp {
         let a = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -11972,6 +11980,25 @@ mod second_launch_tests {
         assert!(kept_for_later(false, &launch("b")));
         assert_eq!(handled(), vec![launch("b")]);
         assert!(handled().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod steps_aside_tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_start_with_no_window_leaves_the_launcher_closed_after_the_game() {
+        // Big Picture at start, or While Playing on: the launcher has no window to bring back.
+        assert!(!steps_aside(true, false, true));
+        assert!(!steps_aside(false, true, true));
+    }
+
+    #[test]
+    fn an_open_launcher_still_steps_aside_for_the_game() {
+        assert!(steps_aside(true, false, false));
+        assert!(steps_aside(false, true, false));
+        assert!(!steps_aside(false, false, false));
     }
 }
 
