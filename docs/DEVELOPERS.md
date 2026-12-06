@@ -1080,6 +1080,22 @@ the Ship of Harkinian family are built in, so leave this out for those.
 Only files that passed GameBanana's virus scan, and come as a zip, 7z or rar, can be installed from
 the launcher. For the rest, the player gets a link to the mod's page.
 
+Use the `overlay` loader for games that read a folder per mod and need the original asset paths.
+Declare the GameBanana section in the release manifest and set `folders.mods` to a subfolder of
+`{data}`. Each download gets its own managed directory, with its asset paths preserved. The game
+decides which files it reads from each package. RecompLauncher removes only the directories it installed.
+
+```json
+{
+  "mods": { "gamebanana": 12345, "loader": "overlay", "asset_root": "Game Assets" },
+  "folders": { "mods": [{ "path": "{data}/mods" }] }
+}
+```
+
+`asset_root` selects which relative folder to take from each archive. For example,
+`Game Assets/cars/car.pssg` becomes `{data}/mods/gamebanana-…/cars/car.pssg`. Omit `asset_root` if
+archives already have the layout your game expects.
+
 ### `folders`, `actions` and `exit_codes`
 
 - `folders`: named places the launcher can open or clear. When your game crashes, the newest
