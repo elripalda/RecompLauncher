@@ -7626,11 +7626,16 @@ async function askEasyOff(id) {
   return v === 'yes';
 }
 // Set Game Executable: the program Play starts, picked by the player. True when it's set.
+// What Set Game Executable offers on Windows: programs, and the scripts a release can start its
+// game with (PLAY.bat, Start.cmd), which Play runs the same way.
+function programFilters() {
+  return S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe', 'bat', 'cmd'] }] : [];
+}
 async function chooseProgram(id) {
   const g = S.library[id];
   const easyOn = S.easy.has(id);
   if (easyOn && !(await askEasyOff(id))) return false;
-  const p = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: g.path, directory: false, multiple: false, filters: S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe'] }] : [] });
+  const p = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: g.path, directory: false, multiple: false, filters: programFilters() });
   if (!p) return false;
   S.library[id] = await invoke('set_exe', { id, path: typeof p === 'string' ? p : p.path });
   if (easyOn) await setEasySkip(id, true);
@@ -11237,7 +11242,7 @@ function confirmProgram(id, name, list) {
     }
     if (x.dataset.x === 'other') {
       const g = S.library[id] || {};
-      const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe'] }] : [] }).catch(fail);
+      const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: programFilters() }).catch(fail);
       if (!f) return;
       try { S.library[id] = await invoke('set_exe', { id, path: typeof f === 'string' ? f : f.path }); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
     }
