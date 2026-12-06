@@ -51,18 +51,27 @@ the launcher sets it up.
 
 ## A look around
 
-<p align="center"><img src="docs/images/home.jpg" alt="Home" width="100%"></p>
-
 <table>
   <tr>
+    <td width="50%"><img src="docs/images/home.jpg" alt="Home"><p align="center"><b>Home</b></p></td>
     <td width="50%"><img src="docs/images/discover.jpg" alt="Catalog"><p align="center"><b>Catalog</b></p></td>
-    <td width="50%"><img src="docs/images/game.jpg" alt="A game's page"><p align="center"><b>A game's page</b></p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/bigpicture.jpg" alt="Big Picture mode"><p align="center"><b>Big Picture mode</b></p></td>
-    <td width="50%"><img src="docs/images/saves.jpg" alt="Saves"><p align="center"><b>Saves</b></p></td>
+    <td width="50%"><img src="docs/images/game.jpg" alt="Game Page"><p align="center"><b>Game Page</b></p></td>
+    <td width="50%"><img src="docs/images/easy-setup.jpg" alt="Easy Setup"><p align="center"><b>Easy Setup</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/settings.jpg" alt="Game Settings"><p align="center"><b>Game Settings</b></p></td>
+    <td width="50%"><img src="docs/images/library.jpg" alt="Library"><p align="center"><b>Library</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/saves.jpg" alt="Cloud Saves"><p align="center"><b>Cloud Saves</b></p></td>
+    <td width="50%"><img src="docs/images/achievements.jpg" alt="Achievements"><p align="center"><b>Achievements</b></p></td>
   </tr>
 </table>
+
+<p align="center"><img src="docs/images/bigpicture.jpg" alt="Big Picture Mode" width="100%"></p>
+<p align="center"><b>Big Picture Mode</b></p>
 
 ## Get it
 
