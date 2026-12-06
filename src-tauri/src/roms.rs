@@ -997,15 +997,39 @@ fn identify_wiiu(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Opt
     Some(RomFile { path: p.to_path_buf(), system: "wiiu".into(), title, region: String::new(), size: size()? })
 }
 
-/// The names of the files in a zip or 7z, read from its index only: nothing is unpacked. None when
-/// it can't be opened as one (damaged, or a 7z whose index is behind a password).
-fn archive_names(p: &Path, ext: &str) -> Option<Vec<String>> {
+/// The files in a zip or 7z with their unpacked sizes, read from its index only: nothing is
+/// unpacked. None when it can't be opened as one (damaged, or a 7z whose index is behind a password).
+fn archive_entries(p: &Path, ext: &str) -> Option<Vec<(String, u64)>> {
     if ext == "7z" {
         let archive = sevenz_rust::Archive::open(p).ok()?;
-        return Some(archive.files.iter().filter(|f| !f.is_directory()).map(|f| f.name().to_string()).collect());
+        return Some(archive.files.iter().filter(|f| !f.is_directory()).map(|f| (f.name().to_string(), f.size())).collect());
     }
-    let zip = zip::ZipArchive::new(fs::File::open(p).ok()?).ok()?;
-    Some(zip.file_names().filter(|n| !n.ends_with('/')).map(str::to_string).collect())
+    let mut zip = zip::ZipArchive::new(fs::File::open(p).ok()?).ok()?;
+    let mut out = vec![];
+    for i in 0..zip.len() {
+        let Ok(f) = zip.by_index_raw(i) else { continue };
+        if !f.is_dir() {
+            out.push((f.name().to_string(), f.size()));
+        }
+    }
+    Some(out)
+}
+
+/// The console of a disc kept in an archive: a disc image (.iso, .chd) over the size a loose one
+/// needs, or a sheet (.cue, .gdi, .m3u) with its tracks. What's inside isn't read, as that means
+/// unpacking it: the image's type says (.rvz, .wbfs), or else the folder it's kept in, as for a
+/// loose disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a
+/// console nothing says.
+fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
+    let ext = |n: &str| Path::new(n).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| DISC.contains(&e.as_str()) && *size > 50 * 1024 * 1024);
+    let sheet = entries.iter().map(|(n, _)| ext(n)).find(|e| SHEET.contains(&e.as_str()));
+    let kind = image.map(|(e, _)| e).or(sheet)?;
+    Some(match (system_for(&kind), folder_kind(p)) {
+        ("", "") if kind == "gdi" => "dc",
+        ("", folder) => folder,
+        (s, _) => s,
+    })
 }
 
 /// The file type of a name inside an archive, when it's a cartridge ROM's.
@@ -1065,16 +1089,22 @@ fn is_set_name(stem: &str) -> bool {
 }
 
 /// A zipped game. Most zips aren't games, so one counts only when it holds exactly one cartridge
-/// ROM (its console from that ROM's type), or when it's an arcade set: MAME sets are zips of chip
-/// dumps with no ROM file type, so they're told only by being kept in an arcade folder under the
-/// set's short name.
+/// ROM (its console from that ROM's type), a disc (see `archived_disc`), or when it's an arcade
+/// set: MAME sets are zips of chip dumps with no ROM file type, so they're told only by being kept
+/// in an arcade folder under the set's short name.
 fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
-    let names = archive_names(p, ext)?;
+    let entries = archive_entries(p, ext)?;
+    let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
     let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n)).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
     if let [inner] = roms.as_slice() {
         let system = system_for(inner);
         return Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size: size()? });
+    }
+    if roms.is_empty() {
+        if let Some(system) = archived_disc(p, &entries) {
+            return Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size: size()? });
+        }
     }
     let arcade_set = roms.is_empty() && !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem);
     if !arcade_set {
@@ -1875,6 +1905,54 @@ pub(crate) mod tests {
         let found = identify(&p, 1);
         let _ = fs::remove_dir_all(&d);
         assert_eq!(found.map(|r| r.system), Some("gba".to_string()));
+    }
+
+    #[test]
+    fn a_7z_with_a_cue_and_its_bin_in_a_ps1_folder_is_a_ps1_disc() {
+        let d = tmp("7z-cue");
+        let src = d.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("Game (USA).cue"), "FILE \"Game (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n").unwrap();
+        fs::write(src.join("Game (USA).bin"), [0u8; 4096]).unwrap();
+        fs::create_dir_all(d.join("roms/PSX")).unwrap();
+        sevenz_rust::compress_to_path(&src, d.join("roms/PSX/Game (USA).7z")).unwrap();
+        let found = scan(&[d.join("roms")]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].system.as_str(), found[0].title.as_str()), ("ps1", "Game (USA)"));
+    }
+
+    #[test]
+    fn a_zip_with_a_disc_sized_iso_in_a_ps2_folder_is_a_ps2_disc() {
+        use std::io::Write;
+        let d = tmp("zip-iso");
+        let p = d.join("PS2/Game (USA).zip");
+        fs::create_dir_all(p.parent().unwrap()).unwrap();
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        z.start_file("Game (USA).iso", zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored)).unwrap();
+        let mb = vec![0u8; 1024 * 1024];
+        for _ in 0..51 {
+            z.write_all(&mb).unwrap();
+        }
+        z.finish().unwrap();
+        let found = scan(&[d.clone()]);
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].system, "ps2");
+    }
+
+    #[test]
+    fn a_7z_with_a_small_iso_is_ignored() {
+        // A loose .iso this small isn't taken as a game's disc either.
+        let d = tmp("7z-small-iso");
+        let src = d.join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("tool.iso"), [0u8; 4096]).unwrap();
+        let p = d.join("tool.7z");
+        sevenz_rust::compress_to_path(&src, &p).unwrap();
+        let found = identify(&p, 1);
+        let _ = fs::remove_dir_all(&d);
+        assert!(found.is_none());
     }
 
     #[test]
