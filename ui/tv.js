@@ -4001,29 +4001,18 @@
     }).catch(() => { backHooked = false; });
   }
   window.hookAndroidBack = hookAndroidBack;
-  // Only Android's web view tells the page about controllers. On a PC the launcher reads them itself,
-  // and listening starts the web view's own controller reading. On Linux that reading, started while
-  // the window is still hidden at start-up, never really begins: once a controller connects, each
-  // press or stick move sets WebKit spinning, and the window stops drawing and answering. A handheld's
-  // built-in controller sends input all the time, so the window stayed blank there (#708, #709).
-  // S.os isn't known yet when this runs, so it goes by the web view's own name, as droid.js does.
-  function pageHearsPads() {
-    return /\bAndroid\b/.test(navigator.userAgent);
-  }
   // Android tells the page about a controller once a button on it is pressed: that press switches to
   // Big Picture mode. With the last controller gone, a phone goes back to the phone layout.
-  if (pageHearsPads()) {
-    addEventListener('gamepadconnected', () => {
-      if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
-      if (window.phonePadHello) return window.phonePadHello();
-      if (phoneBp()) phoneBp().enter(true); else enter();
-    });
-    addEventListener('gamepaddisconnected', () => {
-      if (!android() || padHere()) return;
-      if (TV.on) leave();
-      else if (phoneBp()) phoneBp().padGone();
-    });
-  }
+  addEventListener('gamepadconnected', () => {
+    if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
+    if (window.phonePadHello) return window.phonePadHello();
+    if (phoneBp()) phoneBp().enter(true); else enter();
+  });
+  addEventListener('gamepaddisconnected', () => {
+    if (!android() || padHere()) return;
+    if (TV.on) leave();
+    else if (phoneBp()) phoneBp().padGone();
+  });
 
   // Keep the pages current while things happen elsewhere.
   let redraw = 0;
