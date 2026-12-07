@@ -1098,20 +1098,13 @@ fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> 
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
     let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n)).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
-    if let [inner] = roms.as_slice() {
-        let system = system_for(inner);
-        return Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size: size()? });
-    }
-    if roms.is_empty() {
-        if let Some(system) = archived_disc(p, &entries) {
-            return Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size: size()? });
-        }
-    }
-    let arcade_set = roms.is_empty() && !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem);
-    if !arcade_set {
-        return None;
-    }
-    Some(RomFile { path: p.to_path_buf(), system: "arcade".into(), title: stem, region: String::new(), size: size()? })
+    let system = match roms.as_slice() {
+        [inner] => system_for(inner),
+        [] if !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem) => "arcade",
+        [] => archived_disc(p, &entries)?,
+        _ => return None,
+    };
+    Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size: size()? })
 }
 
 /// An arcade set is named for its MAME short name ("hopr"), not the game, so it's matched when the
@@ -1975,6 +1968,22 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].system.as_str(), found[0].title.as_str()), ("arcade", "hopr"));
+    }
+
+    #[test]
+    fn an_arcade_set_with_a_disc_image_keeps_its_console() {
+        let d = tmp("zip-arcade-disc");
+        let arcade = d.join("Arcade");
+        fs::create_dir_all(&arcade).unwrap();
+        let p = arcade.join("hopr.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).compression_level(Some(1));
+        zip.start_file("disk.rvz", options).unwrap();
+        std::io::copy(&mut std::io::repeat(0).take(51 * 1024 * 1024), &mut zip).unwrap();
+        drop(zip.finish().unwrap());
+        let found = identify(&p, fs::metadata(&p).unwrap().len());
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(found.map(|r| r.system), Some("arcade".into()));
     }
 
     #[test]
