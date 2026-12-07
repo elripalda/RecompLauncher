@@ -6,20 +6,31 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.Manifest
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import android.util.Base64
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
+import app.tauri.plugin.JSArray
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 
@@ -34,8 +45,25 @@ class PackageArgs {
 }
 
 @InvokeArg
+class OpenArgs {
+  lateinit var pkg: String
+  var session: String? = null
+}
+
+@InvokeArg
 class PackagesArgs {
   var pkgs: Array<String> = arrayOf()
+}
+
+@InvokeArg
+class DoorArgs {
+  lateinit var pkg: String
+  lateinit var dir: String
+}
+
+@InvokeArg
+class TextArgs {
+  var text: String = ""
 }
 
 // The games' own apps: what's in a downloaded APK, installing and updating it through Android's
@@ -70,36 +98,89 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     try { pm.getPackageInfo(pkg, flags()) } catch (e: PackageManager.NameNotFoundException) { null }
 
   // What a downloaded APK is: its package, version and signing certificates.
+  // Reading a whole APK takes a moment: off the screen's thread, like everything that asks the
+  // package manager about more than one app.
   @Command
   fun read(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
-    val info = pm.getPackageArchiveInfo(args.path, flags())
-    if (info == null) {
-      invoke.reject("That file isn't an Android app.")
-      return
+    offScreen(invoke) {
+      val info = pm.getPackageArchiveInfo(args.path, flags())
+      if (info == null) {
+        invoke.reject("That file isn't an Android app.")
+        return@offScreen
+      }
+      val out = JSObject()
+      out.put("pkg", info.packageName)
+      out.put("versionCode", versionCode(info))
+      out.put("versionName", info.versionName ?: "")
+      out.put("sigs", signers(info).joinToString(","))
+      invoke.resolve(out)
     }
-    val out = JSObject()
-    out.put("pkg", info.packageName)
-    out.put("versionCode", versionCode(info))
-    out.put("versionName", info.versionName ?: "")
-    out.put("sigs", signers(info).joinToString(","))
-    invoke.resolve(out)
   }
 
   // Which of these are installed: package -> {versionCode, versionName, sigs}.
+  // The catalog lists hundreds of games: the device's apps are listed once and only the ones it has
+  // are looked up (with their signatures), off the screen's thread. Asked one by one on it, the
+  // phone couldn't draw a frame until every one had answered, so the start-up wall stood still.
   @Command
   fun installed(invoke: Invoke) {
     val args = invoke.parseArgs(PackagesArgs::class.java)
-    val out = JSObject()
-    for (pkg in args.pkgs) {
-      val info = installedInfo(pkg) ?: continue
-      val one = JSObject()
-      one.put("versionCode", versionCode(info))
-      one.put("versionName", info.versionName ?: "")
-      one.put("sigs", signers(info).joinToString(","))
-      out.put(pkg, one)
+    offScreen(invoke) {
+      val want = args.pkgs.toHashSet()
+      val here = try {
+        pm.getInstalledPackages(0).map { it.packageName }.filter { it in want }
+      } catch (e: Exception) {
+        args.pkgs.toList()
+      }
+      val out = JSObject()
+      for (pkg in here) {
+        val info = installedInfo(pkg) ?: continue
+        val one = JSObject()
+        one.put("versionCode", versionCode(info))
+        one.put("versionName", info.versionName ?: "")
+        one.put("sigs", signers(info).joinToString(","))
+        out.put(pkg, one)
+      }
+      invoke.resolve(out)
     }
-    invoke.resolve(out)
+  }
+
+  // Save doors (SaveDoors.kt): which of these games have one, with how many save folders each.
+  @Command
+  fun doors(invoke: Invoke) {
+    val args = invoke.parseArgs(PackagesArgs::class.java)
+    offScreen(invoke) {
+      val out = JSObject()
+      for ((pkg, n) in SaveDoors.find(activity, args.pkgs)) out.put(pkg, n)
+      invoke.resolve(out)
+    }
+  }
+
+  // The launcher's copy of a game's saves brought up to date through its door.
+  @Command
+  fun doorPull(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveDoors.pull(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
+    }
+  }
+
+  // The launcher's copy of a game's saves sent back through its door.
+  @Command
+  fun doorPush(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveDoors.push(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
+    }
+  }
+
+  // Runs the work on its own thread; a failure is the command's answer, never a crash.
+  private fun offScreen(invoke: Invoke, work: () -> Unit) {
+    Thread {
+      try { work() } catch (e: Exception) { invoke.reject(e.message ?: "Android couldn't answer.") }
+    }.start()
   }
 
   // Whether the launcher may install apps yet, without opening anything (first-time setup and the
@@ -159,6 +240,20 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     invoke.resolve(out)
   }
 
+  // Easy Setup: the player's own copies of their games, as the launcher found them in shared storage
+  // (a JSON list of {path, name, size}). Android's file picker offers them under RecompLauncher
+  // (CopiesProvider), so a game that asks for its file gets the copy from there.
+  @Command
+  fun offerCopies(invoke: Invoke) {
+    val args = invoke.parseArgs(TextArgs::class.java)
+    try {
+      CopiesProvider.offer(activity, args.text)
+      invoke.resolve()
+    } catch (e: Exception) {
+      invoke.reject(e.message ?: "The list couldn't be kept.")
+    }
+  }
+
   // Installs (or updates) the APK through Android's own installer, which asks the player to
   // confirm. Resolves when Android says how it went.
   @Command
@@ -182,42 +277,55 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
         }
       }
       val action = activity.packageName + ".INSTALL_RESULT." + id
+      // Android's answer comes to the app itself, not to its screen: the screen can be rebuilt while
+      // Android's installer is in front, and the answer still has to arrive and be let go of.
+      val app = activity.applicationContext
       val receiver = object : BroadcastReceiver() {
+        private var over = false
+        private fun finish(end: () -> Unit) {
+          if (over) return
+          over = true
+          try { app.unregisterReceiver(this) } catch (e: IllegalArgumentException) { /* already let go */ }
+          end()
+        }
         override fun onReceive(ctx: Context, intent: Intent) {
-          when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-              @Suppress("DEPRECATION")
-              val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
-              if (confirm != null) {
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                activity.startActivity(confirm)
+          // Whatever goes wrong here is a message on the game's page, never the launcher closing.
+          try {
+            when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+              PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                @Suppress("DEPRECATION")
+                val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                if (confirm != null) {
+                  confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  (if (activity.isDestroyed) app else activity).startActivity(confirm)
+                }
+              }
+              PackageInstaller.STATUS_SUCCESS -> finish { invoke.resolve() }
+              else -> {
+                val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                finish {
+                  invoke.reject(when (status) {
+                    PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
+                    PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
+                    PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
+                    PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
+                    PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
+                    else -> "Android couldn't install it. $msg".trim()
+                  })
+                }
               }
             }
-            PackageInstaller.STATUS_SUCCESS -> {
-              activity.unregisterReceiver(this)
-              invoke.resolve()
-            }
-            else -> {
-              activity.unregisterReceiver(this)
-              val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-              invoke.reject(when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "CANCELLED"
-                PackageInstaller.STATUS_FAILURE_CONFLICT -> "A different copy of this game is installed (signed by someone else). Uninstall it first, then install this one."
-                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "This game doesn't run on this device."
-                PackageInstaller.STATUS_FAILURE_STORAGE -> "There isn't enough space on this device."
-                PackageInstaller.STATUS_FAILURE_BLOCKED -> "Android blocked the install."
-                else -> "Android couldn't install it. $msg".trim()
-              })
-            }
+          } catch (e: Exception) {
+            finish { invoke.reject("Android couldn't install it: ${e.message}") }
           }
         }
       }
       val filter = IntentFilter(action)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        activity.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
       } else {
         @Suppress("UnspecifiedRegisterReceiverFlag")
-        activity.registerReceiver(receiver, filter)
+        app.registerReceiver(receiver, filter)
       }
       val pending = PendingIntent.getBroadcast(
         activity, id, Intent(action).setPackage(activity.packageName),
@@ -230,15 +338,18 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
-  // Opens an installed game.
+  // Opens an installed game. RECOMPLAUNCHER says it was opened from here, as a PC game's
+  // variables do; RL_SESSION is its Recomp Achievements channel, when there is one.
   @Command
   fun open(invoke: Invoke) {
-    val args = invoke.parseArgs(PackageArgs::class.java)
+    val args = invoke.parseArgs(OpenArgs::class.java)
     val i = pm.getLaunchIntentForPackage(args.pkg) ?: pm.getLeanbackLaunchIntentForPackage(args.pkg)
     if (i == null) {
       invoke.reject("It isn't installed on this device.")
       return
     }
+    i.putExtra("RECOMPLAUNCHER", "1")
+    args.session?.let { i.putExtra("RL_SESSION", it) }
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(i)
     invoke.resolve()
@@ -253,5 +364,89 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     activity.startActivity(i)
     invoke.resolve()
+  }
+
+  // Bring Your Own Recomps: every app with an icon on the phone's home screen, as {pkg, name, icon}
+  // (the icon a small PNG in base64), the system's own apps and the launcher left out.
+  @Command
+  fun apps(invoke: Invoke) {
+    offScreen(invoke) {
+      val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+      @Suppress("DEPRECATION")
+      val found = pm.queryIntentActivities(main, 0)
+      val list = JSArray()
+      val seen = HashSet<String>()
+      for (r in found) {
+        val ai = r.activityInfo?.applicationInfo ?: continue
+        val pkg = ai.packageName
+        if (pkg == activity.packageName || !seen.add(pkg)) continue
+        val system = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
+        if (system) continue
+        val one = JSObject()
+        one.put("pkg", pkg)
+        one.put("name", r.loadLabel(pm).toString())
+        // Says it's a game (Android 8 and newer), or flagged as one the older way.
+        @Suppress("DEPRECATION")
+        val game = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && ai.category == ApplicationInfo.CATEGORY_GAME) || (ai.flags and ApplicationInfo.FLAG_IS_GAME) != 0
+        one.put("game", game)
+        one.put("icon", png(square(r.loadIcon(pm), 96)))
+        list.put(one)
+      }
+      val out = JSObject()
+      out.put("apps", list)
+      invoke.resolve(out)
+    }
+  }
+
+  // An app's name, its icon (192 px) and a cover drawn from it (the icon on a background of its own
+  // colours, the shape of a game box), for an app the player adds to the Library.
+  @Command
+  fun appArt(invoke: Invoke) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    offScreen(invoke) {
+      val ai = try { pm.getApplicationInfo(args.pkg, 0) } catch (e: PackageManager.NameNotFoundException) { null }
+      if (ai == null) {
+        invoke.reject("It isn't installed on this device.")
+        return@offScreen
+      }
+      val icon = square(pm.getApplicationIcon(ai), 192)
+      val out = JSObject()
+      out.put("name", pm.getApplicationLabel(ai).toString())
+      out.put("icon", png(icon))
+      out.put("cover", png(cover(icon)))
+      invoke.resolve(out)
+    }
+  }
+
+  private fun square(d: Drawable, size: Int): Bitmap {
+    val b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    d.setBounds(0, 0, size, size)
+    d.draw(Canvas(b))
+    return b
+  }
+
+  // 400 x 600: the icon in the middle, over a dark wash of its own average colour.
+  private fun cover(icon: Bitmap): Bitmap {
+    val w = 400
+    val h = 600
+    val avg = Bitmap.createScaledBitmap(icon, 1, 1, true).getPixel(0, 0)
+    val top = Color.rgb(Color.red(avg) * 2 / 3, Color.green(avg) * 2 / 3, Color.blue(avg) * 2 / 3)
+    val bottom = Color.rgb(Color.red(avg) / 5, Color.green(avg) / 5, Color.blue(avg) / 5)
+    val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    val c = Canvas(b)
+    val wash = Paint()
+    wash.shader = LinearGradient(0f, 0f, 0f, h.toFloat(), top, bottom, Shader.TileMode.CLAMP)
+    c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), wash)
+    val side = 224
+    val left = ((w - side) / 2).toFloat()
+    val y = ((h - side) / 2 - 20).toFloat()
+    c.drawBitmap(Bitmap.createScaledBitmap(icon, side, side, true), left, y, Paint(Paint.FILTER_BITMAP_FLAG))
+    return b
+  }
+
+  private fun png(b: Bitmap): String {
+    val out = ByteArrayOutputStream()
+    b.compress(Bitmap.CompressFormat.PNG, 100, out)
+    return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
   }
 }

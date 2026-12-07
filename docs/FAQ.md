@@ -64,6 +64,30 @@ On the game's **Manage** tab, under **Launch options**. Text you type there is a
 
 To set environment variables too, write them before `%command%`, the way Steam does: `PROTON_LOG=1 MY_GAME_DATA="D:\My Games\data" %command% --fullscreen`. Everything before `%command%` has to be `NAME=value`; everything after it is passed to the game. Names starting with `RECOMPLAUNCHER` are the launcher's own and can't be set. Desktop shortcuts can't carry variables, so a game with variables in its launch options starts through the launcher.
 
+## How should I organise my ROMs?
+
+Any way you like. The launcher reads what each file is from the file itself, wherever it's kept, so you can keep your games on several disks and add each folder in **Settings → Games and folders**, under **Where do you keep your ROMs?**
+
+A folder's name only matters for a few discs the launcher can't tell apart by themselves: a `.chd`, an Xbox or Xbox 360 disc, and a PlayStation or PlayStation 2 disc. Keep those in a folder named for their console, like `PS2` or `Sega Saturn`. Arcade sets go in a folder named `Arcade` or `MAME`. The info button next to **Look again** lists every name it follows ([the full list](GAME-SCANNER.md#folder-names)). **Create Console Folders** makes a folder for each console for you, in one of your ROM folders or a new one you add. The folder has to be empty, so nothing you already have gets mixed in. One that holds only console folders from before gets the missing ones.
+
+## Why does a game I set up with Easy Setup now say Set Up by You?
+
+Easy Setup now comes from each game's own project: the setup file its developer ships in the release (and, for the few games that really need one, a profile of RecompLauncher's made for that release). Many games used to be set up with a profile RecompLauncher wrote itself. When that profile stops being used, the launcher moves what it did into your own settings once: the program it starts, its launch options and its save folder. The game plays the same, and it's yours to change on its **Manage** tab.
+
+A few games can't be moved exactly (a recomp with several games, or a start the launcher can't write as launch options). Those say **Set it up again** in **Troubleshoot**, with the reason: pick its program and set it up the way its project explains.
+
+## Which file should I use for a Switch game?
+
+For a game on either Switch console, a `.nup`, if the recomp takes one. One `.nup` can hold the game with its update and DLC, so Easy Setup asks for nothing more. It isn't encrypted, so you don't need your prod.keys or title.keys either.
+
+You can make one from your own copy: the extracted game folder (exefs and romfs) or your Switch XCI or NSP. These tools do it:
+
+- [NUP](https://github.com/a55uka/nup), the official tool
+- [Game Format Converter](https://github.com/Mr-Shizzy/Game-Format-Converter)
+- [Game Format Converter Enhanced](https://github.com/Xarishark/Game-Format-Converter-Enhanced), which also converts an encrypted XCI or NSP with your own keys
+
+Use your own dump and the keys from your own console. A Switch XCI or NSP still works when the recomp takes one, with your keys.
+
 ## A game crashes or looks wrong. Who do I tell?
 
 If it's the game itself, its developer. Every game page links to the developer's GitHub. If it's the launcher (installing, updating, saves, settings), tell me through **Settings > Beta** or [open an issue](https://github.com/elripalda/RecompLauncher/issues/new/choose).

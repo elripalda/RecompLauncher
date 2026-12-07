@@ -12,6 +12,8 @@ const app = ui('app.js');
 const tv = ui('tv.js');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 const helpersSrc = between(app, '// A setup that stopped', '// Steps that finish quickly still show');
+// How a failure that names a wrong file is read: setup-steps.js's, as the page has it.
+const wrongSrc = between(ui('setup-steps.js'), '// A setup that failed because', '// Back to the steps');
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const tf = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
@@ -27,7 +29,7 @@ function helpers({ library = {}, calls = [] } = {}) {
     invoke: async (cmd, args) => { calls.push([cmd, args]); },
     navigator: { clipboard: { writeText: async (s) => { calls.push(['clip', s]); } } },
   };
-  return runInNewContext(`${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
+  return runInNewContext(`${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
 }
 
 const DEBIAN = [
@@ -79,8 +81,8 @@ test('what the step printed is escaped', () => {
 });
 
 test('a build from what was kept keeps its sentence after the code', () => {
-  const f = helpers().setupFail('Its setup step stopped with code 3. Choose your copy of the game to build it from that.\nnothing kept');
-  assert.equal(f.head, 'Its setup step stopped with code 3. Choose your copy of the game to build it from that.');
+  const f = helpers().setupFail('Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.\nnothing kept');
+  assert.equal(f.head, 'Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.');
 });
 
 test('a failed setup step is not blamed on the copy', () => {
@@ -90,6 +92,13 @@ test('a failed setup step is not blamed on the copy', () => {
 
 test('the toast for a build in the background has the reason and the last line', () => {
   assert.equal(helpers().setupFailShort('Its setup step stopped with code 1.\nfirst\nlast'), 'Its setup step stopped with code 1. last');
+});
+
+test('a build that failed on a file its step said is wrong leads with the step\'s reason', () => {
+  const text = 'WRONG_INPUT|firmware|No .nca files in that folder.\nIts setup step stopped with code 2.\nReading the firmware';
+  assert.equal(helpers().setupFailShort(text), 'No .nca files in that folder. Reading the firmware');
+  // No reason given: the failure as it reads without the line.
+  assert.equal(helpers().setupFailShort('WRONG_INPUT|firmware|\nIts setup step stopped with code 2.'), 'Its setup step stopped with code 2.');
 });
 
 test('Copy says which game, version and PC, then the error as the core said it', () => {

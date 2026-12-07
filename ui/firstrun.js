@@ -21,6 +21,7 @@
     all: '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/><path d="m9.5 13.5 2 2 3.2-3.6"/></svg>',
     pick: '<svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3"/><circle cx="5.2" cy="12" r=".6"/><circle cx="5.2" cy="17.5" r=".6"/></svg>',
     check: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
+    bin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/></svg>',
   };
   const $o = (s) => O.el && O.el.querySelector(s);
   const $$o = (s) => (O.el ? [...O.el.querySelectorAll(s)] : []);
@@ -94,7 +95,7 @@
         const romBtn = S.flatpak && !dirs.some((d) => /\/Games\/ROMs\/?$/.test(d)) ? `<button type="button" class="btn main" data-o="romdir" title="${esc(t('Put your ROMs and disc images here and the launcher finds them on its own.'))}">${ICON.folder}${esc(t('Use Games/ROMs'))}</button>` : '';
         const emuBtn = emus.length ?`<button type="button" class="btn main oob-add" data-o="emus">${ICON.folder}${esc(tf('Add {n} from {emus}', { n: emus.length, emus: [...new Set(emus.map((x) => x.emu))].join(', ') }))}</button>` : '';
         return `<h1>${esc(t('Where do you keep your ROMs?'))}</h1><p class="oob-lead">${esc(t('Add the folders with your disc images, ROMs and game backups. The launcher finds the games that have recomps. Nothing leaves your PC.'))}</p>
-          <div class="oob-box">${dirs.map((d) => `<div class="oob-dir">${ICON.folder}<span title="${esc(d)}">${esc(d)}</span><button type="button" class="btn sm" data-o="rm" data-path="${esc(d)}">${esc(t('Remove'))}</button></div>`).join('')}
+          <div class="oob-box">${dirs.map((d) => `<div class="oob-dir"><span title="${esc(d)}">${esc(d)}</span><button type="button" class="btn sm icon danger" data-o="rm" data-path="${esc(d)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">${ICON.bin}</button></div>`).join('')}
           ${emuBtn}${romBtn
             // The Flatpak: Games/ROMs first and highlighted, the picker beside it.
             ? `<div class="oob-choice">${romBtn}<span class="oob-or">${esc(t('or'))}</span><button type="button" class="btn" data-o="add">${ICON.folder}${esc(dirs.length ? t('Add another folder') : t('Add a folder'))}</button></div>`
@@ -104,7 +105,7 @@
         const lib = S.settings.library_dir || '';
         const info = (S.libs || []).find((l) => l.path === lib);
         return `<h1>${esc(t('Where should games go?'))}</h1><p class="oob-lead">${esc(t('Recomps install here. You can add more places, on other drives, in Settings.'))}</p>
-          <div class="oob-box"><div class="oob-dir big">${ICON.folder}<span title="${esc(lib)}">${esc(lib)}</span><button type="button" class="btn sm" data-o="lib">${esc(t('Change'))}</button></div>
+          <div class="oob-box"><div class="oob-dir big"><span title="${esc(lib)}">${esc(lib)}</span><button type="button" class="btn sm" data-o="lib">${esc(t('Change'))}</button></div>
           ${info && info.free ? `<p class="oob-free">${esc(tf('{free} free on this drive', { free: fmtB(info.free) }))}</p>` : ''}${sharedLibraryNote([lib])}</div>
           <div class="oob-deck"><div><b>${esc(t('Already have recomps?'))}</b><span>${esc(t('Bring in the ones you installed yourself, with another launcher or in Steam. They keep updating from here, where they are.'))}</span></div><button type="button" class="btn" data-o="adopt">${esc(t('Bring Your Recomps'))}</button></div>`;
       }
@@ -113,7 +114,7 @@
           <div class="oob-box rows">
             ${sw('check_updates', t('Look for updates'), t('Checks for new versions of your games when the launcher opens.'))}
             ${sw('backup_before_update', t('Back up your saves'), t('Before every update, so you can always go back.'))}
-            ${sw('notify', t('Notifications'), t('When updates are ready, and when a game you own gets a recomp.'))}
+            ${sw('notify', t('Notifications'), t('RecompLauncher updates, new versions from developers you follow, and games you saved from Coming Soon.'))}
             ${sw('discord', t('Discord'), t('Shows the game you\'re playing on your profile.'))}
           </div>`;
       case 'data': {

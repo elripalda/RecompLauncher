@@ -18,12 +18,15 @@ const inTV = () => document.body.classList.contains('tv-on');
 
 async function loadAccount(fresh) {
   const was = !!(S.account && S.account.signedIn);
+  const sponsWas = typeof sponsAccountOff === 'function' && sponsAccountOff();
   try { S.account = await invoke('account_state', { fresh: !!fresh }); } catch (e) { S.account = S.account || { signedIn: false }; }
   // Signed in (or out) just now: what each game's Saves tab knew is out of date.
   if (was !== !!S.account.signedIn) { S.saves = {}; S.savesAll = null; S.myReports = null; forgetSaveStatus(); }
   // Android's list is for testers only for now: it's asked for again with the new sign-in.
   if (was !== !!S.account.signedIn && S.os === 'android' && S.cat && (S.listGate || was) && typeof loadCatalog === 'function') loadCatalog(true).then(() => { render(true); androidRedraw(); });
   renderAccountBits();
+  // Their gamer profile (level, ring, calling card), for the sidebar and Settings > Account.
+  loadMyCard();
   if (S.account.signedIn && !S.myReports && !S.account.offline) loadMyReports();
   // The saved list, kept with the account.
   if (S.account.signedIn && !S.account.offline && typeof libSync === 'function') libSync();
@@ -31,6 +34,9 @@ async function loadAccount(fresh) {
   if (typeof playSync === 'function') playSync().then((changed) => changed && render(true));
   // Sponsor spots for this account (none when signed out).
   if (typeof sponsSync === 'function') sponsSync();
+  // The account's own Show sponsored content changed (on the website, or signing in or out): Home,
+  // game pages and Settings follow at once.
+  if (typeof sponsAccountOff === 'function' && sponsAccountOff() !== sponsWas) render(true);
   // Signed in and not asked yet: cloud saves for every game, or only the ones they pick.
   askCloudAll();
 }
@@ -62,7 +68,19 @@ function renderAccountBits() {
   const b = $('#acc-btn');
   if (b) {
     const a = S.account || {};
-    b.innerHTML = a.signedIn ? `${avatar(a.user, 22)}<span class="lbl">${esc((a.user && a.user.username) || t('Account'))}</span>${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
+    // With a gamer profile: their picture in their ring, and their level beside their name.
+    const card = a.signedIn ? myCard() : null;
+    const face = card ? pfAvatar(card.user, card.ring, card.level, 26) : avatar(a.user, 22);
+    // The level sits under the name with a bar that fills toward the next one (a box at the row's
+    // end read like a count of new things).
+    const lv = card && card.level;
+    const pct = lv ? (lv.max ? 100 : Math.max(0, Math.min(100, Number(lv.pct) || 0))) : 0;
+    const left = lv ? Math.max(0, (Number(lv.need) || 0) - (Number(lv.into) || 0)) : 0;
+    const lvTip = lv ? `${tf('Level {n}', { n: lv.level })} · ${lv.max ? t('Top level reached') : tf('{n} points to Level {level}', { n: left, level: (Number(lv.level) || 1) + 1 })}` : '';
+    const name = esc((a.user && a.user.username) || t('Account'));
+    const label = lv ? `<span class="lbl acc-id"><span class="acc-name">${name}</span><span class="acc-lv" title="${esc(lvTip)}"><b>${esc(t('LV'))} ${esc(fmtNum(lv.level))}</b><i style="--p:${pct}%"></i></span></span>` : `<span class="lbl">${name}</span>`;
+    b.classList.toggle('has-card', !!card);
+    b.innerHTML = a.signedIn ? `${face}${label}${reportsUnread() ? `<i class="acc-dot" title="${esc(t('A developer answered your review'))}"></i>` : ''}` : `${ACC_ICON}<span class="lbl">${esc(t('Sign in'))}</span>`;
     b.title = a.signedIn ? t('Account') : t('Sign in');
   }
   if (S.view === 'settings' && ['account', 'reviews'].includes(S.setTab) && window.setSection) window.setSection(S.setTab, false);
@@ -149,8 +167,13 @@ function accountSection(group, row) {
   // Back Up Every Game says what it does now, like a game's own switch in its Manage tab.
   const all = (S.settings.ui || {}).cloud_all === true;
   const allNow = all ? t('On. Cloud saves are activated for all games. Turning it off disables cloud saves for every game. Saves stay intact.') : t('Off. Cloud saves are only active for the games you turn on in their Manage tab. Turning it on activates them for every game.');
-  return group(t('Account'), `<div class="acc-me">${avatar(a.user, 48)}<div><b>${esc(a.user.username)}</b><span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>
+  // With a gamer profile, their player card stands where the small account line was. The line
+  // itself stays when the website can't be reached, since that's where it says so.
+  const card = myCard();
+  const line = `<div class="acc-me">${card ? '' : avatar(a.user, 48)}<div>${card ? '' : `<b>${esc(a.user.username)}</b>`}<span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>`;
+  return group(t('Account'), `${card ? pfCard(card) : ''}${card && !a.offline ? '' : line}
       <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`)
+    + pfSettings(group, row)
     + group(t('Cloud saves'), `<div class="acc-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
       <p class="set-note" style="margin:12px 0 0">${esc(t('Turn them on or off for one game in its Manage tab. The newest five copies of each game are kept.'))}</p>`
       + row(t('Back Up Every Game'), allNow, `<button type="button" class="switch" role="switch" aria-checked="${all}" aria-label="${esc(t('Back Up Every Game'))}" data-act="acc-cloud-all"></button>`)
@@ -347,6 +370,16 @@ function unknownCard(id) {
 // the way out is telling the developer.
 const FOLDER_SET_TOO_BIG = N_('Its save folder is too big to look through, so cloud saves are paused for this game. Your saves stay on this PC. Its developer can fix where it saves: report it to them.');
 
+const cardLabel = (b) => `${esc(b.label)}${b.note ? ` <small>· ${esc(b.note)}</small>` : ''}`;
+
+// The Saves tab's status heading alone, for the percentage of a save going up.
+function paintSaveCard(sid) {
+  if (inTV() || S.view !== 'game' || S.tab !== 'saves' || saveIdOf(S.arg) !== sid) return;
+  const el = $(`[data-save-label="${CSS.escape(sid)}"]`);
+  const b = el && saveBadgeFor(S.arg);
+  if (b) el.innerHTML = cardLabel(b);
+}
+
 // Where its saves stand, in the same words and colours as the line above Play, and the one thing
 // to do about it.
 function saveStatusCard(id, s) {
@@ -357,7 +390,6 @@ function saveStatusCard(id, s) {
   const phase = S.savePhase[sid], running = S.running.has(parentId(sid));
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const picked = s.spots.some((p) => p.from === 'player');
-  const note = b.note ? ` <small>· ${esc(b.note)}</small>` : '';
   const rows = b.rows.map(([k, v]) => `${k}: ${v}`).join(' · ');
   const text = statusCardText(st, b, picked);
   const offline = st.problem && st.problem.kind === 'offline' && s.status;
@@ -367,7 +399,7 @@ function saveStatusCard(id, s) {
   const url = step && step.url ? ` data-url="${esc(step.url)}"` : '';
   const btn = step ? `<button type="button" class="btn sm main" data-act="${step.act}" data-id="${esc(id)}"${url}${s.busy ? ' disabled' : ''}>${esc(t(step.label))}</button>` : '';
   return `<div class="card svs sb-${b.tone}" role="status"><div class="svs-row"><span class="svs-ico">${badgeIcon(b.mark, 30)}</span>
-    <div class="k"><b>${esc(b.label)}${note}</b>${text ? `<span>${esc(text)}</span>` : ''}${rows ? `<small>${esc(rows)}</small>` : ''}</div>
+    <div class="k"><b data-save-label="${esc(sid)}">${cardLabel(b)}</b>${text ? `<span>${esc(text)}</span>` : ''}${rows ? `<small>${esc(rows)}</small>` : ''}</div>
     <span class="acts">${btn}</span></div>${help}${space}</div>`;
 }
 
@@ -595,6 +627,10 @@ S.savePhase = {};
 // A newer save another PC made, that Play brings in by itself (saves_peek, or the Saves tab's
 // saves_info): the one thing the status needs the website for.
 S.saveNext = {};
+// How far a save going up has got (the save-progress event), and when it started. The percentage
+// waits a second: most saves are up before then, and a number flashing 0 to 100 reads as a glitch.
+const upProgress = {};
+const UP_PCT_AFTER = 1000;
 const statLoading = new Set();
 const peekLoading = new Set();
 
@@ -739,7 +775,16 @@ function saveBadgeFor(id) {
   const phase = S.savePhase[sid], running = S.running.has(parentId(sid));
   const next = incomingSave(S.saveNext[sid], st, phase, running);
   const b = next ? incomingBadge(next) : saveBadgeInfo(st, phase, running);
+  const pct = !next && b.mark === 'up' ? upPercent(sid) : '';
+  if (pct) b.note = pct;
   return { ...b, tip: badgeTip(b) };
+}
+
+// "42%" for a save going up, once it's been going a second; '' before, or with no progress yet.
+function upPercent(sid) {
+  const p = upProgress[sid];
+  if (!p || p.pct == null || Date.now() - p.at < UP_PCT_AFTER) return '';
+  return `${p.pct}%`;
 }
 
 function badgeInner(pageId) {
@@ -812,6 +857,12 @@ function rootCard(o) {
   return `<div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b><span><span class="path">${esc(mine ? o.chosen : (o.root || ''))}</span><br>${esc(note)}</span></div>
     <span class="acts"><button type="button" class="btn sm" data-act="saves-root-open">${esc(t('Open the folder'))}</button><button type="button" class="btn sm" data-act="saves-root-pick">${esc(t('Change'))}</button>${mine ? `<button type="button" class="btn sm" data-act="saves-root-reset">${esc(t('Use the Usual Place'))}</button>` : ''}</span></div></div>`;
 }
+// A game in Saves with no copies yet. "Not played yet" only when it really hasn't been played: a game that
+// has been, but whose saves weren't found, says so, so it never reads as lost play time (as on the phone).
+function noSavesLine(x) {
+  if (x.found) return t('Saves found, copied after you play');
+  return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
+}
 function pageSaves() {
   const o = S.savesAll;
   if (!o) { loadSavesAll(); return `<div class="loading">${esc(t('Loading…'))}</div>`; }
@@ -847,7 +898,7 @@ function pageSaves() {
     <div class="mcs">${pcCard}${cloudCard}</div>
     ${rootCard(o)}
     ${withSaves.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('Games'))}</h2></div><div class="slots">${withSaves.map(slot).join('')}</div></section>` : ''}
-    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(x.found ? t('Saves found, copied after you play') : t('Not played yet'))}</span></span></button>`; }).join('')}</div></section>` : ''}
+    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
     ${empty}</div>`;
 }
 window.pageSaves = pageSaves;
@@ -1223,13 +1274,26 @@ T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(
 T.event.listen('save-sync', ({ payload }) => {
   const sid = payload && payload.id;
   if (!sid) return;
+  if (payload.phase === 'up') upProgress[sid] = { at: Date.now(), pct: null };
   if (payload.phase !== 'idle') {
     S.savePhase[sid] = payload.phase;
     paintSaveBadges(sid);
     return refreshSavesTab(sid);
   }
   delete S.savePhase[sid];
+  delete upProgress[sid];
   loadSaveStatus(sid);
+});
+// How far a save going up has got, a few times a second. Only the status text is redrawn, not the
+// whole Saves tab, so the page doesn't rebuild under the player while it goes up.
+T.event.listen('save-progress', ({ payload }) => {
+  const sid = payload && payload.id;
+  const p = sid && upProgress[sid];
+  if (!p) return;
+  p.pct = payload.pct;
+  if (!upPercent(sid)) return;
+  paintSaveBadges(sid);
+  paintSaveCard(sid);
 });
 
 // Who's signed in: what's remembered first, then the website's answer.

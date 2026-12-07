@@ -56,6 +56,22 @@ test('each game is its own app with its own art, falling back to the recomp', ()
   assert.equal(vm.runInContext("subOf('solo')", c), null);
 });
 
+test('a game from another console than its release shows its own', () => {
+  const c = ctx();
+  const d3 = { id: 'nsd3recomp', name: 'D3', origin: 'ps4', games: [
+    { id: 'switch', name: 'Switch copy', origin: 'switch' },
+    { id: 'ps4', name: 'PS4 copy' },
+  ] };
+  c.ids = new Map([['nsd3recomp', d3]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('nsd3recomp--switch').origin, 'switch');
+  assert.equal(c.ids.get('nsd3recomp--ps4').origin, 'ps4', 'none of its own: the release\'s');
+  // Installed: the core's list (the developer's file) carries it as "console".
+  const c2 = ctx();
+  c2.d3 = Object.assign({}, d3, { games: undefined });
+  assert.equal(vm.runInContext("childApp(d3, { id: 'switch', name: 'Switch copy', console: 'switch' }).origin", c2), 'switch');
+});
+
 test('a game with its own cover doesn\'t take the recomp\'s project cover', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', Object.assign({}, COG, { project_cover: '/cog-p.jpg', project_hero: '/cogh-p.jpg' })]]);
@@ -73,6 +89,20 @@ test('a game\'s own project picture comes with it', () => {
   c.ids = new Map([['cogbox', box]]);
   vm.runInContext('addGameApps(ids)', c);
   assert.equal(c.ids.get('cogbox--gow1').project_cover, '/g1-p.jpg');
+});
+
+test('an installed series shows the art the catalog has now, not the art it had at start', () => {
+  // The core's list of an installed recomp's games is read as the window opens; covers added on the
+  // website later come with the catalog, and showed as the recomp's cover for every game until a restart.
+  const c = ctx();
+  install(c);
+  c.S.gameSets.cogbox.games = COG.games.map((g) => ({ id: g.id, name: g.name, args: g.args }));
+  const now = Object.assign({}, COG, { games: COG.games.map((g) => Object.assign({}, g, { cover: '/' + g.id + '.jpg' })) });
+  c.ids = new Map([['cogbox', now]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow3').cover, '/gow3.jpg');
+  assert.equal(c.ids.get('cogbox--gow3').project_cover, '');
+  assert.equal(c.ids.get('cogbox--gow1').menuPick, false, 'what plays is still the core\'s list');
 });
 
 test('a game takes the recomp\'s game picture, not one the player set for the recomp', () => {
@@ -309,7 +339,7 @@ test('Big Picture lists each game on its own and shows the recomp\'s games on it
 test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep the recomp', () => {
   const home = fn(app, 'pageHome');
   assert.match(home, /const games = withGames\(pool\);/);
-  for (const row of ['games.filter(turnkey)', 'recentlyUpdated(games)', 'games.filter((a) => a.dev', '[...games].sort(byNew)']) assert.ok(home.includes(row), row);
+  for (const row of ['games.filter(easyTag)', 'recentlyUpdated(games)', 'games.filter((a) => a.dev', '[...games].sort(byNew)']) assert.ok(home.includes(row), row);
   assert.match(home, /trendShelf\(pool\)/);
   assert.match(tv, /const games = withGames\(pool\(\)\);/);
   assert.match(tv, /recentlyUpdated\(games\)/);
@@ -319,9 +349,7 @@ test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep 
 test('a game of a recomp Easy Setup does is set up as its recomp is', () => {
   const c = discoverCtx();
   c.S.easy = new Set(['cogbox']);
-  c.builtinBoot = () => ({});
-  c.TURNKEY_HOW = [];
-  vm.runInContext(`${app.match(/^const needsSetup = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
+  vm.runInContext(`${app.match(/^const needsSetup = .*$/m)[0]}\n${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
   assert.equal(vm.runInContext("turnkey(byId('cogbox--gow1'))", c), true);
   assert.equal(vm.runInContext("turnkey(byId('solo'))", c), false);
 });
@@ -385,3 +413,18 @@ test('the install dialog shows a game\'s own cover, never its recomp\'s repeated
   assert.match(confirm, /: '<span class="ph"><\/span>'/);
   assert.doesNotMatch(confirm, /byId\(id \+ GAME_SEP/);
 });
+
+test('a release that carries several games: its page\'s main button chooses one of them', () => {
+  const app2 = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+  const c = ctx();
+  vm.runInContext(`${app2.match(/^const isPackPage = .*$/m)[0]}`, c);
+  c.cog = COG;
+  assert.equal(vm.runInContext('isPackPage(cog)', c), true);
+  assert.equal(vm.runInContext("isPackPage(Object.assign({}, cog, { parent: 'x' }))", c), false, 'a game\'s own page keeps its buttons');
+  assert.equal(vm.runInContext("isPackPage({ id: 'solo', name: 'Solo' })", c), false);
+  // The button, and where it goes: the games below it.
+  assert.match(app2, /b\('main', 'pick-game', esc\(t\('Choose a Game'\)\)/);
+  assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
+  assert.match(tv, /btn\(key, 'pickgame', esc\(t\('Choose a Game'\)\)/);
+});
+

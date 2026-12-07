@@ -34,12 +34,12 @@ function ctx(S) {
     DISC_L: '[disc]', svg: () => '[x]',
     httpsOnly: (u) => (/^https:\/\/\S+$/i.test(String(u || '')) ? String(u) : ''),
     row: (name) => `[${name}]`, poster: () => '', card: () => '', timeLine: () => '', date: () => '', ago: () => '',
-    recent: () => games.map((a) => ({ a })), foundInFolders: () => games, oneEach: same, turnkey: () => true, byNew: () => 0,
+    recent: () => games.map((a) => ({ a })), foundInFolders: () => games, oneEach: same, turnkey: () => true, easyTag: () => true, byNew: () => 0,
     haveAny: () => false, recentlyUpdated: same, turnkeyFirst: same, trendList: () => [], pool: () => games, notPC: () => true, byDl: () => 0,
     HOME_ROW: 14, favs: () => c._favs || [], follows: () => c._follows || [], libApp: (g) => ({ id: g.id, dev: 'dev1' }), devOf: () => ({ name: 'Dev' }),
   });
   vm.runInContext(line(app, 'const HOME_ROWS') + line(app, 'const HOME_GO') + line(app, 'const homeClosed') + line(app, 'const HOME_ICONS = {').replace('{', '{};'), c);
-  vm.runInContext(line(app, 'const homeIcon') + line(app, 'const HOME_TR_BASE') + '\n' + line(app, 'const sponsOff'), c);
+  vm.runInContext(line(app, 'const homeIcon') + line(app, 'const HOME_TR_BASE') + '\n' + line(app, 'const sponsLocalOff') + line(app, 'const sponsAccountOff') + line(app, 'const sponsOff'), c);
   vm.runInContext(fnApp('homePlan') + fnApp('homeBoxShows') + fnApp('homeWord') + fnApp('homeBoxAct'), c);
   vm.runInContext(line(tv, 'const TV_HOME_ROWS') + fnTv('tvHomeRows') + fnTv('tvFoundBox') + fnTv('tvHomeBox') + fnTv('tvHomeBanner'), c);
   return c;

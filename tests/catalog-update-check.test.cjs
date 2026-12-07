@@ -75,3 +75,20 @@ test('startup checks the saved catalog through the same function', () => {
   assert.ok(catalogIn >= 0);
   assert.ok(startupCheck > catalogIn);
 });
+
+// #773: a Linux or Mac build can come from a release of its own (linux_tag, macos_tag), so the
+// store moving one of those is a newly approved release too.
+test('the store moving the Linux or Mac release changes the approved releases', () => {
+  const from = app.indexOf('const approvedReleases = ');
+  assert.ok(from >= 0);
+  const src = app.slice(from, app.indexOf('\n}));', from) + 5);
+  const list = { g: { id: 'g', tag: 'v1.0.2', linux_tag: 'v0.5.0-ports-preview.2', macos_tag: '', version: '1.0.2', repo: 'a/b' } };
+  const ctx = vm.createContext({ S: { library: { g: {} } }, byId: (id) => list[id] });
+  vm.runInContext(src, ctx);
+  const before = vm.runInContext('approvedReleases()', ctx);
+  list.g = { ...list.g, linux_tag: 'v0.5.0-ports-preview.3' };
+  const linux = vm.runInContext('approvedReleases()', ctx);
+  assert.notEqual(linux, before);
+  list.g = { ...list.g, macos_tag: 'v0.5.0-mac.1' };
+  assert.notEqual(vm.runInContext('approvedReleases()', ctx), linux);
+});

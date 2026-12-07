@@ -8,6 +8,7 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const topFn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 const topConst = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const topBlock = (name) => app.match(new RegExp(`^const ${name} = \\{[^]*?^\\};`, 'm'))[0];
 const tvFn = (name) => tv.match(new RegExp(`^  (?:async )?function ${name}\\([^]*?^  }`, 'm'))[0];
 
 const helpers = {
@@ -74,6 +75,8 @@ function tvPage(more = {}) {
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s, hints: () => '',
     libAppOf: (id) => ({ id, name: id }), media: String, SCAN_TIP: '', progress: () => '', cleanMsg: String,
     scanInfo: () => ({ cls: 'ok', ic: '✓', text: 'Safe' }),
+    // The Check for Updates line has its own tests in tv-downloads.test.cjs.
+    checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
   vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
   return c.pageDownloads();
@@ -87,6 +90,21 @@ test('Big Picture lists a game installed three times once', () => {
 test("Big Picture's Downloads shows a running build with its bar", () => {
   const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
   assert.match(html, /data-key="b:banjo".*?<span data-build-line="banjo">Building the game · 42%<\/span>/);
+});
+
+test("on Big Picture's Downloads, A on a running build opens its window too", () => {
+  const html = tvPage({ setupJobs: { banjo: { step: 'extras', pct: 0.42, extras: true } } });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo" data-build-open="1">/);
+});
+
+test("on Big Picture's Downloads, a build that hasn't sent its first step only opens the game", () => {
+  const html = tvPage({ building: 'banjo' });
+  assert.match(html, /data-key="b:banjo" data-go-game="banjo">/);
+});
+
+test("on Big Picture's Downloads, a build waiting its turn only opens the game", () => {
+  const html = tvPage({ buildQ: ['zelda'] });
+  assert.doesNotMatch(html, /data-build-open/);
 });
 
 test("Big Picture's Downloads shows a build waiting its turn", () => {
@@ -114,8 +132,8 @@ function desktopPage(hist, library, more = {}) {
     pct: () => 0, DOWN: '', dlLine: (id) => `line of ${id}`, dlTarget: () => 'Update to v2', buildLine: () => 'Building the game · 3%', buildPct: () => 3,
     updateBuildDue: (id) => (more.due || []).includes(id),
   });
-  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
-  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('pageDownloads');
+  const consts = ['INFO_I', 'BUILT_I', 'BUILT_TIP', 'OPEN_I', 'CHEV_D', 'XS', 'when', 'clockOf', 'canPause'].map(topConst).join('\n');
+  const code = consts + topFn('latestPerGame') + topFn('dayOf') + topFn('withNewVer') + topFn('didWhat') + topFn('unpackStep') + topFn('progLabel') + topFn('progress') + topFn('buildsNow') + topFn('dlTitle') + topFn('checkedAgo') + topFn('checkAllState') + topBlock('CHECK_ALL_P') + topConst('checkAllIcon') + topFn('checkAllBtn') + topFn('pageDownloads');
   vm.runInContext(code, c);
   return c.pageDownloads();
 }
@@ -233,7 +251,7 @@ test("Finish the Update's build has the pill of the version it builds", () => {
 
 test('a game queued to build whose build already runs shows once, building', () => {
   const html = desktopPage([], {}, { buildQ: ['odyssey'], setupJobs: { odyssey: { step: 'extras', extras: true } } });
-  assert.equal(html.match(/data-id="odyssey"/g).length, 1);
+  assert.equal(html.match(/data-act="build-cancel" data-id="odyssey"/g).length, 1);
   assert.doesNotMatch(html, /Waiting to build/);
 });
 
@@ -287,6 +305,43 @@ test('a game queued to build says it waits to build', () => {
   assert.match(html, /<b>Lost Odyssey<\/b><span class="dl-sub"><span>Waiting to build<\/span>/);
 });
 
+test('the build running now has an Open button just before its cross', () => {
+  const html = desktopPage([], {}, BUILDING);
+  assert.match(html, /<button type="button" class="btn sm sq" data-act="build-open" data-id="odyssey2" aria-label="Open" title="Open"><svg[^]*?<\/svg><\/button><button type="button" class="btn sm sq" data-act="build-cancel" data-id="odyssey2"/);
+});
+
+test("a build after an update that hasn't sent its first step has no Open button yet", () => {
+  const html = desktopPage([], {}, { building: 'odyssey' });
+  assert.match(html, /data-act="build-cancel" data-id="odyssey"/);
+  assert.doesNotMatch(html, /build-open/);
+});
+
+test('a game waiting to build has no Open button', () => {
+  const html = desktopPage([], {}, { buildQ: ['lostodyssey'] });
+  assert.doesNotMatch(html, /build-open/);
+});
+
+test('a download has no Open button', () => {
+  assert.doesNotMatch(desktopPage([], {}, { jobs: MOVING }), /build-open/);
+});
+
+// The click on a build's Open, with the real action and stand-ins for the page and the window.
+function openClick(setupJobs) {
+  const calls = [];
+  const c = vm.createContext({ S: { setupJobs }, go: (view, id) => calls.push(`go ${view} ${id}`), setupModal: (id) => calls.push(`window ${id}`) });
+  const line = app.match(/^ {4}case 'build-open': .*$/m)[0].replace(/^ *case 'build-open': /, '');
+  vm.runInContext(`(function (id) { ${line} })('odyssey')`, c);
+  return calls;
+}
+
+test("Open on a running build goes to the game's page and opens the build's window", () => {
+  assert.deepEqual(openClick({ odyssey: { step: 'extras', extras: true } }), ['go game odyssey', 'window odyssey']);
+});
+
+test("Open on a build that ended before the click only goes to the game's page", () => {
+  assert.deepEqual(openClick({}), ['go game odyssey']);
+});
+
 test('Pause all shows while something can be paused', () => {
   assert.match(desktopPage([], {}, { jobs: MOVING }), /data-act="dl-pause-all">Pause all</);
 });
@@ -299,7 +354,7 @@ test('no Pause all when only updates held for a build are waiting', () => {
 // The moving download's one line, with the real helpers it uses.
 function lineContext(jobs, library = {}, updates = {}) {
   const c = vm.createContext({ ...helpers, S: { jobs, library, updates }, fmtB: String, pct: () => 0 });
-  vm.runInContext('const DLSPD = { g: [10] };' + topConst('took') + topFn('progLabel') + topFn('dlPhase') + topFn('withNewVer') + topFn('dlTarget') + topFn('dlLine'), c);
+  vm.runInContext('const DLSPD = { g: [10] };' + topConst('took') + topFn('unpackStep') + topFn('progLabel') + topFn('dlPhase') + topFn('withNewVer') + topFn('dlTarget') + topFn('dlLine'), c);
   return c;
 }
 
@@ -316,6 +371,11 @@ test('a first install says Install on its line', () => {
 test('before its bytes come, the line says what the download is doing', () => {
   const c = lineContext({ g: { phase: 'unpack', done: 0, total: 0 } });
   assert.equal(c.dlLine('g'), 'Install · Unpacking');
+});
+
+test('after the bytes, the line names the step the files are at', () => {
+  const c = lineContext({ g: { phase: 'unpack', step: 'swap', done: 0, total: 0 } });
+  assert.equal(c.dlLine('g'), 'Install · Swapping in the new files');
 });
 
 test('an Updates ready row shows the version it goes to in the update blue', () => {
@@ -357,4 +417,9 @@ test('no Built pill when the build was for another version', () => {
 
 test('no Built pill on a game that never built after an update', () => {
   assert.doesNotMatch(desktopPage(BUILT_HIST, {}), /scan-pill built/);
+});
+
+test('the Downloads header has Check for Updates, with when the games were last looked at', () => {
+  const html = desktopPage([], {}, { updLookedAt: Date.now() - 3 * 60e3 });
+  assert.match(html, /<div class="head">.*<div class="dl-checkall"><button type="button" class="btn sm" data-act="check-all">.*<span>Check for Updates<\/span>.*<\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
 });

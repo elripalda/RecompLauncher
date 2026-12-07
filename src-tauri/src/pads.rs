@@ -2,7 +2,8 @@
 //! (DualSense, DualShock 4), Switch Pro and Joy-Cons, 8BitDo and the hundreds of others SDL knows,
 //! plus any mappings in `gamecontrollerdb.txt` in the launcher's folder.
 //! They're read even while a game has focus, so the in-game combos work:
-//! View + RB (Create + R1) takes a screenshot, holding View (Create) opens the quick menu. Otherwise buttons go to the launcher's window as `pad` events:
+//! View + RB (Create + R1) takes a screenshot, holding View (Create) opens the quick menu. Otherwise buttons go to the launcher's window as `pad` events
+//! (while a game runs, only once the player has come back to that window: see `CAME_BACK`):
 //! {"b": a | b | x | y | lb | rb | lt | rt | ls | rs | view | menu | guide | up | down | left | right, "kind": xbox | ps | nintendo | steam}.
 //!
 //! SDL runs on one thread of its own, which starts it and makes every SDL call: SDL takes the
@@ -534,7 +535,7 @@ fn send(app: &AppHandle, name: &str, kind: &str) {
         if app.get_webview_window("overlay").is_some() {
             let _ = app.emit_to("overlay", "pad", payload);
         }
-    } else if FOCUSED.load(Ordering::Relaxed) {
+    } else if main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed)) {
         if app.get_webview_window("main").is_some() {
             let _ = app.emit_to("main", "pad", payload);
         }
@@ -545,6 +546,26 @@ fn send(app: &AppHandle, name: &str, kind: &str) {
 pub static FOCUSED: AtomicBool = AtomicBool::new(false);
 /// A game is running (its quick menu needs the controller).
 pub static PLAYING: AtomicBool = AtomicBool::new(false);
+/// The player came back to the launcher's window since the last game started: switched to it, or
+/// opened it from the tray or the quick menu. Until then a running game keeps the controller,
+/// even if the window still says it has focus: a game whose window opened behind the launcher, or
+/// never took focus from it (Steam Deck's Gaming Mode doesn't tell windows), reads the controller
+/// in the background, so every press would also move and press things in the launcher.
+pub static CAME_BACK: AtomicBool = AtomicBool::new(true);
+
+/// A game just started: the launcher leaves the controller to it until the player comes back.
+pub fn game_started() {
+    CAME_BACK.store(false, Ordering::Relaxed);
+    PLAYING.store(true, Ordering::Relaxed);
+}
+
+/// Whether the launcher's window gets a press (the quick menu aside).
+fn main_window_takes(focused: bool, playing: bool, came_back: bool) -> bool {
+    if !focused {
+        return false;
+    }
+    !playing || came_back
+}
 /// Settings → Controllers: whether the left stick moves around the launcher.
 pub static STICK: AtomicBool = AtomicBool::new(true);
 /// The player wants the quick menu over games (Settings, While Playing).
@@ -734,6 +755,26 @@ mod tests {
     #[cfg(not(windows))]
     fn the_window_reads_controllers_outside_windows() {
         assert!(!window_stays_off());
+    }
+
+    #[test]
+    fn launcher_window_takes_presses_when_focused_and_no_game_runs() {
+        assert!(main_window_takes(true, false, false));
+    }
+
+    #[test]
+    fn launcher_window_ignores_presses_without_focus() {
+        assert!(!main_window_takes(false, false, true));
+    }
+
+    #[test]
+    fn game_keeps_the_controller_while_the_launcher_still_has_focus() {
+        assert!(!main_window_takes(true, true, false));
+    }
+
+    #[test]
+    fn launcher_window_takes_presses_after_the_player_comes_back_during_a_game() {
+        assert!(main_window_takes(true, true, true));
     }
 
     #[test]
