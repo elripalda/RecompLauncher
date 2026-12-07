@@ -56,6 +56,22 @@ test('each game is its own app with its own art, falling back to the recomp', ()
   assert.equal(vm.runInContext("subOf('solo')", c), null);
 });
 
+test('a game from another console than its release shows its own', () => {
+  const c = ctx();
+  const d3 = { id: 'nsd3recomp', name: 'D3', origin: 'ps4', games: [
+    { id: 'switch', name: 'Switch copy', origin: 'switch' },
+    { id: 'ps4', name: 'PS4 copy' },
+  ] };
+  c.ids = new Map([['nsd3recomp', d3]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('nsd3recomp--switch').origin, 'switch');
+  assert.equal(c.ids.get('nsd3recomp--ps4').origin, 'ps4', 'none of its own: the release\'s');
+  // Installed: the core's list (the developer's file) carries it as "console".
+  const c2 = ctx();
+  c2.d3 = Object.assign({}, d3, { games: undefined });
+  assert.equal(vm.runInContext("childApp(d3, { id: 'switch', name: 'Switch copy', console: 'switch' }).origin", c2), 'switch');
+});
+
 test('a game with its own cover doesn\'t take the recomp\'s project cover', () => {
   const c = ctx();
   c.ids = new Map([['cogbox', Object.assign({}, COG, { project_cover: '/cog-p.jpg', project_hero: '/cogh-p.jpg' })]]);

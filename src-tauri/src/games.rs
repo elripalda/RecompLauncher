@@ -29,6 +29,10 @@ pub struct Game {
     /// Where this game keeps its own saves (same shape as the top-level "saves"). None: shared.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saves: Vec<String>,
+    /// This game's console when it isn't the release's (a Switch copy and a PS4 copy in one release):
+    /// "console" in the developer's file, "origin" in the catalog. Empty: the release's.
+    #[serde(default, alias = "origin", skip_serializing_if = "String::is_empty")]
+    pub console: String,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -161,6 +165,10 @@ pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
                         *mine = theirs.clone();
                     }
                 }
+            }
+            // The catalog's console when the developer's file names none (set on the website).
+            if g.console.is_empty() {
+                g.console = art.get(g.id.as_str()).map(|c| c.console.clone()).unwrap_or_default();
             }
             // Project pictures are set on the website only: the catalog's, never the developer's file.
             let theirs = art.get(g.id.as_str());
@@ -314,6 +322,24 @@ mod tests {
         assert_eq!(mine[0].args, ["--game=gow2"]);
         // A developer list that doesn't hold up: the catalog's is used.
         assert_eq!(of(Some(&json!([{ "id": "x", "name": "Only one" }])), &entry).len(), 3);
+    }
+
+    #[test]
+    fn a_games_console_comes_from_the_developers_file_else_the_catalog() {
+        // NSD3Recomp: a Switch copy and a PS4 copy in one release.
+        let entry = json!({ "games": [
+            { "id": "switch", "name": "Switch", "origin": "switch" },
+            { "id": "ps4", "name": "PS4", "origin": "ps3" }
+        ]});
+        assert_eq!(of(None, &entry)[0].console, "switch");
+        let mine = json!([
+            { "id": "switch", "name": "Switch copy" },
+            { "id": "ps4", "name": "PS4 copy", "console": "ps4" }
+        ]);
+        let list = of(Some(&mine), &entry);
+        assert_eq!(list[0].console, "switch");
+        assert_eq!(list[1].console, "ps4");
+        assert_eq!(check(&mine), Ok(()));
     }
 
     #[test]

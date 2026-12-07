@@ -850,6 +850,9 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
+- `console`: this game's console, only when it isn't the release's, like a Switch copy and a PS4
+  copy in one release: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. Without it the game shows the release's.
 
 With one game or none, the release shows as one game, as before. When your release has no list,
 the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
