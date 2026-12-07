@@ -41,6 +41,7 @@ pub mod launch_options;
 pub mod launchbox;
 pub mod library;
 pub mod one_road;
+pub mod pc_like;
 pub mod library_convert;
 pub mod logs_zip;
 pub mod looks;
@@ -1121,11 +1122,14 @@ async fn scan_info(st: State<'_, App>, id: String, tag: String, force: Option<bo
     Ok(catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data)
 }
 
-/// One recomp's player reports, for its page.
+/// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
 #[tauri::command]
 async fn play_reports(st: State<'_, App>, id: String, force: Option<bool>) -> Res<Value> {
     let f = catalog::reports(&st.http, &st.dir, &id, force.unwrap_or(false)).await?;
     let mut v = f.data;
+    let dir = st.dir.clone();
+    let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
+    pc_like::put_first(&mut v, &usage::specs_line(&pc), usage::sys_now());
     if let Some(o) = v.as_object_mut() {
         o.insert("offline".into(), Value::Bool(f.offline));
     }

@@ -1482,13 +1482,16 @@
     if (!reviewable(a) || (!force && S.reports[a.id] !== undefined)) return;
     loadReports(a.id, force).then(soon);
   }
-  // Reviews with words in them first, newest first within each (the order they came in).
+  // Reviews with words in them first, each kept in the order they came in: from PCs like this one,
+  // then the newest.
   const written = (list) => [...list.filter((x) => x.note && String(x.note).trim()), ...list.filter((x) => !(x.note && String(x.note).trim()))];
   function revItem(x) {
     const when = x.when ? ago(Date.parse(x.when) / 1000 || x.when) : '';
     const meta = [RV_SYS[x.sys] || '', x.version || '', when].filter(Boolean).join(' · ');
     const dev = (x.replies || []).filter((r) => r.dev).map((r) => `<div class="dev"><b>${esc(r.name || t('Developer'))}</b><span class="ph-tag">${esc(t('Developer'))}</span><p dir="auto">${esc(r.text)}</p></div>`).join('');
-    return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
+    // One from a PC like this one says so (the core puts those first).
+    const like = x.like_this_pc ? `<span class="ph-tag">${esc(t('PC Like Yours'))}</span>` : '';
+    return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}${like}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
   // The score as an app store has it: this version's once three or more said, else every version's.
   // This version's says every version's beside it, as the game page on a PC does: its count and
