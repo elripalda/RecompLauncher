@@ -38,7 +38,7 @@ update this page in the same commit.**
 | 32X (`s32x`) | `.32x`; one in a zip or 7z | File type | None | |
 | Game Gear, Master System (`gg`, `sms`) | `.gg`, `.sms`; one in a zip or 7z | File type | None | |
 | Amiga (`amiga`) | `.adf`, `.hdf`, `.ipf`, `.lha`; one in a zip or 7z | File type | None | `.dms`, WHDLoad folders |
-| PlayStation (`ps1`) | `.iso`; a `.cue` and its `.bin` tracks; an `.m3u` of discs; `.chd` | What's on the disc (ISO 9660 saying PLAYSTATION, `BOOT` in SYSTEM.CNF); a `.chd` by its folder name, else it fits any disc console | Serial from SYSTEM.CNF (`SLUS00594`), also through a `.cue` or `.m3u` | A `.bin` with no `.cue`, `.pbp`, `.ecm`, `.img` |
+| PlayStation (`ps1`) | `.iso`; a `.cue` and its `.bin` tracks; an `.m3u` of discs; `.chd`. An archive can hold a `.cue` alongside a `.bin` | What's on the disc (ISO 9660 saying PLAYSTATION, `BOOT` in SYSTEM.CNF); a `.chd` or archive by its folder name, else it fits any disc console | Serial from SYSTEM.CNF (`SLUS00594`), also through a loose `.cue` or `.m3u` | A `.bin` with no `.cue`, `.pbp`, `.ecm`, `.img` |
 | PlayStation 2 (`ps2`) | `.iso`; a `.cue` and its `.bin` tracks; `.chd` | What's on the disc (`BOOT2` in SYSTEM.CNF); a `.chd` by its folder name, else it fits any disc console | Serial from SYSTEM.CNF (`SLUS20312`) | `.cso`, `.zso`, `.gz` |
 | PSP (`psp`) | `.iso` | What's on the disc (`PSP GAME`) | None | `.cso`, `.pbp` (PSN games) |
 | PlayStation 3 (`ps3`) | An extracted disc game (`PS3_DISC.SFB`, `PS3_GAME/USRDIR/EBOOT.BIN`); an installed or extracted PSN game (`PARAM.SFO`, `USRDIR/EBOOT.BIN`, `NP...` ID); a `.pkg`; an `.iso` | The folder's files; the `.pkg` header; for an `.iso`, a PS3 folder name, else it fits any disc console | Title ID from `PARAM.SFO` (`BLUS30443`) or the `.pkg`'s content ID. Not read from an `.iso` | Reading a PS3 `.iso` itself |
@@ -60,9 +60,9 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
 - **Disc sets:** a `.cue`, `.gdi` or `.m3u` stands for its tracks or discs. It's found once, and
   the files it lists aren't listed again on their own. Its size is its tracks'. A sheet over 64 KB
   isn't read.
-- **Zips and 7z:** only the archive's file list is read, nothing is unpacked. It counts only when
-  it holds exactly one cartridge or N64 ROM, or it's an arcade set. Disc images inside an archive
-  aren't found.
+- **Zips and 7z** can hold one cartridge or N64 ROM, an arcade set, a supported disc image over
+  50 MiB before compression, or a disc sheet. An archived `.cue` needs a `.bin` in the same archive.
+  The disc scan uses the member names and sizes, and the archive's console folder when needed.
 - **Extracted games** (PS3, PS4, PS5, Switch) are found as one folder, and what's inside them
   isn't looked through.
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is

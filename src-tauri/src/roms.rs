@@ -1016,14 +1016,15 @@ fn archive_entries(p: &Path, ext: &str) -> Option<Vec<(String, u64)>> {
 }
 
 /// The console of a disc kept in an archive: a disc image (.iso, .chd) over the size a loose one
-/// needs, or a sheet (.cue, .gdi, .m3u) with its tracks. What's inside isn't read, as that means
+/// needs, a .cue alongside a .bin, or a .gdi or .m3u sheet. What's inside isn't read, as that means
 /// unpacking it: the image's type says (.rvz, .wbfs), or else the folder it's kept in, as for a
 /// loose disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a
 /// console nothing says.
 fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     let ext = |n: &str| Path::new(n).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| DISC.contains(&e.as_str()) && *size > 50 * 1024 * 1024);
-    let sheet = entries.iter().map(|(n, _)| ext(n)).find(|e| SHEET.contains(&e.as_str()));
+    let has_bin = entries.iter().any(|(n, _)| ext(n) == "bin");
+    let sheet = entries.iter().map(|(n, _)| ext(n)).find(|e| SHEET.contains(&e.as_str()) && (e != "cue" || has_bin));
     let kind = image.map(|(e, _)| e).or(sheet)?;
     Some(match (system_for(&kind), folder_kind(p)) {
         ("", "") if kind == "gdi" => "dc",
@@ -1920,6 +1921,16 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].system.as_str(), found[0].title.as_str()), ("ps1", "Game (USA)"));
+    }
+
+    #[test]
+    fn an_archived_cue_without_a_bin_is_ignored() {
+        let d = tmp("zip-cue-no-bin");
+        let p = d.join("PSX/Game (USA).zip");
+        write_zip(&p, &["Game.cue", "Readme.txt"]);
+        let found = scan(&[d.clone()]);
+        let _ = fs::remove_dir_all(&d);
+        assert!(found.is_empty());
     }
 
     #[test]
