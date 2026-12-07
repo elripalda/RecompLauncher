@@ -248,16 +248,20 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .badge.tl.lib{color:var(--cyan)}
 
 /* ---------- home ---------- */
-/* The banner follows the window's width, but also never takes more than half its height: on a
-   1366×768 laptop a width-only banner filled 68% of the screen. 1080p and up keep the full 520px. */
-.slider{position:relative;height:clamp(260px,min(40vw,50vh),520px);border-radius:28px;overflow:hidden;background:var(--card);box-shadow:0 30px 70px -40px rgba(0,0,0,.9)}
-.slide{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .7s var(--ease),visibility 0s .7s}
+/* The banner follows the window's width, and aims for no more than half its height: on a
+   1366×768 laptop a width-only banner filled 68% of the screen. 1080p and up keep the full 520px.
+   That height is where it starts, not a limit: the slides sit on top of each other in one grid cell
+   with their text in the flow, so the banner is always at least as tall as its tallest slide needs
+   (a small or scaled-up window, a long line in another language) and nothing is cut off or runs
+   under the dots. The padding keeps the text below the dots and clear of the cover. */
+.slider{position:relative;display:grid;min-height:clamp(260px,min(40vw,50vh),520px);border-radius:28px;overflow:hidden;background:var(--card);box-shadow:0 30px 70px -40px rgba(0,0,0,.9)}
+.slide{position:relative;grid-area:1/1;display:flex;flex-direction:column;justify-content:flex-end;padding:66px 46% 46px 48px;opacity:0;visibility:hidden;transition:opacity .7s var(--ease),visibility 0s .7s}
 .slide.on{opacity:1;visibility:visible;transition:opacity .7s var(--ease)}
 .slide>.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.04);transition:transform 8s linear}
 .slide.on>.bg{transform:scale(1)}
 .slide::after{content:"";position:absolute;inset:0;background:var(--noise),linear-gradient(90deg,rgba(11,18,32,.94) 0%,rgba(11,18,32,.6) 42%,rgba(11,18,32,0) 72%),linear-gradient(0deg,rgba(11,18,32,.7),transparent 45%)}
 body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rgba(0,0,0,.65) 42%,rgba(0,0,0,0) 72%),linear-gradient(0deg,rgba(0,0,0,.75),transparent 45%)}
-.sl-in{position:absolute;z-index:1;left:48px;bottom:46px;right:46%;display:flex;flex-direction:column;gap:12px;min-width:320px}
+.sl-in{position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;min-width:320px}
 .slide.on .sl-in>*{animation:rise .6s var(--ease) both}
 .slide.on .sl-in>*:nth-child(2){animation-delay:.06s}.slide.on .sl-in>*:nth-child(3){animation-delay:.12s}.slide.on .sl-in>*:nth-child(4){animation-delay:.18s}.slide.on .sl-in>*:nth-child(5){animation-delay:.24s}
 .kick{font:700 11.5px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
@@ -288,9 +292,9 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .sl-arrows{position:absolute;z-index:2;right:24px;top:24px;display:flex;gap:8px}
 .sl-arrows button{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(6,11,21,.45);backdrop-filter:blur(12px);border:1px solid rgba(244,248,252,.14);transition:background .15s}
 .sl-arrows button:hover{background:rgba(6,11,21,.75)}
-/* A short window has a short banner: a smaller logo and cover and less space around them, so the
-   text stays clear of the dots and the cover of the arrows. Very short, the blurb goes too. */
-@media (max-height:860px){.sl-ui{top:22px}.sl-arrows{top:16px}.sl-in{bottom:30px;gap:10px}.sl-logo{height:min(120px,16vh)}.sl-cover{bottom:30px;width:clamp(110px,21vh,210px)}}
+/* A short window has a short banner: a smaller logo and cover and less space around them, so it
+   doesn't take over the page and the cover stays clear of the arrows. Very short, the blurb goes too. */
+@media (max-height:860px){.sl-ui{top:22px}.sl-arrows{top:16px}.slide{padding-top:52px;padding-bottom:30px}.sl-in{gap:10px}.sl-logo{height:min(120px,16vh)}.sl-cover{bottom:30px;width:clamp(110px,21vh,210px)}}
 @media (max-height:640px){.sl-in p{display:none}}
 .based{display:flex;align-items:flex-start;gap:8px;color:var(--muted);font-size:14.5px}
 .based>span{min-width:0}
@@ -941,7 +945,7 @@ body.oled .gp-amb img.ld{opacity:.26}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 @media (max-width:1240px){.g-body{grid-template-columns:minmax(0,1fr) 300px}.news-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:1060px){.gp .gp-side{align-items:flex-start}.gp-top{grid-template-columns:150px minmax(0,1fr);grid-template-rows:1fr auto auto;grid-template-areas:"cover name" "cover title" "side side"}.gp.noart .gp-top{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "title" "side"}.sl-logo{height:min(110px,16vh)}.g-body{grid-template-columns:1fr}.gp-cover{width:150px}.sl-cover{display:none}.sl-in{right:48px}.page{padding-left:28px;padding-right:28px}.su-in{grid-template-columns:1fr}.su-stage{min-height:300px;border-right:0;border-bottom:1px solid var(--line)}}
+@media (max-width:1060px){.gp .gp-side{align-items:flex-start}.gp-top{grid-template-columns:150px minmax(0,1fr);grid-template-rows:1fr auto auto;grid-template-areas:"cover name" "cover title" "side side"}.gp.noart .gp-top{grid-template-columns:minmax(0,1fr);grid-template-areas:"name" "title" "side"}.sl-logo{height:min(110px,16vh)}.g-body{grid-template-columns:1fr}.gp-cover{width:150px}.sl-cover{display:none}.slide{padding-right:48px}.page{padding-left:28px;padding-right:28px}.su-in{grid-template-columns:1fr}.su-stage{min-height:300px;border-right:0;border-bottom:1px solid var(--line)}}
 .tile-b:focus-visible{outline:none}
 .tile-b:focus-visible .poster{box-shadow:0 0 0 3px var(--cyan),0 22px 40px -18px rgba(0,0,0,.9)}
 
