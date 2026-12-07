@@ -422,6 +422,11 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
 /* A recomp's games on its page: one row when they fit, else rows split evenly (--inc-cols). */
 .gp-includes{position:relative;z-index:2;max-width:var(--gp-max);margin:34px auto 0;padding:0 40px}
 .gp-includes h2{font-size:20px;margin:0 0 16px}
+.gp-includes .inc-note{margin:-8px 0 16px;color:var(--muted);font-size:14px}
+.gp-includes .inc-note + .inc-grid{margin-top:0}
+.gp-includes.inc-flash .inc-grid{animation:inc-flash 1.2s ease-out}
+@keyframes inc-flash{0%{box-shadow:0 0 0 0 var(--cyan);border-radius:14px}30%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cyan) 45%,transparent);border-radius:14px}100%{box-shadow:0 0 0 14px transparent;border-radius:14px}}
+@media (prefers-reduced-motion:reduce){.gp-includes.inc-flash .inc-grid{animation:none}}
 .inc-grid{grid-template-columns:repeat(var(--inc-cols,4),minmax(0,200px));justify-content:start}
 @media (max-width:1060px){.gp-includes{padding:0 28px}}
 .tile .s .tl-setup{color:var(--cyan);font-weight:700}

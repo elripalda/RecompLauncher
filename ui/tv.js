@@ -42,6 +42,7 @@
     steam: '<path d="M12 5v14M5 12h14"/>',
     desk: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     history: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4.5h4.5"/><path d="M12 8v4.5l3 2"/>',
     pause: '<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/>',
     folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
@@ -583,6 +584,11 @@
   function mainButton(a, key, want = false) {
     const st = status(a), id = a.id;
     const wants = () => (want && !a.custom ? wantTag(wantCount(id)) : '');
+    // A release that carries several games: each is set up and played from its own page, so the
+    // release's main button goes to them (the row below). An update stays the release's own.
+    if (key === 'g-main' && isPackPage(a) && !['running', 'uninstalling', 'settingup', 'busy', 'paused', 'update'].includes(st)) {
+      return btn(key, 'pickgame', esc(t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
+    }
     switch (st) {
       case 'running': return btn(key, 'resume', esc(t('Back to the game')), { cls: 'main', id, g: 'a' });
       case 'uninstalling': return `<button type="button" class="tv-btn" data-f data-key="${key}" disabled><span>${esc(t('Uninstalling…'))}</span></button>`;
@@ -3476,6 +3482,7 @@
       case 'haveit': sfx('select'); return window.haveIt(id);
       case 'pick-copy': case 'setup': case 'setup-reopen': sfx('select'); return tvSetup(id);
       case 'setupreq': return tvSetupReq(id);
+      case 'pickgame': { const p = $('[data-key^="inc:"]'); if (p) { sfx('move'); focus(p); } return; }
       case 'addlib': sfx('select'); await addToLibrary(id); TV.focusKey = 'g-main'; return draw(true);
       case 'dsearch': return tvSearch();
       case 'recomp-req': return tvRequest();
