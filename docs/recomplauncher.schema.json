@@ -801,6 +801,11 @@
             },
             "description": "The setup inputs this game needs. Inputs no game lists are shared by all."
           },
+          "console": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page."
+          },
           "saves": {
             "type": "array",
             "items": {
