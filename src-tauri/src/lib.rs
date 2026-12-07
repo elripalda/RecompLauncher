@@ -2264,9 +2264,17 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], dirs: &HashMap<String, PathB
             continue;
         }
         out.remove(id);
+        let origin = a.get("origin").and_then(Value::as_str).unwrap_or("");
         // Recognized PlayStation and Switch folders are matched by title. Shared files
         // such as eboot.bin or main.npdm can't identify another game.
         if let Some(r) = found.iter().find(|r| {
+            // Only a file that can be a game of its console is looked into, and not a packed one,
+            // whose check always says to unpack it first: every look is a file opened or asked
+            // about, and on a network drive each one waits on the network. A found path that isn't
+            // a folder is a file, so the disk is asked once per path (`is_dir`), not once per game.
+            if !roms::fits(r, origin) || (profile::packed_by_name(&need, &r.path).is_some() && !is_dir(&r.path)) {
+                return false;
+            }
             // A build ID is the exception: it's read from the package or folder itself.
             let by_build = !need.check.nup_build_id.is_empty() && matches!(r.system.as_str(), "switch" | "switch2");
             // So is a listed title ID for a PlayStation folder: its param.sfo says which game it is.
@@ -12287,6 +12295,51 @@ mod tests {
     }
 
     #[test]
+    fn a_disc_of_another_console_isnt_looked_into() {
+        // Dusklight's own disc, but found as another console's: a recomp only reads the copies of
+        // its own console, as finding one by its name does.
+        let d = std::env::temp_dir().join(format!("rl-other-console-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut h = vec![0u8; 0x400];
+        h[..6].copy_from_slice(b"GZ2E01");
+        h[0x1C..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        let p = d.join("disc1.iso");
+        std::fs::write(&p, h).unwrap();
+        let rom = |system: &str| roms::RomFile { path: p.clone(), system: system.into(), title: "disc1".into(), region: String::new(), size: 0x400 };
+        let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight" }] });
+        let dirs = HashMap::new();
+        let as_n64 = copies_for(&cat, &[rom("n64")], &dirs);
+        let as_gc = copies_for(&cat, &[rom("gc")], &dirs);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(as_n64.is_empty());
+        assert!(as_gc.contains_key("dusklight"));
+    }
+
+    #[test]
+    fn packed_by_name_needs_no_disk_and_packed_still_wants_a_file() {
+        let d = std::env::temp_dir().join(format!("rl-packed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("Folder.7z")).unwrap();
+        std::fs::write(d.join("Game.7z"), b"7z").unwrap();
+        let disc: profile::GameCopy = serde_json::from_value(json!({ "kind": "iso", "label": "Your disc image (.iso)" })).unwrap();
+        let reads_7z: profile::GameCopy = serde_json::from_value(json!({ "kind": "iso", "label": "Your game (.7z)" })).unwrap();
+        let got = (
+            profile::packed(&disc, &d.join("Game.7z")),
+            profile::packed(&disc, &d.join("Folder.7z")),
+            profile::packed_by_name(&disc, &d.join("Folder.7z")),
+            profile::packed_by_name(&disc, &d.join("Not there.7z")),
+            profile::packed_by_name(&reads_7z, &d.join("Game.7z")),
+        );
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got.0.as_deref(), Some("7z"));
+        assert_eq!(got.1, None);
+        assert_eq!(got.2.as_deref(), Some("7z"));
+        assert_eq!(got.3.as_deref(), Some("7z"));
+        assert_eq!(got.4, None);
+    }
+
+    #[test]
     fn another_games_disc_isnt_taken_for_this_one() {
         // Dusklight reads a Twilight Princess disc: a Super Mario Sunshine one in the same folder
         // isn't it, and neither is a PS2 disc.
@@ -12303,7 +12356,7 @@ mod tests {
         };
         let sms = gc("Super Mario Sunshine (USA).iso", b"GMSE01");
         let ps2 = { let p = d.join("Some PS2 Game.iso"); std::fs::write(&p, vec![0u8; 0x400]).unwrap(); roms::RomFile { path: p, system: "ps2".into(), title: "Some PS2 Game".into(), region: "US".into(), size: 0x400 } };
-        let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gamecube", "repo": "TwilitRealm/dusklight" }] });
+        let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight" }] });
         let dirs = HashMap::new();
         assert!(copies_for(&cat, &[sms.clone(), ps2.clone()], &dirs).is_empty());
         // Its own disc, under any name, is.

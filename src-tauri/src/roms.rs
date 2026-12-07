@@ -782,7 +782,7 @@ const CART_ORIGINS: [&str; 14] = ["n64", "snes", "nes", "gb", "gbc", "gba", "ds"
 
 /// Can this file be a game for that console? The same console, or one that plays its games
 /// (Game Boy and Game Boy Color), or a disc image of unknown kind for a console that uses discs.
-fn fits(rom: &RomFile, origin: &str) -> bool {
+pub(crate) fn fits(rom: &RomFile, origin: &str) -> bool {
     // A .nup package (NX Package Format) holds Switch or Switch 2 dumps, and its name doesn't say which.
     let is_nup = rom.path.extension().and_then(|s| s.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("nup"));
     if is_nup && rom.system == "switch2" {

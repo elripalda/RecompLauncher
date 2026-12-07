@@ -2605,8 +2605,14 @@ fn link_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 /// A copy packed in an archive (.7z, .zip, .rar) for a game that doesn't read archives itself:
 /// its kind.
 pub fn packed(g: &GameCopy, p: &Path) -> Option<String> {
+    packed_by_name(g, p).filter(|_| p.is_file())
+}
+
+/// `packed` told by the path's name alone, for a path already known to be a file: asking the disk
+/// again for each game, on a network drive, waits on the network every time.
+pub fn packed_by_name(g: &GameCopy, p: &Path) -> Option<String> {
     let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
-    (p.is_file() && ["7z", "zip", "rar"].contains(&ext.as_str()) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!(".{ext}"))).then_some(ext)
+    (["7z", "zip", "rar"].contains(&ext.as_str()) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) && !g.label.to_lowercase().contains(&format!(".{ext}"))).then_some(ext)
 }
 
 impl GameCopy {
