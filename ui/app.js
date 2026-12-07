@@ -1382,7 +1382,8 @@ function includesBox(a) {
   const list = gamesOf(a.id, a).map((g) => byId(a.id + '--' + g.id)).filter(Boolean);
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
-  return `<section class="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2><div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
+  const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
+  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
 }
 function tile(a, opts = {}) {
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
@@ -1484,6 +1485,10 @@ const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.hel
 const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
   ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
 
+// A release's own page when it carries several games: its games stand in for it (see actions()).
+const isPackPage = (a) => !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2;
+const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+
 // The main button for a game, whatever state it's in.
 // `want`: the game's own page, where Save (Coming Soon) and Add to Library carry how many want it.
 function actions(a, size = 'big', { want = false } = {}) {
@@ -1498,6 +1503,13 @@ function actions(a, size = 'big', { want = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = `<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`;
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
+  // A release that carries several games (NSD3Recomp's Switch and PS4 copies): each game installs, sets
+  // up and plays from its own page, so on the release's page the main button picks one of them.
+  // Installing, an update and uninstalling still show here, since they're the whole release's.
+  const pick = size === 'big' && typeof isPackPage === 'function' && isPackPage(a) ? b('main', 'pick-game', esc(t('Choose a Game')), PICK_ICON) : '';
+  if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {
+    return (st === 'update' ? b('', 'install', esc(t('Update')), DOWN) : '') + pick + more;
+  }
   switch (st) {
     case 'running': return b('main', 'resume', esc(t('Back to the game')), PLAY) + b('', 'stop', esc(t('Close game'))) + more;
     // Deleting a big folder takes a while: show it's on its way, with nothing to press meanwhile.
@@ -10180,6 +10192,16 @@ async function act(el, e) {
       return;
     }
     case 'setupreq': return setupReqModal(id);
+    // A release's page: its games, below the buttons, are where each one is set up and played.
+    case 'pick-game': {
+      const box = document.getElementById('gp-includes');
+      if (!box) return;
+      box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      box.classList.remove('inc-flash'); void box.offsetWidth; box.classList.add('inc-flash');
+      const first = box.querySelector('[data-act="open"], a, button');
+      if (first) first.focus({ preventScroll: true });
+      return;
+    }
     case 'addlib': return addToLibrary(id);
     case 'libview': {
       const wide = !libWide();
