@@ -35,10 +35,14 @@ pub fn base() -> String {
 
 /// How long a quick question to the server may take.
 pub const QUICK: Duration = Duration::from_secs(10);
-/// A bigger answer (the whole list).
+/// A bigger answer: a picture for a shortcut, or the list, which has this long to begin and then as
+/// long as it keeps coming (see `body`).
 pub const LONGER: Duration = Duration::from_secs(20);
 /// A save going up or coming down, or a log being sent.
 pub const TRANSFER: Duration = Duration::from_secs(60);
+/// The most the whole of an answer read with `body` may take while it keeps coming: the list is a
+/// few megabytes, which a slow connection needs a minute or more for.
+pub const MOST: Duration = Duration::from_secs(180);
 
 const FIRST_WAIT: u64 = 30;
 /// The rest after a request that couldn't connect at all (plus up to 5 seconds at random). It
@@ -468,15 +472,22 @@ pub async fn send(rb: reqwest::RequestBuilder, url: &str, player: bool) -> Resul
 /// `send`, where some statuses are a normal answer and not trouble: the Android list's 403 (signed
 /// out, or not a tester) mustn't make the whole site rest.
 pub async fn send_allowing(rb: reqwest::RequestBuilder, url: &str, player: bool, normal: &[u16]) -> Result<reqwest::Response, crate::Error> {
-    send_checked(rb, None, url, player, normal).await
+    send_checked(rb, None, url, player, normal, None).await
+}
+
+/// `send_allowing` for an answer that can be big (the list): the answer has `start` to begin
+/// coming, and the request's own timeout is the most the whole of it may take. Read it with
+/// `body`, which keeps reading while it keeps coming.
+pub async fn send_starting_within(rb: reqwest::RequestBuilder, url: &str, player: bool, normal: &[u16], start: Duration) -> Result<reqwest::Response, crate::Error> {
+    send_checked(rb, None, url, player, normal, Some(start)).await
 }
 
 /// `send` for a body that's a stream, with the caller's spare copy of it (see ech::send_with_spare).
 pub async fn send_with_spare(rb: reqwest::RequestBuilder, spare: reqwest::RequestBuilder, url: &str, player: bool) -> Result<reqwest::Response, crate::Error> {
-    send_checked(rb, Some(spare), url, player, &[]).await
+    send_checked(rb, Some(spare), url, player, &[], None).await
 }
 
-async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::RequestBuilder>, url: &str, player: bool, normal: &[u16]) -> Result<reqwest::Response, crate::Error> {
+async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::RequestBuilder>, url: &str, player: bool, normal: &[u16], start: Option<Duration>) -> Result<reqwest::Response, crate::Error> {
     if !forced() && resting(url, player) {
         if busy() && is_api(&key(url)) {
             return Err(crate::Error::Net(format!("{} is busy, retrying in {}s. Using what's saved on this PC.", host(url), wait_left(url).max(1))));
@@ -487,7 +498,19 @@ async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::Reques
     let started = Instant::now();
     // With its name hidden (Encrypted Client Hello) when the usual way is blocked by name, or as
     // Settings → Networking says (ech.rs).
-    match crate::ech::send_with_spare(rb, spare).await {
+    let sent = crate::ech::send_with_spare(rb, spare);
+    let answer = match start {
+        None => sent.await,
+        Some(start) => match tokio::time::timeout(start, sent).await {
+            Ok(answer) => answer,
+            // No answer began in time: the same as a request that timed out.
+            Err(_) => {
+                went_badly(url, None, started);
+                return Err(crate::Error::too_long(Some(&host(url))));
+            }
+        },
+    };
+    match answer {
         Ok(r) => {
             let code = r.status().as_u16();
             if trouble_status(code) && !normal.contains(&code) {
@@ -501,6 +524,49 @@ async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::Reques
         Err(e) => {
             went_badly_as(url, None, started, Failed::of(&e), &why_failed(&e));
             Err(e.into())
+        }
+    }
+}
+
+/// Why an answer read with `body` didn't come whole.
+#[derive(Debug)]
+pub enum Cut {
+    /// Nothing more came for as long as it was given.
+    Quiet,
+    /// The connection failed, or the request's own timeout ran out.
+    Failed(reqwest::Error),
+}
+
+impl Cut {
+    /// What the window says about it.
+    pub fn error(self, url: &str) -> crate::Error {
+        match self {
+            Cut::Quiet => crate::Error::too_long(Some(&host(url))),
+            Cut::Failed(e) => e.into(),
+        }
+    }
+
+    /// Why, for the log (see why_failed).
+    pub fn why(&self) -> String {
+        match self {
+            Cut::Quiet => "the answer stopped coming".to_string(),
+            Cut::Failed(e) => why_failed(e),
+        }
+    }
+}
+
+/// An answer's body, read for as long as it keeps coming: the list on a slow connection takes the
+/// time it needs, where a timeout for the whole request cut it off and it never came. It's given up
+/// when nothing comes for `quiet`, or the request's own timeout (the most it may take) runs out.
+pub async fn body(mut r: reqwest::Response, quiet: Duration) -> Result<Vec<u8>, Cut> {
+    // A size it says (none while it comes compressed), never trusted past 16 MB.
+    let mut got = Vec::with_capacity(r.content_length().unwrap_or(0).min(16 << 20) as usize);
+    loop {
+        match tokio::time::timeout(quiet, r.chunk()).await {
+            Ok(Ok(Some(piece))) => got.extend_from_slice(&piece),
+            Ok(Ok(None)) => return Ok(got),
+            Ok(Err(e)) => return Err(Cut::Failed(e)),
+            Err(_) => return Err(Cut::Quiet),
         }
     }
 }

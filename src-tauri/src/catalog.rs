@@ -29,6 +29,13 @@ pub const COUNTS_FRESH: u64 = 3600;
 /// whatever its age, until the player presses Refresh, a push or the half-hourly look asks again.
 static LIST_ASKED: AtomicBool = AtomicBool::new(false);
 
+/// One download of the list at a time. On a slow connection it takes a minute or more, and
+/// whatever else wants it meanwhile (Refresh, a push, the half-hourly look, the site coming back)
+/// waits for that one, then finds the copy it saved: one that's fresh enough is used as it is, and
+/// asking again is a few bytes when nothing changed. Two downloads side by side would each take
+/// twice as long.
+static LIST_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
     pub tag_name: String,
@@ -107,8 +114,11 @@ fn touch(file: &Path) {
 /// Asks the site for a JSON file. With `file` (the copy on disk), only if it changed: None means
 /// it didn't (304), and the copy on disk is still right.
 /// `token`: the player's sign-in, for a list only some accounts may see.
+/// `wait`: how long the answer has to begin, and how long it may then go without a byte. While it
+/// keeps coming it's read to the end (up to net::MOST): a timeout for the whole request cut the
+/// list off on slow connections, so it never came and the launcher went Offline.
 async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: bool, file: Option<&Path>, token: Option<&str>) -> Result<Option<(Value, reqwest::header::HeaderMap)>, Error> {
-    let mut rb = http.get(url).timeout(wait);
+    let mut rb = http.get(url).timeout(crate::net::MOST);
     if let Some(t) = token {
         rb = rb.bearer_auth(t).header("X-RL-Token", t);
     }
@@ -122,7 +132,7 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
         }
     }
     let normal: &[u16] = if url.contains(ANDROID_LIST) { &[403] } else { &[] };
-    let r = crate::net::send_allowing(rb, url, player, normal).await?;
+    let r = crate::net::send_starting_within(rb, url, player, normal, wait).await?;
     if r.status() == reqwest::StatusCode::NOT_MODIFIED && file.map(|f| f.is_file()).unwrap_or(false) {
         return Ok(None);
     }
@@ -134,11 +144,18 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
         return Err(Error::Net(format!("{} answered {}", host_of(url), r.status().as_u16())));
     }
     let headers = r.headers().clone();
-    match r.json::<Value>().await {
+    let body = match crate::net::body(r, wait).await {
+        Ok(b) => b,
+        Err(cut) => {
+            crate::net::bad_answer(url, &cut.why());
+            return Err(cut.error(url));
+        }
+    };
+    match serde_json::from_slice::<Value>(&body) {
         Ok(v) => Ok(Some((v, headers))),
-        Err(e) => {
-            crate::net::bad_answer(url, &crate::net::why_failed(&e));
-            Err(e.into())
+        Err(_) => {
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
+            Err(Error::Net(format!("{} sent something unexpected.", host_of(url))))
         }
     }
 }
@@ -287,9 +304,15 @@ pub async fn catalog(http: &reqwest::Client, dir: &Path, force: bool) -> Result<
     }
     LIST_ASKED.store(true, Ordering::Relaxed);
     let fresh = if force { 0 } else { LIST_FRESH };
-    let mut f = cached_as(http, &list_url(), list_file(dir), fresh, crate::net::LONGER, force, list_ok, list_token(dir).as_deref()).await?;
+    let mut f = ask_list(http, dir, fresh, force).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
+}
+
+/// The list from the site, or the copy on disk (see `cached`), in its turn (LIST_TURN).
+async fn ask_list(http: &reqwest::Client, dir: &Path, fresh: u64, player: bool) -> Result<Fetched, Error> {
+    let _turn = LIST_TURN.lock().await;
+    cached_as(http, &list_url(), list_file(dir), fresh, crate::net::LONGER, player, list_ok, list_token(dir).as_deref()).await
 }
 
 /// For the window as it opens: the copy on disk straight away (None when there isn't one), and
@@ -310,7 +333,7 @@ pub fn list_on_disk(dir: &Path) -> Option<Value> {
 /// The list asked for again in the background (not the player's doing).
 pub async fn catalog_refresh(http: &reqwest::Client, dir: &Path) -> Result<Fetched, Error> {
     LIST_ASKED.store(true, Ordering::Relaxed);
-    let mut f = cached_as(http, &list_url(), list_file(dir), 0, crate::net::LONGER, false, list_ok, list_token(dir).as_deref()).await?;
+    let mut f = ask_list(http, dir, 0, false).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
 }
@@ -2015,6 +2038,169 @@ mod tests {
         assert_eq!(latest(&[r("v3", false, true), r("v2", true, false), r("v1", false, false)]).unwrap().tag_name, "v1");
         assert_eq!(latest(&[r("v2", true, false)]).unwrap().tag_name, "v2");
         assert!(latest(&[r("v2", false, true)]).is_none());
+    }
+}
+
+#[cfg(test)]
+mod slow_list_tests {
+    //! The list on a slow connection: read for as long as it keeps coming, given up when it stops.
+    use super::*;
+    use serde_json::json;
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    const CHILD: &str = "RL_TEST_SLOW_LIST";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. What these tests
+    /// change is the whole process's: the site's rest, the list's turn and RL_API.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("catalog::slow_list_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{said}");
+        // A name that matched no test would pass without running anything.
+        assert!(said.contains("1 passed"), "{said}");
+        true
+    }
+
+    /// A list of `n` games, the way the site sends it.
+    fn list(n: usize) -> String {
+        let apps: Vec<Value> = (0..n).map(|i| json!({"id": format!("game-{i}"), "name": format!("Game {i}")})).collect();
+        json!({ "apps": apps }).to_string()
+    }
+
+    /// A site on this PC that sends `body` in `parts` pieces, `gap` apart. With `stop`, it sends only
+    /// that many pieces and then nothing, with the connection held open. Counts what it was asked.
+    fn slow_site(body: String, parts: usize, gap: Duration, stop: Option<usize>) -> (String, Arc<AtomicUsize>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten().take(4) {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let body = body.clone();
+                std::thread::spawn(move || answer_slowly(c, &body, parts, gap, stop));
+            }
+        });
+        (site, asked)
+    }
+
+    fn answer_slowly(mut c: std::net::TcpStream, body: &str, parts: usize, gap: Duration, stop: Option<usize>) {
+        let mut request = [0u8; 4096];
+        let _ = c.read(&mut request);
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        if c.write_all(head.as_bytes()).is_err() {
+            return;
+        }
+        let size = body.len().div_ceil(parts);
+        for (i, piece) in body.as_bytes().chunks(size).enumerate() {
+            if stop == Some(i) {
+                std::thread::sleep(Duration::from_secs(10));
+                return;
+            }
+            std::thread::sleep(gap);
+            if c.write_all(piece).is_err() {
+                return;
+            }
+        }
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn client() -> reqwest::Client {
+        reqwest::Client::builder().no_proxy().build().unwrap()
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    #[test]
+    fn a_list_still_coming_is_read_to_the_end() {
+        // Fifteen pieces 200 ms apart: the whole of it takes three times as long as the answer has to
+        // begin, and it never goes quiet for that long, so all of it is read.
+        let (site, _) = slow_site(list(3000), 15, Duration::from_millis(200), None);
+        let dir = temp("slow-list");
+        let url = format!("{site}/pc-catalog.json");
+        let f = runtime().block_on(cached(&client(), &url, dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(!f.offline);
+        assert_eq!(f.data["apps"].as_array().map(Vec::len), Some(3000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_list_that_stops_coming_is_given_up() {
+        if isolated("a_list_that_stops_coming_is_given_up") {
+            return;
+        }
+        // Half of it, then nothing: given up once it's been quiet for as long as it had to begin.
+        let (site, _) = slow_site(list(3000), 10, Duration::from_millis(50), Some(5));
+        let dir = temp("stopped-list");
+        let file = dir.join("list.json");
+        save(&file, &json!({"apps": [{"id": "kept"}]}));
+        let url = format!("{site}/pc-catalog.json");
+        let started = Instant::now();
+        let f = runtime().block_on(cached(&client(), &url, file, 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        // The copy on disk, and the site rests a while, as after any trouble.
+        assert!(f.offline);
+        assert_eq!(f.data["apps"][0]["id"], "kept");
+        assert!(crate::net::wait_left(&url) > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_answer_that_never_begins_is_given_up_in_time() {
+        if isolated("an_answer_that_never_begins_is_given_up_in_time") {
+            return;
+        }
+        // A site that takes the connection and says nothing. The whole answer may take minutes
+        // while it comes, but it has to begin within its wait.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let held: Vec<_> = l.incoming().flatten().take(1).collect();
+            std::thread::sleep(Duration::from_secs(10));
+            drop(held);
+        });
+        let dir = temp("silent-list");
+        let started = Instant::now();
+        let got = runtime().block_on(cached(&client(), &format!("{site}/pc-catalog.json"), dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok));
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        let Err(Error::Net(msg)) = got else { panic!("expected a network error, got {:?}", got.map(|f| f.data)) };
+        assert!(msg.contains("took too long"), "{msg}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_asks_at_once_download_the_list_once() {
+        if isolated("two_asks_at_once_download_the_list_once") {
+            return;
+        }
+        // A new PC with no list yet: the window and something else both want it as it opens.
+        let (site, asked) = slow_site(list(500), 4, Duration::from_millis(100), None);
+        std::env::set_var("RL_API", &site);
+        let dir = temp("list-once");
+        let http = client();
+        let (a, b) = runtime().block_on(async { tokio::join!(catalog(&http, &dir, false), catalog(&http, &dir, false)) });
+        assert_eq!(a.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(b.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
