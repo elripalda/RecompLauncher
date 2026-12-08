@@ -186,6 +186,10 @@ pub struct Unlock {
     pub ranked: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server_reason: Option<String>,
+    /// When it last went to the website and the answer had nothing for it. It isn't taken as
+    /// saved: it stays unsent and goes again a day later (see `take_answers`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unanswered: Option<u64>,
     /// Unlocked while a maker tested their draft list (the website's List Builder). Kept apart
     /// from real unlocks: they don't block the live list's own, and they go once testing ends.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -289,8 +293,9 @@ pub const NATIVE_ID_MAX: u32 = 0xFFFF;
 /// folders with them. Both go; the right earlier unlocks come back the next time each game runs,
 /// from its own file.
 /// 2: native unlocks with a number no achievement can have (see `NATIVE_ID_MAX`) go.
+/// 3: unlocks the website never answered for go again (see `send_unanswered_again`).
 fn fix_store(s: &mut Store) -> bool {
-    if s.fixes >= 2 {
+    if s.fixes >= 3 {
         return false;
     }
     if s.fixes < 1 {
@@ -298,8 +303,36 @@ fn fix_store(s: &mut Store) -> bool {
         s.found.clear();
     }
     s.unlocks.retain(|u| !(u.source == "native" && u.id > NATIVE_ID_MAX));
-    s.fixes = 2;
+    let again = send_unanswered_again(s);
+    if again > 0 {
+        crate::trail::note(format!("Achievements: {again} unlocks the website never answered for go again"));
+    }
+    s.fixes = 3;
     true
+}
+
+/// Unlocks marked as sent that the website never said anything about are unsent again. Older
+/// launchers took any "OK" from the website as "saved", and the website's answer left out every
+/// unlock that came from a game's event, so those never reached the player's profile while this
+/// PC showed them as unlocked. They go with the next sync, and the website judges each by the
+/// session it was earned in. A session this PC no longer keeps comes back with what its unlocks
+/// tell (their first and last time); the website finds its own copy by the same id.
+/// -> how many go again
+fn send_unanswered_again(s: &mut Store) -> usize {
+    let mut back: BTreeMap<String, (String, u64, u64)> = BTreeMap::new();
+    let mut n = 0;
+    for u in s.unlocks.iter_mut().filter(|u| u.synced && !u.test && u.ranked.is_none() && u.server_reason.is_none()) {
+        u.synced = false;
+        u.unanswered = None;
+        n += 1;
+        let e = back.entry(u.session.clone()).or_insert_with(|| (u.game.clone(), u.at, u.at));
+        e.1 = e.1.min(u.at);
+        e.2 = e.2.max(u.at);
+    }
+    for (id, (game, first, last)) in back {
+        s.sessions.entry(id.clone()).or_insert_with(|| Session { id, game, started: first, checkins: vec![first], ended: Some(last), ..Default::default() });
+    }
+    n
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -1370,6 +1403,56 @@ fn unsent_checkins(s: &Session) -> Vec<u64> {
 /// website may know the game by then: a listing back from a hold, a newer website).
 const REFUSED_RETRY_SECS: u64 = 86_400;
 
+/// How long an unlock the website's answer left out waits before it goes again.
+const UNANSWERED_RETRY_SECS: u64 = 86_400;
+
+/// An unlock this old that the website still has no answer for stops being sent.
+const UNANSWERED_GIVE_UP_SECS: u64 = 60 * 86_400;
+
+/// The website reads this many unlocks from one call. A longer list goes in parts, so none is
+/// left without an answer.
+const UNLOCKS_PER_CALL: usize = 200;
+
+/// An unlock that goes to the website now: not on it yet, and not one it left unanswered less
+/// than a day ago.
+fn due(u: &Unlock, now: u64) -> bool {
+    !u.synced && u.unanswered.map(|t| now.saturating_sub(t) >= UNANSWERED_RETRY_SECS).unwrap_or(true)
+}
+
+/// What the website's answer to one call means for the unlocks that went with it (`sent`, from
+/// session `sid`). Only an unlock the answer names is saved there, so only that one is marked as
+/// sent, with what the website decided. One the answer leaves out stays unsent and goes again a
+/// day later: before, an "OK" marked the whole call as sent, and unlocks the website had skipped
+/// without a word were lost. One that's two months old and still gets no answer stops there.
+/// -> how many the answer left out. Pure, for tests.
+fn take_answers(unlocks: &mut [Unlock], sid: &str, sent: &[Unlock], results: &[Value], now: u64) -> usize {
+    let mut left = 0;
+    for u in unlocks.iter_mut().filter(|u| u.session == sid && sent.iter().any(|x| x.id == u.id && x.game == u.game)) {
+        match results.iter().find(|r| num(r, "id") == Some(u.id as u64)) {
+            Some(r) => {
+                u.synced = true;
+                u.unanswered = None;
+                u.ranked = r.get("ranked").and_then(Value::as_bool);
+                u.server_reason = r.get("reason").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                // The website ran this session as a draft test.
+                if u.server_reason.as_deref() == Some("draft") {
+                    u.test = true;
+                }
+            }
+            None if now.saturating_sub(u.at) >= UNANSWERED_GIVE_UP_SECS => {
+                u.synced = true;
+                u.unanswered = None;
+                u.server_reason = Some("unanswered".into());
+            }
+            None => {
+                u.unanswered = Some(now);
+                left += 1;
+            }
+        }
+    }
+    left
+}
+
 /// What one call's answer means for the send list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Sent {
@@ -1397,7 +1480,7 @@ fn sent_of(r: &Res<(u16, Value)>) -> Sent {
 /// Sessions to tell the website about now: not on it yet and either still open or with unlocks
 /// waiting, or with native names to send again. One refused for good waits a day.
 fn sessions_to_start(d: &Store, now: u64) -> Vec<Session> {
-    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.as_str()).collect();
+    let unsent: std::collections::HashSet<&str> = d.unlocks.iter().filter(|u| due(u, now)).map(|u| u.session.as_str()).collect();
     d.sessions
         .values()
         .filter(|s| s.refused.map(|t| now.saturating_sub(t) >= REFUSED_RETRY_SECS).unwrap_or(true))
@@ -1465,7 +1548,8 @@ pub fn sync_at_start(app: &AppHandle) {
 /// Everything not on the website yet: sessions it hasn't heard of (with their start and check-in
 /// times, so it can judge them), then their unlocks. Each session goes on its own: one the website
 /// refuses for good is set aside and the others still go. A hiccup stops it and it tries again
-/// later by itself.
+/// later by itself. An unlock counts as sent only when the website's answer names it (see
+/// `take_answers`).
 pub async fn sync(app: &AppHandle) {
     let _one = SYNCING.lock().await;
     let dir = app.state::<App>().dir.clone();
@@ -1517,84 +1601,78 @@ pub async fn sync(app: &AppHandle) {
             }
         }
     }
+    let at = now();
     let sends: Vec<String> = with_store(&dir, |d| {
-        let mut v: Vec<String> = d.unlocks.iter().filter(|u| !u.synced).map(|u| u.session.clone()).collect();
+        let mut v: Vec<String> = d.unlocks.iter().filter(|u| due(u, at)).map(|u| u.session.clone()).collect();
         v.sort();
         v.dedup();
         (v, false)
     });
-    for sid in sends {
-        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).filter(|s| s.refused.is_none()).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && !u.synced).cloned().collect()), false));
+    'sessions: for sid in sends {
+        let (server, list): (Option<String>, Vec<Unlock>) = with_store(&dir, |d| ((d.sessions.get(&sid).filter(|s| s.refused.is_none()).and_then(|s| s.server.clone()), d.unlocks.iter().filter(|u| u.session == sid && due(u, at)).cloned().collect()), false));
         let Some(server) = server else { continue };
         if list.is_empty() {
             continue;
         }
         let game = list[0].game.clone();
         let names = effective(&dir, &game, list_for(&dir, &game));
-        let items: Vec<Value> = list
-            .iter()
-            .map(|u| {
-                let mut o = json!({"id": u.id, "source": u.source, "at": u.at});
-                if u.casual {
-                    o["casual"] = json!(true);
-                    o["reason"] = json!(u.reason);
-                }
-                if u.earlier {
-                    o["earlier"] = json!(true);
-                }
-                if let Some(f) = u.frame {
-                    o["frame"] = json!(f);
-                }
-                if u.source == "native" {
-                    if let Some(e) = entry_of(names.as_ref(), u.id) {
-                        for k in ["title", "description", "gamerscore"] {
-                            if let Some(v) = e.get(k) {
-                                o[k] = v.clone();
+        for part in list.chunks(UNLOCKS_PER_CALL) {
+            let items: Vec<Value> = part
+                .iter()
+                .map(|u| {
+                    let mut o = json!({"id": u.id, "source": u.source, "at": u.at});
+                    if u.casual {
+                        o["casual"] = json!(true);
+                        o["reason"] = json!(u.reason);
+                    }
+                    if u.earlier {
+                        o["earlier"] = json!(true);
+                    }
+                    if let Some(f) = u.frame {
+                        o["frame"] = json!(f);
+                    }
+                    if u.source == "native" {
+                        if let Some(e) = entry_of(names.as_ref(), u.id) {
+                            for k in ["title", "description", "gamerscore"] {
+                                if let Some(v) = e.get(k) {
+                                    o[k] = v.clone();
+                                }
                             }
                         }
                     }
-                }
-                o
-            })
-            .collect();
-        let r = call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await;
-        match sent_of(&r) {
-            Sent::Ok => {
-                let v = r.map(|x| x.1).unwrap_or_default();
-                let results = v.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
-                with_store(&dir, |d| {
-                    for u in d.unlocks.iter_mut().filter(|u| u.session == sid && list.iter().any(|x| x.id == u.id && x.game == u.game)) {
-                        u.synced = true;
-                        if let Some(r) = results.iter().find(|r| num(r, "id") == Some(u.id as u64)) {
-                            u.ranked = r.get("ranked").and_then(Value::as_bool);
-                            u.server_reason = r.get("reason").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
-                            // The website ran this session as a draft test.
-                            if u.server_reason.as_deref() == Some("draft") {
-                                u.test = true;
-                            }
-                        }
+                    o
+                })
+                .collect();
+            let r = call(app, "POST", "unlocks", &[], Some(json!({"session": server, "unlocks": items}))).await;
+            match sent_of(&r) {
+                Sent::Ok => {
+                    let v = r.map(|x| x.1).unwrap_or_default();
+                    let results = v.get("results").and_then(Value::as_array).cloned().unwrap_or_default();
+                    let left = with_store(&dir, |d| (take_answers(&mut d.unlocks, &sid, part, &results, now()), true));
+                    if left > 0 {
+                        crate::trail::note(format!("Achievements {game}: the website's answer left out {left} of {} unlocks; they go again in a day", part.len()));
                     }
-                    ((), true)
-                });
-                let _ = app.emit("ach-changed", json!({"game": game}));
-                // The page and the sidebar show the profile: it's asked for again.
-                let _ = app.emit("ach-profile", json!({}));
-                completion_toasts(app, &game, &v);
-                // Last, what the unlocks did to their profile: a new level, or a new reward.
-                for card in v.get("profile").map(|p| profile_cards(p, &crate::net::base())).unwrap_or_default() {
-                    toast(app, card);
+                    let _ = app.emit("ach-changed", json!({"game": game}));
+                    // The page and the sidebar show the profile: it's asked for again.
+                    let _ = app.emit("ach-profile", json!({}));
+                    completion_toasts(app, &game, &v);
+                    // Last, what the unlocks did to their profile: a new level, or a new reward.
+                    for card in v.get("profile").map(|p| profile_cards(p, &crate::net::base())).unwrap_or_default() {
+                        toast(app, card);
+                    }
                 }
-            }
-            Sent::Refused => {
-                // The website no longer has this session: it's started again (the same "local"
-                // finds it if it's there) once the day's wait is over.
-                with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&sid) { x.server = None; } ((), true) });
-                refuse(&dir, &sid, r.as_ref().ok().map(|x| &x.1));
-            }
-            Sent::Stop => return,
-            Sent::Later => {
-                retry_later(app);
-                return;
+                Sent::Refused => {
+                    // The website no longer has this session: it's started again (the same "local"
+                    // finds it if it's there) once the day's wait is over.
+                    with_store(&dir, |d| { if let Some(x) = d.sessions.get_mut(&sid) { x.server = None; } ((), true) });
+                    refuse(&dir, &sid, r.as_ref().ok().map(|x| &x.1));
+                    continue 'sessions;
+                }
+                Sent::Stop => return,
+                Sent::Later => {
+                    retry_later(app);
+                    return;
+                }
             }
         }
     }
@@ -2772,7 +2850,8 @@ pub async fn ach_game(app: AppHandle, id: String, fresh: Option<bool>) -> Res<Va
 }
 
 /// This game's unlocks not on the website yet: {n, held}. Held ones are in sessions the website
-/// refused (asked about again a day later).
+/// refused (asked about again a day later). One the website left unanswered waits too, but isn't
+/// held: the website knows the game.
 fn waiting_of(dir: &Path, game: &str) -> Value {
     with_store(dir, |d| {
         let mut n = 0;
@@ -2787,7 +2866,8 @@ fn waiting_of(dir: &Path, game: &str) -> Value {
     })
 }
 
-/// Send now (the Achievements tab): what's waiting goes at once, refused sessions included.
+/// Send now (the Achievements tab): what's waiting goes at once, refused sessions and unlocks
+/// the website left unanswered included.
 #[tauri::command]
 pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
     let dir = app.state::<App>().dir.clone();
@@ -2795,6 +2875,10 @@ pub async fn ach_send_now(app: AppHandle) -> Res<Value> {
         let mut c = false;
         for s in d.sessions.values_mut().filter(|s| s.refused.is_some()) {
             s.refused = None;
+            c = true;
+        }
+        for u in d.unlocks.iter_mut().filter(|u| !u.synced && u.unanswered.is_some()) {
+            u.unanswered = None;
             c = true;
         }
         ((), c)
@@ -3821,6 +3905,117 @@ mod tests {
         assert_eq!(ids, vec![1, 65535, 70000]);
         assert_eq!(st.found.len(), 1);
         assert!(!fix_store(&mut st));
+    }
+
+    /// An unlock as an older launcher left it after the website's "OK": sent, with or without
+    /// the website's word on it.
+    fn sent(id: u32, source: &str, session: &str, at: u64, ranked: Option<bool>) -> Unlock {
+        Unlock { game: "g".into(), id, source: source.into(), session: session.into(), at, synced: true, ranked, ..Default::default() }
+    }
+
+    #[test]
+    fn the_upgrade_sends_unlocks_the_website_never_answered_again() {
+        // Session "a" is still kept here; "old" was tidied away long ago.
+        let mut st = Store { fixes: 2, ..Default::default() };
+        st.sessions.insert("a".into(), Session { id: "a".into(), game: "g".into(), version: "1.2".into(), started: 1_000, checkins: vec![1_000, 1_300], ended: Some(1_600), server: Some("S1".into()), ..Default::default() });
+        st.unlocks = vec![
+            sent(1, "event", "a", 1_100, None),         // an event unlock the website skipped
+            sent(2, "memory", "a", 1_200, Some(true)),  // answered: Ranked
+            sent(3, "memory", "a", 1_250, Some(false)), // answered: Casual
+            sent(4, "event", "old", 500, None),
+            sent(5, "event", "old", 900, None),
+            Unlock { server_reason: Some("unanswered".into()), ..sent(6, "event", "a", 1_300, None) }, // given up on before
+            Unlock { test: true, ..sent(7, "event", "a", 1_300, None) },                               // a maker's test
+            Unlock { synced: false, ..sent(8, "event", "a", 1_400, None) },                            // still waiting anyway
+        ];
+        assert!(fix_store(&mut st));
+        let unsent: Vec<u32> = st.unlocks.iter().filter(|u| !u.synced).map(|u| u.id).collect();
+        assert_eq!(unsent, vec![1, 4, 5, 8]);
+        // What the website already decided stays as it is.
+        assert_eq!(st.unlocks[1].ranked, Some(true));
+        assert_eq!(st.unlocks[2].ranked, Some(false));
+        // The session still kept isn't touched: its unlocks go straight to the website's copy.
+        assert_eq!(st.sessions["a"].server.as_deref(), Some("S1"));
+        assert_eq!(st.sessions["a"].checkins, vec![1_000, 1_300]);
+        // The one that was gone is back with what its unlocks tell, and is started again under
+        // the same id, which is how the website finds its own copy.
+        let old = &st.sessions["old"];
+        assert_eq!((old.game.as_str(), old.started, old.ended, old.server.as_deref()), ("g", 500, Some(900), None));
+        let starts: Vec<String> = sessions_to_start(&st, 5_000).into_iter().map(|s| s.id).collect();
+        assert_eq!(starts, vec!["old"]);
+        // Once only.
+        st.unlocks[1].ranked = None;
+        assert!(!fix_store(&mut st));
+        assert!(st.unlocks[1].synced);
+    }
+
+    #[test]
+    fn a_new_store_has_nothing_to_send_again() {
+        let mut st = Store::default();
+        assert!(fix_store(&mut st));
+        assert_eq!(st.fixes, 3);
+        assert!(st.unlocks.is_empty() && st.sessions.is_empty());
+    }
+
+    #[test]
+    fn only_an_unlock_the_website_answers_for_counts_as_sent() {
+        let waiting = |id: u32, source: &str| Unlock { synced: false, ..sent(id, source, "a", 1_000, None) };
+        let mut unlocks = vec![waiting(1, "memory"), waiting(2, "event"), waiting(3, "event"), Unlock { session: "b".into(), ..waiting(1, "memory") }];
+        let list: Vec<Unlock> = unlocks[..3].to_vec();
+        // The website's answer names 1 and 3 and says nothing about 2.
+        let results = vec![json!({"id": 1, "ranked": true, "reason": "", "new": true}), json!({"id": 3, "ranked": false, "reason": "no_session", "new": true})];
+        assert_eq!(take_answers(&mut unlocks, "a", &list, &results, 2_000), 1);
+        assert!(unlocks[0].synced && unlocks[0].ranked == Some(true) && unlocks[0].server_reason.is_none());
+        assert!(unlocks[2].synced && unlocks[2].ranked == Some(false) && unlocks[2].server_reason.as_deref() == Some("no_session"));
+        // 2 isn't on the website: it stays unsent and remembers when it was left out.
+        assert!(!unlocks[1].synced && unlocks[1].ranked.is_none() && unlocks[1].unanswered == Some(2_000));
+        // Another session's unlock with the same number isn't touched.
+        assert!(!unlocks[3].synced && unlocks[3].unanswered.is_none());
+        // An answer for it later settles it.
+        let again = vec![unlocks[1].clone()];
+        assert_eq!(take_answers(&mut unlocks, "a", &again, &[json!({"id": 2, "ranked": true, "reason": ""})], 3_000), 0);
+        assert!(unlocks[1].synced && unlocks[1].ranked == Some(true) && unlocks[1].unanswered.is_none());
+    }
+
+    #[test]
+    fn an_answer_that_says_draft_marks_a_test_unlock() {
+        let mut unlocks = vec![Unlock { synced: false, ..sent(1, "event", "a", 1_000, None) }];
+        let list = unlocks.clone();
+        assert_eq!(take_answers(&mut unlocks, "a", &list, &[json!({"id": 1, "ranked": false, "reason": "draft"})], 2_000), 0);
+        assert!(unlocks[0].synced && unlocks[0].test && unlocks[0].ranked == Some(false));
+    }
+
+    #[test]
+    fn an_unanswered_unlock_waits_a_day_then_goes_again() {
+        let mut u = Unlock { synced: false, ..sent(1, "event", "a", 1_000, None) };
+        assert!(due(&u, 1_000));
+        u.unanswered = Some(5_000);
+        assert!(!due(&u, 5_000 + UNANSWERED_RETRY_SECS - 1));
+        assert!(due(&u, 5_000 + UNANSWERED_RETRY_SECS));
+        // While it waits, its ended session isn't started again for it either.
+        let mut d = Store { unlocks: vec![u.clone()], ..Default::default() };
+        d.sessions.insert("a".into(), Session { id: "a".into(), game: "g".into(), started: 900, ended: Some(1_100), ..Default::default() });
+        assert!(sessions_to_start(&d, 6_000).is_empty());
+        assert_eq!(sessions_to_start(&d, 5_000 + UNANSWERED_RETRY_SECS).len(), 1);
+        // One already on the website never goes again.
+        u.synced = true;
+        assert!(!due(&u, 5_000 + UNANSWERED_RETRY_SECS));
+    }
+
+    #[test]
+    fn an_old_unlock_still_unanswered_stops_being_sent() {
+        let at = 1_000;
+        let mut unlocks = vec![Unlock { synced: false, ..sent(1, "event", "a", at, None) }];
+        let list = unlocks.clone();
+        // A day short of two months: it keeps waiting.
+        assert_eq!(take_answers(&mut unlocks, "a", &list, &[], at + UNANSWERED_GIVE_UP_SECS - 86_400), 1);
+        assert!(!unlocks[0].synced);
+        // Two months on: it stops, and says why. The one-time fix never picks it up again.
+        assert_eq!(take_answers(&mut unlocks, "a", &list, &[], at + UNANSWERED_GIVE_UP_SECS), 0);
+        assert!(unlocks[0].synced && unlocks[0].unanswered.is_none() && unlocks[0].server_reason.as_deref() == Some("unanswered"));
+        let mut st = Store { unlocks, fixes: 2, ..Default::default() };
+        assert!(fix_store(&mut st));
+        assert!(st.unlocks[0].synced);
     }
 
 
