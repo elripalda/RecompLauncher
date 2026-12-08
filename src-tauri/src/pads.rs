@@ -413,8 +413,8 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 /// SDL started and is reading controllers.
 static READY: AtomicBool = AtomicBool::new(false);
 /// The right stick's last position (SDL's -32768..32767, Y positive downwards), for Big Picture's
-/// box tilt: on Windows the window can't ask for its own controllers without upsetting them
-/// (see `window_stays_off`).
+/// box tilt: on Windows the window can't ask for its own controllers without upsetting them, and
+/// on Linux it has none of its own (see `window_stays_off`).
 static RIGHT_STICK: [AtomicI16; 2] = [AtomicI16::new(0), AtomicI16::new(0)];
 
 fn keep_right_stick(axis: sdl::SDL_GamepadAxis, value: i16) {
@@ -441,6 +441,12 @@ pub fn right_stick() -> [f32; 2] {
 /// Elsewhere the window's reading does no harm and stays as the fallback for a controller SDL
 /// doesn't open.
 pub fn window_stays_off() -> bool {
+    // Linux has no window reading to fall back on once WebKitGTK's own is off (see webkit_pads):
+    // everything comes from the launcher there, the right stick for Big Picture's box tilt too.
+    #[cfg(target_os = "linux")]
+    if crate::webkit_pads::off() {
+        return true;
+    }
     if !cfg!(windows) {
         return false;
     }
@@ -866,7 +872,8 @@ mod tests {
     }
 
     /// Only Windows has the Xbox Wireless Adapter trouble (#496): elsewhere the window keeps
-    /// its own controller reading as the fallback.
+    /// its own controller reading as the fallback, unless it has none (Linux, once the window is
+    /// made: see webkit_pads; no window is made here).
     #[test]
     #[cfg(not(windows))]
     fn the_window_reads_controllers_outside_windows() {
