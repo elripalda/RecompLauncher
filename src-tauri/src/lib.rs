@@ -4350,10 +4350,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
-    let mut run_p = p.clone();
-    if let Some(m) = main.as_ref().filter(|_| from_kept) {
-        inputs::leave_out(&mut run_p, std::slice::from_ref(&m.id));
-    }
+    let run_p = match main.as_ref().filter(|_| from_kept) {
+        Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
+        None => p.clone(),
+    };
     inputs::resolve(&run_p, &g, &st.dir).map_err(Error::Msg)?;
     if let Some(pr) = &p.prepare {
         required_ticked(&st.dir, pr, &g)?;
@@ -6428,9 +6428,25 @@ pub(crate) fn plays_as_set_up(st: &App, recomp: &str, g: &Installed, game: Optio
 /// aren't taken for misspelled ones.
 fn without_freed(p: &profile::Profile, rows: &[inputs::Row]) -> profile::Profile {
     let mut now = p.clone();
+    inputs::leave_out(&mut now, &freed(p, rows));
+    now
+}
+
+/// The files the player picks that aren't optional and have no file now.
+fn freed(p: &profile::Profile, rows: &[inputs::Row]) -> Vec<String> {
     let has = |id: &str| rows.iter().any(|r| r.id == id && r.path.is_some());
-    let freed: Vec<String> = p.inputs.iter().filter(|i| i.picked() && !i.optional && !has(&i.id)).map(|i| i.id.clone()).collect();
-    inputs::leave_out(&mut now, &freed);
+    p.inputs.iter().filter(|i| i.picked() && !i.optional && !has(&i.id)).map(|i| i.id.clone()).collect()
+}
+
+/// The setup step run again from what it kept (prepare.keeps_copy): without the copy, and without
+/// the files picked for an earlier setup and gone since, as Play leaves them out (Tera Recomp's
+/// update, keys and firmware, which its copy's format asked for). One never picked, like a file
+/// a new release asks for, is still asked for.
+fn from_kept_run(p: &profile::Profile, g: &Installed, rows: &[inputs::Row], main: &str) -> profile::Profile {
+    let mut gone = vec![main.to_string()];
+    gone.extend(freed(p, rows).into_iter().filter(|id| id != main && g.setup_inputs.contains_key(id)));
+    let mut now = p.clone();
+    inputs::leave_out(&mut now, &gone);
     now
 }
 
@@ -12280,6 +12296,69 @@ mod tests {
         assert_eq!(now.inputs.len(), 1);
         assert!(now.skipped_inputs.is_empty());
         let _ = std::fs::remove_file(dump);
+    }
+
+    /// Tera Recomp's shape: its copy's format asks for the update, the keys and the firmware, and
+    /// the setup step builds again from what it kept (prepare.keeps_copy).
+    fn kept_switch_game(test: &str) -> (crate::profile::Profile, Installed, PathBuf) {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "inputs": [
+                { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["update", "prod-keys", "firmware"] }] },
+                { "id": "update", "label": "The update", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] },
+                { "id": "prod-keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+                { "id": "firmware", "label": "Firmware folder", "role": "other", "formats": [{ "type": "folder" }] }
+            ],
+            "prepare": { "program": ["build.sh"], "args": ["--game={input:game}", "--update={input:update}", "--keys={input:prod-keys}", "--fw={input:firmware}", "--dest={install}/game"], "keeps_copy": true },
+            "start": { "program": ["game.sh"] }
+        }))
+        .unwrap();
+        let dir = std::env::temp_dir().join(format!("rl-kept-run-{test}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut g = Installed { path: dir.join("install"), ..Default::default() };
+        for (id, name) in [("game", "game.xci"), ("update", "update.nsp"), ("prod-keys", "prod.keys"), ("firmware", "firmware")] {
+            g.setup_inputs.insert(id.into(), dir.join(name));
+        }
+        (p, g, dir)
+    }
+
+    #[test]
+    fn a_rebuild_from_what_it_kept_leaves_out_the_files_picked_before_and_gone() {
+        let (p, g, dir) = kept_switch_game("gone");
+        let rows = crate::inputs::rows(&p, &g, &dir).unwrap();
+        let now = super::from_kept_run(&p, &g, &rows, "game");
+        let mut left: Vec<String> = now.skipped_inputs.clone();
+        left.sort();
+        assert_eq!(left, ["firmware", "game", "prod-keys", "update"]);
+        assert_eq!(crate::inputs::validate(&now), Ok(()));
+        assert_eq!(crate::inputs::resolve(&now, &g, &dir), Ok(Default::default()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_from_what_it_kept_still_passes_a_file_the_player_has() {
+        let (p, g, dir) = kept_switch_game("kept");
+        let update = dir.join("update.nsp");
+        std::fs::write(&update, b"update").unwrap();
+        let rows = crate::inputs::rows(&p, &g, &dir).unwrap();
+        let now = super::from_kept_run(&p, &g, &rows, "game");
+        assert!(!now.skipped_inputs.contains(&"update".to_string()));
+        let paths = crate::inputs::resolve(&now, &g, &dir).unwrap();
+        assert_eq!(paths.get("update"), Some(&update));
+        assert_eq!(paths.len(), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_rebuild_from_what_it_kept_still_asks_for_a_file_never_picked() {
+        let (p, mut g, dir) = kept_switch_game("never");
+        g.setup_inputs.remove("prod-keys");
+        let rows = crate::inputs::rows(&p, &g, &dir).unwrap();
+        let now = super::from_kept_run(&p, &g, &rows, "game");
+        assert!(!now.skipped_inputs.contains(&"prod-keys".to_string()));
+        assert_eq!(crate::inputs::resolve(&now, &g, &dir), Err("Choose prod.keys before continuing.".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
