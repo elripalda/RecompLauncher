@@ -732,8 +732,10 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
             checkin(&a, &sid, json!({})).await;
         }
     });
-    // A ReXGlue recomp (Xbox 360) without the library: its own unlock file.
-    if s.origin == "x360" {
+    // An Xbox 360 recomp without the library: ReXGlue's unlock file, or the game's own, read as
+    // its list's reader says. Any other game the website has a reader for is watched the same way.
+    let reader = reader_of(s.id, list.as_ref());
+    if s.origin == "x360" || reader.is_some() {
         let (rx_tx, rx_rx) = tokio::sync::oneshot::channel::<()>();
         live(|m| { if let Some(l) = m.get_mut(s.id) { l.stop.push(rx_tx); } });
         // The title id: the catalog's, or the game's list's, until the disc says (the disc wins).
@@ -743,7 +745,7 @@ pub fn start(app: &AppHandle, s: Start) -> Option<String> {
         }
         let (done_tx, done_rx) = tokio::sync::oneshot::channel::<()>();
         live(|m| { if let Some(l) = m.get_mut(s.id) { l.rex_done = Some(done_rx); } });
-        let w = RexWatch { game: s.id.into(), pid_key: s.play_id.into(), install: s.install.to_path_buf(), started, catalog_folder: s.catalog_folder.clone(), title, roots: s.roots.clone() };
+        let w = RexWatch { game: s.id.into(), pid_key: s.play_id.into(), install: s.install.to_path_buf(), started, catalog_folder: s.catalog_folder.clone(), title, roots: s.roots.clone(), reader, disc: s.origin == "x360" };
         tauri::async_runtime::spawn(rex_watch(app.clone(), w, rx_rx, done_tx));
     }
     // A fresh list for next time (and this time, if it arrives before the game says hello).
@@ -1887,6 +1889,113 @@ struct RexWatch {
     /// The game's title id (from default.xex): its unlock file is achievements/<it>.toml.
     title: Option<String>,
     roots: Vec<PathBuf>,
+    /// The game keeps its unlocks in a file of its own: how that's found and read (its list's
+    /// `reader`, from the website). ReXGlue's file isn't looked for then.
+    reader: Option<crate::ach_reader::Reader>,
+    /// An Xbox 360 game: its achievement table is looked for on its disc.
+    disc: bool,
+}
+
+/// The reader in a game's list, when the website gave it one: the game keeps its unlocks in a
+/// file of its own (see ach_reader.rs). One this launcher can't use (a layout added after it was
+/// made) is passed over, with a line in the game's log.
+fn reader_of(game: &str, list: Option<&Value>) -> Option<crate::ach_reader::Reader> {
+    let r = list?.get("reader").filter(|r| r.is_object())?;
+    match crate::ach_reader::Reader::from_json(r) {
+        Ok(x) => Some(x),
+        Err(e) => {
+            log_line(game, "*", &format!("this launcher can't use the list's reader ({e})"));
+            None
+        }
+    }
+}
+
+/// The same, from the list the game is running with, else the last copy kept.
+fn reader_now(dir: &Path, game: &str) -> Option<crate::ach_reader::Reader> {
+    let list = live(|m| m.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(dir, game));
+    reader_of(game, list.as_ref())
+}
+
+/// The folders a reader's places start with on this PC (the same ones `expand` knows). On Linux
+/// and macOS a Windows game played here keeps its AppData and Documents in the shared prefix, so
+/// those are looked in as well.
+fn reader_places(install: &Path) -> Vec<crate::ach_reader::Places> {
+    use crate::ach_reader::Places;
+    #[cfg(test)]
+    if NO_ROOTS.with(|c| c.get()) {
+        return vec![Places { game: install.to_path_buf(), ..Default::default() }];
+    }
+    #[allow(unused_mut)]
+    let mut out = vec![Places {
+        game: install.to_path_buf(),
+        appdata: std::env::var_os("APPDATA").map(PathBuf::from).or_else(dirs::config_dir),
+        localappdata: std::env::var_os("LOCALAPPDATA").map(PathBuf::from).or_else(dirs::data_local_dir),
+        home: dirs::home_dir(),
+        documents: dirs::document_dir(),
+    }];
+    #[cfg(all(unix, not(target_os = "android")))]
+    if let Some(u) = crate::proton::windows_user().filter(|u| u.is_dir()) {
+        out.push(Places { game: PathBuf::new(), appdata: Some(u.join("AppData").join("Roaming")), localappdata: Some(u.join("AppData").join("Local")), documents: Some(u.join("Documents")), home: Some(u) });
+    }
+    out
+}
+
+/// A game's own unlock file by its reader: in its places, and where it was found before (or the
+/// player showed). The newest when there are several (the profile being played).
+fn find_own_file(r: &crate::ach_reader::Reader, install: &Path, remembered: Option<&str>) -> Option<PathBuf> {
+    let mut files: Vec<PathBuf> = reader_places(install).iter().flat_map(|at| r.candidates(at)).collect();
+    if let Some(f) = remembered {
+        files.extend(r.in_folder(&expand(f, install)));
+    }
+    newest(one_each(files))
+}
+
+/// The game's unlock file, whichever kind it keeps.
+fn find_file(w: &RexWatch, remembered: Option<&str>) -> Option<PathBuf> {
+    match &w.reader {
+        Some(r) => find_own_file(r, &w.install, remembered),
+        None => find_unlock_file(w, remembered),
+    }
+}
+
+/// The unlocks in a game's unlock file: ReXGlue's layout, or the game's own by its reader.
+fn unlocks_in(reader: Option<&crate::ach_reader::Reader>, bytes: &[u8]) -> BTreeMap<u32, u64> {
+    match reader {
+        Some(r) => r.read(bytes, NATIVE_ID_MAX, parse_unlock_file),
+        None => parse_unlock_file(&String::from_utf8_lossy(bytes)),
+    }
+}
+
+/// The file read now. None when it can't be read (or is far too big to be an unlock file).
+async fn read_unlocks(f: &Path, reader: Option<&crate::ach_reader::Reader>) -> Option<BTreeMap<u32, u64>> {
+    if tokio::fs::metadata(f).await.map(|m| m.len() > crate::ach_reader::MAX_BYTES).unwrap_or(true) {
+        return None;
+    }
+    tokio::fs::read(f).await.ok().map(|b| unlocks_in(reader, &b))
+}
+
+/// The folder kept for next time, and sent to the website: ReXGlue's user folder (its file is in
+/// achievements/ there), or the folder a game's own file is in.
+fn found_folder(f: &Path, w: &RexWatch) -> String {
+    let p = if w.reader.is_some() { f.parent() } else { f.parent().and_then(|p| p.parent()) };
+    p.map(|p| unexpand(p, &w.install)).unwrap_or_default()
+}
+
+/// A number from a game's own file as the list's id: a native list can give its achievements its
+/// own ids ("native" says which is which).
+fn listed_id(list: Option<&Value>, nid: u32) -> u32 {
+    list.map(entries).unwrap_or_default().iter().find(|a| num(a, "native") == Some(nid as u64)).and_then(|a| num(a, "id")).map(|x| x as u32).unwrap_or(nid)
+}
+
+/// An unlock read from the game's file while it runs. One from a game's own file goes by the
+/// list's id, and one from before keeps the time the file gives it.
+fn record_read(app: &AppHandle, w: &RexWatch, id: u32, at: u64, earlier: bool, why: Option<&str>) {
+    if w.reader.is_none() {
+        return record(app, &w.game, id, "native", None, earlier, why);
+    }
+    let Some(ctx) = rec_ctx(&w.game) else { return };
+    let id = listed_id(ctx.list.as_ref(), id);
+    record_with(app, &w.game, ctx, id, "native", None, earlier, why, (earlier && at != 0).then_some(at));
 }
 
 /// `[unlocked.<id>]` sections and their `filetime`, from ReXGlue's achievements/<TITLE ID>.toml.
@@ -2121,6 +2230,10 @@ fn newest(files: Vec<PathBuf>) -> Option<PathBuf> {
 /// found: the game opens (and a ReXGlue game maps) its disc image or files as it loads.
 const TABLE_TRIES: [u64; 9] = [0, 4, 10, 20, 35, 60, 120, 240, 480];
 
+/// The seconds after the game starts at which its list is looked at again for a reader, while no
+/// unlock file has turned up: the first time a game is played, its list arrives after it started.
+const READER_TRIES: [u64; 3] = [8, 30, 90];
+
 /// The game's own achievement table from the player's copy: first the game's folder and the copies
 /// kept aside, then the paths in the game's own settings, then whatever the running game has open.
 fn table_now(install: &Path, roots: &[PathBuf], pid: Option<u32>, picked: Option<PathBuf>) -> Option<crate::xex::Table> {
@@ -2221,11 +2334,11 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
     let roots = std::mem::take(&mut w.roots);
     // The table, looked for now and again on TABLE_TRIES while the game runs, until found.
     let mut table_try = 1usize;
-    let mut table_done = false;
+    let mut table_done = !w.disc;
     let started_at = Instant::now();
     let pid_of = |app: &AppHandle, key: &str| app.state::<App>().pids.lock().unwrap().get(key).copied();
     let picked = with_store(&dir, |d| (d.disc.get(&w.game).map(PathBuf::from), false));
-    {
+    if w.disc {
         let (install, roots2, pid, pk) = (w.install.clone(), roots.clone(), pid_of(&app, &w.pid_key), picked.clone());
         if let Ok(Some(t)) = tokio::task::spawn_blocking(move || table_now(&install, &roots2, pid, pk)).await {
             use_table(&app, &mut w, &t);
@@ -2233,14 +2346,21 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
         }
     }
     let mut remembered = with_store(&dir, |d| (d.found.get(&w.game).cloned(), false));
-    if w.title.is_none() {
+    if let Some(r) = &w.reader {
+        log_line(&w.game, "*", &format!("the game keeps its unlocks in a file of its own: looking for {}", r.places().join(", ")));
+    } else if w.title.is_none() {
         log_line(&w.game, "*", "the game's title id isn't known yet: its unlock file is looked for once its disc is found, or once the game writes one");
     }
     REX.lock().unwrap().insert(w.game.clone(), false);
     // What's there when the session starts: earlier unlocks.
-    let mut file = find_unlock_file(&w, remembered.as_deref());
+    let mut file = {
+        let (w2, rem) = (w.copy(), remembered.clone());
+        tokio::task::spawn_blocking(move || find_file(&w2, rem.as_deref())).await.ok().flatten()
+    };
+    // The list (and its reader) can arrive after the game started, the first time it's played.
+    let mut reader_try = 0usize;
     // Found without the title id: the only file in the remembered or catalog folder names it.
-    if w.title.is_none() {
+    if w.title.is_none() && w.reader.is_none() {
         if let Some(t) = file.as_deref().and_then(title_of_unlock_file) {
             log_line(&w.game, "*", &format!("the only unlock file in its folder is {t}.toml, so that's its title id"));
             crate::trail::note(format!("Achievements {}: title {t}, from the only unlock file in its folder", w.game));
@@ -2259,21 +2379,21 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
     let mut recent: VecDeque<Instant> = VecDeque::new();
     loop {
         if let Some(f) = &file {
-            if let Ok(text) = tokio::fs::read_to_string(f).await {
-                let now_entries = parse_unlock_file(&text);
+            if let Some(now_entries) = read_unlocks(f, w.reader.as_ref()).await {
                 if first_sight {
                     first_sight = false;
                     REX.lock().unwrap().insert(w.game.clone(), true);
-                    let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &w.install)).unwrap_or_default();
-                    log_line(&w.game, "*", &format!("ReXGlue unlock file: {}", unexpand(f, &w.install)));
+                    let folder = found_folder(f, &w);
+                    let kind = if w.reader.is_some() { "the game's own unlock file" } else { "ReXGlue unlock file" };
+                    log_line(&w.game, "*", &format!("{kind}: {}", unexpand(f, &w.install)));
                     let changed = with_store(&dir, |d| { let c = d.found.get(&w.game) != Some(&folder); d.found.insert(w.game.clone(), folder.clone()); (c, c) });
                     if changed {
-                        crate::trail::note(format!("Achievements {}: ReXGlue unlock file in {folder}", w.game));
+                        crate::trail::note(format!("Achievements {}: {kind} in {folder}", w.game));
                     }
                     // Already there: from before this session.
                     for (id, at) in &now_entries {
                         if from_before(*at, w.started, begun.elapsed().as_secs()) {
-                            record(&app, &w.game, *id, "native", None, true, None);
+                            record_read(&app, &w, *id, *at, true, None);
                             known.insert(*id, *at);
                         }
                     }
@@ -2292,9 +2412,26 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
                     for (id, at) in new {
                         known.insert(id, at);
                         let old = at != 0 && at + 60 < w.started;
-                        record(&app, &w.game, id, "native", None, old, if burst { Some("save_loaded") } else { None });
+                        record_read(&app, &w, id, at, old, if burst { Some("save_loaded") } else { None });
                     }
                 }
+            }
+        } else if w.reader.is_some() {
+            // Not there yet: most games make theirs with the first unlock.
+            if look_now || since_look.elapsed().as_secs() >= if begun.elapsed().as_secs() < 120 { 10 } else { 30 } {
+                look_now = false;
+                since_look = Instant::now();
+                // The player may have shown the folder meanwhile.
+                remembered = with_store(&dir, |d| (d.found.get(&w.game).cloned(), false));
+                let (w2, rem) = (w.copy(), remembered.clone());
+                file = tokio::task::spawn_blocking(move || find_file(&w2, rem.as_deref())).await.ok().flatten();
+            }
+        } else if reader_try < READER_TRIES.len() && begun.elapsed().as_secs() >= READER_TRIES[reader_try] {
+            reader_try += 1;
+            if let Some(r) = reader_now(&dir, &w.game) {
+                log_line(&w.game, "*", &format!("the game's list says it keeps its unlocks in a file of its own: looking for {}", r.places().join(", ")));
+                w.reader = Some(r);
+                look_now = true;
             }
         } else if w.title.is_none() && begun.elapsed().as_secs() >= 20 && since_look.elapsed().as_secs() >= 20 {
             // No disc and no title: the unlock file the game writes names it.
@@ -2326,7 +2463,7 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
             if let Ok(Some(t)) = tokio::task::spawn_blocking(move || table_now(&install, &roots2, pid, pk)).await {
                 // The disc wins: an unlock file named after another title id is another game's.
                 // It's dropped (and the folder it was in forgotten), and this game's is looked for.
-                let unlock_title = file.as_deref().and_then(title_of_unlock_file);
+                let unlock_title = file.as_deref().filter(|_| w.reader.is_none()).and_then(title_of_unlock_file);
                 if unlock_title.as_ref().map(|u| !t.title_id.is_empty() && !u.eq_ignore_ascii_case(&t.title_id)).unwrap_or(false) {
                     log_line(&w.game, "*", &format!("the disc is title {}, so the unlock file {} isn't this game's: looking for {}.toml", t.title_id, unlock_title.unwrap_or_default(), t.title_id));
                     file = None;
@@ -2349,7 +2486,11 @@ async fn rex_watch(app: AppHandle, mut w: RexWatch, mut stop: tokio::sync::onesh
         if file.is_none() && !said_missing && begun.elapsed().as_secs() >= 600 {
             said_missing = true;
             let roots: Vec<String> = search_roots().iter().map(|r| unexpand(r, &w.install)).collect();
-            crate::trail::note(format!("Achievements {}: no unlock file after 10 minutes (title {}); looked in the game's folder{}{}, {}", w.game, w.title.as_deref().unwrap_or("unknown"), w.catalog_folder.as_deref().map(|f| format!(", {f}")).unwrap_or_default(), remembered.as_deref().map(|f| format!(", {f}")).unwrap_or_default(), roots.join(", ")));
+            if let Some(r) = &w.reader {
+                crate::trail::note(format!("Achievements {}: no unlock file after 10 minutes; the game keeps its own, looked for as {}{}", w.game, r.places().join(", "), remembered.as_deref().map(|f| format!(", and in {f}")).unwrap_or_default()));
+            } else {
+                crate::trail::note(format!("Achievements {}: no unlock file after 10 minutes (title {}); looked in the game's folder{}{}, {}", w.game, w.title.as_deref().unwrap_or("unknown"), w.catalog_folder.as_deref().map(|f| format!(", {f}")).unwrap_or_default(), remembered.as_deref().map(|f| format!(", {f}")).unwrap_or_default(), roots.join(", ")));
+            }
         }
         if ctx_at.elapsed().as_secs() >= 10 {
             ctx_at = Instant::now();
@@ -2378,13 +2519,16 @@ fn from_before(at: u64, started: u64, secs_in: u64) -> bool {
 impl RexWatch {
     /// For a look on another thread (no roots: those are only for the table).
     fn copy(&self) -> RexWatch {
-        RexWatch { game: self.game.clone(), pid_key: self.pid_key.clone(), install: self.install.clone(), started: self.started, catalog_folder: self.catalog_folder.clone(), title: self.title.clone(), roots: vec![] }
+        RexWatch { game: self.game.clone(), pid_key: self.pid_key.clone(), install: self.install.clone(), started: self.started, catalog_folder: self.catalog_folder.clone(), title: self.title.clone(), roots: vec![], reader: self.reader.clone(), disc: self.disc }
     }
 }
 
 /// The unlock file the game wrote by the time it closed: this game's (or, without a title id,
 /// the only one changed during the session), changed since the session started. Pure, for tests.
 fn file_after_close(w: &RexWatch, seen: Option<PathBuf>, remembered: Option<&str>) -> Option<PathBuf> {
+    if w.reader.is_some() {
+        return seen.filter(|f| f.exists()).or_else(|| find_file(w, remembered)).filter(|f| changed_since(f, w.started));
+    }
     match &w.title {
         Some(_) => seen.filter(|f| f.exists()).or_else(|| find_unlock_file(w, remembered)).filter(|f| changed_since(f, w.started)),
         None => seen.filter(|f| changed_since(f, w.started)).or_else(|| unlock_file_since(w, remembered)),
@@ -2392,8 +2536,8 @@ fn file_after_close(w: &RexWatch, seen: Option<PathBuf>, remembered: Option<&str
 }
 
 /// What's new in the file since the watch last read it (the entries already known stay out).
-fn new_entries(text: &str, known: &BTreeMap<u32, u64>) -> Vec<(u32, u64)> {
-    parse_unlock_file(text).into_iter().filter(|(id, _)| !known.contains_key(id)).collect()
+fn new_entries(read: BTreeMap<u32, u64>, known: &BTreeMap<u32, u64>) -> Vec<(u32, u64)> {
+    read.into_iter().filter(|(id, _)| !known.contains_key(id)).collect()
 }
 
 /// After the game closed: some games write their unlocks as they go. A few seconds, the same
@@ -2409,7 +2553,7 @@ async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, kn
     let mut file_known = had;
     if let Some(f) = found {
         file_known = true;
-        if w.title.is_none() {
+        if w.title.is_none() && w.reader.is_none() {
             if let Some(t) = title_of_unlock_file(&f) {
                 crate::trail::note(format!("Achievements {}: title {t}, from the unlock file the game wrote as it closed", w.game));
                 w.title = Some(t.clone());
@@ -2418,13 +2562,15 @@ async fn after_close(app: &AppHandle, mut w: RexWatch, seen: Option<PathBuf>, kn
                 }
             }
         }
-        let folder = f.parent().and_then(|p| p.parent()).map(|p| unexpand(p, &w.install)).unwrap_or_default();
+        let folder = found_folder(&f, &w);
         with_store(&dir, |d| { let c = d.found.get(&w.game) != Some(&folder); d.found.insert(w.game.clone(), folder.clone()); (c, c) });
-        if let (Ok(text), Some(c)) = (tokio::fs::read_to_string(&f).await, ctx.clone()) {
-            let new = new_entries(&text, &known);
+        if let (Some(read), Some(c)) = (read_unlocks(&f, w.reader.as_ref()).await, ctx.clone()) {
+            let new = new_entries(read, &known);
             for (id, at) in &new {
                 let old = *at != 0 && *at + 60 < w.started;
-                record_with(app, &w.game, c.clone(), *id, "native", None, old, None, (*at != 0).then_some(*at));
+                // A game's own file goes by the list's ids.
+                let id = if w.reader.is_some() { listed_id(c.list.as_ref(), *id) } else { *id };
+                record_with(app, &w.game, c.clone(), id, "native", None, old, None, (*at != 0).then_some(*at));
             }
             crate::trail::note(format!("Achievements {}: unlock file read after the game closed ({}, {} new)", w.game, unexpand(&f, &w.install), new.len()));
         }
@@ -2839,6 +2985,22 @@ pub async fn ach_set_folder(app: AppHandle, id: String, path: String, install: O
     let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
     let title = with_store(&dir, |d| (d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone()), false));
     let place = PathBuf::from(&path);
+    if let Some(r) = reader_now(&dir, &id) {
+        // A game that keeps its own file: that file, in the folder shown or the folders in it.
+        let found = tokio::task::spawn_blocking(move || newest(r.in_folder(&place)).map(|f| { let n = std::fs::read(&f).map(|b| unlocks_in(Some(&r), &b).len()).unwrap_or(0); (f, n) })).await.map_err(|e| Error::Msg(e.to_string()))?;
+        let Some((f, count)) = found else { return Ok(json!({"ok": false, "several": false})) };
+        let install = install.map(PathBuf::from).unwrap_or_default();
+        let folder = f.parent().map(|p| unexpand(p, &install)).unwrap_or_default();
+        with_store(&dir, |d| {
+            d.found.insert(id.clone(), folder.clone());
+            d.missing.remove(&id);
+            ((), true)
+        });
+        log_line(&id, "*", &format!("the player showed the game's own unlock file: {}", unexpand(&f, &install)));
+        crate::trail::note(format!("Achievements {id}: the player showed the unlock file's folder ({folder}, {count} unlocks in it)"));
+        let _ = app.emit("ach-changed", json!({"game": id}));
+        return Ok(json!({"ok": true, "count": count}));
+    }
     let files = tokio::task::spawn_blocking(move || unlock_files_from(&place)).await.map_err(|e| Error::Msg(e.to_string()))?;
     let pick = match &title {
         Some(t) => files.iter().find(|f| is_title_file(f, t)).cloned(),
@@ -3053,7 +3215,15 @@ pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>)
         ((d.found.get(&id).cloned(), title), true)
     });
     let install = install.map(PathBuf::from).unwrap_or_default();
-    let file = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref()));
+    let file = match reader_now(&dir, &id) {
+        // A game that keeps its own file. One that holds more than unlocks (its saves) stays put.
+        Some(r) if !r.movable() => None,
+        Some(r) => {
+            let inst = install.clone();
+            tokio::task::spawn_blocking(move || find_own_file(&r, &inst, found.as_deref())).await.ok().flatten()
+        }
+        None => found.and_then(|f| known_unlock_file(&f, &install, title.as_deref())),
+    };
     let mut set_aside = None;
     let mut file_error = false;
     if let Some(f) = file {
@@ -3624,13 +3794,98 @@ mod tests {
         let at = now() - 30;
         unlock(&saves, "4D5307E6", &format!("[unlocked.1]\nfiletime = {}\n[unlocked.2]\nfiletime = {}\n", ft(at), ft(at)));
         let f = file_after_close(&w, None, Some(&remembered)).unwrap();
-        let new = new_entries(&std::fs::read_to_string(&f).unwrap(), &BTreeMap::new());
+        let new = new_entries(parse_unlock_file(&std::fs::read_to_string(&f).unwrap()), &BTreeMap::new());
         assert_eq!(new, vec![(1, at), (2, at)]);
         assert!(new.iter().all(|(_, a)| !from_before(*a, w.started, 9999) || *a + 60 >= w.started));
         // What the watch already had isn't new again.
         let known: BTreeMap<u32, u64> = [(1, at)].into_iter().collect();
-        assert_eq!(new_entries(&std::fs::read_to_string(&f).unwrap(), &known), vec![(2, at)]);
+        assert_eq!(new_entries(parse_unlock_file(&std::fs::read_to_string(&f).unwrap()), &known), vec![(2, at)]);
         let _ = (std::fs::remove_dir_all(&install), std::fs::remove_dir_all(&saves));
+    }
+
+    /// Unleashed Recompiled's reader, as the website sends it with the game's list.
+    fn own_reader() -> crate::ach_reader::Reader {
+        crate::ach_reader::Reader::from_json(&json!({"files": ["{game}/**/save/ACH-DATA", "%APPDATA%/UnleashedRecomp/save/ACH-DATA"], "format": "records",
+            "magic": "41434820", "header": 16, "record": 16, "id": {"at": 0, "bytes": 2}, "time": {"at": 2, "bytes": 8, "unit": "unix"}, "end": "zero"})).unwrap()
+    }
+    /// The game's ACH-DATA with these unlocks (id, Unix time).
+    fn own_file(f: &Path, unlocks: &[(u16, u64)]) {
+        let mut b = b"ACH ".to_vec();
+        b.extend([1u32, 0, 0].iter().flat_map(|v| v.to_le_bytes()));
+        for i in 0..50 {
+            let (id, at) = unlocks.get(i).copied().unwrap_or((0, 0));
+            b.extend(id.to_le_bytes());
+            b.extend(at.to_le_bytes());
+            b.extend([0u8; 6]);
+        }
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, b).unwrap();
+    }
+
+    #[test]
+    fn a_game_with_a_reader_has_its_own_file_found_and_read_not_rexglues() {
+        let (install, saves) = (tmp("own-i"), tmp("own-s"));
+        let w = RexWatch { reader: Some(own_reader()), title: Some("53450812".into()), started: now(), ..watch(&install, None) };
+        // A ReXGlue file named after its title id isn't what this game writes: not taken.
+        unlock(&install.join("user"), "53450812", "[unlocked.24]\n");
+        assert!(find_file(&w, None).is_none());
+        // Its own file, next to the game.
+        let f = install.join("save").join("ACH-DATA");
+        let at = now() - 86_400;
+        own_file(&f, &[(24, at), (31, at + 5)]);
+        assert_eq!(find_file(&w, None).as_deref(), Some(f.as_path()));
+        let read = unlocks_in(w.reader.as_ref(), &std::fs::read(&f).unwrap());
+        assert_eq!(read, BTreeMap::from([(24, at), (31, at + 5)]));
+        // There when the session starts: from before, with the time the file gives.
+        assert!(read.iter().all(|(_, a)| from_before(*a, w.started, 1)));
+        // The folder kept (and sent to the website) is the one the file is in.
+        assert_eq!(found_folder(&f, &w), format!("{{game}}{}save", std::path::MAIN_SEPARATOR));
+        // A file in a folder the player showed (a mod's saves) is found there, and the newest wins.
+        let g = saves.join("mods").join("Mine").join("save").join("ACH-DATA");
+        own_file(&g, &[(24, at)]);
+        age(&f, 3600);
+        assert_eq!(find_file(&w, Some(&saves.to_string_lossy())).as_deref(), Some(g.as_path()));
+        // Without a reader the same watch reads ReXGlue's file as it always did.
+        let rex = RexWatch { reader: None, ..w.copy() };
+        assert!(find_file(&rex, None).is_some_and(|x| title_of_unlock_file(&x).as_deref() == Some("53450812")));
+        assert_eq!(found_folder(&install.join("user").join("achievements").join("53450812.toml"), &rex), format!("{{game}}{}user", std::path::MAIN_SEPARATOR));
+        let _ = (std::fs::remove_dir_all(&install), std::fs::remove_dir_all(&saves));
+    }
+
+    #[test]
+    fn a_games_own_file_written_as_it_closes_is_read_after() {
+        let install = tmp("own-close");
+        let w = RexWatch { reader: Some(own_reader()), started: now().saturating_sub(3600), ..watch(&install, None) };
+        assert!(file_after_close(&w, None, None).is_none());
+        let f = install.join("bin").join("save").join("ACH-DATA");
+        let at = now() - 30;
+        own_file(&f, &[(24, at), (25, at)]);
+        assert_eq!(file_after_close(&w, None, None).as_deref(), Some(f.as_path()));
+        let known: BTreeMap<u32, u64> = [(24, at)].into_iter().collect();
+        assert_eq!(new_entries(unlocks_in(w.reader.as_ref(), &std::fs::read(&f).unwrap()), &known), vec![(25, at)]);
+        // One that hasn't changed since the session started has nothing new in it.
+        age(&f, 7200);
+        assert!(file_after_close(&w, Some(f.clone()), None).is_none());
+        let _ = std::fs::remove_dir_all(&install);
+    }
+
+    #[test]
+    fn a_number_from_a_games_own_file_goes_by_the_lists_id() {
+        let list = json!({"source": "native", "achievements": [{"id": 1, "native": 24, "title": "A"}, {"id": 31, "title": "B"}]});
+        assert_eq!(listed_id(Some(&list), 24), 1);
+        assert_eq!(listed_id(Some(&list), 31), 31);
+        assert_eq!(listed_id(Some(&list), 40), 40);
+        assert_eq!(listed_id(None, 24), 24);
+    }
+
+    #[test]
+    fn a_lists_reader_is_used_and_one_this_launcher_cant_read_is_passed_over() {
+        let good = json!({"source": "native", "reader": {"files": ["{game}/save/ACH-DATA"], "format": "rex"}});
+        assert!(reader_of("g", Some(&good)).is_some());
+        assert!(reader_of("g", Some(&json!({"source": "native"}))).is_none());
+        assert!(reader_of("g", Some(&json!({"source": "native", "reader": {"files": ["{game}/a"], "format": "from-the-future"}}))).is_none());
+        assert!(reader_of("g", Some(&json!({"source": "native", "reader": "ACH-DATA"}))).is_none());
+        assert!(reader_of("g", None).is_none());
     }
 
     #[test]
@@ -3666,7 +3921,7 @@ mod tests {
 
     fn watch(install: &Path, title: Option<&str>) -> RexWatch {
         NO_ROOTS.with(|c| c.set(true));
-        RexWatch { game: "g".into(), pid_key: "g".into(), install: install.to_path_buf(), started: 0, catalog_folder: None, title: title.map(str::to_string), roots: vec![] }
+        RexWatch { game: "g".into(), pid_key: "g".into(), install: install.to_path_buf(), started: 0, catalog_folder: None, title: title.map(str::to_string), roots: vec![], reader: None, disc: true }
     }
 
     #[test]
@@ -3842,7 +4097,7 @@ mod tests {
         let m = parse_unlock_file(t);
         assert_eq!(m.keys().copied().collect::<Vec<u32>>(), vec![1, 65535]);
         assert_eq!(m[&65535], filetime_unix(133756200000000000));
-        assert!(new_entries(t, &BTreeMap::new()).iter().all(|(id, _)| *id <= NATIVE_ID_MAX));
+        assert!(new_entries(parse_unlock_file(t), &BTreeMap::new()).iter().all(|(id, _)| *id <= NATIVE_ID_MAX));
     }
 
     #[test]

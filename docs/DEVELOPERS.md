@@ -1533,6 +1533,34 @@ You don't have to write the list yourself. Players who know your game can build 
 - **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
 - **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.
 
+### Games that save their own achievements
+
+An Xbox 360 recomp on ReXGlue saves its unlocks in `achievements/<TITLE ID>.toml`, and RecompLauncher reads that file. A recomp that saves them in a file of its own (its own name, place or layout) can be read too, without the library and without a change in your game: the website keeps a small reader for the game, which says where the file is and how to read it, and sends it to the launcher with the game's list. Send us the file's place and layout (or a sample file) and we add it.
+
+A reader looks like this (Unleashed Recompiled's `ACH-DATA`):
+
+```json
+"reader": {
+  "files": ["{game}/**/save/ACH-DATA", "%APPDATA%/UnleashedRecomp/save/ACH-DATA"],
+  "format": "records",
+  "magic": "41434820",
+  "header": 16,
+  "record": 16,
+  "id": { "at": 0, "bytes": 2 },
+  "time": { "at": 2, "bytes": 8, "unit": "unix" },
+  "end": "zero"
+}
+```
+
+- `files`: where the file can be. Each place starts with `{game}` (the game's folder), `%APPDATA%`, `%LOCALAPPDATA%`, `%USERPROFILE%` or `%DOCUMENTS%` (on Linux and macOS these are the config, data, home and documents folders). A folder can be `*` (any one folder, such as a profile id) or `**` (any folders, up to four levels), and a name can have `*` in it. When several files are found, the newest is read.
+- `format`: how the file is written.
+  - `rex`: ReXGlue's own layout, in a place the launcher doesn't look by itself.
+  - `lines`: text with one unlock a line. `line` is a pattern with a group named `id` and, when the file has times, one named `time`: `"^(?P<id>\\d+)=(?P<time>\\d+)"`. `time` says how the time is written: `unix` (seconds), `unix_ms`, `filetime`, `local` (`2026-12-01 18:30:05` in the PC's own time) or `utc` (the same text in UTC). `"id_hex": true` reads ids written in hex.
+  - `records`: a binary file. `header` bytes first (it may start with `magic`, written in hex), then records of `record` bytes each. `id`, `time` (`unit`: `unix`, `unix_ms` or `filetime`), `flag` (a record only counts when the number has a bit of `mask` set) and `count` (in the header: how many records there are) each say where the number starts (`at`) and how many `bytes` it is. Numbers are little-endian unless `"big": true`. `"end": "zero"` stops at the first record whose id is 0.
+- `"shared": true`: the file holds more than unlocks (the saves too), so Reset in the Achievements tab leaves it where it is.
+
+The ids in the file are the game's own achievement ids. Unlocks that were already in the file when a session starts are kept as earlier ones (never Ranked), with the time the file gives them. To try a reader before it's on the website, put it in your list's file in RecompLauncher's data folder, `achievements/dev-lists/<game>.json`.
+
 ### RetroAchievements (casual)
 
 RetroAchievements lets recomps and decomps use its existing achievement sets in casual mode. The Recomp Achievements library has an optional RetroAchievements part for this: players sign in to their own RetroAchievements account from your game's menu, and the same memory reading drives both systems. It fits recomps of console games whose memory RetroAchievements sets read (N64 and similar). Decomps that use events, and Xbox 360 recomps, can't use it.
