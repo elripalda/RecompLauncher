@@ -35,7 +35,12 @@ test('a picked profile input named "game" is changed by choosing again, with the
 
 test("a pointed-at cover isn't cut off where the clip can't be widened", () => {
   const css = read('app.css');
-  assert.match(css, /@supports not \(overflow-clip-margin:24px\)\{[^}]*\.shelf \.track>\.tile:is\(:hover,:focus-within,\.on\)\{content-visibility:visible\}/);
+  assert.match(css, /@supports not \(overflow-clip-margin:24px\)\{[^}]*\.grid>\.tile:is\(:hover,:focus-within,\.on\)\{content-visibility:visible\}/);
+});
+
+test('Home rows draw every cover, so scrolling never shows a row one cover at a time', () => {
+  const css = read('app.css');
+  assert.doesNotMatch(css, /\.shelf \.track>\.tile[^{]*\{[^}]*content-visibility:auto/);
 });
 
 test('a setup finished in the background says so only when its window is closed', () => {
