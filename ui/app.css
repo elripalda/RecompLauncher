@@ -1621,7 +1621,10 @@ body.light .acc-lv i::before{background:#D9A21B}
 .blocks i.on{background:linear-gradient(180deg,#5af7ef,#26c4bd);box-shadow:0 0 10px -2px rgba(52,242,232,.45)}
 .mc.cloud .blocks i.on{background:linear-gradient(180deg,#a9c8ff,#5f8fe0);box-shadow:0 0 10px -2px rgba(143,184,255,.4)}
 .slots{display:flex;flex-direction:column;gap:8px}
-.slot{display:flex;align-items:center;gap:8px;padding-right:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background-color .15s;animation:rise .38s var(--ease) both;animation-delay:calc(min(var(--i),12) * 22ms)}
+/* Each row rises in once, then lets go of the animation (backwards, not both): one that kept its last
+   frame kept every row on a layer of its own, so a long list was that many layers to move on every
+   frame of a scroll. */
+.slot{display:flex;align-items:center;gap:8px;padding-right:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background-color .15s;animation:rise .38s var(--ease) backwards;animation-delay:calc(min(var(--i),12) * 22ms)}
 .slot:hover{border-color:var(--line2);background:var(--card2)}
 .slot-main{flex:1;min-width:0;display:flex;align-items:center;gap:16px;padding:12px 8px 12px 12px;border-radius:18px;text-align:left}
 .slot-main:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
