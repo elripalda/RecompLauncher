@@ -605,6 +605,17 @@ body.light .known-fix b{color:#127a45}
 .md-fold>summary::before{content:"▸ ";color:var(--cyan)}
 .md-fold[open]>summary{margin-bottom:10px}.md-fold[open]>summary::before{content:"▾ "}
 .md-fold>summary:hover{color:var(--ink)}
+/* A README's own layout: its centered parts, its pictures (badges stay in line with the words, a
+   big one fits the width), rules, struck-out words, tables of pictures, and room above a heading
+   its contents link to. */
+.md .md-c{text-align:center}
+.md img{max-width:100%;height:auto;vertical-align:middle}
+.md hr{height:0;margin:18px 0;border:0;border-top:1px solid var(--line)}
+.md s{color:var(--muted)}
+.md [data-md-h]{scroll-margin-top:96px}
+.md-grid table{table-layout:fixed}.md-grid td{text-align:center;vertical-align:middle}.md-grid tr:nth-child(even) td{background:none}
+.md-part>summary{width:auto;max-width:max-content}
+.rdm-b h2{font-size:19px;padding-bottom:8px;border-bottom:1px solid var(--line)}.rdm-b h3{font-size:17px}
 .about-game p{margin:0 0 12px;color:#d3d9e2;line-height:1.65}
 .about-game p.src{margin:6px 0 0;font-size:13px;color:var(--dim)}
 .card.rels{padding:6px}
