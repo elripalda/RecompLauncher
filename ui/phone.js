@@ -1375,7 +1375,7 @@
     loadReadme(a);
     const r = S.readme[a.repo];
     P.readme = id;
-    const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r)}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
+    const body = r === 'loading' || r === undefined ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading…'))}</span></div>` : r ? `<div class="ph-md md">${md(r, false, { base: window.readmeBase(a.repo) })}</div>` : `<p class="ph-mut" style="margin-top:12px;line-height:1.5">${esc(t('This project has no README to show.'))}</p>`;
     sheet(`<p class="ph-eyebrow">${esc(['README', devName(a)].filter(Boolean).join(' · '))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="project" data-id="${esc(a.id)}" style="margin-top:18px">${ic('globe', 's')}${esc(t('Open the Project Page'))}</button>`);
   }
   // Catalog's Sort: the orders to pick from, the one in use ticked.
@@ -2508,7 +2508,9 @@
     // A swipe or a long press already did its own thing: the tap that ends it does nothing.
     if (dragged || pressed) { dragged = false; pressed = false; e.preventDefault(); return; }
     if (e.target === el.scrim) return closeSheet();
-    // A link in a README opens in the browser.
+    // A link in a README opens in the browser; one to a heading in it goes there.
+    const jump = e.target.closest('.ph-md [data-md-go]');
+    if (jump) { e.preventDefault(); return window.mdJump(jump); }
     const link = e.target.closest('.ph-md [data-url]');
     if (link) { e.preventDefault(); return invoke('open_url', { url: link.dataset.url }).catch(fail); }
     const b = e.target.closest('button');
