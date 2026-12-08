@@ -682,14 +682,20 @@ fn own_saves(st: &App, id: &str) -> Option<crate::GamePick> {
 
 /// Where this game's saves are, best first.
 pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
+    spots_in(st, &crate::cached_catalog(st), id, g)
+}
+
+/// `spots_of` with the catalog already read. Reading it is a copy of the whole list, so the Saves
+/// page, which asks this for every installed game, reads it once for all of them: once per game
+/// took tens of seconds with many games installed.
+fn spots_in(st: &App, cat: &Value, id: &str, g: &Installed) -> Vec<Spot> {
     // Android: only the places the Android build keeps its saves in shared storage. The PC build's
     // (its profile, a recomp's games, the player's picks) are other files, in folders a phone
     // doesn't have.
     // Named folders win over a save door: that's how the store corrects a game.
     if cfg!(target_os = "android") {
-        let cat = crate::cached_catalog(st);
-        let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-        let named = catalog_saves(&entry, true);
+        let entry = catalog::app(cat, id).unwrap_or(&Value::Null);
+        let named = catalog_saves(entry, true);
         if !named.is_empty() {
             return saves::spots(&[], &named, g);
         }
@@ -703,7 +709,7 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
         g.more_save_places.clear();
         return named_spots(p.game.saves, vec![], &g);
     }
-    let named = named_of(st, id, g);
+    let named = named_in(cat, id, g);
     // Asked only with an override set: most games have none, and it takes the library's lock.
     let Some(over) = g.save_override.as_deref() else { return named };
     saves::with_override(named, Some(over), crate::player_sets_up(st, id))
@@ -711,10 +717,13 @@ pub fn spots_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
 
 /// Where its developer, the catalog or the player's own picks say it saves, without the override.
 fn named_of(st: &App, id: &str, g: &Installed) -> Vec<Spot> {
-    let cat = crate::cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let profile_saves = crate::profile::find_for(&g, &entry).map(|p| p.saves).unwrap_or_default();
-    named_spots(profile_saves, catalog_saves(&entry, false), g)
+    named_in(&crate::cached_catalog(st), id, g)
+}
+
+fn named_in(cat: &Value, id: &str, g: &Installed) -> Vec<Spot> {
+    let entry = catalog::app(cat, id).unwrap_or(&Value::Null);
+    let profile_saves = crate::profile::find_for(g, entry).map(|p| p.saves).unwrap_or_default();
+    named_spots(profile_saves, catalog_saves(entry, false), g)
 }
 
 /// The save places the catalog names for a game. On Android, its Android build's: folders in the
@@ -2178,11 +2187,13 @@ fn overview(app: &AppHandle) -> Value {
     let installed: Vec<Installed> = games.iter().map(|(_, g)| g.clone()).collect();
     saves::gather(&st.dir, &installed);
     let signed = signed_in(&st.dir);
+    // Read once for every game (see spots_in).
+    let cat = crate::cached_catalog(&st);
     let mut out = Vec::new();
     for (id, g) in games {
         let local = saves::list(&st.dir, &id, &g);
         let state = saves::state(&st.dir, &id);
-        let spots = spots_of(&st, &id, &g);
+        let spots = spots_in(&st, &cat, &id, &g);
         let found = spots.iter().any(|s| {
             let p = saves::resolve_for(&s.template, &g);
             let shown = if s.template.contains('*') { p.parent().map(Path::to_path_buf).unwrap_or(p.clone()) } else { p };
