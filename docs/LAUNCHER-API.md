@@ -224,7 +224,11 @@ Coming Soon ids are kept as `seen_soon` in the library file). It follows the Not
 When the server doesn't answer, times out, or answers 403, 408, 429 or 5xx, the launcher stops
 asking it for 30 seconds, then 1, 2, 4 minutes and so on up to an hour, each with a random part, and
 works from its copies on disk meanwhile (the window shows "Offline"). `Retry-After` on a 429 or 503
-is respected. Requests have short timeouts (10 seconds, 20 for the list).
+is respected. Requests have short timeouts (10 seconds, 20 for the list). Each time, the launcher's
+log (`launcher-trail.log`) says what was asked (the path and its `a=`, nothing else of the address),
+why it failed (took too long, couldn't connect, the secure connection failed, an answer cut off, or
+the status it answered, with Cloudflare's check page said as such) and after how long, and the
+"Offline" line names the failure that started it.
 
 ## Project maintenance status
 

@@ -5,6 +5,8 @@
 //! a while: 30 seconds at first, doubling up to an hour, with a random part so launchers don't all
 //! come back at the same moment. A Retry-After from the site is respected. While a site is resting,
 //! the launcher works from what it has on disk, and the window shows a small "Offline" mark.
+//! The log (launcher-trail.log) says each time what was asked, why it failed and how long it had
+//! taken, and which failure put the site to rest as Offline.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -176,12 +178,13 @@ pub fn on_back(f: fn(&AppHandle)) {
     let _ = ON_BACK.set(f);
 }
 
-fn set_offline(v: bool, answered: bool) {
+/// `because`: the request that tipped it into Offline and why it failed, for the log.
+fn set_offline(v: bool, answered: bool, because: &str) {
     let busy_changed = v && BUSY.swap(answered, Ordering::Relaxed) != answered;
     let was = OFFLINE.swap(v, Ordering::Relaxed);
     if was != v || busy_changed {
         if was != v {
-            crate::trail::note(if v { "note: the site is resting (Offline)" } else { "note: Online again" });
+            crate::trail::note(&if !v { "note: Online again".to_string() } else if because.is_empty() { "note: the site is resting (Offline)".to_string() } else { format!("note: the site is resting (Offline) after {because}") });
         }
         if let Some(app) = APP.get() {
             let _ = app.emit("net", serde_json::json!({ "offline": v, "busy": v && answered }));
@@ -241,7 +244,7 @@ fn went_well(url: &str) {
         }
         // Keep the indicator and its event ordered with the gate transition on other threads.
         if is_api(&h) {
-            set_offline(false, false);
+            set_offline(false, false, "");
         }
     }
 }
@@ -249,12 +252,61 @@ fn went_well(url: &str) {
 /// `started`: when the failed request was sent. Requests that were already on their way when an
 /// earlier failure was counted don't count again (an outage is one failure, not ten).
 fn went_badly(url: &str, after: Option<u64>, started: Instant) {
-    went_badly_as(url, after, started, false)
+    went_badly_as(url, after, started, false, "")
 }
 
-/// `answered`: the site sent a trouble status (busy), rather than no answer at all.
-fn went_badly_as(url: &str, after: Option<u64>, started: Instant, answered: bool) {
+/// What was asked, for the log: the address's path and its action (`a=`), never the rest of the
+/// address. "/pc-catalog.json", "/api/launcher.php?a=me".
+fn asked(url: &str) -> String {
+    let Ok(u) = reqwest::Url::parse(url) else { return String::new() };
+    match u.query_pairs().find(|(k, _)| k == "a") {
+        Some((_, a)) => format!("{}?a={a}", u.path()),
+        None => u.path().to_string(),
+    }
+}
+
+/// Why a request got no answer, in a few words for the log: it took too long, the secure
+/// connection failed or was cut while it opened (what a filter, antivirus or VPN blocking the site
+/// by name does), it couldn't connect, the answer was cut off, or it failed another way, with the
+/// deepest reason underneath (a refused connection, a name that couldn't be looked up).
+pub(crate) fn why_failed(e: &reqwest::Error) -> String {
+    let kind = if e.is_timeout() {
+        "it took too long"
+    } else if tls_failed(e) {
+        "the secure connection failed"
+    } else if handshake_cut(e) {
+        "the connection was cut while it opened"
+    } else if e.is_connect() {
+        "couldn't connect"
+    } else if e.is_body() || e.is_decode() {
+        "the answer was cut off"
+    } else {
+        "the request failed"
+    };
+    match causes(e).last() {
+        Some(under) if !e.is_timeout() => format!("{kind} ({})", under.to_string().chars().take(160).collect::<String>()),
+        _ => kind.to_string(),
+    }
+}
+
+/// Why a trouble status counts as trouble, for the log. A 403 from Cloudflare's own check page
+/// (some networks and VPNs get one) is said as such: that's the network, not the site being busy.
+fn why_status(r: &reqwest::Response) -> String {
+    let code = r.status().as_u16();
+    let challenge = r.headers().get("cf-mitigated").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("challenge"));
+    if code == 403 && challenge {
+        "it answered 403, Cloudflare's check page".to_string()
+    } else {
+        format!("it answered {code}")
+    }
+}
+
+/// `answered`: the site sent a trouble status (busy), rather than no answer at all. `why`: what
+/// went wrong, for the log (see why_failed); the failed request's address and how long it took
+/// are added to it.
+fn went_badly_as(url: &str, after: Option<u64>, started: Instant, answered: bool, why: &str) {
     let k = key(url);
+    let why = described(url, why, started.elapsed());
     let secs = {
         let mut g = GATES.lock().unwrap();
         let gate = g.get_or_insert_with(HashMap::new).entry(k.clone()).or_default();
@@ -286,17 +338,39 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, answered: bool
         // One hiccup does not mean Offline. Publish this while the gate is still locked so a
         // successful recovery cannot be followed by an older failure's delayed indicator update.
         if is_api(&k) && gate.fails >= 2 {
-            set_offline(true, answered);
+            set_offline(true, answered, &why);
         }
         secs
     };
-    crate::trail::note(&format!("note: {k} was slow or busy; resting {secs}s"));
+    crate::trail::note(&rest_note(&k, &why, secs));
 }
 
-/// An answer came, but not one that makes sense (a hosting page instead of the list, say): treated
-/// like the site having trouble.
-pub fn bad_answer(url: &str) {
-    went_badly(url, None, Instant::now());
+/// A failure as the log says it: what was asked, what went wrong and how long it had taken.
+/// Empty when nothing was said about it.
+fn described(url: &str, why: &str, took: Duration) -> String {
+    if why.is_empty() {
+        return String::new();
+    }
+    format!("{}: {why}, after {:.1} s", asked(url), took.as_secs_f64())
+}
+
+/// The log's line for a rest. `why` from `described`.
+fn rest_note(k: &str, why: &str, secs: u64) -> String {
+    if why.is_empty() {
+        format!("note: {k} was slow or busy; resting {secs}s")
+    } else {
+        format!("note: {k} was slow or busy ({why}); resting {secs}s")
+    }
+}
+
+/// Said for an answer that isn't what was asked for (a hosting page instead of the list, say).
+pub const NOT_ASKED: &str = "the answer wasn't what was asked for";
+
+/// An answer came, but not one that makes sense (a hosting page instead of the list, say), or it
+/// was cut off: treated like the site having trouble. `why`: NOT_ASKED, or why_failed's words for
+/// an answer that stopped coming.
+pub fn bad_answer(url: &str, why: &str) {
+    went_badly_as(url, None, Instant::now(), false, why);
 }
 
 /// Seconds until this address can be asked again (0 when it can be now).
@@ -355,14 +429,14 @@ async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::Reques
         Ok(r) => {
             let code = r.status().as_u16();
             if trouble_status(code) && !normal.contains(&code) {
-                went_badly_as(url, if matches!(code, 429 | 503) { retry_after(&r) } else { None }, started, code == 429 || code >= 500);
+                went_badly_as(url, if matches!(code, 429 | 503) { retry_after(&r) } else { None }, started, code == 429 || code >= 500, &why_status(&r));
             } else {
                 went_well(url);
             }
             Ok(r)
         }
         Err(e) => {
-            went_badly(url, None, started);
+            went_badly_as(url, None, started, false, &why_failed(&e));
             Err(e.into())
         }
     }
@@ -399,7 +473,7 @@ pub async fn send_picture(rb: reqwest::RequestBuilder, url: &str) -> Option<reqw
                 picture_trouble(url, &format!("the site answered {code}"));
             }
             if matches!(code, 429 | 503) {
-                went_badly(url, retry_after(&r), started);
+                went_badly_as(url, retry_after(&r), started, false, &why_status(&r));
             } else if r.status().is_success() && key(url) != host(url) {
                 // Pictures come again: their own rest is over (the site's isn't touched).
                 picture_went_well(url);
@@ -407,17 +481,10 @@ pub async fn send_picture(rb: reqwest::RequestBuilder, url: &str) -> Option<reqw
             Some(r)
         }
         Err(e) => {
-            // What went wrong underneath too (a refused connection, a TLS failure).
-            let mut why = String::new();
-            let mut src = std::error::Error::source(&e);
-            while let Some(x) = src {
-                why = x.to_string();
-                src = x.source();
-            }
-            let kind = if e.is_timeout() { "it took too long" } else if e.is_connect() { "couldn't connect" } else { "the request failed" };
-            picture_trouble(url, &if why.is_empty() { kind.to_string() } else { format!("{kind} ({})", why.chars().take(160).collect::<String>()) });
+            let why = why_failed(&e);
+            picture_trouble(url, &why);
             if e.is_connect() || e.is_timeout() {
-                went_badly(url, None, started);
+                went_badly_as(url, None, started, false, &why);
             }
             None
         }
@@ -427,6 +494,43 @@ pub async fn send_picture(rb: reqwest::RequestBuilder, url: &str) -> Option<reqw
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_log_says_what_was_asked_and_why_it_failed() {
+        let b = base();
+        // The path and its action only: nothing else of the address goes in the log.
+        assert_eq!(asked(&format!("{b}/api/launcher.php?game=x&a=me&v=2")), "/api/launcher.php?a=me");
+        assert_eq!(asked(&format!("{b}/pc-catalog.json")), "/pc-catalog.json");
+        assert_eq!(asked(&format!("{b}/api/gh.php?repo=a/b")), "/api/gh.php");
+        let why = described(&format!("{b}/pc-catalog.json"), "it took too long", Duration::from_millis(20_040));
+        assert_eq!(why, "/pc-catalog.json: it took too long, after 20.0 s");
+        assert_eq!(rest_note("recomplauncher.com", &why, 37), "note: recomplauncher.com was slow or busy (/pc-catalog.json: it took too long, after 20.0 s); resting 37s");
+        // Nothing said: the line as it always was.
+        assert_eq!(described("https://x.example/a", "", Duration::from_secs(3)), "");
+        assert_eq!(rest_note("x.example", "", 30), "note: x.example was slow or busy; resting 30s");
+    }
+
+    #[tokio::test]
+    async fn a_request_that_takes_too_long_or_cannot_connect_says_so() {
+        // A server that takes the connection and never answers.
+        let quiet = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = quiet.local_addr().unwrap();
+        tokio::spawn(async move {
+            let mut held = vec![];
+            while let Ok((c, _)) = quiet.accept().await {
+                held.push(c);
+            }
+        });
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let e = http.get(format!("http://{at}/pc-catalog.json")).timeout(Duration::from_millis(300)).send().await.unwrap_err();
+        assert_eq!(why_failed(&e), "it took too long");
+        // Nothing listening there any more.
+        let gone = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let free = gone.local_addr().unwrap();
+        drop(gone);
+        let e = http.get(format!("http://{free}/pc-catalog.json")).timeout(Duration::from_secs(5)).send().await.unwrap_err();
+        assert!(why_failed(&e).starts_with("couldn't connect"), "{}", why_failed(&e));
+    }
 
     #[test]
     fn waits_grow_and_stay_spread() {
@@ -536,7 +640,7 @@ mod tests {
         let (save, list) = (format!("{}/api/launcher.php?a=save-put&game=g", base()), format!("{}/pc-catalog.json", base()));
         went_well(&list);
         for _ in 0..4 {
-            went_badly_as(&save, None, Instant::now(), true);
+            went_badly_as(&save, None, Instant::now(), true, "");
             std::thread::sleep(Duration::from_millis(2));
         }
         assert!(!offline(), "a cut-off upload isn't the site being down");
