@@ -208,8 +208,8 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
 - Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.
 - Remembered with the game's other picks (`setup_inputs`): updates and Finish the Update don't ask
   again. Moved or deleted since, it's asked for again the way any other file is, unless the game
-  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, a file
-  only a format of the copy asks for isn't asked for either: your step builds from what it kept.
+  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, one
+  deleted since isn't asked for either: your step builds from what it kept.
 - **Your setup checks it.** The launcher hands it over unchecked, so a wrong file or folder is
   yours to refuse: print `wrong-input <id> <reason>` and exit with a code other than 0 (below).
 

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// A copy read whole, with no errors: which file, as it was then, and its checksum.
@@ -125,6 +125,10 @@ pub struct Installed {
     /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unpacked_from: BTreeMap<String, PathBuf>,
+    /// The inputs whose picked files Free Up Space moved to the trash (their picks are forgotten):
+    /// a setup step run again from what it kept goes on without them. Picked again, they're not.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub freed_inputs: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_staged: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
