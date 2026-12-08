@@ -104,6 +104,7 @@ mod update_rollback_tests;
 mod update_check_tests;
 pub mod usage;
 pub mod webview_crash;
+mod webview_end;
 pub mod win;
 pub mod autostart;
 #[cfg(windows)]
@@ -11917,7 +11918,7 @@ pub fn run() {
                         launched_while_starting(&handle);
                         let Some(w) = handle.get_webview_window("main") else {
                             if let Some(s) = &splash {
-                                let _ = s.close();
+                                webview_end::close(s);
                             }
                             return;
                         };
@@ -11942,7 +11943,7 @@ pub fn run() {
                         }
                         if let Some(s) = splash {
                             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                            let _ = s.close();
+                            webview_end::close(&s);
                         }
                     });
                 }
@@ -12018,6 +12019,8 @@ pub fn run() {
                     stop_setups();
                     pads::stop();
                     ping::close(app);
+                    // Last, so the window shows until the launcher is really going.
+                    webview_end::end_all(app);
                 }
                 _ => {}
             }
