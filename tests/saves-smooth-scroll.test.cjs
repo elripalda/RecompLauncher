@@ -14,7 +14,7 @@ const appCss = fs.readFileSync(path.join(__dirname, '..', 'ui/app.css'), 'utf8')
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const fn = (src, name) => src.match(new RegExp(`^function ${name}\\([^)]*\\) \\{[\\s\\S]*?^\\}$`, 'm'))[0];
 const HELPERS = ['webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'sharpOf', 'media', 'LOADED', 'pic'].map((n) => line(appJs, n)).join('\n');
-const PAGE = ['blocks', 'rootCard', 'noSavesLine', 'pageSaves'].map((n) => fn(accountJs, n)).join('\n');
+const PAGE = [line(accountJs, 'savesHead'), ...['blocks', 'rootCard', 'noSavesLine', 'pageSaves'].map((n) => fn(accountJs, n))].join('\n');
 
 const SITE = 'https://recomplauncher.com';
 const THUMBS = `${SITE}/thumb.php`;
