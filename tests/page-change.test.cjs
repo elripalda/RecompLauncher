@@ -50,7 +50,7 @@ test('a page settles in under a third of a second', () => {
   const lines = css.split('\n').filter((l) => /^main\.enter/.test(l));
   const secs = [], delays = [0];
   for (const l of lines) {
-    for (const [, d, wait] of l.matchAll(/animation:(?:pageIn|tileIn|backIn) ([\d.]+)s var\(--ease\)(?: ([\d.]+)s)? both/g)) { secs.push(Number(d)); delays.push(Number(wait || 0)); }
+    for (const [, d, wait] of l.matchAll(/animation:(?:pageIn|tileIn|backIn) ([\d.]+)s var\(--ease\)(?: ([\d.]+)s)? backwards/g)) { secs.push(Number(d)); delays.push(Number(wait || 0)); }
     for (const [, wait] of l.matchAll(/animation-delay:([\d.]+)s/g)) delays.push(Number(wait));
   }
   assert.ok(secs.length >= 5);
