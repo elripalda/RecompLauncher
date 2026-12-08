@@ -63,6 +63,6 @@ test('a restore counts only once the game has the files', () => {
 });
 
 test('named Android save folders win over a door', () => {
-  const spots = cloud.match(/pub fn spots_of\([^]*?\n}\n/)[0];
+  const spots = cloud.match(/fn spots_in\([^]*?\n}\n/)[0];
   assert.match(spots, /if !named\.is_empty\(\) \{\s*return saves::spots\(&\[\], &named, g\);\s*\}\s*return saves::spots\(&crate::door::templates\(id\), &\[\], g\);/);
 });
