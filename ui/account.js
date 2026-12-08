@@ -866,9 +866,22 @@ function noSavesLine(x) {
   if (x.found) return t('Saves found, copied after you play');
   return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
 }
+// The Saves page's heading, the same while its list is read and once it's in.
+const savesHead = () => `<div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>`;
+// While the list is read: the page in its own shape, with soft pulsing bars where its numbers, folder
+// and games will be, instead of a small line of text. The list then fills in where the bars were.
+function savesWait() {
+  const bar = '<i class="bar"></i>';
+  const card = (cls, icon, title) => `<div class="mc${cls}"><div class="mc-top"><span class="mc-ico">${icon}</span><div><b>${esc(title)}</b>${bar}</div>${bar}</div>${blocks(0)}${bar}</div>`;
+  const row = `<div class="slot"><span class="slot-main"><span class="slot-art"></span><span class="slot-txt">${bar}${bar}</span></span></div>`;
+  return `<div class="page saves-page waiting" aria-busy="true">${savesHead()}
+    <div class="mcs">${card('', CARD_ICON, t('On this PC'))}${card(' cloud', CLOUD_ICON, t('Cloud saves'))}</div>
+    <div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b>${bar}${bar}${bar}</div></div></div>
+    <section class="shelf"><div class="shelf-h">${bar}</div><div class="slots">${row.repeat(6)}</div></section></div>`;
+}
 function pageSaves() {
   const o = S.savesAll;
-  if (!o) { loadSavesAll(); return `<div class="loading">${esc(t('Loading…'))}</div>`; }
+  if (!o) { loadSavesAll(); return savesWait(); }
   const acc = S.account || {};
   const games = (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a);
   const withSaves = games.filter((x) => x.copies).sort((a, b) => (b.newest?.when || 0) - (a.newest?.when || 0));
@@ -899,7 +912,7 @@ function pageSaves() {
   const empty = !games.length
     ? `<div class="empty">${CARD_ICON.replace('width="20" height="20"', 'width="44" height="44"')}<h2>${esc(t('No games yet'))}</h2><p>${esc(t('Install a game and play it once. Its saves are copied here after every session.'))}</p></div>`
     : '';
-  return `<div class="page saves-page"><div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>
+  return `<div class="page saves-page">${savesHead()}
     ${o.error ? `<div class="card"><p style="margin:0">${esc(t(o.error))}</p></div>` : ''}
     <div class="mcs">${pcCard}${cloudCard}</div>
     ${rootCard(o)}
