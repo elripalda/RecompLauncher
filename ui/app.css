@@ -739,6 +739,10 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .about h2{font-size:26px}.about h2 span{color:var(--cyan)}
 .about .acts{width:100%;margin-top:6px}
 .modal:has(.about){width:min(520px,92vw)}
+.about-thanks{width:100%;margin-top:2px;padding:14px 16px;border-radius:14px;background:rgba(255,201,74,.06);border:1px solid rgba(255,201,74,.22)}
+.about-thanks h3{margin:0 0 8px;font:700 12px/1.2 Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#FFC94A}
+.about-thanks p{margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-weight:600;color:#FFE3A3;max-height:132px;overflow:auto}
+body.light .about-thanks{background:rgba(154,107,0,.06);border-color:rgba(154,107,0,.25)}body.light .about-thanks h3{color:#9A6B00}body.light .about-thanks p{color:#6E4C00}
 .viewer{position:fixed;inset:0;z-index:220;background:rgba(3,6,12,.95);backdrop-filter:blur(8px);display:flex;flex-direction:column;animation:fadeIn .2s ease}
 .viewer.out{animation:fadeOut .18s ease forwards}
 @keyframes fadeOut{to{opacity:0}}

@@ -8959,6 +8959,7 @@ function aboutModal() {
     <p class="muted">${esc(tf('Version {v}', { v: verName(S.version) }))} · ${OS_NAME[S.os]} ${esc(S.arch)}</p>
     <p>${esc(t('Recompiled and decompiled PC games: find, install, update and play them, straight from each developer\'s own GitHub.'))}</p>
     <p class="muted" style="font-size:14px">${esc(t('RecompLauncher has no game files and never downloads any. Every recomp runs with your own copy of the game. RecompLauncher is free software under the GPL-3.0; each recomp has its own license, set by its developer.'))}</p>
+    <div class="about-thanks" hidden></div>
     ${discordUrl() ? `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn dc-btn" data-x="discord" aria-label="Discord" title="Discord">${DISCORD}</button>
       <button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button><button type="button" class="btn" data-x="update">${esc(t('Check for updates'))}</button>
       <button type="button" class="btn span2" data-x="support">${HEART}${esc(t('Support Us'))}</button><button type="button" class="btn main span2" data-x="no">${esc(t('Close'))}</button></div>` : `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button>
@@ -8969,6 +8970,13 @@ function aboutModal() {
     if (x.dataset.x === 'support') invoke('open_url', { url: SUPPORT }).catch(fail);
     if (x.dataset.x === 'update') checkLauncher(x);
   }, t('About RecompLauncher'));
+  // Ultra supporters from the website's Thank You wall; the box stays hidden while there are none.
+  invoke('ultra_supporters').then((names) => {
+    const box = document.querySelector('.about-thanks');
+    if (!box || !Array.isArray(names) || !names.length) return;
+    box.innerHTML = `<h3>${esc(t('Thank You, Ultra Supporters'))}</h3><p>${names.map((n) => `<span>${esc(n)}</span>`).join('')}</p>`;
+    box.hidden = false;
+  }).catch(() => {});
 }
 
 async function loadPads() {
