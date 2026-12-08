@@ -497,6 +497,35 @@ fn announce_ok(v: &Value) -> bool {
     v.get("v").and_then(Value::as_u64) == Some(1) && v.get("bar").map(|b| b.is_null() || b.is_object()).unwrap_or(false)
 }
 
+/// The Ultra supporters on the website's Thank You wall (recomplauncher.com/support), for the About
+/// window. Only the names, at most 60. Empty when the site can't be reached or there are none.
+#[tauri::command]
+pub async fn ultra_supporters(app: AppHandle) -> Res<Vec<String>> {
+    let st = app.state::<App>();
+    let url = format!("{}/api/supporters.php", crate::catalog::base());
+    let Ok(r) = crate::net::send(st.http.get(&url).timeout(crate::net::QUICK), &url, false).await else { return Ok(vec![]) };
+    if !r.status().is_success() {
+        return Ok(vec![]);
+    }
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    Ok(ultra_names(&v))
+}
+
+/// `tiers.ultra[].name` from the wall, trimmed, non-empty, at most 60.
+fn ultra_names(v: &Value) -> Vec<String> {
+    v.pointer("/tiers/ultra")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(|p| p.get("name").and_then(Value::as_str))
+                .map(|n| n.trim().chars().take(40).collect::<String>())
+                .filter(|n| !n.is_empty())
+                .take(60)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// A sponsor spot was on screen: one view, sent and forgotten.
 #[tauri::command]
 pub async fn spons_seen(app: AppHandle, id: u64) -> Res<()> {
@@ -3361,5 +3390,19 @@ mod android_tests {
     fn a_pc_never_reads_the_developers_android_save_places() {
         let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"]}});
         assert!(catalog_saves(&e, false).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ultra_tests {
+    use super::ultra_names;
+    use serde_json::json;
+
+    #[test]
+    fn ultra_names_reads_the_wall() {
+        let v = json!({"ok": true, "tiers": {"ultra": [{"name": " Ana "}, {"name": ""}, {"profile": "x"}, {"name": "Bo"}], "spark": [{"name": "Cy"}]}});
+        assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
+        assert!(ultra_names(&json!({"tiers": {}})).is_empty());
+        assert!(ultra_names(&json!(null)).is_empty());
     }
 }
