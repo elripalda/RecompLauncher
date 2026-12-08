@@ -134,15 +134,22 @@ pub enum Error {
     Json(#[from] serde_json::Error),
 }
 
+impl Error {
+    /// A site that took too long to answer, or stopped partway through, as the window says it.
+    pub(crate) fn too_long(site: Option<&str>) -> Self {
+        match site.map(|h| h.trim_start_matches("www.")) {
+            Some(h) => Error::Net(format!("{h} took too long to answer. Try again in a minute.")),
+            None => Error::Net("A site took too long to answer. Try again in a minute.".into()),
+        }
+    }
+}
+
 impl From<reqwest::Error> for Error {
     fn from(e: reqwest::Error) -> Self {
         // Which site didn't answer, when it's known: one site being down isn't the player's internet.
         let site = e.url().and_then(|u| u.host_str()).map(|h| h.trim_start_matches("www.").to_string());
         if e.is_timeout() {
-            match site {
-                Some(h) => Error::Net(format!("{h} took too long to answer. Try again in a minute.")),
-                None => Error::Net("A site took too long to answer. Try again in a minute.".into()),
-            }
+            Error::too_long(site.as_deref())
         } else if e.is_connect() && net::tls_failed(&e) {
             // Something answered, but not with a secure connection: whatever stepped in between
             // the player and the site (a proxy too, when there is one) is what to look at.
