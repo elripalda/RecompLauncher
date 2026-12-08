@@ -163,7 +163,7 @@ function accountSection(group, row) {
       <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="acc-create">${esc(t('Create an account'))}</button><button type="button" class="btn main" data-act="acc-signin">${esc(t('Sign in'))}</button></div>`)
       + group(t('Save backups'), row(t('On this PC'), t('After every session the launcher keeps a copy of each game\'s saves, the newest ten. They\'re on each game\'s Saves tab.'), ''));
   }
-  const used = a.used || 0, quota = a.quota || 150 * 1024 * 1024, pct = Math.min(100, Math.round((used / quota) * 100));
+  const used = a.used || 0, quota = a.quota, pct = Math.min(100, Math.round((used / quota) * 100));
   // Back Up Every Game says what it does now, like a game's own switch in its Manage tab.
   const all = (S.settings.ui || {}).cloud_all === true;
   const allNow = all ? t('On. Cloud saves are activated for all games. Turning it off disables cloud saves for every game. Saves stay intact.') : t('Off. Cloud saves are only active for the games you turn on in their Manage tab. Turning it on activates them for every game.');
@@ -462,7 +462,7 @@ function problemStep(kind, picked) {
 // How full the account's cloud saves are, the same bar as Settings → Account.
 function cloudSpace() {
   const acc = S.account || {};
-  const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024;
+  const used = acc.used || 0, quota = acc.quota;
   const pct = Math.min(100, Math.round((used / quota) * 100));
   return `<div class="acc-space svs-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('Cloud space: {used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>`;
 }
@@ -872,7 +872,7 @@ function pageSaves() {
   const none = games.filter((x) => !x.copies).sort((a, b) => (a.g.name || '').localeCompare(b.g.name || ''));
   const copies = withSaves.reduce((n, x) => n + x.copies, 0), size = withSaves.reduce((n, x) => n + x.size, 0);
   const cloudGames = games.filter((x) => x.cloudOn === true).length;
-  const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024;
+  const used = acc.used || 0, quota = acc.quota;
   const pcCard = `<div class="mc"><div class="mc-top"><span class="mc-ico">${CARD_ICON}</span><div><b>${esc(t('On this PC'))}</b><span>${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div><strong>${esc(fmtB(size) || '0 KB')}</strong></div>
       ${blocks(withSaves.length ? withSaves.length / Math.max(games.length, 1) : 0)}
       <p>${esc(tn(copies, '1 copy kept', '{n} copies kept'))} · ${esc(t('The newest ten of each game'))}</p></div>`;
