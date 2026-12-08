@@ -11558,13 +11558,14 @@ pub fn run() {
             }
             net::init(app.handle());
             net::on_back(back_online);
-            // While Offline, the site is asked again once its rest is over (five minutes at most),
-            // so the mark clears by itself when the site is back.
+            // While Offline, the site is asked again once its rest is over (five minutes at most,
+            // 15 to 20 seconds when it couldn't connect at all), so the mark clears by itself
+            // within seconds of the site, or the connection, being back.
             {
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     loop {
-                        tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+                        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
                         if net::offline() {
                             let http = app.state::<App>().http.clone();
                             net::probe(&http).await;
