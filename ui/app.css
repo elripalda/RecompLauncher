@@ -283,6 +283,9 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .sl-cover{padding:0;border:0;cursor:pointer}
 .sl-cover img{width:100%;height:100%;object-fit:cover;display:block}
 .slide.on .sl-cover{animation:coverIn .8s var(--ease) both .1s}
+/* The banner arrives with Home, as one piece: its words and cover come in on their own only when the
+   slide changes, not every time Home is drawn (going back to Home replayed them for most of a second). */
+.slider:not(.moved) .slide.on .sl-in>*,.slider:not(.moved) .slide.on .sl-cover{animation:none}
 @keyframes coverIn{from{opacity:0;transform:translateY(24px) rotate(3deg)}}
 .sl-ui{position:absolute;z-index:2;left:48px;top:30px;display:flex;align-items:center;gap:6px}
 .sl-ui .dot{width:28px;height:4px;border-radius:2px;background:rgba(244,248,252,.26);transition:width .35s var(--ease),background .35s;position:relative}
@@ -932,20 +935,23 @@ body.light .ss-src.prev{color:#1f5f99}
 
 /* ---------- moving in ---------- */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
-@keyframes riseSmall{from{opacity:0;transform:translateY(8px)}}
 @keyframes zoomIn{from{opacity:0;transform:scale(1.06)}}
-main.enter .page>*{animation:rise .42s var(--ease) both}
-main.enter .page>*:nth-child(2){animation-delay:.04s}main.enter .page>*:nth-child(3){animation-delay:.08s}main.enter .page>*:nth-child(4){animation-delay:.12s}main.enter .page>*:nth-child(5){animation-delay:.16s}main.enter .page>*:nth-child(n+6){animation-delay:.2s}
-main.enter .grid>.tile,main.enter-soft .grid>.tile,main.enter .shotgrid>.shot,main.enter-soft .shotgrid>.shot{animation:riseSmall .38s var(--ease) both;animation-delay:calc(var(--i,0)*14ms + 40ms)}
-main.enter-game .gp-hero>img{animation:zoomIn .7s var(--ease) both}
-main.enter-game .gp-top{animation:rise .5s var(--ease) .05s both}
-main.enter-game .tabs{animation:rise .5s var(--ease) .1s both}
-main.enter-game .g-body{animation:rise .5s var(--ease) .15s both}
+/* A page change: the new page is on screen in the first frame and settles in a fifth of a second.
+   Nothing starts invisible, so the window never passes through black between two pages. */
+@keyframes pageIn{from{opacity:.6;transform:translateY(6px)}}
+@keyframes tileIn{from{opacity:.6;transform:translateY(4px)}}
+@keyframes heroIn{from{transform:scale(1.03)}}
+main.enter .page>*{animation:pageIn .22s var(--ease) both}
+main.enter .page>*:nth-child(2){animation-delay:.02s}main.enter .page>*:nth-child(3){animation-delay:.04s}main.enter .page>*:nth-child(n+4){animation-delay:.06s}
+main.enter .grid>.tile,main.enter-soft .grid>.tile,main.enter .shotgrid>.shot,main.enter-soft .shotgrid>.shot{animation:tileIn .22s var(--ease) both;animation-delay:calc(var(--i,0)*5ms)}
+main.enter-game .gp-hero>img{animation:heroIn .5s var(--ease) both}
+main.enter-game .gp-top{animation:pageIn .22s var(--ease) both}
+main.enter-game .tabs{animation:pageIn .22s var(--ease) .02s both}
+main.enter-game .g-body{animation:pageIn .22s var(--ease) .04s both}
 :where(.poster img,.gp-hero>img,.gp-amb img,.gp-cover img,.slide>.bg,.sl-cover img,.job img,.shot img,.v-img img,.pin .th img,.isl .th img,.news img){opacity:0;transition:opacity .45s ease}
 img.ld{opacity:1}
 .gp-amb img.ld{opacity:.32}
 body.oled .gp-amb img.ld{opacity:.26}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.22s}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 @media (max-width:1240px){.g-body{grid-template-columns:minmax(0,1fr) 300px}.news-grid{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -1795,8 +1801,8 @@ button.dl-notes:hover{background:var(--fill2);color:var(--ink)}
 .side.sliding .lbl,.side.sliding #brand .wm,.side.sliding .nav .n{transition:opacity .18s ease}
 .side.sliding.mini .lbl,.side.sliding.mini #brand .wm{transition-duration:.12s}
 @media (prefers-reduced-motion:reduce){.side.sliding{transition:none}}
-main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
-@keyframes backIn{from{opacity:0;transform:translateY(-8px) scale(1.012)}}
+main.enter-back>*{animation:backIn .22s var(--ease) both}
+@keyframes backIn{from{opacity:.6;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){main.enter-back>*{animation:none}}
 
 /* ---------- how it runs ---------- */
