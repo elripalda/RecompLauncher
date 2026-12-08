@@ -273,7 +273,7 @@ fn copy_went_up(id: &str, name: &str) {
 async fn answer(app: &AppHandle, r: reqwest::Response) -> Res<Value> {
     let code = r.status().as_u16();
     let action = r.url().query_pairs().find(|(k, _)| k == "a").map(|(_, v)| v.to_string()).unwrap_or_default();
-    let cloud = matches!(action.as_str(), "saves" | "save-get" | "save-put" | "save-delete");
+    let cloud = matches!(action.as_str(), "saves" | "save-get" | "save-put" | "save-start" | "save-done" | "save-delete");
     let v: Value = r.json().await.unwrap_or(Value::Null);
     let said = v.get("error").and_then(Value::as_str).map(str::trim).filter(|w| !w.is_empty() && w.len() <= 300).map(String::from);
     if code == 423 {
@@ -1102,6 +1102,13 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     let (made, played) = (made_at.to_string(), man.played.to_string());
     let size = body.len() as u64;
     let body = std::sync::Arc::new(body);
+    // Straight to cloud storage when the site offers it; through the site (save-put) when it
+    // doesn't, or when that way didn't work this time.
+    match upload_direct(app, id, name, &man, made_at, size, &body).await {
+        Direct::Done => return after_upload(app, &st, a, id, name, &man, made_at),
+        Direct::Failed(e) => return Err(e),
+        Direct::UseSite => {}
+    }
     let url = api();
     // Built twice: the body is a stream, read once, and the spare is for sending it again with
     // ECH (ech.rs). The length is set so it goes up whole, not in chunks the site has to join.
@@ -1141,8 +1148,13 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
         }
         return Err(e);
     }
+    after_upload(app, &st, a, id, name, &man, made_at)
+}
+
+/// A copy is in the cloud: marked as synced, and no longer waiting to go up.
+fn after_upload(_app: &AppHandle, st: &State<'_, App>, a: &Account, id: &str, name: &str, man: &saves::Manifest, made_at: u64) -> Res<()> {
     copy_went_up(id, name);
-    if !still_signed_in_as(&st.dir, &a, id) {
+    if !still_signed_in_as(&st.dir, a, id) {
         return Ok(());
     }
     let mut s = saves::state(&st.dir, id);
@@ -1154,6 +1166,113 @@ async fn upload_copy(app: &AppHandle, id: &str, name: &str, earliest: u64, a: &A
     }
     saves::set_state(&st.dir, id, &s);
     Ok(())
+}
+
+/// How a copy went straight to cloud storage.
+enum Direct {
+    /// It's there, checked by the site (or the site already had the same saves).
+    Done,
+    /// It didn't go, for a reason sending it through the site wouldn't change (full, paused, offline).
+    Failed(Error),
+    /// Send it through the site (save-put) instead: an older site, cloud storage off there, or the
+    /// direct way failed this time.
+    UseSite,
+}
+
+/// Cloud storage itself turned a copy down or couldn't be reached: copies go through the site
+/// until the launcher starts again, so one isn't tried twice every time.
+static DIRECT_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Long enough for the site to read a copy back from cloud storage and check it.
+const DONE_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// A copy straight to cloud storage: the site gives a short-lived link for exactly this size
+/// (save-start), the copy goes up to it, then the site reads it back and checks it (save-done).
+/// Slow uploads then never hold the site's own connections.
+async fn upload_direct(app: &AppHandle, id: &str, name: &str, man: &saves::Manifest, made_at: u64, size: u64, body: &std::sync::Arc<Vec<u8>>) -> Direct {
+    use sha2::Digest;
+    if DIRECT_OFF.load(std::sync::atomic::Ordering::Relaxed) {
+        return Direct::UseSite;
+    }
+    let st = app.state::<App>();
+    if !crate::net::forced() && crate::net::resting(&save_url("save-start"), true) {
+        return Direct::Failed(Error::Net("Can't reach recomplauncher.com right now.".into()));
+    }
+    let zsha = hex::encode(sha2::Sha256::digest(body.as_slice()));
+    let ask = json!({"game": cloud_id(&st, id), "hash": man.hash, "zsha": zsha, "size": size, "made": made_at, "played": man.played, "device": man.device});
+    let start = match post(app, "save-start", ask, true).await {
+        Ok(v) => v,
+        Err(e) if is_full(&e) => {
+            set_full(size);
+            crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
+            return Direct::Failed(Error::Msg(FULL_TEXT.into()));
+        }
+        Err(e) if paused() || matches!(e, Error::Net(_)) => {
+            if matches!(e, Error::Net(_)) {
+                copy_failed(id, name, "no answer to save-start");
+            }
+            return Direct::Failed(e);
+        }
+        // An older site ("Unknown request."), or anything else it says: the old way.
+        Err(_) => return Direct::UseSite,
+    };
+    if start.get("same").and_then(Value::as_bool) == Some(true) {
+        return Direct::Done;
+    }
+    let (Some(link), Some(up)) = (start.get("url").and_then(Value::as_str), start.get("up").and_then(Value::as_str)) else {
+        return Direct::UseSite;
+    };
+    if start.get("direct").and_then(Value::as_bool) != Some(true) {
+        return Direct::UseSite;
+    }
+    let _working = working(app, id, "up");
+    let mut put = st.http.put(link).header("Content-Length", size).body(progress_body(app, id, body.clone())).timeout(std::time::Duration::from_secs(300));
+    for (k, v) in start.get("headers").and_then(Value::as_object).into_iter().flatten() {
+        if let Some(v) = v.as_str() {
+            put = put.header(k.as_str(), v);
+        }
+    }
+    match put.send().await {
+        Ok(r) if r.status().is_success() => {}
+        Ok(r) => {
+            DIRECT_OFF.store(true, std::sync::atomic::Ordering::Relaxed);
+            crate::trail::note(format!("Cloud saves: cloud storage turned {id}'s copy down ({}), sending through the site instead", r.status().as_u16()));
+            return Direct::UseSite;
+        }
+        Err(e) => {
+            DIRECT_OFF.store(true, std::sync::atomic::Ordering::Relaxed);
+            crate::trail::note(format!("Cloud saves: cloud storage not reached for {id} ({}), sending through the site instead", if e.is_timeout() { "too slow" } else { "no connection" }));
+            return Direct::UseSite;
+        }
+    }
+    let url = api();
+    let Some(a) = load(&st.dir) else {
+        return Direct::Failed(Error::Msg("Sign in first.".into()));
+    };
+    let done = st.http.post(&url).query(&[("a", "save-done")]).json(&json!({"up": up})).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(DONE_WAIT);
+    let r = match crate::net::send(done, &save_url("save-done"), true).await {
+        Ok(r) => r,
+        Err(e) => {
+            copy_failed(id, name, "no answer to save-done");
+            return Direct::Failed(e);
+        }
+    };
+    let code = r.status().as_u16();
+    match answer(app, r).await {
+        Ok(_) => Direct::Done,
+        Err(e) => {
+            if code == 413 || is_full(&e) {
+                set_full(size);
+                crate::trail::note(format!("Cloud saves: upload of {id} failed (cloud saves full), no uploads until there's room"));
+                return Direct::Failed(Error::Msg(FULL_TEXT.into()));
+            }
+            // Didn't arrive whole, gone, or the site busy: tried again later, on this copy's own clock.
+            if code == 400 || code == 404 || matches!(e, Error::Net(_)) {
+                copy_failed(id, name, &format!("save-done {code}"));
+            }
+            Direct::Failed(e)
+        }
+    }
 }
 
 /// When a local copy was made, from its name ("<time>.zip").

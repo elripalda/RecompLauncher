@@ -115,7 +115,7 @@ fn key(url: &str) -> String {
     let parsed = reqwest::Url::parse(url).ok();
     let path = parsed.as_ref().map(|u| u.path().to_string()).unwrap_or_default();
     let action = parsed.as_ref().and_then(|u| u.query_pairs().find(|(k, _)| k == "a").map(|(_, v)| v.to_string())).unwrap_or_default();
-    if path.ends_with("/api/launcher.php") && matches!(action.as_str(), "save-put" | "save-get" | "save-delete") {
+    if path.ends_with("/api/launcher.php") && matches!(action.as_str(), "save-put" | "save-start" | "save-done" | "save-get" | "save-delete") {
         format!("{h}/saves")
     } else if path.ends_with("/api/launcher.php") && action == "play" {
         format!("{h}/play")
