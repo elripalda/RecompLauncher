@@ -262,7 +262,7 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .slide::after{content:"";position:absolute;inset:0;background:var(--noise),linear-gradient(90deg,rgba(11,18,32,.94) 0%,rgba(11,18,32,.6) 42%,rgba(11,18,32,0) 72%),linear-gradient(0deg,rgba(11,18,32,.7),transparent 45%)}
 body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rgba(0,0,0,.65) 42%,rgba(0,0,0,0) 72%),linear-gradient(0deg,rgba(0,0,0,.75),transparent 45%)}
 .sl-in{position:relative;z-index:1;display:flex;flex-direction:column;gap:12px;min-width:320px}
-.slide.on .sl-in>*{animation:rise .6s var(--ease) both}
+.slide.on .sl-in>*{animation:rise .6s var(--ease) backwards}
 .slide.on .sl-in>*:nth-child(2){animation-delay:.06s}.slide.on .sl-in>*:nth-child(3){animation-delay:.12s}.slide.on .sl-in>*:nth-child(4){animation-delay:.18s}.slide.on .sl-in>*:nth-child(5){animation-delay:.24s}
 .kick{font:700 11.5px Figtree,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--cyan)}
 .sl-kind{display:flex;align-items:center;gap:0 6px;flex-wrap:wrap;color:#dfe7f1}
@@ -282,7 +282,7 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .sl-cover{position:absolute;z-index:1;right:48px;bottom:46px;width:clamp(150px,13vw,210px);aspect-ratio:2/3;border-radius:16px;overflow:hidden;background:var(--card2);box-shadow:0 30px 60px -20px rgba(0,0,0,.9),inset 0 0 0 1px rgba(244,248,252,.12)}
 .sl-cover{padding:0;border:0;cursor:pointer}
 .sl-cover img{width:100%;height:100%;object-fit:cover;display:block}
-.slide.on .sl-cover{animation:coverIn .8s var(--ease) both .1s}
+.slide.on .sl-cover{animation:coverIn .8s var(--ease) backwards .1s}
 /* The banner arrives with Home, as one piece: its words and cover come in on their own only when the
    slide changes, not every time Home is drawn (going back to Home replayed them for most of a second). */
 .slider:not(.moved) .slide.on .sl-in>*,.slider:not(.moved) .slide.on .sl-cover{animation:none}
@@ -469,7 +469,7 @@ body.light .known-fix b{color:#127a45}
 .tab-pill{position:absolute;z-index:0;top:4px;height:40px;border-radius:12px;background:var(--ink);transition:transform .35s var(--ease),width .35s var(--ease)}
 .g-body{position:relative;z-index:1;max-width:var(--gp-max);margin:0 auto;padding:24px 40px 110px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:24px;align-items:start}
 .g-body.full{grid-template-columns:minmax(0,1fr)}
-.g-body>.stack{animation:paneIn .3s var(--ease) both}
+.g-body>.stack{animation:paneIn .3s var(--ease) backwards}
 @keyframes paneIn{from{opacity:0;transform:translateY(8px)}}
 .stack{display:flex;flex-direction:column;gap:18px;min-width:0}
 .card{border-radius:22px;background:var(--card);border:1px solid var(--line);padding:22px 24px}
@@ -644,7 +644,7 @@ body.light .ai-tag.latest{color:#127a45}
 .cl-more{display:flex;justify-content:center;padding-top:4px}
 .bars{display:grid;grid-template-columns:repeat(14,minmax(0,1fr));gap:8px;height:120px;margin-top:18px;align-items:end}
 .bars .b{height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:6px}
-.bars i{display:block;width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:var(--cyan);opacity:.9;transform-origin:bottom;animation:growUp .6s var(--ease) both}
+.bars i{display:block;width:100%;max-width:26px;border-radius:6px 6px 2px 2px;background:var(--cyan);opacity:.9;transform-origin:bottom;animation:growUp .6s var(--ease) backwards}
 .bars span{font-size:11px;color:var(--dim);font-weight:600}
 .bars.none{display:none}
 @keyframes growUp{from{transform:scaleY(0)}}
@@ -937,17 +937,20 @@ body.light .ss-src.prev{color:#1f5f99}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
 @keyframes zoomIn{from{opacity:0;transform:scale(1.06)}}
 /* A page change: the new page is on screen in the first frame and settles in a fifth of a second.
-   Nothing starts invisible, so the window never passes through black between two pages. */
+   Nothing starts invisible, so the window never passes through black between two pages.
+   Entrances fill backwards, not both: one that kept its last frame kept its element on a layer of
+   its own for as long as the page was open, so a Library of 120 games was 130 layers to move on
+   every frame of a scroll. Backwards still shows the first frame while one waits for its turn. */
 @keyframes pageIn{from{opacity:.6;transform:translateY(6px)}}
 @keyframes tileIn{from{opacity:.6;transform:translateY(4px)}}
 @keyframes heroIn{from{transform:scale(1.03)}}
-main.enter .page>*{animation:pageIn .22s var(--ease) both}
+main.enter .page>*{animation:pageIn .22s var(--ease) backwards}
 main.enter .page>*:nth-child(2){animation-delay:.02s}main.enter .page>*:nth-child(3){animation-delay:.04s}main.enter .page>*:nth-child(n+4){animation-delay:.06s}
-main.enter .grid>.tile,main.enter-soft .grid>.tile,main.enter .shotgrid>.shot,main.enter-soft .shotgrid>.shot{animation:tileIn .22s var(--ease) both;animation-delay:calc(var(--i,0)*5ms)}
-main.enter-game .gp-hero>img{animation:heroIn .5s var(--ease) both}
-main.enter-game .gp-top{animation:pageIn .22s var(--ease) both}
-main.enter-game .tabs{animation:pageIn .22s var(--ease) .02s both}
-main.enter-game .g-body{animation:pageIn .22s var(--ease) .04s both}
+main.enter .grid>.tile,main.enter-soft .grid>.tile,main.enter .shotgrid>.shot,main.enter-soft .shotgrid>.shot{animation:tileIn .22s var(--ease) backwards;animation-delay:calc(var(--i,0)*5ms)}
+main.enter-game .gp-hero>img{animation:heroIn .5s var(--ease) backwards}
+main.enter-game .gp-top{animation:pageIn .22s var(--ease) backwards}
+main.enter-game .tabs{animation:pageIn .22s var(--ease) .02s backwards}
+main.enter-game .g-body{animation:pageIn .22s var(--ease) .04s backwards}
 :where(.poster img,.gp-hero>img,.gp-amb img,.gp-cover img,.slide>.bg,.sl-cover img,.job img,.shot img,.v-img img,.pin .th img,.isl .th img,.news img){opacity:0;transition:opacity .45s ease}
 img.ld{opacity:1}
 .gp-amb img.ld{opacity:.32}
@@ -1240,7 +1243,7 @@ body.isl-on .set-nav{max-height:calc(100vh - 248px)}
 .set-tab.on{background:var(--card2);color:var(--ink)}
 .set-tab.on svg{color:var(--cyan)}
 .set-body{display:flex;flex-direction:column;gap:26px;min-width:0}
-.set-body.swap{animation:secIn .18s ease-out both}
+.set-body.swap{animation:secIn .18s ease-out backwards}
 @keyframes secIn{from{opacity:0;transform:translateY(4px)}}
 @media (prefers-reduced-motion:reduce){.set-body.swap{animation:none}}
 .set-group{display:flex;flex-direction:column;gap:10px}
@@ -1801,7 +1804,7 @@ button.dl-notes:hover{background:var(--fill2);color:var(--ink)}
 .side.sliding .lbl,.side.sliding #brand .wm,.side.sliding .nav .n{transition:opacity .18s ease}
 .side.sliding.mini .lbl,.side.sliding.mini #brand .wm{transition-duration:.12s}
 @media (prefers-reduced-motion:reduce){.side.sliding{transition:none}}
-main.enter-back>*{animation:backIn .22s var(--ease) both}
+main.enter-back>*{animation:backIn .22s var(--ease) backwards}
 @keyframes backIn{from{opacity:.6;transform:translateY(-4px)}}
 @media (prefers-reduced-motion:reduce){main.enter-back>*{animation:none}}
 
