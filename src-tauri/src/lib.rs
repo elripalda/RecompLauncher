@@ -20,6 +20,7 @@ pub mod assets;
 pub mod boot;
 pub mod catalog;
 pub mod cloud;
+mod crypto_start;
 pub mod devtools;
 pub mod display;
 pub mod door;
@@ -11340,6 +11341,8 @@ fn page_os_script(os: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before anything uses TLS: a player's OPENSSL_ia32cap can stop aws-lc, and the launcher with it.
+    crypto_start::start_aws_lc();
     // First, before any thread starts: the test control token leaves the environment here, so
     // games and tools the launcher starts never see it.
     test_control::take_from_env();
