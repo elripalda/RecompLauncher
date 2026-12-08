@@ -11325,6 +11325,19 @@ fn handle_kept(mut handle: impl FnMut(Vec<String>)) {
 #[cfg(mobile)]
 fn launched_while_starting(_app: &AppHandle) {}
 
+/// Tells the page which system it runs on before any of its own scripts run: `ui/droid.js` hides
+/// the desktop view on Android from the first frame. It's the answer the page gets again with the
+/// rest of the state (`os`). The page can't go by the web view's own name: WebKitGTK on a Linux
+/// handheld (a ROG Ally, a Legion Go) calls itself "Linux; like Android 4.4", and the desktop view
+/// was hidden there as on a phone (#708).
+fn page_os() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("page-os").js_init_script(page_os_script(assets::os_now())).build()
+}
+
+fn page_os_script(os: &str) -> String {
+    format!("Object.defineProperty(window, '__RL_OS__', {{ value: '{os}' }});")
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // First, before any thread starts: the test control token leaves the environment here, so
@@ -11343,7 +11356,7 @@ pub fn run() {
     }
     // Keep what the session's bursts leave in the allocator's arenas from staying (on Linux).
     sysenv::tune_allocator();
-    let builder = tauri::Builder::default();
+    let builder = tauri::Builder::default().plugin(page_os());
     // Android: installing, opening and uninstalling the games through Android, and the window (android.rs).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin()).plugin(android::screen_plugin());
@@ -11986,6 +11999,12 @@ mod tests {
 
     fn play_args(extra: &[&str]) -> Vec<String> {
         ["recomplauncher", "--play", "example-game"].iter().chain(extra).map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn the_page_is_told_its_system_under_the_name_droid_js_reads() {
+        assert_eq!(super::page_os_script("linux"), "Object.defineProperty(window, '__RL_OS__', { value: 'linux' });");
+        assert_eq!(super::page_os_script("android"), "Object.defineProperty(window, '__RL_OS__', { value: 'android' });");
     }
 
     #[test]
