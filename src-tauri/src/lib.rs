@@ -40,6 +40,7 @@ pub mod install;
 pub mod launch_options;
 pub mod launchbox;
 pub mod library;
+mod links;
 pub mod one_road;
 pub mod library_convert;
 pub mod logs_zip;
@@ -10830,7 +10831,11 @@ fn open_url(app: AppHandle, url: String) -> Res<()> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(Error::Msg("Not a web address".into()));
     }
-    open_thing(&app, &url, true)
+    match links::may_open(&url) {
+        links::Verdict::Open => open_thing(&app, &url, true),
+        links::Verdict::Again => Ok(()),
+        links::Verdict::Burst => Err(Error::Msg("Too many pages opened at once. Try again in a few seconds.".into())),
+    }
 }
 
 /// A shortcut asking to play a game whose project added setup options since its setup: the window
