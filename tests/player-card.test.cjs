@@ -100,6 +100,13 @@ test('the card says who they are: name, level, title, rank, what is left to the 
   assert.ok(html.includes('<div title="2 hours"><strong>2 hrs</strong><span>Played</span></div>'));
 });
 
+test('an Overdrive or Ultra supporter\'s name is in their tier\'s colour, and nothing else gets one', () => {
+  const { ctx } = launcher();
+  assert.match(ctx.pfHero(Object.assign({}, CARD, { nameColor: 'ultra' })), /<b class="nc nc-ultra">Ruben<\/b>/);
+  assert.match(ctx.pfHero(Object.assign({}, CARD, { nameColor: 'overdrive' })), /<b class="nc nc-overdrive">Ruben<\/b>/);
+  for (const x of ['', 'spark', 'boost', '" onclick="x', undefined]) assert.match(ctx.pfHero(Object.assign({}, CARD, { nameColor: x })), /<b>Ruben<\/b>/);
+});
+
 test('a long play time fits its tile: whole hours, rounded like the shared card', () => {
   const { ctx } = launcher();
   const html = ctx.pfCard({ user: { username: 'Ruben' }, level: { level: 1 }, stats: { played: 8 * 3600 + 41 * 60 } });

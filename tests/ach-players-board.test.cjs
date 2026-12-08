@@ -10,8 +10,10 @@ const ach = read('achievements.js');
 
 const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const body = ach.match(/^ {2}function playersBoard\(pb, st\) \{[\s\S]*?^ {2}\}$/m)[0];
+// The name colour helper as player-card.js has it.
+const nameCls = read('player-card.js').match(/^ {2}function pfNameCls\(x\) \{.*\}$/m)[0];
 const playersBoard = new Function('esc', 't', 'tf', 'fmtNum', 'pfAvatar', 'pfPic', 'profileUrl',
-  `${read('badge.js')}\n${body}\nreturn playersBoard;`)(
+  `${read('badge.js')}\n${nameCls}\n${body}\nreturn playersBoard;`)(
   esc, (s) => s, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), (n) => Number(n).toLocaleString('en-US'),
   (r, ring, lv, size) => `<av ${esc(r.username)} ${size}>`, (u) => (/^\/media\//.test(String(u || '')) ? 'rlimg://' + u : ''), (n) => 'https://web/u/' + n);
 
@@ -112,4 +114,13 @@ test('nothing a player wrote, or a colour that isn\'t one, reaches the page as i
   assert.ok(!body.includes('<img src=x>') && !body.includes('<script>') && !body.includes('<b>x</b>'));
   assert.ok(!body.includes('url(x)') && !body.includes('url(y)') && !body.includes('evil.example'));
   assert.match(body, /--c:#C9D3DF/);
+});
+
+test('Overdrive and Ultra supporters get their name colour, on the cards and the rows, and nothing else does', () => {
+  const b = { board: [player(1, { nameColor: 'ultra' }), player(2), player(3, { nameColor: 'overdrive' }), player(4, { nameColor: 'ultra' }), player(5, { nameColor: 'red" onclick="x' })], total: 5 };
+  const html = playersBoard(b, ST).body;
+  assert.equal(count(html, 'class="nc nc-ultra"'), 2);
+  assert.equal(count(html, 'class="nc nc-overdrive"'), 1);
+  assert.ok(!html.includes('onclick'));
+  assert.equal(count(html, 'class="nc '), 3);
 });
