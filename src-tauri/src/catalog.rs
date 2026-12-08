@@ -137,7 +137,7 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
     match r.json::<Value>().await {
         Ok(v) => Ok(Some((v, headers))),
         Err(e) => {
-            crate::net::bad_answer(url);
+            crate::net::bad_answer(url, &crate::net::why_failed(&e));
             Err(e.into())
         }
     }
@@ -196,7 +196,7 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
             Ok(Fetched { archived: None, data: v, offline: false, age: 0 })
         }
         Ok(Some(_)) => {
-            crate::net::bad_answer(url);
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
             have.map(|h| Fetched { offline: true, ..h }).ok_or_else(|| Error::Net(format!("{} sent something unexpected", host_of(url))))
         }
         Err(e) => match have {
