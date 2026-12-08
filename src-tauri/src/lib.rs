@@ -8344,10 +8344,11 @@ fn controllers() -> Vec<pads::Pad> {
     pads::connected()
 }
 
-/// The window must leave controllers to the launcher (see pads::window_stays_off).
+/// The window must leave controllers to the launcher (see pads::window_stays_off and
+/// pads::core_reads).
 #[tauri::command(async)]
 fn pads_window_off() -> bool {
-    pads::window_stays_off()
+    pads::window_stays_off() || pads::core_reads()
 }
 
 /// The right stick, for Big Picture's box tilt.
