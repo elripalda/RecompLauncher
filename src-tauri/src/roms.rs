@@ -700,6 +700,10 @@ fn is_sheet(p: &Path) -> bool {
     SHEET.contains(&ext_of(p).as_str())
 }
 
+pub(crate) fn is_disc_file(p: &Path) -> bool {
+    p.extension().is_some_and(|ext| DISC.iter().chain(&SHEET).any(|kind| ext.eq_ignore_ascii_case(kind)))
+}
+
 fn read_sheet(p: &Path) -> Option<String> {
     let mut b = Vec::new();
     fs::File::open(p).ok()?.take(MAX_SHEET + 1).read_to_end(&mut b).ok()?;
@@ -876,11 +880,7 @@ pub fn fold_sets(found: Vec<RomFile>) -> Vec<RomFile> {
         return found;
     }
     // Only disc images and sheets can be in a set: other files aren't looked up.
-    let could_be_in_one = |p: &Path| {
-        let ext = ext_of(p);
-        DISC.contains(&ext.as_str()) || SHEET.contains(&ext.as_str())
-    };
-    found.into_iter().filter(|r| !could_be_in_one(&r.path) || !inside.contains(&key(&r.path))).collect()
+    found.into_iter().filter(|r| !is_disc_file(&r.path) || !inside.contains(&key(&r.path))).collect()
 }
 
 /// Consoles whose games come on cartridges (or as cartridge files): a disc image is never one of theirs.
@@ -2077,6 +2077,13 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert_eq!((found[0].system.as_str(), found[0].title.as_str()), ("arcade", "hopr"));
+    }
+
+    #[test]
+    fn disc_file_types_cover_images_and_sheets_but_not_archives() {
+        assert!(is_disc_file(Path::new("Game.ISO")));
+        assert!(is_disc_file(Path::new("Game.cue")));
+        assert!(!is_disc_file(Path::new("Game.7z")));
     }
 
     #[test]

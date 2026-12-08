@@ -2395,11 +2395,10 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], dirs: &HashMap<String, PathB
         // Recognized PlayStation and Switch folders are matched by title. Shared files
         // such as eboot.bin or main.npdm can't identify another game.
         if let Some(r) = found.iter().find(|r| {
-            // Only a file that can be a game of its console is looked into, and not a packed one,
-            // whose check always says to unpack it first: every look is a file opened or asked
-            // about, and on a network drive each one waits on the network. A found path that isn't
-            // a folder is a file, so the disk is asked once per path (`is_dir`), not once per game.
-            if !roms::fits(r, origin) || (profile::packed_by_name(&need, &r.path).is_some() && !is_dir(&r.path)) {
+            // Listed IDs can cover discs from another console. Keep that exception to loose
+            // disc files so a scan doesn't open unrelated cartridges on a network drive.
+            let skip_console = !roms::fits(r, origin) && (want.is_empty() || !roms::is_disc_file(&r.path));
+            if skip_console || (profile::packed_by_name(&need, &r.path).is_some() && !is_dir(&r.path)) {
                 return false;
             }
             // A build ID is the exception: it's read from the package or folder itself.
@@ -13357,26 +13356,34 @@ mod tests {
     }
 
     #[test]
-    fn a_disc_of_another_console_isnt_looked_into() {
-        // Dusklight's own disc, but found as another console's: a recomp only reads the copies of
-        // its own console, as finding one by its name does.
-        let d = std::env::temp_dir().join(format!("rl-other-console-{}", std::process::id()));
+    fn a_listed_cross_console_id_admits_a_loose_disc_but_skips_a_cartridge_file() {
+        let d = std::env::temp_dir().join(format!("rl-cross-console-id-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
-        let mut h = vec![0u8; 0x400];
-        h[..6].copy_from_slice(b"GZ2E01");
-        h[0x1C..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
-        let p = d.join("disc1.iso");
-        std::fs::write(&p, h).unwrap();
-        let rom = |system: &str| roms::RomFile { path: p.clone(), system: system.into(), title: "disc1".into(), region: String::new(), size: 0x400 };
-        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E"] } }, "start": { "program": ["dusklight.exe"] } });
+        let mut h = vec![0u8; 8 * 1024];
+        h[..6].copy_from_slice(b"RZDE01");
+        h[0x18..0x1C].copy_from_slice(&[0x5D, 0x1C, 0x9E, 0xA3]);
+        let p = d.join("backup-07.iso");
+        std::fs::write(&p, &h).unwrap();
+        std::fs::OpenOptions::new().write(true).open(&p).unwrap().set_len(51 * 1024 * 1024).unwrap();
+        let found = roms::scan(&[d.clone()]);
+        let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight.exe"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
-        let dirs = HashMap::new();
-        let as_n64 = copies_for(&cat, &[rom("n64")], &dirs);
-        let as_gc = copies_for(&cat, &[rom("gc")], &dirs);
+        let matched = copies_for(&cat, &found, &HashMap::new());
+        // The same header is readable by copy_id, so treating the cartridge as a candidate
+        // would produce a match. Its file type should keep it out of the disc-ID fallback.
+        let cart_dir = d.join("cartridge");
+        std::fs::create_dir_all(&cart_dir).unwrap();
+        std::fs::write(cart_dir.join("backup-08.sfc"), &h).unwrap();
+        let carts = roms::scan(&[cart_dir]);
+        let cart_matches = copies_for(&cat, &carts, &HashMap::new());
         let _ = std::fs::remove_dir_all(&d);
-        assert!(as_n64.is_empty());
-        assert!(as_gc.contains_key("dusklight"));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].system, "wii");
+        assert_eq!(matched.get("dusklight").map(|r| &r.path), Some(&p));
+        assert_eq!(carts.len(), 1);
+        assert_eq!(carts[0].system, "snes");
+        assert!(cart_matches.is_empty());
     }
 
     #[test]

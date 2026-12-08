@@ -113,15 +113,16 @@ drive never fills with 30 folders. The core checks this again when it makes them
 
 ## How a found file is matched to a recomp
 
-1. **Console.** The file has to be for the recomp's `origin` (from the table above). A file the
+1. **Console.** A title match has to fit the recomp's `origin` (from the table above). A file the
    scanner couldn't place fits any console that uses discs, never a cartridge one.
 2. **Name.** Every word of the catalog's game name has to be in the file's title or file name,
    and at least half the file's words have to be the game's. Bracketed tags (`(USA)`, `[v0]`),
    apostrophes and small words (the, of, a, and, usa, us, europe, rev, v1) are ignored. A sequel
    number the game's name doesn't have rules it out (`Gears of War 2` isn't `Gears of War`), but
    `Disc 2` or `Part 2` doesn't.
-3. **ID, by itself.** An extracted PS3, PS4 or PS5 game and an arcade set also match when the
-   catalog's `copy_ids` lists their ID, since their own titles often differ from the catalog's.
+3. **ID, by itself.** A listed ID can find a loose disc by itself, including when a recomp supports
+   discs from another console. An extracted PS3, PS4 or PS5 game and an arcade set also match when
+   the catalog's `copy_ids` lists their ID, since their own titles often differ from the catalog's.
 4. **ID check.** When the catalog lists `copy_ids` or the recomp lists `check.ids`, a copy whose
    ID was read and is another game's is refused. A shorter listed ID matches every ID that starts
    with it (`GZL` fits every region of `GZLE01`). A copy whose ID can't be read isn't refused
