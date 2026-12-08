@@ -3779,12 +3779,12 @@
         if (!TV.hinted && !document.querySelector('.oob')) { TV.hinted = true; if (window.toast) toast(t('Hold Menu on your controller to switch to Big Picture mode.')); }
         return;
       }
-      // A controller on the desktop view: holding Menu (Options) for a second opens TV mode.
+      // A controller on the desktop view: holding Menu (Options) for a second and letting go opens TV mode.
       if (b === 'menu-hold' && holdOpensTV()) enter();
       else if (!TV.hinted && ['a', 'b', 'up', 'down', 'left', 'right', 'menu'].includes(b) && !document.querySelector('.oob')) { TV.hinted = true; if (window.toast) toast(t('Hold Menu on your controller to switch to Big Picture mode.')); }
       return;
     }
-    // Holding Menu (Options) for a second goes back to the desktop view, the way it came in.
+    // Holding Menu (Options) for a second and letting go goes back to the desktop view, the way it came in.
     if (b === 'menu-hold') { if (!TV.sheet && performance.now() - (TV.enteredAt || 0) > 2000) leave(); return; }
     root.classList.add('mouse-off');
     press(b);
@@ -3823,8 +3823,9 @@
   function pollPads() {
     if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; return; }
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
-    if (!document.hasFocus() || S.away) return;
-    if (S.running.size && !padBack) return;
+    // A Menu hold counts only if it's watched whole, like the core's (one the window got focus back
+    // during isn't one).
+    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; return; }
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
       const kind = /054c|sony|dualsense|playstation|wireless controller/i.test(gp.id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(gp.id) ? 'nintendo' : /28de|valve|steam/i.test(gp.id) || S.deck ? 'steam' : 'xbox';
@@ -3841,8 +3842,9 @@
       const k = gp.index;
       held[k] = held[k] || {};
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu') menuAt[k] = performance.now(); }
-      if (!now.menu) delete menuAt[k];
-      else if (menuAt[k] && performance.now() - menuAt[k] > 900) { delete menuAt[k]; pad('menu-hold', kind); }
+      // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
+      // not while it's held, since holding Start for 3 seconds turns some controllers off.
+      if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
       if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; pad(rep.b, kind); }
       if (rep.b && !now[rep.b]) rep.b = null;
       held[k] = now;
