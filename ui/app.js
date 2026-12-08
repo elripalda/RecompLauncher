@@ -594,7 +594,12 @@ async function consoleFolderNames() {
   const carts = t('Cartridge games are known by their file type, so their folders can have any name.');
   await ask(t('Console Folder Names'), `<p>${esc(how)}</p><ul class="lacks">${rows}</ul><p class="muted">${esc(carts)}</p>`, [{ label: t('Close'), v: null, main: true }]);
 }
-const setupDone = (id) => !!(((S.settings && S.settings.ui) || {}).setup_ok || {})[id];
+// Brought in from a folder where it already plays, or played a while already (one session of two
+// minutes or more): whatever it needed set up, by Easy Setup or by hand, is in place.
+const playsAlready = (g) => !!g && (!!g.files_in_place || (g.sessions || []).some((x) => Array.isArray(x) && x[1] >= 120));
+// Set up: its Easy Setup finished, or it plays already. A game set up by hand, by following its
+// developer's steps, has no Easy Setup to finish, so playing it is what says it's set up.
+const setupDone = (id) => !!(((S.settings && S.settings.ui) || {}).setup_ok || {})[id] || playsAlready(S.library && S.library[id]);
 // Where a recomp lives: GitHub, GitLab for a project kept as gitlab:group/project, SourceForge
 // for sourceforge:<name>, or a Forgejo server for forgejo:<server>/<owner>/<name>.
 const isLab = (repo) => /^gitlab:/i.test(String(repo || ''));
@@ -3849,7 +3854,7 @@ function needsCopySetup(g) {
   // One game of several whose own inputs aren't set up yet (the others still play).
   if (g._sub && g.ready === false) return true;
   // Brought in from a folder where it already plays, or played a while already: its files are there.
-  if (g.files_in_place || (g.sessions || []).some((x) => Array.isArray(x) && x[1] >= 120)) return false;
+  if (playsAlready(g)) return false;
   // Its setup read: not set up yet. Not read yet: nothing picked for it.
   const su = S.setup[g.id];
   if (su && su !== 'loading' && su.status) return S.easy.has(g.id) && !su.status.ready;
@@ -7769,6 +7774,10 @@ async function resetPlaytime(id) {
   const buttons = [{ label: t('Keep it'), sub: t('Nothing changes'), v: 'no', focus: true }, { label: t('Reset Play Time'), v: 'yes', main: true, last: true }];
   const v = await ask(tf('Reset play time for {name}?', { name: g.name }), `<p>${esc(text)}</p>`, buttons);
   if (v !== 'yes') return;
+  // Its sessions are what say it's set up (playsAlready): kept as a mark first, so Setup Required
+  // doesn't come back with its play time gone.
+  const ok = (S.settings.ui || {}).setup_ok || {};
+  if (needsSetup(byId(id)) && playsAlready(g) && !ok[id]) await saveUi({ setup_ok: Object.assign({}, ok, { [id]: true }) }, true).catch(() => {});
   let r = {};
   try { r = (await invoke('playtime_reset', { id })) || {}; } catch (err) { return fail(err); }
   await refreshState();
@@ -8059,8 +8068,6 @@ function resumeDl(id) {
 
 // Play, closing another game first if one is running (after asking).
 const STARTING = new Set();
-// What a Setup Required recomp needs before it plays: its developer's steps, the README, and a way
-// to say it's done (then Play is back).
 // A release with more than one build for this PC (one per region, or an AppImage and a plain
 // folder, say): the player picks which. Each is {name, label (the kind of build), best}.
 const BUILD_KINDS = [N_('Flatpak'), N_('AppImage'), N_('Linux Folder'), N_('Installer'), N_('32-Bit Installer'), N_('Program'), N_('32-Bit Program'), N_('Portable'), N_('32-Bit Portable'), N_('Build'), N_('Windows Build')];
