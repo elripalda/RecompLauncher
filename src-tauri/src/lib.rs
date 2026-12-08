@@ -79,6 +79,7 @@ mod setup_window_tests;
 mod play_program_tests;
 pub mod sysenv;
 mod play_host;
+mod game_tree;
 pub mod sysneeds;
 mod test_control;
 mod emus;
@@ -3869,6 +3870,14 @@ fn start_game_with_monitor_context(
     }
     note_run(&st, id, &g, &exe, &args, &cwd, prof.as_ref(), look_run.is_some());
     trail::note(format!("Play {id}: {}{}", exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), if look_run.is_some() { " with a Look" } else { "" }));
+    // On Linux and macOS its program leads a process group of its own, so Close Game ends what it
+    // starts too (#842). Not a game that asks its questions in its text window: it reads from the
+    // terminal, which stops a program outside the terminal's own group.
+    let own_group = cfg!(unix) && !console;
+    #[cfg(unix)]
+    if own_group {
+        game_tree::lead_own_group(&mut cmd);
+    }
     let spawned = spawn_game(&mut cmd, from.host.as_ref(), output_to.as_deref(), id);
     // A program that has to run as administrator (Windows says so, error 740): Windows asks the
     // player, then it starts.
@@ -3916,6 +3925,11 @@ fn start_game_with_monitor_context(
             Error::Msg(format!("Couldn't start {shown}: {e}"))
         }
     })?;
+    // Everything it starts from here on, for Close Game.
+    let tree = Arc::new(game_tree::Tree::of(&child, own_group));
+    if cfg!(windows) && !tree.followed() {
+        trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
+    }
     #[cfg(windows)]
     {
         let tracked = child.raw_handle().is_some_and(|handle| win::track_game_process(id, handle));
@@ -4024,9 +4038,16 @@ fn start_game_with_monitor_context(
     tauri::async_runtime::spawn(async move {
         let start = Instant::now();
         let mut stopped = false;
-        let code = tokio::select! {
+        let mut rx = rx;
+        let mut code = tokio::select! {
             c = child.wait() => c,
-            _ = rx => { stopped = true; child.kill().await; None }
+            _ = &mut rx => {
+                stopped = true;
+                end_game_programs(&id, &tree, None).await;
+                // Its first program too, when it couldn't be followed (and it's waited for).
+                child.kill().await;
+                None
+            }
         };
         // Some games start through a small program that opens the game and closes (a launcher, an
         // updater): it's still being played while a program from its folder runs. Play time, and
@@ -4040,7 +4061,16 @@ fn start_game_with_monitor_context(
                     waited = true;
                     trail::note(format!("{id}: its program closed, but the game runs on from its folder"));
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                // Close Game reaches it here too: the program it started has closed, so what it
+                // handed off to is ended. Closed by the player, so its code isn't a crash's.
+                tokio::select! {
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
+                    _ = &mut rx => {
+                        code = None;
+                        end_game_programs(&id, &tree, Some(dir.clone())).await;
+                        break;
+                    }
+                }
             }
         }
         let secs = start.elapsed().as_secs();
@@ -7272,6 +7302,20 @@ fn stop(st: State<'_, App>, id: String) {
     }
 }
 
+/// Close Game, from any of its buttons (#842): every program the game started is ended, not only
+/// the one the launcher started (the game a small launcher of its own or a start script opened, the
+/// game Proton runs). After a hand-off, also what still runs from its folder, which is what kept it
+/// showing as playing.
+async fn end_game_programs(id: &str, tree: &Arc<game_tree::Tree>, handed_off_to: Option<PathBuf>) {
+    let t = tree.clone();
+    let ended = tokio::task::spawn_blocking(move || t.end()).await.unwrap_or(0);
+    let from_folder = match handed_off_to {
+        Some(dir) => tokio::task::spawn_blocking(move || game_tree::end_programs_in(&dir)).await.unwrap_or(0),
+        None => 0,
+    };
+    trail::note(format!("{id}: Close Game: {ended} of the programs it started ended, and {from_folder} running from its folder"));
+}
+
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
 /// written as %USERPROFILE%.
@@ -8962,34 +9006,49 @@ pub(crate) fn still_running_in(dir: &Path) -> bool {
 /// The file name of a program running from this folder (or deeper), as `still_running_in` finds
 /// it: so a message can say what to close, when it isn't the game itself (a mod tool, say).
 pub(crate) fn program_running_in(dir: &Path) -> Option<String> {
+    programs_from(dir).next().map(|(_, name)| name)
+}
+
+/// Every program running from this folder (or deeper), as `still_running_in` finds them: their
+/// process id and file name. What Close Game ends after a hand-off.
+pub(crate) fn programs_running_in(dir: &Path) -> Vec<(u32, String)> {
+    programs_from(dir).collect()
+}
+
+/// The programs running from this folder (or deeper), other than RecompLauncher itself and the
+/// helpers a game leaves behind (`leftover_helper`), looked at one by one as they're asked for.
+fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)> + '_> {
     if dir.components().count() < 3 {
-        return None;
+        return Box::new(std::iter::empty());
     }
     let me = std::process::id();
     #[cfg(windows)]
     {
-        let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
-        let inside = |pid: u32| win::process_file(pid).map(|f| f.to_string_lossy().to_lowercase().starts_with(&d)).unwrap_or(false);
-        return win::processes().into_iter().find(|(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)).map(|(_, name)| name);
+        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, dir));
+        return Box::new(win::processes().into_iter().filter(move |(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)));
     }
     #[cfg(target_os = "linux")]
     {
-        let rd = std::fs::read_dir("/proc").ok()?;
-        let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(|&p| p != me);
-        for p in pids {
-            let Ok(exe) = std::fs::read_link(format!("/proc/{p}/exe")) else { continue };
-            let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if exe.starts_with(dir) && !leftover_helper(&name) {
-                return Some(name);
-            }
-        }
-        return None;
+        let Ok(rd) = std::fs::read_dir("/proc") else { return Box::new(std::iter::empty()) };
+        let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(move |&p| p != me);
+        let exes = pids.filter_map(|p| std::fs::read_link(format!("/proc/{p}/exe")).ok().map(|exe| (p, exe)));
+        let named = exes.filter(move |(_, exe)| runs_from(exe, dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        return Box::new(named.filter(|(_, name)| !leftover_helper(name)));
     }
     #[allow(unreachable_code)]
     {
         let _ = me;
-        None
+        Box::new(std::iter::empty())
     }
+}
+
+/// Whether a program's file is in this folder or deeper. Windows doesn't tell names apart by case.
+pub(crate) fn runs_from(file: &Path, dir: &Path) -> bool {
+    if !cfg!(windows) {
+        return file.starts_with(dir);
+    }
+    let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
+    file.to_string_lossy().to_lowercase().starts_with(&d)
 }
 
 /// An update file that turned out wrong: another version inside it, or two installs from it that

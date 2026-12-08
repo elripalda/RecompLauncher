@@ -1,0 +1,439 @@
+//! Everything a game started, so Close Game ends all of it (#842).
+//!
+//! Close Game used to end only the program the launcher started. The rest kept running: the game a
+//! small launcher of its own opens, the game a .bat or a start script runs, the game Proton runs on
+//! Linux, and a game that runs on after the program that opened it has closed.
+//!
+//! Windows: the game's program goes in a job as it starts, and every program it starts goes in the
+//! same job, even after its parent has closed. The job is only for finding and ending them. It
+//! doesn't end the game when the launcher closes or crashes (no kill-on-close), and a program that
+//! asks to start one outside it (CREATE_BREAKAWAY_FROM_JOB) still can, as it could before.
+//!
+//! Linux and macOS: the game's program leads a process group of its own (`lead_own_group`), and
+//! every program it starts stays in that group, even after its parent has closed. On Linux the
+//! programs that made a session of their own (the sandbox Proton runs a game in can) are found too,
+//! through their parents.
+
+use crate::play_host::Game;
+use std::path::Path;
+
+/// The programs a game started, from its first one on.
+pub struct Tree {
+    #[cfg(windows)]
+    job: Option<job::Job>,
+    #[cfg(unix)]
+    group: Option<i32>,
+}
+
+#[cfg(windows)]
+impl Tree {
+    /// For a game's program that has just started. Nothing here can keep the game from starting:
+    /// when Windows won't make the job, Close Game ends its first program only, as it did before.
+    pub fn of(game: &Game, _own_group: bool) -> Tree {
+        Tree { job: game.id().and_then(job::for_game) }
+    }
+
+    /// Whether Close Game can end what the game's program started.
+    pub fn followed(&self) -> bool {
+        self.job.is_some()
+    }
+
+    /// Ends every program in it. How many were still running.
+    pub fn end(&self) -> usize {
+        self.job.as_ref().map_or(0, job::end)
+    }
+}
+
+#[cfg(unix)]
+impl Tree {
+    /// For a game's program that has just started. `own_group`: it was started with
+    /// `lead_own_group`. Without that, Close Game ends its first program only, as it did before.
+    pub fn of(game: &Game, own_group: bool) -> Tree {
+        let group = game.id().filter(|_| own_group).and_then(|pid| i32::try_from(pid).ok());
+        Tree { group }
+    }
+
+    /// Whether Close Game can end what the game's program started.
+    pub fn followed(&self) -> bool {
+        self.group.is_some()
+    }
+
+    /// Ends every program in it. How many were still running (macOS can't list them: 1 when any
+    /// was).
+    pub fn end(&self) -> usize {
+        self.group.map_or(0, group::end)
+    }
+}
+
+/// The game's program leads a process group of its own (Linux and macOS), so the whole group can be
+/// ended. Its input isn't the terminal the launcher may have been started from: the system stops a
+/// program outside the terminal's own group when it reads from it.
+#[cfg(unix)]
+pub fn lead_own_group(cmd: &mut tokio::process::Command) {
+    cmd.process_group(0).stdin(std::process::Stdio::null());
+}
+
+/// After a hand-off: what runs from the game's folder is what kept it showing as playing (see
+/// `still_running_in`), so Close Game ends that too. How many were ended.
+pub fn end_programs_in(dir: &Path) -> usize {
+    crate::programs_running_in(dir).into_iter().filter(|(pid, _)| end_program_in(*pid, dir)).count()
+}
+
+/// Ends a program found running from the folder, once it's sure it still is that one: Windows and
+/// Linux give a closed program's id to the next program that starts.
+#[cfg(windows)]
+fn end_program_in(pid: u32, dir: &Path) -> bool {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE};
+    let Ok(process) = (unsafe { OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }) else { return false };
+    // Open, the process keeps its id: the file checked is the one that's ended.
+    let inside = crate::win::process_file_of(process).is_some_and(|f| crate::runs_from(&f, dir));
+    let ended = inside && unsafe { TerminateProcess(process, 1) }.is_ok();
+    unsafe {
+        let _ = CloseHandle(process);
+    }
+    ended
+}
+
+#[cfg(target_os = "linux")]
+fn end_program_in(pid: u32, dir: &Path) -> bool {
+    let still = std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|exe| crate::runs_from(&exe, dir));
+    let Ok(pid) = i32::try_from(pid) else { return false };
+    still && group::signal(pid, group::SIGKILL)
+}
+
+/// Programs from the folder aren't looked for here (see `programs_running_in`).
+#[cfg(all(unix, not(target_os = "linux")))]
+fn end_program_in(_pid: u32, _dir: &Path) -> bool {
+    false
+}
+
+#[cfg(windows)]
+mod job {
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::System::JobObjects::{AssignProcessToJobObject, CreateJobObjectW, JobObjectBasicAccountingInformation, JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject, TerminateJobObject, JOBOBJECT_BASIC_ACCOUNTING_INFORMATION, JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JOB_OBJECT_LIMIT_BREAKAWAY_OK};
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE};
+
+    pub struct Job(HANDLE);
+
+    // Only a handle, which Windows lets any thread use.
+    unsafe impl Send for Job {}
+    unsafe impl Sync for Job {}
+
+    impl Drop for Job {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    /// A job for the game's program. Opened by its id, so it works the same for the program the copy
+    /// Steam started (#424): the launcher holds that process open, so its id can't go to another
+    /// program meanwhile.
+    pub fn for_game(pid: u32) -> Option<Job> {
+        let job = Job(unsafe { CreateJobObjectW(None, windows::core::PCWSTR::null()) }.ok()?);
+        let mut info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        // A program in the job that asks to start one outside it may. Without this, Windows refuses
+        // to start that program at all.
+        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_BREAKAWAY_OK;
+        let size = std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+        unsafe { SetInformationJobObject(job.0, JobObjectExtendedLimitInformation, &info as *const _ as *const std::ffi::c_void, size) }.ok()?;
+        let process = unsafe { OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE, false, pid) }.ok()?;
+        let assigned = unsafe { AssignProcessToJobObject(job.0, process) };
+        unsafe {
+            let _ = CloseHandle(process);
+        }
+        assigned.ok()?;
+        Some(job)
+    }
+
+    /// How many programs in it still run.
+    pub fn running(job: &Job) -> u32 {
+        let mut info = JOBOBJECT_BASIC_ACCOUNTING_INFORMATION::default();
+        let size = std::mem::size_of::<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION>() as u32;
+        let asked = unsafe { QueryInformationJobObject(Some(job.0), JobObjectBasicAccountingInformation, &mut info as *mut _ as *mut std::ffi::c_void, size, None) };
+        asked.map_or(0, |_| info.ActiveProcesses)
+    }
+
+    /// Ends every program in it, those whose parent has already closed too. How many were running.
+    pub fn end(job: &Job) -> usize {
+        let running = running(job) as usize;
+        unsafe {
+            let _ = TerminateJobObject(job.0, 1);
+        }
+        running
+    }
+}
+
+#[cfg(unix)]
+mod group {
+    extern "C" {
+        fn kill(pid: std::ffi::c_int, sig: std::ffi::c_int) -> std::ffi::c_int;
+        fn getpgrp() -> std::ffi::c_int;
+    }
+
+    // The same numbers on Linux and macOS.
+    pub const SIGKILL: i32 = 9;
+    #[cfg(not(target_os = "linux"))]
+    const ANY: i32 = 0;
+
+    /// A signal to a program, or to a whole group when `pid` is minus its id. Whether it was sent.
+    pub fn signal(pid: i32, sig: i32) -> bool {
+        unsafe { kill(pid, sig) == 0 }
+    }
+
+    /// Ends the group's programs, and on Linux the ones descending from them that left it. How many
+    /// it found running.
+    pub fn end(group: i32) -> usize {
+        // Never the launcher's own group: that's never a game's (its program leads one of its own).
+        if group <= 1 || group == unsafe { getpgrp() } {
+            return 0;
+        }
+        let found = running(group);
+        // The group's programs started since the look above are ended with it here.
+        signal(-group, SIGKILL);
+        found
+    }
+
+    /// Linux: each program is ended by its id, those that left the group too.
+    #[cfg(target_os = "linux")]
+    fn running(group: i32) -> usize {
+        let programs = super::linux::members(group);
+        for pid in &programs {
+            signal(*pid, SIGKILL);
+        }
+        programs.len()
+    }
+
+    /// macOS can't list a group's programs without more of its own calls: whether any was left.
+    #[cfg(not(target_os = "linux"))]
+    fn running(group: i32) -> usize {
+        usize::from(signal(-group, ANY))
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    /// A running program, as /proc says.
+    pub struct Proc {
+        pub pid: i32,
+        pub parent: i32,
+        pub group: i32,
+    }
+
+    pub fn processes() -> Vec<Proc> {
+        let Ok(dir) = std::fs::read_dir("/proc") else { return vec![] };
+        let pids = dir.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<i32>().ok()));
+        pids.filter_map(proc_of).collect()
+    }
+
+    /// Its parent and group from /proc/<pid>/stat, unless it has already ended (a zombie only waits
+    /// for its parent to read how it ended). Its name comes first, in brackets, and can hold spaces
+    /// and brackets itself: the fields are read after the last ')'.
+    fn proc_of(pid: i32) -> Option<Proc> {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        let after_name = stat.get(stat.rfind(')')? + 1..)?;
+        let mut fields = after_name.split_whitespace();
+        let state = fields.next()?;
+        let parent = fields.next()?.parse().ok()?;
+        let group = fields.next()?.parse().ok()?;
+        let ended = matches!(state, "Z" | "X");
+        (!ended).then_some(Proc { pid, parent, group })
+    }
+
+    /// The group's programs, then their children and theirs: a program that made a session of its
+    /// own is still one of the game's while its parent is.
+    pub fn members(group: i32) -> Vec<i32> {
+        let all = processes();
+        let mut found: Vec<i32> = all.iter().filter(|p| p.group == group).map(|p| p.pid).collect();
+        let mut next = 0;
+        while next < found.len() {
+            let parent = found[next];
+            let children: Vec<i32> = all.iter().filter(|p| p.parent == parent && !found.contains(&p.pid)).map(|p| p.pid).collect();
+            found.extend(children);
+            next += 1;
+        }
+        let me = std::process::id() as i32;
+        found.retain(|pid| *pid != me && *pid > 1);
+        found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// Waits for something that happens a moment later (a program starting or ending).
+    async fn until(what: &str, done: impl Fn() -> bool) {
+        let started = Instant::now();
+        while !done() {
+            assert!(started.elapsed() < Duration::from_secs(20), "timed out waiting: {what}");
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    }
+
+    /// A game's program as Play starts it, here a shell running `script`.
+    #[cfg(unix)]
+    fn start(script: &str) -> (Game, Tree) {
+        let mut cmd = tokio::process::Command::new("sh");
+        cmd.args(["-c", script]).kill_on_drop(true);
+        lead_own_group(&mut cmd);
+        let game = Game::Own(cmd.spawn().unwrap());
+        let tree = Tree::of(&game, true);
+        (game, tree)
+    }
+
+    /// Whether any program of the group still runs.
+    #[cfg(target_os = "linux")]
+    fn group_runs(group: i32) -> bool {
+        !linux::members(group).is_empty()
+    }
+
+    #[cfg(all(unix, not(target_os = "linux")))]
+    fn group_runs(group: i32) -> bool {
+        group::signal(-group, 0)
+    }
+
+    #[cfg(unix)]
+    extern "C" {
+        fn getpgid(pid: std::ffi::c_int) -> std::ffi::c_int;
+        fn getpgrp() -> std::ffi::c_int;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_games_program_leads_a_group_of_its_own() {
+        let (mut game, tree) = start("sleep 600");
+        let pid = game.id().unwrap() as i32;
+        let group = unsafe { getpgid(pid) };
+        tree.end();
+        game.kill().await;
+        assert_eq!(group, pid);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn close_game_ends_what_the_games_program_started() {
+        let (mut game, tree) = start("sleep 600 & sleep 600 & wait");
+        let group = tree.group.unwrap();
+        until("the shell and both sleeps", || linux::members(group).len() == 3).await;
+        let ended = tree.end();
+        game.kill().await;
+        until("all three ended", || !group_runs(group)).await;
+        assert_eq!(ended, 3);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn what_runs_on_after_the_first_program_closed_is_ended() {
+        let (mut game, tree) = start("sleep 600 & exit 0");
+        game.wait().await;
+        let group = tree.group.unwrap();
+        assert!(group_runs(group), "the sleep runs on in the game's group");
+        tree.end();
+        until("the sleep ended", || !group_runs(group)).await;
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_program_that_made_a_session_of_its_own_is_ended_too() {
+        let (mut game, tree) = start("setsid sleep 600 & wait");
+        let shell = game.id().unwrap() as i32;
+        let group = tree.group.unwrap();
+        let left = || linux::processes().into_iter().find(|p| p.parent == shell && p.group != group).map(|p| p.pid);
+        until("the sleep in its own session", || left().is_some()).await;
+        let sleep = left().unwrap();
+        tree.end();
+        game.kill().await;
+        until("the sleep ended", || !linux::processes().iter().any(|p| p.pid == sleep)).await;
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_launchers_own_group_is_never_ended() {
+        let own = unsafe { getpgrp() };
+        assert_eq!(group::end(own), 0);
+    }
+
+    /// A game's program as Play starts it on Windows, here cmd running `script`.
+    #[cfg(windows)]
+    fn start(script: &str) -> (Game, Tree) {
+        let mut cmd = tokio::process::Command::new("cmd");
+        cmd.args(["/c", script]).creation_flags(0x0800_0000).kill_on_drop(true);
+        let game = Game::Own(cmd.spawn().unwrap());
+        let tree = Tree::of(&game, false);
+        (game, tree)
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn close_game_ends_what_the_games_program_started() {
+        let (mut game, tree) = start("start /b ping -n 600 127.0.0.1 >nul & ping -n 600 127.0.0.1 >nul");
+        let job = tree.job.as_ref().expect("the game's program is in a job");
+        until("cmd and both pings", || job::running(job) >= 3).await;
+        tree.end();
+        game.kill().await;
+        until("all of them ended", || job::running(job) == 0).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn what_runs_on_after_the_first_program_closed_is_ended() {
+        let (mut game, tree) = start("start /b ping -n 600 127.0.0.1 >nul");
+        game.wait().await;
+        let job = tree.job.as_ref().unwrap();
+        assert!(job::running(job) >= 1, "the ping runs on in the game's job");
+        tree.end();
+        until("the ping ended", || job::running(job) == 0).await;
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn the_game_keeps_running_when_the_launcher_lets_go() {
+        // The program itself, with nothing under it to be left behind once the test ends it.
+        let mut cmd = tokio::process::Command::new("ping");
+        cmd.args(["-n", "600", "127.0.0.1"]).creation_flags(0x0800_0000).kill_on_drop(true);
+        let mut game = Game::Own(cmd.spawn().unwrap());
+        let tree = Tree::of(&game, false);
+        // As when the launcher closes or crashes: the job's handle goes.
+        drop(tree);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let Game::Own(child) = &mut game else { unreachable!() };
+        let still = child.try_wait().unwrap().is_none();
+        game.kill().await;
+        assert!(still, "the game didn't close with the job");
+    }
+
+    /// Set for the copy of this test program that stands in for a game running from its folder.
+    #[cfg(any(windows, target_os = "linux"))]
+    const STAND_IN: &str = "RL_TEST_STAND_IN_GAME";
+
+    #[cfg(any(windows, target_os = "linux"))]
+    #[test]
+    fn programs_from_the_games_folder_are_ended_after_a_hand_off() {
+        if std::env::var_os(STAND_IN).is_some() {
+            std::thread::sleep(Duration::from_secs(600));
+            return;
+        }
+        // Next to the test program, so it can be linked there instead of copied (one drive).
+        let me = std::env::current_exe().unwrap();
+        let dir = me.parent().unwrap().join(format!("rl-game-tree-{}", std::process::id())).join("game");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let stand_in = dir.join(if cfg!(windows) { "stand-in.exe" } else { "stand-in" });
+        std::fs::hard_link(&me, &stand_in).or_else(|_| std::fs::copy(&me, &stand_in).map(|_| ())).unwrap();
+        let name = "game_tree::tests::programs_from_the_games_folder_are_ended_after_a_hand_off";
+        let mut game = std::process::Command::new(&stand_in).args(["--exact", name, "--nocapture"]).env(STAND_IN, "1").stdout(std::process::Stdio::null()).spawn().unwrap();
+        let started = Instant::now();
+        while crate::programs_running_in(&dir).is_empty() && started.elapsed() < Duration::from_secs(20) {
+            std::thread::sleep(Duration::from_millis(25));
+        }
+        let ended = end_programs_in(&dir);
+        let closed = game.wait().unwrap();
+        let _ = std::fs::remove_dir_all(dir.parent().unwrap());
+        assert_eq!(ended, 1);
+        assert!(!closed.success(), "it was ended, not left to finish");
+    }
+}

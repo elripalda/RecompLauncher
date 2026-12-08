@@ -1372,6 +1372,9 @@ recomp can do is carry on the same way.
   you still have one, and quitting. A player in Big Picture mode may have no keyboard in reach.
 - **Quit cleanly.** When your game closes, the launcher backs up the save straight away. A "Quit"
   in your menu means a controller player never needs a keyboard to get back to their library.
+  The launcher's Close Game is the fallback: it ends your game and every program it started (a
+  launcher window of yours, a start script, Proton). On Linux and macOS your game leads a process
+  group of its own; on Windows it runs in a job.
 - **Read `RECOMPLAUNCHER_MODE`.** Starting full screen in `bigpicture` and windowed in `desktop` is
   what most players expect.
 - **Use `{pad}` or `RECOMPLAUNCHER_PAD`** to default your button prompts to the player's
