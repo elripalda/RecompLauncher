@@ -3917,5 +3917,8 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Delete Older Cloud Saves": "Ältere Cloud-Spielstände löschen",
+ "Delete older cloud saves?": "Ältere Cloud-Spielstände löschen?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Der neueste bleibt, damit dein nächster PC ihn bekommt. Das gibt {size} frei. Kopien auf diesem PC bleiben."
 }

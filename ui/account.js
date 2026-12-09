@@ -564,7 +564,10 @@ function historyCard(id, s, g, unknown) {
   // cloud saves on, Sync Now copies the save before it goes up, so Back Up Now is only for a game
   // whose saves stay on this PC.
   const syncs = s.signedIn && s.cloudOn === true;
-  const acts = unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now;
+  // More than one copy in the cloud: all but the newest can go at once (it stays, as with one at a time).
+  const older = rows.filter((r) => r.deletable);
+  const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
+  const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
   const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
   const list = rows.length ? shown.map((r) => historyRow(id, r, s)).join('') : `<p class="set-empty">${esc(emptyText)}</p>`;
   const offline = s.cloudOn === true && s.offline ? `<p class="set-note">${esc(t('The cloud can\'t be reached right now, so only the copies on this PC are listed.'))}</p>` : '';
@@ -1231,6 +1234,14 @@ window.accountAct = async (act, el) => {
         [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
       try { await invoke('saves_cloud_delete', { id, v: el.dataset.v }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
+      return loadSaves(id);
+    }
+    case 'saves-cloud-delete-older': {
+      const size = Number(el.dataset.size) || 0;
+      const v = await ask(t('Delete older cloud saves?'), `<p>${esc(tf('The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.', { size: fmtB(size) }))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Delete'), v: 'yes', main: true }]);
+      if (v !== 'yes') return;
+      try { await invoke('saves_cloud_delete_older', { id }); toast(t('Deleted from the cloud.')); } catch (e) { fail(e); }
       return loadSaves(id);
     }
     case 'saves-open': return invoke('saves_open', { id }).catch(fail);

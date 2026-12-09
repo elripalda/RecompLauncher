@@ -3907,5 +3907,8 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra",
+ "Delete Older Cloud Saves": "Excluir saves antigos da nuvem",
+ "Delete older cloud saves?": "Excluir os saves antigos da nuvem?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "O mais recente fica, então seu próximo PC ainda o recebe. Isso libera {size}. As cópias neste PC ficam."
 }

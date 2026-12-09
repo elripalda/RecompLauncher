@@ -3917,5 +3917,8 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Delete Older Cloud Saves": "古いクラウドセーブを削除",
+ "Delete older cloud saves?": "古いクラウドセーブを削除しますか？",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新のものは残るので、次の PC でも受け取れます。{size} が空きます。この PC のコピーは残ります。"
 }

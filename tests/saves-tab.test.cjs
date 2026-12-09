@@ -380,3 +380,10 @@ test('the newer save can be synced now with Sync Now, on the desktop and in Big 
 test('Big Picture gives the save coming in no Restore either', () => {
   assert.match(tv, /const act = r\.current \|\| r\.incoming \? '' :/);
 });
+
+test('Delete Older Cloud Saves shows with two or more older cloud copies, and keeps the newest', () => {
+  const acc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../ui/account.js'), 'utf8').replace(/\r\n/g, '\n');
+  assert.match(acc, /const older = rows\.filter\(\(r\) => r\.deletable\);/);
+  assert.match(acc, /s\.signedIn && older\.length > 1 \?/);
+  assert.match(acc, /case 'saves-cloud-delete-older': \{[^]*?invoke\('saves_cloud_delete_older', \{ id \}\)/);
+});

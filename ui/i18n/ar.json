@@ -3918,5 +3918,8 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Delete Older Cloud Saves": "حذف النسخ السحابية الأقدم",
+ "Delete older cloud saves?": "حذف النسخ السحابية الأقدم؟",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "تبقى الأحدث، فيحصل عليها جهازك التالي. هذا يحرر {size}. تبقى النسخ على هذا الجهاز."
 }
