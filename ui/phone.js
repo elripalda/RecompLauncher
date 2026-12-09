@@ -111,6 +111,8 @@
     list: '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
     tv: '<rect x="2" y="5" width="20" height="13" rx="2.5"/><path d="M8 21h8"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    // Request a Game, as the website draws it: a list with a plus.
+    listplus: '<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
     heart: '<path fill="currentColor" stroke="none" d="M12 21s-7.5-4.6-9.6-9.3C.9 8.2 3 4.5 6.6 4.5c2.1 0 3.5 1.2 4.4 2.6.9-1.4 2.3-2.6 4.4-2.6 3.6 0 5.7 3.7 4.2 7.2C19.5 16.4 12 21 12 21z"/>',
     chev: '<path d="m9 5 7 7-7 7"/>',
@@ -552,9 +554,12 @@
   function viewSoon() {
     const list = visible().filter((a) => a.soon && forOS(a)).sort((x, y) => Number(isSaved(y.id)) - Number(isSaved(x.id)) || x.name.localeCompare(y.name));
     const head = `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Coming Soon'))}</h1><p class="ph-vs">${esc(t('Save a game and we\'ll let you know when it comes out.'))}</p></header>`;
-    if (!list.length) return head + empty('soon', esc(t('Nothing is announced right now.')));
+    // After what's coming, the website's Request a Game (GAME_REQUESTS in app.js), for a game nobody
+    // has rebuilt yet, as the desktop and Big Picture pages have it.
+    const ask = `<button type="button" class="ph-panel ph-set link ph-press" data-act="game-req" data-key="greq"><span class="ph-ei">${ic('listplus')}</span><span class="ph-col ph-grow"><b>${esc(t('Request a Game'))}</b><small>${esc(t('Opens recomplauncher.com in your browser'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>`;
+    if (!list.length) return head + empty('soon', esc(t('Nothing is announced right now.'))) + ask;
     const save = (a) => `<button type="button" class="ph-gb${isSaved(a.id) ? ' op' : ''} ph-press" data-act="save" data-id="${esc(a.id)}">${esc(isSaved(a.id) ? t('Saved') : t('Save'))}</button>`;
-    return head + list.map((a) => lrow(a, { right: save(a) })).join('');
+    return head + list.map((a) => lrow(a, { right: save(a) })).join('') + ask;
   }
   // ---------- Easy Setup: the player's own copies of their games ----------
   // Found anywhere on the phone (android_copies, phone_copies.rs) and offered in Android's file
@@ -2321,6 +2326,7 @@
       case 'discord': return invoke('open_url', { url: discordUrl() }).catch(fail);
       case 'site': return invoke('open_url', { url: SITE }).catch(fail);
       case 'support': return invoke('open_url', { url: SUPPORT }).catch(fail);
+      case 'game-req': return invoke('open_url', { url: GAME_REQUESTS }).catch(fail);
       case 'copy-logs': {
         let log = '';
         try { log = await invoke('android_log'); } catch (e) { return fail(e); }
