@@ -3922,6 +3922,6 @@
  "Play {name}?": "{name}을(를) 플레이할까요?",
  "{name} is already installed.": "{name}은(는) 이미 설치되어 있습니다.",
  "{name} isn't installed yet. Press Install on its page first.": "{name}은(는) 아직 설치되지 않았습니다. 먼저 해당 게임 페이지에서 설치를 누르세요.",
- "{name} isn't installed.": "{name}은(는) 설치되어 있지 않습니다."
+ "{name} isn't installed.": "{name}은(는) 설치되어 있지 않습니다.",
  "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
 }

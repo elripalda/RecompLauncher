@@ -3923,6 +3923,6 @@
  "Play {name}?": "Играть в {name}?",
  "{name} is already installed.": "{name}: уже установлено.",
  "{name} isn't installed yet. Press Install on its page first.": "{name}: ещё не установлено. Сначала нажмите «Установить» на странице игры.",
- "{name} isn't installed.": "{name}: не установлено."
+ "{name} isn't installed.": "{name}: не установлено.",
  "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
 }

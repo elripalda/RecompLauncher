@@ -3922,6 +3922,6 @@
  "Play {name}?": "Jouer à {name} ?",
  "{name} is already installed.": "{name} est déjà installé.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} n'est pas encore installé. Appuyez d'abord sur Installer sur sa page.",
- "{name} isn't installed.": "{name} n'est pas installé."
+ "{name} isn't installed.": "{name} n'est pas installé.",
  "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra"
 }

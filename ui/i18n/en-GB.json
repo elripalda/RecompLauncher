@@ -392,6 +392,6 @@
  "Play {name}?": "Play {name}?",
  "{name} is already installed.": "{name} is already installed.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} isn't installed yet. Press Install on its page first.",
- "{name} isn't installed.": "{name} isn't installed."
+ "{name} isn't installed.": "{name} isn't installed.",
  "Thank You, Ultra Supporters": "Thank You, Ultra Supporters"
 }

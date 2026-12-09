@@ -3923,6 +3923,6 @@
  "Play {name}?": "要玩 {name} 嗎？",
  "{name} is already installed.": "{name} 已安裝。",
  "{name} isn't installed yet. Press Install on its page first.": "{name} 尚未安裝。請先在它的頁面上按「安裝」。",
- "{name} isn't installed.": "{name} 未安裝。"
+ "{name} isn't installed.": "{name} 未安裝。",
  "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
 }

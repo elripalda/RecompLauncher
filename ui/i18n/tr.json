@@ -3922,6 +3922,6 @@
  "Play {name}?": "{name} oynansın mı?",
  "{name} is already installed.": "{name} zaten yüklü.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} henüz yüklü değil. Önce sayfasındaki Yükle'ye bas.",
- "{name} isn't installed.": "{name} yüklü değil."
+ "{name} isn't installed.": "{name} yüklü değil.",
  "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
 }

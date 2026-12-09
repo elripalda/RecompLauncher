@@ -3923,6 +3923,6 @@
  "Play {name}?": "تشغيل {name}؟",
  "{name} is already installed.": "{name} مثبتة بالفعل.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} غير مثبتة بعد. اضغط «تثبيت» في صفحتها أولًا.",
- "{name} isn't installed.": "{name} غير مثبتة."
+ "{name} isn't installed.": "{name} غير مثبتة.",
  "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
 }
