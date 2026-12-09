@@ -13,8 +13,16 @@ use std::future::Future;
 use std::ops::{Add, Sub};
 use std::time::Duration;
 
-/// How often a long wait looks at the clock: the most it can end late after the PC wakes.
+/// How often a long wait looks at the clock: one that came due while the PC slept is found within
+/// this of waking.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
+/// How long a wait that came due while the PC slept holds on once it wakes: the network takes a
+/// few seconds to come back (Wi-Fi joining again, a new address), and a check sent before that
+/// fails and waits a whole round for its next try.
+const AFTER_WAKING: Duration = Duration::from_secs(30);
+/// A nap that took this much longer than it was asked to had the PC asleep in it (or the launcher
+/// stopped, which wants the same). A busy PC is late by far less.
+const SLEPT_OVER: Duration = Duration::from_secs(5);
 
 /// A moment on this clock: an `Instant` that counts time asleep.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -144,7 +152,8 @@ mod sys {
     }
 }
 
-/// Waits `d` of real time, counting any time the PC sleeps meanwhile.
+/// Waits `d` of real time, counting any time the PC sleeps meanwhile. A wait that came due while it
+/// slept ends `AFTER_WAKING` after the look that finds it awake again.
 pub async fn wait(d: Duration) {
     let began = Mark::now();
     wait_on(d, || began.elapsed(), LOOK_EVERY, tokio::time::sleep).await
@@ -154,11 +163,18 @@ pub async fn wait(d: Duration) {
 async fn wait_on<F: Future<Output = ()>>(d: Duration, clock: impl Fn() -> Duration, every: Duration, mut nap: impl FnMut(Duration) -> F) {
     let due = clock().saturating_add(d);
     loop {
-        let left = due.saturating_sub(clock());
+        let before = clock();
+        let left = due.saturating_sub(before);
         if left.is_zero() {
             return;
         }
-        nap(left.min(every)).await;
+        let asked = left.min(every);
+        nap(asked).await;
+        let now = clock();
+        if now >= due && now.saturating_sub(before) > asked + SLEPT_OVER {
+            nap(AFTER_WAKING).await;
+            return;
+        }
     }
 }
 
@@ -200,10 +216,18 @@ mod tests {
     }
 
     #[test]
-    fn a_night_asleep_ends_the_wait_within_a_minute_of_waking() {
+    fn a_wait_that_came_due_in_the_night_ends_half_a_minute_after_waking() {
         // Six hours to wait; two hours in, the PC sleeps for eight.
-        let (_, awake) = waited(6 * HOUR, 2 * HOUR, 8 * HOUR);
-        assert!(awake <= 2 * HOUR + LOOK_EVERY, "waited {awake:?} awake");
+        let (naps, awake) = waited(6 * HOUR, 2 * HOUR, 8 * HOUR);
+        assert_eq!(awake, 2 * HOUR + AFTER_WAKING);
+        assert_eq!(naps.last(), Some(&AFTER_WAKING));
+    }
+
+    #[test]
+    fn a_nap_that_ends_a_little_late_isnt_taken_for_sleep() {
+        // A busy PC: the last nap ends two seconds late.
+        let (naps, _) = waited(Duration::from_secs(10), Duration::from_secs(10), Duration::from_secs(2));
+        assert_eq!(naps, vec![Duration::from_secs(10)]);
     }
 
     #[test]
