@@ -1,0 +1,132 @@
+// recomplauncher:// links (#1080): launch, install and uninstall open the game's page, then ask.
+// Nothing happens until the player says yes, so a link on a web page can't change their PC alone.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const settle = () => new Promise((r) => setImmediate(r));
+
+// The page around the link code: one game in the catalog, and a record of what was called.
+// answer: what the player picks in the question (null is Cancel).
+function page(answer = null) {
+  const did = { toasts: [], asked: [], calls: [], went: [] };
+  const games = { recompia: { id: 'recompia', name: 'Recompia' } };
+  const c = vm.createContext({
+    S: { cat: { apps: Object.values(games) }, library: {}, updates: {}, jobs: {}, running: new Set(), uninstalling: new Set() },
+    t: (x) => x,
+    tf: (x, v) => x.replace(/\{(\w+)\}/g, (_, k) => v[k]),
+    esc: (x) => String(x),
+    byId: (id) => games[id],
+    parentId: (id) => id,
+    toast: (msg) => { did.toasts.push(msg); },
+    ask: async (title) => { did.asked.push(title); return answer; },
+    playGame: (id) => { did.calls.push(['playGame', id]); },
+    startInstall: (id) => { did.calls.push(['startInstall', id]); },
+    updateGame: (id) => { did.calls.push(['updateGame', id]); },
+    confirmUninstall: (id) => { did.calls.push(['confirmUninstall', id]); },
+    invoke: () => Promise.resolve(null),
+    go: (view, id) => { did.went.push([view, id]); },
+    loadCatalog: async () => {},
+    render: () => {},
+    document: { body: { classList: { contains: () => false } }, querySelector: () => null },
+    window: {},
+    setTimeout, clearTimeout, Date, console,
+  });
+  vm.runInContext(`let linkWait = 0;\n${fn('linkAsk')}\n${fn('openLinkedGame')}`, c);
+  return { c, did };
+}
+const installed = (c) => { c.S.library.recompia = { id: 'recompia', name: 'Recompia' }; };
+async function follow(c, action) {
+  c.openLinkedGame({ action, id: 'recompia' });
+  await settle();
+}
+
+test('a game link only opens its page', async () => {
+  const { c, did } = page('play');
+  installed(c);
+  await follow(c, 'open');
+  assert.deepEqual(did.went, [['game', 'recompia']]);
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.calls, []);
+});
+
+test('a launch link for a game not installed says so and asks nothing', async () => {
+  const { c, did } = page('play');
+  await follow(c, 'launch');
+  assert.deepEqual(did.went, [['game', 'recompia']]);
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.toasts, ['Recompia isn\'t installed yet. Press Install on its page first.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an uninstall link for a game not installed says so and asks nothing', async () => {
+  const { c, did } = page('yes');
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.toasts, ['Recompia isn\'t installed.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an install link for a game already installed says so and asks nothing', async () => {
+  const { c, did } = page('install');
+  installed(c);
+  await follow(c, 'install');
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.toasts, ['Recompia is already installed.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('a launch link answered Cancel starts nothing', async () => {
+  const { c, did } = page(null);
+  installed(c);
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, ['Play Recompia?']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an install link answered Cancel installs nothing', async () => {
+  const { c, did } = page(null);
+  await follow(c, 'install');
+  assert.deepEqual(did.asked, ['Install Recompia?']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an install link on an update answered Cancel updates nothing', async () => {
+  const { c, did } = page(null);
+  installed(c);
+  c.S.updates.recompia = 'v2.0';
+  await follow(c, 'install');
+  assert.deepEqual(did.asked, ['Update Recompia?']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('a launch link answered Play plays the game', async () => {
+  const { c, did } = page('play');
+  installed(c);
+  await follow(c, 'launch');
+  assert.deepEqual(did.calls, [['playGame', 'recompia']]);
+});
+
+test('an install link answered Install installs the game', async () => {
+  const { c, did } = page('install');
+  await follow(c, 'install');
+  assert.deepEqual(did.calls, [['startInstall', 'recompia']]);
+});
+
+test('an install link on a game with an update waiting updates it to that version', async () => {
+  const { c, did } = page('update');
+  installed(c);
+  c.S.updates.recompia = 'v2.0';
+  await follow(c, 'install');
+  assert.deepEqual(did.calls, [['updateGame', 'recompia']]);
+});
+
+test('an uninstall link opens the Uninstall window, which asks', async () => {
+  const { c, did } = page();
+  installed(c);
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.calls, [['confirmUninstall', 'recompia']]);
+});
