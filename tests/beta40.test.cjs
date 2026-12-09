@@ -67,6 +67,18 @@ test('a note too long for any address leaves the report for the clipboard', () =
   assert.ok(r.body.includes('很'.repeat(1000)));
 });
 
+test('the clipboard gets the whole excerpt when the note is too long for an address', () => {
+  const r = crashReport(crash(['first', 'last'], { note: '很'.repeat(1000), issue: devIssue }));
+  assert.equal(r.url, '');
+  assert.match(r.body, /Last 2 lines of ~\\Games\\a-game\\log\.txt:\n```text\nfirst\nlast\n```/);
+});
+
+test('a long line of emoji is cut between characters, so the address can be made', () => {
+  const url = ghCrashUrl(crash(['😀'.repeat(5000) + 'ab']));
+  assert.ok(url.length <= 8000, url.length);
+  assert.ok(parts(url).body.includes('😀ab'));
+});
+
 test('with no page to fill in, the report is the whole text, for the clipboard', () => {
   const lines = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`);
   const r = crashReport(crash(lines));

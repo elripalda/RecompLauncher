@@ -9272,17 +9272,25 @@ const crashReport = (c) => {
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
     `- RecompLauncher: ${c.version}`, `- System: ${c.os}`, `- Graphics card: ${c.gpu || 'unknown'}`,
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];
-  const ask = 'Please attach the full log too: drag the file into this box. Open its folder in the crash window shows where it is.';
-  let lines = c.file ? home(c.text).split('\n').slice(-60) : [];
-  for (;;) {
+  // The whole log can hold folder names the excerpt leaves out, so the player is asked to look first.
+  const ask = 'If you can, attach the full log too (look through it first: it can show folder names from your PC). Drag the file into this box; Open its folder in the crash window shows where it is.';
+  const write = (lines) => {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
-    const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+    return [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
+  };
+  const all = c.file ? home(c.text).split('\n').slice(-60) : [];
+  let lines = all;
+  for (;;) {
+    const body = write(lines);
     const url = (c.issue && c.issue(title, body)) || '';
     if (url.length <= 8000) return { title, body, url };
-    // A note too long to fit even with no log lines: no page address, so the text goes on the clipboard.
-    if (!lines.length) return { title, body, url: '' };
-    // One very long line can't go whole: keep its end.
-    if (lines.length === 1) lines = lines[0].length > 400 ? [lines[0].slice(-Math.floor(lines[0].length / 2))] : [];
+    // A note too long to fit even with no log lines: no page address, and the whole excerpt goes on
+    // the clipboard instead.
+    if (!lines.length) return { title, body: write(all), url: '' };
+    // One very long line can't go whole: keep its end, cut between characters (an emoji is two
+    // UTF-16 units, and half of one can't be put in an address).
+    const chars = lines.length === 1 ? Array.from(lines[0]) : [];
+    if (lines.length === 1) lines = chars.length > 400 ? [chars.slice(-Math.floor(chars.length / 2)).join('')] : [];
     else lines = lines.slice(1);
   }
 };
