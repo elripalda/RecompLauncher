@@ -47,7 +47,12 @@ echo "=====LOG END====="
 # crashes name its process (AndroidRuntime "Process: <app>, PID"), RustStdoutStderr lines come from
 # its own Rust side, and Android says when it closed the app or found it stuck.
 app=com.recomplauncher.app
-crash="Process: $app, PID|RustStdoutStderr.*panicked at|Process $app \(pid [0-9]+\) has died|ANR in $app"
+app_re='com\.recomplauncher\.app'
+# The Rust side's tag (RustStdoutStderr) isn't ours alone, so its panics count only from the app's
+# own processes: the ones Android started for it ("Start proc <pid>:<app>/").
+pids=$(grep -oE "Start proc [0-9]+:$app_re/" logcat.txt | grep -oE '[0-9]+' | sort -u | paste -sd'|' -)
+crash="Process: $app_re, PID|Process $app_re \(pid [0-9]+\) has died|ANR in $app_re( |$)"
+[ -n "$pids" ] && crash="$crash|RustStdoutStderr\( *($pids)\):.*panicked at"
 failed=0
 # The lookup prints its own answer (rc=0 running, rc=1 not running): no answer at all means the
 # emulator didn't reply, which is a warning, not the app's fault.
