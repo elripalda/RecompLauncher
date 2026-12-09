@@ -86,7 +86,8 @@ A good loop for an agent: `ui_snapshot`, act with `ui_click` or `controller_pres
 
 `ci.yml` starts the launcher it just built on Windows, Linux and macOS with test control on
 (`.github/scripts/start-check.py`) and checks the window really shows the desktop view: the page is
-told the right system, nothing marks it as Android, the desktop view is laid out and visible, and no
+told the right system, nothing marks it as Android, the desktop view is laid out, visible and has a
+page drawn in it, and no
 script stopped with an error. Linux runs it a second time as a handheld (`CHASSIS=handset`), where
 WebKitGTK calls itself "like Android" (#708). It starts offline (`RL_API` points at a closed port)
 from a fresh data folder, past first-time setup. On Windows the data folder is the machine's own, so

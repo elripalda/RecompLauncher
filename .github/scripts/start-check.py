@@ -31,6 +31,9 @@ return {
   stateOs: (typeof S === 'object' && S && S.os) || '',
   droid: document.documentElement.classList.contains('droid'),
   desktopShown: shown(app) && shown(document.getElementById('main')),
+  // render() marks #main with the page it drew; index.html's "Loading…" has no mark, so a page
+  // that failed to draw (its error is only logged) doesn't pass for a working window.
+  drawn: (document.getElementById('main') || {dataset: {}}).dataset.v || '',
   sideShown: shown(document.getElementById('side')),
   phoneShown: !!phone && !phone.hidden && shown(phone),
   ua: navigator.userAgent,
@@ -82,6 +85,8 @@ def looks_wrong(got):
         wrong.append('the page is marked as Android')
     if not got['desktopShown'] or not got['sideShown']:
         wrong.append('the desktop view is hidden or has no size (a blank window)')
+    if not got.get('drawn'):
+        wrong.append('no page was drawn in the desktop view (it stayed on "Loading…")')
     if got['phoneShown']:
         wrong.append('the Android phone layout is showing')
     return wrong
