@@ -904,7 +904,8 @@ function index() {
   return IDX;
 }
 // The pictures Customize changes, and where a catalog object keeps its own while another shows.
-const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon']];
+// Grid is the website's wide picture (920x430, the game's title in it), for wide tiles.
+const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon'], ['grid', '_grid']];
 // What a game's versions share: the name, description and pictures the player set for every
 // version (Customize's "every version" box) are kept under this key, so versions the catalog adds
 // later look the same too.
@@ -1347,9 +1348,14 @@ function poster(a, mine, inst, wide, w, rank, move) {
   const down = (h) => (rank ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
+  // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
+  // title in it, so the tile needs nothing drawn over it.
+  if (wide && a.grid) {
+    return `<div class="poster wide wgridp${lb ? ' local' : ''}"><span class="ph"></span><img class="wgrid" src="${esc(media(thumbOf(a.grid, 640)))}" alt="" loading="lazy" decoding="async">${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
+  }
   if (wide) {
-    // A wide tile: the game's art, blurred and darkened, with its logo in the middle (its name
-    // when there's no logo).
+    // A game with no Grid picture yet: its art, blurred and darkened, with its logo in the middle
+    // (its name when there's no logo).
     const art = a.hero || a.cover, logo = a.logo;
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(a.name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(a.name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }

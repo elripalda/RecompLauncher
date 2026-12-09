@@ -41,7 +41,7 @@ function childArt(c, a, g, k) {
 }
 
 // A game's pictures in the catalog: its own, and its project's (set on the website).
-const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'project_cover', 'project_hero', 'project_logo', 'project_icon'];
+const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'grid', 'project_cover', 'project_hero', 'project_logo', 'project_icon', 'project_grid'];
 // One game as an app the pages and tiles can show: the recomp's details, the game's name and art
 // (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
@@ -58,11 +58,11 @@ function childApp(a, g) {
   // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
   const con = (mine && mine.origin) || g.origin || g.console;
   if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
-  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k);
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.
   if (g.about) c.about = g.about; else delete c.about;
-  delete c.title; delete c.games; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon;
+  delete c.title; delete c.games; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon; delete c._grid;
   return c;
 }
 
