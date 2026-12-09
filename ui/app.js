@@ -3943,7 +3943,9 @@ function ssDraw() {
   const su = S.setup[id] || {};
   const was = document.activeElement && SU.el.contains(document.activeElement) ? ssFocusKey(document.activeElement) : '';
   const scroll = $('.ss-scroll', box)?.scrollTop || 0;
-  const cov = a.cover ? media(a.cover) : '';
+  // The glow is the cover blurred 80 px: its smallest copy looks the same, and it's the copy the game
+  // page's own glow already shows.
+  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
   box.dataset.stage = 'steps';
   box.dataset.step = '';
   box.classList.add('ss-modal');
@@ -4524,7 +4526,8 @@ function suDraw() {
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
   const box = $('.modal', SU.el);
   box.classList.remove('ss-modal');
-  const cov = a.cover ? media(a.cover) : '';
+  // The glow's small copy, as on the steps page.
+  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
   const mdState = SU.stage === 'convert' ? 'is-busy' : SU.stage === 'run' ? (SU.step === 'read' && Date.now() - SU.at < 900 ? 'is-in' : 'is-busy') : SU.stage === 'ready' || SU.stage === 'update' ? 'is-done' : '';
   let right = '';
   if (SU.stage === 'run') {
