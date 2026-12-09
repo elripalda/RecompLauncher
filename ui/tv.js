@@ -1352,7 +1352,7 @@
       <div class="tv-ach-boxes">${box(esc(fmtN(p.points || 0)), t('Points'), rk(p.rank))}${box(esc(fmtN(p.score || 0)), t('Score'), rk(p.score_rank))}${box(esc(fmtN(p.beaten_count || (p.beaten || []).length || 0)), t('Beaten'))}${box(esc(fmtN(p.mastered_count || 0)), t('Mastered'))}</div>
       <p class="tv-ach-i"><i aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(t('Points weighted by how rare each achievement is.'))}</span></p></section>`;
     // The catalog's copy of the cover first, else the one the website sends with the game.
-    const cover = (g) => { const a = byId(g.id), c = (a && a.cover) || g.cover; return c ? `<img src="${esc(media(c))}" alt="" loading="lazy">` : ''; };
+    const cover = (g) => { const a = byId(g.id), c = (a && a.cover) || g.cover; return c ? `<img src="${esc(media(thumbOf(c, 400)))}" alt="" loading="lazy" ${origAttr(c)}>` : ''; };
     const nameOf = (g) => (byId(g.id) || {}).name || g.name || g.id;
     const sec = (h, inner) => `<section class="tv-block"><h3>${esc(h)}</h3>${inner}</section>`;
     const evs = p.events || [];
@@ -1393,7 +1393,7 @@
     const acts = `<div class="tv-acts">${btn('pv-report', 'pv-report', esc(t('Report This Profile')), { id: who })}</div>`;
     const prof = `<section class="tv-ach-prof has-card" data-f data-key="pv-prof"><div class="tv-pf">${window.pfHero(c, '', 132)}</div>
       <div class="tv-ach-boxes">${box(esc(fmtN(st.points || 0)), t('Points'), rk(st.rank))}${box(esc(fmtN(st.score || 0)), t('Score'), rk(st.score_rank))}${box(esc(fmtN(st.beaten || 0)), t('Beaten'))}${box(esc(fmtN(st.mastered || 0)), t('Mastered'))}</div></section>`;
-    const cover = (g) => { const a = byId(g.id), cv = (a && a.cover) || g.cover; return cv ? `<img src="${esc(media(cv))}" alt="" loading="lazy">` : ''; };
+    const cover = (g) => { const a = byId(g.id), cv = (a && a.cover) || g.cover; return cv ? `<img src="${esc(media(thumbOf(cv, 400)))}" alt="" loading="lazy" ${origAttr(cv)}>` : ''; };
     const nameOf = (g) => (byId(g.id) || {}).name || g.name || g.label || g.id;
     const sec = (h, inner) => `<section class="tv-block"><h3>${esc(h)}</h3>${inner}</section>`;
     const shown = (c.showcase || []).slice(0, 3);
@@ -1661,7 +1661,7 @@
     const list = installed().map((x) => ({ a: x.a, g: x.g, size: z ? z.sizes[x.g.id] : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
-    const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(x.a.cover))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
+    const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Storage'), z ? [tf('Your games take {size}', { size: fmtB(total) || '0 KB' }), drives].filter(Boolean).join(' · ') : t('Loading…'))}
         <div class="tv-list">${items || `<p class="tv-empty">${esc(t('Nothing installed yet.'))}</p>`}</div>`)}
