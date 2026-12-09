@@ -19,6 +19,12 @@ reviews:
     # Draft pull requests are reviewed too: most fixes here start as drafts and wait for a device test.
     drafts: true
   path_filters:
+    # The Android app's own code (Kotlin, Gradle) lives in src-tauri/gen/android. CodeRabbit skips every
+    # gen/ folder as generated code by default; this exact pattern turns that off so it gets reviewed.
+    - "**/gen/**"
+    - "!src-tauri/gen/android/gradle/wrapper/**"
+    - "!src-tauri/gen/android/gradlew"
+    - "!src-tauri/gen/android/gradlew.bat"
     - "!ui/i18n/**"
     - "!src-tauri/gen/schemas/**"
     - "!**/package-lock.json"
@@ -57,6 +63,10 @@ reviews:
         change because of Android work. Flag a shared function that gains an Android-only branch at run
         time instead of at build time, blocking calls on the async runtime, unwrap()/expect() on data from
         the network, a player's files or the catalog, and paths built by string joining.
+    - path: "src-tauri/gen/android/**"
+      instructions: |
+        This is the Android app's own code, written by hand (not generated). Review it like any other code.
+        It only runs on Android, so a change here must not need a change in desktop code to keep working.
     - path: ".github/workflows/**"
       instructions: |
         Every pull request must keep building and testing on Windows, Linux and macOS (ci.yml). Flag
