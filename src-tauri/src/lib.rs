@@ -1678,25 +1678,58 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
 /// of their own, made before the folder is deleted. Copies go beside the library (or to the
 /// player's chosen folder), never inside the game's folder. How many games had saves to keep.
 fn keep_saves_inside(st: &App, g: &Installed) -> Result<usize, Error> {
-    let mut ids = vec![g.id.clone()];
+    let mut own: Vec<(String, Vec<saves::Spot>)> = vec![];
     for game in games_of(st, &g.id, g).iter().filter(|x| !x.saves.is_empty()) {
-        ids.push(games::full(&g.id, &game.id));
-    }
-    let mut kept = 0;
-    for id in ids {
+        let id = games::full(&g.id, &game.id);
         let spots = cloud::spots_of(st, &id, g);
-        if saves::files_inside(&spots, g).is_empty() {
+        own.push((id, spots));
+    }
+    let recomp = cloud::spots_of(st, &g.id, g);
+    keep_saves_of(&st.dir, g, &recomp, &own)
+}
+
+/// `keep_saves_inside` once the save places are known: each game with saves of its own first, then
+/// the recomp's own places. A recomp that lists its saves and lets each game list its own too
+/// usually names the same files twice (the recomp's list is what its developer tab asks for), so
+/// the recomp's copy is made only when it holds a file in the folder that no game's copy has.
+/// Then it's made whole: a restore clears what the copy doesn't have from its folders, so a copy
+/// of just the files left over would take the games' saves away when it's put back.
+fn keep_saves_of(app_dir: &Path, g: &Installed, recomp: &[saves::Spot], own: &[(String, Vec<saves::Spot>)]) -> Result<usize, Error> {
+    let mut kept = 0;
+    let mut covered: HashSet<PathBuf> = HashSet::new();
+    for (id, spots) in own {
+        let files = saves::files_inside(spots, g);
+        if files.is_empty() {
             continue;
         }
-        let copies = saves::dir_of(&st.dir, &id, g);
-        if library::inside(&copies, &g.path) {
-            return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
-        }
-        // None: nothing changed since the newest copy, which already holds them.
-        saves::backup(&st.dir, &id, &spots, g)?;
+        keep_save_copy(app_dir, id, spots, g)?;
+        covered.extend(files.iter().map(|f| same_file(&g.path.join(f))));
         kept += 1;
     }
-    Ok(kept)
+    let files = saves::files_inside(recomp, g);
+    let left_over = files.iter().any(|f| !covered.contains(&same_file(&g.path.join(f))));
+    if !left_over {
+        return Ok(kept);
+    }
+    keep_save_copy(app_dir, &g.id, recomp, g)?;
+    Ok(kept + 1)
+}
+
+/// One save copy made before the game's folder goes, never inside that folder.
+fn keep_save_copy(app_dir: &Path, id: &str, spots: &[saves::Spot], g: &Installed) -> Result<(), Error> {
+    let copies = saves::dir_of(app_dir, id, g);
+    if library::inside(&copies, &g.path) {
+        return Err(Error::Msg("its copies would be inside the folder being deleted".into()));
+    }
+    // None: nothing changed since the newest copy, which already holds them.
+    saves::backup(app_dir, id, spots, g)?;
+    Ok(())
+}
+
+/// The file as the system sees it, so two save places written differently ({install}/saves and
+/// {data}/saves on a game whose data is its folder, other letter case on Windows) match.
+fn same_file(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
 }
 
 /// Move the player's copy out of a game folder that's about to go, to "Game Copies/<id>" beside
@@ -12023,6 +12056,97 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A recomp in a test folder with a save file at each of `files` (paths in its folder), and the
+    /// launcher's folder its copies go to.
+    fn uninstall_saves_case(name: &str, files: &[&str]) -> (std::path::PathBuf, std::path::PathBuf, super::Installed) {
+        let dir = std::env::temp_dir().join(format!("rl-uninstall-saves-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let inst = dir.join("game");
+        for f in files {
+            let p = inst.join(f);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(&p, format!("save {f}")).unwrap();
+        }
+        let g = super::Installed { id: "r".into(), path: inst, ..Default::default() };
+        (dir.clone(), dir.join("app"), g)
+    }
+
+    fn spot(t: &str) -> Vec<super::saves::Spot> {
+        vec![super::saves::Spot { template: t.into(), from: "developer" }]
+    }
+
+    fn copies(app: &std::path::Path, id: &str, g: &super::Installed) -> usize {
+        super::saves::list(app, id, g).len()
+    }
+
+    #[test]
+    fn uninstall_keeps_saves_the_games_list_once() {
+        let (dir, app, g) = uninstall_saves_case("covered", &["saves/a/slot.sav", "saves/b/slot.sav"]);
+        let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(copies(&app, "r--a", &g), 1);
+        assert_eq!(copies(&app, "r--b", &g), 1);
+        assert_eq!(copies(&app, "r", &g), 0, "the recomp's list names only the games' files");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_matches_the_same_files_written_another_way() {
+        let (dir, app, g) = uninstall_saves_case("written", &["saves/slot1.sav", "saves/slot2.sav"]);
+        let own = vec![("r--a".to_string(), spot("{install}/saves/*.sav"))];
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/./saves/"), &own).unwrap(), 1);
+        assert_eq!(copies(&app, "r", &g), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_keeps_files_only_the_recomp_lists() {
+        let (dir, app, g) = uninstall_saves_case("extra", &["saves/a/slot.sav", "saves/shared.cfg"]);
+        let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap(), 2);
+        assert_eq!(copies(&app, "r--a", &g), 1);
+        assert_eq!(copies(&app, "r", &g), 1, "shared.cfg is in no game's copy");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_keeps_a_recomp_with_only_its_own_list() {
+        let (dir, app, g) = uninstall_saves_case("recomp-only", &["saves/slot.sav"]);
+        assert_eq!(super::keep_saves_of(&app, &g, &spot("{install}/saves"), &[]).unwrap(), 1);
+        assert_eq!(copies(&app, "r", &g), 1);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_keeps_games_with_only_their_own_lists() {
+        let (dir, app, g) = uninstall_saves_case("games-only", &["saves/a/slot.sav", "saves/b/slot.sav"]);
+        let own = vec![("r--a".to_string(), spot("{install}/saves/a")), ("r--b".to_string(), spot("{install}/saves/b"))];
+        assert_eq!(super::keep_saves_of(&app, &g, &[], &own).unwrap(), 2);
+        assert_eq!(copies(&app, "r--a", &g), 1);
+        assert_eq!(copies(&app, "r--b", &g), 1);
+        assert_eq!(copies(&app, "r", &g), 0);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saves_kept_once_at_uninstall_come_back_after_a_reinstall() {
+        let (dir, app, g) = uninstall_saves_case("restore", &["saves/a/slot.sav", "saves/shared.cfg"]);
+        let own = vec![("r--a".to_string(), spot("{install}/saves/a"))];
+        super::keep_saves_of(&app, &g, &spot("{install}/saves"), &own).unwrap();
+        // Uninstalled, then installed again: an empty folder in the same place.
+        std::fs::remove_dir_all(&g.path).unwrap();
+        std::fs::create_dir_all(&g.path).unwrap();
+        // What the Saves tab does for each: put back the newest copy kept under that id.
+        for (id, spots) in [("r--a", spot("{install}/saves/a")), ("r", spot("{install}/saves"))] {
+            let newest = super::saves::list(&app, id, &g).remove(0);
+            let file = super::saves::dir_of(&app, id, &g).join(newest.name);
+            super::saves::restore(&app, id, &file, &spots, &g).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(g.path.join("saves/a/slot.sav")).unwrap(), "save saves/a/slot.sav");
+        assert_eq!(std::fs::read_to_string(g.path.join("saves/shared.cfg")).unwrap(), "save saves/shared.cfg");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     /// The launcher's mode is one value for the whole process, so the tests that set it take turns.
     static LAUNCHER_MODE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
