@@ -81,6 +81,7 @@ class SecondScreen(private val activity: Activity) {
 
   fun hasScreen(): Boolean = screen() != null
   fun shown(): Boolean = room != null
+  fun hasPage(): Boolean = html != null
 
   // The small screen: one an app may show a page on, switched on, and smaller than the launcher's own.
   private fun screen(): Display? {
@@ -157,7 +158,7 @@ class SecondScreen(private val activity: Activity) {
           draw()
         }
       }
-      w.addJavascriptInterface(Bridge(), "RL")
+      w.addJavascriptInterface(Bridge(this), "RL")
       setContentView(w)
       page = w
       w.loadDataWithBaseURL("https://recomplauncher.com/", html ?: "", "text/html", "utf-8", null)
@@ -182,11 +183,12 @@ class SecondScreen(private val activity: Activity) {
   }
 
   // What the page may call: a tap on a game. It comes on the page's own thread, so it's passed on
-  // from the main one, and only while the page is up.
-  private inner class Bridge {
+  // from the main one, and only while that same page is still up (not one taken down since, nor the
+  // page on a screen that took its place).
+  private inner class Bridge(private val from: Room) {
     @JavascriptInterface
     fun tap(what: String) {
-      main.post { if (room != null) onTap?.invoke(what) }
+      main.post { if (room === from) onTap?.invoke(what) }
     }
   }
 }

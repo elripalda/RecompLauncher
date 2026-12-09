@@ -16,7 +16,8 @@
   // sent: what it shows now. busy: a send is on its way.
   const SS = { screen: null, page: false, sent: '', busy: false };
   const ui = () => (S.settings && S.settings.ui) || {};
-  const wanted = () => !!(S.droidDev && S.droidDev.pad) && ui().second_screen !== 'off';
+  const pad = () => !!(S.droidDev && S.droidDev.pad);
+  const wanted = () => pad() && ui().second_screen !== 'off';
 
   // Pictures the launcher shows through its picture cache (rlimg) go to the website instead.
   const CACHED = /(?:https?:\/\/rlimg\.localhost\/|rlimg:\/\/localhost\/)([^"')\s]+)/g;
@@ -79,11 +80,13 @@
   }
   // A cover in the Library. The name sits under the picture, for a game without one.
   const tileHTML = ({ a }) => `<button type="button" class="ss-tile" data-open="${esc(a.id)}"><i>${esc(a.name)}</i>${pic(webPic(a.cover, 110))}</button>`;
-  // The game whose page is open up top, so its card shows lit.
+  // The game whose page is open up top, in Big Picture or the phone layout, so its card shows lit.
   function topId() {
-    if (!document.body.classList.contains('tv-on') || !window.tvWhere) return '';
-    const w = window.tvWhere();
-    return w && w.view === 'game' && w.arg != null ? String(w.arg) : '';
+    if (document.body.classList.contains('tv-on')) {
+      const w = window.tvWhere && window.tvWhere();
+      return w && w.view === 'game' && w.arg != null ? String(w.arg) : '';
+    }
+    return (window.phoneTop && window.phoneTop()) || '';
   }
   // Everything the page shows, in one piece: sent again only when any of it changed.
   function bodyOf() {
@@ -237,33 +240,44 @@
   }
 
   // ---------- keeping it up to date ----------
+  // What Android answered, or null when it didn't get there: nothing counts as done then, and the next
+  // tick tries again.
   async function send(args) {
-    try { return await invoke('android_second', args); } catch (e) { return null; }
+    try { return (await invoke('android_second', args)) || {}; } catch (e) { return null; }
   }
   // Every moment or so: the page goes up once there's a screen for it, and what it shows is sent
-  // again when it changed. Turned off in Settings, it comes down.
+  // again when it changed. Turned off in Settings, it comes down. Whether there's a screen is asked
+  // even while it's off, so Settings can offer turning it back on.
   async function tick() {
     if (SS.busy || document.hidden || !S.settings || !S.droidDev) return;
     SS.busy = true;
     try { await step(); } finally { SS.busy = false; }
   }
   async function step() {
-    if (!wanted()) {
-      if (SS.page) await send({ off: true });
-      SS.page = false; SS.sent = '';
-      return;
+    const on = wanted();
+    if (!on && SS.page) {
+      if (!(await send({ off: true }))) return;
+      SS.page = false;
+      SS.sent = '';
     }
-    if (SS.screen === null) SS.screen = !!((await send({})) || {}).screen;
-    if (!SS.screen) return;
+    if (!pad()) return;
+    if (SS.screen === null) {
+      const r = await send({});
+      if (!r) return;
+      SS.screen = !!r.screen;
+    }
+    if (!on || !SS.screen) return;
     const body = JSON.stringify(bodyOf());
     if (SS.page && body === SS.sent) return;
     if (!SS.page) {
       const html = await pageHTML().catch(() => '');
-      if (!html) return;
-      await send({ html, body });
+      if (!html || !(await send({ html, body }))) return;
       SS.page = true;
     } else {
-      await send({ body });
+      const r = await send({ body });
+      if (!r) return;
+      // Android no longer has the page (the launcher's window was made again): it goes up again.
+      if (r.page === false) { SS.page = false; SS.sent = ''; return; }
     }
     SS.sent = body;
   }
@@ -274,7 +288,7 @@
   // A tap on the second screen: the game's page up top, or Play.
   window.secondTap = (what) => {
     const m = /^(open|play):(.+)$/.exec(String(what || ''));
-    if (!m) return;
+    if (!m || !wanted()) return;
     const id = m[2];
     if (!byId(id) && !S.library[id]) return;
     const ready = S.library[id] && !(S.jobs || {})[id];

@@ -16,7 +16,7 @@ const GAMES = {
   'android:mine': { id: 'android:mine', name: 'My Own Port', cover: 'local:covers/mine.png' },
 };
 
-function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = false, phoneOn = false, card = null } = {}) {
+function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = false, phoneOn = false, card = null, fail = null, answer = null } = {}) {
   const sent = [], ticks = [], opened = [];
   const library = {
     sonic: { id: 'sonic', name: 'Unleashed Recomp', installed_at: 100, last_played: 900, played_secs: 54000 },
@@ -34,7 +34,11 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
     fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`,
     byId: (id) => GAMES[id] || null, libApp: (g) => GAMES[g.id] || null,
     webUrl: (u) => u, sharpOf: (u) => u,
-    invoke: async (cmd, args) => { sent.push({ cmd, args }); return { screen, shown: true }; },
+    invoke: async (cmd, args) => {
+      sent.push({ cmd, args });
+      if (fail && fail(args)) throw new Error('not now');
+      return answer ? answer(args) : { screen, shown: true, page: true };
+    },
     fetch: async () => ({ blob: async () => 'font', text: async () => '.ss-top{}' }),
     FileReader: class { readAsDataURL() { this.result = 'data:font/woff2;base64,AA'; this.onload(); } },
     setInterval: (f) => ticks.push(f),
@@ -100,6 +104,62 @@ test('Turned off in Settings, the page comes down', async () => {
   assert.equal(sent.filter((x) => x.args.off).length, 1, 'taken down once');
 });
 
+test('Turned off before the launcher started: the screen is still asked about, so Settings offers it', async () => {
+  const { c, sent, tick } = run({ settings: { second_screen: 'off' } });
+  await tick();
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), [''], 'asked once, no page');
+  assert.equal(c.secondHere(), true);
+  c.S.settings.ui.second_screen = '';
+  await tick();
+  assert.deepEqual(Object.keys(sent[1].args), ['html', 'body']);
+});
+
+test('A call that didn\'t get through is tried again on the next tick', async () => {
+  let down = true;
+  const { sent, tick } = run({ fail: () => down });
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['']);
+  down = false;
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['', '', 'html,body'], 'asked again, then the page');
+});
+
+test('The page is sent again until it gets there', async () => {
+  let down = false;
+  const { sent, tick } = run({ fail: (a) => down && a.html });
+  down = true;
+  await tick();
+  down = false;
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['', 'html,body', 'html,body']);
+});
+
+test('Turning it off is sent again until it gets there', async () => {
+  let down = false;
+  const { c, sent, tick } = run({ fail: (a) => down && a.off });
+  await tick();
+  c.S.settings.ui.second_screen = 'off';
+  down = true;
+  await tick();
+  down = false;
+  await tick();
+  await tick();
+  assert.equal(sent.filter((x) => x.args.off).length, 2);
+});
+
+test('Android without the page (its window made again) gets the page again', async () => {
+  let has = true;
+  const { c, sent, tick } = run({ answer: () => ({ screen: true, shown: true, page: has }) });
+  await tick();
+  has = false;
+  c.S.library.prime.last_played = 1000;
+  await tick();
+  has = true;
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['', 'html,body', 'body', 'html,body']);
+});
+
 test('Continue Playing puts the last played first; the Library offers three orders', async () => {
   const { sent, tick } = run();
   await tick();
@@ -131,6 +191,19 @@ test('The game open up top in Big Picture shows lit down there', async () => {
   const { sent, tick } = run({ tvOn: true });
   await tick();
   assert.equal(JSON.parse(sent[1].args.body).top, 'prime');
+});
+
+test('The game open up top in the phone layout shows lit down there too', async () => {
+  const { c, sent, tick } = run({ phoneOn: true });
+  c.phoneTop = () => 'sonic';
+  await tick();
+  assert.equal(JSON.parse(sent[1].args.body).top, 'sonic');
+});
+
+test('A tap that comes after it was turned off does nothing', () => {
+  const { c, opened } = run({ tvOn: true, settings: { second_screen: 'off' } });
+  c.secondTap('open:prime');
+  assert.deepEqual(opened, []);
 });
 
 test('A tap on a game opens its page in Big Picture', () => {

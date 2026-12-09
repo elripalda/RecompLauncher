@@ -2174,6 +2174,8 @@
   window.phoneInsets = () => { if (P.on) syncInsets(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.phoneGame = (id) => { if (P.on) openGame(id); };
+  // The game whose page is open, for a handheld's second screen (second.js).
+  window.phoneTop = () => (P.on && P.stack.length ? P.stack[P.stack.length - 1] : '');
   addEventListener('resize', () => { if (P.on) { fit(); syncInsets(); } });
   function applyLook() {
     const theme = pref.theme();

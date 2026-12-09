@@ -173,8 +173,9 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   // The page for a handheld's second, smaller screen (ui/second.js builds it): sent once, then what it
-  // shows whenever that changes, or off to take it down. Answers whether there is such a screen and
-  // whether the page is on it.
+  // shows whenever that changes, or off to take it down. Answers whether there is such a screen,
+  // whether the page is on it, and whether Android still has the page (not after the window was made
+  // again: then it's sent again).
   @Command
   fun second(invoke: Invoke) {
     val args = invoke.parseArgs(SecondArgs::class.java)
@@ -184,6 +185,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       val ret = JSObject()
       ret.put("screen", s?.hasScreen() == true)
       ret.put("shown", s?.shown() == true)
+      ret.put("page", s?.hasPage() == true)
       invoke.resolve(ret)
     }
   }
