@@ -6347,15 +6347,22 @@ function scrollAnchor(main) {
   }
   return first;
 }
-// Going to a page plays its entrance, but not while the window is minimized or hidden: WebKit holds
-// an animation until the window can be seen again and plays it then, so the page came in late, as
-// the window came back. It's simply there instead.
+// Going to a page plays its entrance (`anim`, one of the enter classes in app.css), but not while
+// the window is minimized or hidden: WebKit holds an animation until the window can be seen again
+// and plays it then, so the page came in late, as the window came back. It's simply there instead.
+// Nor where the web view draws on the processor (cpu-draw): each block and tile that comes in moves
+// on a layer of its own, which the processor paints and puts together: opening a Library of 100
+// games held the window for 0.3 to 0.9 s, and even the whole page rising as one piece still held
+// frames for 70 to 100 ms.
 function playEntrance(main, anim) {
   main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
   if (S.away || document.hidden) return;
+  if (document.body.classList.contains('cpu-draw')) return;
   // Flush styles (not layout) so the entrance animation restarts.
   getComputedStyle(main).animationName;
   main.classList.add(anim);
+  let i = 0;
+  for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
 }
 function render(keepScroll) {
   // Records set from an answer about one of a recomp's games go back on the recomp, and its games' records follow.
@@ -6385,8 +6392,6 @@ function render(keepScroll) {
   main.dataset.v = v;
   if (S.anim) {
     playEntrance(main, S.anim);
-    let i = 0;
-    for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
     S.anim = null;
   }
   renderSide();

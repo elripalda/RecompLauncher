@@ -177,7 +177,7 @@ function enterWith({ away = false, hidden = false } = {}) {
     add: (c) => classes.add(c),
     remove: (...cs) => cs.forEach((c) => classes.delete(c))
   } };
-  const c = vm.createContext({ S: { away }, document: { hidden }, getComputedStyle: () => ({ animationName: 'none' }) });
+  const c = vm.createContext({ S: { away }, document: { hidden, body: { classList: { contains: () => false } } }, getComputedStyle: () => ({ animationName: 'none' }), $$: () => [] });
   vm.runInContext(entrance, c);
   c.playEntrance(main, 'enter');
   return [...classes];
