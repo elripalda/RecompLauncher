@@ -3917,5 +3917,9 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Made From Its Background": "背景から作成",
+ "It has no background to make one from.": "作成に使う背景がありません。",
+ "Its background couldn't be read.": "背景を読み込めませんでした。",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "ワイドタイルに表示されます。ゲーム名が入った画像を選ぶか、背景とロゴから作成してください。"
 }

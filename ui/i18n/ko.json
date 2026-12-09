@@ -3917,5 +3917,9 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Made From Its Background": "배경으로 만들기",
+ "It has no background to make one from.": "만들 배경이 없습니다.",
+ "Its background couldn't be read.": "배경을 읽을 수 없습니다.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "와이드 타일에 표시됩니다. 게임 이름이 들어간 그림을 고르거나 배경과 로고로 만드세요."
 }

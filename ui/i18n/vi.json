@@ -4037,5 +4037,9 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Made From Its Background": "Tạo từ ảnh nền",
+ "It has no background to make one from.": "Không có ảnh nền để tạo.",
+ "Its background couldn't be read.": "Không đọc được ảnh nền.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Hiển thị trên ô rộng. Chọn ảnh có tên game, hoặc tạo từ ảnh nền và logo."
 }

@@ -3918,5 +3918,9 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
+ "Made From Its Background": "用背景製作",
+ "It has no background to make one from.": "沒有可用來製作的背景。",
+ "Its background couldn't be read.": "無法讀取背景。",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "顯示在寬磚上。選一張帶遊戲名稱的圖片，或用背景和標誌製作一張。"
 }

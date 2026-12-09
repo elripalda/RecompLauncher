@@ -3917,5 +3917,9 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Made From Its Background": "Gemaakt van de achtergrond",
+ "It has no background to make one from.": "Er is geen achtergrond om er een van te maken.",
+ "Its background couldn't be read.": "De achtergrond kon niet worden gelezen.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Getoond op brede tegels. Kies er een met de naam van de game erin, of maak er een van de achtergrond en het logo."
 }
