@@ -24,6 +24,8 @@ const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  }
 const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
   libview: { vals: ['', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  // Only on the page while the Library is in Cover Flow.
+  flowdet: { vals: ['', 'pill'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_details = v; }, get: (s) => s.ui.tv_details || '' },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },
@@ -82,7 +84,7 @@ function bigPicture() {
     root: { addEventListener: (type, f) => { if (type === 'click') onClick = f; } },
   });
   vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
-  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };'), c);
+  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };') + line(tv, 'const flowDet ='), c);
   vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');
@@ -102,7 +104,7 @@ function bigPicture() {
   };
 }
 
-test('all nine rows are drawn with their choices, the saved one lit', () => {
+test('all ten rows are drawn with their choices, the saved one lit', () => {
   const bp = bigPicture();
   for (const [act, { vals }] of Object.entries(ROWS)) {
     for (let i = 0; i < vals.length; i++) {
