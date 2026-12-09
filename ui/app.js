@@ -9278,7 +9278,9 @@ const crashReport = (c) => {
     const ex = lines.join('\n'), fence = ex.includes('```') ? '````' : '```';
     const body = [...head, ...(c.file ? ['', `Last ${lines.length} lines of ${home(c.file)}:`, `${fence}text`, ex, fence] : []), '', ask].join('\n');
     const url = (c.issue && c.issue(title, body)) || '';
-    if (url.length <= 8000 || !lines.length) return { title, body, url };
+    if (url.length <= 8000) return { title, body, url };
+    // A note too long to fit even with no log lines: no page address, so the text goes on the clipboard.
+    if (!lines.length) return { title, body, url: '' };
     // One very long line can't go whole: keep its end.
     if (lines.length === 1) lines = lines[0].length > 400 ? [lines[0].slice(-Math.floor(lines[0].length / 2))] : [];
     else lines = lines.slice(1);

@@ -61,6 +61,12 @@ test('a crash report address stays under 8 KB by dropping log lines from the top
   assert.match(parts(ghCrashUrl(crash(['a', '```', 'b']))).body, /````text\na\n```\nb\n````/);
 });
 
+test('a note too long for any address leaves the report for the clipboard', () => {
+  const r = crashReport(crash([], { note: '很'.repeat(1000), file: null, text: null, issue: devIssue }));
+  assert.equal(r.url, '');
+  assert.ok(r.body.includes('很'.repeat(1000)));
+});
+
 test('with no page to fill in, the report is the whole text, for the clipboard', () => {
   const lines = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`);
   const r = crashReport(crash(lines));
