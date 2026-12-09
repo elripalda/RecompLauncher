@@ -8,6 +8,8 @@
 //! - `hmm`: Unleashed Recompiled and Marathon Recompiled: a folder with mod.ini, listed in the
 //!   ModsDB.ini that the game's built-in mod loader reads (the same files Hedge Mod Manager writes,
 //!   so the two can be used together).
+//! - `folder`: games whose mods are plain files (replacement files, texture packs, patches): each
+//!   mod becomes a folder of its own in the mods folder next to the program.
 
 use crate::Error;
 use serde::{Deserialize, Serialize};
@@ -26,6 +28,7 @@ pub enum Loader {
     Otr,
     /// The game's user folder's name (in AppData\Roaming on Windows).
     Hmm { user: String },
+    Folder,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -40,13 +43,15 @@ fn ok_name(s: &str) -> bool {
 }
 
 /// Recomps with a GameBanana page the launcher knows how to install from. The catalog can name
-/// others: `"mods": {"gamebanana": 12345, "loader": "otr"}` (with `"data"` for nrm, `"user"` for hmm).
+/// others: `"mods": {"gamebanana": 12345, "loader": "otr"}` (with `"data"` for nrm, `"user"` for hmm;
+/// `"folder"` needs nothing else).
 pub fn source(id: &str, entry: &Value) -> Option<Source> {
     if let Some(m) = entry.get("mods").filter(|m| m.get("gamebanana").is_some()) {
         let game = m.get("gamebanana").and_then(Value::as_u64)?;
         let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
         let loader = match s("loader").as_str() {
             "otr" => Loader::Otr,
+            "folder" => Loader::Folder,
             "hmm" if ok_name(&s("user")) => Loader::Hmm { user: s("user") },
             "nrm" if ok_name(&s("data")) => Loader::Nrm { data: s("data") },
             _ => return None,
@@ -496,8 +501,36 @@ pub fn folder_name(name: &str, id: u64) -> String {
 pub fn mods_dir(loader: &Loader, install: &Path, exe_dir: &Path) -> PathBuf {
     match loader {
         Loader::Nrm { data } => crate::mods::mods_dir(install, data),
-        Loader::Otr | Loader::Hmm { .. } => exe_dir.join("mods"),
+        Loader::Otr | Loader::Hmm { .. } | Loader::Folder => exe_dir.join("mods"),
     }
+}
+
+/// A folder name in `mods` that no other mod has: `base`, or `base (2)` and on.
+fn free_folder(mods: &Path, base: &str) -> String {
+    let mut folder = base.to_string();
+    let mut k = 2;
+    while mods.join(&folder).exists() {
+        folder = format!("{base} ({k})");
+        k += 1;
+    }
+    folder
+}
+
+/// The one folder an unpacked mod is wrapped in, if that's all it holds (besides the extra files
+/// a Mac or Windows adds), so the mod doesn't end up one folder deeper than the game looks.
+fn only_folder(unpacked: &Path) -> Option<PathBuf> {
+    let mut found = None;
+    for e in std::fs::read_dir(unpacked).ok()?.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if ["__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"].contains(&n.as_str()) {
+            continue;
+        }
+        if found.is_some() || !e.file_type().ok()?.is_dir() {
+            return None;
+        }
+        found = Some(e.path());
+    }
+    found
 }
 
 /// The folders in an unpacked Hedge Mod Manager mod that hold a mod.ini (not ones inside
@@ -566,12 +599,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
                 }
             };
             let base = if roots.len() == 1 || label == "." { folder_name(name, id) } else { folder_name(&format!("{name} - {}", root.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()), id) };
-            let mut folder = base.clone();
-            let mut k = 2;
-            while mods.join(&folder).exists() {
-                folder = format!("{base} ({k})");
-                k += 1;
-            }
+            let folder = free_folder(&mods, &base);
             let dest = mods.join(&folder);
             let done = (|| -> Result<(), Error> {
                 copy_dir(&root, &dest, 0)?;
@@ -584,6 +612,21 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             if let Err(e) = done {
                 let _ = std::fs::remove_dir_all(&dest);
                 return Err(e);
+            }
+            Ok(vec![format!("dir:{folder}")])
+        }
+        Loader::Folder => {
+            let mut files = vec![];
+            walk(unpacked, &mut files, 0);
+            if files.is_empty() {
+                return Err(Error::Msg("This mod's download has no files in it.".into()));
+            }
+            let root = only_folder(unpacked).unwrap_or_else(|| unpacked.to_path_buf());
+            let folder = free_folder(&mods, &folder_name(name, id));
+            let dest = mods.join(&folder);
+            if let Err(e) = copy_dir(&root, &dest, 0) {
+                let _ = std::fs::remove_dir_all(&dest);
+                return Err(e.into());
             }
             Ok(vec![format!("dir:{folder}")])
         }
@@ -791,6 +834,72 @@ mod tests {
         assert_eq!(source("x", &e).unwrap().loader, Loader::Hmm { user: "MyRecomp".into() });
         let bad = serde_json::json!({"mods": {"gamebanana": 99, "loader": "hmm", "user": "../x"}});
         assert!(source("x", &bad).is_none());
+    }
+
+    #[test]
+    fn folder_source() {
+        let e = serde_json::json!({"mods": {"gamebanana": 99, "loader": "folder"}});
+        let s = source("x", &e).unwrap();
+        assert_eq!(s.game, 99);
+        assert_eq!(s.loader, Loader::Folder);
+    }
+
+    #[test]
+    fn folder_lifts_a_single_wrapping_folder() {
+        let d = tmp("fold-nested");
+        let un = d.join("un");
+        std::fs::create_dir_all(un.join("Pack/textures")).unwrap();
+        std::fs::create_dir_all(un.join("__MACOSX")).unwrap();
+        std::fs::write(un.join("Pack/textures/a.png"), b"x").unwrap();
+        let f = install(&Loader::Folder, &un, &d, &d, "HD Textures", 5, &[], None).unwrap();
+        assert_eq!(f, vec!["dir:HD Textures"]);
+        assert!(d.join("mods/HD Textures/textures/a.png").is_file());
+        assert!(!d.join("mods/HD Textures/Pack").exists());
+    }
+
+    #[test]
+    fn folder_keeps_a_flat_mod_as_is() {
+        let d = tmp("fold-flat");
+        let un = d.join("un");
+        std::fs::create_dir_all(un.join("textures")).unwrap();
+        std::fs::write(un.join("textures/a.png"), b"x").unwrap();
+        std::fs::write(un.join("patch.xdelta"), b"x").unwrap();
+        install(&Loader::Folder, &un, &d, &d, "Fix", 5, &[], None).unwrap();
+        assert!(d.join("mods/Fix/patch.xdelta").is_file());
+        assert!(d.join("mods/Fix/textures/a.png").is_file());
+    }
+
+    #[test]
+    fn folder_name_taken_gets_a_number() {
+        let d = tmp("fold-clash");
+        let un = d.join("un");
+        std::fs::create_dir_all(&un).unwrap();
+        std::fs::write(un.join("a.bin"), b"x").unwrap();
+        std::fs::create_dir_all(d.join("mods/Fix")).unwrap();
+        let f = install(&Loader::Folder, &un, &d, &d, "Fix", 5, &[], None).unwrap();
+        assert_eq!(f, vec!["dir:Fix (2)"]);
+        assert!(d.join("mods/Fix (2)/a.bin").is_file());
+    }
+
+    #[test]
+    fn folder_removes_its_folder() {
+        let d = tmp("fold-remove");
+        let un = d.join("un");
+        std::fs::create_dir_all(&un).unwrap();
+        std::fs::write(un.join("a.bin"), b"x").unwrap();
+        let f = install(&Loader::Folder, &un, &d, &d, "Fix", 5, &[], None).unwrap();
+        remove(&Loader::Folder, &d, &d, 5, &f, &[]);
+        assert!(!d.join("mods/Fix").exists());
+        assert!(d.join("mods").is_dir());
+    }
+
+    #[test]
+    fn folder_refuses_an_empty_mod() {
+        let d = tmp("fold-empty");
+        let un = d.join("un");
+        std::fs::create_dir_all(un.join("Empty")).unwrap();
+        assert!(install(&Loader::Folder, &un, &d, &d, "Fix", 5, &[], None).is_err());
+        assert!(!d.join("mods/Fix").exists());
     }
 
     #[test]
