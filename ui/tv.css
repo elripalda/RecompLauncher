@@ -644,7 +644,8 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 .tv-stage .mark.ok{background:#2FD27A;color:#04210F}
 
 /* Home's row as wide pictures (Settings, Home Row). */
-.tv-dk.wide{aspect-ratio:16/9;border-radius:18px}
+/* The Grid picture's own shape (920x430), so it shows whole; a background fills any shape. */
+.tv-dk.wide{aspect-ratio:920/430;border-radius:18px}
 .tv-dk.wide .cap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:28px 16px 12px;font-weight:700;font-size:19px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
 .tv-dk.wide.f{transform:translateY(-8px) scale(1.06)}
 /* Just the covers (Settings, Game Names). */
