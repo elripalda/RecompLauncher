@@ -1238,3 +1238,54 @@ body.light .tv-badge.soon{color:#1a1400}
 /* Setup Required is said once, on its button */
 .tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
+
+/* Change Art (X on a game): a wide sheet, the kinds as tabs (LB and RB too), each choice a tile with
+   the picture it gives. */
+.tv-artsheet .tv-sheet-in{width:1180px;gap:18px}
+.tv-artsheet .tv-sheet-in.busy{opacity:.55;pointer-events:none}
+.tv-arthead{display:flex;align-items:flex-start;justify-content:space-between;gap:24px}
+.tv-arthead>div{min-width:0}
+.tv-arthead h3{margin:0 0 4px}
+.tv-arthead .tv-sh-p{margin:0}
+.tv-artnow{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:none}
+.tv-artnow img{position:static;flex:none;height:78px;width:auto;max-width:240px;border-radius:10px;object-fit:cover;box-shadow:0 10px 24px rgba(0,0,0,.45)}
+.tv-artnow.logo img{object-fit:contain;padding:6px;background:repeating-conic-gradient(#232a36 0 25%,#1b212c 0 50%) 0 0/16px 16px}
+.tv-artnow small{font:700 16px Figtree,sans-serif;color:var(--acc,#34F2E8)}
+.tv-arttabs{display:flex;align-items:center;gap:10px;margin:4px 0 4px}
+.tv-arttabs .glyph{width:40px;height:30px;flex:none}
+.tv-item.tv-arttab{width:auto;min-height:0;padding:10px 24px;border-radius:999px;font-weight:700;font-size:19px;color:var(--tvmuted,#a7b3c4)}
+.tv-item.tv-arttab.on{background:var(--tvink,#F4F8FC);color:var(--tvbg,#0b1220);border-color:transparent}
+.tv-artgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.tv-artgrid.cover{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tv-item.tv-arttile{flex-direction:column;align-items:stretch;gap:14px;min-height:0;padding:14px 14px 18px}
+.tv-arttile .pic{position:relative;display:block;aspect-ratio:920/430;border-radius:14px;overflow:hidden;background:rgba(0,0,0,.3)}
+.tv-artgrid.cover .pic{aspect-ratio:2/3}
+.tv-artgrid.hero .pic{aspect-ratio:96/31}
+.tv-artgrid.logo .pic{aspect-ratio:2/1;background:repeating-conic-gradient(#232a36 0 25%,#1b212c 0 50%) 0 0/16px 16px}
+.tv-arttile .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:0;background:none}
+.tv-artgrid.logo .pic img{object-fit:contain;padding:14px}
+/* As the core makes it (wide_capsule): the logo as big as fits 62% of the width and 55% of the height. */
+.tv-arttile .pic.made img.logo{inset:22.5% 19%;width:62%;height:55%;object-fit:contain}
+.tv-arttile .pic .tv-badge{top:10px;right:10px;font-size:14px;padding:4px 10px}
+.tv-arttile .pic.more{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:4px;background:none}
+.tv-arttile .pic.more img{position:static;min-height:0}
+.tv-arttile .pic.icon{display:grid;place-items:center;color:var(--tvmuted,#a7b3c4);border:2px dashed rgba(var(--tvinkrgb,244,248,252),.2);background:none}
+.tv-arttile .pic.icon svg{width:64px;height:64px}
+.tv-arttile .pic em{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:18px;color:var(--tvmuted,#a7b3c4)}
+.tv-arttile .k{padding:0 8px}
+.tv-arttile .k small{white-space:normal;line-height:1.35}
+.tv-artgames{display:flex;flex-wrap:wrap;gap:10px}
+.tv-item.tv-artgame{width:auto;min-height:0;padding:8px 18px;border-radius:999px;font-size:18px}
+.tv-item.tv-artgame .k{flex-direction:row;align-items:baseline;gap:8px}
+.tv-item.tv-artgame .k small{font-size:15px}
+.tv-artsg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.tv-artsg.cover{grid-template-columns:repeat(5,minmax(0,1fr))}
+.tv-artsg.hero{grid-template-columns:repeat(2,minmax(0,1fr))}
+.tv-artsg.logo{grid-template-columns:repeat(4,minmax(0,1fr))}
+.tv-artsg .tv-empty{grid-column:1/-1}
+.tv-item.tv-artpick{display:block;padding:0;min-height:0;overflow:hidden;aspect-ratio:920/430;border-radius:14px}
+.tv-artsg.cover .tv-artpick{aspect-ratio:2/3}
+.tv-artsg.hero .tv-artpick{aspect-ratio:96/31}
+.tv-artsg.logo .tv-artpick{aspect-ratio:2/1;background:repeating-conic-gradient(#232a36 0 25%,#1b212c 0 50%) 0 0/16px 16px}
+.tv-artpick img{width:100%;height:100%;object-fit:cover;display:block;border-radius:0;background:none}
+.tv-artsg.logo .tv-artpick img{object-fit:contain;padding:10px}

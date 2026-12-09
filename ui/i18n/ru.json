@@ -3922,5 +3922,18 @@
  "Made From Its Background": "Из фона",
  "It has no background to make one from.": "Нет фона, из которого её можно сделать.",
  "Its background couldn't be read.": "Не удалось прочитать фон.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показывается на широких плитках. Выберите картинку с названием игры или сделайте её из фона и логотипа."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показывается на широких плитках. Выберите картинку с названием игры или сделайте её из фона и логотипа.",
+ "Change Art": "Сменить картинки",
+ "Its cover, Grid picture, background and logo": "Обложка, картинка Grid, фон и логотип",
+ "Yours, in use": "Ваша, используется",
+ "None yet": "Пока нет",
+ "Go back to the one picked for this game": "Вернуть выбранную для этой игры",
+ "Your own background and logo show instead": "Вместо неё показываются ваши фон и логотип",
+ "The one picked for this game": "Выбранная для этой игры",
+ "Its background with its logo on top": "Фон с логотипом поверх",
+ "Hundreds more made by players": "Сотни других от игроков",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Нужен ваш ключ SteamGridDB, задаётся на рабочем столе в Настройки → Игры и папки",
+ "Your Own Picture": "Своя картинка",
+ "A file on this PC": "Файл на этом ПК",
+ "Back to the one picked for this game.": "Возвращена выбранная для этой игры."
 }
