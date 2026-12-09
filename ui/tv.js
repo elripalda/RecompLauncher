@@ -661,7 +661,7 @@
   // Big Picture's own rows, each under the name the website's Home page list uses for the desktop
   // row it matches (admin: Launcher > Home page), in the order they come without that list.
   // Jump back in is the row of your games when the dock shows your pinned ones.
-  const TV_HOME_ROWS = ['played', 'favs', 'found', 'ready', 'easy', 'news', 'updated', 'follow', 'new', 'trend'];
+  const TV_HOME_ROWS = ['played', 'favs', 'found', 'ready', 'easy', 'news', 'updated', 'follow', 'new', 'trend', 'rated'];
   // What goes under the dock, top to bottom: the website's list when there is one (the same one the
   // desktop's Home follows: its order, its hidden rows, its info boxes and banners), else the order above.
   function tvHomeRows(d, games) {
@@ -710,6 +710,10 @@
         if (trend.length) return row('trend', t('Trending This Week'), trend.slice(0, 14).map(({ a, e }) => poster(a, 'tr:' + a.id, byLine(a), Number(e.rank), trendChip(e, 'tv-move'))).join(''));
         if (d.kind === 'top') return '';
         return row('top', t('Most played'), turnkeyFirst(oneEach(pool().filter(notPC).sort(byDl)).slice(0, 14)).map((a) => poster(a, 't:' + a.id)).join(''));
+      },
+      rated: () => {
+        const top = topRated(pool());
+        return top.length >= 4 ? row('rated', t('Top Rated by Players'), top.slice(0, 14).map((a) => poster(a, 'tp:' + a.id)).join('')) : '';
       },
     };
     const plan = S.home ? homePlan(S.home) : TV_HOME_ROWS.map((id) => ({ k: 'row', id }));
@@ -780,6 +784,8 @@
   }
 
   function pageHome() {
+    // What players say about each recomp (at most once an hour), for Top Rated by Players.
+    wantCounts();
     const d = dockList(), list = d.list;
     const sel = list.find((a) => a.id === TV.hero) || (TV.heroBelow && TV.hero ? libAppOf(TV.hero) : null) || list[0];
     TV.hero = sel ? sel.id : null;

@@ -3242,6 +3242,7 @@
  "The RecompLauncher backup has no file for this PC.": "لا تحتوي النسخة الاحتياطية لـRecompLauncher على ملف لهذا الكمبيوتر.",
  "The launcher can't check what's in it for this game. If the game says files are missing, pick the folder or file that holds the whole game.": "لا يستطيع المشغّل فحص ما بداخلها لهذه اللعبة. إن قالت اللعبة إن ملفات مفقودة، فاختر المجلد أو الملف الذي يضم اللعبة كاملة.",
  "Trending This Week": "الأكثر رواجًا هذا الأسبوع",
+ "Top Rated by Players": "الأعلى تقييمًا من اللاعبين",
  "Up {n} from last week": "تقدّمت مركزين منذ الأسبوع الماضي|تقدّمت {n} مراكز منذ الأسبوع الماضي|تقدّمت {n} مركزًا منذ الأسبوع الماضي|تقدّمت {n} مركز منذ الأسبوع الماضي",
  "What It Needs From You": "ما تحتاجه منك",
  "You've been playing for a while. One tap tells us how it's going.": "أنت تلعب منذ مدة. نقرة واحدة تخبرنا كيف تسير الأمور.",
