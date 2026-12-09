@@ -1076,6 +1076,9 @@
   // Nothing animates (Lighter Launcher turned on, or the system asking for less motion; see applyLighter).
   const still = () => document.body.classList.contains('still');
   const calm = still;
+  // The web view draws on the processor (Graphics Mode: Safer, Auto on NVIDIA, or no graphics card
+  // it can use; see app.css), painting again every part that moves, on every frame.
+  const cpuDraw = () => document.body.classList.contains('cpu-draw');
   // The cover's own rectangle on screen (a Cover Flow box: its front).
   const faceOf = (el) => (el.querySelector('.front') || el).getBoundingClientRect();
   // A point on screen, in the page's own units (it's drawn at 1920 wide and scaled to the screen).
@@ -1121,7 +1124,9 @@
     const old = stage(), r = faceOf(el);
     // A phone or tablet opens the page with a fade and a rise (draw): flying the camera through a
     // page three times its size is more than a phone's graphics chip draws smoothly, and it flickered.
-    if (calm() || android() || !old || !r.width) return go('game', id);
+    // Drawn on the processor, both pages are painted again at every size on the way (flying back
+    // out to the Library drew 11 to 13 frames a second), so there the game's page simply opens.
+    if (calm() || android() || cpuDraw() || !old || !r.width) return go('game', id);
     const a = libAppOf(id), D = FLY.D;
     sfx('open');
     TV.flying = true;
@@ -2875,6 +2880,14 @@
       ${hints([['B', t('Back')]])}`;
   }
   const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, about: pageAbout, storage: pageStorage, saves: pageSavesAll };
+  // A new page comes in with its entrance (`anim`, one of the tvx- rules in tv.css), except where the
+  // web view draws on the processor: there it's simply there. Each row, tile and line coming in
+  // moves on a layer of its own, which the processor paints and puts together on every frame: going
+  // back to the Library drew about 20 frames a second.
+  function entranceOf(anim) {
+    if (!anim || cpuDraw()) return '';
+    return ' tvx-' + anim;
+  }
   function draw(keep) {
     expandLib();
     if (!TV.on || TV.booting) return;
@@ -2888,7 +2901,7 @@
     if (!keep) TV.panelKey = null;
     TV.enter = null;
     let fresh = document.createElement('div');
-    fresh.className = `tv-stage${anim ? ' tvx-' + anim : ''}`;
+    fresh.className = 'tv-stage' + entranceOf(anim);
     const old = stage();
     // A phone or tablet patches the page that's up in place when something changes (a download, the
     // list, a count): its pictures stay decoded and on screen. Building the whole page again made
