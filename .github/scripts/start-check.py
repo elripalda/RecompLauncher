@@ -111,6 +111,16 @@ def main():
                 failures.append('the desktop view is hidden or has no size (a blank window)')
             if got['phoneShown']:
                 failures.append('the Android phone layout is showing')
+            # The page can be laid out inside a window that never came up: the window itself has
+            # to be shown too (it starts hidden, tauri.conf.json, and is shown once the page is ready).
+            shown = False
+            while not shown and time.time() < deadline:
+                status, _ = call('launcher_status', {}, sid)
+                shown = bool((json.loads(status).get('window') or {}).get('visible'))
+                if not shown:
+                    time.sleep(1)
+            if not shown:
+                failures.append('the window never came up on the screen')
             errors, _ = call('read_logs', {'log': 'console', 'lines': 200}, sid)
             stopped = [e for e in json.loads(errors).get('console', []) if e.get('level') in ('uncaught', 'unhandled-rejection')]
             for e in stopped:
