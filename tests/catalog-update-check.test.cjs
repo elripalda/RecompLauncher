@@ -22,15 +22,17 @@ function freshCatalog({ before, after }) {
   let handler;
   let checks = 0;
   let tag = before;
+  const order = [];
   const ctx = vm.createContext({
     T: { event: { listen: (_name, fn) => { handler = fn; } } },
     approvedReleases: () => tag,
     loadCatalog: async () => { tag = after; },
-    render: () => {},
+    loadEasy: async () => { order.push('easy'); },
+    render: () => { order.push('render'); },
     afterCatalog: async () => { checks++; },
   });
   vm.runInContext(catalogFreshSource(), ctx);
-  return { run: () => handler(), get checks() { return checks; } };
+  return { run: () => handler(), get checks() { return checks; }, order };
 }
 
 function updateCheck({ checkUpdates = true }) {
@@ -48,6 +50,12 @@ test('a newly approved release is checked when the fresh catalog arrives', async
   const site = freshCatalog({ before: 'v1', after: 'v2' });
   await site.run();
   assert.equal(site.checks, 1);
+});
+
+test('a fresh catalog reads Easy Setup again before it redraws', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1' });
+  await site.run();
+  assert.deepEqual(site.order, ['easy', 'render']);
 });
 
 test('a fresh catalog with the same releases asks nothing more', async () => {

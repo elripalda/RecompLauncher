@@ -1040,14 +1040,15 @@ function leadOf(g, among = g.list) {
   return inst[0] || among.find((x) => x.id === g.pick) || among[0];
 }
 // Each game once in a list, where its first version comes. keep: show that first one itself
-// (Newest, Recently updated), instead of the one you'd play.
+// (Newest, Recently updated), instead of the one you'd play. A tester's build sent for testing keeps
+// its own tile beside the game's other versions, so it's never hidden behind the one installed.
 function oneEach(list, keep) {
   const groups = new Map();
-  for (const a of list) { const g = verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
+  for (const a of list) { const g = !a.tester && verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
   if (!groups.size) return list;
   const out = [];
   for (const a of list) {
-    const g = verGroup(a);
+    const g = !a.tester && verGroup(a);
     if (!g) { out.push(a); continue; }
     const here = groups.get(g.id);
     if (!here) continue;
@@ -6715,6 +6716,8 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases();
   try { await loadCatalog(false); } catch (e) { return; }
+  // A listing that just arrived (a tester's build, a new release) shows its Easy Setup in the same redraw.
+  await loadEasy(true);
   render(true);
   if (approvedReleases() === before) return;
   await afterCatalog();

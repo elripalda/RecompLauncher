@@ -2573,8 +2573,8 @@ pub(crate) async fn catalog_in_background(app: &AppHandle) {
 
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
-    // The player's own (added by link) aren't news.
-    let ids: Vec<String> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false)).filter_map(|x| x.get("id")?.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    // The player's own (added by link) aren't news, and neither is a tester's build sent for testing.
+    let ids: Vec<String> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false) && x.get("tester").is_none()).filter_map(|x| x.get("id")?.as_str().map(str::to_string)).collect()).unwrap_or_default();
     if ids.is_empty() {
         return;
     }
@@ -2625,10 +2625,12 @@ fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
     }
 }
 
-/// The catalog's Coming Soon recomps (not the player's own, added by link).
+/// The catalog's Coming Soon recomps (not the player's own, added by link). A tester's build sent for
+/// testing isn't out for players yet, so it counts as Coming Soon: its release is told about once it's
+/// published, not when it reaches the tester.
 fn soon_ids(cat: &Value) -> Vec<String> {
     let apps = cat.get("apps").and_then(Value::as_array).into_iter().flatten();
-    let soon = apps.filter(|a| a.get("soon").and_then(Value::as_bool).unwrap_or(false) && !a.get("custom").and_then(Value::as_bool).unwrap_or(false));
+    let soon = apps.filter(|a| (a.get("soon").and_then(Value::as_bool).unwrap_or(false) || a.get("tester").is_some()) && !a.get("custom").and_then(Value::as_bool).unwrap_or(false));
     soon.filter_map(|a| a.get("id")?.as_str().map(str::to_string)).collect()
 }
 
@@ -2651,6 +2653,10 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
     let devs: HashMap<String, String> = cat.get("developers").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| Some((d.get("slug")?.as_str()?.to_string(), d.get("name").and_then(Value::as_str).unwrap_or("").to_string()))).collect()).unwrap_or_default();
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let (Some(id), Some(dev)) = (a.get("id").and_then(Value::as_str), a.get("dev").and_then(Value::as_str)) else { continue };
+        // A tester's build isn't out yet: it's told about once it's published.
+        if a.get("tester").is_some() {
+            continue;
+        }
         if !follow.iter().any(|f| f == dev) {
             continue;
         }
@@ -5948,7 +5954,7 @@ async fn github_lookup(st: State<'_, App>, link: String, sgdb_key: Option<String
     let repo = repo_of_link(&st, &link).await?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let apps = cat.get("apps").and_then(Value::as_array).cloned().unwrap_or_default();
-    if let Some(a) = apps.iter().find(|a| str_of(a, "repo").eq_ignore_ascii_case(&repo)) {
+    if let Some(a) = apps.iter().find(|a| a.get("tester").is_none() && str_of(a, "repo").eq_ignore_ascii_case(&repo)) {
         return Ok(json!({"repo": repo, "known": {"id": str_of(a, "id"), "name": str_of(a, "name")}}));
     }
     let os = github_os(&st, &repo).await?;
@@ -6083,7 +6089,7 @@ const MINE_FIELDS: &[&str] = &["name", "game", "origin", "blurb", "cover", "hero
 async fn add_github(_app: AppHandle, st: State<'_, App>, link: String, info: Option<Value>) -> Res<Value> {
     let repo = repo_of_link(&st, &link).await?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let same = |a: &Value| str_of(a, "repo").eq_ignore_ascii_case(&repo);
+    let same = |a: &Value| a.get("tester").is_none() && str_of(a, "repo").eq_ignore_ascii_case(&repo);
     if let Some(a) = cat.get("apps").and_then(Value::as_array).and_then(|l| l.iter().find(|a| same(a))) {
         return Ok(json!({"id": str_of(a, "id"), "known": true, "name": str_of(a, "name")}));
     }
@@ -15263,6 +15269,17 @@ mod saved_soon_tests {
     fn a_saved_game_that_left_the_catalog_is_not_out() {
         let c = cat(json!([{ "id": "b", "soon": true }]));
         assert!(saved_out_now(&c, &["a".to_string()], &["a".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn a_tester_build_is_not_a_release() {
+        // A saved Coming Soon game whose tester build took its place is still coming.
+        let c = cat(json!([{ "id": "a", "tester": true, "version": "1.0" }]));
+        assert_eq!(soon_ids(&c), vec!["a".to_string()]);
+        assert!(saved_out_now(&c, &["a".to_string()], &["a".to_string()]).is_empty());
+        // Once published, it's out and told about.
+        let out = cat(json!([{ "id": "a", "version": "1.0" }]));
+        assert_eq!(saved_out_now(&out, &["a".to_string()], &soon_ids(&c)), vec!["a".to_string()]);
     }
 
     #[test]
