@@ -69,6 +69,24 @@ def call(tool, args, sid=None, timeout=60):
     return text, sid
 
 
+def looks_wrong(got):
+    """What a player would see go wrong in one answer from the window."""
+    wrong = []
+    if got['os'] != OS:
+        wrong.append(f"the page was told it's on {got['os'] or 'nothing'}, not {OS}")
+    if got['stateOs'] != OS:
+        wrong.append(f"the window's state says {got['stateOs'] or 'nothing'}, not {OS}")
+    if UA_HAS and UA_HAS not in got['ua']:
+        wrong.append(f"the web view didn't call itself \"{UA_HAS}\", so this wasn't the case it checks")
+    if got['droid']:
+        wrong.append('the page is marked as Android')
+    if not got['desktopShown'] or not got['sideShown']:
+        wrong.append('the desktop view is hidden or has no size (a blank window)')
+    if got['phoneShown']:
+        wrong.append('the Android phone layout is showing')
+    return wrong
+
+
 def main():
     home = tempfile.mkdtemp(prefix='rl-start-check-')
     env = dict(os.environ, RECOMPLAUNCHER_TEST_CONTROL=TOKEN, RECOMPLAUNCHER_TEST_CONTROL_PORT=str(PORT), RL_API='http://127.0.0.1:9')
@@ -78,20 +96,31 @@ def main():
     # on purpose. The data folder is the one dirs::data_dir gives (lib.rs data_dir_early); Windows
     # asks the system for it, so there it's the runner's own (a fresh machine every run).
     data = {'linux': f'{home}/.local/share', 'macos': f'{home}/Library/Application Support', 'windows': os.environ.get('APPDATA', '')}[OS]
-    os.makedirs(os.path.join(data, 'com.recomplauncher.app'), exist_ok=True)
-    with open(os.path.join(data, 'com.recomplauncher.app', 'library.json'), 'w') as f:
+    library = os.path.join(data, 'com.recomplauncher.app', 'library.json')
+    # On a PC that has the launcher, that's a player's own library: never write over it.
+    if os.path.exists(library):
+        print(f'::error title=Start check ({LABEL})::{library} already exists; this check only runs on a machine without the launcher\'s data (a fresh CI runner)')
+        sys.exit(1)
+    os.makedirs(os.path.dirname(library), exist_ok=True)
+    with open(library, 'w') as f:
         json.dump({'format': 4, 'installed': {}, 'settings': {'setup_done': True, 'asked_location': True, 'data_asked': True}}, f)
     log = open(os.path.join(home, 'launcher-output.txt'), 'w')
     proc = subprocess.Popen([PROGRAM], env=env, stdout=log, stderr=subprocess.STDOUT)
     failures, answer, sid = [], None, None
     try:
         deadline = time.time() + START_WAIT
+        # The first answers can come before the window has its state (S.os is filled in once
+        # get_state answers), so keep asking until everything looks right or the time is up, and
+        # judge the last answer.
         while time.time() < deadline and proc.poll() is None:
             try:
-                answer, sid = call('ui_eval', {'code': CHECK, 'timeout_ms': 20000})
-                break
+                answer, sid = call('ui_eval', {'code': CHECK, 'timeout_ms': 20000}, sid)
             except Exception:
                 time.sleep(2)
+                continue
+            if not looks_wrong(json.loads(answer)):
+                break
+            time.sleep(2)
         if proc.poll() is not None:
             failures.append(f'the launcher closed by itself (code {proc.returncode})')
         elif answer is None:
@@ -99,26 +128,15 @@ def main():
         else:
             got = json.loads(answer)
             print(json.dumps(got, indent=2))
-            if got['os'] != OS:
-                failures.append(f"the page was told it's on {got['os'] or 'nothing'}, not {OS}")
-            if got['stateOs'] != OS:
-                failures.append(f"the window's state says {got['stateOs'] or 'nothing'}, not {OS}")
-            if UA_HAS and UA_HAS not in got['ua']:
-                failures.append(f"the web view didn't call itself \"{UA_HAS}\", so this wasn't the case it checks")
-            if got['droid']:
-                failures.append('the page is marked as Android')
-            if not got['desktopShown'] or not got['sideShown']:
-                failures.append('the desktop view is hidden or has no size (a blank window)')
-            if got['phoneShown']:
-                failures.append('the Android phone layout is showing')
+            failures += looks_wrong(got)
             # The page can be laid out inside a window that never came up: the window itself has
             # to be shown too (it starts hidden, tauri.conf.json, and is shown once the page is ready).
-            shown = False
-            while not shown and time.time() < deadline:
+            while True:
                 status, _ = call('launcher_status', {}, sid)
                 shown = bool((json.loads(status).get('window') or {}).get('visible'))
-                if not shown:
-                    time.sleep(1)
+                if shown or time.time() >= deadline:
+                    break
+                time.sleep(1)
             if not shown:
                 failures.append('the window never came up on the screen')
             errors, _ = call('read_logs', {'log': 'console', 'lines': 200}, sid)
