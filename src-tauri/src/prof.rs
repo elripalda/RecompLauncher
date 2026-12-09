@@ -88,6 +88,29 @@ pub async fn prof_card(app: AppHandle, name: String) -> Res<Value> {
     Ok(settle(&app.state::<App>().dir, &name, answer_of(got)))
 }
 
+/// The signed-in player's own card (a=mycard, with this PC's sign-in): the same card, and theirs
+/// even while their profile is private, when everyone else gets "This profile is private." Signed
+/// out, or a website without a=mycard yet, it asks the open a=card as before.
+#[tauri::command]
+pub async fn prof_my_card(app: AppHandle, name: String) -> Res<Value> {
+    if !name_ok(&name) {
+        return Ok(json!({"card": null}));
+    }
+    if let Ok(got) = ask_mine(&app, "mycard", None).await {
+        if let Answer::Card(card) = answer_of(got.clone()) {
+            if mine_is(&card, &name) {
+                return Ok(settle(&app.state::<App>().dir, &name, Answer::Card(card)));
+            }
+        }
+    }
+    prof_card(app, name).await
+}
+
+/// A card a=mycard gave is this player's: its name is theirs (the account may have changed since).
+fn mine_is(card: &Value, name: &str) -> bool {
+    card.pointer("/user/username").and_then(Value::as_str).map(|u| u.eq_ignore_ascii_case(name)).unwrap_or(false)
+}
+
 /// Where a leaderboard is for: everyone, one region ("eu") or one country ("ES"). Anything that
 /// isn't a region's or a country's two letters means everyone.
 fn place_of(region: &str, country: &str) -> (String, String) {
@@ -364,6 +387,14 @@ mod tests {
         assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
         assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
         assert_eq!(places_of(None), none);
+    }
+
+    #[test]
+    fn my_card_is_only_kept_when_it_is_mine() {
+        let card = json!({"user": {"username": "RubenPlays"}, "private": true});
+        assert!(mine_is(&card, "rubenplays"));
+        assert!(!mine_is(&card, "someone_else"));
+        assert!(!mine_is(&json!({"user": {}}), "RubenPlays"));
     }
 
     #[test]
