@@ -26,6 +26,8 @@
   const MARK = '<svg viewBox="0 0 256 256" aria-hidden="true"><defs><linearGradient id="tvm" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#tvm)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const ICON = {
     plus: '<path d="M12 5v14M5 12h14"/>',
+    // Request a Game, as the website draws it: a list with a plus.
+    listplus: '<path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/>',
     search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
     filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
     erase: '<path d="M9 6h11v12H9l-5-6z"/><path d="m12 10 4 4m0-4-4 4"/>',
@@ -1553,10 +1555,11 @@
   }
 
   // Coming Soon: what the catalog announces before its first release (Discover here leaves them out),
-  // with Request a Recomp first on the row, as on the desktop page.
+  // with Request a Recomp first on the row, as on the desktop page, and the website's Request a Game
+  // (GAME_REQUESTS in app.js) beside it.
   function pageSoonTV() {
     const list = window.soonList();
-    const req = `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="soon-tools"><button type="button" class="tv-chip tool" data-f data-key="c:@req" data-tvact="recomp-req">${svg('plus', 20)}${esc(t('Request a Recomp'))}</button></div></div>`;
+    const req = `<div class="tv-rowview chips"><div class="tv-row tv-chips" data-row="soon-tools"><button type="button" class="tv-chip tool" data-f data-key="c:@req" data-tvact="recomp-req">${svg('plus', 20)}${esc(t('Request a Recomp'))}</button><button type="button" class="tv-chip tool" data-f data-key="c:@greq" data-tvact="game-req">${svg('listplus', 20)}${esc(t('Request a Game'))}</button></div></div>`;
     const sub = list.length ? tn(list.length, '1 recomp on the way', '{n} recomps on the way') : t('Nothing announced right now');
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Coming Soon'), sub)}${req}
@@ -3528,6 +3531,7 @@
       case 'addlib': sfx('select'); await addToLibrary(id); TV.focusKey = 'g-main'; return draw(true);
       case 'dsearch': return tvSearch();
       case 'recomp-req': return tvRequest();
+      case 'game-req': sfx('select'); return invoke('open_url', { url: GAME_REQUESTS }).catch(fail);
       case 'signin': sfx('select'); return window.signIn && window.signIn(false);
       case 'tag': sfx('select'); TV.dtag = el.dataset.tag; TV.genre = ''; TV.dq = ''; TV.dorigin = ''; TV.gridShown = {}; return go('discover');
       case 'dtagclear': sfx('back'); TV.dtag = ''; TV.focusKey = 'g:@filter'; return discoverRedraw();

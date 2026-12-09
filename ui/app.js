@@ -1694,6 +1694,11 @@ const HEART = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true
 // Every Support Us button opens this address. The website sends it on to wherever we take support
 // (set in its admin), so that can change for everyone without a launcher update.
 const SUPPORT = 'https://recomplauncher.com/support';
+// The website's Request a Game page: players ask for a game nobody has rebuilt yet, and the most
+// wanted rise to the top of the list developers look at. Coming Soon links to it in every view.
+const GAME_REQUESTS = 'https://recomplauncher.com/requests';
+// Its mark, as the website draws it in its menu: a list with a plus.
+const LIST_PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M11 12H3M16 6H3M16 18H3M18 9v6M21 12h-6"/></svg>';
 const DISCORD = '<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19.3 5.4A16.6 16.6 0 0 0 15.2 4l-.5 1a15.4 15.4 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.4C2.1 9.3 1.4 13.1 1.8 16.9a16.7 16.7 0 0 0 5 2.6l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 10.8 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.6c.5-4.4-.8-8.2-2.9-11.5zM8.7 14.6c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2z"/></svg>';
 // What the controller buttons do, for Settings > Controllers (desktop and Big Picture mode).
 const PAD_NAME = { a: 'A', b: 'B', x: 'X', y: 'Y', lb: 'LB', rb: 'RB', view: N_('View'), menu: N_('Menu') };
@@ -8958,7 +8963,9 @@ const CAL_CLOCK = '<path d="M11.8 21H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h12a2 2 0 0 
 function pageSoon() {
   if (!S.cat) return `<div class="loading">${esc(t('Loading…'))}</div>`;
   const list = soonList();
-  const req = `<button type="button" class="btn main" data-act="recomp-req">${PLUS}${esc(t('Request a Recomp'))}</button>`;
+  // Request a Recomp asks the launcher to list a project that's already out there. Request a Game, on
+  // the website, asks for a game nobody has rebuilt yet. Request a Recomp stays where it was.
+  const req = `<div class="dctl"><button type="button" class="btn" data-act="url" data-url="${GAME_REQUESTS}" title="${esc(t('Opens recomplauncher.com in your browser'))}">${LIST_PLUS}${esc(t('Request a Game'))}</button><button type="button" class="btn main" data-act="recomp-req">${PLUS}${esc(t('Request a Recomp'))}</button></div>`;
   // The count sits beside the title, small, where Discover puts its own above the grid.
   const count = list.length ? `<span class="count-line soon-n">${esc(tn(list.length, '1 recomp on the way', '{n} recomps on the way'))}</span>` : '';
   return `<div class="page">${offlineNote()}<div class="head"><div><div class="soon-title"><h1>${esc(t('Coming Soon'))}</h1>${count}</div><p>${esc(t('Recomps on the way. Save one and we\'ll let you know the day it comes out.'))}</p></div>${req}</div>
