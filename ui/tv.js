@@ -1574,9 +1574,10 @@
     sfx('open');
     const typed = await window.tvType({ title: t('This PC\'s Name'), hint: t('Computer name'), max: 40, keys: "-'", start: (S.settings.ui || {}).device_name || '', ok: t('Save') });
     if (typed == null) return;
+    const name = typed.trim();
     try {
-      await saveUi({ device_name: typed });
-      toast(typed ? t('Saved. New saves from this PC carry that name.') : t('Back to the computer\'s own name.'));
+      await saveUi({ device_name: name });
+      toast(name ? t('Saved. New saves from this PC carry that name.') : t('Back to the computer\'s own name.'));
     } catch (e) { fail(e); }
     TV.focusKey = 's:devname';
     draw(true);
