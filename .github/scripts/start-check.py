@@ -108,7 +108,11 @@ def main():
         sys.exit(1)
     os.makedirs(os.path.dirname(library), exist_ok=True)
     with open(library, 'w') as f:
-        json.dump({'format': 4, 'installed': {}, 'settings': {'setup_done': True, 'asked_location': True, 'data_asked': True}}, f)
+        # A whole, valid library (library_dir has no default: without it the launcher would take the
+        # file as damaged and recover it, and every run would check recovery, not a plain start).
+        games = os.path.join(home, 'Games')
+        os.makedirs(games, exist_ok=True)
+        json.dump({'format': 4, 'installed': {}, 'settings': {'library_dir': games, 'setup_done': True, 'asked_location': True, 'data_asked': True}}, f)
     log = open(os.path.join(home, 'launcher-output.txt'), 'w')
     proc = subprocess.Popen([PROGRAM], env=env, stdout=log, stderr=subprocess.STDOUT)
     failures, answer, sid = [], None, None
@@ -150,6 +154,9 @@ def main():
                 print('window error:', e.get('text'))
             if stopped:
                 failures.append(f'{len(stopped)} script error(s) in the window while it started')
+            # The prepared library is a whole one: the launcher mustn't have read it as damaged.
+            if os.path.exists(os.path.join(os.path.dirname(library), 'library.recovered.json')):
+                failures.append('the launcher read the prepared library as damaged and recovered it')
     finally:
         proc.terminate()
         try:
