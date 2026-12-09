@@ -3924,5 +3924,7 @@
  "{name} is already installed.": "{name}: уже встановлено.",
  "{name} isn't installed yet. Press Install on its page first.": "{name}: ще не встановлено. Спершу натисніть «Встановити» на сторінці гри.",
  "{name} isn't installed.": "{name}: не встановлено.",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Update {name}?": "Оновити {name}?",
+ "A link asked RecompLauncher to update this game.": "Посилання попросило RecompLauncher оновити цю гру."
 }

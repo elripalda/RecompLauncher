@@ -393,5 +393,7 @@
  "{name} is already installed.": "{name} is already installed.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} isn't installed yet. Press Install on its page first.",
  "{name} isn't installed.": "{name} isn't installed.",
- "Thank You, Ultra Supporters": "Thank You, Ultra Supporters"
+ "Thank You, Ultra Supporters": "Thank You, Ultra Supporters",
+ "Update {name}?": "Update {name}?",
+ "A link asked RecompLauncher to update this game.": "A link asked RecompLauncher to update this game."
 }

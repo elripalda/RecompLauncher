@@ -3924,5 +3924,7 @@
  "{name} is already installed.": "{name} مثبتة بالفعل.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} غير مثبتة بعد. اضغط «تثبيت» في صفحتها أولًا.",
  "{name} isn't installed.": "{name} غير مثبتة.",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Update {name}?": "تحديث {name}؟",
+ "A link asked RecompLauncher to update this game.": "طلب رابط من RecompLauncher تحديث هذه اللعبة."
 }

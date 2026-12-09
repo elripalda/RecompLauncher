@@ -11317,7 +11317,15 @@ async function linkAsk(action, id) {
     return;
   }
   if (action === 'install') {
-    if (lib && !(S.updates[parentId(id)])) return toast(tf('{name} is already installed.', { name }), true);
+    const update = lib && S.updates[parentId(id)];
+    if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
+    // The update the check found, by name (updateGame): a plain install goes to the store's version.
+    if (update) {
+      const u = await ask(tf('Update {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to update this game.'))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Update'), v: 'update', main: true }]);
+      if (u === 'update') updateGame(id);
+      return;
+    }
     const v = await ask(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
       [{ label: t('Cancel'), v: null, focus: true }, { label: t('Install'), v: 'install', main: true }]);
     if (v === 'install') startInstall(id);

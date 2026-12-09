@@ -3923,5 +3923,7 @@
  "{name} is already installed.": "{name} ติดตั้งแล้ว",
  "{name} isn't installed yet. Press Install on its page first.": "{name} ยังไม่ได้ติดตั้ง กด ติดตั้ง ที่หน้าของเกมก่อน",
  "{name} isn't installed.": "{name} ยังไม่ได้ติดตั้ง",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Update {name}?": "อัปเดต {name} ไหม",
+ "A link asked RecompLauncher to update this game.": "ลิงก์ขอให้ RecompLauncher อัปเดตเกมนี้"
 }

@@ -4043,5 +4043,7 @@
  "{name} is already installed.": "{name} đã được cài đặt.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} chưa được cài đặt. Hãy nhấn Cài đặt trên trang của trò chơi trước.",
  "{name} isn't installed.": "{name} chưa được cài đặt.",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Update {name}?": "Cập nhật {name}?",
+ "A link asked RecompLauncher to update this game.": "Một liên kết đã yêu cầu RecompLauncher cập nhật trò chơi này."
 }
