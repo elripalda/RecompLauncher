@@ -5913,11 +5913,26 @@ pub(crate) fn cached_catalog(st: &App) -> Arc<Value> {
     if let Some((_, cat)) = built.as_ref().filter(|(s, _)| *s == stamp) {
         return cat.clone();
     }
-    let file = st.dir.join("cache/pc-catalog.json");
-    let read = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-    let cat = Arc::new(catalog::with_mine(&st.dir, read));
-    *built = Some((stamp, cat.clone()));
+    let list = list_on_disk(&st.dir.join("cache/pc-catalog.json"));
+    let mine = catalog::mine_whole(&st.dir);
+    // Kept only when both were read whole: a read that failed this once (the file busy, a disk
+    // hiccup) would otherwise stay the list until a file changes, with games missing from it.
+    let whole = list.is_some() && mine.is_some();
+    let cat = Arc::new(catalog::with_these(&st.dir, list.unwrap_or(Value::Null), mine.unwrap_or_default()));
+    if whole {
+        *built = Some((stamp, cat.clone()));
+    }
     cat
+}
+
+/// The list file: Null when there's none yet (kept like any list), None when it's there but
+/// couldn't be read whole (not kept, so the next ask reads it again).
+fn list_on_disk(file: &Path) -> Option<Value> {
+    match std::fs::read(file) {
+        Ok(b) => serde_json::from_slice(&b).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Value::Null),
+        Err(_) => None,
+    }
 }
 
 /// Said for a link that isn't a project the launcher can read, or one with no release to install.
@@ -15426,6 +15441,37 @@ mod shared_list_tests {
             assert!(Arc::ptr_eq(&first, &cached_catalog(&st)));
         }
         assert_eq!(ids(&first), ["one", "two"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_list_that_could_not_be_read_is_not_kept() {
+        let d = tmp("unread");
+        // A folder where the file should be: reading it fails, the way a busy file can.
+        std::fs::create_dir_all(d.join("cache/pc-catalog.json")).unwrap();
+        let st = crate::tests::app_in(&d, Library::default());
+        cached_catalog(&st);
+        assert!(st.list.lock().unwrap().is_none(), "nothing kept, so the next ask reads it again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn own_recomps_that_could_not_be_read_are_not_kept() {
+        let d = tmp("mine-unread");
+        write_list(&d, &["one"]);
+        std::fs::create_dir_all(d.join("my-recomps.json")).unwrap();
+        let st = crate::tests::app_in(&d, Library::default());
+        assert_eq!(ids(&cached_catalog(&st)), ["one"]);
+        assert!(st.list.lock().unwrap().is_none(), "nothing kept, so the next ask reads them again");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_missing_list_is_kept_as_none() {
+        let d = tmp("missing");
+        let st = crate::tests::app_in(&d, Library::default());
+        cached_catalog(&st);
+        assert!(st.list.lock().unwrap().is_some(), "no file yet is an answer too");
         let _ = std::fs::remove_dir_all(&d);
     }
 

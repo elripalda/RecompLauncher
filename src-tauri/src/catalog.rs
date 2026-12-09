@@ -341,7 +341,17 @@ pub static MINE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The recomps the player added themselves, as catalog entries.
 pub fn mine(dir: &Path) -> Vec<Value> {
-    std::fs::read(mine_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default()
+    mine_whole(dir).unwrap_or_default()
+}
+
+/// The player's own recomps, or None when the file is there but couldn't be read (or read whole):
+/// unlike no file at all, that answer mustn't be kept as if the player had none (cached_catalog).
+pub fn mine_whole(dir: &Path) -> Option<Vec<Value>> {
+    match std::fs::read(mine_file(dir)) {
+        Ok(b) => serde_json::from_slice::<Vec<Value>>(&b).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 /// Written to a new file that then takes the old one's place, so a launcher closed (or updated)
@@ -388,11 +398,15 @@ impl ListStamp {
 /// The catalog with the player's own recomps added after it. One the catalog lists under the same
 /// id is the catalog's; one whose repo it lists under another id stays too, so a copy the player
 /// has keeps its page and updates until it moves over to the catalog's (merge_mine in lib.rs).
-pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
+pub fn with_mine(dir: &Path, cat: Value) -> Value {
+    with_these(dir, cat, mine(dir))
+}
+
+/// with_mine, with the player's own recomps already read (`list`).
+pub fn with_these(dir: &Path, mut cat: Value, list: Vec<Value>) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     crate::boot::from_catalog(&mut cat);
-    let list = mine(dir);
     if list.is_empty() {
         return with_known_project_status(dir, cat);
     }
