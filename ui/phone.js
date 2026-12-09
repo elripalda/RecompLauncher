@@ -939,6 +939,12 @@
     if (!a) return;
     openGame(a.id, null, true);
   }
+  // The player's own card at the top of the corner: their gamer card, just their name, or Sign In.
+  function hubWho(c, u, compact) {
+    if (c) return `<button type="button" class="ph-pf ph-hubpf ph-press" data-sub="account">${window.pfHero(c, '', compact ? 44 : 60)}</button>`;
+    if (u) return `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${u.avatar ? img(u.avatar) : esc((u.username || '?').slice(0, 1).toUpperCase())}</span><b>${esc(u.username || t('Player'))}</b></button>`;
+    return `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${ic('user', 's')}</span><span class="ph-col"><b>${esc(t('Sign In'))}</b><small class="ph-mut">${esc(t('Keep your saved games with your account.'))}</small></span></button>`;
+  }
   // The player's card, how they're doing, what they play and what's coming down: the left panel of
   // a TriFold opened all the way, the lower half of a phone stood half-open, and (compact)
   // the top of Home on a small cover screen.
@@ -946,9 +952,7 @@
     const u = S.account && S.account.signedIn ? S.account.user : null;
     const c = u && window.myCard ? window.myCard() : null;
     const st = (c && c.stats) || {};
-    const who = c ? `<button type="button" class="ph-pf ph-hubpf ph-press" data-sub="account">${window.pfHero(c, '', compact ? 44 : 60)}</button>`
-      : u ? `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${u.avatar ? img(u.avatar) : esc((u.username || '?').slice(0, 1).toUpperCase())}</span><b>${esc(u.username || t('Player'))}</b></button>`
-        : `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${ic('user', 's')}</span><span class="ph-col"><b>${esc(t('Sign In'))}</b><small class="ph-mut">${esc(t('Keep your saved games with your account.'))}</small></span></button>`;
+    const who = hubWho(c, u, compact);
     if (compact) return `<div class="ph-hub-c" data-key="hubc">${who}</div>`;
     const played = st.played ? (st.played < 3600 ? fmtTimeShort(st.played) : fmtTimeShort(Math.round(st.played / 3600) * 3600)) : '';
     const stats = c ? `<div class="ph-hubst">${[[fmtNum(st.points || 0), t('Points')], [fmtNum(st.unlocks || 0), t('Unlocks')], [fmtNum(st.mastered || 0), t('Mastered')], [played || '0', t('Played')]].map(([v, k]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : '';
@@ -964,6 +968,13 @@
     if (!on) { if (el.hub.childNodes.length) el.hub.innerHTML = ''; return; }
     paint(el.hub, hubHTML(false));
   }
+  // How many pages fit side by side.
+  function paneCount(w, h) {
+    if (bp || P.flex || h < 540) return 1;
+    if (w >= 1180 && edges.folds >= 2) return 3;
+    if (w >= 740) return 2;
+    return 1;
+  }
   // Which layout the screen gets: one page (a phone), the player's corner at the top on a small cover
   // screen, two pages side by side (an open Fold, a tablet), three on a TriFold opened all the way
   // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
@@ -971,7 +982,7 @@
     const w = innerWidth, h = innerHeight;
     const was = P.panes, flexWas = P.flex, shortWas = P.short;
     P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
-    P.panes = bp || P.flex || h < 540 ? 1 : w >= 1180 && edges.folds >= 2 ? 3 : w >= 740 ? 2 : 1;
+    P.panes = paneCount(w, h);
     P.short = !bp && !P.flex && P.panes === 1 && w < 480 && h < 480;
     return was !== P.panes || flexWas !== P.flex || shortWas !== P.short;
   }
@@ -2066,7 +2077,7 @@
     const own = [a.blurb || notesLine(a.description)].filter(Boolean);
     let wiki = null;
     if (!ab && !a.local && !a.custom) {
-      if (S.info[a.id] === undefined) loadInfo(a.id).then(soon);
+      if (S.info[a.id] === undefined && asked(a)) loadInfo(a.id).then(soon);
       wiki = S.info[a.id] && S.info[a.id] !== 'loading' && S.info[a.id].text ? S.info[a.id] : null;
     }
     if (!ab && !wiki && !own.length) return '';
@@ -3852,7 +3863,9 @@
     const hub = hubShown() ? el.hub : null;
     return [page, side, hub, el.nav, el.mini].filter(Boolean);
   }
-  const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter((b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length);
+  // On screen and can be seen (the Back button on a page beside the list is kept in place, hidden).
+  const padSeen = (b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden';
+  const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter(padSeen);
   function padLight(b) {
     for (const x of root.querySelectorAll('.ph-padon')) if (x !== b) x.classList.remove('ph-padon');
     if (!b) return;

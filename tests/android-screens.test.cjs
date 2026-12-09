@@ -7,7 +7,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
-const layoutSrc = phone.match(/^ {2}function layout\(\) \{[^]*?^ {2}\}/m)[0];
+const layoutSrc = ['paneCount', 'layout'].map((n) => phone.match(new RegExp(`^ {2}function ${n}\\(.*\\) \\{[^]*?^ {2}\\}`, 'm'))[0]).join('\n');
 
 function screen(w, h, folds = {}, bigPicture = false) {
   const P = { panes: 1, short: false, flex: false };
@@ -98,12 +98,12 @@ function quiet(id, extra = {}) {
 }
 test('A game shown by itself beside the list doesn\'t ask for its reviews until it\'s picked', () => {
   const asked = [];
-  const c = quiet('a', { S: { reports: {} }, reviewable: () => true, revLoad: (a) => asked.push(a.id) });
+  const c = quiet('a', { S: { reports: {} }, reviewable: () => true, revLoad: (a) => asked.push(a.id), revSay: () => '', myReviewOf: () => null, esc: String, t: String });
   vm.runInContext(fn('revSection'), c);
   assert.equal(c.revSection({ id: 'a' }), '');
   assert.deepEqual(asked, []);
   c.P.quiet = '';
-  assert.throws(() => c.revSection({ id: 'a' }));
+  assert.match(c.revSection({ id: 'a' }), /ph-rev/);
   assert.deepEqual(asked, ['a']);
 });
 test('Nor the player\'s achievements in it', () => {
@@ -143,7 +143,7 @@ test('LB and RB change tabs with a game\'s page beside the list, not over it', (
 });
 test('The player\'s corner is one button when the account has no gamer card', () => {
   const c = vm.createContext({ S: { account: { signedIn: true, user: { username: 'ruby' } } }, window: { myCard: () => null }, esc: String, t: String, img: () => '<img>', ic: () => '<svg></svg>' });
-  vm.runInContext(fn('hubHTML'), c);
+  vm.runInContext(fn('hubWho') + '\n' + fn('hubHTML'), c);
   const html = c.hubHTML(true);
   assert.equal(html.match(/<button/g).length, 1);
   assert.match(html, /ruby/);
@@ -157,4 +157,25 @@ test('Opened in the phone\'s own Big Picture, the game shown by itself asks agai
   assert.equal(c.P.quiet, 'a');
   c.bpGame('a');
   assert.equal(c.P.quiet, '');
+});
+test('Nor what Wikipedia says about the original game', () => {
+  const asked = [];
+  const c = quiet('a', { S: { info: {} }, notesLine: () => '', soon: () => {}, loadInfo: (id) => { asked.push(id); return Promise.resolve(); } });
+  vm.runInContext(fn('gameAbout'), c);
+  assert.equal(c.gameAbout({ id: 'a' }), '');
+  assert.deepEqual(asked, []);
+  c.P.quiet = '';
+  c.gameAbout({ id: 'a' });
+  assert.deepEqual(asked, ['a']);
+});
+test('A controller skips a button that is kept in place but hidden (Back on the page beside the list)', () => {
+  const line = phone.match(/^ {2}const padSeen = .*$/m)[0];
+  const look = { visibility: 'visible' };
+  const c = vm.createContext({ getComputedStyle: () => look });
+  vm.runInContext(line.replace('const ', 'globalThis.'), c);
+  const b = { offsetParent: {}, closest: () => null, getClientRects: () => [1] };
+  assert.ok(c.padSeen(b));
+  look.visibility = 'hidden';
+  assert.ok(!c.padSeen(b));
+  assert.match(phone, /\.filter\(padSeen\)/);
 });
