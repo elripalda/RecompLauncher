@@ -4110,7 +4110,9 @@ fn start_game_with_monitor_context(
         if !stopped && start.elapsed().as_secs() < 180 {
             let dir = handoff_dir.clone();
             let mut waited = false;
-            while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking({ let d = dir.clone(); move || still_running_in(&d) }).await.unwrap_or(false) {
+            // macOS can't look in the folder, so there the game's own group says it runs on.
+            let runs_on = |d: PathBuf, t: Arc<game_tree::Tree>| move || still_running_in(&d) || t.runs_on();
+            while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking(runs_on(dir.clone(), tree.clone())).await.unwrap_or(false) {
                 if !waited {
                     waited = true;
                     trail::note(format!("{id}: its program closed, but the game runs on from its folder"));
