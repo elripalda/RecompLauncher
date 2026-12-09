@@ -3918,5 +3918,9 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Made From Its Background": "用背景制作",
+ "It has no background to make one from.": "没有可用来制作的背景。",
+ "Its background couldn't be read.": "无法读取背景。",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "显示在宽磁贴上。选一张带游戏名称的图片，或用背景和标志制作一张。"
 }

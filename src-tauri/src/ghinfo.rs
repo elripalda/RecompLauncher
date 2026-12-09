@@ -272,14 +272,16 @@ pub async fn find(http: &reqwest::Client, key: &str, name: &str) -> Result<Optio
 
 /// Every cover, background, logo and icon SteamGridDB has for a game (by its SteamGridDB id).
 pub async fn art_of(http: &reqwest::Client, key: &str, id: u64) -> Value {
-    let (pc, ph, pl, pi) = (
+    let (pc, ph, pl, pi, pg) = (
         format!("grids/game/{id}?dimensions=600x900&types=static"),
         format!("heroes/game/{id}?types=static"),
         format!("logos/game/{id}?types=static"),
         format!("icons/game/{id}?types=static"),
+        // The wide ones (Steam's 920x430 and its half size), for the Grid picture.
+        format!("grids/game/{id}?dimensions=920x430,460x215&types=static"),
     );
-    let (covers, heroes, logos, icons) = tokio::join!(sgdb(http, key, &pc), sgdb(http, key, &ph), sgdb(http, key, &pl), sgdb(http, key, &pi));
-    json!({"covers": pics(covers, 40), "heroes": pics(heroes, 30), "logos": pics(logos, 24), "icons": pics(icons, 24)})
+    let (covers, heroes, logos, icons, grids) = tokio::join!(sgdb(http, key, &pc), sgdb(http, key, &ph), sgdb(http, key, &pl), sgdb(http, key, &pi), sgdb(http, key, &pg));
+    json!({"covers": pics(covers, 40), "heroes": pics(heroes, 30), "logos": pics(logos, 24), "icons": pics(icons, 24), "grids": pics(grids, 30)})
 }
 
 /// SteamGridDB's games for a name, best first: [{ id, name, year }]. Err when the key isn't taken.

@@ -219,8 +219,12 @@ pub struct Installed {
     /// window while it runs.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_file: Option<PathBuf>,
+    /// The player's own Grid picture (wide, 920x430, the game's title in it), in the covers folder:
+    /// for wide tiles.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_file: Option<PathBuf>,
     /// How the player framed each of their pictures, so Customize can open it again as it was:
-    /// "cover" / "hero" / "logo" / "icon" -> { src: the picture as it came, x, y, zoom }.
+    /// "cover" / "hero" / "logo" / "icon" / "grid" -> { src: the picture as it came, x, y, zoom }.
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub art_edit: serde_json::Map<String, serde_json::Value>,
     /// The launcher has looked at its program (repick.rs). Named for the setup programs it once
@@ -675,17 +679,19 @@ pub struct ArtSet {
     pub logo_file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon_file: Option<PathBuf>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_file: Option<PathBuf>,
     #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
     pub art_edit: serde_json::Map<String, serde_json::Value>,
 }
 
 impl ArtSet {
     pub fn is_empty(&self) -> bool {
-        self.cover_file.is_none() && self.hero_file.is_none() && self.logo_file.is_none() && self.icon_file.is_none() && self.art_edit.is_empty()
+        self.cover_file.is_none() && self.hero_file.is_none() && self.logo_file.is_none() && self.icon_file.is_none() && self.grid_file.is_none() && self.art_edit.is_empty()
     }
     /// A game's pictures, to keep when it leaves the Library.
     pub fn of(g: &Installed) -> ArtSet {
-        ArtSet { cover_file: g.cover_file.clone(), hero_file: g.hero_file.clone(), logo_file: g.logo_file.clone(), icon_file: g.icon_file.clone(), art_edit: g.art_edit.clone() }
+        ArtSet { cover_file: g.cover_file.clone(), hero_file: g.hero_file.clone(), logo_file: g.logo_file.clone(), icon_file: g.icon_file.clone(), grid_file: g.grid_file.clone(), art_edit: g.art_edit.clone() }
     }
     /// Put on a game being installed, where it has none of its own.
     pub fn onto(self, g: &mut Installed) {
@@ -693,6 +699,7 @@ impl ArtSet {
         g.hero_file = g.hero_file.take().or(self.hero_file);
         g.logo_file = g.logo_file.take().or(self.logo_file);
         g.icon_file = g.icon_file.take().or(self.icon_file);
+        g.grid_file = g.grid_file.take().or(self.grid_file);
         for (k, v) in self.art_edit {
             g.art_edit.entry(k).or_insert(v);
         }
@@ -1188,6 +1195,19 @@ mod tests {
         l.installed.insert("y".into(), Installed { id: "y".into(), ..Default::default() });
         l.forget("y");
         assert!(!l.arts.contains_key("y"));
+    }
+
+    #[test]
+    fn a_games_own_grid_picture_stays_when_it_leaves_and_comes_back_with_it() {
+        let mut l = Library::default();
+        let g = Installed { id: "x".into(), grid_file: Some(PathBuf::from("/c/x-grid.jpg")), ..Default::default() };
+        l.installed.insert("x".into(), g);
+        assert!(l.forget("x").is_some());
+        assert_eq!(l.arts["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
+        assert!(!l.arts["x"].is_empty());
+        l.put("x", Installed { id: "x".into(), ..Default::default() });
+        assert_eq!(l.installed["x"].grid_file, Some(PathBuf::from("/c/x-grid.jpg")));
+        assert!(l.arts.is_empty());
     }
 
     use super::*;

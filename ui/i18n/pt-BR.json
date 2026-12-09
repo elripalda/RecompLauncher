@@ -3907,5 +3907,9 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra",
+ "Made From Its Background": "Criada a partir do fundo",
+ "It has no background to make one from.": "Não tem um fundo para criá-la.",
+ "Its background couldn't be read.": "Não foi possível ler o fundo.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Mostrada nos blocos largos. Escolha uma com o nome do jogo ou crie uma a partir do fundo e do logo."
 }

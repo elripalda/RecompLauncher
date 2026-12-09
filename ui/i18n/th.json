@@ -3917,5 +3917,9 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Made From Its Background": "สร้างจากพื้นหลัง",
+ "It has no background to make one from.": "ไม่มีพื้นหลังให้ใช้สร้าง",
+ "Its background couldn't be read.": "อ่านพื้นหลังไม่ได้",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "แสดงบนไทล์แบบกว้าง เลือกภาพที่มีชื่อเกม หรือสร้างจากพื้นหลังและโลโก้"
 }

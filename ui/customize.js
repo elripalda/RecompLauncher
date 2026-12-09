@@ -1,4 +1,4 @@
-// Customize: one window for a game's name and its pictures (cover, background, logo, icon). Each
+// Customize: one window for a game's name and its pictures (cover, grid, background, logo, icon). Each
 // picture comes from SteamGridDB (with the player's own key), the player's own LaunchBox (the
 // pictures it already saved on this PC, launchbox.rs) or the player's own file, and is
 // framed here: dragged into place and zoomed inside a frame of the shape it's shown in, with
@@ -7,6 +7,8 @@
 (function () {
   const KINDS = [
     { k: 'cover', label: N_('Cover'), w: 600, h: 900, fill: true, type: 'image/jpeg', sgdb: 'covers' },
+    // The wide picture with the game's title in it, for wide tiles (Steam's 920x430).
+    { k: 'grid', label: N_('Grid'), w: 920, h: 430, fill: true, type: 'image/jpeg', sgdb: 'grids' },
     { k: 'hero', label: N_('Background'), w: 1920, h: 620, fill: true, type: 'image/jpeg', sgdb: 'heroes' },
     { k: 'logo', label: N_('Logo'), w: 1000, h: 500, fill: false, type: 'image/png', sgdb: 'logos' },
     { k: 'icon', label: N_('Icon'), w: 256, h: 256, fill: true, type: 'image/png', sgdb: 'icons' },
@@ -74,7 +76,7 @@
     let tab = 'cover', browse = null, lb = null;
     const key = () => ((S.settings.ui || {}).sgdb_key || '').trim();
     // What's shown now for a kind: the framed picture, else the game's own (an address).
-    const usual = (k) => ({ cover: a.cover, hero: a.hero, logo: a.logo, icon: a.icon })[k] || '';
+    const usual = (k) => ({ cover: a.cover, hero: a.hero, logo: a.logo, icon: a.icon, grid: a.grid })[k] || '';
     // A game with versions: each tab can go to every version of it, and to versions still to come
     // (kept under the game's key). The tabs ticked for that.
     const group = verGroup(a);
@@ -128,16 +130,16 @@
         return;
       }
       const spec = kindOf(k);
-      body.innerHTML = `<div class="cz-art cz-${k}">
+      body.innerHTML = `<div class="cz-art" data-kind="${k}">
         <div class="cz-left">
           <div class="cz-stage" id="cz-stage"><canvas id="cz-cv"></canvas><div class="cz-empty" id="cz-empty"></div></div>
           <div class="cz-ctl">
             <label class="cz-zoom"><span>${esc(t('Zoom'))}</span><input type="range" id="cz-z" min="0" max="1000" step="1" aria-label="${esc(t('Zoom'))}"></label>
             <div class="cz-fit"><button type="button" class="btn sm" data-x="fit">${esc(t('Fit'))}</button><button type="button" class="btn sm" data-x="fill">${esc(t('Fill'))}</button><button type="button" class="btn sm" data-x="center">${esc(t('Center'))}</button></div>
           </div>
-          <div class="cz-src grid3${lbShown() ? ' four' : ''}"><button type="button" class="btn" data-x="sgdb">SteamGridDB</button>${lbShown() ? '<button type="button" class="btn" data-x="lb">LaunchBox</button>' : ''}<button type="button" class="btn" data-x="file">${esc(t('Your Picture…'))}</button><button type="button" class="btn" data-x="reset">${esc(t('Use the Usual'))}</button></div>
+          <div class="cz-src grid3${lbShown() ? ' four' : ''}">${k === 'grid' ? `<button type="button" class="btn made" data-x="made">${esc(t('Made From Its Background'))}</button>` : ''}<button type="button" class="btn" data-x="sgdb">SteamGridDB</button>${lbShown() ? '<button type="button" class="btn" data-x="lb">LaunchBox</button>' : ''}<button type="button" class="btn" data-x="file">${esc(t('Your Picture…'))}</button><button type="button" class="btn" data-x="reset">${esc(t('Use the Usual'))}</button></div>
         </div>
-        <div class="cz-right"><h4>${esc(t('How it looks'))}</h4><div class="cz-prev" id="cz-prev"></div><p class="muted cz-tip">${esc(k === 'icon' ? t('Used for shortcuts, Steam and the game\'s window while it runs.') : k === 'logo' ? t('A see-through picture works best. It shows over the background.') : t('Drag the picture to move it. The frame is what shows.'))}</p></div>
+        <div class="cz-right"><h4>${esc(t('How it looks'))}</h4><div class="cz-prev" id="cz-prev"></div><p class="muted cz-tip">${esc(k === 'icon' ? t('Used for shortcuts, Steam and the game\'s window while it runs.') : k === 'logo' ? t('A see-through picture works best. It shows over the background.') : k === 'grid' ? t('Shown on wide tiles. Pick one with the game\'s name in it, or make one from its background and logo.') : t('Drag the picture to move it. The frame is what shows.'))}</p></div>
       </div>`;
       stage(spec);
     }
@@ -192,6 +194,7 @@
       const pic = (k, cls) => { const c = current(k); return c.ed ? `<canvas class="${cls}" data-k="${k}"></canvas>` : c.url ? `<img class="${cls}" src="${esc(media(c.url))}" alt="">` : `<span class="${cls} ph"></span>`; };
       const nm = esc(names[id] || own);
       p.innerHTML = spec.k === 'cover' ? `<div class="pv-tile">${pic('cover', 'pv-cover')}<b>${nm}</b></div><div class="pv-row">${pic('cover', 'pv-cover')}<span>${nm}</span></div>`
+        : spec.k === 'grid' ? `<div class="pv-gtile">${pic('grid', 'pv-grid')}<b>${nm}</b></div><div class="pv-row">${pic('grid', 'pv-gthumb')}<span>${nm}</span></div>`
         : spec.k === 'icon' ? `<div class="pv-icons">${pic('icon', 'pv-i64')}${pic('icon', 'pv-i32')}${pic('icon', 'pv-i16')}</div><div class="pv-bar">${pic('icon', 'pv-i24')}<span>${nm}</span></div>`
           : `<div class="pv-head">${pic('hero', 'pv-hero')}<div class="pv-shade"></div>${pic('logo', 'pv-logo')}</div><div class="pv-wide">${pic('hero', 'pv-hero')}<div class="pv-shade"></div>${pic('logo', 'pv-logo')}</div>`;
       for (const c of $$('canvas', p)) {
@@ -270,6 +273,27 @@
       } catch (e) { fail(e); } finally { body.classList.remove('busy'); }
     }
 
+    // A Grid picture made from the game's background with its logo on it (as Steam's wide picture
+    // is made), for a game with no Grid picture yet: the ones as they'd show now, framed here and
+    // not saved yet included.
+    async function made(spec) {
+      const shown = (k) => {
+        const e = ed[k];
+        if (e && !e.reset) return renderArt(kindOf(k), e);
+        const u = current(k).url || '';
+        return u.startsWith('local:') ? u : webUrl(u);
+      };
+      const hero = shown('hero');
+      if (!hero) return toast(t('It has no background to make one from.'), true);
+      const body = $('#cz-body', box);
+      body.classList.add('busy');
+      try {
+        const r = await invoke('art_made', { id, hero, logo: shown('logo') || null });
+        ed[spec.k] = { src: r.src, img: await loadImg(r.data), x: 0, y: 0, zoom: 1, changed: true };
+        show(spec.k);
+      } catch (e) { fail(e); } finally { body.classList.remove('busy'); }
+    }
+
     // SteamGridDB: the game found by its name (another can be searched for), and its pictures of
     // this kind to pick from.
     async function sgdb(spec) {
@@ -282,7 +306,7 @@
       }
       browse = browse || { term: a.game || own, games: null, sel: 0, art: {} };
       body.innerHTML = `<div class="cz-sg"><div class="cz-sgbar"><input class="field" id="cz-q" type="search" value="${esc(browse.term)}" spellcheck="false" aria-label="${esc(t('Search'))}"><button type="button" class="btn" data-x="sg-go">${esc(t('Search'))}</button><button type="button" class="btn" data-x="back">${esc(t('Back'))}</button></div>
-        <div class="cz-games" id="cz-games"></div><div class="ap-grid ${spec.k === 'hero' ? 'hero' : spec.k === 'cover' ? 'cover' : spec.k === 'logo' ? 'logo' : 'icon'}" id="cz-grid"><p class="muted">${esc(t('Loading…'))}</p></div></div>`;
+        <div class="cz-games" id="cz-games"></div><div class="ap-grid ${spec.k}" id="cz-grid"><p class="muted">${esc(t('Loading…'))}</p></div></div>`;
       const q = $('#cz-q', body);
       q.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('[data-x="sg-go"]', body).click(); } });
       // It looks as you type: a bit of the name is enough, then pick the game from the list.
@@ -320,7 +344,7 @@
         if (!$('#cz-grid', box) || browse.games[browse.sel] !== game || tab !== spec.k) return;
       }
       const list = art[spec.sgdb] || [];
-      grid.style.setProperty('--cols', spec.k === 'hero' ? 2 : spec.k === 'cover' ? 5 : 4);
+      grid.style.setProperty('--cols', spec.k === 'hero' ? 2 : spec.k === 'grid' ? 3 : spec.k === 'cover' ? 5 : 4);
       grid.innerHTML = list.length ? list.map((x) => `<button type="button" class="ap-it" data-x="sg-pick" data-u="${esc(x.url)}"><img src="${esc(media(x.thumb))}" alt="" loading="lazy"></button>`).join('')
         : `<p class="muted">${esc(t('SteamGridDB has none of these for this game.'))}</p>`;
     }
@@ -363,7 +387,7 @@
         // Another game (or another search, or another tab) was picked while these loaded.
         if (!lb || !$('#cz-grid', box) || lb.games[lb.sel] !== game || tab !== spec.k) return;
       }
-      grid.style.setProperty('--cols', spec.k === 'hero' ? 2 : spec.k === 'cover' ? 5 : 4);
+      grid.style.setProperty('--cols', spec.k === 'hero' ? 2 : spec.k === 'grid' ? 3 : spec.k === 'cover' ? 5 : 4);
       grid.innerHTML = pics.length ? pics.map((x, i) => `<button type="button" class="ap-it" data-x="lb-take" data-i="${i}" title="${esc([x.type, x.region].filter(Boolean).join(' · '))}"><img src="${esc(x.thumb)}" alt="" loading="lazy"></button>`).join('')
         : `<p class="muted">${esc(t('LaunchBox hasn\'t saved any of these for this game. Download its pictures in LaunchBox first.'))}</p>`;
     }
@@ -450,6 +474,7 @@
           return;
         }
         case 'sgdb': return sgdb(spec);
+        case 'made': return made(spec);
         case 'sg-go': { const q = $('#cz-q', box).value.trim(); if (!q) return; browse = { term: q, games: null, sel: 0, art: browse ? browse.art : {} }; return sgdb(spec); }
         case 'sg-game': browse.sel = Number(x.dataset.i); return paintGames(spec);
         case 'sg-pick': return take(spec, { url: x.dataset.u });
