@@ -446,7 +446,13 @@ pub fn icon_of(a: &Value) -> Option<String> {
         (2..=24).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && c.bytes().all(|b| b.is_ascii_lowercase()) && c.len() <= 8
     };
     if let Some(rest) = i.strip_prefix("/media/ach/") {
-        let ok = rest.split('/').count() == 2 && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'/' || b == b'.') && (rest.ends_with(".svg") || rest.ends_with(".png") || rest.ends_with(".webp"));
+        // Same shape the website hands out: /media/ach/<game>/<16 hex>.svg|png|webp, nothing else.
+        let ok = rest.split_once('/').is_some_and(|(game, file)| {
+            let (hash, ext) = file.split_once('.').unwrap_or(("", ""));
+            (1..=80).contains(&game.len()) && game.as_bytes()[0] != b'-' && game.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+                && hash.len() == 16 && hash.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && matches!(ext, "svg" | "png" | "webp")
+        });
         return ok.then(|| format!("{}{i}", crate::net::base()));
     }
     named(i).then(|| i.to_string())
@@ -4079,6 +4085,9 @@ mod tests {
         assert_eq!(icon_of(&json!({"icon": "/media/ach/sm64/0123456789abcdef.svg"})), Some(format!("{base}/media/ach/sm64/0123456789abcdef.svg")));
         assert_eq!(icon_of(&json!({"icon": "https://tracker.example/p.png"})), None);
         assert_eq!(icon_of(&json!({"icon": "/media/ach/../../etc/passwd"})), None);
+        for odd in ["/media/ach/../x.svg", "/media/ach/g/../aaaaaaaaaaaaaaaa.svg", "/media/ach/-g/aaaaaaaaaaaaaaaa.svg", "/media/ach/g/notahexname.png", "/media/ach/g/aaaaaaaaaaaaaaaa.gif", "/media/ach/g/aaaaaaaaaaaaaaaa.svg.png"] {
+            assert_eq!(icon_of(&json!({"icon": odd})), None, "{odd}");
+        }
         assert_eq!(icon_of(&json!({"icon": "<img onerror=x>"})), None);
         assert_eq!(icon_of(&json!({"title": "none"})), None);
         let list = json!({"achievements": [{"icon": "star"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}]});
