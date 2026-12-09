@@ -26,7 +26,7 @@
       S.tester.uid = r && r.on ? uid() : '';
       if (!quiet) toast(r && r.on ? t('Tester Games updated.') : t('Tester Games are hidden.'));
     } catch (e) {
-      S.tester.why = String((e && e.message) || e || '');
+      S.tester.why = t(String((e && e.message) || e || ''));
       if (!quiet) toast(S.tester.why);
     }
     S.tester.busy = false;
@@ -44,6 +44,8 @@
     if (isTester() !== S.tester.was) { S.tester.was = isTester(); if (S.view === 'settings') render(true); }
     // Signed out, not a tester, or another account: the next tester sign-in fetches its own list.
     if (!isTester() || (S.tester.uid && S.tester.uid !== uid())) { S.tester.at = 0; S.tester.uid = ''; }
+    // Switched off: make sure nothing of an earlier list is left on this PC (once per launch).
+    if (isTester() && !on() && !S.tester.cleared) { S.tester.cleared = true; refresh(false, true); return; }
     if (!isTester() || S.account.offline || !on() || S.tester.at) return;
     refresh(true, true);
   };

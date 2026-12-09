@@ -64,8 +64,9 @@ fn keep_if_unchanged(dir: &Path, asked: u64, list: &Value) -> std::io::Result<bo
     Ok(true)
 }
 
-/// The catalog with the tester entries added. A listing the catalog has already (it went live) is the
-/// catalog's: the tester copy only fills in what isn't there yet.
+/// The catalog with the tester entries added. A listing the catalog has already as a game to play is
+/// the catalog's (it went live); one it only announces (Coming soon) gives way to the tester build, so
+/// the tester can install it. One entry per id either way.
 pub fn merge(dir: &Path, cat: &mut Value) {
     let list = on_disk(dir);
     if list.is_empty() {
@@ -80,13 +81,14 @@ pub fn merge(dir: &Path, cat: &mut Value) {
     let apps = cat["apps"].as_array_mut().unwrap();
     for mut e in list {
         let id = e.get("id").and_then(Value::as_str).unwrap_or("").to_string();
-        if apps.iter().any(|a| a.get("id").and_then(Value::as_str) == Some(id.as_str())) {
-            continue;
-        }
         if !e.get("tester").map(Value::is_object).unwrap_or(false) {
             e["tester"] = json!({});
         }
-        apps.push(e);
+        match apps.iter().position(|a| a.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            Some(i) if apps[i].get("soon").and_then(Value::as_bool).unwrap_or(false) => apps[i] = e,
+            Some(_) => {}
+            None => apps.push(e),
+        }
     }
 }
 
@@ -97,8 +99,9 @@ pub fn merge(dir: &Path, cat: &mut Value) {
 pub async fn tester_refresh(app: AppHandle, on: bool) -> Result<Value, Error> {
     let st = app.state::<App>();
     if !on {
-        forget(&st.dir);
-        let _ = app.emit("catalog-fresh", ());
+        if forget(&st.dir) {
+            let _ = app.emit("catalog-fresh", ());
+        }
         return Ok(json!({ "on": false, "count": 0 }));
     }
     let asked = drops();
@@ -115,7 +118,10 @@ pub async fn tester_refresh(app: AppHandle, on: bool) -> Result<Value, Error> {
         }
         Err(e) => return Err(e),
     };
-    let apps = v.get("apps").and_then(Value::as_array).cloned().unwrap_or_default();
+    // Not the list (a page in its place, say): what's kept stays, as with no connection.
+    let Some(apps) = v.get("apps").and_then(Value::as_array).cloned() else {
+        return Err(Error::Net("Can't reach recomplauncher.com right now.".into()));
+    };
     let list = json!({ "apps": apps, "updated": v.get("updated").cloned().unwrap_or(Value::Null) });
     if !keep_if_unchanged(&st.dir, asked, &list).map_err(|_| Error::Msg("Couldn't keep the tester list on this PC.".into()))? {
         // Turned off or signed out while it was asked for: the answer isn't kept.
@@ -180,6 +186,18 @@ mod tests {
         assert_eq!(on_disk(&d).len(), 1, "nothing dropped it: kept");
         assert!(forget(&d), "says there was a list");
         assert!(!forget(&d), "and that there isn't one now");
+    }
+
+    #[test]
+    fn a_coming_soon_entry_gives_way_to_the_tester_build() {
+        let d = dir();
+        keep(&d, &json!({"apps":[{"id":"s","name":"Tester build"}]})).unwrap();
+        let mut cat = json!({"apps":[{"id":"s","name":"Announced","soon":true}]});
+        merge(&d, &mut cat);
+        let apps = cat["apps"].as_array().unwrap();
+        assert_eq!(apps.len(), 1, "one entry per id");
+        assert_eq!(apps[0]["name"], "Tester build");
+        assert!(apps[0]["tester"].is_object());
     }
 
     #[test]
