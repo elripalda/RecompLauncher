@@ -10767,7 +10767,7 @@ fn open_url(app: AppHandle, url: String) -> Res<()> {
         return Err(Error::Msg("Not a web address".into()));
     }
     match links::may_open(&url) {
-        links::Verdict::Open => open_thing(&app, &url, true),
+        links::Verdict::Open => open_thing(&app, &url, true).inspect_err(|_| links::not_opened(&url)),
         links::Verdict::Again => Ok(()),
         links::Verdict::Burst => Err(Error::Msg("Too many pages opened at once. Try again in a few seconds.".into())),
     }
