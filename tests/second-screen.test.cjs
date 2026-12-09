@@ -392,3 +392,17 @@ test('The phone\'s own Big Picture Settings has the Second Screen switch, only w
   assert.match(page(true), /<span>Second Screen<\/span>.*aria-checked="true" data-sw="second"/);
   assert.match(page(true, true), /aria-checked="false" data-sw="second"/);
 });
+
+test('In the phone layout a tap closes a sheet open over the page, then opens the game', () => {
+  const line = ui('phone.js').match(/^ {2}window\.phoneGame = .*$/m)[0];
+  const tap = (P) => {
+    const got = [];
+    const c = vm.createContext({ window: {}, P, closeSheet: () => { got.push('sheet'); P.sheet = false; }, openGame: (id) => got.push(id) });
+    vm.runInContext(line, c);
+    c.window.phoneGame('prime');
+    return got;
+  };
+  assert.deepEqual(tap({ on: true, sheet: true }), ['sheet', 'prime']);
+  assert.deepEqual(tap({ on: true, sheet: false }), ['prime']);
+  assert.deepEqual(tap({ on: false, sheet: true }), []);
+});

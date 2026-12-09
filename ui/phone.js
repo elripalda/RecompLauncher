@@ -2172,8 +2172,9 @@
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
-  // The announcement bar's button, for a game the launcher has (announce.js).
-  window.phoneGame = (id) => { if (P.on) openGame(id); };
+  // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
+  // second screen (second.js): a sheet open over the page goes first.
+  window.phoneGame = (id) => { if (!P.on) return; if (P.sheet) closeSheet(); openGame(id); };
   // The game whose page is open, here or in the phone's own Big Picture, for a handheld's second
   // screen (second.js).
   window.phoneTop = () => (!P.on ? '' : bp ? bp.game || '' : P.stack.length ? P.stack[P.stack.length - 1] : '');
