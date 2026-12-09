@@ -28,7 +28,7 @@ function freshCatalog({ before, after }) {
     approvedReleases: () => tag,
     updateCheckRevision: 0,
     loadCatalog: async () => { tag = after; },
-    loadEasy: async () => { order.push('easy@' + ctx.updateCheckRevision); },
+    loadEasy: async () => { const at = ctx.updateCheckRevision; await Promise.resolve(); order.push('easy@' + at); },
     render: () => { order.push('render'); },
     afterCatalog: () => { checks++; ctx.updateCheckRevision++; return Promise.resolve(); },
   });
