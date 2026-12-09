@@ -2822,7 +2822,7 @@ mod child_retry_tests {
                 dir, http: reqwest::Client::new(), lib: Mutex::new(lib), jobs: Mutex::default(),
                 running: Mutex::default(), pids: Mutex::default(), started: Mutex::default(),
                 download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::default(), uninstalling: Mutex::default(),
-                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false),
+                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false), list: Mutex::default(),
             })
         }
     }

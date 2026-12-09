@@ -280,6 +280,8 @@ pub struct App {
     looked: Mutex<HashSet<String>>,
     /// Started by a shortcut (`--play`): no window, and the launcher closes with the game.
     headless: AtomicBool,
+    /// The merged game list every caller shares, and what it was made from (see `cached_catalog`).
+    list: Mutex<Option<(catalog::ListStamp, Arc<Value>)>>,
 }
 
 impl App {
@@ -5940,24 +5942,22 @@ async fn look_picture(path: String) -> Res<String> {
     .map_err(|e| Error::Msg(e.to_string()))?
 }
 
-pub(crate) fn cached_catalog(st: &App) -> Value {
-    catalog::with_mine(&st.dir, catalog_on_disk(&st.dir.join("cache/pc-catalog.json")))
-}
-
-/// The list on disk, read again only when the file changed (its size or time): a game page, the
-/// Library and the scans as the window opens each ask for it, and it's a big file.
-fn catalog_on_disk(file: &Path) -> Value {
-    static READ: Mutex<Option<(PathBuf, std::time::SystemTime, u64, Value)>> = Mutex::new(None);
-    let Some((time, len)) = std::fs::metadata(file).ok().and_then(|m| Some((m.modified().ok()?, m.len()))) else { return Value::Null };
-    if let Some((p, t, l, v)) = READ.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-        if p == file && *t == time && *l == len {
-            return v.clone();
-        }
+/// The list on disk with the player's own recomps merged in (catalog::with_mine), as one copy that
+/// every caller shares. It's built again only when what it's made from changes (catalog::ListStamp).
+/// A game page, the Library's game sets, the Saves page and the scans each ask for it, many of them
+/// once per installed game: a fresh copy and merge of the whole list each time made a start with 100
+/// games installed spend 3 s on it before the window drew.
+pub(crate) fn cached_catalog(st: &App) -> Arc<Value> {
+    let stamp = catalog::ListStamp::of(&st.dir);
+    // Held while it's built, so callers that ask at the same moment wait for that one build.
+    let mut built = st.list.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((_, cat)) = built.as_ref().filter(|(s, _)| *s == stamp) {
+        return cat.clone();
     }
-    let cat = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-    if !cat.is_null() {
-        *READ.lock().unwrap_or_else(|e| e.into_inner()) = Some((file.to_path_buf(), time, len, cat.clone()));
-    }
+    let file = st.dir.join("cache/pc-catalog.json");
+    let read = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
+    let cat = Arc::new(catalog::with_mine(&st.dir, read));
+    *built = Some((stamp, cat.clone()));
     cat
 }
 
@@ -11747,6 +11747,7 @@ pub fn run() {
                 overlay_open: AtomicBool::new(false),
                 looked: Mutex::new(HashSet::new()),
                 headless: AtomicBool::new(play.is_some()),
+                list: Mutex::default(),
             });
             // Achievements: what the website said about this account last time.
             ach::init(&app.state::<App>().dir);
@@ -13776,6 +13777,7 @@ mod tests {
             overlay_open: AtomicBool::new(false),
             looked: Mutex::new(HashSet::new()),
             headless: AtomicBool::new(false),
+            list: Mutex::default(),
         }
     }
 
@@ -15483,5 +15485,66 @@ mod new_listings_tests {
         assert_eq!((title.as_str(), body.as_str()), ("New recomp for a game you own", "A Recomp is out, and you already have A."));
         let (title, body) = owned_news(&[&a, &b, &c]).unwrap();
         assert_eq!((title.as_str(), body.as_str()), ("3 new recomps for games you own", "A Recomp and 2 more are out."));
+    }
+}
+
+#[cfg(test)]
+mod shared_list_tests {
+    use super::*;
+
+    fn tmp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-list-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        d
+    }
+
+    fn write_list(d: &Path, ids: &[&str]) {
+        let apps: Vec<Value> = ids.iter().map(|id| json!({ "id": id, "repo": format!("owner/{id}") })).collect();
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": apps }).to_string()).unwrap();
+    }
+
+    fn ids(cat: &Value) -> Vec<String> {
+        cat["apps"].as_array().unwrap().iter().map(|a| str_of(a, "id").to_string()).collect()
+    }
+
+    #[test]
+    fn every_caller_shares_one_copy_of_the_list_while_nothing_changes() {
+        let d = tmp("shared");
+        write_list(&d, &["one", "two"]);
+        let st = crate::tests::app_in(&d, Library::default());
+        let first = cached_catalog(&st);
+        // A start with 100 games installed asks for it once per game (the Library's game sets).
+        for _ in 0..100 {
+            assert!(Arc::ptr_eq(&first, &cached_catalog(&st)));
+        }
+        assert_eq!(ids(&first), ["one", "two"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_list_on_disk_is_read_again() {
+        let d = tmp("new");
+        write_list(&d, &["one"]);
+        let st = crate::tests::app_in(&d, Library::default());
+        assert_eq!(ids(&cached_catalog(&st)), ["one"]);
+        write_list(&d, &["one", "two"]);
+        assert_eq!(ids(&cached_catalog(&st)), ["one", "two"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_recomp_the_player_adds_is_in_the_list_at_once() {
+        let d = tmp("mine");
+        write_list(&d, &["one"]);
+        let st = crate::tests::app_in(&d, Library::default());
+        assert_eq!(ids(&cached_catalog(&st)), ["one"]);
+        // Two saves of the same size in a row can leave the file with the same time and size: the
+        // second must still show.
+        catalog::save_mine(&d, &[json!({ "id": "gh-me-aaa", "repo": "me/aaa", "custom": true })]).unwrap();
+        assert_eq!(ids(&cached_catalog(&st)), ["one", "gh-me-aaa"]);
+        catalog::save_mine(&d, &[json!({ "id": "gh-me-bbb", "repo": "me/bbb", "custom": true })]).unwrap();
+        assert_eq!(ids(&cached_catalog(&st)), ["one", "gh-me-bbb"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
