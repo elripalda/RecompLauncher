@@ -19,7 +19,7 @@ test('built-in names, colours and uploads', () => {
   assert.equal(I.parse('trophy:blue').color, 'blue');
   assert.equal(I.parse('trophy:rainbow').color, 'gold', 'a colour we don\'t have keeps its own');
   assert.equal(I.parse('/media/ach/sm64/0123456789abcdef.svg').kind, 'upload');
-  for (const bad of ['dragon', 'https://elsewhere.example/a.png', '/media/ach/../x.svg', '', null, 7]) assert.equal(I.parse(bad), null, String(bad));
+  for (const bad of ['dragon', 'https://elsewhere.example/a.png', '/media/ach/../x.svg', 'constructor', 'hasOwnProperty', '', null, 7]) assert.equal(I.parse(bad), null, String(bad));
 });
 
 test('what it draws', () => {
@@ -27,6 +27,9 @@ test('what it draws', () => {
   assert.match(I.html('flame', { locked: true }), /rl-achi locked/);
   assert.match(I.html('/media/ach/g/aaaaaaaaaaaaaaaa.png', { src: (p) => 'rlimg://x' + p }), /<img src="rlimg:\/\/x\/media\/ach\/g\/aaaaaaaaaaaaaaaa.png"/);
   assert.match(I.html('nope'), /rl-achi star/, 'unknown: the plain star');
+  assert.match(I.html('constructor'), /rl-achi star/, 'built-in object names are not icons');
+  assert.equal(I.label('constructor'), '');
+  assert.match(I.html('/media/ach/g/aaaaaaaaaaaaaaaa.png', { locked: true }), /rl-achi locked pic.*<svg.*<\/svg><img/, 'the star stays behind a picture that fails to load');
   assert.doesNotMatch(I.html('<img onerror=x>'), /onerror/);
 });
 

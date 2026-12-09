@@ -15,12 +15,13 @@
   var STAR = '<path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5L2.5 9.3l6.6-.8z"/>';
   var NAME = /^([a-z0-9-]{2,24})(?::([a-z]{3,8}))?$/;
   var UPLOAD = /^\/media\/ach\/[a-z0-9][a-z0-9-]{0,79}\/[a-f0-9]{16}\.(svg|png|webp)$/;
+  function own(n) { return Object.prototype.hasOwnProperty.call(ICONS, n); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   // {kind: 'builtin', name, color} | {kind: 'upload', path} | null
   function parse(icon) {
     if (typeof icon !== 'string' || !icon) return null;
     var m = NAME.exec(icon);
-    if (m && ICONS[m[1]]) return { kind: 'builtin', name: m[1], color: COLORS[m[2]] ? m[2] : ICONS[m[1]].c };
+    if (m && own(m[1])) return { kind: 'builtin', name: m[1], color: COLORS[m[2]] ? m[2] : ICONS[m[1]].c };
     if (UPLOAD.test(icon)) return { kind: 'upload', path: icon };
     return null;
   }
@@ -32,7 +33,7 @@
       'position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.28),inset 0 -1px 0 rgba(0,0,0,.18);vertical-align:middle}' +
       '.rl-achi svg{width:56%;height:56%;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 1px rgba(0,0,0,.25))}' +
       '.rl-achi.star{background:rgba(52,242,232,.1);box-shadow:none}.rl-achi.star svg{fill:#34F2E8;stroke:none;filter:none}' +
-      '.rl-achi.pic{background:rgba(255,255,255,.06)}.rl-achi.pic img{width:100%;height:100%;object-fit:cover;display:block}' +
+      '.rl-achi.pic{background:rgba(255,255,255,.06)}.rl-achi.pic svg{fill:#34F2E8;stroke:none;filter:none}.rl-achi.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}' +
       '.rl-achi.locked{filter:grayscale(1) brightness(.62)}';
     Object.keys(COLORS).forEach(function (k) { css += '.rl-achi.c-' + k + '{background:linear-gradient(160deg,' + COLORS[k][0] + ',' + COLORS[k][1] + ')}'; });
     var el = document.createElement('style');
@@ -49,7 +50,7 @@
     var st = ' style="--achi:' + size + 'px"';
     if (p && p.kind === 'upload') {
       var src = opts.src ? opts.src(p.path) : p.path;
-      if (src) return '<span class="' + cls + ' pic"' + st + ' aria-hidden="true"><img src="' + esc(src) + '" alt="" loading="lazy" decoding="async" draggable="false"></span>';
+      if (src) return '<span class="' + cls + ' pic"' + st + ' aria-hidden="true"><svg viewBox="0 0 24 24">' + STAR + '</svg><img src="' + esc(src) + '" alt="" loading="lazy" decoding="async" draggable="false"></span>';
       p = null;
     }
     if (p) return '<span class="' + cls + ' c-' + p.color + '"' + st + ' aria-hidden="true"><svg viewBox="0 0 24 24">' + ICONS[p.name].p + '</svg></span>';
@@ -57,8 +58,8 @@
   }
   root.RLAchIcons = {
     names: Object.keys(ICONS),
-    label: function (n) { return ICONS[n] ? ICONS[n].l : ''; },
-    colorOf: function (n) { return ICONS[n] ? ICONS[n].c : ''; },
+    label: function (n) { return own(n) ? ICONS[n].l : ''; },
+    colorOf: function (n) { return own(n) ? ICONS[n].c : ''; },
     colors: Object.keys(COLORS),
     swatch: function (c) { return COLORS[c] ? COLORS[c][0] : ''; },
     parse: parse,
