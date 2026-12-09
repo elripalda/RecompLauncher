@@ -99,11 +99,26 @@ pub async fn prof_my_card(app: AppHandle, name: String) -> Res<Value> {
     if let Ok(got) = ask_mine(&app, "mycard", None).await {
         if let Answer::Card(card) = answer_of(got.clone()) {
             if mine_is(&card, &name) {
-                return Ok(settle(&app.state::<App>().dir, &name, Answer::Card(card)));
+                return Ok(settle_mine(&app.state::<App>().dir, &name, card));
             }
         }
     }
     prof_card(app, name).await
+}
+
+/// The owner's own card from a=mycard. A private one is theirs alone: it goes back to the window but
+/// is never kept in profile/, where the open a=card's offline fallback would show it to whoever uses
+/// this PC next (signed out or as someone else). A public one is kept as a=card would keep it.
+fn settle_mine(dir: &Path, name: &str, card: Value) -> Value {
+    if card_private(&card) {
+        return json!({"card": card});
+    }
+    settle(dir, name, Answer::Card(card))
+}
+
+/// A card the website marks private (only its owner gets it, through a=mycard).
+fn card_private(card: &Value) -> bool {
+    card.get("private").and_then(Value::as_bool).unwrap_or(false)
 }
 
 /// A card a=mycard gave is this player's: its name is theirs (the account may have changed since).
@@ -395,6 +410,20 @@ mod tests {
         assert!(mine_is(&card, "rubenplays"));
         assert!(!mine_is(&card, "someone_else"));
         assert!(!mine_is(&json!({"user": {}}), "RubenPlays"));
+    }
+
+    #[test]
+    fn a_private_own_card_is_never_kept_for_the_open_offline_card() {
+        let dir = std::env::temp_dir().join(format!("rl-prof-mine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let private = json!({"user": {"username": "RubenPlays"}, "private": true});
+        assert_eq!(settle_mine(&dir, "RubenPlays", private.clone())["card"], private);
+        assert!(!card_file(&dir, "RubenPlays").exists(), "nothing on disk");
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], Value::Null, "offline, the open card has nothing to show");
+        let public = json!({"user": {"username": "RubenPlays"}, "private": false});
+        settle_mine(&dir, "RubenPlays", public.clone());
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], public, "a public card is kept as before");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
