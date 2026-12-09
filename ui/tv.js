@@ -982,7 +982,9 @@
     if (FLOW.row !== row) { FLOW.row = row; FLOW.items = $$('.tv-fcase', row); instant = true; }
     const i = FLOW.items.indexOf(el);
     FLOW.target = i;
-    if (instant || lighter()) { FLOW.pos = i; flowPaint(); }
+    // Drawn on the processor, every step of the glide paints the whole row of cases again: a move
+    // took about a second at 15 frames a second. There the row lands on the game at once.
+    if (instant || lighter() || cpuDraw()) { FLOW.pos = i; flowPaint(); }
     else if (!FLOW.raf) { FLOW.last = 0; FLOW.raf = requestAnimationFrame(flowTick); }
     TV.flowId = el.dataset.hero;
     // The art for the games either side is fetched ahead, so the backdrop is ready when you get there.
@@ -1073,6 +1075,9 @@
   // Nothing animates (Lighter Launcher turned on, or the system asking for less motion; see applyLighter).
   const still = () => document.body.classList.contains('still');
   const calm = still;
+  // The web view draws on the processor (Graphics Mode: Safer, Auto on NVIDIA, or no graphics card
+  // it can use; see app.css), painting again every part that moves, on every frame.
+  const cpuDraw = () => document.body.classList.contains('cpu-draw');
   // The cover's own rectangle on screen (a Cover Flow box: its front).
   const faceOf = (el) => (el.querySelector('.front') || el).getBoundingClientRect();
   // A point on screen, in the page's own units (it's drawn at 1920 wide and scaled to the screen).
