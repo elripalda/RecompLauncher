@@ -91,36 +91,48 @@ test('Unfolding in the phone\'s Big Picture waits until it closes', () => {
 
 // The page shown by itself beside the list (paneFill) asks nothing for its game until it's picked.
 const fn = (name) => phone.match(new RegExp(`^ {2}function ${name}\\([^)]*\\) \\{[^]*?^ {2}\\}`, 'm'))[0];
-function quiet(auto, stack, extra = {}) {
-  const c = vm.createContext(Object.assign({ P: { auto, stack } }, extra));
+function quiet(id, extra = {}) {
+  const c = vm.createContext(Object.assign({ P: { quiet: id } }, extra));
   vm.runInContext(fn('asked'), c);
   return c;
 }
 test('A game shown by itself beside the list doesn\'t ask for its reviews until it\'s picked', () => {
   const asked = [];
-  const c = quiet(true, ['a'], { S: { reports: {} }, reviewable: () => true, revLoad: (a) => asked.push(a.id) });
+  const c = quiet('a', { S: { reports: {} }, reviewable: () => true, revLoad: (a) => asked.push(a.id) });
   vm.runInContext(fn('revSection'), c);
   assert.equal(c.revSection({ id: 'a' }), '');
   assert.deepEqual(asked, []);
-  c.P.auto = false;
+  c.P.quiet = '';
   assert.throws(() => c.revSection({ id: 'a' }));
   assert.deepEqual(asked, ['a']);
 });
 test('Nor the player\'s achievements in it', () => {
   const asked = [];
   const A = { allowed: true, games: {} };
-  const c = quiet(true, ['a'], { achAT: () => ({ A }), achSet: () => null, achData: (id) => { asked.push(id); return null; }, esc: String, t: String });
+  const c = quiet('a', { achAT: () => ({ A }), achSet: () => null, achData: (id) => { asked.push(id); return null; }, esc: String, t: String });
   vm.runInContext(fn('achBox'), c);
   assert.equal(c.achBox({ id: 'a' }), '');
   assert.deepEqual(asked, []);
-  c.P.auto = false;
+  c.P.quiet = '';
   assert.equal(c.achBox({ id: 'a' }), '');
   assert.deepEqual(asked, ['a']);
 });
-test('Another game on screen is asked for as usual', () => {
-  const c = quiet(true, ['a']);
+test('Another game on screen is asked for as usual, and the one sliding away stays quiet', () => {
+  const c = quiet('a');
   assert.equal(c.asked({ id: 'b' }), true);
   assert.equal(c.asked({ id: 'a' }), false);
+});
+test('Opening the shown game is what lets it ask; another game opened leaves it quiet', () => {
+  const src = fn('openGame');
+  const head = src.slice(0, src.indexOf('// Side by side'));
+  const c = vm.createContext({ P: { quiet: '' }, appOf: (id) => ({ id }), needsCopy: () => false, copyWant() {}, buzz() {}, toast() {} });
+  vm.runInContext(head + '}', c);
+  c.openGame('a', null, true);
+  assert.equal(c.P.quiet, 'a');
+  c.openGame('b');
+  assert.equal(c.P.quiet, 'a');
+  c.openGame('a');
+  assert.equal(c.P.quiet, '');
 });
 test('LB and RB change tabs with a game\'s page beside the list, not over it', () => {
   const tabs = (P) => { const c = vm.createContext({ P: Object.assign({ sheet: false, subs: [], search: false }, P) }); vm.runInContext(fn('padTabs'), c); return c.padTabs(); };

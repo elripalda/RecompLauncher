@@ -85,7 +85,7 @@
   const ALL_STEP = 30;
   // Home's rows of a kind of game (Shooters, Racing…) come in a few at a time as it scrolls down.
   const HOME_STEP = 3;
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, auto: false };
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, auto: false, quiet: '' };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -1024,20 +1024,24 @@
     if (asked(a)) loadReadme(a);
     sharpen($('#ph-gpcover img', el.gp), coverUrl(a, 180));
   }
-  // auto: the page shown by itself beside the list (paneFill). Until the player picks a game it doesn't
-  // look through the phone for their copies, or ask for its README, its reviews or their achievements
-  // in it: it shows what's already here.
-  function asked(a) { return !(P.auto && P.stack[P.stack.length - 1] === a.id); }
+  // auto: the page shown by itself beside the list (paneFill). Until the player picks that game it
+  // doesn't look through the phone for their copies, or ask for its README, its reviews or their
+  // achievements in it: it shows what's already here. That holds for as long as its page is on
+  // screen, while it slides away too, and ends only when the player opens that game themselves.
+  function asked(a) { return a.id !== P.quiet; }
   function openGame(id, from, auto) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
     if (!auto && needsCopy(a) && !a.pc_only) copyWant();
     if (!auto) buzz('open');
+    if (auto) P.quiet = id;
+    else if (P.quiet === id) P.quiet = '';
     // Side by side, the page beside the list shows the game that was tapped in place of the last.
     if (P.panes > 1 && P.stack.length) {
       const wasAuto = P.auto;
       P.auto = false;
       if (P.stack[P.stack.length - 1] === id) { if (wasAuto) { loadReadme(a); soon(); } return; }
+      // The page sliding away keeps quiet (see asked); the one coming in is the player's pick.
       P.stack = [id];
       picked();
       return swapGame(a, 1);
@@ -2279,8 +2283,11 @@
     if (!P.on) return;
     fit();
     syncInsets();
-    if (S.os === 'android') invoke('android_device').then((d) => { if (d) devNow(d); }).catch(() => {});
+    devAsk();
   });
+  function devAsk() {
+    if (S.os === 'android') invoke('android_device').then((d) => { if (d) devNow(d); }).catch(() => {});
+  }
   // What the device is decides which Big Picture mode a controller gets (app.js droidPhone, tv.js
   // phoneBp). While the phone's own Big Picture is up it stays what it was, so the controller keeps
   // going to the mode on screen; the new answer counts once that mode closes (bpLeave).
@@ -3758,6 +3765,8 @@
     applyLook();
     fit();
     syncInsets();
+    // Back from the big-screen Big Picture: a Fold closed while it was up is a phone again.
+    devAsk();
     if (window.hookAndroidBack) window.hookAndroidBack();
     buildPager();
     drawNav();
