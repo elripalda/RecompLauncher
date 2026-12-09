@@ -1,0 +1,57 @@
+// Foldables and tablets in the phone layout (phone.js layout): which layout each screen gets. The real
+// function runs in a sandbox with the screen's size and what Android says about its folds.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
+const layoutSrc = phone.match(/^ {2}function layout\(\) \{[^]*?^ {2}\}/m)[0];
+
+function screen(w, h, folds = {}, bigPicture = false) {
+  const P = { panes: 1, short: false, flex: false };
+  const edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 }, folds);
+  const c = vm.createContext({ P, edges, bp: bigPicture ? {} : null, innerWidth: w, innerHeight: h });
+  vm.runInContext(layoutSrc, c);
+  c.layout();
+  return P;
+}
+
+test('A phone keeps one page', () => {
+  assert.deepEqual(screen(360, 780), { panes: 1, short: false, flex: false });
+});
+test('A phone held sideways keeps one page', () => {
+  assert.equal(screen(780, 360).panes, 1);
+});
+test('A Flip\'s cover screen gets the small Home (no banner under the menu)', () => {
+  assert.equal(screen(361, 399).short, true);
+});
+test('An open Fold shows two pages side by side', () => {
+  assert.equal(screen(856, 950, { folds: 1 }).panes, 2);
+});
+test('A tablet shows two pages, upright or sideways, never three', () => {
+  assert.equal(screen(800, 1280).panes, 2);
+  assert.equal(screen(1280, 800).panes, 2);
+});
+test('A TriFold opened all the way (two folds) shows three', () => {
+  assert.equal(screen(1270, 932, { folds: 2 }).panes, 3);
+});
+test('A phone stood half-open splits at the fold (Flex mode)', () => {
+  const P = screen(412, 1004, { folds: 1, foldTop: 500, foldBottom: 504 });
+  assert.equal(P.flex, true);
+  assert.equal(P.panes, 1);
+});
+test('Big Picture mode is one screen whatever the size', () => {
+  const P = screen(1270, 932, { folds: 2 }, true);
+  assert.equal(P.panes, 1);
+  assert.equal(P.short, false);
+});
+test('A change of layout is reported, so the page beside the list comes or goes', () => {
+  const P = { panes: 1, short: false, flex: false };
+  const edges = { foldTop: 0, foldBottom: 0, folds: 1 };
+  const c = vm.createContext({ P, edges, bp: null, innerWidth: 856, innerHeight: 950 });
+  vm.runInContext(layoutSrc, c);
+  assert.equal(c.layout(), true);
+  assert.equal(c.layout(), false);
+});

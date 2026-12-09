@@ -85,7 +85,7 @@
   const ALL_STEP = 30;
   // Home's rows of a kind of game (Shooters, Racing…) come in a few at a time as it scrolls down.
   const HOME_STEP = 3;
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP };
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, auto: false };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -441,6 +441,9 @@
       return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher</h1></header>${why}${continueRow()}`;
     }
     const feats = featured(), top = ranked(), genres = homeGenres();
+    // A small cover screen (a Flip's outside screen): no banner, which filled it and put the menu
+    // over its buttons. The player's card and the games they play, then the rows.
+    if (P.short) return `${hubHTML(true)}${continueRow()}${['popular', 'updated', 'new'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub); }).join('')}`;
     // Each row's See All opens that row's whole list.
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
@@ -448,7 +451,7 @@
       <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
-      ${continueRow()}
+      ${hubShown() ? '' : continueRow()}
       <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
       ${['popular', 'easy', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
       ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
@@ -919,6 +922,70 @@
     const r = node.getBoundingClientRect(), u = el.ui.getBoundingClientRect(), k = zk();
     return { x: (r.left - u.left) / k, y: (r.top - u.top) / k, w: r.width / k, h: r.height / k };
   }
+  // ---------- side by side, and the player's own corner ----------
+  // The game whose page is open beside the list, marked in the list.
+  function picked() {
+    if (!el.ui) return;
+    const id = P.panes > 1 ? P.stack[P.stack.length - 1] : '';
+    for (const n of el.ui.querySelectorAll('.ph-base [data-open].on-pick')) if (n.dataset.open !== id) n.classList.remove('on-pick');
+    if (id) for (const n of el.ui.querySelectorAll(`.ph-base [data-open="${CSS.escape(id)}"]`)) n.classList.add('on-pick');
+  }
+  // With nothing tapped yet, the page beside the list shows the game played last (or the first one
+  // featured), so the space is never empty.
+  function paneFill() {
+    // Not before the list has come in: a game known only from the Library has no art yet.
+    if (P.panes < 2 || P.stack.length || bp || !el.gp || !pool().length) return;
+    const a = mineList().find((x) => appOf(x.id) && appOf(x.id).cover) || featured()[0] || pool()[0];
+    if (!a) return;
+    openGame(a.id);
+    P.auto = true;
+  }
+  // The player's card, how they're doing, what they play and what's coming down: the left panel of
+  // a TriFold opened all the way, the lower half of a phone stood half-open, and (compact)
+  // the top of Home on a small cover screen.
+  function hubHTML(compact) {
+    const u = S.account && S.account.signedIn ? S.account.user : null;
+    const c = u && window.myCard ? window.myCard() : null;
+    const st = (c && c.stats) || {};
+    const who = c ? `<button type="button" class="ph-pf ph-hubpf ph-press" data-sub="account">${window.pfHero(c, '', compact ? 44 : 60)}</button>`
+      : u ? `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account">${avatarBtn()}<b>${esc(u.username || t('Player'))}</b></button>`
+        : `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${ic('user', 's')}</span><span class="ph-col"><b>${esc(t('Sign In'))}</b><small class="ph-mut">${esc(t('Keep your saved games with your account.'))}</small></span></button>`;
+    if (compact) return `<div class="ph-hub-c" data-key="hubc">${who}</div>`;
+    const played = st.played ? (st.played < 3600 ? fmtTimeShort(st.played) : fmtTimeShort(Math.round(st.played / 3600) * 3600)) : '';
+    const stats = c ? `<div class="ph-hubst">${[[fmtNum(st.points || 0), t('Points')], [fmtNum(st.unlocks || 0), t('Unlocks')], [fmtNum(st.mastered || 0), t('Mastered')], [played || '0', t('Played')]].map(([v, k]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : '';
+    const dl = dlIds().map(appOf).filter(Boolean).slice(0, 3);
+    const downloads = dl.length ? `<section class="ph-sec" data-key="hubdl">${secHead(t('Downloads'), `<button type="button" data-tab="downloads">${esc(t('See All'))}</button>`)}<div class="ph-hubdl">${dl.map((a) => `<button type="button" class="ph-panel ph-press" data-open="${esc(a.id)}">${img(coverUrl(a, 60))}<span class="ph-col ph-grow"><b class="ph-gname">${esc(a.name)}</b><small data-pt="${esc(a.id)}">${esc(jobText(a.id))}</small><span class="ph-bar"><i data-pw="${esc(a.id)}" style="width:${pct(jobOf(a.id))}%"></i></span></span></button>`).join('')}</div></section>` : '';
+    return `<div class="ph-hubtop" data-key="hubtop">${who}${stats}</div>${continueRow()}${downloads}`;
+  }
+  // The corner shows Continue Playing, so Home beside it doesn't again.
+  const hubShown = () => P.panes > 2 || P.flex;
+  function drawHub() {
+    const on = hubShown();
+    root.classList.toggle('ph-hubon', on);
+    if (!on) { if (el.hub.childNodes.length) el.hub.innerHTML = ''; return; }
+    paint(el.hub, hubHTML(false));
+  }
+  // Which layout the screen gets: one page (a phone), the player's corner at the top on a small cover
+  // screen, two pages side by side (an open Fold, a tablet), three on a TriFold opened all the way
+  // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
+  function layout() {
+    const w = innerWidth, h = innerHeight;
+    const was = P.panes, flexWas = P.flex;
+    P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
+    P.panes = bp || P.flex || h < 540 ? 1 : w >= 1180 && edges.folds >= 2 ? 3 : w >= 740 ? 2 : 1;
+    P.short = !bp && !P.flex && P.panes === 1 && w < 480 && h < 480;
+    return was !== P.panes || flexWas !== P.flex;
+  }
+  // After the layout changed: the page beside the list comes or goes, and the corner is drawn.
+  function relayout() {
+    if (!el.ui) return;
+    for (const k of pref.tabs()) stale.add(k);
+    if (P.panes < 2 && P.auto && P.stack.length) closeGame(true, true);
+    if (P.panes > 1) { if (P.stack.length > 1) P.stack = [P.stack[P.stack.length - 1]]; depth(); covered(false); paneFill(); }
+    drawView(P.tab);
+    drawHub();
+    picked();
+  }
   function depth() {
     el.ui.classList.toggle('ph-deep', P.stack.length > 0);
     el.ui.classList.toggle('ph-side', P.subs.length > 0 && !P.stack.length);
@@ -963,9 +1030,19 @@
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
     if (needsCopy(a) && !a.pc_only) copyWant();
     buzz('open');
+    // Side by side, the page beside the list shows the game that was tapped in place of the last.
+    if (P.panes > 1 && P.stack.length) {
+      P.auto = false;
+      if (P.stack[P.stack.length - 1] === id) return;
+      P.stack = [id];
+      picked();
+      return swapGame(a, 1);
+    }
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
     P.stack = [id];
+    P.auto = false;
+    picked();
     // Where the tapped cover sits is read first, while the screen is still laid out, and the page is
     // built and laid out once after that.
     const soft = from && from.dataset.soft;
@@ -1017,8 +1094,10 @@
     const off = r.y < 0 || r.y + r.h > el.ui.offsetHeight || r.x < -10 || r.x + r.w > el.ui.offsetWidth + 10;
     return off ? null : node;
   }
-  function closeGame(slide) {
+  function closeGame(slide, force) {
     if (!P.stack.length) return;
+    // Side by side, the game's page stays beside the list: only a change of layout closes it.
+    if (P.panes > 1 && !force) return;
     const gp = el.gp, a = appOf(P.stack[0]);
     P.stack = [];
     covered(false);
@@ -1044,7 +1123,7 @@
     // The tab it uncovers is drawn again once the page has gone, and only if something changed
     // meanwhile (it's marked stale then; the pages over it were kept up to date all along). Once, and
     // never while the page slides away: drawing it twice, once mid-slide, made closing stutter.
-    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); } }, 480);
+    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); paneFill(); } }, 480);
   }
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
@@ -2021,6 +2100,7 @@
     pcMix();
     stale.delete(k);
     paint(v, (VIEW[k] || viewHome)());
+    if (P.panes > 1) picked();
     // Emptied while it was out of sight (letGo): back where it was.
     if (v.dataset.y) { v.scrollTop = Number(v.dataset.y); delete v.dataset.y; }
     // A tall screen shows the end of All games without a scroll: the next rows come in right away.
@@ -2109,8 +2189,11 @@
     if (bp) return bpDraw();
     // Only what's on screen now: the tab showing (none while a game's page covers the tabs).
     for (const k of pref.tabs()) stale.add(k);
-    if (!P.stack.length) drawView(P.tab);
+    // Side by side the tabs are always in sight.
+    if (!P.stack.length || P.panes > 1) drawView(P.tab);
     drawLater();
+    if (el.hub && el.hub.childNodes.length) paint(el.hub, hubHTML(false));
+    paneFill();
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
@@ -2133,17 +2216,20 @@
   }
 
   // ---------- the screen: its size, its edges, which way it's held ----------
-  let edges = { top: 0, right: 0, bottom: 0, left: 0 };
+  let edges = { top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 };
   // The design is drawn 433 wide on a phone held upright. A narrower phone scales it down to fit, a
   // tablet keeps it at full size and shows more of everything; S and L are a step either side.
   function fit() {
     // The design is drawn for a phone about 400 px across. A tablet (or a big phone held sideways in
     // a window) is drawn bigger in proportion, as if it were a large phone, so words, buttons and
     // covers keep their size against the screen instead of turning into a sea of small things.
-    const short = Math.min(innerWidth, innerHeight);
-    const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(1.7, short / 560);
+    const changed = layout();
+    // Side by side each page is drawn at a phone's size for its own width; split at the fold, each
+    // half is as wide as the phone.
+    const short = P.panes > 1 ? innerWidth / P.panes : Math.min(innerWidth, innerHeight);
+    const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(P.panes > 1 ? 1.3 : 1.7, short / 560);
     P.z = base * SIZES[bp ? pref.bpSize() : pref.size()];
-    P.land = innerWidth > innerHeight;
+    P.land = P.panes === 1 && !P.flex && innerWidth > innerHeight;
     const px = (v) => (v / P.z).toFixed(2) + 'px';
     // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
     // (no black strip down that side): its art runs to the edge and its words and buttons keep clear.
@@ -2158,22 +2244,38 @@
     root.style.setProperty('--pnl', px(insets.left));
     root.style.setProperty('--pnr', px(insets.right));
     root.classList.toggle('ph-land', P.land);
+    root.classList.toggle('ph-two', P.panes === 2);
+    root.classList.toggle('ph-panes', P.panes > 1);
+    root.classList.toggle('ph-three', P.panes === 3);
+    root.classList.toggle('ph-short', P.short);
+    root.classList.toggle('ph-flex', P.flex);
+    // Where the fold runs, in the design's pixels: the half above it and the half below.
+    root.style.setProperty('--fold', P.flex ? px(edges.foldTop) : '0px');
+    root.style.setProperty('--foldb', P.flex ? px(innerHeight - edges.foldBottom) : '0px');
     // The menu goes down the side away from the camera.
     root.classList.toggle('ph-flip', P.land && insets.right > insets.left);
     root.classList.toggle('ph-cam', side > 0);
     // The launcher's own short messages sit above the menu.
     document.body.style.setProperty('--ph-toast', String(Math.round(insets.bottom + (P.land ? 20 : 104 * P.z))));
     if (el.pager) { setPager(false); drawNav(); }
+    if (changed && el.pager) relayout();
   }
   async function syncInsets() {
     if (S.os !== 'android') return fit();
-    try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
+    try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.phoneGame = (id) => { if (P.on) openGame(id); };
-  addEventListener('resize', () => { if (P.on) { fit(); syncInsets(); } });
+  // A Fold opened or closed, or a window resized: the device is asked again what it is (a phone or a
+  // tablet picks which Big Picture mode it gets, app.js droidPhone), and the layout follows.
+  addEventListener('resize', () => {
+    if (!P.on) return;
+    fit();
+    syncInsets();
+    if (S.os === 'android') invoke('android_device').then((d) => { if (d) S.droidDev = d; }).catch(() => {});
+  });
   function applyLook() {
     const theme = pref.theme();
     root.classList.toggle('ph-lite', lite());
@@ -2809,7 +2911,8 @@
 
   // The page on top, in the order they stack: a game's page over the search (a game opened from its
   // results), the search over a console's page, that over the tabs.
-  const topPage = () => (P.stack.length ? el.gp : P.search ? el.so : P.subs.length ? el.sp : null);
+  // Side by side, the game's page isn't over anything: search and pages inside a tab are, over the list.
+  const topPage = () => (P.panes > 1 ? (P.search ? el.so : P.subs.length ? el.sp : null) : P.stack.length ? el.gp : P.search ? el.so : P.subs.length ? el.sp : null);
   // Android's Back: the nearest thing closes, then Home, then out of the app (false). A game opened
   // from search goes back to the results, which close on the next press.
   function back() {
@@ -3626,11 +3729,11 @@
     root.hidden = false;
     root.innerHTML = `<div class="ph-ui"><div class="ph-base"><div class="ph-pager"></div></div>
       <button type="button" class="ph-mini ph-glassy ph-press"></button><nav class="ph-nav ph-glassy" aria-label="${esc(t('Sections'))}"></nav>
-      <div class="ph-sp"></div><div class="ph-so"></div><div class="ph-gp"></div>
+      <div class="ph-hub"></div><div class="ph-sp"></div><div class="ph-so"></div><div class="ph-gp"></div>
       <div class="ph-edgehint">${ic('back', 's')}</div><div class="ph-scrim"></div><div class="ph-sheet"></div>
       <div class="ph-safe-t"></div><div class="ph-safe-s"></div><div class="ph-boot" hidden></div></div>`;
     const q = (s) => $(s, root);
-    el = { ui: q('.ph-ui'), pager: q('.ph-pager'), nav: q('.ph-nav'), mini: q('.ph-mini'), sp: q('.ph-sp'), so: q('.ph-so'), gp: q('.ph-gp'), edge: q('.ph-edgehint'), scrim: q('.ph-scrim'), sheet: q('.ph-sheet'), boot: q('.ph-boot') };
+    el = { ui: q('.ph-ui'), pager: q('.ph-pager'), nav: q('.ph-nav'), mini: q('.ph-mini'), sp: q('.ph-sp'), so: q('.ph-so'), gp: q('.ph-gp'), hub: q('.ph-hub'), edge: q('.ph-edgehint'), scrim: q('.ph-scrim'), sheet: q('.ph-sheet'), boot: q('.ph-boot') };
     Object.assign(P, { stack: [], subs: [], search: false, sheet: false, src: null });
     invoke('android_orientation', { landscape: false }).catch(() => {});
     applyLook();
@@ -3640,6 +3743,8 @@
     buildPager();
     drawNav();
     drawMini();
+    drawHub();
+    paneFill();
     filesCheck();
     // Easy Setup's last look, for the game pages (a new look waits until something needs one).
     if (CP.files === null) setTimeout(() => cpLoad(false), 3000);
