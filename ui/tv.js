@@ -3100,17 +3100,21 @@
   }
 
   // The region scrolls up and down; rows slide sideways.
+  // How far the page scrolls: to its end and 40 px past it, so its last row clears the bottom edge.
+  // A page that fits doesn't scroll at all: Cover Flow is exactly as tall as the region, and the
+  // 40 px added to it gave it a scroll and a rail with nothing to scroll to.
+  const scrollMax = (sc, reg) => (sc.scrollHeight <= reg.clientHeight ? 0 : sc.scrollHeight - reg.clientHeight + 40);
   // A slim rail at the page's right edge: where you are in a long page (a controller can't drag
   // it, so it only shows the place). Not on Home, which moves row by row, nor on a page that fits.
   function rail(y) {
     const sc = $('.tv-stage:not(.leaving) #tv-scroll', root) || $('#tv-scroll', root);
     if (!sc) return;
-    const reg = sc.parentElement, H = reg.clientHeight, total = sc.scrollHeight + 40;
+    const reg = sc.parentElement, H = reg.clientHeight, max = scrollMax(sc, reg), total = H + max;
     let r = $(':scope > .tv-rail', reg);
-    if (TV.view === 'home' || total <= H + 4) { if (r) r.hidden = true; return; }
+    if (TV.view === 'home' || !max) { if (r) r.hidden = true; return; }
     if (!r) { r = document.createElement('div'); r.className = 'tv-rail'; r.setAttribute('aria-hidden', 'true'); r.innerHTML = '<i></i>'; reg.append(r); }
     r.hidden = false;
-    const track = r.clientHeight || H - 40, th = Math.max(48, Math.round(track * (H / total))), max = Math.max(1, total - H);
+    const track = r.clientHeight || H - 40, th = Math.max(48, Math.round(track * (H / total)));
     if (r.firstChild.style.height !== th + 'px') r.firstChild.style.height = th + 'px';
     r.firstChild.style.transform = `translateY(${Math.round((track - th) * Math.min(1, Math.max(0, y) / max))}px)`;
   }
@@ -3136,7 +3140,7 @@
     const sc = $('#tv-scroll', root);
     if (!sc) return;
     const reg = sc.parentElement;
-    const max = heldMax != null ? heldMax : Math.max(0, sc.scrollHeight - reg.clientHeight + 40);
+    const max = heldMax != null ? heldMax : scrollMax(sc, reg);
     y = Math.max(0, Math.min(max, y));
     TV.scrollY = y;
     if (heldMax != null) instant = false;
@@ -3946,7 +3950,7 @@
         if (!at.sc) { touch.at = null; return; }
         const reg = at.sc.parentElement;
         at.y0 = TV.scrollY || 0;
-        at.max = heldMax = Math.max(0, at.sc.scrollHeight - reg.clientHeight + 40);
+        at.max = heldMax = scrollMax(at.sc, reg);
         at.room = reg.clientHeight;
         at.sc.style.transition = 'none';
       } else if (at.row.classList.contains('tv-flow-row')) {
