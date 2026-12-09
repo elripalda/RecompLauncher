@@ -30,7 +30,7 @@ const ROWS = {
     get: (s) => (s.ui.theme === 'light' ? 'light' : s.ui.oled ? 'oled' : ''),
   },
   homeview: { vals: ['', 'pinned'], set: (s, v) => { s.ui.tv_home = v; }, get: (s) => s.ui.tv_home || '' },
-  bgmode: { vals: ['', 'grid', 'drift', 'art'], set: (s, v) => { s.ui.tv_bg = v; }, get: (s) => s.ui.tv_bg || '' },
+  bgmode: { vals: ['', 'grid', 'drift', 'art', 'pic'], set: (s, v) => { s.ui.tv_bg = v; if (v === 'pic') s.ui.tv_bg_file = '/data/covers/backdrop/backdrop-1.jpg'; }, get: (s) => s.ui.tv_bg || '' },
   dockview: { vals: ['', 'wide'], set: (s, v) => { s.ui.tv_dock = v; }, get: (s) => s.ui.tv_dock || '' },
   glyphs: { vals: ['', 'xbox', 'ps', 'nintendo', 'steam'], set: (s, v) => { s.ui.tv_glyphs = v; }, get: (s) => s.ui.tv_glyphs || '' },
   clock: { vals: ['', '12', '24'], set: (s, v) => { s.ui.clock = v; }, get: (s) => s.ui.clock || '' },
@@ -78,12 +78,14 @@ function bigPicture() {
     saveUi: async (p) => { saves.push(p); c.S.settings.ui = { ...c.S.settings.ui, ...p }; },
     saveSettings: async (p) => { saves.push(p); Object.assign(c.S.settings, p); },
     draw: () => {}, setTone: () => {}, focus: () => {},
+    // Backdrop: Your Picture with none kept yet asks for one: the player picks a picture.
+    pickFile: async () => '/home/me/Pictures/wall.jpg', invoke: async () => '/data/covers/backdrop/backdrop-2.jpg', fail: (e) => { throw e; },
     $$: (sel, el) => (sel === '.tv-seg > span' ? el.segs : []),
     root: { addEventListener: (type, f) => { if (type === 'click') onClick = f; } },
   });
   vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
-  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };'), c);
-  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
+  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + line(tv, 'const ownBg =') + line(tv, 'const bgModes =') + upTo(tv, 'const langName =', '\n  };'), c);
+  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'pickBackdrop', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');
   return {
@@ -97,7 +99,9 @@ function bigPicture() {
       saves.length = 0; sounds.length = 0;
       return el;
     },
-    click: (target) => onClick({ target, stopPropagation() {} }),
+    // The click handler doesn't wait for what it starts; a choice that first asks for a file
+    // (Backdrop: Your Picture) saves once the picker answers.
+    click: async (target) => { onClick({ target, stopPropagation() {} }); await new Promise((r) => setImmediate(r)); },
     now: (act) => ROWS[act].get(c.S.settings),
   };
 }

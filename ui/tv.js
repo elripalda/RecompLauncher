@@ -627,6 +627,10 @@
   const region = (inner, cls = '') => `<main class="tv-region ${cls}"><div class="tv-scroll" id="tv-scroll">${inner}</div></main>`;
   // The game's art, blurred soft (most of it is small), washed with the cover's colours.
   const bgMode = () => (S.settings.ui || {}).tv_bg || '';
+  // Backdrop: Your Picture (not on Android): a picture of the player's own, kept in the launcher's
+  // covers folder (backdrop_pick in art.rs), where the window may show it. None kept: Aurora.
+  const ownBg = () => (S.os !== 'android' && bgMode() === 'pic' && (S.settings.ui || {}).tv_bg_file) || '';
+  const bgModes = () => ['', 'grid', 'drift', 'art'].concat(S.os === 'android' ? [] : ['pic']);
   // Home and Cover Flow show the launcher's own backdrop (lit in the game's colours) unless the
   // player picked the game's art; other pages always show the launcher's, game pages the game's.
   const backdrop = (a, cls = '') => ((cls === 'home' || cls === 'flowbg') && bgMode() !== 'art') || (!a && cls !== 'flowbg')
@@ -1607,7 +1611,8 @@
           ${(() => { const v = { flow: 'Cover Flow' }[(S.settings.ui || {}).tv_view] || 'Grid'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Grid'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
-          ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${(() => { const v = ownBg() ? 'Your Picture|backdrop' : { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(droid ? t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on') : t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, the art of the game you\'re on, or a picture of your own'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].concat(droid ? [] : [N_('Your Picture|backdrop')]).map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
+          ${ownBg() ? `<button type="button" class="tv-item" data-f data-key="s:bgpic" data-tvact="bgpic" data-val="${esc(t('Change'))}"><span class="k">${esc(tc('Your Picture|backdrop'))}<small>${esc((S.settings.ui || {}).tv_bg_name || '')}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>` : ''}
           ${(() => { const v = (S.settings.ui || {}).tv_dock === 'wide' ? 'Wide' : 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:dock" data-tvact="dockview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Row'))}<small>${esc(t('Your games on Home as covers, or as wide pictures'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
@@ -2945,13 +2950,15 @@
     if (v === 'home') sponsWatch();
   }
   // The launcher's own backdrop, under every page: Aurora (slow light), Grid (a floor running to the
-  // horizon) or Drift (specks of light), still on handhelds and with Lighter Launcher.
+  // horizon), Drift (specks of light) or the player's own picture, still on handhelds and with Lighter Launcher.
   function ambient() {
-    const m = bgMode() === 'grid' ? 'grid' : bgMode() === 'drift' ? 'drift' : 'aurora';
+    const pic = ownBg();
+    const m = pic ? 'pic' : bgMode() === 'grid' ? 'grid' : bgMode() === 'drift' ? 'drift' : 'aurora';
     let el = $(':scope > .tv-ambient', root);
     if (!el) { el = document.createElement('div'); el.setAttribute('aria-hidden', 'true'); root.prepend(el); }
     const cls = `tv-ambient m-${m}`;
-    if (el.className !== cls) { el.className = cls; el.innerHTML = m === 'grid' ? '<i class="sky"></i><i class="sun"></i><i class="floor"></i>' : m === 'drift' ? '<i class="d1"></i><i class="d2"></i><i class="d3"></i>' : '<i class="a1"></i><i class="a2"></i><i class="a3"></i>'; }
+    // A new picture of the player's own redraws it too.
+    if (el.className !== cls || el.dataset.pic !== pic) { el.className = cls; el.dataset.pic = pic; el.innerHTML = m === 'pic' ? `<i class="pic" style="background-image:url('${cssUrl(media('local:' + pic))}')"></i>` : m === 'grid' ? '<i class="sky"></i><i class="sun"></i><i class="floor"></i>' : m === 'drift' ? '<i class="d1"></i><i class="d2"></i><i class="d3"></i>' : '<i class="a1"></i><i class="a2"></i><i class="a3"></i>'; }
   }
   window.tvRefresh = () => soon();
   // A game moved to another id (one added by link, now on the official list): the page on and
@@ -3469,6 +3476,7 @@
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
       case 'bpstyle': await saveUi({ bp_style: 'phone' }, true); await leave(); return window.phoneBp && window.phoneBp.enter(padHere());
       case 'monitor': sfx('open'); return tvMonitorSheet();
+      case 'bgpic': sfx('open'); await pickBackdrop(); TV.panelKey = null; return draw(true);
       case 'devname': return tvDevName();
       // Asking for a review after a long session, as Settings > Reviews has it on the desktop.
       case 'reviewask': sfx('select'); await window.setReviewAsk(!window.reviewAskOn()); return draw(true);
@@ -3615,6 +3623,18 @@
     }
   }
 
+  // Backdrop: Your Picture. Picked with the launcher's own browser (made for a controller here); the
+  // core keeps a copy, so moving or deleting the file later changes nothing. Its name is kept to show.
+  async function pickBackdrop() {
+    const filters = [{ name: t('Pictures'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }];
+    const p = await pickFile({ title: tc('Your Picture|backdrop'), directory: false, multiple: false, filters }).catch(fail);
+    const path = p && (typeof p === 'string' ? p : p.path);
+    if (!path) return null;
+    const kept = await invoke('backdrop_pick', { path }).catch(fail);
+    if (!kept) return null;
+    await saveUi({ tv_bg: 'pic', tv_bg_file: kept, tv_bg_name: String(path).split(/[\\/]/).pop() });
+    return kept;
+  }
   // Settings with a few choices side by side: A or right goes to the next, left to the one before.
   async function segStep(act, dir) {
     const roll = (list, cur) => list[(list.indexOf(cur) + dir + list.length) % list.length];
@@ -3624,7 +3644,12 @@
     else if (act === 'libview') await saveUi({ tv_view: roll(['', 'flow'], ui.tv_view || '') });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
-    else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
+    else if (act === 'bgmode') {
+      const next = roll(bgModes(), ownBg() ? 'pic' : bgMode() === 'pic' ? '' : bgMode());
+      // Your Picture with none kept yet: the player picks one first. Cancelled, nothing changes.
+      if (next === 'pic' && !ui.tv_bg_file) await pickBackdrop();
+      else await saveUi({ tv_bg: next });
+    }
     else if (act === 'clock') await saveUi({ clock: roll(['', '12', '24'], ui.clock || '') });
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     else if (act === 'hidename') await saveSettings({ hide_name: roll(HIDE_NAME.map(([k]) => k), S.settings.hide_name || '') }, true);
