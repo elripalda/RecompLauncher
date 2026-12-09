@@ -2466,6 +2466,8 @@
  "Handheld Rating": "Handheld-Bewertung",
  "several players": "mehrere Spieler",
  "From handheld players' reviews. None yet.": "Aus Bewertungen von Handheld-Spielern. Noch keine.",
+ "Works with RetroAchievements (casual)": "Funktioniert mit RetroAchievements (Casual)",
+ "Sign in with your {ra} account from the game's own menu.": "Melde dich mit deinem {ra}-Konto im Menü des Spiels an.",
  "By the Developer": "Vom Entwickler",
  "Launcher Support": "Launcher-Unterstützung",
  "This recomp supports RecompLauncher itself.": "Dieser Recomp unterstützt RecompLauncher selbst.",
@@ -3917,7 +3919,5 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
- "Works with RetroAchievements (casual)": "Funktioniert mit RetroAchievements (Casual)",
- "Sign in with your {ra} account from the game's own menu.": "Melde dich mit deinem {ra}-Konto im Menü des Spiels an."
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
 }

@@ -2466,6 +2466,8 @@
  "Handheld Rating": "تقييم الأجهزة المحمولة",
  "several players": "عدة لاعبين",
  "From handheld players' reviews. None yet.": "من مراجعات لاعبي الأجهزة المحمولة. لا توجد مراجعات بعد.",
+ "Works with RetroAchievements (casual)": "يعمل مع RetroAchievements (الوضع العادي)",
+ "Sign in with your {ra} account from the game's own menu.": "سجّل الدخول بحساب {ra} من قائمة اللعبة نفسها.",
  "By the Developer": "من المطوّر",
  "Launcher Support": "دعم المشغّل",
  "This recomp supports RecompLauncher itself.": "هذه اللعبة المعاد تجميعها تدعم RecompLauncher بنفسها.",
@@ -3918,7 +3920,5 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
- "Works with RetroAchievements (casual)": "يعمل مع RetroAchievements (الوضع العادي)",
- "Sign in with your {ra} account from the game's own menu.": "سجّل الدخول بحساب {ra} من قائمة اللعبة نفسها."
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
 }

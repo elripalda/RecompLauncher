@@ -2466,6 +2466,8 @@
  "Handheld Rating": "掌機評分",
  "several players": "多位玩家",
  "From handheld players' reviews. None yet.": "根據掌機玩家的評價。暫時還沒有。",
+ "Works with RetroAchievements (casual)": "支援 RetroAchievements（休閒模式）",
+ "Sign in with your {ra} account from the game's own menu.": "在遊戲本身的選單中登入你的 {ra} 帳號。",
  "By the Developer": "由開發者提供",
  "Launcher Support": "啟動器支援",
  "This recomp supports RecompLauncher itself.": "這款重新編譯遊戲本身就支援 RecompLauncher。",
@@ -3918,7 +3920,5 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
- "Works with RetroAchievements (casual)": "支援 RetroAchievements（休閒模式）",
- "Sign in with your {ra} account from the game's own menu.": "在遊戲本身的選單中登入你的 {ra} 帳號。"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
 }

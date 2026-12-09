@@ -2466,6 +2466,8 @@
  "Handheld Rating": "Оценка на портативных ПК",
  "several players": "несколько игроков",
  "From handheld players' reviews. None yet.": "По отзывам игроков на портативных ПК. Пока нет.",
+ "Works with RetroAchievements (casual)": "Работает с RetroAchievements (обычный режим)",
+ "Sign in with your {ra} account from the game's own menu.": "Войдите в свой аккаунт {ra} в меню самой игры.",
  "By the Developer": "От разработчика",
  "Launcher Support": "Поддержка лаунчера",
  "This recomp supports RecompLauncher itself.": "Эта рекомпиляция сама поддерживает RecompLauncher.",
@@ -3918,7 +3920,5 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
- "Works with RetroAchievements (casual)": "Работает с RetroAchievements (обычный режим)",
- "Sign in with your {ra} account from the game's own menu.": "Войдите в свой аккаунт {ra} в меню самой игры."
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
 }

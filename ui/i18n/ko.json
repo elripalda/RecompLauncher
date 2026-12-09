@@ -2466,6 +2466,8 @@
  "Handheld Rating": "휴대용 기기 평가",
  "several players": "여러 플레이어",
  "From handheld players' reviews. None yet.": "휴대용 기기 플레이어 리뷰 기준입니다. 아직 없습니다.",
+ "Works with RetroAchievements (casual)": "RetroAchievements 지원 (캐주얼)",
+ "Sign in with your {ra} account from the game's own menu.": "게임 자체 메뉴에서 {ra} 계정으로 로그인하세요.",
  "By the Developer": "개발자 제공",
  "Launcher Support": "런처 지원",
  "This recomp supports RecompLauncher itself.": "이 리컴프는 자체적으로 RecompLauncher를 지원합니다.",
@@ -3917,7 +3919,5 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
- "Works with RetroAchievements (casual)": "RetroAchievements 지원 (캐주얼)",
- "Sign in with your {ra} account from the game's own menu.": "게임 자체 메뉴에서 {ra} 계정으로 로그인하세요."
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
 }
