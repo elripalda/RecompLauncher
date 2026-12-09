@@ -284,6 +284,16 @@ body.still .tv-boot *{animation-duration:.01s!important;animation-delay:0s!impor
 @keyframes rl-rise3{from{transform:translate(0,40%) scale(.85)}to{transform:translate(-4%,10%) scale(1)}}
 .tv-boot.out{animation:rl-bootout .5s cubic-bezier(.4,0,.2,1) forwards}
 @keyframes rl-bootout{to{opacity:0;transform:scale(1.04);filter:blur(6px)}}
+/* Drawn on the processor (see app.css), a blur that changes is worked out again in full on every
+   frame: the start-up's logo, name and glow coming into focus held frames for up to half a second,
+   about 8 frames a second for its first two seconds. There they fade and rise in the same way,
+   already sharp. */
+@keyframes rl-piece-sharp{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}}
+@keyframes rl-fade-sharp{0%{opacity:0}100%{opacity:1}}
+@keyframes rl-bootout-sharp{to{opacity:0;transform:scale(1.04)}}
+body.cpu-draw .tv-boot path{animation-name:rl-piece-sharp}
+body.cpu-draw .tv-boot .word,body.cpu-draw .tv-boot .load,body.cpu-draw .tv-boot .aurora{animation-name:rl-fade-sharp}
+body.cpu-draw .tv-boot.out{animation-name:rl-bootout-sharp}
 body.still .tv-stage *,body.still .tv-stage,body.still .tv-zoom{animation-duration:.01s!important;animation-delay:0s!important;transition:none!important}
 /* messages in TV mode: bigger. The island that holds them is already centred on the screen
    (app.css); shifting .toasts as well pushed them right by half their own width. */
