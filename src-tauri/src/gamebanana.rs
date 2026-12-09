@@ -472,8 +472,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>, depth: usize) {
 }
 
 fn copy_dir(from: &Path, to: &Path, depth: usize) -> std::io::Result<()> {
+    // Deeper folders would be left out, and a mod missing files can't count as installed.
     if depth > 12 {
-        return Ok(());
+        return Err(std::io::Error::other("This mod's folders are nested too deeply to install."));
     }
     std::fs::create_dir_all(to)?;
     for e in std::fs::read_dir(from)?.flatten() {
@@ -622,16 +623,19 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             Ok(vec![format!("dir:{folder}")])
         }
         Loader::Folder { .. } => {
+            let root = only_folder(unpacked).unwrap_or_else(|| unpacked.to_path_buf());
             let mut files = vec![];
-            walk(unpacked, &mut files, 0);
+            walk(&root, &mut files, 0);
             if files.is_empty() {
                 return Err(Error::Msg("This mod's download has no files in it.".into()));
             }
-            let root = only_folder(unpacked).unwrap_or_else(|| unpacked.to_path_buf());
             let folder = free_folder(&mods, &folder_name(name, id));
             let dest = mods.join(&folder);
-            if let Err(e) = copy_dir(&root, &dest, 0) {
-                let _ = std::fs::remove_dir_all(&dest);
+            // Copied beside the mods folder first and moved in whole, so the game never reads half a mod.
+            let part = mods.with_file_name(format!(".{folder}.part"));
+            let _ = std::fs::remove_dir_all(&part);
+            if let Err(e) = copy_dir(&root, &part, 0).and_then(|_| std::fs::rename(&part, &dest)) {
+                let _ = std::fs::remove_dir_all(&part);
                 return Err(e.into());
             }
             Ok(vec![format!("dir:{folder}")])
@@ -909,6 +913,30 @@ mod tests {
         remove(&folder(&d), &d, &d, 5, &f, &[]);
         assert!(!d.join("mods/Fix").exists());
         assert!(d.join("mods").is_dir());
+    }
+
+    #[test]
+    fn folder_refuses_a_wrapper_that_is_empty_but_for_mac_files() {
+        let d = tmp("fold-empty-wrap");
+        let un = d.join("un");
+        std::fs::create_dir_all(un.join("Pack")).unwrap();
+        std::fs::create_dir_all(un.join("__MACOSX")).unwrap();
+        std::fs::write(un.join("__MACOSX/._Pack"), b"x").unwrap();
+        assert!(install(&folder(&d), &un, &d, &d, "Fix", 5, &[], None).is_err());
+        assert!(!d.join("mods/Fix").exists());
+    }
+
+    #[test]
+    fn folder_refuses_a_mod_nested_too_deep_and_leaves_nothing() {
+        let d = tmp("fold-deep");
+        let un = d.join("un");
+        let deep = (0..14).fold(un.join("textures"), |p, i| p.join(format!("d{i}")));
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(un.join("readme.txt"), b"x").unwrap();
+        std::fs::write(deep.join("payload.bin"), b"x").unwrap();
+        assert!(install(&folder(&d), &un, &d, &d, "Fix", 5, &[], None).is_err());
+        assert!(!d.join("mods/Fix").exists());
+        assert!(!d.join(".Fix.part").exists());
     }
 
     #[test]
