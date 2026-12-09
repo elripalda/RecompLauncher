@@ -982,7 +982,9 @@
     if (FLOW.row !== row) { FLOW.row = row; FLOW.items = $$('.tv-fcase', row); instant = true; }
     const i = FLOW.items.indexOf(el);
     FLOW.target = i;
-    if (instant || lighter()) { FLOW.pos = i; flowPaint(); }
+    // Drawn on the processor, every step of the glide paints the whole row of cases again: a move
+    // took about a second at 15 frames a second. There the row lands on the game at once.
+    if (instant || lighter() || cpuDraw()) { FLOW.pos = i; flowPaint(); }
     else if (!FLOW.raf) { FLOW.last = 0; FLOW.raf = requestAnimationFrame(flowTick); }
     TV.flowId = el.dataset.hero;
     // The art for the games either side is fetched ahead, so the backdrop is ready when you get there.
