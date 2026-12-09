@@ -24,10 +24,15 @@ test('its cover fills the case, outlined and lit in the game\'s colour', () => {
   assert.ok(at('.tv-fcase.f .front{') > at('.tv-fcase .front{inset:7px'), 'comes after the case\'s own inset');
 });
 
-test('the rim goes in the light theme too: the rule comes after both rims that light it', () => {
-  const clean = at('.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background:none;border-color:transparent;box-shadow:none}');
-  assert.ok(clean > at('.tv-fcase.f .plate{border:2px solid'));
-  assert.ok(clean > at('body.light .tv-fcase.f .plate{border-color:#077570'));
+test('the rim goes, in the light theme too, and nothing else lights the rim of the game in front', () => {
+  at('.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background:none;border-color:transparent}');
+  // The only rules for its rim are that one: the old glow and light-theme rim are gone.
+  assert.equal(css.match(/\.tv-fcase\.f \.plate[{,]/g).length, 2);
+});
+
+test('engines that cannot mix colours get the same outline and glow, without mixing', () => {
+  const plain = css.slice(at('@supports not (color:color-mix(in srgb,red,blue)){'));
+  assert.match(plain, /  \.tv-fcase\.f \.front\{box-shadow:0 0 0 3px var\(--acc,#34F2E8\),0 0 44px 6px rgba\(52,242,232,\.45\)/);
 });
 
 test('its reflection is as wide as the cover', () => {

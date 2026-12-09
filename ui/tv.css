@@ -596,7 +596,6 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .bx{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .12s linear}
 .tv-fcase .plate{position:absolute;inset:0;border-radius:18px;opacity:var(--al,1)}
 .tv-fcase .plate{background:#1E57A8;border:1.5px solid #4C9BE6;outline:1px solid transparent}
-.tv-fcase.f .plate{border:2px solid #9DF3EE;box-shadow:0 0 30px 4px color-mix(in srgb,var(--acc) 55%,transparent)}
 .tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:#16328F}
 .tv-fcase .front>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tv-fcase .front .ph{display:grid;place-items:center;padding:20px;text-align:center;font:800 26px/1.15 Archivo,sans-serif;color:#fff}
@@ -606,7 +605,6 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .refl::after{content:"";position:absolute;inset:0;background:rgba(150,180,255,.25)}
 .tv-fcase .tv-badge{z-index:4}
 body.light .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
-body.light .tv-fcase.f .plate{border-color:#077570;box-shadow:0 0 34px 4px rgba(7,117,112,.35)}
 body.light .tv-fcase .shade{background:#dde3ea}
 .tv-flow-floor{display:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 474px + 92px);bottom:auto}
@@ -765,7 +763,7 @@ body.light .tv-fcase .wl{background:#c9dcec}
 /* Clean Case: the game in front is its cover alone, edge to edge, lit in the game's own colour
    (--acc, from setTone). Its sides and rim step aside; the games beside it keep their cases. */
 .tv-fcase.f .wl{visibility:hidden}
-.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background:none;border-color:transparent;box-shadow:none}
+.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background:none;border-color:transparent}
 .tv-fcase.f .front{inset:0;border-radius:14px;box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px color-mix(in srgb,var(--acc,#34F2E8) 45%,transparent),0 30px 60px -20px rgba(0,0,0,.7)}
 .tv-fcase.f .refl{left:0;right:0}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
@@ -1195,7 +1193,7 @@ body.light .tv-badge.soon{color:#1a1400}
   .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#0e1729,#0b1220)}
   body.oled .tv-sheet-in{background:#05070a}
   body.light .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#F7F8FA,#ECEEF2)}
-  .tv-fcase.f .plate{box-shadow:0 0 30px 4px rgba(52,242,232,.5)}
+  .tv-fcase.f .front{box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px rgba(52,242,232,.45),0 30px 60px -20px rgba(0,0,0,.7)}
   .tv-chip.act{box-shadow:inset 0 0 0 2px var(--acc)}
   .tv-sheet.kb .tv-item.key.done{background:rgba(52,242,232,.18)}
   .tv-kb-field{border:2px solid var(--acc)}
