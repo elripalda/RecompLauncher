@@ -3922,5 +3922,18 @@
  "Made From Its Background": "用背景制作",
  "It has no background to make one from.": "没有可用来制作的背景。",
  "Its background couldn't be read.": "无法读取背景。",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "显示在宽磁贴上。选一张带游戏名称的图片，或用背景和标志制作一张。"
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "显示在宽磁贴上。选一张带游戏名称的图片，或用背景和标志制作一张。",
+ "Change Art": "更换图片",
+ "Its cover, Grid picture, background and logo": "封面、Grid 图片、背景和标志",
+ "Yours, in use": "你的，正在使用",
+ "None yet": "暂无",
+ "Go back to the one picked for this game": "改回为此游戏挑选的图片",
+ "Your own background and logo show instead": "改为显示你自己的背景和标志",
+ "The one picked for this game": "为此游戏挑选的图片",
+ "Its background with its logo on top": "背景上叠加标志",
+ "Hundreds more made by players": "还有数百张玩家制作的图片",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "需要你自己的 SteamGridDB 密钥，在桌面版的 “设置”→“游戏和文件夹”中设置",
+ "Your Own Picture": "你自己的图片",
+ "A file on this PC": "这台电脑上的文件",
+ "Back to the one picked for this game.": "已改回为此游戏挑选的图片。"
 }

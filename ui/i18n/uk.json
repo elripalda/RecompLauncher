@@ -3922,5 +3922,18 @@
  "Made From Its Background": "Зі тла",
  "It has no background to make one from.": "Немає тла, з якого її можна зробити.",
  "Its background couldn't be read.": "Не вдалося прочитати тло.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показується на широких плитках. Виберіть зображення з назвою гри або зробіть його з тла й логотипа."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показується на широких плитках. Виберіть зображення з назвою гри або зробіть його з тла й логотипа.",
+ "Change Art": "Змінити зображення",
+ "Its cover, Grid picture, background and logo": "Обкладинка, зображення Grid, тло й логотип",
+ "Yours, in use": "Ваше, використовується",
+ "None yet": "Поки немає",
+ "Go back to the one picked for this game": "Повернути вибране для цієї гри",
+ "Your own background and logo show instead": "Натомість показуються ваші тло й логотип",
+ "The one picked for this game": "Вибране для цієї гри",
+ "Its background with its logo on top": "Тло з логотипом зверху",
+ "Hundreds more made by players": "Сотні інших від гравців",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Потрібен ваш ключ SteamGridDB, задається на робочому столі в Налаштування → Ігри й теки",
+ "Your Own Picture": "Власне зображення",
+ "A file on this PC": "Файл на цьому ПК",
+ "Back to the one picked for this game.": "Повернуто вибране для цієї гри."
 }

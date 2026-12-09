@@ -3921,5 +3921,18 @@
  "Made From Its Background": "สร้างจากพื้นหลัง",
  "It has no background to make one from.": "ไม่มีพื้นหลังให้ใช้สร้าง",
  "Its background couldn't be read.": "อ่านพื้นหลังไม่ได้",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "แสดงบนไทล์แบบกว้าง เลือกภาพที่มีชื่อเกม หรือสร้างจากพื้นหลังและโลโก้"
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "แสดงบนไทล์แบบกว้าง เลือกภาพที่มีชื่อเกม หรือสร้างจากพื้นหลังและโลโก้",
+ "Change Art": "เปลี่ยนภาพ",
+ "Its cover, Grid picture, background and logo": "ปก ภาพกริด พื้นหลัง และโลโก้",
+ "Yours, in use": "ของคุณ กำลังใช้",
+ "None yet": "ยังไม่มี",
+ "Go back to the one picked for this game": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้",
+ "Your own background and logo show instead": "แสดงพื้นหลังและโลโก้ของคุณแทน",
+ "The one picked for this game": "ภาพที่เลือกไว้สำหรับเกมนี้",
+ "Its background with its logo on top": "พื้นหลังที่มีโลโก้อยู่ด้านบน",
+ "Hundreds more made by players": "อีกหลายร้อยภาพที่ผู้เล่นทำ",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "ต้องใช้คีย์ SteamGridDB ของคุณ ตั้งค่าบนเดสก์ท็อปใน การตั้งค่า → เกมและโฟลเดอร์",
+ "Your Own Picture": "ภาพของคุณเอง",
+ "A file on this PC": "ไฟล์ในพีซีเครื่องนี้",
+ "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว"
 }
