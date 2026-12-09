@@ -396,7 +396,9 @@ right. The first install asks the player to let RecompLauncher install apps.
 The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub when the
 Android parts change, or when run by hand, and keeps it for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
-the app's log into the job's log (`.github/scripts/android-smoke.sh`).
+the app's log into the job's log (`.github/scripts/android-smoke.sh`). The job fails when the app
+doesn't stay open: a Java crash, a Rust panic, Android closing it or finding it stuck. If the emulator
+itself stops answering, that's a warning, not a failure.
 
 ## Pull request builds
 

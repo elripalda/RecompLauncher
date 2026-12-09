@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the test APK on the emulator, opens it, and prints small screenshots (base64 JPEG
 # between markers, upright then sideways) and the app's log lines, so the run's log shows how it started.
+# It fails the job when the app doesn't stay open: it crashed (Java or Rust), or Android closed it.
 set -u
 # Every adb call has a time limit, so a stuck emulator ends the check instead of the whole job.
 a() { timeout 60 adb "$@"; }
@@ -42,3 +43,21 @@ done
 echo "=====LOG BEGIN====="
 grep -iE 'recomplauncher|RustStdoutStderr|chromium|Tauri|AndroidRuntime|FATAL|ActivityManager|lowmemory' logcat.txt | tail -400
 echo "=====LOG END====="
+# The app has to be open after a minute of use. Only lines that are about our app count: Java
+# crashes name its process (AndroidRuntime "Process: <app>, PID"), RustStdoutStderr lines come from
+# its own Rust side, and Android says when it closed the app or found it stuck.
+app=com.recomplauncher.app
+crash="Process: $app, PID|RustStdoutStderr.*panicked at|Process $app \(pid [0-9]+\) has died|ANR in $app"
+failed=0
+if ! a get-state >/dev/null 2>&1; then
+  echo "::warning title=Android start::the emulator stopped answering, so whether the app stayed open wasn't checked"
+elif ! a shell pidof "$app" >/dev/null; then
+  echo "::error title=Android start::the app isn't running any more after it was opened"
+  failed=1
+fi
+if grep -qE "$crash" logcat.txt; then
+  grep -E -B2 -A25 "$crash" logcat.txt | head -80
+  echo "::error title=Android start::the app crashed or stopped answering while it started (see the lines above)"
+  failed=1
+fi
+exit $failed
