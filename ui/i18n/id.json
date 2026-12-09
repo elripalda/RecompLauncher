@@ -3917,5 +3917,10 @@
  "Report This Profile": "Laporkan Profil Ini",
  "Top Games": "Game Teratas",
  "Unlocked an achievement in {game}": "Membuka sebuah achievement di {game}",
- "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
+ "Show Frame Rate": "Tampilkan frame rate",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Bilah kecil di bagian atas jendela: jumlah frame yang digambarnya tiap detik, frame paling lambat di halaman yang sedang dibuka, dan berapa frame yang butuh lebih dari 50 ms (yang itu terlihat sebagai patah-patah). Untuk mengecek seberapa mulus launcher berjalan di PC ini.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Frame paling lambat: {ms} ms",
+ "Slow frames: {n}": "Frame lambat: {n}"
 }

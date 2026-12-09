@@ -3917,5 +3917,10 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Show Frame Rate": "Framerate tonen",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Een kleine balk bovenaan het venster: hoeveel beelden het per seconde tekent, het traagste beeld op de pagina waar je bent, en hoeveel er langer dan 50 ms duurden (die zie je als een hapering). Om te zien hoe soepel de launcher op deze pc loopt.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Traagste beeld: {ms} ms",
+ "Slow frames: {n}": "Trage beelden: {n}"
 }

@@ -3257,6 +3257,20 @@ body.light .star-banner{background:linear-gradient(120deg,color-mix(in srgb,var(
 .star-banner .k span{color:var(--muted);font-size:14px}
 @media (prefers-reduced-motion:reduce){.star-cta .sc-main::before,.star-fake .sf-btn::after{animation:none}}
 
+/* Show Frame Rate (frame-meter.js): one short bar at the top middle, where the desktop has only the
+   title bar, over everything in Big Picture too, and never in the way of a click or a drag. Its own
+   layer, so redrawing its numbers repaints only the bar. */
+.fmeter{position:fixed;top:6px;left:50%;z-index:400;pointer-events:none;display:flex;align-items:center;gap:10px;height:28px;padding:0 10px;border-radius:var(--r-m);background:rgba(0,0,0,.8);color:#b9c4d6;font:600 12px/1 Figtree,system-ui,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;transform:translate(-50%) translateZ(0)}
+.fmeter b{min-width:50px;font-size:13px;font-weight:700}
+.fmeter b.ok{color:#5ee08a}
+.fmeter b.meh{color:#ffc94a}
+.fmeter b.bad{color:#ff6b6b}
+.fmeter canvas{display:block;width:120px;height:18px}
+/* Dimmed while the launcher rests (hidden, behind another window, untouched): it isn't counting then. */
+.fmeter.rest{opacity:.45}
+/* In Big Picture it hangs from the top edge, so it stays clear of the section tabs on a small screen too. */
+body.tv-on .fmeter{top:0;height:24px;border-radius:0 0 var(--r-m) var(--r-m)}
+
 /* ============================================================================================
    The look (docs/design/brand-rules.md): one corner family (4 tiny marks, 6 flags and small
    covers, 8 buttons and covers, 12 panels; round only for dots, faces and switches), flat colour

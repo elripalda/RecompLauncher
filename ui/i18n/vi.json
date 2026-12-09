@@ -4037,5 +4037,10 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Show Frame Rate": "Hiện tốc độ khung hình",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Một thanh nhỏ ở đầu cửa sổ: số khung hình nó vẽ mỗi giây, khung hình chậm nhất trên trang bạn đang xem và bao nhiêu khung hình mất hơn 50 ms (những khung đó trông như bị khựng). Để kiểm tra trình khởi chạy chạy mượt đến đâu trên máy này.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Khung hình chậm nhất: {ms} ms",
+ "Slow frames: {n}": "Khung hình chậm: {n}"
 }

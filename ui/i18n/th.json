@@ -3917,5 +3917,10 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Show Frame Rate": "แสดงอัตราเฟรม",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "แถบเล็ก ๆ ที่ด้านบนของหน้าต่าง: จำนวนเฟรมที่วาดในแต่ละวินาที เฟรมที่ช้าที่สุดในหน้าที่คุณเปิดอยู่ และจำนวนเฟรมที่ใช้เวลาเกิน 50 ms (เฟรมเหล่านี้จะเห็นเป็นอาการกระตุก) ไว้ตรวจว่าตัวเปิดเกมทำงานลื่นแค่ไหนบนพีซีเครื่องนี้",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "เฟรมที่ช้าที่สุด: {ms} ms",
+ "Slow frames: {n}": "เฟรมที่ช้า: {n}"
 }

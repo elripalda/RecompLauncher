@@ -3918,5 +3918,10 @@
  "Report This Profile": "Поскаржитися на Профіль",
  "Top Games": "Улюблені Ігри",
  "Unlocked an achievement in {game}": "Розблоковано досягнення в {game}",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Show Frame Rate": "Показувати частоту кадрів",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Невелика смужка вгорі вікна: скільки кадрів воно малює щосекунди, найповільніший кадр на поточній сторінці та скільки кадрів тривали понад 50 мс (їх видно як посмикування). Щоб перевірити, наскільки плавно лаунчер працює на цьому ПК.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Найповільніший кадр: {ms} мс",
+ "Slow frames: {n}": "Повільні кадри: {n}"
 }
