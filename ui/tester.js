@@ -18,12 +18,15 @@
   async function refresh(want, quiet) {
     if (S.tester.busy) { S.tester.next = { want: !!want, quiet: !!quiet }; return; }
     S.tester.busy = true;
+    const asked = uid();
     S.tester.why = '';
     if (S.view === 'settings') render(true);
     try {
       const r = await invoke('tester_refresh', { on: !!want });
-      S.tester.at = r && r.on ? Date.now() : 0;
-      S.tester.uid = r && r.on ? uid() : '';
+      // Kept only for the account that asked: one that signed out meanwhile fetches afresh next time.
+      const same = asked && asked === uid();
+      S.tester.at = r && r.on && same ? Date.now() : 0;
+      S.tester.uid = r && r.on && same ? asked : '';
       if (!quiet) toast(r && r.on ? t('Tester Games updated.') : t('Tester Games are hidden.'));
     } catch (e) {
       S.tester.why = t(String((e && e.message) || e || ''));

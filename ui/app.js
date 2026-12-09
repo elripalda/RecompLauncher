@@ -6666,10 +6666,13 @@ async function refreshState() {
 }
 const ENDED = {};
 
+// How many lists the window has taken, so one asked for earlier never replaces one taken since.
+let catGen = 0;
 async function loadCatalog(force, asked) {
   try {
     const r = await (asked || invoke('get_catalog', { force: !!force }));
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
+    catGen++;
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);
@@ -6718,14 +6721,13 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases();
   try { await loadCatalog(false); } catch (e) { return; }
-  const changed = approvedReleases() !== before;
-  // An update check that read the older releases can't act on them from here on.
-  if (changed) updateCheckRevision++;
+  // New releases: the update check for them starts now, which retires any older one before it can
+  // act on the older releases.
+  const checking = approvedReleases() !== before ? afterCatalog() : null;
   // A listing that just arrived (a tester's build, a new release) shows its Easy Setup in the same redraw.
   await loadEasy(true);
   render(true);
-  if (!changed) return;
-  await afterCatalog();
+  if (checking) await checking;
 });
 // A Forgejo project's own setup file came in: Easy Setup can show for it now.
 T.event.listen('profiles-fresh', () => loadCatalog(false).then(() => loadEasy(true)).then(() => render(true)).catch(() => {}));
@@ -11430,6 +11432,7 @@ function pageError(what, e) {
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
   const catAsk = invoke('get_catalog', { force: false });
   catAsk.catch(() => {});
+  const catGenAsked = catGen;
   // The window is opened before the core has finished starting, so the first look can come too
   // early (a slow phone or emulator): asked again for a few seconds before it counts as failed.
   for (let i = 0; ; i++) {
@@ -11463,7 +11466,8 @@ function pageError(what, e) {
     if (open) open();
   }
   trayWords();
-  await loadCatalog(false, catAsk);
+  // A newer list may have come in while the window opened (a tester's list, the site's): it stays.
+  if (catGen === catGenAsked) await loadCatalog(false, catAsk);
   if (droid) await androidSync();
   if (droid) androidRedraw();
   // The weekly chart comes in on its own: Discover is drawn without waiting for it.

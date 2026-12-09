@@ -30,7 +30,7 @@ function freshCatalog({ before, after }) {
     loadCatalog: async () => { tag = after; },
     loadEasy: async () => { order.push('easy@' + ctx.updateCheckRevision); },
     render: () => { order.push('render'); },
-    afterCatalog: async () => { checks++; },
+    afterCatalog: () => { checks++; ctx.updateCheckRevision++; return Promise.resolve(); },
   });
   vm.runInContext(catalogFreshSource(), ctx);
   return { run: () => handler(), get checks() { return checks; }, order };
@@ -85,7 +85,7 @@ test('the update check for a catalog respects update checks being turned off', a
 });
 
 test('startup checks the saved catalog through the same function', () => {
-  const catalogIn = app.indexOf('  await loadCatalog(false, catAsk);');
+  const catalogIn = app.indexOf('await loadCatalog(false, catAsk);');
   const startupCheck = app.indexOf('  const upd = afterCatalog();');
   assert.ok(catalogIn >= 0);
   assert.ok(startupCheck > catalogIn);
