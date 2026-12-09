@@ -51,7 +51,7 @@ test('Full Big Picture on a phone patches the page in place when something chang
 
 test('Full Big Picture on a phone opens a game with a fade, not the camera flying through the page', () => {
   assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
-  assert.match(tv, /old\.animate\(\[\{ opacity: 1 \}, \{ opacity: 0 \}\], \{ duration: 180/);
+  assert.match(tv, /animateEl\(old, \[\{ opacity: 1 \}, \{ opacity: 0 \}\], \{ duration: 180/);
 });
 
 test('Out of Full Big Picture on a phone, a controller brings the phone\'s own Big Picture back', () => {
