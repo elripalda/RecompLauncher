@@ -26,6 +26,10 @@ class MainActivity : TauriActivity() {
   // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
   // it's made, and again whenever the window comes back to the front.
   private var web: WebView? = null
+  // A handheld's second, smaller screen (the AYN Thor's lower one): the page the launcher sends for it
+  // shows there while the launcher is in front (SecondScreen.kt). Made on first use, once the
+  // activity can reach Android's services.
+  val second: SecondScreen by lazy { SecondScreen(this) }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -68,6 +72,17 @@ class MainActivity : TauriActivity() {
       onInsets?.invoke()
       insets
     }
+  }
+
+  override fun onStart() {
+    super.onStart()
+    second.start()
+  }
+
+  // A game started (or the player left): the small screen is free for it.
+  override fun onStop() {
+    second.stop()
+    super.onStop()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {

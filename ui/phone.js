@@ -805,7 +805,8 @@
         ${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
         ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
         ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
-        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}</div>
+        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
+        ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}</div>
       <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
         ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
@@ -2441,6 +2442,8 @@
     buzz(on ? 'on' : 'off');
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
+    // A handheld's second screen (second.js): on unless turned off.
+    if (key === 'second') return saveUi({ second_screen: on ? '' : 'off' }, true);
     if (key === 'padtv') return save('pad_tv', on);
     if (key === 'padkeep') { P.padKeep = on; b.setAttribute('aria-checked', String(on)); return; }
     if (key === 'padstick') return saveSettings({ pad_stick: on }, true);

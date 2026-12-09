@@ -1,0 +1,175 @@
+// A handheld's second, smaller screen (ui/second.js): the page Android shows there, what it shows,
+// and what a tap on it does up top. second.js runs here as the launcher runs it, with the launcher's
+// own helpers stood in for.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ui = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
+const src = ui('second.js');
+
+const GAMES = {
+  sonic: { id: 'sonic', name: 'Unleashed Recomp', cover: 'https://recomplauncher.com/media/sonic.jpg', hero: 'https://recomplauncher.com/media/sonic-wide.jpg' },
+  prime: { id: 'prime', name: 'Prime Decomp', cover: 'https://recomplauncher.com/media/prime.jpg' },
+  'android:mine': { id: 'android:mine', name: 'My Own Port', cover: 'local:covers/mine.png' },
+};
+
+function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = false, phoneOn = false, card = null } = {}) {
+  const sent = [], ticks = [], opened = [];
+  const library = {
+    sonic: { id: 'sonic', name: 'Unleashed Recomp', installed_at: 100, last_played: 900, played_secs: 54000 },
+    prime: { id: 'prime', name: 'Prime Decomp', installed_at: 300, last_played: 0 },
+  };
+  const c = vm.createContext({
+    S: { settings: { ui: settings }, droidDev: { pad }, library, jobs: {}, account: { signedIn: !!card, user: card ? { username: 'Ruben' } : null } },
+    document: {
+      hidden: false,
+      documentElement: { lang: 'en', dir: '' },
+      body: { classList: { contains: (k) => k === 'tv-on' && tvOn } },
+      styleSheets: [],
+    },
+    t: (s) => s, esc: (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'),
+    fmtNum: String, fmtTime: (s) => `${Math.round(s / 3600)} hours`, fmtTimeShort: (s) => `${Math.round(s / 3600)} hrs`,
+    byId: (id) => GAMES[id] || null, libApp: (g) => GAMES[g.id] || null,
+    webUrl: (u) => u, sharpOf: (u) => u,
+    invoke: async (cmd, args) => { sent.push({ cmd, args }); return { screen, shown: true }; },
+    fetch: async () => ({ blob: async () => 'font', text: async () => '.ss-top{}' }),
+    FileReader: class { readAsDataURL() { this.result = 'data:font/woff2;base64,AA'; this.onload(); } },
+    setInterval: (f) => ticks.push(f),
+    Promise, JSON, String, Number, Math, Object, RegExp,
+  });
+  c.window = c;
+  if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
+  c.tvGame = (id) => opened.push(['tv', id]);
+  c.phoneOn = () => phoneOn;
+  c.phoneGame = (id) => opened.push(['phone', id]);
+  c.playGame = (id) => opened.push(['play', id]);
+  c.tvWhere = () => ({ view: 'game', arg: 'prime' });
+  if (card) {
+    c.myCard = () => card;
+    c.pfHero = () => '<div class="pf-hero"><img src="http://rlimg.localhost/https%3A%2F%2Frecomplauncher.com%2Fmedia%2Fface.jpg"></div>';
+  }
+  vm.runInContext(src, c);
+  const tick = () => ticks[0]();
+  return { c, sent, ticks, opened, tick };
+}
+
+test('On a PC nothing of it runs', () => {
+  const { c, ticks } = run({ os: 'windows' });
+  assert.equal(c.secondTap, undefined);
+  assert.equal(c.secondScreen, undefined);
+  assert.equal(ticks.length, 0);
+});
+
+test('A phone without a controller built in never takes a second screen (a TV it casts to)', async () => {
+  const { sent, tick } = run({ pad: false });
+  await tick();
+  assert.deepEqual(sent, []);
+});
+
+test('A handheld sends the page once, then only what changed', async () => {
+  const { c, sent, tick } = run();
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['', 'html,body']);
+  assert.match(sent[1].args.html, /^<!DOCTYPE html>/);
+  assert.match(sent[1].args.html, /@font-face\{font-family:Figtree;font-weight:600;src:url\(data:font\/woff2;base64,AA\)/);
+  assert.match(sent[1].args.html, /window\.rlDraw = /);
+  await tick();
+  assert.equal(sent.length, 2, 'nothing changed: nothing sent');
+  c.S.library.prime.last_played = 1000;
+  await tick();
+  assert.deepEqual(Object.keys(sent[2].args), ['body']);
+});
+
+test('No second screen: the page is never built', async () => {
+  const { sent, tick } = run({ screen: false });
+  await tick();
+  await tick();
+  assert.deepEqual(sent.map((x) => Object.keys(x.args).join(',')), ['']);
+});
+
+test('Turned off in Settings, the page comes down', async () => {
+  const { c, sent, tick } = run();
+  await tick();
+  c.S.settings.ui.second_screen = 'off';
+  await tick();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent[sent.length - 1].args)), { off: true });
+  await tick();
+  assert.equal(sent.filter((x) => x.args.off).length, 1, 'taken down once');
+});
+
+test('Continue Playing puts the last played first; the Library offers three orders', async () => {
+  const { sent, tick } = run();
+  await tick();
+  const body = JSON.parse(sent[1].args.body);
+  assert.ok(body.home.indexOf('Unleashed Recomp') < body.home.indexOf('Prime Decomp'));
+  assert.deepEqual(JSON.parse(JSON.stringify(body.order)), { recent: ['sonic', 'prime'], installed: ['prime', 'sonic'], az: ['prime', 'sonic'] });
+});
+
+test('Pictures come from the website, not the launcher\'s picture cache', async () => {
+  const card = { stats: { points: 4820, unlocks: 214, mastered: 6, played: 412000 } };
+  const { sent, tick } = run({ card });
+  await tick();
+  const body = JSON.parse(sent[1].args.body);
+  assert.match(body.home, /src="https:\/\/recomplauncher\.com\/media\/face\.jpg"/);
+  assert.doesNotMatch(body.home, /rlimg/);
+  assert.match(body.home, /4820/);
+});
+
+test('A game the player added from the phone shows its name, not a picture the page can\'t reach', async () => {
+  const { c, sent, tick } = run();
+  c.S.library['android:mine'] = { id: 'android:mine', name: 'My Own Port', installed_at: 50 };
+  await tick();
+  const body = JSON.parse(sent[1].args.body);
+  assert.match(body.tiles, /My Own Port/);
+  assert.doesNotMatch(body.tiles, /local:/);
+});
+
+test('The game open up top in Big Picture shows lit down there', async () => {
+  const { sent, tick } = run({ tvOn: true });
+  await tick();
+  assert.equal(JSON.parse(sent[1].args.body).top, 'prime');
+});
+
+test('A tap on a game opens its page in Big Picture', () => {
+  const { c, opened } = run({ tvOn: true });
+  c.secondTap('open:prime');
+  assert.deepEqual(opened, [['tv', 'prime']]);
+});
+
+test('A tap on a game opens its page in the phone layout', () => {
+  const { c, opened } = run({ phoneOn: true });
+  c.secondTap('open:sonic');
+  assert.deepEqual(opened, [['phone', 'sonic']]);
+});
+
+test('Play starts a game that is installed', () => {
+  const { c, opened } = run({ tvOn: true });
+  c.secondTap('play:sonic');
+  assert.deepEqual(opened, [['play', 'sonic']]);
+});
+
+test('Play on a game still downloading opens its page instead', () => {
+  const { c, opened } = run({ tvOn: true });
+  c.S.jobs.sonic = { phase: 'download' };
+  c.secondTap('play:sonic');
+  assert.deepEqual(opened, [['tv', 'sonic']]);
+});
+
+test('A tap naming a game the launcher doesn\'t know does nothing', () => {
+  const { c, opened } = run({ tvOn: true });
+  c.secondTap('open:nothing');
+  c.secondTap('rm -rf');
+  assert.deepEqual(opened, []);
+});
+
+test('Every word on it goes through translation', () => {
+  for (const s of ['Second Screen', 'The smaller screen shows your player card and your games. Tap a game there to open it here.']) {
+    for (const f of fs.readdirSync(path.join(__dirname, '../ui/i18n'))) {
+      const d = JSON.parse(fs.readFileSync(path.join(__dirname, '../ui/i18n', f), 'utf8'));
+      assert.ok(d[s], `${f} has "${s}"`);
+    }
+  }
+});

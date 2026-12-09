@@ -63,6 +63,13 @@ pub fn device() -> Res<Value> {
     h.run_mobile_plugin::<Value>("device", json!({})).map_err(|e| Error::Msg(e.to_string()))
 }
 
+/// The page for a handheld's second, smaller screen: the page itself (once), what it shows now, or
+/// `off` to take it down. `{screen, shown}`.
+pub fn second(html: Option<String>, body: Option<String>, off: bool) -> Res<Value> {
+    let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
+    h.run_mobile_plugin::<Value>("second", json!({ "html": html, "body": body, "off": off })).map_err(|e| Error::Msg(e.to_string()))
+}
+
 /// A light tick under the finger.
 pub fn haptic(kind: &str) -> Res<()> {
     screen_call("haptic", json!({ "kind": kind }))
