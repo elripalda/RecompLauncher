@@ -2788,6 +2788,9 @@ struct GameArt {
     cover: (Vec<u8>, &'static str),
     hero: (Vec<u8>, &'static str),
     logo: (Vec<u8>, &'static str),
+    /// The website's wide picture (920x430, the game's title in it). Empty when the player picked
+    /// their own background or logo: Steam's wide picture is made from theirs then.
+    grid: (Vec<u8>, &'static str),
     /// A picture file for the game's icon (an .ico on Windows when there is one).
     icon: Option<PathBuf>,
 }
@@ -2859,6 +2862,8 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
     let cover = pick(st, g.cover_file.as_ref(), &url("cover")).await;
     let hero = pick(st, g.hero_file.as_ref(), &url("hero")).await;
     let logo = pick(st, g.logo_file.as_ref(), &url("logo")).await;
+    let own_look = g.hero_file.iter().chain(&g.logo_file).any(|f| f.is_file());
+    let grid = if own_look { (vec![], "jpg") } else { pick(st, None, &url("grid")).await };
     // The icon: the player's, else the list's (kept in the covers folder), else (Windows) the
     // game's program.
     let mut icon = g.icon_file.clone().filter(|f| f.is_file());
@@ -2872,7 +2877,7 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
         None if cfg!(windows) => g.exe.as_ref().map(|e| g.path.join(e)),
         None => None,
     };
-    GameArt { cover, hero, logo, icon }
+    GameArt { cover, hero, logo, grid, icon }
 }
 
 /// Steam's wide picture (920x430): the background filled to that shape, with the logo on it when
@@ -2894,6 +2899,17 @@ fn wide_capsule(hero: &[u8], logo: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&rgb).ok()?;
     Some(out)
+}
+
+/// Steam's wide picture (920x430): the website's Grid picture when there is one Steam can show,
+/// else one made from the background and logo, else the background as it is.
+fn steam_wide(grid: &(Vec<u8>, &'static str), hero: &(Vec<u8>, &'static str), logo: &[u8]) -> (Vec<u8>, &'static str) {
+    match crate::media::mime(&grid.0) {
+        "image/jpeg" => return (grid.0.clone(), "jpg"),
+        "image/png" => return (grid.0.clone(), "png"),
+        _ => {}
+    }
+    wide_capsule(&hero.0, logo).map(|b| (b, "jpg")).unwrap_or_else(|| hero.clone())
 }
 
 /// The name for Steam and shortcuts: the player's own (Rename), else the game's, else the recomp's.
@@ -2918,7 +2934,7 @@ fn installed_or_game(st: &App, id: &str) -> Res<Installed> {
 /// The player's own pictures (Customize) when they have them, else the list's.
 async fn steam_art(st: &App, id: &str, g: &Installed) -> (Vec<(&'static str, Vec<u8>, &'static str)>, String) {
     let ga = game_art(st, id, g).await;
-    let wide = wide_capsule(&ga.hero.0, &ga.logo.0).map(|b| (b, "jpg")).unwrap_or_else(|| ga.hero.clone());
+    let wide = steam_wide(&ga.grid, &ga.hero, &ga.logo.0);
     let icon = ga.icon.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
     let art = vec![("p", ga.cover.0, ga.cover.1), ("_hero", ga.hero.0, ga.hero.1), ("", wide.0, wide.1), ("_logo", ga.logo.0, ga.logo.1)];
     (art, icon)
@@ -12032,6 +12048,46 @@ mod tests {
 
     fn play_args(extra: &[&str]) -> Vec<String> {
         ["recomplauncher", "--play", "example-game"].iter().chain(extra).map(|s| s.to_string()).collect()
+    }
+
+    /// A picture of one color, encoded as `fmt`.
+    fn picture(w: u32, h: u32, fmt: image::ImageFormat) -> Vec<u8> {
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 90, 160])));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, fmt).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn steams_wide_picture_is_the_websites_grid_when_there_is_one() {
+        let grid = (picture(920, 430, image::ImageFormat::Jpeg), "jpg");
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        assert_eq!(super::steam_wide(&grid, &hero, &[]), grid);
+    }
+
+    #[test]
+    fn a_png_grid_stays_a_png_for_steam() {
+        let grid = (picture(920, 430, image::ImageFormat::Png), "jpg");
+        let (b, ext) = super::steam_wide(&grid, &(vec![], "jpg"), &[]);
+        assert_eq!((b, ext), (grid.0, "png"));
+    }
+
+    #[test]
+    fn with_no_grid_steams_wide_picture_is_made_from_the_background() {
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        let (b, ext) = super::steam_wide(&(vec![], "jpg"), &hero, &[]);
+        assert_eq!(ext, "jpg");
+        let made = image::load_from_memory(&b).unwrap();
+        assert_eq!((made.width(), made.height()), (920, 430));
+    }
+
+    #[test]
+    fn a_grid_that_isnt_a_picture_steam_shows_is_passed_over() {
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        let page = (b"<html>Not found</html>".to_vec(), "jpg");
+        let (b, _) = super::steam_wide(&page, &hero, &[]);
+        assert_ne!(b, page.0);
+        assert_eq!(image::load_from_memory(&b).unwrap().width(), 920);
     }
 
     #[test]
