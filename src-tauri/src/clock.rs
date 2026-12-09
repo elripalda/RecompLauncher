@@ -66,6 +66,7 @@ impl Sub<Duration> for Mark {
 /// Linux and Mac: time since the PC started, read from a clock that counts sleep.
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
 mod sys {
+    use std::sync::atomic::{AtomicU64, Ordering};
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
 
@@ -81,8 +82,19 @@ mod sys {
     pub fn read() -> Duration {
         // The first reading (None when the clock isn't there), and when it was taken.
         static FIRST: OnceLock<(Option<Duration>, Instant)> = OnceLock::new();
+        // The latest reading handed out, in nanoseconds.
+        static LATEST: AtomicU64 = AtomicU64::new(0);
         let &(first, at) = FIRST.get_or_init(|| (counting_sleep(), Instant::now()));
-        on_one_clock(first, counting_sleep, at.elapsed())
+        not_before(&LATEST, on_one_clock(first, counting_sleep, at.elapsed()))
+    }
+
+    /// `now`, or the latest reading already handed out when `now` comes before it, as a stand-in
+    /// reading can after a sleep (`on_one_clock`): a mark taken later must never read as earlier,
+    /// or a failure would look older than the success before it.
+    fn not_before(latest: &AtomicU64, now: Duration) -> Duration {
+        let nanos = u64::try_from(now.as_nanos()).unwrap_or(u64::MAX);
+        let before = latest.fetch_max(nanos, Ordering::Relaxed);
+        Duration::from_nanos(before.max(nanos))
     }
 
     /// Now, on the clock the first read found. Every mark has to come from one clock: the one that
@@ -132,6 +144,19 @@ mod sys {
         #[test]
         fn without_the_clock_marks_count_from_the_first_read_even_if_it_turns_up() {
             assert_eq!(on_one_clock(None, || Some(3 * DAY), TEN_MINUTES), TEN_MINUTES);
+        }
+
+        #[test]
+        fn a_reading_before_one_handed_out_reads_as_that_one() {
+            let latest = AtomicU64::new(DAY.as_nanos() as u64);
+            assert_eq!(not_before(&latest, TEN_MINUTES), DAY);
+        }
+
+        #[test]
+        fn a_later_reading_moves_the_clock_on() {
+            let latest = AtomicU64::new(TEN_MINUTES.as_nanos() as u64);
+            assert_eq!(not_before(&latest, DAY), DAY);
+            assert_eq!(latest.load(Ordering::Relaxed), DAY.as_nanos() as u64);
         }
     }
 }
