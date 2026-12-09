@@ -3919,5 +3919,10 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Show Frame Rate": "Показывать частоту кадров",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Небольшая полоска вверху окна: сколько кадров оно рисует в секунду, самый медленный кадр на текущей странице и сколько кадров заняло больше 50 мс (они заметны как подтормаживание). Чтобы проверить, насколько плавно лаунчер работает на этом ПК.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Самый медленный кадр: {ms} мс",
+ "Slow frames: {n}": "Медленные кадры: {n}"
 }

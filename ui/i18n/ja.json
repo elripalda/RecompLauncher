@@ -3918,5 +3918,10 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Show Frame Rate": "フレームレートを表示",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "ウィンドウの上部に小さなバーを表示します。1秒間に描画するフレーム数、今いるページで最も遅かったフレーム、50 msを超えたフレームの数（カクつきとして見えます）がわかります。このPCでランチャーがどれだけ滑らかに動くかの確認用です。",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "最も遅いフレーム: {ms} ms",
+ "Slow frames: {n}": "遅いフレーム: {n}"
 }

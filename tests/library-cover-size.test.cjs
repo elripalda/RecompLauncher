@@ -20,7 +20,7 @@ function library(dpr = 1) {
   const box = { style: { setProperty() {} } };
   const c = vm.createContext({ S, devicePixelRatio: dpr, LOADED: new Set(),
     T: { core: {} }, document: { addEventListener: (_, handler) => { input = handler; } },
-    $: () => box, flipGrid: (_, change) => change(), evenGrids() {}, setClock() {},
+    $: () => box, flipGrid: (_, change) => change(), evenGrids() {}, setClock() {}, applyFrameMeter() {},
     setTimeout: callback => { timers.set(++next, callback); return next; },
     clearTimeout: id => timers.delete(id),
     invoke: async (_, args) => { saved.push(args.settings.ui.tile); }, fail: error => { throw error; },

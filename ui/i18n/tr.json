@@ -3918,5 +3918,10 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Show Frame Rate": "Kare hızını göster",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Pencerenin üstünde küçük bir çubuk: saniyede çizdiği kare sayısı, bulunduğun sayfadaki en yavaş kare ve kaç karenin 50 ms'den uzun sürdüğü (bunlar takılma olarak görünür). Başlatıcının bu bilgisayarda ne kadar akıcı çalıştığını kontrol etmek için.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "En yavaş kare: {ms} ms",
+ "Slow frames: {n}": "Yavaş kareler: {n}"
 }

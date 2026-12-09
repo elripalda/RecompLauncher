@@ -23,7 +23,7 @@ function settingsContext(settings) {
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
     homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
-    svg: () => '', hints: () => '', HEART: '', setClock: () => {},
+    svg: () => '', hints: () => '', HEART: '', setClock: () => {}, applyFrameMeter: () => {},
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => '';

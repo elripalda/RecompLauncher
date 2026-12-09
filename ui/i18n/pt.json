@@ -3918,5 +3918,10 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra",
+ "Show Frame Rate": "Mostrar fotogramas por segundo",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Uma pequena barra no topo da janela: os fotogramas que desenha por segundo, o fotograma mais lento da página em que está e quantos demoraram mais de 50 ms (esses notam-se como um solavanco). Para ver quão fluido o launcher corre neste PC.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "Fotograma mais lento: {ms} ms",
+ "Slow frames: {n}": "Fotogramas lentos: {n}"
 }

@@ -22,7 +22,7 @@ function launcher() {
   const c = vm.createContext({
     S, ENDED: {}, setTimeout: () => {}, document: { body: { classList: { toggle } } },
     invoke: async (cmd) => (cmd === 'get_state' ? { os: 'linux', library: {}, settings: {}, home: FOLDERS } : null),
-    setClock: () => {}, applyEasySkip: () => {}, updateFailedModal: () => {}, loadGameSets: async () => {}, expandLib: () => {}, byId: () => null,
+    setClock: () => {}, applyFrameMeter: () => {}, applyEasySkip: () => {}, updateFailedModal: () => {}, loadGameSets: async () => {}, expandLib: () => {}, byId: () => null,
   });
   vm.runInContext(fn('async function refreshState('), c);
   return c;

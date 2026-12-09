@@ -3919,5 +3919,10 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
+ "Show Frame Rate": "顯示幀率",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "在視窗頂端顯示一個小條：每秒繪製的幀數、目前頁面上最慢的一幀，以及有多少幀超過 50 毫秒（這些會呈現為卡頓）。用來檢查啟動器在這台電腦上執行得有多流暢。",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "最慢一幀：{ms} 毫秒",
+ "Slow frames: {n}": "慢幀：{n}"
 }

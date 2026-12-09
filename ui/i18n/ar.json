@@ -3919,5 +3919,10 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Show Frame Rate": "إظهار معدل الإطارات",
+ "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "شريط صغير أعلى النافذة: عدد الإطارات التي ترسمها كل ثانية، وأبطأ إطار في الصفحة التي أنت فيها، وكم إطارًا استغرق أكثر من 50 مللي ثانية (تظهر هذه كتقطّع). للتحقق من مدى سلاسة عمل المشغّل على هذا الكمبيوتر.",
+ "{n} fps": "{n} fps",
+ "Slowest frame: {ms} ms": "أبطأ إطار: {ms} مللي ثانية",
+ "Slow frames: {n}": "إطارات بطيئة: {n}"
 }
