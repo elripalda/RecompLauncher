@@ -49,12 +49,16 @@ echo "=====LOG END====="
 app=com.recomplauncher.app
 crash="Process: $app, PID|RustStdoutStderr.*panicked at|Process $app \(pid [0-9]+\) has died|ANR in $app"
 failed=0
-if ! a get-state >/dev/null 2>&1; then
-  echo "::warning title=Android start::the emulator stopped answering, so whether the app stayed open wasn't checked"
-elif ! a shell pidof "$app" >/dev/null; then
-  echo "::error title=Android start::the app isn't running any more after it was opened"
-  failed=1
-fi
+# The lookup prints its own answer (rc=0 running, rc=1 not running): no answer at all means the
+# emulator didn't reply, which is a warning, not the app's fault.
+look=$(a shell "pidof $app >/dev/null; echo rc=\$?" 2>/dev/null | tr -d '\r')
+case "$look" in
+  *rc=0*) ;;
+  *rc=1*)
+    echo "::error title=Android start::the app isn't running any more after it was opened"
+    failed=1 ;;
+  *) echo "::warning title=Android start::the emulator stopped answering, so whether the app stayed open wasn't checked" ;;
+esac
 if grep -qE "$crash" logcat.txt; then
   grep -E -B2 -A25 "$crash" logcat.txt | head -80
   echo "::error title=Android start::the app crashed or stopped answering while it started (see the lines above)"
