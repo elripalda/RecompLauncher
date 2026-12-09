@@ -18,7 +18,7 @@ use crate::clock::Mark;
 use crate::App;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, PartialEq)]
@@ -153,7 +153,9 @@ pub fn start(app: AppHandle) {
                 crate::clock::wait(Duration::from_secs(1800)).await;
                 continue;
             };
-            let began = Mark::now();
+            // How long the connection held, on `Instant`: one still waiting for its answer when the
+            // PC went to sleep didn't hold, however long the sleep.
+            let began = Instant::now();
             let st = app.state::<App>();
             let resp = st.http.get(&url).header("Accept", "text/event-stream").send().await;
             if let Ok(mut r) = resp.and_then(|r| r.error_for_status()) {
