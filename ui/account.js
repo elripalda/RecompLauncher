@@ -554,6 +554,11 @@ function historyToggle(id, rows, more) {
   return null;
 }
 
+// The cloud copies Delete Older Cloud Saves removes: all but the newest (the list comes newest first).
+function cloudOlder(s) {
+  return (Array.isArray(s.cloud) ? s.cloud.slice() : []).sort((p, q) => (q.made || 0) - (p.made || 0)).slice(1).filter((c) => c && c.v);
+}
+
 function historyCard(id, s, g, unknown) {
   const rows = saveHistory(s);
   const shown = historyShown(id, rows);
@@ -565,7 +570,9 @@ function historyCard(id, s, g, unknown) {
   // whose saves stay on this PC.
   const syncs = s.signedIn && s.cloudOn === true;
   // More than one copy in the cloud: all but the newest can go at once (it stays, as with one at a time).
-  const older = rows.filter((r) => r.deletable);
+  // Counted from the cloud list itself (history rows merge copies with the same contents), the newest left out
+  // as saves_cloud_delete_older does.
+  const older = cloudOlder(s);
   const tidy = s.signedIn && older.length > 1 ? `<button type="button" class="btn sm" data-act="saves-cloud-delete-older" data-id="${esc(id)}" data-size="${older.reduce((n, r) => n + (Number(r.size) || 0), 0)}">${esc(t('Delete Older Cloud Saves'))}</button>` : '';
   const acts = tidy + (unknown ? (s.local.length ? backups : '') : syncs ? backups : backups + now);
   const emptyText = unknown ? t('No backups yet.') : g.last_played ? t('No saves found yet. If it saves somewhere unusual, its developer can say where in recomplauncher.json.') : t('Play it once and its saves are copied here after.');
