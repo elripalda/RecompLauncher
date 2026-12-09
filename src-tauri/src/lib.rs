@@ -2185,6 +2185,7 @@ fn support_for(g: Option<&Installed>, entry: &Value) -> Option<Value> {
 /// `tag`: shown as an Easy Setup game, which needs the project's own file or our profile turned
 /// on by hand, never an older one of ours. Each feature: "p" the project's file, "l" ours (our
 /// profile, or a part ours fills in that the project's file leaves out), "" nobody.
+/// `retroachievements`: the project's own file says the game signs in to RetroAchievements itself.
 fn support_answer(p: &profile::Profile) -> Value {
     use profile::Origin;
     let from = match p.origin {
@@ -2213,6 +2214,8 @@ fn support_answer(p: &profile::Profile) -> Value {
         "prepare": who("prepare", p.prepare.is_some()),
         "verified": who("game", game.is_some_and(|g| g.knows_the_copy())),
         "saves": who("saves", !p.saves.is_empty()),
+        // A claim about the developer's own program, so only their file can make it, never ours.
+        "retroachievements": who("retroachievements", p.retroachievements) == "p",
     })
 }
 
@@ -12543,6 +12546,51 @@ mod tests {
     fn launcher_support_does_not_count_a_game_block_without_a_program_as_easy_setup() {
         let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({ "format": 1, "game": { "kind": "folder" } })).unwrap();
         assert_eq!(super::support_answer(&p)["easy"], false);
+    }
+
+    // A catalog entry whose release carries this recomplauncher.json, with our profile when given.
+    fn release_entry_with(file: serde_json::Value, ours: Option<serde_json::Value>) -> serde_json::Value {
+        let mut e = serde_json::json!({ "id": "ra", "tag": "v1", "launcher": file, "launcher_from": "release" });
+        if let Some(o) = ours {
+            e["ours"] = serde_json::json!({ "tag": "v1", "profile": o });
+        }
+        e
+    }
+
+    #[test]
+    fn launcher_support_says_retroachievements_when_the_projects_file_does() {
+        let file = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] }, "retroachievements": true });
+        let found = super::support_for(None, &release_entry_with(file, None)).unwrap();
+        assert_eq!(found["retroachievements"], true);
+    }
+
+    #[test]
+    fn launcher_support_never_says_retroachievements_from_our_profile() {
+        let ours = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] }, "retroachievements": true });
+        let file = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] } });
+        let filled_in = super::support_for(None, &release_entry_with(file, Some(ours.clone()))).unwrap();
+        assert_eq!(filled_in["retroachievements"], false, "ours filling in what the project's file leaves out");
+        let ours_alone = serde_json::json!({ "id": "ra", "tag": "v1", "ours": { "tag": "v1", "profile": ours } });
+        let found = super::support_for(None, &ours_alone).unwrap();
+        assert_eq!(found["from"], "ours");
+        assert_eq!(found["retroachievements"], false);
+    }
+
+    #[test]
+    fn launcher_support_never_says_retroachievements_from_an_older_profile_of_ours() {
+        let store = serde_json::json!({ "id": "ra", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "retroachievements": true } });
+        let found = super::support_for(None, &store).unwrap();
+        assert_eq!(found["from"], "store");
+        assert_eq!(found["retroachievements"], false);
+    }
+
+    #[test]
+    fn launcher_support_reads_retroachievements_written_any_other_way_as_no() {
+        for v in [serde_json::json!("true"), serde_json::json!(1), serde_json::json!(null), serde_json::json!(false)] {
+            let file = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] }, "retroachievements": v });
+            let found = super::support_for(None, &release_entry_with(file, None)).expect("the rest of the file still sets the game up");
+            assert_eq!(found["retroachievements"], false, "{v}");
+        }
     }
 
     // A game folder holding this recomplauncher.json, for support_for.

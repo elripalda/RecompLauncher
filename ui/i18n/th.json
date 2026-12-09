@@ -3917,5 +3917,7 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Works with RetroAchievements (casual)": "ใช้งานกับ RetroAchievements ได้ (แบบแคชชวล)",
+ "Sign in with your {ra} account from the game's own menu.": "ลงชื่อเข้าใช้ด้วยบัญชี {ra} จากเมนูของเกมเอง"
 }

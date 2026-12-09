@@ -72,6 +72,12 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
+    /// The game signs in to RetroAchievements itself, in casual mode, through the Recomp
+    /// Achievements library. A claim about the developer's own program, so Launcher Support only
+    /// shows it from the project's own file (support_answer), and nobody's RetroAchievements
+    /// progress is read anywhere. Left out of the profile when false, so it writes as before.
+    #[serde(default, deserialize_with = "true_only", skip_serializing_if = "std::ops::Not::not")]
+    pub retroachievements: bool,
     /// Made by the launcher from the catalog's boot profile, not by the game's developer: the
     /// release's own setup still runs first, and its settings only change files that are there.
     #[serde(skip)]
@@ -129,6 +135,13 @@ fn paths_lenient<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, 
         Value::Array(l) => l.into_iter().filter_map(|x| x.as_str().map(str::to_string)).filter(|x| !x.trim().is_empty()).collect(),
         _ => vec![],
     })
+}
+
+/// A yes that counts only when written `true`, as the website reads it: anything else ("true" in
+/// quotes, 1) is a no instead of failing the whole file, so a slip in it never takes the game's
+/// setup away. The developer check names it.
+fn true_only<'de, D: serde::Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+    Ok(Value::deserialize(d)? == Value::Bool(true))
 }
 
 /// prepare.options as written, each one that can be read: one with a value of the wrong type is
@@ -4926,6 +4939,17 @@ mod tests {
         // Setups fingerprinted from the profile before prepare.env existed stay set up.
         let p: Profile = serde_json::from_str(r#"{"format":1,"prepare":{"program":["b.exe"]}}"#).unwrap();
         assert!(!serde_json::to_string(&p.prepare.unwrap()).unwrap().contains("env"));
+    }
+
+    #[test]
+    fn a_profile_that_doesnt_say_retroachievements_writes_none() {
+        // Setups fingerprinted from the profile before `retroachievements` was read stay set up.
+        for file in [r#"{"format":1}"#, r#"{"format":1,"retroachievements":false}"#, r#"{"format":1,"retroachievements":"yes"}"#] {
+            let p: Profile = serde_json::from_str(file).unwrap();
+            assert!(!serde_json::to_string(&p).unwrap().contains("retroachievements"), "{file}");
+        }
+        let p: Profile = serde_json::from_str(r#"{"format":1,"retroachievements":true}"#).unwrap();
+        assert!(p.retroachievements);
     }
 }
 

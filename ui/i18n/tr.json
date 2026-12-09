@@ -3917,5 +3917,7 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Works with RetroAchievements (casual)": "RetroAchievements ile çalışır (casual)",
+ "Sign in with your {ra} account from the game's own menu.": "Oyunun kendi menüsünden {ra} hesabınla giriş yap."
 }

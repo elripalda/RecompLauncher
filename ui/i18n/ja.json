@@ -3917,5 +3917,7 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Works with RetroAchievements (casual)": "RetroAchievements 対応（カジュアル）",
+ "Sign in with your {ra} account from the game's own menu.": "ゲーム内のメニューから {ra} アカウントでサインインできます。"
 }
