@@ -3917,5 +3917,22 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra",
+ "Tester Mode": "Modo Tester",
+ "Tester Games": "Jogos de Tester",
+ "Show Tester Games": "Mostrar jogos de Tester",
+ "Refresh Tester Games": "Atualizar jogos de Tester",
+ "Tester Games updated.": "Jogos de Tester atualizados.",
+ "Tester Games are hidden.": "Os jogos de Tester estão ocultos.",
+ "Updated just now": "Atualizado agora mesmo",
+ "Updating…": "A atualizar…",
+ "Version {v} · Sent by {who}": "Versão {v} · Enviado por {who}",
+ "Nothing to Test Right Now": "Nada para testar de momento",
+ "Turned Off": "Desativado",
+ "Games the team sends to testers show here and in your Catalog.": "Os jogos que a equipa envia aos testers aparecem aqui e no teu Catálogo.",
+ "Turn on Show Tester Games to see them.": "Ativa Mostrar jogos de Tester para os veres.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Os jogos que a equipa te envia para testar aparecem no teu Catálogo com a etiqueta Tester, antes de mais alguém os poder ver. Instala, joga e experimenta a Configuração fácil como em qualquer jogo.",
+ "Couldn't keep the tester list on this PC.": "Não foi possível guardar a lista de Tester neste PC.",
+ "1 min ago": "há 1 min",
+ "{n} min ago": "há {n} min"
 }

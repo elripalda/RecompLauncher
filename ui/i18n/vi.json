@@ -4037,5 +4037,20 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Tester Mode": "Chế độ thử nghiệm",
+ "Tester Games": "Game thử nghiệm",
+ "Show Tester Games": "Hiện game thử nghiệm",
+ "Refresh Tester Games": "Làm mới game thử nghiệm",
+ "Tester Games updated.": "Đã cập nhật game thử nghiệm.",
+ "Tester Games are hidden.": "Game thử nghiệm đang bị ẩn.",
+ "Updated just now": "Vừa cập nhật",
+ "Updating…": "Đang cập nhật…",
+ "Version {v} · Sent by {who}": "Phiên bản {v} · Gửi bởi {who}",
+ "Nothing to Test Right Now": "Hiện chưa có gì để thử",
+ "Turned Off": "Đã tắt",
+ "Games the team sends to testers show here and in your Catalog.": "Game mà nhóm gửi cho người thử nghiệm sẽ hiện ở đây và trong Danh mục của bạn.",
+ "Turn on Show Tester Games to see them.": "Bật Hiện game thử nghiệm để xem chúng.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Game mà nhóm gửi bạn thử sẽ hiện trong Danh mục với nhãn Thử nghiệm, trước khi bất kỳ ai khác thấy. Cài đặt, chơi và thử Thiết lập dễ dàng như mọi game khác.",
+ "Couldn't keep the tester list on this PC.": "Không thể lưu danh sách thử nghiệm trên PC này."
 }

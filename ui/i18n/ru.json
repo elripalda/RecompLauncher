@@ -3918,5 +3918,22 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Tester Mode": "Режим тестера",
+ "Tester Games": "Игры для тестеров",
+ "Show Tester Games": "Показывать игры для тестеров",
+ "Refresh Tester Games": "Обновить игры для тестеров",
+ "Tester Games updated.": "Игры для тестеров обновлены.",
+ "Tester Games are hidden.": "Игры для тестеров скрыты.",
+ "Updated just now": "Обновлено только что",
+ "Updating…": "Обновление…",
+ "Version {v} · Sent by {who}": "Версия {v} · Отправил(а) {who}",
+ "Nothing to Test Right Now": "Пока нечего тестировать",
+ "Turned Off": "Выключено",
+ "Games the team sends to testers show here and in your Catalog.": "Игры, которые команда отправляет тестерам, появляются здесь и в вашем Каталоге.",
+ "Turn on Show Tester Games to see them.": "Включите «Показывать игры для тестеров», чтобы увидеть их.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Игры, которые команда отправляет вам на тест, появляются в вашем Каталоге с меткой «Тестер» раньше, чем их увидит кто-либо ещё. Устанавливайте, играйте и пробуйте Простую настройку, как с любой игрой.",
+ "Couldn't keep the tester list on this PC.": "Не удалось сохранить список тестера на этом ПК.",
+ "1 min ago": "1 мин назад",
+ "{n} min ago": "{n} мин назад|{n} мин назад|{n} мин назад"
 }

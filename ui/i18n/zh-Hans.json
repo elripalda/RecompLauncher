@@ -3918,5 +3918,22 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Tester Mode": "测试员模式",
+ "Tester Games": "测试员游戏",
+ "Show Tester Games": "显示测试员游戏",
+ "Refresh Tester Games": "刷新测试员游戏",
+ "Tester Games updated.": "测试员游戏已更新。",
+ "Tester Games are hidden.": "测试员游戏已隐藏。",
+ "Updated just now": "刚刚更新",
+ "Updating…": "正在更新…",
+ "Version {v} · Sent by {who}": "版本 {v} · 由 {who} 发送",
+ "Nothing to Test Right Now": "暂时没有要测试的内容",
+ "Turned Off": "已关闭",
+ "Games the team sends to testers show here and in your Catalog.": "团队发给测试员的游戏会显示在这里和你的目录中。",
+ "Turn on Show Tester Games to see them.": "打开“显示测试员游戏”即可看到它们。",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "团队发给你测试的游戏会带着测试员标签显示在你的目录中，早于其他任何人。像其他游戏一样安装、游玩并试试轻松配置。",
+ "Couldn't keep the tester list on this PC.": "无法在这台电脑上保存测试员列表。",
+ "1 min ago": "1 分钟前",
+ "{n} min ago": "{n} 分钟前"
 }

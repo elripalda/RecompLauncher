@@ -361,6 +361,8 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     crate::boot::from_catalog(&mut cat);
+    // A tester's listings that aren't live yet, while tester mode is on (tester.rs).
+    crate::tester::merge(dir, &mut cat);
     let list = mine(dir);
     if list.is_empty() {
         return with_known_project_status(dir, cat);

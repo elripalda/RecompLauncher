@@ -3918,5 +3918,22 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Tester Mode": "وضع المختبِر",
+ "Tester Games": "ألعاب المختبِرين",
+ "Show Tester Games": "إظهار ألعاب المختبِرين",
+ "Refresh Tester Games": "تحديث ألعاب المختبِرين",
+ "Tester Games updated.": "حُدّثت ألعاب المختبِرين.",
+ "Tester Games are hidden.": "ألعاب المختبِرين مخفية.",
+ "Updated just now": "حُدّث للتو",
+ "Updating…": "جارٍ التحديث…",
+ "Version {v} · Sent by {who}": "الإصدار {v} · أرسله {who}",
+ "Nothing to Test Right Now": "لا شيء للاختبار حاليًا",
+ "Turned Off": "متوقف",
+ "Games the team sends to testers show here and in your Catalog.": "تظهر هنا وفي الكتالوج الألعاب التي يرسلها الفريق إلى المختبِرين.",
+ "Turn on Show Tester Games to see them.": "شغّل إظهار ألعاب المختبِرين لرؤيتها.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "تظهر الألعاب التي يرسلها إليك الفريق لاختبارها في الكتالوج مع وسم مختبِر، قبل أن يراها أي شخص آخر. ثبّتها والعبها وجرّب الإعداد السهل كأي لعبة.",
+ "Couldn't keep the tester list on this PC.": "تعذّر حفظ قائمة المختبِر على هذا الحاسوب.",
+ "1 min ago": "قبل دقيقة",
+ "{n} min ago": "قبل دقيقتين|قبل {n} دقائق|قبل {n} دقيقة|قبل {n} دقيقة"
 }

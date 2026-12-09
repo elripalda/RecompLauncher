@@ -41,6 +41,10 @@ pub struct User {
     /// there, so it's off in the launcher too (app.js `sponsAccountOff`). Missing from older answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sponsored: Option<bool>,
+    /// Marked Tester on the website: Settings > Tester shows, and the tester list can be asked for
+    /// (tester.rs). Only sent for testers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
 }
 
 /// account.json in the app's data folder. Windows keeps the token sealed (secret.rs); elsewhere
@@ -167,6 +171,8 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 fn forget(app: &AppHandle) {
     let st = app.state::<App>();
     store(&st.dir, None);
+    // Signed out: the tester list was this account's, so it goes too.
+    crate::tester::forget(&st.dir);
     forget_peeks();
     let _ = app.emit("account", json!({"signedIn": false}));
 }
@@ -315,6 +321,11 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     let url = api();
     let r = crate::net::send(st.http.get(&url).query(q).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK), &url, true).await?;
     answer(app, r).await
+}
+
+/// The tester list (tester.rs). Its own call so tester.rs needs nothing else from here.
+pub(crate) async fn get_tester(app: &AppHandle) -> Res<Value> {
+    get(app, &[("a", "tester")]).await
 }
 
 async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value> {
@@ -645,6 +656,10 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
             // must not make them look like another account's.
             if user.uid.is_empty() {
                 user.uid = a.user.uid.clone();
+            }
+            // No longer a tester: their tester list leaves the catalog on this PC too.
+            if !user.tester {
+                crate::tester::forget(&st.dir);
             }
             store(&st.dir, Some(&Account { token: a.token, user: user.clone(), ..Default::default() }));
             Ok(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))

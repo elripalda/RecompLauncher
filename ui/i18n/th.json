@@ -3917,5 +3917,22 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Tester Mode": "โหมดผู้ทดสอบ",
+ "Tester Games": "เกมสำหรับผู้ทดสอบ",
+ "Show Tester Games": "แสดงเกมสำหรับผู้ทดสอบ",
+ "Refresh Tester Games": "รีเฟรชเกมสำหรับผู้ทดสอบ",
+ "Tester Games updated.": "อัปเดตเกมสำหรับผู้ทดสอบแล้ว",
+ "Tester Games are hidden.": "ซ่อนเกมสำหรับผู้ทดสอบอยู่",
+ "Updated just now": "เพิ่งอัปเดต",
+ "Updating…": "กำลังอัปเดต…",
+ "Version {v} · Sent by {who}": "เวอร์ชัน {v} · ส่งโดย {who}",
+ "Nothing to Test Right Now": "ยังไม่มีอะไรให้ทดสอบ",
+ "Turned Off": "ปิดอยู่",
+ "Games the team sends to testers show here and in your Catalog.": "เกมที่ทีมส่งให้ผู้ทดสอบจะแสดงที่นี่และในแคตตาล็อกของคุณ",
+ "Turn on Show Tester Games to see them.": "เปิด แสดงเกมสำหรับผู้ทดสอบ เพื่อดูเกมเหล่านี้",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "เกมที่ทีมส่งให้คุณทดสอบจะแสดงในแคตตาล็อกพร้อมป้ายผู้ทดสอบ ก่อนที่คนอื่นจะเห็น ติดตั้ง เล่น และลองตั้งค่าง่ายได้เหมือนเกมทั่วไป",
+ "Couldn't keep the tester list on this PC.": "ไม่สามารถเก็บรายการผู้ทดสอบไว้ในพีซีเครื่องนี้",
+ "1 min ago": "1 นาทีที่แล้ว",
+ "{n} min ago": "{n} นาทีที่แล้ว"
 }

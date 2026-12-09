@@ -39,6 +39,8 @@ async function loadAccount(fresh) {
   if (typeof sponsAccountOff === 'function' && sponsAccountOff() !== sponsWas) render(true);
   // Signed in and not asked yet: cloud saves for every game, or only the ones they pick.
   askCloudAll();
+  // A tester: their tester list, fresh once per launch (tester.js).
+  if (fresh && typeof window.testerSync === 'function') window.testerSync();
 }
 
 // ---------- your reports ----------

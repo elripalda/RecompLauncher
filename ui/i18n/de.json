@@ -3917,5 +3917,22 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Tester Mode": "Tester-Modus",
+ "Tester Games": "Tester-Spiele",
+ "Show Tester Games": "Tester-Spiele anzeigen",
+ "Refresh Tester Games": "Tester-Spiele aktualisieren",
+ "Tester Games updated.": "Tester-Spiele aktualisiert.",
+ "Tester Games are hidden.": "Tester-Spiele sind ausgeblendet.",
+ "Updated just now": "Gerade aktualisiert",
+ "Updating…": "Wird aktualisiert…",
+ "Version {v} · Sent by {who}": "Version {v} · Gesendet von {who}",
+ "Nothing to Test Right Now": "Gerade nichts zu testen",
+ "Turned Off": "Ausgeschaltet",
+ "Games the team sends to testers show here and in your Catalog.": "Spiele, die das Team an Tester schickt, erscheinen hier und in deinem Katalog.",
+ "Turn on Show Tester Games to see them.": "Schalte Tester-Spiele anzeigen ein, um sie zu sehen.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Spiele, die dir das Team zum Testen schickt, erscheinen mit einem Tester-Schild in deinem Katalog, bevor jemand anderes sie sehen kann. Installiere, spiele und probiere die Einfache Einrichtung aus wie bei jedem Spiel.",
+ "Couldn't keep the tester list on this PC.": "Die Tester-Liste konnte auf diesem PC nicht gespeichert werden.",
+ "1 min ago": "vor 1 Min.",
+ "{n} min ago": "vor {n} Min."
 }

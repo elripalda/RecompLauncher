@@ -3917,5 +3917,22 @@
  "Report This Profile": "Signaler ce Profil",
  "Top Games": "Jeux Principaux",
  "Unlocked an achievement in {game}": "A débloqué un succès dans {game}",
- "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra"
+ "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra",
+ "Tester Mode": "Mode Testeur",
+ "Tester Games": "Jeux Testeur",
+ "Show Tester Games": "Afficher les jeux Testeur",
+ "Refresh Tester Games": "Actualiser les jeux Testeur",
+ "Tester Games updated.": "Jeux Testeur actualisés.",
+ "Tester Games are hidden.": "Les jeux Testeur sont masqués.",
+ "Updated just now": "Mis à jour à l'instant",
+ "Updating…": "Mise à jour…",
+ "Version {v} · Sent by {who}": "Version {v} · Envoyé par {who}",
+ "Nothing to Test Right Now": "Rien à tester pour le moment",
+ "Turned Off": "Désactivé",
+ "Games the team sends to testers show here and in your Catalog.": "Les jeux que l'équipe envoie aux testeurs apparaissent ici et dans votre Catalogue.",
+ "Turn on Show Tester Games to see them.": "Activez Afficher les jeux Testeur pour les voir.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Les jeux que l'équipe vous envoie à tester apparaissent dans votre Catalogue avec l'étiquette Testeur, avant que quiconque ne puisse les voir. Installez, jouez et essayez la Configuration facile comme pour n'importe quel jeu.",
+ "Couldn't keep the tester list on this PC.": "Impossible d'enregistrer la liste Testeur sur ce PC.",
+ "1 min ago": "il y a 1 min",
+ "{n} min ago": "il y a {n} min"
 }

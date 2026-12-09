@@ -3917,5 +3917,22 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Tester Mode": "テスターモード",
+ "Tester Games": "テスター用ゲーム",
+ "Show Tester Games": "テスター用ゲームを表示",
+ "Refresh Tester Games": "テスター用ゲームを更新",
+ "Tester Games updated.": "テスター用ゲームを更新しました。",
+ "Tester Games are hidden.": "テスター用ゲームは非表示です。",
+ "Updated just now": "たった今更新",
+ "Updating…": "更新中…",
+ "Version {v} · Sent by {who}": "バージョン {v} · 送信者：{who}",
+ "Nothing to Test Right Now": "今はテストするものがありません",
+ "Turned Off": "オフ",
+ "Games the team sends to testers show here and in your Catalog.": "チームがテスターに送ったゲームは、こことカタログに表示されます。",
+ "Turn on Show Tester Games to see them.": "見るには「テスター用ゲームを表示」をオンにしてください。",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "チームがテスト用に送ったゲームは、ほかの誰よりも先にテスタータグ付きでカタログに表示されます。ほかのゲームと同じようにインストールしてプレイし、かんたんセットアップを試してください。",
+ "Couldn't keep the tester list on this PC.": "このPCにテスターリストを保存できませんでした。",
+ "1 min ago": "1 分前",
+ "{n} min ago": "{n} 分前"
 }
