@@ -3918,5 +3918,22 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "لم يعد Android يسمح للمشغّل بدخول مجلد هذه اللعبة. اربطه مرة أخرى من الحفظ.",
+ "Android doesn't let the launcher link this game's folder.": "لا يسمح Android للمشغّل بربط مجلد هذه اللعبة.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "يحتفظ Android بمجلدات هذه الألعاب لنفسها. اختر مجلد كل لعبة مرة واحدة وسيحفظ المشغّل نسخًا من حفظها مثل أي لعبة أخرى.",
+ "Android shows its folder picker next. Here's what to pick:": "سيعرض Android الآن منتقي المجلدات. هذا ما تختاره:",
+ "If it has a folder named save or saves, open it.": "إذا كان فيه مجلد باسم save أو saves فافتحه.",
+ "Keeps its saves in its own folder": "تحفظ ملفاتها في مجلدها الخاص",
+ "Link Saves": "ربط الحفظ",
+ "Link Their Saves": "اربط حفظها",
+ "Linked. Backing up its saves…": "تم الربط. جارٍ نسخ حفظها…",
+ "Open the menu at the top left and choose {name}.": "افتح القائمة في أعلى اليسار واختر {name}.",
+ "Press Use This Folder, then Allow.": "اضغط استخدام هذا المجلد، ثم سماح.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "هذا المجلد فيه اللعبة كلها، لا الحفظ فقط. افتح مجلد الحفظ بداخله واختره.",
+ "That folder isn't this game's. Pick the game's own folder.": "هذا المجلد ليس لهذه اللعبة. اختر مجلد اللعبة نفسها.",
+ "The picker opens in the game's folder.": "يُفتح المنتقي في مجلد اللعبة.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "يمكن لمطوريها إضافة باب الحفظ من RecompLauncher، وعندها يظهر حفظها هنا.",
+ "Unlink Folder": "إلغاء ربط المجلد",
+ "Unlinked. Its copies stay.": "تم إلغاء الربط. تبقى النسخ."
 }

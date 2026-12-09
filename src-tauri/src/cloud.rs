@@ -753,7 +753,9 @@ fn android_side(entry: &Value) -> &Value {
 /// restore puts each of the copy's save folders in this device's folder at the same place in the list.
 fn cloud_id(st: &App, id: &str) -> String {
     let android = cfg!(target_os = "android");
-    let has_door = !crate::door::templates(id).is_empty();
+    // A door only, never a linked folder: the player picked that folder, so it can't be known to
+    // hold the same files, in the same place, as the PC build's.
+    let has_door = crate::door::has_door(id);
     let shared = android && catalog::app(&crate::cached_catalog(st), id).is_some_and(|e| shares_saves(e, has_door));
     cloud_id_for(id, android && !shared)
 }
@@ -2194,6 +2196,9 @@ fn overview(app: &AppHandle) -> Value {
             "cloudOn": g.cloud, "synced": state.synced_hash, "pending": state.pending.is_some(), "found": found,
             // False: nobody has said where it saves, so nothing of it is backed up.
             "known": !spots.is_empty(),
+            // Android: the player linked the game's folder, or can link it (door.rs). Never on a PC.
+            "linked": crate::door::linked(&id),
+            "linkable": crate::door::linkable(&id),
             "state": state.sync_state(g.cloud == Some(true), signed),
         }));
     }

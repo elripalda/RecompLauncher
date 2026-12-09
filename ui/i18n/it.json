@@ -3917,5 +3917,22 @@
  "Report This Profile": "Segnala Questo Profilo",
  "Top Games": "Giochi Principali",
  "Unlocked an achievement in {game}": "Ha sbloccato un obiettivo in {game}",
- "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra"
+ "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android non lascia più entrare il launcher nella cartella di questo gioco. Collegala di nuovo da Salvataggi.",
+ "Android doesn't let the launcher link this game's folder.": "Android non lascia collegare al launcher la cartella di questo gioco.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android tiene le cartelle di questi giochi per sé. Scegli una volta la cartella di ognuno e il launcher fa la copia dei salvataggi come per ogni altro gioco.",
+ "Android shows its folder picker next. Here's what to pick:": "Ora Android mostra il suo selettore di cartelle. Ecco cosa scegliere:",
+ "If it has a folder named save or saves, open it.": "Se ha una cartella chiamata save o saves, aprila.",
+ "Keeps its saves in its own folder": "Tiene i salvataggi nella sua cartella",
+ "Link Saves": "Collega Salvataggi",
+ "Link Their Saves": "Collega i Loro Salvataggi",
+ "Linked. Backing up its saves…": "Collegata. Copia dei salvataggi in corso…",
+ "Open the menu at the top left and choose {name}.": "Apri il menu in alto a sinistra e scegli {name}.",
+ "Press Use This Folder, then Allow.": "Premi Usa questa cartella, poi Consenti.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Quella cartella contiene tutto il gioco, non solo i salvataggi. Apri la cartella dei salvataggi e scegli quella.",
+ "That folder isn't this game's. Pick the game's own folder.": "Quella cartella non è di questo gioco. Scegli la cartella del gioco stesso.",
+ "The picker opens in the game's folder.": "Il selettore si apre nella cartella del gioco.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "I loro sviluppatori possono aggiungere la porta dei salvataggi di RecompLauncher, e allora i salvataggi compaiono qui.",
+ "Unlink Folder": "Scollega Cartella",
+ "Unlinked. Its copies stay.": "Scollegata. Le copie restano."
 }

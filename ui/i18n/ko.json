@@ -3917,5 +3917,22 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android가 더 이상 런처를 이 게임의 폴더에 들여보내지 않아요. 세이브에서 다시 연결하세요.",
+ "Android doesn't let the launcher link this game's folder.": "Android가 런처의 이 게임 폴더 연결을 허용하지 않아요.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android는 이 게임들의 폴더를 다른 앱에 열어 주지 않아요. 게임마다 폴더를 한 번 고르면 다른 게임처럼 세이브를 백업해요.",
+ "Android shows its folder picker next. Here's what to pick:": "이제 Android 폴더 선택 화면이 열려요. 이렇게 고르세요:",
+ "If it has a folder named save or saves, open it.": "save 또는 saves라는 폴더가 있으면 여세요.",
+ "Keeps its saves in its own folder": "자기 폴더에 세이브를 보관해요",
+ "Link Saves": "세이브 연결",
+ "Link Their Saves": "세이브 연결하기",
+ "Linked. Backing up its saves…": "연결했어요. 세이브를 백업하는 중…",
+ "Open the menu at the top left and choose {name}.": "왼쪽 위 메뉴를 열고 {name}을(를) 고르세요.",
+ "Press Use This Folder, then Allow.": "이 폴더 사용을 누른 다음 허용을 누르세요.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "그 폴더에는 세이브만이 아니라 게임 전체가 있어요. 안의 세이브 폴더를 열어 그 폴더를 고르세요.",
+ "That folder isn't this game's. Pick the game's own folder.": "그 폴더는 이 게임의 것이 아니에요. 게임 자신의 폴더를 고르세요.",
+ "The picker opens in the game's folder.": "선택 화면이 게임 폴더에서 열려요.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "개발자가 RecompLauncher의 세이브 도어를 추가하면 세이브가 여기에 나타나요.",
+ "Unlink Folder": "폴더 연결 해제",
+ "Unlinked. Its copies stay.": "연결을 해제했어요. 복사본은 남아요."
 }
