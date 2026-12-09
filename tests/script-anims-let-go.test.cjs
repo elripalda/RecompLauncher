@@ -241,15 +241,13 @@ function backPage() {
   return { ...p, out: () => out, draws: () => draws };
 }
 
-test('going back draws the page once, and its fade is let go once that page has taken its place', () => {
-  const { c, time, out, draws } = backPage();
+// With the page-change fix (no fade on Back), going back starts no animation at all, so there's
+// nothing left to let go.
+test('going back draws the page at once, with no fade to let go', () => {
+  const { c, out, draws } = backPage();
   c.back();
-  assert.equal(draws(), 0);
-  out().end();
   assert.equal(draws(), 1);
-  time.tick(0);
-  assert.equal(out().cancels, 1);
-  assert.equal(draws(), 1);
+  assert.equal(out(), null);
   assert.equal(c.S.view, 'roms');
 });
 
