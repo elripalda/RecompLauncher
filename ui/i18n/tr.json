@@ -3917,5 +3917,8 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Hide Unlocked": "Açılanları Gizle",
+ "Show only the achievements you still need.": "Yalnızca henüz almadığın başarımları göster.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Buradaki tüm başarımlar sende. Görmek için Açılanları Gizle’yi kapat."
 }

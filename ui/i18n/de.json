@@ -3917,5 +3917,8 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Hide Unlocked": "Freigeschaltete ausblenden",
+ "Show only the achievements you still need.": "Zeigt nur die Erfolge, die dir noch fehlen.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Du hast hier jeden Erfolg. Schalte „Freigeschaltete ausblenden“ aus, um sie zu sehen."
 }

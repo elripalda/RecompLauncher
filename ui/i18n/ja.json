@@ -3917,5 +3917,8 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Hide Unlocked": "解除済みを隠す",
+ "Show only the achievements you still need.": "まだ取っていない実績だけを表示します。",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "ここの実績はすべて解除済みです。見るには「解除済みを隠す」をオフにしてください。"
 }
