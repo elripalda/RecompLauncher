@@ -6640,6 +6640,8 @@ async function refreshState() {
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();
+  // The saved settings are known now: a tester's list follows the saved switch, even if sign-in came first.
+  if (typeof testerSync === 'function') testerSync();
   document.body.classList.toggle('linux', S.os === 'linux');
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
@@ -6716,10 +6718,13 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases();
   try { await loadCatalog(false); } catch (e) { return; }
+  const changed = approvedReleases() !== before;
+  // An update check that read the older releases can't act on them from here on.
+  if (changed) updateCheckRevision++;
   // A listing that just arrived (a tester's build, a new release) shows its Easy Setup in the same redraw.
   await loadEasy(true);
   render(true);
-  if (approvedReleases() === before) return;
+  if (!changed) return;
   await afterCatalog();
 });
 // A Forgejo project's own setup file came in: Easy Setup can show for it now.

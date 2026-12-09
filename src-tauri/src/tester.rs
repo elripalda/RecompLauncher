@@ -68,7 +68,13 @@ fn keep_if_unchanged(dir: &Path, asked: u64, list: &Value) -> std::io::Result<bo
 /// the catalog's (it went live); one it only announces (Coming soon) gives way to the tester build, so
 /// the tester can install it. One entry per id either way.
 pub fn merge(dir: &Path, cat: &mut Value) {
-    let list = on_disk(dir);
+    // The website sends tester entries as it writes the catalog: their hosts are read the same way.
+    let mut sent = json!({ "apps": on_disk(dir) });
+    crate::catalog::mark_hosts(&mut sent);
+    let list = match sent["apps"].take() {
+        Value::Array(l) => l,
+        _ => Vec::new(),
+    };
     if list.is_empty() {
         return;
     }
@@ -171,6 +177,17 @@ mod tests {
         let mut cat = json!({"apps":[]});
         merge(&d, &mut cat);
         assert!(cat["apps"].as_array().unwrap().is_empty(), "off: gone");
+    }
+
+    #[test]
+    fn a_tester_entrys_host_is_read_like_the_catalogs() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir();
+        keep(&d, &json!({"apps":[{"id":"fj","host":"forgejo","repo":"Git.Example.com/owner/game"}]})).unwrap();
+        let mut cat = json!({"apps":[]});
+        merge(&d, &mut cat);
+        assert_eq!(cat["apps"][0]["repo"], "forgejo:git.example.com/owner/game");
+        forget(&d);
     }
 
     #[test]
