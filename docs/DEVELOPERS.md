@@ -1077,8 +1077,8 @@ the Ship of Harkinian family are built in, so leave this out for those.
   mods with a `mod.ini`: they're copied next to your executable and switched on in `ModsDB.ini`, and
   `user` names your folder in `AppData\Roaming` that holds `cpkredir.ini`.
 - `folder` is for games whose mods are plain files (replacement files, texture packs, patches):
-  each mod becomes a folder of its own in a `mods` folder next to your executable, and your game
-  reads each folder there as one mod. A mod that comes wrapped in a single folder has that folder's
+  each mod becomes a folder of its own in your game's mods folder, and your game reads each folder
+  there as one mod. That's `folders.mods` in your recomplauncher.json, or `{data}/mods` without one. A mod that comes wrapped in a single folder has that folder's
   contents copied, so it isn't one folder deeper. Nothing else is needed:
   `"mods": {"gamebanana": 12345, "loader": "folder"}`.
 

@@ -907,7 +907,7 @@
             "hmm",
             "folder"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable), hmm (Hedge Mod Manager mods with a mod.ini, needs 'user') or folder (each mod a folder of its own in a mods folder next to the executable)."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable), hmm (Hedge Mod Manager mods with a mod.ini, needs 'user') or folder (each mod a folder of its own in the game's mods folder: folders.mods, or {data}/mods without one)."
         },
         "user": {
           "type": "string",
