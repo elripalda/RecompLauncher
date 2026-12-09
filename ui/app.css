@@ -2386,7 +2386,12 @@ button.choice:hover,button.choice:focus-visible{border-color:var(--cyan)}
 @keyframes glowIn{from{opacity:0;transform:scale(.9)}to{opacity:.55;transform:scale(1)}}
 .poster.wide .wbg{filter:none;transform:none;inset:-4%;width:108%;height:108%}
 .gp-amb img{inset:auto;left:-120px;top:-120px;width:calc((100% + 240px) / 6);height:calc((100% + 240px) / 6);transform:scale(6);transform-origin:0 0;filter:blur(15px) saturate(1.5)}
-#main.scrolling>*,#main.scrolling .viewport>.track{pointer-events:none}
+/* The sheet over the page while it scrolls (scrollShield in app.js): it stays at the bottom of the
+   page's view, and covers the view only then. It's above the page's own layers and below the
+   window's top bar, scrollbar and menus. */
+rl-shield{display:flow-root;position:sticky;bottom:0;height:0;z-index:18;pointer-events:none}
+rl-shield>i{position:absolute;left:0;right:0;bottom:0;display:none;pointer-events:auto}
+rl-shield.on>i{display:block}
 /* Big grids: tiles out of view aren't drawn at all until they scroll in. */
 #main .grid>.tile{content-visibility:auto;contain-intrinsic-size:auto 320px;overflow-clip-margin:24px}
 /* A shelf's tiles out of view aren't drawn either. The first one stays drawn: it gives the
