@@ -190,8 +190,8 @@ fn save_url(action: &str) -> String {
 
 /// The account's cloud saves are full (the site answered 413): no copies go up on their own until
 /// a saves list shows room for the one refused, or an hour passes. Said once, not on every try.
-/// (When it said so, the size of the copy it refused.)
-static FULL: Mutex<Option<(std::time::Instant, u64)>> = Mutex::new(None);
+/// (When it said so, on the clock that counts sleep, and the size of the copy it refused.)
+static FULL: Mutex<Option<(crate::clock::Mark, u64)>> = Mutex::new(None);
 static FULL_TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 // No size here: the site sets it (300 MB now) and says it in its own answer.
 const FULL_TEXT: &str = "Your cloud saves are full. The newest save of each game is always kept, so make room by deleting another game's cloud saves on your account page at recomplauncher.com. Your saves stay on this PC.";
@@ -210,7 +210,7 @@ fn full_now() -> bool {
 }
 
 fn set_full(size: u64) {
-    *FULL.lock().unwrap() = Some((std::time::Instant::now(), size));
+    *FULL.lock().unwrap() = Some((crate::clock::Mark::now(), size));
 }
 
 /// A saves list says how much room is left: enough for the copy that was refused, and uploads
@@ -231,8 +231,9 @@ fn is_full(e: &Error) -> bool {
 }
 
 /// A copy that didn't go up whole (cut off, too slow, "didn't arrive whole"): tried again after 1,
-/// 5, 15 and then 60 minutes, so at most a few tries an hour, whatever else asks for it.
-static TRIES: Mutex<Option<std::collections::HashMap<String, (u32, std::time::Instant)>>> = Mutex::new(None);
+/// 5, 15 and then 60 minutes, so at most a few tries an hour, whatever else asks for it. The next try
+/// is on the clock that counts sleep: a wait that ran out while the PC slept is over when it wakes.
+static TRIES: Mutex<Option<std::collections::HashMap<String, (u32, crate::clock::Mark)>>> = Mutex::new(None);
 const UPLOAD_WAITS: [u64; 4] = [60, 300, 900, 3600];
 
 fn copy_key(id: &str, name: &str) -> String {
@@ -243,23 +244,23 @@ fn copy_key(id: &str, name: &str) -> String {
 fn copy_wait_left(id: &str, name: &str) -> Option<u64> {
     let t = TRIES.lock().unwrap();
     let (_, next) = t.as_ref()?.get(&copy_key(id, name))?;
-    let left = next.saturating_duration_since(std::time::Instant::now()).as_secs();
+    let left = next.saturating_duration_since(crate::clock::Mark::now()).as_secs();
     (left > 0).then_some(left)
 }
 
 /// The soonest any copy waiting this way may be tried again.
 fn next_copy_try() -> Option<u64> {
     let t = TRIES.lock().unwrap();
-    let now = std::time::Instant::now();
+    let now = crate::clock::Mark::now();
     t.as_ref()?.values().map(|(_, next)| next.saturating_duration_since(now).as_secs()).min()
 }
 
 fn copy_failed(id: &str, name: &str, why: &str) -> u64 {
     let mut t = TRIES.lock().unwrap();
-    let e = t.get_or_insert_with(Default::default).entry(copy_key(id, name)).or_insert((0, std::time::Instant::now()));
+    let e = t.get_or_insert_with(Default::default).entry(copy_key(id, name)).or_insert((0, crate::clock::Mark::now()));
     e.0 = e.0.saturating_add(1);
     let secs = UPLOAD_WAITS[(e.0 as usize - 1).min(UPLOAD_WAITS.len() - 1)];
-    e.1 = std::time::Instant::now() + std::time::Duration::from_secs(secs);
+    e.1 = crate::clock::Mark::now() + std::time::Duration::from_secs(secs);
     crate::trail::note(format!("Cloud saves: upload of {id} failed ({why}), next try in {secs}s"));
     secs
 }
@@ -1374,7 +1375,7 @@ fn retry_pending_later(app: &AppHandle) {
         // The site's own rest, or the soonest a copy that failed may be tried again.
         let wait = crate::net::wait_left(&save_url("save-put")).max(next_copy_try().unwrap_or((30u64 << n).min(3600)));
         crate::trail::note(format!("Cloud saves: waiting uploads tried again in {wait}s"));
-        tokio::time::sleep(crate::net::spread(wait, 0.3)).await;
+        crate::clock::wait(crate::net::spread(wait, 0.3)).await;
         RETRY_PLANNED.store(false, std::sync::atomic::Ordering::SeqCst);
         if paused() {
             return;
@@ -2001,7 +2002,8 @@ fn sync_status(app: &AppHandle, id: &str) -> Res<Value> {
 /// synced save) asks anew, since the list it kept may be the one it just changed. Each list is the
 /// account's it was asked for (account_uid), and only that account gets it back.
 struct Peek {
-    at: std::time::Instant,
+    /// On the clock that counts sleep: a list kept before the PC slept is old when it wakes.
+    at: crate::clock::Mark,
     synced: String,
     account: String,
     list: Vec<CloudCopy>,
@@ -2019,7 +2021,7 @@ fn peeked(id: &str, synced: &str, account: &str) -> Option<Vec<CloudCopy>> {
 /// `account` is who was signed in when the list was asked for: a reply that comes after a switch
 /// stays that account's.
 fn keep_peek(id: &str, synced: &str, account: &str, list: &[CloudCopy]) {
-    let peek = Peek { at: std::time::Instant::now(), synced: synced.to_string(), account: account.to_string(), list: list.to_vec() };
+    let peek = Peek { at: crate::clock::Mark::now(), synced: synced.to_string(), account: account.to_string(), list: list.to_vec() };
     PEEKED.lock().unwrap().get_or_insert_with(Default::default).insert(id.to_string(), peek);
 }
 
@@ -2508,7 +2510,7 @@ pub fn watch_inbox(app: AppHandle) {
                     }
                 }
             }
-            tokio::time::sleep(crate::net::spread(INBOX_EVERY, 0.2)).await;
+            crate::clock::wait(crate::net::spread(INBOX_EVERY, 0.2)).await;
         }
     });
 }
@@ -2634,8 +2636,8 @@ mod account_tests {
         sign_in_for_tests(&dir.0, "a");
         keep_peek("peek-kept", "", &account_uid(&dir.0), &other_pcs_save());
         assert_eq!(badge_list(&dir.0, "peek-kept").map(|l| l.len()), Some(1));
-        // Older than PEEK_REST, it's asked again. (A PC up for less than that has no such Instant.)
-        if let Some(old) = std::time::Instant::now().checked_sub(PEEK_REST) {
+        // Older than PEEK_REST, it's asked again. (A PC up for less than that has no such mark.)
+        if let Some(old) = crate::clock::Mark::now().checked_sub(PEEK_REST) {
             PEEKED.lock().unwrap().as_mut().unwrap().get_mut("peek-kept").unwrap().at = old;
             assert!(badge_list(&dir.0, "peek-kept").is_none());
         }

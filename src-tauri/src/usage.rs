@@ -344,7 +344,7 @@ fn plan_flush(app: &AppHandle) {
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(crate::net::spread(600, 0.5)).await;
+        crate::clock::wait(crate::net::spread(600, 0.5)).await;
         FLUSH_PLANNED.store(false, std::sync::atomic::Ordering::SeqCst);
         let _ = send_pending(&app.state::<App>()).await;
     });

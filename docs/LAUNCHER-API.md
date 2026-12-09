@@ -221,6 +221,10 @@ Coming Soon ids are kept as `seen_soon` in the library file). It follows the Not
 - Pushes: each launcher waits a random time of up to 15 minutes before acting on one, and acts on
   each kind at most every 30 minutes (the list, every hour).
 
+These times, and the rests below, count time the PC spends asleep (clock.rs): a check that came due
+while it slept goes within a minute of waking (once, not once for every time it would have gone), and
+a rest that ran out while the PC slept is over when it wakes.
+
 When the server doesn't answer, times out, or answers 403, 408, 429 or 5xx, the launcher stops
 asking it for 30 seconds, then 1, 2, 4 minutes and so on up to an hour, each with a random part, and
 works from its copies on disk meanwhile (the window shows "Offline"). `Retry-After` on a 429 or 503

@@ -19,6 +19,7 @@ pub mod art;
 pub mod assets;
 pub mod boot;
 pub mod catalog;
+pub mod clock;
 pub mod cloud;
 pub mod devtools;
 pub mod display;
@@ -11732,7 +11733,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     let mut told = String::new();
                     loop {
-                        tokio::time::sleep(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
+                        clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
                         let st = h.state::<App>();
                         if let Some(v) = newer_launcher(&st, 0, false).await {
                             let ver = str_of(&v, "version").to_string();
@@ -11756,7 +11757,7 @@ pub fn run() {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     loop {
-                        tokio::time::sleep(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
+                        clock::wait(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
                         if !h.state::<App>().lib.lock().unwrap().settings.check_updates {
                             continue;
                         }

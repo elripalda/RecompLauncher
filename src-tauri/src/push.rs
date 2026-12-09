@@ -14,10 +14,11 @@
 //! every six hours, whatever arrives. Anything not understood is ignored. Nothing is asked while the site is resting after
 //! trouble. "Look for updates when the launcher opens" off in Settings turns the listening off too.
 
+use crate::clock::Mark;
 use crate::App;
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 
 #[derive(Debug, PartialEq)]
@@ -109,7 +110,7 @@ fn repo_for(st: &App, g: &crate::library::Installed) -> String {
 }
 
 async fn act(app: AppHandle, p: Push) {
-    tokio::time::sleep(spread()).await;
+    crate::clock::wait(spread()).await;
     match p {
         Push::Launcher => {
             let st = app.state::<App>();
@@ -141,17 +142,18 @@ async fn act(app: AppHandle, p: Push) {
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut wait = 5u64;
-        let mut last: HashMap<String, Instant> = HashMap::new();
+        // When each kind was last acted on, on the clock that counts sleep (clock.rs).
+        let mut last: HashMap<String, Mark> = HashMap::new();
         loop {
             if !on(&app) {
-                tokio::time::sleep(Duration::from_secs(300)).await;
+                crate::clock::wait(Duration::from_secs(300)).await;
                 continue;
             }
             let Some(url) = channel(&app).await else {
-                tokio::time::sleep(Duration::from_secs(1800)).await;
+                crate::clock::wait(Duration::from_secs(1800)).await;
                 continue;
             };
-            let began = Instant::now();
+            let began = Mark::now();
             let st = app.state::<App>();
             let resp = st.http.get(&url).header("Accept", "text/event-stream").send().await;
             if let Ok(mut r) = resp.and_then(|r| r.error_for_status()) {
@@ -175,7 +177,7 @@ pub fn start(app: AppHandle) {
                         if last.len() > 200 {
                             last.retain(|_, t| t.elapsed() < Duration::from_secs(6 * 3600));
                         }
-                        last.insert(key, Instant::now());
+                        last.insert(key, Mark::now());
                         tauri::async_runtime::spawn(act(app.clone(), p));
                     }
                     if buf.len() > 65_536 {
@@ -187,7 +189,7 @@ pub fn start(app: AppHandle) {
                 }
             }
             wait = if began.elapsed() > Duration::from_secs(120) { 5 } else { (wait * 2).min(600) };
-            tokio::time::sleep(Duration::from_secs(wait) + little()).await;
+            crate::clock::wait(Duration::from_secs(wait) + little()).await;
         }
     });
 }
