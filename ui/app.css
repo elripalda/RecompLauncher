@@ -1328,10 +1328,19 @@ body.light .dev-json{background:rgba(0,0,0,.05)}
 .gp.noart .gp-cover{display:none}
 .oob-win{position:absolute;top:6px;right:4px}
 
-/* Out of sight: nothing moves until the window is back. The hero also rests when another window
+/* Out of sight: nothing loops until the window is back. The hero also rests when another window
    is in front of the launcher, so an unfocused/covered window doesn't keep drawing its zoom.
-   Animations that end are put at their end meanwhile (settleAnims in app.js). */
-body.away *,body.away *::before,body.away *::after,body.unfocused *,body.unfocused *::before,body.unfocused *::after,body.idle *,body.idle *::before,body.idle *::after{animation-play-state:paused!important}
+   A looping animation is held to one round: one that has been going for a while stops at once,
+   one that has only just started finishes its round. One that runs once (a page, a toast or a
+   cover coming in) is left alone and plays as it would: paused, a page drawn meanwhile waited on
+   its first frame, invisible, until the window was back; shortened to nothing, one drawn just
+   before the launcher woke showed whole and then faded in again once its timing came back. The
+   big slow backdrops are held where they are instead, so they don't jump when the launcher rests
+   and again when it's back. Styles alone do this: WebKit keeps every animation the page's script
+   touches (even just listing them), with the part of the page it was on, until a late clean-up,
+   so ending them from script made memory grow with each page drawn while the launcher rested. */
+body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after,body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after,body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after{animation-iteration-count:1!important}
+body.away :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.unfocused :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.idle :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c){animation-play-state:paused!important}
 body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 
 /* ---------- 0.9: account and cloud saves ---------- */
