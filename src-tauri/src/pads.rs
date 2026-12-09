@@ -393,7 +393,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
             // tap between two checks would be missed.
             let playing = PLAYING.load(Ordering::Relaxed);
-            std::thread::sleep(std::time::Duration::from_millis(if idle() { 60 } else if playing && !FOCUSED.load(Ordering::Relaxed) { 25 } else { 10 }));
+            std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
         }
         READY.store(false, Ordering::Relaxed);
         LOOKED.store(false, Ordering::Relaxed);
@@ -684,8 +684,21 @@ pub static STICK: AtomicBool = AtomicBool::new(true);
 /// The player wants the quick menu over games (Settings, While Playing).
 pub static QUICK_MENU: AtomicBool = AtomicBool::new(true);
 
-fn idle() -> bool {
-    !FOCUSED.load(Ordering::Relaxed) && !PLAYING.load(Ordering::Relaxed)
+/// How long SDL's thread rests between two checks (see `read_sdl`).
+fn pause(none_open: bool, focused: bool, playing: bool) -> std::time::Duration {
+    // With no controller connected there's nothing to read: SDL only has to notice one being
+    // plugged in, and four checks a second do that. Checking every 10 ms kept a core 1% busy for
+    // as long as the launcher was open, for every player without a controller.
+    if none_open {
+        return std::time::Duration::from_millis(250);
+    }
+    if !focused && !playing {
+        return std::time::Duration::from_millis(60);
+    }
+    if playing && !focused {
+        return std::time::Duration::from_millis(25);
+    }
+    std::time::Duration::from_millis(10)
 }
 
 pub fn connected() -> Vec<Pad> {
@@ -901,6 +914,26 @@ mod tests {
         // Nothing plugged in at the start: elsewhere the window reads them itself; on Windows it
         // stays out all the same.
         assert_eq!(t.news(true, 0), Some(cfg!(windows)));
+    }
+
+    #[test]
+    fn with_no_controller_connected_sdl_only_looks_for_one_four_times_a_second() {
+        assert_eq!(pause(true, true, false), std::time::Duration::from_millis(250));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_10_ms_while_the_launcher_has_focus() {
+        assert_eq!(pause(false, true, false), std::time::Duration::from_millis(10));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_25_ms_while_a_game_has_focus() {
+        assert_eq!(pause(false, false, true), std::time::Duration::from_millis(25));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_60_ms_while_the_launcher_waits_in_the_background() {
+        assert_eq!(pause(false, false, false), std::time::Duration::from_millis(60));
     }
 
     #[test]
