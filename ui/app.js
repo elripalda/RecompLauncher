@@ -9268,7 +9268,9 @@ const crashReport = (c) => {
   const url = /((?<![\w+.-])(?!file:)[A-Za-z][\w+.-]*:\/\/[^\/\s"'<>]+[^\s"'<>]*)/i;
   const home = (s) => String(s || '').split(url).map((p, i) => (i % 2 ? p : hide(p))).join('');
   const reason = String(c.reason || '').replace(/\s+/g, ' ').trim();
-  const title = `Crash: ${reason.length > 80 ? `${reason.slice(0, 79)}…` : reason}`;
+  // Cut between characters: half an emoji can't be put in an address.
+  const reasonChars = Array.from(reason);
+  const title = `Crash: ${reasonChars.length > 80 ? `${reasonChars.slice(0, 79).join('')}…` : reason}`;
   const head = [c.note ? `**What happened:** ${c.note}` : '**What happened:** ', '',
     `- RecompLauncher: ${c.version}`, `- System: ${c.os}`, `- Graphics card: ${c.gpu || 'unknown'}`,
     ...(c.game ? [`- Game: ${c.game}`] : []), ...(c.exit ? [`- ${c.exit}`] : [])];

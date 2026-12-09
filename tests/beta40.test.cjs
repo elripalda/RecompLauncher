@@ -73,6 +73,11 @@ test('the clipboard gets the whole excerpt when the note is too long for an addr
   assert.match(r.body, /Last 2 lines of ~\\Games\\a-game\\log\.txt:\n```text\nfirst\nlast\n```/);
 });
 
+test('a long game name ending in an emoji is cut between characters in the title', () => {
+  const url = ghCrashUrl(crash([], { reason: `${'a'.repeat(78)}😀 closed with code 1`, file: null, text: null }));
+  assert.equal(parts(url).title, `Crash: ${'a'.repeat(78)}😀…`);
+});
+
 test('a long line of emoji is cut between characters, so the address can be made', () => {
   const url = ghCrashUrl(crash(['😀'.repeat(5000) + 'ab']));
   assert.ok(url.length <= 8000, url.length);
