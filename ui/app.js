@@ -3294,7 +3294,8 @@ function reviewsModal(id, verdict) {
     if (shown.length) return shown.map(repItem).join('');
     return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
   };
-  const sysChips = () => (systems.length > 1 ? `<div class="rep-filter rep-sysf" role="group" aria-label="${esc(t('System'))}"><button type="button" class="chip${sys ? '' : ' on'}" data-x="sys" data-s="">${esc(t('All Systems'))}</button>${systems.map((k) => `<button type="button" class="chip${sys === k ? ' on' : ''}" data-x="sys" data-s="${k}">${k === 'deck' ? DECK_ICON(13) : osIcon(k)}${esc(REP_SYS[k])} <b>${fmtNum(sysN[k])}</b></button>`).join('')}</div>` : '');
+  // Each chip has its own id, so after a redraw a controller's focus comes back to the same chip (padSig).
+  const sysChips = () => (systems.length > 1 ? `<div class="rep-filter rep-sysf" role="group" aria-label="${esc(t('System'))}"><button type="button" class="chip${sys ? '' : ' on'}" id="rva-sys-all" data-x="sys" data-s="">${esc(t('All Systems'))}</button>${systems.map((k) => `<button type="button" class="chip${sys === k ? ' on' : ''}" id="rva-sys-${k}" data-x="sys" data-s="${k}">${k === 'deck' ? DECK_ICON(13) : osIcon(k)}${esc(REP_SYS[k])} <b>${fmtNum(sysN[k])}</b></button>`).join('')}</div>` : '');
   const chips = () => (sc.v ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '') + sysChips();
   const site = SITE + '/game/' + encodeURIComponent(id);
   const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
