@@ -3917,5 +3917,11 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Accent Color": "アクセントカラー",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "ボタンや強調表示の色。ゲームアートでは、選択中のゲームから色を取ります。",
+ "Teal": "ティール",
+ "Purple": "パープル",
+ "Orange": "オレンジ",
+ "Pink": "ピンク"
 }

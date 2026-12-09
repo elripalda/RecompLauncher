@@ -3918,5 +3918,11 @@
  "Report This Profile": "Поскаржитися на Профіль",
  "Top Games": "Улюблені Ігри",
  "Unlocked an achievement in {game}": "Розблоковано досягнення в {game}",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Accent Color": "Колір акценту",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Колір кнопок і виділень. «Зображення гри» бере його з вибраної гри.",
+ "Teal": "Бірюзовий",
+ "Purple": "Фіолетовий",
+ "Orange": "Помаранчевий",
+ "Pink": "Рожевий"
 }

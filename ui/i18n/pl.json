@@ -3917,5 +3917,11 @@
  "Report This Profile": "Zgłoś Ten Profil",
  "Top Games": "Najczęściej Grane",
  "Unlocked an achievement in {game}": "Odblokowano osiągnięcie w {game}",
- "Thank You, Ultra Supporters": "Dziękujemy wspierającym Ultra"
+ "Thank You, Ultra Supporters": "Dziękujemy wspierającym Ultra",
+ "Accent Color": "Kolor akcentu",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Kolor przycisków i wyróżnień. Grafika gry bierze go z gry, na której jesteś.",
+ "Teal": "Morski",
+ "Purple": "Fioletowy",
+ "Orange": "Pomarańczowy",
+ "Pink": "Różowy"
 }

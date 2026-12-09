@@ -3907,5 +3907,11 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra",
+ "Accent Color": "Cor de destaque",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "A cor dos botões e destaques. Imagem do jogo usa a do jogo em que você está.",
+ "Teal": "Verde-azulado",
+ "Purple": "Roxo",
+ "Orange": "Laranja",
+ "Pink": "Rosa"
 }

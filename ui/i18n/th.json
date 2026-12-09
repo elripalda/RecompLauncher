@@ -3917,5 +3917,11 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Accent Color": "สีเน้น",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "สีของปุ่มและไฮไลต์ ภาพเกมจะใช้สีจากเกมที่คุณเลือกอยู่",
+ "Teal": "เขียวอมฟ้า",
+ "Purple": "ม่วง",
+ "Orange": "ส้ม",
+ "Pink": "ชมพู"
 }

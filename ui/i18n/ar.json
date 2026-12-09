@@ -3918,5 +3918,11 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Accent Color": "لون التمييز",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "لون الأزرار والعناصر المميزة. مع «صورة اللعبة» يُؤخذ من اللعبة التي تقف عليها.",
+ "Teal": "أزرق مخضر",
+ "Purple": "بنفسجي",
+ "Orange": "برتقالي",
+ "Pink": "وردي"
 }

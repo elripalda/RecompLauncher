@@ -3917,5 +3917,11 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Accent Color": "Accentkleur",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "De kleur van knoppen en markeringen. Game-afbeelding neemt die over van de game waar je op staat.",
+ "Teal": "Blauwgroen",
+ "Purple": "Paars",
+ "Orange": "Oranje",
+ "Pink": "Roze"
 }
