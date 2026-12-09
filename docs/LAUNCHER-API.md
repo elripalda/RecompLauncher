@@ -222,9 +222,9 @@ Coming Soon ids are kept as `seen_soon` in the library file). It follows the Not
   each kind at most every 30 minutes (the list, every hour).
 
 These times, and the rests below, count time the PC spends asleep (clock.rs): a check that came due
-while it slept goes half a minute to a minute and a half after waking, once the network is back (once,
-not once for every time it would have gone), and a rest that ran out while the PC slept is over when
-it wakes.
+while it slept goes half a minute to a minute and a half after waking, which gives the network time to
+come back (once, not once for every time it would have gone), and a rest that ran out while the PC
+slept is over when it wakes.
 
 When the server doesn't answer, times out, or answers 403, 408, 429 or 5xx, the launcher stops
 asking it for 30 seconds, then 1, 2, 4 minutes and so on up to an hour, each with a random part, and
