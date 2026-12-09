@@ -2756,6 +2756,12 @@ body.mac .tile .glow{display:none}
 /* Full Support: everything the project controls comes from its own file. */
 .sup-h .tag.sup-full{position:relative;gap:5px;color:#ffd66b;background:linear-gradient(135deg,rgba(255,214,107,.18),rgba(214,150,40,.1));border-color:rgba(255,214,107,.5);box-shadow:0 0 14px rgba(255,200,80,.18);cursor:help}
 .sup-star{width:13px;height:13px}
+/* The game signs in to RetroAchievements itself: a note under the list, as on the website */
+.sup-ra{display:grid;grid-template-columns:20px minmax(0,1fr);gap:12px;align-items:start;padding:11px 0 2px;border-top:1px solid var(--line)}
+.sup-ra .sup-i{color:var(--cyan);margin-top:1px}
+.sup-ra p{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.sup-ra b{font-size:14px;color:var(--ink)}
+.sup-ra span{font-size:12.5px;line-height:1.4;color:var(--muted)}
 .sup-ask{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:14px;border-radius:14px;background:var(--card2)}
 .sup-ask p{margin:0;font-size:13px;color:var(--muted)}
 .sup-ask .sup-err{color:var(--ink);font-family:ui-monospace,Consolas,monospace;overflow-wrap:anywhere}

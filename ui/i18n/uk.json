@@ -2467,6 +2467,8 @@
  "Handheld Rating": "Оцінка на портативних ПК",
  "several players": "кілька гравців",
  "From handheld players' reviews. None yet.": "За відгуками гравців на портативних ПК. Поки немає.",
+ "Works with RetroAchievements (casual)": "Працює з RetroAchievements (звичайний режим)",
+ "Sign in with your {ra} account from the game's own menu.": "Увійди у свій акаунт {ra} у меню самої гри.",
  "By the Developer": "Від розробника",
  "Launcher Support": "Підтримка лаунчера",
  "This recomp supports RecompLauncher itself.": "Ця рекомпіляція сама підтримує RecompLauncher.",

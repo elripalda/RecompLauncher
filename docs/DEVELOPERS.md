@@ -1545,10 +1545,10 @@ RetroAchievements lets recomps and decomps use its existing achievement sets in 
 
 The two stay separate. RetroAchievements unlocks go from your game straight to retroachievements.org and never count toward Recomp Achievements, and RecompLauncher never shows anyone's RetroAchievements progress. The steps, the rules (casual only, use the set as it is, a name of your own for your game) and the credit to show are in the library's [RetroAchievements guide](https://github.com/elripalda/RecompAchievements/blob/main/docs/retroachievements.md).
 
-When your release does this, add `retroachievements` to your `recomplauncher.json`, and its page on recomplauncher.com shows a small "Works with RetroAchievements (casual)" note:
+When your release does this, add `retroachievements` to your `recomplauncher.json`, and its page shows a small "Works with RetroAchievements (casual)" note: on recomplauncher.com, and in RecompLauncher under Launcher Support (in Big Picture, at the end of the game's details). It's a note, not one of the box's features, so it doesn't count toward Full Support. The launcher shows it for the release a player has, so it appears once they have a release with it:
 
 ```json
 "retroachievements": true
 ```
 
-Leave it out when the game doesn't sign in to RetroAchievements itself.
+Leave it out when the game doesn't sign in to RetroAchievements itself. Only `true` counts: any other value is read as `false`, and RecompLauncher's developer check names it.
