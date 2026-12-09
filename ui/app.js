@@ -6698,15 +6698,24 @@ function androidRedraw() {
   if (window.tvRefresh) window.tvRefresh();
   if (window.phoneRefresh) window.phoneRefresh();
 }
-// A newer list came in the background (it was more than six hours old, or the site said it changed).
+// The list was asked for again in the background: the copy on disk was over an hour old as the window
+// opened, the half-hourly look, a push from the site, or the site answering again after Offline. It
+// comes each time the site answers, changed or not.
 const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map((id) => {
   const a = byId(id) || {};
   return [id, a.tag, a.linux_tag, a.macos_tag, a.version, a.repo];
 }));
+// Whether a list is another one than the list before it. The website stamps each list it builds
+// (`updated`), so the same list asked for again keeps its stamp. A list without one counts as another.
+const anotherList = (was, now) => !was || !now || !was.updated || was.updated !== now.updated;
 T.event.listen('catalog-fresh', async () => {
-  const before = approvedReleases();
+  const before = approvedReleases(), was = S.cat;
   try { await loadCatalog(false); } catch (e) { return; }
   render(true);
+  // render() draws the desktop's pages (and the phone layout on Android); Big Picture draws its own.
+  // It builds its whole page again, so it's asked only for a list that changed, and it does nothing
+  // while Big Picture is off.
+  if (window.tvRefresh && anotherList(was, S.cat)) window.tvRefresh();
   if (approvedReleases() === before) return;
   await afterCatalog();
 });

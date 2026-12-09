@@ -190,9 +190,12 @@ player can retry (on Windows it used to stay open); otherwise Windows installs a
 
 Everything the launcher asks this server goes to one address, `API_BASE` in `src-tauri/src/net.rs`.
 
-- `pc-catalog.json`: kept on disk. Asked for when the launcher opens if the copy is more than 6
-  hours old (in the background; the window shows the copy on disk straight away), when the player
-  presses Refresh, or after a `catalog` push.
+- `pc-catalog.json`: kept on disk. Asked for when the launcher opens if the copy is more than an
+  hour old (in the background; the window shows the copy on disk straight away), about every half
+  hour while it runs (with update checks on), when the player presses Refresh, after a `catalog`
+  push, and when the site answers again after Offline. Its `updated` (when the site built it) tells
+  the window that a list asked for again is another one: Big Picture draws its page again only
+  then. A list without `updated` always counts as another one.
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
