@@ -2324,23 +2324,9 @@ function showSlide(i) {
 // only gets focus with the first touch: going by focus there kept every animation paused until a
 // finger came down, so the start-up wall stood still and pages that slide or fade in just appeared.
 const windowInFront = () => !document.hidden && (document.documentElement.classList.contains('droid') || document.hasFocus());
-// While nothing moves (app.css pauses every animation), one that would end is put at its end: a
-// page drawn now (a download finishing, Home's list coming in) would otherwise stay on its first
-// frame, invisible, until the window is clicked. Looping ones (spinners, the hero) stay paused.
-const stillNow = () => document.body.classList.contains('unfocused') || document.body.classList.contains('away') || document.body.classList.contains('idle');
-function settleAnims() {
-  if (!stillNow() || !document.getAnimations) return;
-  for (const a of document.getAnimations()) {
-    const end = a.effect && a.effect.getComputedTiming().endTime;
-    if (Number.isFinite(end) && a.playState !== 'finished') try { a.finish(); } catch (e) { /* can't finish: leave it */ }
-  }
-}
-let settleSoon = 0;
-const settleWatch = new MutationObserver(() => { if (!settleSoon) settleSoon = setTimeout(() => { settleSoon = 0; settleAnims(); }, 0); });
-function markStill() {
-  if (stillNow()) { settleWatch.observe(document.body, { childList: true, subtree: true }); settleAnims(); } else settleWatch.disconnect();
-}
-const markWindowFocus = () => { document.body.classList.toggle('unfocused', !windowInFront()); markStill(); };
+// The classes are all it takes: while one of them is on, app.css stops the loops and holds the big
+// backdrops, and the script never touches an animation for it (see "Out of sight" there for why).
+const markWindowFocus = () => document.body.classList.toggle('unfocused', !windowInFront());
 addEventListener('focus', markWindowFocus);
 addEventListener('blur', markWindowFocus);
 document.addEventListener('visibilitychange', markWindowFocus);
@@ -2355,13 +2341,13 @@ let lastStir = Date.now();
 const busyNow = () => Object.keys(S.jobs || {}).length > 0 || Object.keys(S.setupJobs || {}).length > 0;
 function stirred() {
   lastStir = Date.now();
-  if (document.body.classList.contains('idle')) { document.body.classList.remove('idle'); markStill(); }
+  if (document.body.classList.contains('idle')) document.body.classList.remove('idle');
 }
 window.stirred = stirred;
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
 setInterval(() => {
   const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();
-  if (idle !== document.body.classList.contains('idle')) { document.body.classList.toggle('idle', idle); markStill(); }
+  document.body.classList.toggle('idle', idle);
 }, 5000);
 setInterval(() => {
   const s = $('#slider');
@@ -6098,6 +6084,16 @@ function scrollAnchor(main) {
   }
   return first;
 }
+// Going to a page plays its entrance, but not while the window is minimized or hidden: WebKit holds
+// an animation until the window can be seen again and plays it then, so the page came in late, as
+// the window came back. It's simply there instead.
+function playEntrance(main, anim) {
+  main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
+  if (S.away || document.hidden) return;
+  // Flush styles (not layout) so the entrance animation restarts.
+  getComputedStyle(main).animationName;
+  main.classList.add(anim);
+}
 function render(keepScroll) {
   // Records set from an answer about one of a recomp's games go back on the recomp, and its games' records follow.
   expandLib();
@@ -6125,10 +6121,7 @@ function render(keepScroll) {
   else morph(main, html);
   main.dataset.v = v;
   if (S.anim) {
-    main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
-    // Flush styles (not layout) so the entrance animation restarts.
-    getComputedStyle(main).animationName;
-    main.classList.add(S.anim);
+    playEntrance(main, S.anim);
     let i = 0;
     for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
     S.anim = null;
@@ -11377,7 +11370,7 @@ T.event.listen('tray', ({ payload: p }) => {
   go(view);
 });
 // Out of sight (minimized, or closed to the clock): animations and timers rest until it's back.
-T.event.listen('away', ({ payload: away }) => { S.away = !!away; document.body.classList.toggle('away', S.away); markStill(); });
+T.event.listen('away', ({ payload: away }) => { S.away = !!away; document.body.classList.toggle('away', S.away); });
 T.event.listen('new-recomp', () => loadOwned().then(() => render(true)));
 T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetLooks(p.id); if (S.view === 'game' && S.arg === p.id) loadShots(p.id); });
 
