@@ -220,6 +220,13 @@ html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 .tv-viewer img{max-width:calc(100% - 200px);max-height:calc(100% - 220px);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:tv-pop .35s cubic-bezier(.2,.8,.2,1) both}
 .tv-viewer-bar{display:flex;align-items:center;gap:60px;font-size:21px;color:var(--tvsoft,#c9d3e0)}
 .tv-viewer-bar b{color:var(--tvink,#F4F8FC)}
+/* Drawn on the processor (see app.css), a sheet sliding in and the dim fading in under it paint the
+   whole window again on every frame: with compositing off (Graphics Mode Safer), a game's menu took
+   4 or 5 frames of 0.1 to 0.15 s to open. There a sheet (Easy Setup and the file browser are sheets
+   too; the browser's page and its Options come in again at every folder), a screenshot and the wait
+   for a key are simply there, and gone at once. */
+body.cpu-draw .tv-sheet,body.cpu-draw .tv-sheet-in,body.cpu-draw .tb-in,body.cpu-draw .tb-menu,body.cpu-draw .tv-viewer,body.cpu-draw .tv-viewer img,body.cpu-draw .tv-capture{animation:none}
+body.cpu-draw .tv-sheet.out,body.cpu-draw .tv-viewer.out{display:none}
 .tv-hints-inline{display:flex;gap:30px}
 .tv-hints-inline span{display:flex;align-items:center;gap:10px}
 .tv-hints-inline .glyph{color:var(--tvink,#F4F8FC)}
