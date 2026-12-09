@@ -588,7 +588,51 @@ pub fn system_device_name() -> String {
         let n = PHONE_NAME.lock().unwrap_or_else(|e| e.into_inner()).clone();
         return if n.is_empty() { "Android".into() } else { n };
     }
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "This PC".into())
+    // Read once: it's asked for every copy and cloud call, and the computer's name doesn't change
+    // while the launcher runs.
+    static SYSTEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SYSTEM.get_or_init(|| first_name(computer_name_sources())).clone()
+}
+
+/// The first source that gives a name, trimmed and capped like a chosen one; "This PC" when none do.
+fn first_name(sources: impl IntoIterator<Item = Option<String>>) -> String {
+    sources
+        .into_iter()
+        .flatten()
+        .map(|n| n.trim().chars().take(DEVICE_NAME_MAX).collect::<String>())
+        .find(|n| !n.is_empty())
+        .unwrap_or_else(|| "This PC".into())
+}
+
+/// A name file's first line (Linux keeps the host name in /proc/sys/kernel/hostname and
+/// /etc/hostname, both readable inside Flatpak).
+fn name_from_file(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(String::from)
+}
+
+/// Where each system keeps the computer's name, best first. HOSTNAME is a shell variable that
+/// apps started from Steam or the desktop usually don't get, so it only comes last.
+fn computer_name_sources() -> Vec<Option<String>> {
+    let env = |k: &str| std::env::var(k).ok();
+    if cfg!(windows) {
+        return vec![env("COMPUTERNAME")];
+    }
+    let mut out = Vec::new();
+    if cfg!(target_os = "macos") {
+        // The name the Mac shows in Sharing settings ("Ana's MacBook Air"), then the host name.
+        let run = |cmd: &str, args: &[&str]| {
+            let o = std::process::Command::new(cmd).args(args).output().ok()?;
+            if o.status.success() { String::from_utf8(o.stdout).ok() } else { None }
+        };
+        out.push(run("/usr/sbin/scutil", &["--get", "ComputerName"]));
+        out.push(run("/bin/hostname", &[]));
+    } else {
+        out.push(name_from_file(Path::new("/proc/sys/kernel/hostname")));
+        out.push(name_from_file(Path::new("/etc/hostname")));
+    }
+    out.push(env("HOSTNAME"));
+    out
 }
 
 /// Shown next to each save copy ("from DESKTOP-ABC"), so a player can tell their PCs apart. Copies
@@ -2837,6 +2881,33 @@ mod tests {
             assert!(t.starts_with('{'), "{t}");
             assert_eq!(resolve(&t, &inst), h.join("Some Game"));
         }
+    }
+
+    #[test]
+    fn linux_host_name_is_read_from_its_file() {
+        let d = std::env::temp_dir().join(format!("rl-hostname-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join("hostname");
+        fs::write(&f, "steamdeck\n").unwrap();
+        assert_eq!(name_from_file(&f).as_deref(), Some("steamdeck"));
+        // /etc/hostname may start with a comment or blank lines.
+        fs::write(&f, "# set by the installer\n\n  living-room \n").unwrap();
+        assert_eq!(name_from_file(&f).as_deref(), Some("living-room"));
+        fs::write(&f, "\n").unwrap();
+        assert_eq!(name_from_file(&f), None);
+        assert_eq!(name_from_file(&d.join("missing")), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_first_source_with_a_name_wins() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(first_name([s("steamdeck"), s("etc-name"), s("shell")]), "steamdeck");
+        // A missing or empty source is skipped, not taken.
+        assert_eq!(first_name([None, s("  \n"), s("etc-name")]), "etc-name");
+        assert_eq!(first_name([s(&"x".repeat(60))]), "x".repeat(DEVICE_NAME_MAX));
+        assert_eq!(first_name([None, s(""), None]), "This PC");
+        assert_eq!(first_name(Vec::<Option<String>>::new()), "This PC");
     }
 }
 
