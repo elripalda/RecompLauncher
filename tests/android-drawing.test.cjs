@@ -8,15 +8,36 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), phone = read('phone.js'), phoneCss = read('phone.css'), tvCss = read('tv.css'), html = read('index.html');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
+// droid.js as the page runs it: the launcher's answer is there first (page_os in lib.rs), then the
+// script from <head>. `os` left out is a page nobody told (opened outside the launcher).
+const ANDROID_UA = 'Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+// WebKitGTK on a PC that says it's a tablet or a handheld (a ROG Ally, a Legion Go): the name it gives itself.
+const LINUX_HANDHELD_UA = 'Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile Safari/605.1.15';
+function marked(os, userAgent) {
+  const cls = new Set();
+  const c = vm.createContext({ navigator: { userAgent }, document: { documentElement: { classList: { add: (x) => cls.add(x) } } } });
+  c.window = c;
+  if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
+  vm.runInContext(read('droid.js'), c);
+  return cls.has('droid');
+}
 test('Android never shows the desktop view, from the first frame', () => {
   // Marked from <head>, before the page's own markup is read.
   assert.ok(html.indexOf('<script src="droid.js"></script>') < html.indexOf('<body>'));
-  const mark = (ua) => { const cls = new Set(); vm.runInNewContext(read('droid.js'), { navigator: { userAgent: ua }, document: { documentElement: { classList: { add: (c) => cls.add(c) } } } }); return cls.has('droid'); };
-  assert.equal(mark('Mozilla/5.0 (Linux; Android 14; SM-S921B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36'), true);
-  assert.equal(mark('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'), false);
-  assert.equal(mark('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15'), false);
-  assert.equal(mark('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'), false);
+  assert.equal(marked('android', ANDROID_UA), true);
   assert.match(phoneCss, /html\.droid #app\{display:none\}/);
+});
+test('A PC keeps its desktop view', () => {
+  assert.equal(marked('windows', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0'), false);
+  assert.equal(marked('linux', LINUX_UA), false);
+  assert.equal(marked('macos', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)'), false);
+});
+test('A Linux handheld keeps its desktop view, though its web view says "like Android" (#708)', () => {
+  assert.equal(marked('linux', LINUX_HANDHELD_UA), false);
+});
+test('A page the launcher told nothing is not taken for Android by its name', () => {
+  assert.equal(marked('', ANDROID_UA), false);
 });
 
 function renderContext(os) {

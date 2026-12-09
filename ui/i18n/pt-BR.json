@@ -2277,7 +2277,7 @@
  "Close the game and wait for its downloads first.": "Feche o jogo e espere os downloads dele terminarem primeiro.",
  "Project association saved. Your game files were not changed.": "Associação de projeto salva. Seus arquivos do jogo não foram alterados.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "O desenvolvedor considera o projeto concluído: tem tudo o que se propôs a fazer. Ainda podem sair correções de vez em quando.",
- "Feature complete": "Funcionalmente completo",
+ "Feature Complete": "Funcionalmente completo",
  "Drop in Your Copy": "Insira sua cópia",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Escolha sua cópia do jogo (uma imagem de disco ou uma ROM) e estes jogos são configurados para você, com as configurações no próprio launcher.",
  "{name} shader": "Shader {name}",
@@ -3913,4 +3913,5 @@
  "{name} is already installed.": "{name} já está instalado.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} ainda não está instalado. Clique primeiro em Instalar na página dele.",
  "{name} isn't installed.": "{name} não está instalado."
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
 }

@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Sluit eerst de game en wacht tot de downloads klaar zijn.",
  "Project association saved. Your game files were not changed.": "Projectkoppeling opgeslagen. Je gamebestanden zijn niet gewijzigd.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "De ontwikkelaar vindt het af: alles wat gepland was, zit erin. Af en toe kunnen er nog fixes komen.",
- "Feature complete": "Functioneel compleet",
+ "Feature Complete": "Functioneel compleet",
  "Drop in Your Copy": "Plaats je exemplaar",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Kies je kopie van de game (een schijfkopie of ROM) en deze worden voor je ingesteld, met hun instellingen gewoon in de launcher.",
  "{name} shader": "Shader ‘{name}’",
@@ -3923,4 +3923,5 @@
  "{name} is already installed.": "{name} is al geïnstalleerd.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} is nog niet geïnstalleerd. Druk eerst op Installeren op de pagina van de game.",
  "{name} isn't installed.": "{name} is niet geïnstalleerd."
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
 }

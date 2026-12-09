@@ -1153,7 +1153,8 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
             let name = m.get("name").and_then(Value::as_str).unwrap_or("");
             let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
             match list.as_ref().map(entries).unwrap_or_default().iter().find(|a| a.get("event").and_then(Value::as_str) == Some(name)).and_then(|a| num(a, "id")) {
-                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), false, None),
+                // "earlier": the player already had it (a save's), so it's kept but never Ranked.
+                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), m.get("earlier").and_then(Value::as_bool).unwrap_or(false), None),
                 None => log_line(game, "!", &format!("no achievement for event \"{name}\"")),
             }
         }

@@ -61,6 +61,7 @@ through us, and every release you publish reaches players the next time the laun
 - **One file per system.** Put the system and the processor in the name:
   `MyRecomp-v1.2.0-Windows-x64.zip`, `MyRecomp-v1.2.0-Linux-x64.AppImage`. The launcher picks the
   file for the player's PC from those words. Builds for ARM say `arm64`.
+  Android builds are an `.apk` in the same release or one of its own: see [ANDROID.md](ANDROID.md).
 - **Portable files, never an installer.** RecompLauncher doesn't run installers: not an `.msi`,
   not a setup `.exe`. A release that's only an installer doesn't play by itself: players have to
   run it on their own and pick the program it installed. On Windows, ship a `.zip` (or `.7z`) of
@@ -504,7 +505,7 @@ Which input for which file:
     file only, never the whole package, and a folder with `exefs/main` is read the same way. The
     file is recognised by its contents, not its extension. This is a content check only: it needs
     and adds no keys, and nothing is copied. A wrong build is refused with the build it found. Give
-    it both formats, file and folder.
+    it both formats, file and folder. A Switch NSP or XCI isn't read for it (see below).
   - `ids`: the IDs your game reads, as on the copy (see [IDs for each console](#ids-for-each-console)
     below). Another game's copy is refused with the ID it has. For an Xbox 360 game, use this
     rather than `file: "default.xex"`: every Xbox 360 disc has that file, so only the ID tells the
@@ -514,9 +515,13 @@ Which input for which file:
     check warns when a check by `eboot.bin` or `param.sfo` lists no `ids`.
 
   A check covers the whole input, not one format. When one input takes copies from two consoles
-  (a Switch game or a PS4 folder, say), list both consoles' IDs in `ids`. Don't add
-  `nup_build_id` to such an input: with it set, every copy picked for that input is read as a
-  Switch build, so the PS4 folder would be refused.
+  (a Switch game or a PS4 folder, say), list both consoles' IDs in `ids`. `nup_build_id` is
+  checked only on a folder and a `.nup` file, the copies a build can be read from without keys.
+  A Switch NSP or XCI is checked by `ids` and `dumps` instead, never refused for its build, so an
+  input that takes a folder or an NSP/XCI can have both: `nup_build_id` tells the base game's
+  folder from an update's, and `ids` and `dumps` check the NSP/XCI. Any other file is refused
+  with it set, and every folder is read as a Switch build, so don't set it on an input that also
+  takes another console's copy.
 
 #### IDs for each console
 
@@ -846,6 +851,9 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
+- `console`: this game's console, only when it isn't the release's, like a Switch copy and a PS4
+  copy in one release: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
+  recomplauncher.com uses. Shown on its tile and page. Without it the game shows the release's.
 
 With one game or none, the release shows as one game, as before. When your release has no list,
 the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
@@ -1475,7 +1483,7 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 ### Extras that players notice
 
 - **recomplauncher.json (this guide)**: one-click setup and your settings on the game's page in RecompLauncher.
-- **[Recomp Achievements](https://github.com/elripalda/RecompAchievements)**: achievements, Beaten and Mastered, leaderboards.
+- **[Recomp Achievements](https://github.com/elripalda/RecompAchievements)**: achievements, Beaten and Mastered, leaderboards. It can also sign players in to RetroAchievements (casual) for console recomps.
 - **A "Get it on RecompLauncher" badge** in your README, from the [press kit](https://recomplauncher.com/press).
 - **A short "How to play" at the top of the README**: what copy of the game you need, and where to put it.
 
@@ -1524,3 +1532,17 @@ You don't have to write the list yourself. Players who know your game can build 
 - **Memory rules:** the makers write the rules, so your recomp only needs the library.
 - **Events:** the makers name each achievement's event, and you add one line for each in your code. Leaderboard scores go to each board's number, and you set the Now Playing line yourself. Agree on the names and numbers in the forum post.
 - **The game's own achievements (Xbox 360):** nothing to add. The makers only mark which ones are story steps, which one finishes the game and which can be missed.
+
+### RetroAchievements (casual)
+
+RetroAchievements lets recomps and decomps use its existing achievement sets in casual mode. The Recomp Achievements library has an optional RetroAchievements part for this: players sign in to their own RetroAchievements account from your game's menu, and the same memory reading drives both systems. It fits recomps of console games whose memory RetroAchievements sets read (N64 and similar). Decomps that use events, and Xbox 360 recomps, can't use it.
+
+The two stay separate. RetroAchievements unlocks go from your game straight to retroachievements.org and never count toward Recomp Achievements, and RecompLauncher never shows anyone's RetroAchievements progress. The steps, the rules (casual only, use the set as it is, a name of your own for your game) and the credit to show are in the library's [RetroAchievements guide](https://github.com/elripalda/RecompAchievements/blob/main/docs/retroachievements.md).
+
+When your release does this, add `retroachievements` to your `recomplauncher.json`, and its page on recomplauncher.com shows a small "Works with RetroAchievements (casual)" note:
+
+```json
+"retroachievements": true
+```
+
+Leave it out when the game doesn't sign in to RetroAchievements itself.

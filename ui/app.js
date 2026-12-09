@@ -1056,6 +1056,25 @@ function oneEach(list, keep) {
   }
   return out;
 }
+// A search lists every version that matches, not only the one each game opens on, so a recomp is
+// always found by its own name (a game's other versions, like Perfect Dark Zero Restored, never
+// showed). A game's versions stay side by side, where the first of them came, the one you'd play first.
+function sideBySide(list) {
+  const groups = new Map();
+  for (const a of list) { const g = verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
+  if (!groups.size) return list;
+  const out = [];
+  for (const a of list) {
+    const g = verGroup(a);
+    if (!g) { out.push(a); continue; }
+    const here = groups.get(g.id);
+    if (!here) continue;
+    groups.delete(g.id);
+    const lead = leadOf(g, here);
+    out.push(lead, ...here.filter((x) => x !== lead));
+  }
+  return out;
+}
 const forOS = (a) => (a.systems || []).includes(S.os) || !!(a.assets && a.assets[S.os]) || !!S.builds[a.id] || viaProton(a);
 // On Linux with Proton on, a recomp with only a Windows version plays through Proton.
 const viaProton = (a) => S.os === 'linux' && !!S.settings.proton && ((a.systems || []).includes('windows') || !!(a.assets && a.assets.windows));
@@ -1198,16 +1217,17 @@ function isEnded(a) {
 function keepEnded(a, f) {
   return !f.hideEnded || !isEnded(a);
 }
-const STATE_NAME = { ended: N_('Ended'), paused: N_('On hold'), complete: N_('Feature complete') };
-const STATE_PILL = { ended: N_('Project ended'), paused: N_('On hold'), complete: N_('Feature complete') };
-// A check mark before "Feature complete", on the page and in its notice.
+const STATE_NAME = { ended: N_('Ended'), paused: N_('On hold'), complete: N_('Feature Complete') };
+const STATE_PILL = { ended: N_('Project ended'), paused: N_('On hold'), complete: N_('Feature Complete') };
+// A check mark before "Feature Complete" on its pill.
 const STATE_ICON = { complete: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>' };
-// The page's pill for it, and (ended or on hold) the notice by Play/Install.
+// The page's pill for it (Feature Complete explains itself in the pill's tooltip), and (ended or on
+// hold) the notice by Play/Install.
 function statePill(a) {
   const ps = projectState(a);
   if (!ps) return '';
   return ps.kind === 'quiet' ? `<span class="tag quiet" title="${esc(t('No new release in a while. It may still get updates.'))}">${esc(ps.label)}</span>`
-    : `<span class="tag ${ps.kind}">${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
+    : `<span class="tag ${ps.kind}"${ps.kind === 'complete' ? ` title="${esc(ps.note)}"` : ''}>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</span>`;
 }
 // The site found the installed version (or the update on offer) crashing for a lot of players: say
 // so by Play, with the version to go back to when there is one.
@@ -1291,9 +1311,10 @@ async function moveListing(from, to) {
     else toast(tf('Moved to {name}. Nothing else changed.', { name }));
   } catch (e) { fail(e); }
 }
+// Feature Complete has no notice: its pill says it, with the explanation in its tooltip.
 function stateNote(a) {
   const ps = projectState(a);
-  return ps && ps.kind !== 'quiet' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
+  return ps && ps.kind !== 'quiet' && ps.kind !== 'complete' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
 function poster(a, mine, inst, wide, w, rank, move) {
@@ -1361,7 +1382,8 @@ function includesBox(a) {
   const list = gamesOf(a.id, a).map((g) => byId(a.id + '--' + g.id)).filter(Boolean);
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
-  return `<section class="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2><div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
+  const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
+  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
 }
 function tile(a, opts = {}) {
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
@@ -1463,10 +1485,19 @@ const canPause = (id) => { const j = S.jobs[id]; return !!j && !j.plug && !j.hel
 const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
   ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
 
+// A release's own page when it carries several games: its games stand in for it (see actions()).
+const isPackPage = (a) => !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2;
+const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+
 // The main button for a game, whatever state it's in.
 // `want`: the game's own page, where Save (Coming Soon) and Add to Library carry how many want it.
-function actions(a, size = 'big', { want = false } = {}) {
+// lone: only the one main thing for the game's state (Play, Add to Library, Install, Easy Setup,
+// Update, its progress...), for the Home banner, which shows that and Details. The rest (Locate
+// Installed, Setup Required, the "…" menu, the other-version arrow on Play, Close Game, Pause and
+// Cancel) stays on the game's page.
+function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const st = status(a), id = esc(a.id), sq = size === 'big' ? 'btn sq glass' : 'btn sq sm';
+  const extra = (html) => (lone ? '' : html);
   // Asked for only when one of those buttons shows, and never for a game added by its link (the
   // website doesn't list it).
   const wants = () => (want && !a.custom ? wantTag(wantCount(a.id)) : '');
@@ -1475,31 +1506,39 @@ function actions(a, size = 'big', { want = false } = {}) {
   const asks = size === 'big' && !!S.library[a.id] && canSetUpAgain(a.id);
   const fresh = asks ? newPrepOpts(S.setup[a.id]).length : 0;
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
-  const more = `<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`;
+  const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
+  // A release that carries several games (NSD3Recomp's Switch and PS4 copies): each game installs, sets
+  // up and plays from its own page, so on the release's page the main button picks one of them.
+  // Installing, an update and uninstalling still show here, since they're the whole release's.
+  const pick = size === 'big' && typeof isPackPage === 'function' && isPackPage(a) ? b('main', 'pick-game', esc(t('Choose a Game')), PICK_ICON) : '';
+  if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {
+    const update = st === 'update' ? b(lone ? 'main' : '', 'install', esc(t('Update')), DOWN) : '';
+    return lone && update ? update : update + pick + more;
+  }
   switch (st) {
-    case 'running': return b('main', 'resume', esc(t('Back to the game')), PLAY) + b('', 'stop', esc(t('Close game'))) + more;
+    case 'running': return b('main', 'resume', esc(t('Back to the game')), PLAY) + extra(b('', 'stop', esc(t('Close game')))) + more;
     // Deleting a big folder takes a while: show it's on its way, with nothing to press meanwhile.
     case 'uninstalling': return `<div class="prog"><div class="track busy"><i></i></div><div class="lbl"><span>${esc(t('Uninstalling…'))}</span><span></span></div></div>`;
     case 'settingup': {
       const sj = S.setupJobs && (S.setupJobs[a.id] || S.setupJobs[parentId(a.id)]);
       if (sj) {
         const sp = setupProg(sj);
-        const canCancel = `<button type="button" class="${sq}" data-act="setup-cancel" data-id="${id}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`;
+        const canCancel = extra(`<button type="button" class="${sq}" data-act="setup-cancel" data-id="${id}" aria-label="${esc(t('Cancel Setup'))}" title="${esc(t('Cancel Setup'))}">${XS}</button>`);
         return `<button type="button" class="prog su-prog" data-act="reopen-setup" data-id="${id}" data-su-prog="${id}" title="${esc(t('Show its setup'))}"><div class="track${sp.pct ? '' : ' busy'}"><i style="width:${sp.pct}%"></i></div><div class="lbl"><span>${esc(sp.label)}</span><span>${sp.pct ? sp.pct + '%' : ''}</span></div></button>` + canCancel + more;
       }
       return `<button type="button" class="btn ${size}" disabled>${esc(t('Its setup is open'))}</button>` + more;
     }
-    case 'busy': return progress(a.id) + (canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`;
-    case 'paused': return progress(a.id) + `<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>` + (size === 'big' ? more : '');
-    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + b('', 'play', esc(t('Play')), PLAY) + more;
-    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? b('main', 'play', esc(t('Start Server')), PLAY) + more : size === 'big' && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY)) + more;
+    case 'busy': return progress(a.id) + extra((canPause(a.id) ? `<button type="button" class="${sq}" data-act="dl-pause" data-id="${id}" aria-label="${esc(t('Pause'))}" title="${esc(t('Pause'))}">${PAUSE}</button>` : '') + `<button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`);
+    case 'paused': return progress(a.id) + extra(`<button type="button" class="${sq}" data-act="dl-resume" data-id="${id}" aria-label="${esc(t('Resume'))}" title="${esc(t('Resume'))}">${PLAY.replace(/18/g, '14')}</button><button type="button" class="${sq}" data-act="cancel" data-id="${id}" aria-label="${esc(t('Cancel'))}" title="${esc(t('Cancel'))}">${XS}</button>`) + (size === 'big' ? more : '');
+    case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(b('', 'play', esc(t('Play')), PLAY)) + more;
+    case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? b('main', 'play', esc(t('Start Server')), PLAY) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY)) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
     case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] }))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
-    default: return (isSaved(a.id) ? (turnkey(a) ? b('main easy', 'install', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) : b('main', 'install', esc(t('Install')), DOWN)) : b('main', 'addlib', esc(t('Add to Library')), PLUS, wants())) + (needsSetup(a) && size === 'big' ? b('warn-o', 'setupreq', esc(t('Setup Required')), WRENCH) : '') + (size === 'big' && !a.custom ? `<button type="button" class="${sq}" data-act="have-it" data-id="${id}" aria-label="${esc(t('Locate Installed'))}" title="${esc(t('Locate Installed'))}">${FOLDER_OPEN}</button>` : '') + more;
+    default: return (isSaved(a.id) ? (turnkey(a) ? b('main easy', 'install', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) : b('main', 'install', esc(t('Install')), DOWN)) : b('main', 'addlib', esc(t('Add to Library')), PLUS, wants())) + (needsSetup(a) && size === 'big' && !lone ? b('warn-o', 'setupreq', esc(t('Setup Required')), WRENCH) : '') + (size === 'big' && !lone && !a.custom ? `<button type="button" class="${sq}" data-act="have-it" data-id="${id}" aria-label="${esc(t('Locate Installed'))}" title="${esc(t('Locate Installed'))}">${FOLDER_OPEN}</button>` : '') + more;
   }
 }
 
@@ -2244,12 +2283,10 @@ window.logoFail = (img) => {
   // The page may have been redrawn while it loaded: mark the one on screen too.
   for (const el of [img, ...$$('.sl-logo img')]) if (el.getAttribute('src') === src && el.parentNode) el.parentNode.classList.add('fail');
 };
-// A banner slide's buttons: the game's own, then Details. With four of its own (Setup Required beside
-// Add to Library, say) Details is left out, so the row doesn't run under the cover; the cover opens
-// the page as well.
+// A banner slide's buttons: the game's main one, then Details, like Big Picture's and the phone's
+// banners. Everything else is on the game's page.
 function slideActs(a) {
-  const own = actions(a, 'big');
-  if ((own.match(/<button\b/g) || []).length >= 4) return own;
+  const own = actions(a, 'big', { lone: true });
   return `${own}<button type="button" class="btn big glass" data-act="open" data-id="${esc(a.id)}">${esc(t('Details'))}</button>`;
 }
 function slideTitle(a) {
@@ -2417,7 +2454,7 @@ function discoverList(ended = false, leftOut = false) {
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name)); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
   if (!ended && !leftOut) S.findCount = recompCount(list);
-  let out = oneEach(list.sort(soonLast), f.sort === 'new');
+  let out = q && !games ? sideBySide(list.sort(soonLast)) : oneEach(list.sort(soonLast), f.sort === 'new');
   if (games) {
     out = out.map(asGame);
     if (f.sort === 'az') out.sort((x, y) => x.name.localeCompare(y.name));
@@ -3427,7 +3464,7 @@ function gameBody(a) {
     else {
       const latest = latestRel(a, r.list, inst);
       body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
-      <div class="card rels">${r.list.filter((x) => !x.draft).slice(0, 10).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
+      <div class="card rels">${shownRels(r.list, 10, inst && inst.tag).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
     }
   } else if (S.tab === 'saves') {
     body = savesTab(a);
@@ -3585,6 +3622,18 @@ function latestRel(a, list, inst) {
   if (named) return named.tag_name;
   const stable = list.find((x) => !x.draft && !x.prerelease);
   return stable ? stable.tag_name : '';
+}
+// The releases a Versions list shows: the newest `max` (never drafts), and after them, where their
+// dates put them, the newest stable release and the one installed (`have`, its tag) when those are
+// older. A project with many nightlies (Longshot puts out several a day) pushed its last stable
+// release out of the newest few, and players had no way back to it.
+function shownRels(list, max, have) {
+  const rels = (list || []).filter((x) => !x.draft);
+  const out = rels.slice(0, max);
+  const add = (x) => { if (x && !out.includes(x)) out.push(x); };
+  add(rels.find((x) => !x.prerelease));
+  if (have) add(rels.find((x) => relKey(x.tag_name) === relKey(have)));
+  return out.sort((x, y) => rels.indexOf(x) - rels.indexOf(y));
 }
 // One release in the Updates tab as a drawer. Only the newest starts open, so its notes are right
 // there and older ones don't push them down; what the player opens or closes stays that way
@@ -8910,6 +8959,7 @@ function aboutModal() {
     <p class="muted">${esc(tf('Version {v}', { v: verName(S.version) }))} · ${OS_NAME[S.os]} ${esc(S.arch)}</p>
     <p>${esc(t('Recompiled and decompiled PC games: find, install, update and play them, straight from each developer\'s own GitHub.'))}</p>
     <p class="muted" style="font-size:14px">${esc(t('RecompLauncher has no game files and never downloads any. Every recomp runs with your own copy of the game. RecompLauncher is free software under the GPL-3.0; each recomp has its own license, set by its developer.'))}</p>
+    <div class="about-thanks" hidden></div>
     ${discordUrl() ? `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn dc-btn" data-x="discord" aria-label="Discord" title="Discord">${DISCORD}</button>
       <button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button><button type="button" class="btn" data-x="update">${esc(t('Check for updates'))}</button>
       <button type="button" class="btn span2" data-x="support">${HEART}${esc(t('Support Us'))}</button><button type="button" class="btn main span2" data-x="no">${esc(t('Close'))}</button></div>` : `<div class="acts grid2"><button type="button" class="btn" data-x="site">recomplauncher.com</button><button type="button" class="btn" data-x="me">${esc(t('Made by Ripalda'))}</button>
@@ -8920,6 +8970,13 @@ function aboutModal() {
     if (x.dataset.x === 'support') invoke('open_url', { url: SUPPORT }).catch(fail);
     if (x.dataset.x === 'update') checkLauncher(x);
   }, t('About RecompLauncher'));
+  // Ultra supporters from the website's Thank You wall; the box stays hidden while there are none.
+  invoke('ultra_supporters').then((names) => {
+    const box = document.querySelector('.about-thanks');
+    if (!box || !Array.isArray(names) || !names.length) return;
+    box.innerHTML = `<h3>${esc(t('Thank You, Ultra Supporters'))}</h3><p>${names.map((n) => `<span>${esc(n)}</span>`).join('')}</p>`;
+    box.hidden = false;
+  }).catch(() => {});
 }
 
 async function loadPads() {
@@ -10159,6 +10216,16 @@ async function act(el, e) {
       return;
     }
     case 'setupreq': return setupReqModal(id);
+    // A release's page: its games, below the buttons, are where each one is set up and played.
+    case 'pick-game': {
+      const box = document.getElementById('gp-includes');
+      if (!box) return;
+      box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
+      box.classList.remove('inc-flash'); void box.offsetWidth; box.classList.add('inc-flash');
+      const first = box.querySelector('[data-act="open"], a, button');
+      if (first) first.focus({ preventScroll: true });
+      return;
+    }
     case 'addlib': return addToLibrary(id);
     case 'libview': {
       const wide = !libWide();

@@ -801,6 +801,11 @@
             },
             "description": "The setup inputs this game needs. Inputs no game lists are shared by all."
           },
+          "console": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,12}$",
+            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page."
+          },
           "saves": {
             "type": "array",
             "items": {
@@ -971,6 +976,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "retroachievements": {
+      "type": "boolean",
+      "description": "The game signs in to RetroAchievements itself, in casual mode, through the RetroAchievements part of the Recomp Achievements library (github.com/elripalda/RecompAchievements). Its page on recomplauncher.com then shows a small \"Works with RetroAchievements (casual)\" note. Only set it when the release really does this. RetroAchievements progress is never shown in RecompLauncher.",
+      "default": false
     }
   },
   "additionalProperties": false,
@@ -994,7 +1004,7 @@
         "nup_build_id": {
           "type": "string",
           "pattern": "^[0-9A-Fa-f]{8,64}$",
-          "description": "The build ID of a Nintendo Switch or Switch 2 .nup package (hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Every other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input whose formats take NSP or XCI files, or copies from two consoles."
+          "description": "The build ID of a .nup package (both Switch consoles; hex, 8 to 64 digits; a prefix such as the first 8 is fine), read from the exefs/main of its newest title. A folder with exefs/main is checked the same way, so give the input both formats, file and folder. Judged by the file's content, never its name. Needs no keys. On the game input it counts as accepting .nup. Checked only on a folder and a .nup: a Switch NSP or XCI isn't read for it (its build needs keys) and is checked by ids and dumps instead. Any other file picked for the input is refused (\"That isn't a Nintendo Switch .nup package.\"), so never set it on an input that takes copies from another console."
         },
         "n64_id": {
           "type": "string",

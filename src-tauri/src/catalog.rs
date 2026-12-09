@@ -26,7 +26,7 @@ pub const RELEASES_FRESH: u64 = 6 * 3600;
 pub const COUNTS_FRESH: u64 = 3600;
 
 /// The list has been asked for once since the launcher opened: after that it comes from disk,
-/// whatever its age, until the player presses Refresh, a push or the six-hourly look asks again.
+/// whatever its age, until the player presses Refresh, a push or the half-hourly look asks again.
 static LIST_ASKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -190,6 +190,7 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
         }
         Ok(Some((v, headers))) if check(&v) => {
             let v = if url.contains(ANDROID_LIST) { android_view(v) } else { v };
+            let v = if is_forgejo_releases(url) { keep_stable(http, url, v, wait, player).await } else { v };
             save(&file, &v);
             save_tag_from(&file, &headers);
             Ok(Fetched { archived: None, data: v, offline: false, age: 0 })
@@ -296,7 +297,7 @@ pub async fn catalog(http: &reqwest::Client, dir: &Path, force: bool) -> Result<
 pub fn catalog_now(dir: &Path) -> Option<(Fetched, bool)> {
     let f = on_disk(&list_file(dir), list_ok)?;
     // Decided once per launch: after this, the list is only asked for again by Refresh, a push or
-    // the six-hourly look while the launcher stays open.
+    // the half-hourly look while the launcher stays open.
     let stale = f.age >= LIST_FRESH && !LIST_ASKED.swap(true, Ordering::Relaxed);
     Some((Fetched { data: with_mine(dir, f.data), ..f }, stale))
 }
@@ -886,6 +887,47 @@ fn forgejo_releases_url(origin: &str, owner: &str, name: &str) -> String {
     format!("{origin}/api/v1/repos/{owner}/{name}/releases?limit=30")
 }
 
+fn is_forgejo_releases(url: &str) -> bool {
+    url.contains("/api/v1/repos/") && url.ends_with("/releases?limit=30")
+}
+
+/// How many older pages of 30 `keep_stable` reads at most, as the site does (`RS_REL_MORE_PAGES`).
+const STABLE_MORE_PAGES: u32 = 5;
+
+/// A project that puts out many pre-releases (Longshot's nightlies, several a day) pushes its last
+/// real release out of the newest 30, and the Versions list then had no stable release to pick.
+/// When the newest 30 (`list`, read from `url`) hold none that's neither a draft nor a pre-release,
+/// older pages are read until one turns up, and that release is added at the end, where its date
+/// puts it. A shorter list is every release there is. The site does the same for the lists it
+/// passes on (gh.php, gl.php, fj.php); this is for the ones the launcher reads itself: a Forgejo
+/// server, and GitHub while the site can't be reached.
+async fn keep_stable(http: &reqwest::Client, url: &str, mut list: Value, wait: Duration, player: bool) -> Value {
+    let stable = |r: &Value| !r.get("draft").and_then(Value::as_bool).unwrap_or(false) && !r.get("prerelease").and_then(Value::as_bool).unwrap_or(false);
+    let Some(have) = list.as_array() else { return list };
+    if have.len() < 30 || have.iter().any(stable) {
+        return list;
+    }
+    for n in 2..=STABLE_MORE_PAGES + 1 {
+        let page = format!("{url}&page={n}");
+        let rb = http.get(&page).header("Accept", "application/json").timeout(wait);
+        let Ok(r) = crate::net::send(rb, &page, player).await else { break };
+        if !r.status().is_success() {
+            break;
+        }
+        let Ok(Value::Array(more)) = r.json::<Value>().await else { break };
+        if let Some(found) = more.iter().find(|r| stable(r)) {
+            if let Some(a) = list.as_array_mut() {
+                a.push(found.clone());
+            }
+            break;
+        }
+        if more.len() < 30 {
+            break;
+        }
+    }
+    list
+}
+
 /// Many GitLab projects put their downloads in the release notes (files uploaded to the project,
 /// linked as `/uploads/<secret>/<file>`) rather than as release assets. For a release with no
 /// assets, those links become its assets, each with the SHA-256 the notes give for it, if any.
@@ -1222,6 +1264,7 @@ async fn from_github_at(http: &reqwest::Client, dir: &Path, repo: &str, api: &st
     if !v.is_array() {
         return Err(Error::Net("GitHub sent something unexpected".into()));
     }
+    let v = keep_stable(http, &url, v, crate::net::QUICK, true).await;
     let file = releases_file(dir, repo);
     save(&file, &v);
     // Not the site's copy: its tag no longer goes with it.
@@ -1751,6 +1794,55 @@ mod tests {
         let (origin, seen) = answer_once("404 Not Found", r#"{"message":"not found"}"#);
         assert!(!rt.block_on(forgejo_version(&http, &format!("{origin}/api/v1/version"))));
         seen.join().unwrap();
+    }
+
+    /// Longshot's case: 30 and more nightlies since the last stable release. The list keeps the
+    /// newest 30 and gets that stable release added at the end, read from the pages after them.
+    #[test]
+    fn a_stable_release_past_the_newest_30_is_kept() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        let page = |from: usize, n: usize, stable: Option<&str>| {
+            let mut v: Vec<Value> = (0..n).map(|i| serde_json::json!({"tag_name": format!("nightly-{}", from - i), "prerelease": true, "draft": false})).collect();
+            if let Some(t) = stable {
+                v.push(serde_json::json!({"tag_name": "v9-draft", "prerelease": false, "draft": true}));
+                v.push(serde_json::json!({"tag_name": t, "prerelease": false, "draft": false}));
+                v.push(serde_json::json!({"tag_name": "v3.1.1", "prerelease": false, "draft": false}));
+            }
+            Value::Array(v).to_string()
+        };
+        let pages = [page(1077, 30, None), page(1047, 30, None), page(1017, 5, Some("v3.2.0"))];
+        let seen = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..3 {
+                let (mut c, _) = l.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                let at = if req.contains("page=3") { 2 } else if req.contains("page=2") { 1 } else { 0 };
+                let body = &pages[at];
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = c.write_all(resp.as_bytes());
+                asked.push(req);
+            }
+            asked
+        });
+        let dir = std::env::temp_dir().join(format!("rl-keep-stable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let url = forgejo_releases_url(&origin, "MagicBeanDev", "Longshot");
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let f = rt.block_on(cached(&reqwest::Client::new(), &url, dir.join("r.json"), 0, Duration::from_secs(5), true, Value::is_array)).unwrap();
+        let asked = seen.join().unwrap();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert!(asked[1].contains("releases?limit=30&page=2") && asked[2].contains("releases?limit=30&page=3"), "{asked:?}");
+        let list = f.data.as_array().unwrap();
+        assert_eq!(list.len(), 31);
+        assert_eq!(list[0]["tag_name"], "nightly-1077");
+        assert_eq!(list[30]["tag_name"], "v3.2.0");
+        // Kept on disk that way too, so the list read from there has it.
+        assert_eq!(on_disk(&dir.join("r.json"), Value::is_array).unwrap().data.as_array().unwrap().len(), 31);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

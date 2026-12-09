@@ -54,6 +54,10 @@ function childApp(a, g) {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
   });
+  // Its own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
+  // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
+  const con = (mine && mine.origin) || g.origin || g.console;
+  if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
   for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.

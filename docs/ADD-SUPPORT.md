@@ -19,6 +19,7 @@ https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/DEVELOPERS.
 | [examples/streetball.json](examples/streetball.json) | A PS2 recomp with settings passed on the command line |
 | [examples/multidisc-inputs.json](examples/multidisc-inputs.json) | Several files from the player |
 | [FLATPAK.md](FLATPAK.md) | Your recomp in the RecompLauncher Flatpak |
+| [ANDROID.md](ANDROID.md) | Android builds: the APK, signing, releases and testing |
 
 For raw copies, put the file name after
 `https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/`.
@@ -167,6 +168,9 @@ For raw copies, put the file name after
 - **Never invent values.** For `game.dumps`, only use sizes and CRC32s you can verify from
   [Redump](http://redump.org), [No-Intro](https://no-intro.org) or the project's own docs. If you
   can't verify one, leave it out and say so in the report.
+- **`retroachievements` only when it's already true.** Set it only when the game already signs in
+  to RetroAchievements through the Recomp Achievements library. Don't add RetroAchievements to a
+  project yourself.
 - **If you open a pull request**, give it a short, friendly description: what it adds for players,
   then the code changes listed separately, noting they only apply when the launcher passes the new
   arguments. When the project already had a `recomplauncher.json`, say in plain words what was

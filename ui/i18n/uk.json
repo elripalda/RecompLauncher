@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Спершу закрий гру й дочекайся завершення її завантажень.",
  "Project association saved. Your game files were not changed.": "Прив'язку до проєкту збережено. Файли гри не змінено.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "Розробник вважає проєкт завершеним: усе задумане вже є. Виправлення ще можуть час від часу виходити.",
- "Feature complete": "Функціонально завершено",
+ "Feature Complete": "Функціонально завершено",
  "Drop in Your Copy": "Встав свою копію",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Вибери свою копію гри (образ диска або ROM), і ці ігри налаштуються самі, а їхні параметри будуть просто в лаунчері.",
  "{name} shader": "Шейдер: {name}",
@@ -3924,4 +3924,5 @@
  "{name} is already installed.": "{name}: уже встановлено.",
  "{name} isn't installed yet. Press Install on its page first.": "{name}: ще не встановлено. Спершу натисніть «Встановити» на сторінці гри.",
  "{name} isn't installed.": "{name}: не встановлено."
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
 }

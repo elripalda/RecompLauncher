@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "Tutup game-nya dulu dan tunggu unduhannya selesai.",
  "Project association saved. Your game files were not changed.": "Kaitan proyek disimpan. File game-mu tidak diubah.",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "Developernya menganggap ini sudah selesai: semua yang direncanakan sudah ada. Perbaikan mungkin masih datang sesekali.",
- "Feature complete": "Fitur lengkap",
+ "Feature Complete": "Fitur lengkap",
  "Drop in Your Copy": "Masukkan salinanmu",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "Pilih salinan game milikmu (image disc atau ROM) dan game ini akan disiapkan untukmu, dengan pengaturannya langsung di launcher.",
  "{name} shader": "Shader {name}",
@@ -3923,4 +3923,5 @@
  "{name} is already installed.": "{name} sudah terpasang.",
  "{name} isn't installed yet. Press Install on its page first.": "{name} belum terpasang. Tekan Pasang di halamannya dulu.",
  "{name} isn't installed.": "{name} tidak terpasang."
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
 }

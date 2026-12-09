@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "请先关闭游戏，并等待它的下载完成。",
  "Project association saved. Your game files were not changed.": "项目关联已保存。你的游戏文件没有改动。",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "开发者认为它已完成：计划的内容都已加入。之后仍可能不时推出修复。",
- "Feature complete": "功能完整",
+ "Feature Complete": "功能完整",
  "Drop in Your Copy": "放入你的游戏副本",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "选择你的游戏副本（光盘镜像或 ROM），这些游戏就会为你配置好，设置项也直接在启动器里。",
  "{name} shader": "{name}着色器",
@@ -3924,4 +3924,5 @@
  "{name} is already installed.": "{name} 已安装。",
  "{name} isn't installed yet. Press Install on its page first.": "{name} 尚未安装。请先在它的页面上点“安装”。",
  "{name} isn't installed.": "{name} 未安装。"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
 }

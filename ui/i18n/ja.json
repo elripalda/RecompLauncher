@@ -2288,7 +2288,7 @@
  "Close the game and wait for its downloads first.": "先にゲームを終了し、ダウンロードが終わるまでお待ちください。",
  "Project association saved. Your game files were not changed.": "プロジェクトの関連付けを保存しました。ゲームファイルは変更されていません。",
  "The developer considers it finished: everything it set out to do is in. Fixes may still come now and then.": "開発者はこれを完成と考えています。予定していたものはすべて入っています。修正がときどき届くことはあります。",
- "Feature complete": "機能完成",
+ "Feature Complete": "機能完成",
  "Drop in Your Copy": "お持ちのゲームを読み込む",
  "Pick your copy of the game (a disc image or ROM) and these are set up for you, with their settings right in the launcher.": "お持ちのゲーム（ディスクイメージまたは ROM）を選ぶだけで、これらがセットアップされます。設定もランチャー内で変更できます。",
  "{name} shader": "{name} シェーダー",
@@ -3923,4 +3923,5 @@
  "{name} is already installed.": "{name} はすでにインストールされています。",
  "{name} isn't installed yet. Press Install on its page first.": "{name} はまだインストールされていません。先にそのページで「インストール」を押してください。",
  "{name} isn't installed.": "{name} はインストールされていません。"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
 }
