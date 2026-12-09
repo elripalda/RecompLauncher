@@ -65,6 +65,24 @@ impl Tree {
     }
 }
 
+/// For the wait after a hand-off: whether a program the game started still runs. macOS only, where
+/// the programs running from a folder can't be looked for (`programs_from`), so the game's group is
+/// how it sees what the game handed off to; without it the game showed as stopped while it ran on,
+/// and Close Game had nothing left to end. Windows and Linux go by the game's folder, as before.
+#[cfg(all(unix, not(target_os = "linux")))]
+impl Tree {
+    pub fn runs_on(&self) -> bool {
+        self.group.is_some_and(group::any_left)
+    }
+}
+
+#[cfg(not(all(unix, not(target_os = "linux"))))]
+impl Tree {
+    pub fn runs_on(&self) -> bool {
+        false
+    }
+}
+
 /// The game's program leads a process group of its own (Linux and macOS), so the whole group can be
 /// ended. Its input isn't the terminal the launcher may have been started from: the system stops a
 /// program outside the terminal's own group when it reads from it.
@@ -209,7 +227,13 @@ mod group {
     /// macOS can't list a group's programs without more of its own calls: whether any was left.
     #[cfg(not(target_os = "linux"))]
     fn running(group: i32) -> usize {
-        usize::from(signal(-group, ANY))
+        usize::from(any_left(group))
+    }
+
+    /// Whether any program of the group still runs (never the launcher's own group).
+    #[cfg(not(target_os = "linux"))]
+    pub fn any_left(group: i32) -> bool {
+        group > 1 && group != unsafe { getpgrp() } && signal(-group, ANY)
     }
 }
 
@@ -348,6 +372,16 @@ mod tests {
         tree.end();
         game.kill().await;
         until("the sleep ended", || !linux::processes().iter().any(|p| p.pid == sleep)).await;
+    }
+
+    #[cfg(all(unix, not(target_os = "linux")))]
+    #[tokio::test]
+    async fn on_macos_the_game_runs_on_while_its_group_does() {
+        let (mut game, tree) = start("sleep 600 & exit 0");
+        game.wait().await;
+        assert!(tree.runs_on(), "what it handed off to still runs");
+        tree.end();
+        until("the sleep ended", || !tree.runs_on()).await;
     }
 
     #[cfg(unix)]
