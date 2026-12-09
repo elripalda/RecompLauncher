@@ -3907,5 +3907,15 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra",
+ "Home Rows": "Fileiras do Início",
+ "Pick which rows Home shows, and their order": "Escolha quais fileiras o Início mostra e a ordem delas",
+ "Hidden": "Oculta",
+ "On Home": "No Início",
+ "The rows in the usual order, all shown": "As fileiras na ordem de sempre, todas visíveis",
+ "Show on Home": "Mostrar no Início",
+ "Hide from Home": "Ocultar do Início",
+ "Move Up": "Mover para cima",
+ "Move Down": "Mover para baixo",
+ "Move to Top": "Mover para o topo"
 }

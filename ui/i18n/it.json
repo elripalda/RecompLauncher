@@ -3917,5 +3917,15 @@
  "Report This Profile": "Segnala Questo Profilo",
  "Top Games": "Giochi Principali",
  "Unlocked an achievement in {game}": "Ha sbloccato un obiettivo in {game}",
- "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra"
+ "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra",
+ "Home Rows": "Righe della Home",
+ "Pick which rows Home shows, and their order": "Scegli quali righe mostra la Home e in che ordine",
+ "Hidden": "Nascosta",
+ "On Home": "Nella Home",
+ "The rows in the usual order, all shown": "Le righe nell'ordine solito, tutte visibili",
+ "Show on Home": "Mostra nella Home",
+ "Hide from Home": "Nascondi dalla Home",
+ "Move Up": "Sposta su",
+ "Move Down": "Sposta giù",
+ "Move to Top": "Sposta in cima"
 }

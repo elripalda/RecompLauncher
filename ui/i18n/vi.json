@@ -4037,5 +4037,15 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Home Rows": "Các hàng ở Trang chủ",
+ "Pick which rows Home shows, and their order": "Chọn các hàng hiển thị ở Trang chủ và thứ tự của chúng",
+ "Hidden": "Đã ẩn",
+ "On Home": "Ở Trang chủ",
+ "The rows in the usual order, all shown": "Các hàng theo thứ tự thường lệ, hiện tất cả",
+ "Show on Home": "Hiện ở Trang chủ",
+ "Hide from Home": "Ẩn khỏi Trang chủ",
+ "Move Up": "Chuyển lên",
+ "Move Down": "Chuyển xuống",
+ "Move to Top": "Chuyển lên đầu"
 }

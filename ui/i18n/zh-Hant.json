@@ -3918,5 +3918,15 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
+ "Home Rows": "首頁列",
+ "Pick which rows Home shows, and their order": "選擇首頁顯示哪些列，以及它們的順序",
+ "Hidden": "已隱藏",
+ "On Home": "在首頁上",
+ "The rows in the usual order, all shown": "依預設順序，全部顯示",
+ "Show on Home": "在首頁顯示",
+ "Hide from Home": "從首頁隱藏",
+ "Move Up": "上移",
+ "Move Down": "下移",
+ "Move to Top": "移到最上方"
 }

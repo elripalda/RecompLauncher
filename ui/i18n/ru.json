@@ -3918,5 +3918,15 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Home Rows": "Ряды Главной",
+ "Pick which rows Home shows, and their order": "Выберите, какие ряды показывает Главная и в каком порядке",
+ "Hidden": "Скрыт",
+ "On Home": "На Главной",
+ "The rows in the usual order, all shown": "Ряды в обычном порядке, все видны",
+ "Show on Home": "Показать на Главной",
+ "Hide from Home": "Скрыть с Главной",
+ "Move Up": "Выше",
+ "Move Down": "Ниже",
+ "Move to Top": "В самый верх"
 }

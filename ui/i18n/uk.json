@@ -3918,5 +3918,15 @@
  "Report This Profile": "Поскаржитися на Профіль",
  "Top Games": "Улюблені Ігри",
  "Unlocked an achievement in {game}": "Розблоковано досягнення в {game}",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Home Rows": "Ряди Головної",
+ "Pick which rows Home shows, and their order": "Виберіть, які ряди показує Головна і в якому порядку",
+ "Hidden": "Приховано",
+ "On Home": "На Головній",
+ "The rows in the usual order, all shown": "Ряди у звичному порядку, усі видно",
+ "Show on Home": "Показати на Головній",
+ "Hide from Home": "Приховати з Головної",
+ "Move Up": "Вище",
+ "Move Down": "Нижче",
+ "Move to Top": "На самий верх"
 }

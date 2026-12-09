@@ -3917,5 +3917,15 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Home Rows": "Rijen op Start",
+ "Pick which rows Home shows, and their order": "Kies welke rijen Start toont, en in welke volgorde",
+ "Hidden": "Verborgen",
+ "On Home": "Op Start",
+ "The rows in the usual order, all shown": "De rijen in de gewone volgorde, allemaal zichtbaar",
+ "Show on Home": "Tonen op Start",
+ "Hide from Home": "Verbergen op Start",
+ "Move Up": "Omhoog",
+ "Move Down": "Omlaag",
+ "Move to Top": "Helemaal bovenaan"
 }

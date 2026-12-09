@@ -3917,5 +3917,15 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Home Rows": "Startseiten-Reihen",
+ "Pick which rows Home shows, and their order": "Wähle, welche Reihen die Startseite zeigt und in welcher Reihenfolge",
+ "Hidden": "Ausgeblendet",
+ "On Home": "Auf der Startseite",
+ "The rows in the usual order, all shown": "Die Reihen in der üblichen Reihenfolge, alle sichtbar",
+ "Show on Home": "Auf der Startseite zeigen",
+ "Hide from Home": "Von der Startseite ausblenden",
+ "Move Up": "Nach oben",
+ "Move Down": "Nach unten",
+ "Move to Top": "Ganz nach oben"
 }

@@ -3917,5 +3917,15 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Home Rows": "Ana Sayfa Sıraları",
+ "Pick which rows Home shows, and their order": "Ana sayfanın hangi sıraları göstereceğini ve sıralarını seç",
+ "Hidden": "Gizli",
+ "On Home": "Ana sayfada",
+ "The rows in the usual order, all shown": "Sıralar her zamanki düzende, hepsi görünür",
+ "Show on Home": "Ana sayfada göster",
+ "Hide from Home": "Ana sayfadan gizle",
+ "Move Up": "Yukarı Taşı",
+ "Move Down": "Aşağı Taşı",
+ "Move to Top": "En Üste Taşı"
 }

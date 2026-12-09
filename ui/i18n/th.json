@@ -3917,5 +3917,15 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Home Rows": "แถวในหน้าแรก",
+ "Pick which rows Home shows, and their order": "เลือกแถวที่จะแสดงในหน้าแรก และลำดับของแถว",
+ "Hidden": "ซ่อนอยู่",
+ "On Home": "อยู่ในหน้าแรก",
+ "The rows in the usual order, all shown": "แถวตามลำดับปกติ แสดงทั้งหมด",
+ "Show on Home": "แสดงในหน้าแรก",
+ "Hide from Home": "ซ่อนจากหน้าแรก",
+ "Move Up": "เลื่อนขึ้น",
+ "Move Down": "เลื่อนลง",
+ "Move to Top": "ย้ายไปบนสุด"
 }

@@ -327,6 +327,9 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 .tv-setpanel .dots{display:flex;justify-content:center;gap:10px}
 .tv-setpanel .dots i{width:12px;height:12px;border-radius:50%;background:rgba(var(--tvinkrgb,244,248,252),.2);transition:background .2s,transform .2s}
 .tv-setpanel .dots i.on{background:#34F2E8;transform:scale(1.2)}
+/* Home Rows: the rows in Home's order, the hidden ones faded and struck through. */
+.tv-rowlist{margin:0;padding:0 0 0 30px;display:flex;flex-direction:column;gap:6px;font-size:21px;line-height:1.35;color:var(--tvsoft,#c9d3e0)}
+.tv-rowlist li.off{opacity:.4;text-decoration:line-through}
 .tv-setpanel p{margin:0;color:var(--tvsoft,#c9d3e0);font-size:22px;line-height:1.5}
 .tv-lkprev{aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#000;box-shadow:0 24px 50px -24px rgba(0,0,0,.8)}
 .tv-lkprev canvas{display:block;width:100%;height:100%}

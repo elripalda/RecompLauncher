@@ -3918,5 +3918,15 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Home Rows": "صفوف الرئيسية",
+ "Pick which rows Home shows, and their order": "اختر الصفوف التي تظهر في الرئيسية وترتيبها",
+ "Hidden": "مخفي",
+ "On Home": "في الرئيسية",
+ "The rows in the usual order, all shown": "الصفوف بترتيبها المعتاد، وكلها ظاهرة",
+ "Show on Home": "إظهار في الرئيسية",
+ "Hide from Home": "إخفاء من الرئيسية",
+ "Move Up": "نقل لأعلى",
+ "Move Down": "نقل لأسفل",
+ "Move to Top": "نقل إلى الأعلى"
 }
