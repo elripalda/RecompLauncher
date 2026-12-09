@@ -1277,8 +1277,9 @@
     show();
   }
   // Typing a few words with the controller (a report's note): Send once there are `min` letters.
-  window.tvType = ({ title, hint, min = 0, max = 1000, more = '', keys = '' }) => new Promise((res) => {
-    let text = '', settled = false;
+  // `start` is what's already there, and `ok` names the last key when it isn't Send.
+  window.tvType = ({ title, hint, min = 0, max = 1000, more = '', keys = '', start = '', ok = '' }) => new Promise((res) => {
+    let text = String(start).slice(0, max), settled = false;
     const done = (v) => { if (settled) return; settled = true; res(v); };
     const show = () => {
       const f = $('#tv-kbq', root); if (f) f.textContent = text;
@@ -1294,7 +1295,7 @@
     // A link needs a few more keys than words do (`keys`, like "./:-_").
     const extra = keys.split('').filter((k) => !KEYS.includes(k.toUpperCase()));
     const items = KEYS.concat(extra).map((k) => ({ label: k, cls: 'key', run: () => type(k.toLowerCase()) }))
-      .concat([{ label: t('Space'), cls: 'key wide', run: () => type(' ') }, { label: t('Delete'), cls: 'key wide', icon: 'erase', run: del }, { label: t('Clear'), cls: 'key wide', run: () => { text = ''; show(); } }, { label: t('Send'), cls: 'key wide done', icon: 'check', run: send }]);
+      .concat([{ label: t('Space'), cls: 'key wide', run: () => type(' ') }, { label: t('Delete'), cls: 'key wide', icon: 'erase', run: del }, { label: t('Clear'), cls: 'key wide', run: () => { text = ''; show(); } }, { label: ok || t('Send'), cls: 'key wide done', icon: 'check', run: send }]);
     const head = `<h3>${esc(title)}</h3><div class="tv-kb-field"><span id="tv-kbq"></span><span id="tv-kbph" class="ph">${esc(hint || '')}</span><i class="caret"></i></div><div class="tv-kb-hints"><span>${glyph('y')}${esc(t('Space'))}</span><span>${glyph('x')}${esc(t('Delete'))}</span><span id="tv-kbn"></span></div>${more}`;
     sheet(title, items, 'kb', head);
     TV.sheet.keep = true;
@@ -1567,6 +1568,19 @@
     const choices = HIDE_NAME.map(([k, n]) => `<span class="${k === now[0] ? 'on' : ''}">${esc(t(n))}</span>`).join('');
     return `<button type="button" class="tv-item" data-f data-key="s:hidename" data-tvact="hidename" data-seg="1" data-val="${esc(t(now[1]))}"><span class="k">${esc(t('Hide the Site\'s Name'))}<small>${esc(t(HIDE_NAME_NOTE))}</small></span><span class="tv-seg">${choices}</span></button>`;
   }
+  // This PC's Name, as Settings > Account has it on the desktop, typed with the controller. Empty:
+  // the computer's own name.
+  async function tvDevName() {
+    sfx('open');
+    const typed = await window.tvType({ title: t('This PC\'s Name'), hint: t('Computer name'), max: 40, keys: "-'", start: (S.settings.ui || {}).device_name || '', ok: t('Save') });
+    if (typed == null) return;
+    try {
+      await saveUi({ device_name: typed });
+      toast(typed ? t('Saved. New saves from this PC carry that name.') : t('Back to the computer\'s own name.'));
+    } catch (e) { fail(e); }
+    TV.focusKey = 's:devname';
+    draw(true);
+  }
   // Settings in groups, with the focused one shown large on the right (what it does, and its value).
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
@@ -1581,6 +1595,7 @@
           ${S.account && S.account.signedIn
             ? `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account" data-val="${esc(S.account.user.username)}"><span class="k">${esc(tf('Signed in as {name}', { name: S.account.user.username }))}<small>${esc(t('Cloud saves keep each game\'s saves on your account'))}</small></span><span class="tv-pill on">${esc(t('Account'))}</span></button>`
             : `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account"><span class="k">${esc(t('Sign in'))}<small>${esc(t('Back your saves up to a RecompStore account, and play on with them on any PC'))}</small></span><span class="tv-pill on">${esc(t('Sign in'))}</span></button>`}
+          ${droid ? '' : (() => { const name = (S.settings.ui || {}).device_name || '', now = name || t('Computer name'); return `<button type="button" class="tv-item" data-f data-key="s:devname" data-tvact="devname" data-val="${esc(now)}"><span class="k">${esc(t('This PC\'s Name'))}<small>${esc(t('Shown next to the saves this PC makes, so you can tell your PCs apart. Leave it empty to use the computer\'s own name. Saves already made keep the name they had.'))}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`; })()}
           ${head(t('Display'))}
           ${droid ? '' : (() => {
             const m = window.monitorPicked(S.monitors, S.settings.tv_monitor);
@@ -3453,6 +3468,7 @@
       // Android: over to the Big Picture made for phones (phone.js), kept as the player's pick.
       case 'bpstyle': await saveUi({ bp_style: 'phone' }, true); await leave(); return window.phoneBp && window.phoneBp.enter(padHere());
       case 'monitor': sfx('open'); return tvMonitorSheet();
+      case 'devname': return tvDevName();
       // Asking for a review after a long session, as Settings > Reviews has it on the desktop.
       case 'reviewask': sfx('select'); await window.setReviewAsk(!window.reviewAskOn()); return draw(true);
       // Show sponsored content, the same setting as the desktop's (stored the other way round).
