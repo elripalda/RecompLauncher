@@ -67,6 +67,9 @@ const KINDS = { card: N_('Calling Card'), ring: N_('Avatar Ring'), title: N_('Pl
 const kindName = (r) => t(KINDS[r.kind] || KINDS.badge);
 // A reward's picture from the website, through the launcher's picture cache (so it shows offline too).
 const picture = (u) => (!/^https:\/\//.test(u || '') ? '' : T.core.convertFileSrc ? T.core.convertFileSrc(u, 'rlimg') : u);
+// An uploaded achievement icon. The core builds its address from the site it talks to, which is http on a
+// local copy of the site (RL_API), so http is fine for exactly that path; any other http address still isn't.
+const iconPicture = (u) => (/^https?:\/\/[^/]+\/media\/ach\//.test(u || '') ? (T.core.convertFileSrc ? T.core.convertFileSrc(u, 'rlimg') : u) : '');
 // The small picture of a reward: a calling card's art (or its two colours), a ring in its colour,
 // a badge as drawn on a profile, a profile icon, or a title's medal in its own colour.
 function rewardPic(r) {
@@ -133,7 +136,7 @@ function cardOf(c) {
     kicker: c.many ? t('From Your Save') : rare ? t('Rare Unlock') : t('Achievement Unlocked'), title: c.title || '',
     sub: [c.game || '', c.casual ? t('Casual') : rarity(c.rate)].filter(Boolean).join(' · '),
     // (The game's own icon for it, when its makers gave one.)
-    pic: c.icon && window.RLAchIcons && window.RLAchIcons.parse(String(c.icon).replace(/^https?:\/\/[^/]+/, '')) ? window.RLAchIcons.html(String(c.icon).replace(/^https?:\/\/[^/]+/, ''), { size: 52, src: () => picture(c.icon) }) : medal(rare ? 'gem' : 'trophy', c.casual ? SILVER : GOLD), tone: rare ? 'gold' : c.casual ? 'silver' : '', rare, points: Number(c.points) || 0, plain: !!c.casual,
+    pic: c.icon && window.RLAchIcons && window.RLAchIcons.parse(String(c.icon).replace(/^https?:\/\/[^/]+/, '')) ? window.RLAchIcons.html(String(c.icon).replace(/^https?:\/\/[^/]+/, ''), { size: 52, src: () => iconPicture(c.icon) }) : medal(rare ? 'gem' : 'trophy', c.casual ? SILVER : GOLD), tone: rare ? 'gold' : c.casual ? 'silver' : '', rare, points: Number(c.points) || 0, plain: !!c.casual,
   };
 }
 
