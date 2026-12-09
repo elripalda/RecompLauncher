@@ -3917,5 +3917,22 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiantes Ultra",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "O Android já não deixa o launcher entrar na pasta deste jogo. Liga-a de novo em Gravações.",
+ "Android doesn't let the launcher link this game's folder.": "O Android não deixa o launcher ligar a pasta deste jogo.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "O Android guarda as pastas destes jogos só para eles. Escolhe a pasta de cada um uma vez e o launcher faz cópia das gravações como em qualquer outro jogo.",
+ "Android shows its folder picker next. Here's what to pick:": "O Android mostra a seguir o seletor de pastas. Eis o que escolher:",
+ "If it has a folder named save or saves, open it.": "Se tiver uma pasta chamada save ou saves, abre-a.",
+ "Keeps its saves in its own folder": "Guarda as gravações na sua própria pasta",
+ "Link Saves": "Ligar Gravações",
+ "Link Their Saves": "Liga as Gravações",
+ "Linked. Backing up its saves…": "Ligada. A copiar as gravações…",
+ "Open the menu at the top left and choose {name}.": "Abre o menu no canto superior esquerdo e escolhe {name}.",
+ "Press Use This Folder, then Allow.": "Toca em Usar esta pasta e depois em Permitir.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Essa pasta tem o jogo inteiro, não só as gravações. Abre a pasta de gravações e escolhe essa.",
+ "That folder isn't this game's. Pick the game's own folder.": "Essa pasta não é deste jogo. Escolhe a pasta do próprio jogo.",
+ "The picker opens in the game's folder.": "O seletor abre na pasta do jogo.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Os programadores podem adicionar a porta de gravações do RecompLauncher, e aí as gravações aparecem aqui.",
+ "Unlink Folder": "Desligar Pasta",
+ "Unlinked. Its copies stay.": "Desligada. As cópias ficam."
 }

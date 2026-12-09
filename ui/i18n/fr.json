@@ -3917,5 +3917,22 @@
  "Report This Profile": "Signaler ce Profil",
  "Top Games": "Jeux Principaux",
  "Unlocked an achievement in {game}": "A débloqué un succès dans {game}",
- "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra"
+ "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android ne laisse plus le launcher entrer dans le dossier de ce jeu. Reliez-le à nouveau depuis Sauvegardes.",
+ "Android doesn't let the launcher link this game's folder.": "Android ne laisse pas le launcher relier le dossier de ce jeu.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android garde les dossiers de ces jeux pour eux seuls. Choisissez une fois le dossier de chacun et le launcher sauvegarde ses parties comme pour tout autre jeu.",
+ "Android shows its folder picker next. Here's what to pick:": "Android affiche ensuite son sélecteur de dossiers. Voici quoi choisir :",
+ "If it has a folder named save or saves, open it.": "S'il contient un dossier nommé save ou saves, ouvrez-le.",
+ "Keeps its saves in its own folder": "Garde ses sauvegardes dans son propre dossier",
+ "Link Saves": "Relier les Sauvegardes",
+ "Link Their Saves": "Reliez Leurs Sauvegardes",
+ "Linked. Backing up its saves…": "Relié. Copie de ses sauvegardes…",
+ "Open the menu at the top left and choose {name}.": "Ouvrez le menu en haut à gauche et choisissez {name}.",
+ "Press Use This Folder, then Allow.": "Appuyez sur Utiliser ce dossier, puis Autoriser.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Ce dossier contient tout le jeu, pas seulement ses sauvegardes. Ouvrez son dossier de sauvegardes et choisissez celui-là.",
+ "That folder isn't this game's. Pick the game's own folder.": "Ce dossier n'est pas celui de ce jeu. Choisissez le dossier du jeu lui-même.",
+ "The picker opens in the game's folder.": "Le sélecteur s'ouvre dans le dossier du jeu.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Leurs développeurs peuvent ajouter la porte de sauvegardes de RecompLauncher, et leurs sauvegardes apparaîtront alors ici.",
+ "Unlink Folder": "Délier le Dossier",
+ "Unlinked. Its copies stay.": "Délié. Ses copies restent."
 }

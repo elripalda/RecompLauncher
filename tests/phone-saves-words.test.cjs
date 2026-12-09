@@ -8,7 +8,9 @@ const path = require('node:path');
 const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
 
 test('the games out of reach are named', () => {
-  assert.match(phone, /const awayNames = games\.filter\(\(x\) => x\.known === false\)\.map\(\(x\) => x\.a\.name\)/);
+  // The ones whose folder can't be linked: the rest get a Link Saves row (phone-saves-link.test.cjs).
+  assert.match(phone, /const away = outside\.filter\(\(x\) => !x\.linkable\);/);
+  assert.match(phone, /away\.map\(\(x\) => x\.a\.name\)\.join\(', '\)/);
   assert.match(phone, /<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>/);
 });
 

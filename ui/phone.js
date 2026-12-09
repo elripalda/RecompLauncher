@@ -668,7 +668,6 @@
     const acc = S.account || {};
     const games = (o.games || []).map((x) => ({ ...x, a: appOf(x.id) })).filter((x) => x.a);
     const known = games.filter((x) => x.known !== false);
-    const out = games.length - known.length;
     const withSaves = known.filter((x) => x.copies).sort((x, y) => ((y.newest || {}).when || 0) - ((x.newest || {}).when || 0));
     const rest = known.filter((x) => !x.copies);
     const copies = withSaves.reduce((n, x) => n + x.copies, 0), size = withSaves.reduce((n, x) => n + x.size, 0);
@@ -687,11 +686,26 @@
     const list = withSaves.length ? `<section class="ph-sec ph-svsec" data-key="svh">${secHead(t('Games'))}${withSaves.map(row).join('')}</section>` : '';
     const later = rest.length ? `<section class="ph-sec ph-svsec" data-key="svq">${secHead(t('No saves yet'))}${rest.map(quiet).join('')}</section>` : '';
     const none = !known.length ? empty('saves', esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))) : '';
-    // Which ones, a tap away: the count alone left the player guessing.
-    const awayNames = games.filter((x) => x.known === false).map((x) => x.a.name).sort((x, y) => x.localeCompare(y));
-    const away = out ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(out, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(awayNames.join(', '))}</p></details>` : '';
+    // Games that keep their saves in their own folder: the ones Android's folder picker can reach
+    // are linked once by the player (door.rs); the rest are named, a tap away.
+    const outside = games.filter((x) => x.known === false).sort((x, y) => x.a.name.localeCompare(y.a.name));
+    const canLink = outside.filter((x) => x.linkable);
+    const linkRow = (x) => `<div class="ph-lrow" data-key="sl:${esc(x.id)}"><button type="button" class="ph-lmain ph-press" data-act="link" data-id="${esc(x.id)}">${coverBox(x.a)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(x.a.name)}</span><span class="ph-gsub">${esc(t('Keeps its saves in its own folder'))}</span></span></button><button type="button" class="ph-btn sec sm ph-press" data-act="link" data-id="${esc(x.id)}">${esc(t('Link Saves'))}</button></div>`;
+    const linkSec = canLink.length ? `<section class="ph-sec ph-svsec" data-key="svl">${secHead(t('Link Their Saves'))}<p class="ph-mut ph-padx ph-svlp">${esc(t('Android keeps these games\' folders to themselves. Pick each one\'s folder once and the launcher backs up its saves like any other game\'s.'))}</p>${canLink.map(linkRow).join('')}</section>` : '';
+    const away = outside.filter((x) => !x.linkable);
+    const awayLine = away.length ? `<details class="ph-mut ph-padx ph-svout" data-key="out"><summary>${esc(tn(away.length, '1 game keeps its saves where Android doesn\'t let the launcher in.', '{n} games keep their saves where Android doesn\'t let the launcher in.'))}</summary><p>${esc(away.map((x) => x.a.name).join(', '))}</p><p class="ph-mut">${esc(t('Their developers can add RecompLauncher\'s save door, and then their saves show up here.'))}</p></details>` : '';
     const cloud = acc.signedIn ? cloudSection() : '';
-    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + (known.length ? cloud + later : none + cloud) + away;
+    return head + access + `<div class="ph-svcards ph-padx" data-key="cards">${phoneCard}${cloudCard}</div>` + auto + list + linkSec + (known.length ? cloud + later : (canLink.length ? '' : none) + cloud) + awayLine;
+  }
+  // Before Android's folder picker opens: what to pick in it. A game that shares its files is in the
+  // picker's menu; on Android 12 and older the picker opens in the game's folder.
+  function linkSheet(id) {
+    const a = appOf(id), x = ((S.savesAll || {}).games || []).find((g) => g.id === id);
+    if (!a || !x || !x.linkable) return;
+    const first = x.linkable === 'app' ? tf('Open the menu at the top left and choose {name}.', { name: a.name }) : t('The picker opens in the game\'s folder.');
+    const steps = [first, t('If it has a folder named save or saves, open it.'), t('Press Use This Folder, then Allow.')];
+    const step = (txt, i) => `<div class="ph-step ph-lkstep"><span class="ph-lkn">${i + 1}</span><span class="ph-grow">${esc(txt)}</span></div>`;
+    sheet(`<p class="ph-eyebrow">${esc(t('Link Saves'))}</p>${sheetHead(a)}<p class="ph-mut ph-svp">${esc(t('Android shows its folder picker next. Here\'s what to pick:'))}</p>${steps.map(step).join('')}<button type="button" class="ph-btn pri wide ph-press" data-act="link-go" data-id="${esc(a.id)}" style="margin-top:16px">${esc(t('Choose Folder'))}</button><button type="button" class="ph-btn sec wide ph-press" data-close="1" style="margin-top:10px">${esc(t('Not Now'))}</button>`);
   }
   // ---------- Saves: what's in the cloud ----------
   // Everything the account keeps in cloud saves, from every device: this phone's games, and a PC's,
@@ -770,7 +784,10 @@
     const body = (local.length ? `<p class="ph-eyebrow">${esc(t('On This Phone'))}</p>${local.map((c) => line(c, false)).join('')}` : '')
       + (cloud.length ? `<p class="ph-eyebrow" style="margin-top:14px">${esc(t('Cloud Saves'))}</p>${cloud.map((c) => line(c, true)).join('')}` : '')
       + (!local.length && !cloud.length ? `<p class="ph-mut">${esc(t('No copies yet. One is made after you play.'))}</p>` : '');
-    paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body);
+    // A linked folder can be unlinked here; the copies stay.
+    const linked = ((S.savesAll || {}).games || []).some((g) => g.id === id && g.linked);
+    const unlink = linked ? `<button type="button" class="ph-btn sec wide ph-press" data-act="unlink" data-id="${esc(id)}" style="margin-top:16px">${esc(t('Unlink Folder'))}</button>` : '';
+    paint(el.sheet, '<div class="ph-grab"></div>' + sheetHead(a) + body + unlink);
   }
   function restoreAsk(b) {
     const a = appOf(b.dataset.id);
@@ -2405,6 +2422,22 @@
       case 'tv': return toTV();
       case 'files': buzz(); try { await invoke('android_ask_files_access'); } catch (err) { fail(err); } return filesCheck();
       case 'copies': return copiesSheet(id);
+      case 'link': return linkSheet(id);
+      case 'link-go':
+        buzz();
+        closeSheet();
+        try { await invoke('android_link_saves', { id }); } catch (err) { if (String(err) !== 'Cancelled') fail(err); return; }
+        toast(t('Linked. Backing up its saves…'));
+        // The first copy right away, so the game shows up with its saves.
+        try { await invoke('saves_backup', { id }); } catch (err) { fail(err); }
+        S.savesAll = null;
+        return refresh();
+      case 'unlink':
+        buzz();
+        closeSheet();
+        try { await invoke('android_unlink_saves', { id }); toast(t('Unlinked. Its copies stay.')); } catch (err) { fail(err); }
+        S.savesAll = null;
+        return refresh();
       case 'cloud-view': return cloudSheet(id);
       case 'restore': return restoreAsk(b);
       case 'restore-go':
@@ -3005,10 +3038,14 @@
     const quiet = (x) => lrow(x.a, { sub: esc(noSavesLine(x)), right: '' });
     const list = withSaves.length ? `<div class="ph-bphead" data-key="svg"><h2>${esc(t('Games'))}</h2><span class="ph-mut">${esc(tn(withSaves.length, '1 game with saves', '{n} games with saves'))}</span></div>${withSaves.map(row).join('')}` : '';
     const later = rest.length ? `<div class="ph-bphead" data-key="svq"><h2>${esc(t('No saves yet'))}</h2></div>${rest.map(quiet).join('')}` : '';
-    const none = !known.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : '';
+    // Games whose folder the player can link, as in the phone layout's Saves (viewSaves).
+    const canLink = (o.games || []).map((x) => ({ ...x, a: appOf(x.id) })).filter((x) => x.a && x.known === false && x.linkable).sort((x, y) => x.a.name.localeCompare(y.a.name));
+    const linkRow = (x) => lrow(x.a, { sub: esc(t('Keeps its saves in its own folder')), right: `<b class="val">${esc(t('Link Saves'))}</b>` }).replace(`data-open="${esc(x.id)}"`, `data-act="link" data-id="${esc(x.id)}"`);
+    const links = canLink.length ? `<div class="ph-bphead" data-key="svl"><h2>${esc(t('Link Their Saves'))}</h2></div>${canLink.map(linkRow).join('')}` : '';
+    const none = !known.length && !canLink.length ? `<div class="ph-bpempty" data-f data-key="svnone">${ic('saves')}<span>${esc(t('Games that keep their saves in the phone\'s shared storage show up here once you install one.'))}</span></div>` : '';
     const inCloud = acc.signedIn ? bpCloud() : '';
     // In the same order as the phone layout's Saves (viewSaves).
-    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}${list}${known.length ? inCloud + later : none + inCloud}</div></div>`;
+    return `<div class="ph-bpscroll" data-key="sv"><div class="ph-bplist">${head}${access}${cloud}${list}${links}${known.length ? inCloud + later : none + inCloud}</div></div>`;
   }
   // What's in the cloud (cloudSection), as Big Picture's rows. A row opens the same sheet: a PC's
   // copies only shown, a phone's with Restore when the game is here.

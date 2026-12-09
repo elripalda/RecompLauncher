@@ -3917,5 +3917,22 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android がこのゲームのフォルダにランチャーを入れなくなりました。セーブから再度リンクしてください。",
+ "Android doesn't let the launcher link this game's folder.": "Android がこのゲームのフォルダのリンクを許可していません。",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "これらのゲームのフォルダは Android がほかのアプリから守っています。各ゲームのフォルダを一度選ぶと、ほかのゲームと同じようにセーブをバックアップします。",
+ "Android shows its folder picker next. Here's what to pick:": "次に Android のフォルダ選択が開きます。選ぶのはこちら:",
+ "If it has a folder named save or saves, open it.": "save または saves という名前のフォルダがあれば開きます。",
+ "Keeps its saves in its own folder": "自分のフォルダにセーブを保存",
+ "Link Saves": "セーブをリンク",
+ "Link Their Saves": "セーブをリンク",
+ "Linked. Backing up its saves…": "リンクしました。セーブをバックアップ中…",
+ "Open the menu at the top left and choose {name}.": "左上のメニューを開いて {name} を選びます。",
+ "Press Use This Folder, then Allow.": "「このフォルダを使用」を押して、「許可」を押します。",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "そのフォルダにはセーブだけでなくゲーム全体が入っています。中のセーブフォルダを開いて選んでください。",
+ "That folder isn't this game's. Pick the game's own folder.": "そのフォルダはこのゲームのものではありません。ゲーム自身のフォルダを選んでください。",
+ "The picker opens in the game's folder.": "選択画面はゲームのフォルダで開きます。",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "開発者が RecompLauncher のセーブドアを追加すると、セーブがここに表示されます。",
+ "Unlink Folder": "フォルダのリンクを解除",
+ "Unlinked. Its copies stay.": "リンクを解除しました。コピーは残ります。"
 }

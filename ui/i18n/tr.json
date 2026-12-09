@@ -3917,5 +3917,22 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android artık başlatıcının bu oyunun klasörüne girmesine izin vermiyor. Kayıtlar'dan yeniden bağla.",
+ "Android doesn't let the launcher link this game's folder.": "Android başlatıcının bu oyunun klasörünü bağlamasına izin vermiyor.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android bu oyunların klasörlerini kendine saklar. Her birinin klasörünü bir kez seç, başlatıcı kayıtlarını diğer oyunlarda olduğu gibi yedeklesin.",
+ "Android shows its folder picker next. Here's what to pick:": "Android şimdi klasör seçicisini gösterecek. Seçmen gereken:",
+ "If it has a folder named save or saves, open it.": "save ya da saves adında bir klasör varsa onu aç.",
+ "Keeps its saves in its own folder": "Kayıtlarını kendi klasöründe tutar",
+ "Link Saves": "Kayıtları Bağla",
+ "Link Their Saves": "Kayıtlarını Bağla",
+ "Linked. Backing up its saves…": "Bağlandı. Kayıtları yedekleniyor…",
+ "Open the menu at the top left and choose {name}.": "Sol üstteki menüyü aç ve {name} öğesini seç.",
+ "Press Use This Folder, then Allow.": "Bu klasörü kullan'a, ardından İzin ver'e dokun.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Bu klasörde sadece kayıtlar değil, oyunun tamamı var. İçindeki kayıt klasörünü aç ve onu seç.",
+ "That folder isn't this game's. Pick the game's own folder.": "Bu klasör bu oyuna ait değil. Oyunun kendi klasörünü seç.",
+ "The picker opens in the game's folder.": "Seçici oyunun klasöründe açılır.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Geliştiricileri RecompLauncher'ın kayıt kapısını ekleyebilir, o zaman kayıtları burada görünür.",
+ "Unlink Folder": "Klasör Bağlantısını Kaldır",
+ "Unlinked. Its copies stay.": "Bağlantı kaldırıldı. Kopyaları duruyor."
 }
