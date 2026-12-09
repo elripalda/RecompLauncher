@@ -290,3 +290,43 @@ test('The phone layout says which game is open, in its own Big Picture too', () 
   assert.equal(top({ on: true, stack: [] }, { game: '' }), '');
   assert.equal(top({ on: false, stack: ['sonic'] }, null), '');
 });
+
+test('A tapped game shows lit only once the screen up top has opened it', () => {
+  const src = ui('second.js');
+  const click = src.slice(src.indexOf("document.addEventListener('click'"), src.indexOf("addEventListener('resize', fit)"));
+  assert.match(click, /tap\('open:' \+ el\.dataset\.open\)/);
+  assert.doesNotMatch(click, /lit\(/);
+  assert.equal(src.match(/\blit\(/g).length, 2);
+});
+
+test('In the phone\'s own Big Picture a tap takes off a profile or menu, and only adds a step back for a new game', () => {
+  const src = ui('phone.js');
+  const start = src.indexOf('  window.phoneBp.game = (id) => {');
+  const block = src.slice(start, src.indexOf('\n  };\n', start) + 5);
+  const run = (bp) => {
+    const got = [];
+    const c = vm.createContext({
+      window: { phoneBp: {} }, bp,
+      bpGame: (id) => got.push(['game', id, bp.player]),
+      buzz: (k) => got.push(['buzz', k]),
+      bpTurn: (how, draw) => { got.push(['turn', how]); draw(); },
+      bpDraw: () => got.push(['draw', bp.game, bp.menu, bp.player]),
+    });
+    vm.runInContext(block, c);
+    return (id) => { c.window.phoneBp.game(id); return got; };
+  };
+  assert.deepEqual(run(null)('prime'), []);
+  assert.deepEqual(run({ busy: 'in', game: '' })('prime'), []);
+  assert.deepEqual(run({ game: 'prime', menu: '', player: '' })('prime'), []);
+  // Another game with a profile open: the profile goes, the game opens.
+  assert.deepEqual(run({ game: 'sonic', menu: '', player: 'p1' })('prime'), [['game', 'prime', '']]);
+  // Its own menu or a profile over its page: taken off, no new game on the Back steps.
+  assert.deepEqual(run({ game: 'prime', menu: 'prime', player: '', f: 'm1' })('prime'), [['buzz', 'back'], ['turn', 'back'], ['draw', 'prime', '', '']]);
+  assert.deepEqual(run({ game: 'prime', menu: '', player: 'p1', f: '' })('prime'), [['buzz', 'back'], ['turn', 'back'], ['draw', 'prime', '', '']]);
+});
+
+test('The phone\'s own Big Picture Settings has the Second Screen switch too', () => {
+  const src = ui('phone.js');
+  const set = src.slice(src.indexOf('  function bpSettings() {'), src.indexOf('\n  }\n', src.indexOf('  function bpSettings() {')));
+  assert.match(set, /window\.secondHere && window\.secondHere\(\) \? row\(t\('Second Screen'\), [^\n]*'second', ui\(\)\.second_screen !== 'off'\) : ''/);
+});

@@ -203,7 +203,6 @@
         return;
       }
       if (el.dataset.play) return tap('play:' + el.dataset.play);
-      lit(el.dataset.open);
       tap('open:' + el.dataset.open);
     });
     addEventListener('resize', fit);

@@ -3156,6 +3156,7 @@
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
+      ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
       ${head('covers', t('Covers and Names'))}
       ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', flowOn() ? t('Cover Flow') : t('Grid'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
@@ -3615,7 +3616,14 @@
   }
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
   // A game's page, from a handheld's second screen (second.js).
-  window.phoneBp.game = (id) => { if (bp && !bp.busy && bp.game !== id) bpGame(id); };
+  // A tap on the second screen. Its own page with a menu or a profile over it: take those off, with no new step back.
+  window.phoneBp.game = (id) => {
+    if (!bp || bp.busy) return;
+    if (bp.game !== id) { bp.player = ''; return bpGame(id); }
+    if (!bp.menu && !bp.player) return;
+    buzz('back');
+    bpTurn('back', () => { Object.assign(bp, { player: '', menu: '', f: '' }); bpDraw(); });
+  };
   // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
   addEventListener('keydown', (e) => {
     if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
