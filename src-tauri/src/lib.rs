@@ -1520,10 +1520,10 @@ fn android_device() -> Res<Value> {
 /// ui/second.js builds. `html` is the page itself, sent once; `body` is what it shows now; `off` takes
 /// it down. Answers `{screen, shown}`: whether there is such a screen and whether the page is on it.
 /// Nothing on a PC.
-#[tauri::command(async)]
-fn android_second(html: Option<String>, body: Option<String>, off: Option<bool>) -> Res<Value> {
+#[tauri::command]
+async fn android_second(html: Option<String>, body: Option<String>, off: Option<bool>) -> Res<Value> {
     #[cfg(target_os = "android")]
-    return android::second(html, body, off.unwrap_or(false));
+    return android::second(html, body, off.unwrap_or(false)).await;
     #[cfg(not(target_os = "android"))]
     {
         let _ = (html, body, off);

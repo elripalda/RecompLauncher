@@ -293,20 +293,63 @@ test('The phone layout says which game is open, in its own Big Picture too', () 
 
 test('A tapped game shows lit only once the screen up top has opened it', () => {
   const src = ui('second.js');
-  const click = src.slice(src.indexOf("document.addEventListener('click'"), src.indexOf("addEventListener('resize', fit)"));
-  assert.match(click, /tap\('open:' \+ el\.dataset\.open\)/);
-  assert.doesNotMatch(click, /lit\(/);
-  assert.equal(src.match(/\blit\(/g).length, 2);
+  const start = src.indexOf('  function pageMain() {');
+  const body = src.slice(start, src.indexOf('\n  }\n', start) + 4);
+  const tile = (id) => { const cl = new Set(); return { dataset: { open: id }, cl, classList: { add: (k) => cl.add(k), remove: (k) => cl.delete(k), toggle() {} } }; };
+  const tiles = [tile('sonic'), tile('prime')];
+  const node = () => ({ textContent: '', innerHTML: '', scrollLeft: 0, scrollTop: 0, clientWidth: 0, clientHeight: 0, style: { setProperty() {} }, querySelectorAll: () => [], appendChild() {} });
+  const nodes = { '#home': node(), '#grid': node(), '#clock': node(), '[data-tab="home"] span': node(), '[data-tab="lib"] span': node() };
+  const taps = [];
+  let click = null;
+  const document = {
+    documentElement: {}, body: { classList: { toggle() {} } },
+    querySelector: (q) => nodes[q] || null,
+    querySelectorAll: (q) => (q === '[data-open]' ? tiles : q === '.top' ? tiles.filter((x) => x.cl.has('top')) : []),
+    addEventListener: (k, f) => { if (k === 'click') click = f; },
+  };
+  const c = vm.createContext({ document, addEventListener() {}, setInterval() {} });
+  c.window = c;
+  c.RL = { tap: (w) => taps.push(w) };
+  vm.runInContext(`${body}\npageMain();`, c);
+  const draw = (top) => c.rlDraw(JSON.stringify({ lang: 'en', dir: '', oled: false, h12: null, words: { home: '', lib: '', recent: '', installed: '', az: '', none: '' }, home: '', tiles: 'x', order: {}, top }));
+  draw('');
+  click({ target: { closest: () => tiles[1] } });
+  assert.deepEqual(taps, ['open:prime']);
+  assert.equal(tiles[1].cl.has('top'), false);
+  draw('prime');
+  assert.equal(tiles[1].cl.has('top'), true);
+  assert.equal(tiles[0].cl.has('top'), false);
+});
+
+test('While an update is still out, no second one is sent; turning it off still goes', async () => {
+  let hang = false;
+  const { c, sent, tick, timers } = run({ fail: (a) => (hang && a.body ? 'hang' : false) });
+  await tick();
+  hang = true;
+  c.S.library.prime.last_played = 1000;
+  const stuck = tick();
+  await new Promise((ok) => setImmediate(ok));
+  timers.forEach((f) => f());
+  await stuck;
+  const out = sent.length;
+  c.S.library.prime.last_played = 2000;
+  await tick();
+  await tick();
+  assert.equal(sent.length, out);
+  c.S.settings.ui.second_screen = 'off';
+  await tick();
+  assert.equal(sent.filter((x) => x.args.off).length, 1);
 });
 
 test('In the phone\'s own Big Picture a tap takes off a profile or menu, and only adds a step back for a new game', () => {
   const src = ui('phone.js');
   const start = src.indexOf('  window.phoneBp.game = (id) => {');
   const block = src.slice(start, src.indexOf('\n  };\n', start) + 5);
-  const run = (bp) => {
+  const run = (bp, sheet = false) => {
     const got = [];
     const c = vm.createContext({
-      window: { phoneBp: {} }, bp,
+      window: { phoneBp: {} }, bp, P: { sheet },
+      closeSheet: () => got.push(['sheet']),
       bpGame: (id) => got.push(['game', id, bp.player]),
       buzz: (k) => got.push(['buzz', k]),
       bpTurn: (how, draw) => { got.push(['turn', how]); draw(); },
@@ -323,10 +366,29 @@ test('In the phone\'s own Big Picture a tap takes off a profile or menu, and onl
   // Its own menu or a profile over its page: taken off, no new game on the Back steps.
   assert.deepEqual(run({ game: 'prime', menu: 'prime', player: '', f: 'm1' })('prime'), [['buzz', 'back'], ['turn', 'back'], ['draw', 'prime', '', '']]);
   assert.deepEqual(run({ game: 'prime', menu: '', player: 'p1', f: '' })('prime'), [['buzz', 'back'], ['turn', 'back'], ['draw', 'prime', '', '']]);
+  // A sheet open over it (a README) closes first, whichever game was tapped.
+  assert.deepEqual(run({ game: 'prime', menu: '', player: '' }, true)('prime'), [['sheet']]);
+  assert.deepEqual(run({ game: 'sonic', menu: '', player: '' }, true)('prime'), [['sheet'], ['game', 'prime', '']]);
 });
 
-test('The phone\'s own Big Picture Settings has the Second Screen switch too', () => {
+test('The phone\'s own Big Picture Settings has the Second Screen switch, only with a second screen', () => {
   const src = ui('phone.js');
-  const set = src.slice(src.indexOf('  function bpSettings() {'), src.indexOf('\n  }\n', src.indexOf('  function bpSettings() {')));
-  assert.match(set, /window\.secondHere && window\.secondHere\(\) \? row\(t\('Second Screen'\), [^\n]*'second', ui\(\)\.second_screen !== 'off'\) : ''/);
+  const start = src.indexOf('  function bpSettings() {');
+  const set = src.slice(start, src.indexOf('\n  }\n', start) + 4);
+  const swLine = src.match(/^ {2}const sw = .*$/m)[0];
+  const pref = new Proxy({}, { get: () => () => '' });
+  const page = (here, off) => {
+    const c = vm.createContext({
+      S: { account: {}, settings: {} }, esc: String, t: String, tf: String, tn: () => '', ic: () => '',
+      GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({ second_screen: off ? 'off' : '' }), updatesList: () => [], pref,
+      SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
+      window: { secondHere: () => here },
+    });
+    vm.runInContext(`${swLine}\n${set}`, c);
+    return c.bpSettings();
+  };
+  assert.match(page(false), /data-sw="haptics"/);
+  assert.doesNotMatch(page(false), /data-sw="second"/);
+  assert.match(page(true), /<span>Second Screen<\/span>.*aria-checked="true" data-sw="second"/);
+  assert.match(page(true, true), /aria-checked="false" data-sw="second"/);
 });

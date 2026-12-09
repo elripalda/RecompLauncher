@@ -3616,9 +3616,11 @@
   }
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
   // A game's page, from a handheld's second screen (second.js).
-  // A tap on the second screen. Its own page with a menu or a profile over it: take those off, with no new step back.
+  // A tap on the second screen. A sheet open goes first. Its own page with a menu or a profile over it:
+  // take those off, with no new step back.
   window.phoneBp.game = (id) => {
     if (!bp || bp.busy) return;
+    if (P.sheet) closeSheet();
     if (bp.game !== id) { bp.player = ''; return bpGame(id); }
     if (!bp.menu && !bp.player) return;
     buzz('back');

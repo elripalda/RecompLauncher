@@ -15,7 +15,7 @@
   // screen: Android has a second screen we may use (null until it has said). page: it has our page.
   // tried: the page was sent, even if the answer never came back (so turning it off still reaches
   // Android). sent: what it shows now. busy: a send is on its way.
-  const SS = { screen: null, page: false, tried: false, sent: '', busy: false };
+  const SS = { screen: null, page: false, tried: false, sent: '', busy: false, out: { on: false, off: false } };
   const ui = () => (S.settings && S.settings.ui) || {};
   const pad = () => !!(S.droidDev && S.droidDev.pad);
   const wanted = () => pad() && ui().second_screen !== 'off';
@@ -243,9 +243,13 @@
   // What Android answered, or null when it didn't get there: nothing counts as done then, and the next
   // tick tries again.
   // An answer that never comes counts as not got there after a few seconds, so the next tick (turning it
-  // off, say) is never held up behind it.
+  // off, say) is never held up behind it. One call at a time is out (Android may be slow to answer one),
+  // but turning it off doesn't wait behind an update that's still out.
   function send(args) {
-    const call = invoke('android_second', args).then((r) => r || {}, () => null);
+    const lane = args.off ? 'off' : 'on';
+    if (SS.out[lane]) return Promise.resolve(null);
+    SS.out[lane] = true;
+    const call = invoke('android_second', args).then((r) => r || {}, () => null).finally(() => { SS.out[lane] = false; });
     return Promise.race([call, new Promise((ok) => setTimeout(() => ok(null), 8000))]);
   }
   // Every moment or so: the page goes up once there's a screen for it, and what it shows is sent
