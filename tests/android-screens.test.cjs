@@ -148,3 +148,13 @@ test('The player\'s corner is one button when the account has no gamer card', ()
   assert.equal(html.match(/<button/g).length, 1);
   assert.match(html, /ruby/);
 });
+test('Opened in the phone\'s own Big Picture, the game shown by itself asks again', () => {
+  const src = fn('bpGame');
+  const head = src.slice(0, src.indexOf('const sc'));
+  const c = vm.createContext({ P: { quiet: 'a' }, appOf: (id) => ({ id }) });
+  vm.runInContext(head + '}', c);
+  c.bpGame('b');
+  assert.equal(c.P.quiet, 'a');
+  c.bpGame('a');
+  assert.equal(c.P.quiet, '');
+});

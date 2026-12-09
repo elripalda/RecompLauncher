@@ -1126,8 +1126,12 @@
       gp.style.opacity = '0';
       gp.style.transform = 'translateY(40px) scale(.97)';
     }
-    setTimeout(() => { if (!P.stack.length) { gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = ''; } }, 470);
-    void a;
+    setTimeout(() => {
+      if (P.stack.length) return;
+      gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = '';
+      // The page shown by itself is gone: that game asks as usual from now on (see asked).
+      if (a && P.quiet === a.id) P.quiet = '';
+    }, 470);
     // The tab it uncovers is drawn again once the page has gone, and only if something changed
     // meanwhile (it's marked stale then; the pages over it were kept up to date all along). Once, and
     // never while the page slides away: drawing it twice, once mid-slide, made closing stutter.
@@ -3519,6 +3523,8 @@
   }
   function bpGame(id) {
     if (!appOf(id)) return;
+    // Picked by the player, so it asks for its reviews and achievements (see asked).
+    if (P.quiet === id) P.quiet = '';
     const sc = $('.ph-bpscroll', el.bpin);
     bp.back = { f: bp.menu ? bp.mback : bp.f, y: sc && !bp.game ? sc.scrollTop : 0, game: bp.game };
     buzz('open');
