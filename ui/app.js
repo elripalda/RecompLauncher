@@ -6654,9 +6654,29 @@ async function refreshState() {
 }
 const ENDED = {};
 
+// One look at the list, with when it was asked.
+function askCatalog(force) {
+  const at = performance.now();
+  return invoke('get_catalog', { force: !!force }).then((r) => ({ r, at }));
+}
+// When the website made a list (its `updated`), 0 when it doesn't say.
+function listMade(data) {
+  const n = Date.parse((data && data.updated) || '');
+  return Number.isFinite(n) ? n : 0;
+}
+// The list on screen: when the website made it, and when it came in.
+let catOn = { made: 0, at: -Infinity };
+
 async function loadCatalog(force, asked) {
   try {
-    const r = await (asked || invoke('get_catalog', { force: !!force }));
+    const { r, at } = await (asked || askCatalog(force));
+    // Answers can come back out of order. At start the copy on disk is asked for straight away but put
+    // on screen only once the window is ready, a few seconds in, and when that copy was over an hour
+    // old the newer list asked for in the background often comes in first. An answer asked before the
+    // list on screen came in, and older than it, is left out. One asked after it is always shown.
+    const made = listMade(r.data);
+    if (at < catOn.at && made && made < catOn.made) return;
+    catOn = { made, at: performance.now() };
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
     S.offline = !!r.offline;
     S.listGate = '';
@@ -11411,7 +11431,7 @@ function pageError(what, e) {
 (async function start() {
   let loaded = true;
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
-  const catAsk = invoke('get_catalog', { force: false });
+  const catAsk = askCatalog(false);
   catAsk.catch(() => {});
   // The window is opened before the core has finished starting, so the first look can come too
   // early (a slow phone or emulator): asked again for a few seconds before it counts as failed.

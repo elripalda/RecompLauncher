@@ -192,7 +192,10 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
 
 - `pc-catalog.json`: kept on disk. Asked for when the launcher opens if the copy is more than 6
   hours old (in the background; the window shows the copy on disk straight away), when the player
-  presses Refresh, or after a `catalog` push.
+  presses Refresh, or after a `catalog` push. Answers can reach the window out of order (the newer
+  list from the background often comes in before the window has put up the copy on disk it asked
+  for as it opened), so an answer asked for before the list on screen came in is left out when its
+  `updated` is older (`loadCatalog` in app.js). One asked for after it is always shown.
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
