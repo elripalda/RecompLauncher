@@ -954,11 +954,17 @@ function applyCover(a, id) {
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
+  // The player's own background or logo (Customize), for this version or every one.
+  const shared = (gk && (S.arts || {})[gk]) || {};
+  const mine = (k) => own[k + '_file'] || shared[k + '_file'];
   for (const [k, stash] of ART_KINDS) {
     const f = own[k + '_file'];
     // The field itself holds the game's picture: anything else shown is stashed over it.
     const native = gameArt(a, k);
-    const want = f ? 'local:' + f : usualArt(a, k);
+    let want = f ? 'local:' + f : usualArt(a, k);
+    // The catalog's Grid picture gives way to the player's own background or logo: wide tiles are
+    // made from theirs, as before.
+    if (k === 'grid' && !String(want || '').startsWith('local:') && (mine('hero') || mine('logo'))) want = '';
     if (want === native) { if (a[stash] !== undefined) { a[k] = a[stash]; delete a[stash]; } continue; }
     if (a[stash] === undefined) a[stash] = a[k] || '';
     a[k] = want;

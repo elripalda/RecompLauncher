@@ -49,6 +49,24 @@ test('The game\'s own Grid picture can still be read while the project\'s shows'
   assert.equal(x.applyCover(x.zel, 'zelda').grid, 'proj-grid');
 });
 
+test('A background the player picked in Customize beats the catalog\'s Grid picture', () => {
+  const x = load({}, {}, { zelda: { hero_file: 'my-hero.png' } });
+  assert.equal(x.applyCover(x.zel, 'zelda').grid, '');
+});
+
+test('A logo the player picked for every version beats the catalog\'s Grid picture too', () => {
+  const x = load({}, { 'game--zelda': { logo_file: 'my-logo.png' } });
+  x.zel.title = 'zelda';
+  assert.equal(x.applyCover(x.zel, 'zelda').grid, '');
+});
+
+test('Taking the player\'s own background off brings the Grid picture back', () => {
+  const x = load({}, {}, { zelda: { hero_file: 'my-hero.png' } });
+  x.applyCover(x.zel, 'zelda');
+  x.S.library = {};
+  assert.equal(x.applyCover(x.zel, 'zelda').grid, 'proj-grid');
+});
+
 // games.js: one game of a recomp with several, made into an app of its own.
 function childOf(a, g) {
   const c = vm.createContext({ S: { gameSets: {} }, gameArt: (x, k) => x[k] || '', GAME_SEP: '::' });
