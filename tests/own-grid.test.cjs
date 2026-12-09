@@ -107,3 +107,11 @@ test('Use the Usual brings the catalog\'s Grid picture back', () => {
   x.S.library = {};
   assert.equal(x.applyCover(x.zel, 'zelda').grid, 'proj-grid');
 });
+
+test('A game the catalog doesn\'t have shows its own Grid picture too', () => {
+  const start = app.indexOf('const libApp = (g) =>');
+  const end = app.indexOf('\n', start);
+  const f = new Function('S', 'byId', `${app.slice(start, end)} return libApp;`);
+  const a = f({ settings: { ui: {} }, os: 'windows' }, () => null)({ id: 'mine', name: 'Mine', grid_file: '/c/mine-grid.jpg' });
+  assert.equal(a.grid, 'local:/c/mine-grid.jpg');
+});
