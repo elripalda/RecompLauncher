@@ -243,8 +243,11 @@
   // ---------- keeping it up to date ----------
   // What Android answered, or null when it didn't get there: nothing counts as done then, and the next
   // tick tries again.
-  async function send(args) {
-    try { return (await invoke('android_second', args)) || {}; } catch (e) { return null; }
+  // An answer that never comes counts as not got there after a few seconds, so the next tick (turning it
+  // off, say) is never held up behind it.
+  function send(args) {
+    const call = invoke('android_second', args).then((r) => r || {}, () => null);
+    return Promise.race([call, new Promise((ok) => setTimeout(() => ok(null), 8000))]);
   }
   // Every moment or so: the page goes up once there's a screen for it, and what it shows is sent
   // again when it changed. Turned off in Settings, it comes down. Whether there's a screen is asked

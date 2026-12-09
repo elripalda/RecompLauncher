@@ -17,7 +17,7 @@ const GAMES = {
 };
 
 function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = false, phoneOn = false, card = null, fail = null, answer = null } = {}) {
-  const sent = [], ticks = [], opened = [];
+  const sent = [], ticks = [], opened = [], timers = [];
   const library = {
     sonic: { id: 'sonic', name: 'Unleashed Recomp', installed_at: 100, last_played: 900, played_secs: 54000 },
     prime: { id: 'prime', name: 'Prime Decomp', installed_at: 300, last_played: 0 },
@@ -36,12 +36,14 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
     webUrl: (u) => u, sharpOf: (u) => u,
     invoke: async (cmd, args) => {
       sent.push({ cmd, args });
+      if (fail && fail(args) === 'hang') return new Promise(() => {});
       if (fail && fail(args)) throw new Error('not now');
       return answer ? answer(args) : { screen, shown: true, page: true };
     },
     fetch: async () => ({ blob: async () => 'font', text: async () => '.ss-top{}' }),
     FileReader: class { readAsDataURL() { this.result = 'data:font/woff2;base64,AA'; this.onload(); } },
     setInterval: (f) => ticks.push(f),
+    setTimeout: (f) => { timers.push(f); return timers.length; },
     Promise, JSON, String, Number, Math, Object, RegExp,
   });
   c.window = c;
@@ -57,7 +59,7 @@ function run({ os = 'android', pad = true, screen = true, settings = {}, tvOn = 
   }
   vm.runInContext(src, c);
   const tick = () => ticks[0]();
-  return { c, sent, ticks, opened, tick };
+  return { c, sent, ticks, opened, tick, timers };
 }
 
 test('On a PC nothing of it runs', () => {
@@ -146,6 +148,21 @@ test('Turning it off is sent again until it gets there', async () => {
   await tick();
   await tick();
   assert.equal(sent.filter((x) => x.args.off).length, 2);
+});
+
+test('An answer that never comes doesn\'t hold up turning it off', async () => {
+  let hang = false;
+  const { c, sent, tick, timers } = run({ fail: (a) => (hang && a.body ? 'hang' : false) });
+  await tick();
+  hang = true;
+  c.S.library.prime.last_played = 1000;
+  const stuck = tick();
+  await new Promise((ok) => setImmediate(ok));
+  timers.forEach((f) => f());
+  await stuck;
+  c.S.settings.ui.second_screen = 'off';
+  await tick();
+  assert.equal(sent.filter((x) => x.args.off).length, 1);
 });
 
 test('Android without the page (its window made again) gets the page again', async () => {
