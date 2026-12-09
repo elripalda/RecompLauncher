@@ -3917,5 +3917,9 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "System": "시스템",
+ "All Systems": "모든 시스템",
+ "Fixed in Next Release": "다음 릴리스에서 수정됨",
+ "Fixed in {v}": "{v}에서 수정됨"
 }

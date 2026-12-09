@@ -3918,5 +3918,9 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "System": "系统",
+ "All Systems": "所有系统",
+ "Fixed in Next Release": "已在下个版本修复",
+ "Fixed in {v}": "已在 {v} 修复"
 }

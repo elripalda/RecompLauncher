@@ -3917,5 +3917,9 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "System": "Sistem",
+ "All Systems": "Tüm Sistemler",
+ "Fixed in Next Release": "Sonraki sürümde düzeltildi",
+ "Fixed in {v}": "{v} sürümünde düzeltildi"
 }

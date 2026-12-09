@@ -3918,5 +3918,9 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "System": "Система",
+ "All Systems": "Все системы",
+ "Fixed in Next Release": "Исправлено в следующем выпуске",
+ "Fixed in {v}": "Исправлено в {v}"
 }

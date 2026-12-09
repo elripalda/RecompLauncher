@@ -3182,6 +3182,13 @@ function repSys(x) {
   const icon = k === 'deck' ? DECK_ICON(13) : osIcon(k);
   return `<span class="rep-sys">${icon}${esc(REP_SYS[k])}</span>`;
 }
+// Marked fixed by the developer (the site's feed: devFixed is 'next' or a version), as on the website.
+const REP_CHECK = '<svg aria-hidden="true" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7"/></svg>';
+function repFixed(x) {
+  if (!x || !x.devFixed) return '';
+  const label = x.devFixed === 'next' ? t('Fixed in Next Release') : tf('Fixed in {v}', { v: 'v' + String(x.devFixed).replace(/^v/i, '') });
+  return `<span class="rep-fixed">${REP_CHECK}${esc(label)}</span>`;
+}
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
 // One player's review: their answer, where and on which version, what they said, their PC in a
@@ -3192,7 +3199,7 @@ function repItem(x) {
   const open = long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : '';
   const pc = x.specs || (x.pc ? [x.pc.gpu, x.pc.cpu, x.pc.ram ? tf('{n} GB', { n: x.pc.ram }) : '', x.pc.os].filter(Boolean).join(' · ') : '');
   const when = x.when ? ago(Date.parse(x.when) / 1000 || x.when) : '';
-  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repSys(x)}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
+  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repFixed(x)}${repSys(x)}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
     ${note}${open}${pc ? `<p class="rep-pc" title="${esc(pc)}">${esc(pc)}</p>` : ''}${devReplies(x)}</div>`;
 }
 // In All Reviews, how the reviews split: a row for each answer with its share as a bar, which narrows
@@ -3277,12 +3284,18 @@ function reviewsModal(id, verdict) {
   const sc = scoreOf(rep.counts, rep.latest), all = sc.all, items = rep.items;
   // It opens on the reviews the game page's score is from: this version's, once it has enough.
   let pickV = verdict || '', only = sc.cur;
+  // The systems the reviews were played on, to narrow them to one (shown with two or more).
+  let sys = '';
+  const sysN = {};
+  items.forEach((x) => { if (REP_SYS[x.sys]) sysN[x.sys] = (sysN[x.sys] || 0) + 1; });
+  const systems = Object.keys(REP_SYS).filter((k) => sysN[k]);
   const list = () => {
-    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(sc.v)) && (!pickV || x.verdict === pickV));
+    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(sc.v)) && (!pickV || x.verdict === pickV) && (!sys || x.sys === sys));
     if (shown.length) return shown.map(repItem).join('');
     return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
   };
-  const chips = () => (sc.v ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
+  const sysChips = () => (systems.length > 1 ? `<div class="rep-filter rep-sysf" role="group" aria-label="${esc(t('System'))}"><button type="button" class="chip${sys ? '' : ' on'}" data-x="sys" data-s="">${esc(t('All Systems'))}</button>${systems.map((k) => `<button type="button" class="chip${sys === k ? ' on' : ''}" data-x="sys" data-s="${k}">${k === 'deck' ? DECK_ICON(13) : osIcon(k)}${esc(REP_SYS[k])} <b>${fmtNum(sysN[k])}</b></button>`).join('')}</div>` : '');
+  const chips = () => (sc.v ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '') + sysChips();
   const site = SITE + '/game/' + encodeURIComponent(id);
   const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
@@ -3292,6 +3305,7 @@ function reviewsModal(id, verdict) {
   const s = modal(html, (x) => {
     if (x.dataset.x === 'v') pickV = pickV === x.dataset.v ? '' : x.dataset.v;
     else if (x.dataset.x === 'only') only = !!x.dataset.on;
+    else if (x.dataset.x === 'sys') sys = sys === x.dataset.s ? '' : x.dataset.s;
     else return;
     $('.rva-top', s).innerHTML = `${runsSummary(rep, pickV, only)}<div class="rva-chips">${chips()}</div>`;
     const box = $('.rva-list', s);

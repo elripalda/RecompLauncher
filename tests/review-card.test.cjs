@@ -176,3 +176,20 @@ test('All Reviews opens on the reviews the page\'s score is from, and redraws th
   assert.match(m, /only = sc\.cur;/);
   assert.match(m, /\$\('\.rva-top', s\)\.innerHTML = `\$\{runsSummary\(rep, pickV, only\)\}/);
 });
+
+test('All Reviews narrows to one system, shown once reviews come from two or more', () => {
+  const m = fn(app, 'reviewsModal');
+  assert.match(m, /systems\.length > 1 \?/);
+  assert.match(m, /\(!sys \|\| x\.sys === sys\)/);
+  assert.match(m, /x\.dataset\.x === 'sys'\) sys = sys === x\.dataset\.s \? '' : x\.dataset\.s/);
+});
+
+test('a review the developer marked fixed carries the Fixed tag', () => {
+  const c = vm.createContext({ t: (s) => s, tf: (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]), esc: (s) => String(s) });
+  vm.runInContext(`${line(app, 'REP_CHECK')}\n${fn(app, 'repFixed')}\nglobalThis.fx = repFixed;`, c);
+  assert.equal(c.fx({}), '');
+  assert.match(c.fx({ devFixed: 'next' }), /Fixed in Next Release/);
+  assert.match(c.fx({ devFixed: '1.2.0' }), /Fixed in v1\.2\.0/);
+  assert.match(c.fx({ devFixed: 'v1.3' }), /Fixed in v1\.3</);
+  assert.match(fn(app, 'repItem'), /\$\{repFixed\(x\)\}/);
+});
