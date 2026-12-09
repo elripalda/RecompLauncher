@@ -137,6 +137,16 @@ async fn act(app: AppHandle, p: Push) {
     }
 }
 
+/// Whether a push starts an act for its kind: not while the kind's last act is still to finish
+/// (it looks when it runs, so it sees this news too), nor within the kind's quiet time. After a
+/// long sleep the quiet time is over while an act from before the sleep hasn't run yet.
+fn starts_act(acting: bool, last: Option<Mark>, quiet: Duration) -> bool {
+    if acting {
+        return false;
+    }
+    last.map_or(true, |t| t.elapsed() >= quiet)
+}
+
 /// Listens for as long as the launcher runs, connecting again after a drop (sooner after a
 /// connection that lasted, later after one that failed straight away).
 pub fn start(app: AppHandle) {
@@ -144,6 +154,8 @@ pub fn start(app: AppHandle) {
         let mut wait = 5u64;
         // When each kind was last acted on, on the clock that counts sleep (clock.rs).
         let mut last: HashMap<String, Mark> = HashMap::new();
+        // The act each kind last started (see `starts_act`).
+        let mut acts: HashMap<String, tauri::async_runtime::JoinHandle<()>> = HashMap::new();
         loop {
             if !on(&app) {
                 crate::clock::wait(Duration::from_secs(300)).await;
@@ -173,14 +185,16 @@ pub fn start(app: AppHandle) {
                             Push::Game(id) => format!("game {id}"),
                             Push::Catalog => "catalog".to_string(),
                         };
-                        if last.get(&key).map(|t| t.elapsed() < quiet_for(&p)).unwrap_or(false) {
+                        let acting = acts.get(&key).is_some_and(|a| !a.inner().is_finished());
+                        if !starts_act(acting, last.get(&key).copied(), quiet_for(&p)) {
                             continue;
                         }
                         if last.len() > 200 {
                             last.retain(|_, t| t.elapsed() < Duration::from_secs(6 * 3600));
+                            acts.retain(|_, a| !a.inner().is_finished());
                         }
-                        last.insert(key, Mark::now());
-                        tauri::async_runtime::spawn(act(app.clone(), p));
+                        last.insert(key.clone(), Mark::now());
+                        acts.insert(key, tauri::async_runtime::spawn(act(app.clone(), p)));
                     }
                     if buf.len() > 65_536 {
                         buf.clear();
@@ -225,6 +239,29 @@ mod tests {
     }
 
     use super::*;
+
+    const SIX_HOURS: Duration = Duration::from_secs(6 * 3600);
+
+    #[test]
+    fn a_first_push_starts_an_act() {
+        assert!(starts_act(false, None, SIX_HOURS));
+    }
+
+    #[test]
+    fn a_push_within_the_quiet_time_starts_none() {
+        assert!(!starts_act(false, Some(Mark::now()), SIX_HOURS));
+    }
+
+    #[test]
+    fn a_push_once_the_quiet_time_is_over_starts_an_act() {
+        assert!(starts_act(false, Some(Mark::now()), Duration::ZERO));
+    }
+
+    #[test]
+    fn a_push_while_the_kinds_last_act_is_still_to_run_starts_none() {
+        // Asleep past the quiet time, with the act from before the sleep not run yet.
+        assert!(!starts_act(true, Some(Mark::now()), Duration::ZERO));
+    }
 
     #[test]
     fn reads_pushes() {
