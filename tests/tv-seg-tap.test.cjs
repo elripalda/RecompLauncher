@@ -24,6 +24,7 @@ const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  }
 const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
   libview: { vals: ['', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  bare: { vals: [false, true], set: (s, v) => { s.ui.hide_names = v; }, get: (s) => !!s.ui.hide_names },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },
@@ -102,7 +103,7 @@ function bigPicture() {
   };
 }
 
-test('all nine rows are drawn with their choices, the saved one lit', () => {
+test('all ten rows are drawn with their choices, the saved one lit', () => {
   const bp = bigPicture();
   for (const [act, { vals }] of Object.entries(ROWS)) {
     for (let i = 0; i < vals.length; i++) {
