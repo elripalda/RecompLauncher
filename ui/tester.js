@@ -9,30 +9,41 @@
   // On unless the tester turned it off.
   const on = () => (S.settings.ui || {}).tester_on !== false;
   const games = () => ((S.cat && S.cat.apps) || []).filter((a) => a.tester);
-  S.tester = { at: 0, busy: false, why: '' };
+  // at: when the list was last fetched, for the account `uid` (once per launch and account). next: a
+  // change asked for while one was going, done right after it, so the last choice always wins.
+  S.tester = { at: 0, uid: '', busy: false, why: '', next: null, was: false };
 
   // Asks the core for the tester list (or drops it), then the window redraws from the new catalog
-  // the core announces ("catalog-fresh").
+  // the core announces ("catalog-fresh"). The core keeps no answer that arrives after a drop.
   async function refresh(want, quiet) {
-    if (S.tester.busy) return;
+    if (S.tester.busy) { S.tester.next = { want: !!want, quiet: !!quiet }; return; }
     S.tester.busy = true;
     S.tester.why = '';
     if (S.view === 'settings') render(true);
     try {
       const r = await invoke('tester_refresh', { on: !!want });
       S.tester.at = r && r.on ? Date.now() : 0;
+      S.tester.uid = r && r.on ? uid() : '';
       if (!quiet) toast(r && r.on ? t('Tester Games updated.') : t('Tester Games are hidden.'));
     } catch (e) {
       S.tester.why = String((e && e.message) || e || '');
       if (!quiet) toast(S.tester.why);
     }
     S.tester.busy = false;
+    const next = S.tester.next;
+    S.tester.next = null;
+    if (next) { refresh(next.want, next.quiet); return; }
     if (S.view === 'settings') render(true);
   }
+  const uid = () => String((S.account && S.account.user && S.account.user.uid) || '');
 
   // After the account is read from the website: a tester with the switch on gets a fresh list once
   // per launch. The core already dropped it for anyone who isn't a tester.
   window.testerSync = () => {
+    // Became a tester, or stopped being one: Settings shows or hides its Tester tab now.
+    if (isTester() !== S.tester.was) { S.tester.was = isTester(); if (S.view === 'settings') render(true); }
+    // Signed out, not a tester, or another account: the next tester sign-in fetches its own list.
+    if (!isTester() || (S.tester.uid && S.tester.uid !== uid())) { S.tester.at = 0; S.tester.uid = ''; }
     if (!isTester() || S.account.offline || !on() || S.tester.at) return;
     refresh(true, true);
   };

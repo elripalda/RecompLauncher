@@ -9,7 +9,13 @@
 use crate::{App, Error};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
+
+/// Counts the times the list was dropped (switch off, signed out, not a tester). A refresh keeps its
+/// answer only if nothing dropped the list while it waited, checked and written under this lock, so a
+/// late answer never brings the list back for an account that signed out or turned it off.
+static DROPS: Mutex<u64> = Mutex::new(0);
 
 fn file(dir: &Path) -> PathBuf {
     dir.join("cache/tester.json")
@@ -27,9 +33,11 @@ pub fn on_disk(dir: &Path) -> Vec<Value> {
         .collect()
 }
 
-/// Tester mode off on this PC: the list is the public one again.
-pub fn forget(dir: &Path) {
-    let _ = std::fs::remove_file(file(dir));
+/// Tester mode off on this PC: the list is the public one again. -> whether there was a list.
+pub fn forget(dir: &Path) -> bool {
+    let mut n = DROPS.lock().unwrap_or_else(|e| e.into_inner());
+    *n += 1;
+    std::fs::remove_file(file(dir)).is_ok()
 }
 
 fn keep(dir: &Path, list: &Value) -> std::io::Result<()> {
@@ -40,6 +48,20 @@ fn keep(dir: &Path, list: &Value) -> std::io::Result<()> {
     let tmp = f.with_extension(format!("json.{}.tmp", std::process::id()));
     std::fs::write(&tmp, serde_json::to_vec(list).unwrap_or_default())?;
     std::fs::rename(&tmp, &f)
+}
+
+fn drops() -> u64 {
+    *DROPS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Keeps the list only if nothing dropped it since `asked` (drops()), checked and written under the lock.
+fn keep_if_unchanged(dir: &Path, asked: u64, list: &Value) -> std::io::Result<bool> {
+    let n = DROPS.lock().unwrap_or_else(|e| e.into_inner());
+    if *n != asked {
+        return Ok(false);
+    }
+    keep(dir, list)?;
+    Ok(true)
 }
 
 /// The catalog with the tester entries added. A listing the catalog has already (it went live) is the
@@ -79,19 +101,26 @@ pub async fn tester_refresh(app: AppHandle, on: bool) -> Result<Value, Error> {
         let _ = app.emit("catalog-fresh", ());
         return Ok(json!({ "on": false, "count": 0 }));
     }
+    let asked = drops();
     let v = match crate::cloud::get_tester(&app).await {
         Ok(v) => v,
         Err(Error::Msg(why)) => {
-            // Not a tester (anymore), or signed out: nothing of the tester list stays.
-            forget(&st.dir);
-            let _ = app.emit("catalog-fresh", ());
+            // Not a tester (anymore), or signed out: nothing of the tester list stays. (Already
+            // dropped while this waited: nothing more to do.)
+            let same = drops() == asked;
+            if same && forget(&st.dir) {
+                let _ = app.emit("catalog-fresh", ());
+            }
             return Err(Error::Msg(why));
         }
         Err(e) => return Err(e),
     };
     let apps = v.get("apps").and_then(Value::as_array).cloned().unwrap_or_default();
     let list = json!({ "apps": apps, "updated": v.get("updated").cloned().unwrap_or(Value::Null) });
-    keep(&st.dir, &list).map_err(|_| Error::Msg("Couldn't keep the tester list on this PC.".into()))?;
+    if !keep_if_unchanged(&st.dir, asked, &list).map_err(|_| Error::Msg("Couldn't keep the tester list on this PC.".into()))? {
+        // Turned off or signed out while it was asked for: the answer isn't kept.
+        return Ok(json!({ "on": false, "count": 0 }));
+    }
     let _ = app.emit("catalog-fresh", ());
     Ok(json!({ "on": true, "count": apps.len(), "updated": list["updated"] }))
 }
@@ -99,6 +128,9 @@ pub async fn tester_refresh(app: AppHandle, on: bool) -> Result<Value, Error> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // forget() counts drops for every test at once: the tests that drop take turns.
+    static TURN: Mutex<()> = Mutex::new(());
 
     fn dir() -> PathBuf {
         let d = std::env::temp_dir().join(format!("rl-tester-{}-{}", std::process::id(), rand_part()));
@@ -119,6 +151,7 @@ mod tests {
 
     #[test]
     fn tester_entries_join_and_the_catalog_wins() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         let d = dir();
         keep(&d, &json!({"apps":[{"id":"new","name":"New","tester":{"by":"Ruben"}},{"id":"a","name":"Tester copy"},{"name":"no id"}]})).unwrap();
         let mut cat = json!({"apps":[{"id":"a","name":"Live"}]});
@@ -132,6 +165,21 @@ mod tests {
         let mut cat = json!({"apps":[]});
         merge(&d, &mut cat);
         assert!(cat["apps"].as_array().unwrap().is_empty(), "off: gone");
+    }
+
+    #[test]
+    fn an_answer_that_arrives_after_a_drop_is_not_kept() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        let d = dir();
+        let asked = drops();
+        forget(&d); // signed out or switched off while the list was being asked for
+        assert!(!keep_if_unchanged(&d, asked, &json!({"apps":[{"id":"late"}]})).unwrap());
+        assert!(on_disk(&d).is_empty(), "the late answer didn't bring the list back");
+        let asked = drops();
+        assert!(keep_if_unchanged(&d, asked, &json!({"apps":[{"id":"ok"}]})).unwrap());
+        assert_eq!(on_disk(&d).len(), 1, "nothing dropped it: kept");
+        assert!(forget(&d), "says there was a list");
+        assert!(!forget(&d), "and that there isn't one now");
     }
 
     #[test]
