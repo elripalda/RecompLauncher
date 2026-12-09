@@ -55,3 +55,36 @@ test('A change of layout is reported, so the page beside the list comes or goes'
   assert.equal(c.layout(), true);
   assert.equal(c.layout(), false);
 });
+test('Closing a Flip onto its cover screen is reported too, so Home is drawn again for it', () => {
+  const P = { panes: 1, short: false, flex: false };
+  const edges = { foldTop: 0, foldBottom: 0, folds: 0 };
+  const c = vm.createContext({ P, edges, bp: null, innerWidth: 393, innerHeight: 873 });
+  vm.runInContext(layoutSrc, c);
+  assert.equal(c.layout(), false);
+  c.innerWidth = 361;
+  c.innerHeight = 399;
+  assert.equal(c.layout(), true);
+  c.innerWidth = 393;
+  c.innerHeight = 873;
+  assert.equal(c.layout(), true);
+});
+// Unfolding a Fold while the phone's own Big Picture is up: the controller keeps going to that mode.
+const devSrc = phone.match(/^ {2}let devLater = null;[^]*?^ {2}function bpDone\(\) \{[^]*?^ {2}\}/m)[0];
+function device(bigPicture) {
+  const c = vm.createContext({ S: { droidDev: { sw: 393 } }, bp: bigPicture ? {} : null });
+  vm.runInContext(devSrc + '\nthis.devNow = devNow; this.bpDone = bpDone;', c);
+  return c;
+}
+test('Unfolding in the phone layout changes what the device is at once', () => {
+  const c = device(false);
+  c.devNow({ sw: 673 });
+  assert.equal(c.S.droidDev.sw, 673);
+});
+test('Unfolding in the phone\'s Big Picture waits until it closes', () => {
+  const c = device(true);
+  c.devNow({ sw: 673 });
+  assert.equal(c.S.droidDev.sw, 393);
+  c.bpDone();
+  assert.equal(c.S.droidDev.sw, 673);
+  assert.equal(c.bp, null);
+});

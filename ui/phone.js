@@ -937,8 +937,7 @@
     if (P.panes < 2 || P.stack.length || bp || !el.gp || !pool().length) return;
     const a = mineList().find((x) => appOf(x.id) && appOf(x.id).cover) || featured()[0] || pool()[0];
     if (!a) return;
-    openGame(a.id);
-    P.auto = true;
+    openGame(a.id, null, true);
   }
   // The player's card, how they're doing, what they play and what's coming down: the left panel of
   // a TriFold opened all the way, the lower half of a phone stood half-open, and (compact)
@@ -970,11 +969,11 @@
   // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
   function layout() {
     const w = innerWidth, h = innerHeight;
-    const was = P.panes, flexWas = P.flex;
+    const was = P.panes, flexWas = P.flex, shortWas = P.short;
     P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
     P.panes = bp || P.flex || h < 540 ? 1 : w >= 1180 && edges.folds >= 2 ? 3 : w >= 740 ? 2 : 1;
     P.short = !bp && !P.flex && P.panes === 1 && w < 480 && h < 480;
-    return was !== P.panes || flexWas !== P.flex;
+    return was !== P.panes || flexWas !== P.flex || shortWas !== P.short;
   }
   // After the layout changed: the page beside the list comes or goes, and the corner is drawn.
   function relayout() {
@@ -1022,18 +1021,21 @@
   }
   // A game's page is in: its README is asked for, and its cover sharpened (see shownFirst).
   function pageReady(a) {
-    loadReadme(a);
+    if (!P.auto) loadReadme(a);
     sharpen($('#ph-gpcover img', el.gp), coverUrl(a, 180));
   }
-  function openGame(id, from) {
+  // auto: the page shown by itself beside the list (paneFill). It doesn't look through the phone for
+  // the player's copies or ask for the README until the player picks a game.
+  function openGame(id, from, auto) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
-    if (needsCopy(a) && !a.pc_only) copyWant();
-    buzz('open');
+    if (!auto && needsCopy(a) && !a.pc_only) copyWant();
+    if (!auto) buzz('open');
     // Side by side, the page beside the list shows the game that was tapped in place of the last.
     if (P.panes > 1 && P.stack.length) {
+      const wasAuto = P.auto;
       P.auto = false;
-      if (P.stack[P.stack.length - 1] === id) return;
+      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) loadReadme(a); return; }
       P.stack = [id];
       picked();
       return swapGame(a, 1);
@@ -1041,7 +1043,7 @@
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
     P.stack = [id];
-    P.auto = false;
+    P.auto = !!auto;
     picked();
     // Where the tapped cover sits is read first, while the screen is still laid out, and the page is
     // built and laid out once after that.
@@ -2274,8 +2276,22 @@
     if (!P.on) return;
     fit();
     syncInsets();
-    if (S.os === 'android') invoke('android_device').then((d) => { if (d) S.droidDev = d; }).catch(() => {});
+    if (S.os === 'android') invoke('android_device').then((d) => { if (d) devNow(d); }).catch(() => {});
   });
+  // What the device is decides which Big Picture mode a controller gets (app.js droidPhone, tv.js
+  // phoneBp). While the phone's own Big Picture is up it stays what it was, so the controller keeps
+  // going to the mode on screen; the new answer counts once that mode closes (bpLeave).
+  let devLater = null;
+  function devNow(d) {
+    if (bp) { devLater = d; return; }
+    S.droidDev = d;
+  }
+  // The phone's Big Picture closed (back to the phone layout, or over to the big-screen one).
+  function bpDone() {
+    bp = null;
+    if (devLater) S.droidDev = devLater;
+    devLater = null;
+  }
   function applyLook() {
     const theme = pref.theme();
     root.classList.toggle('ph-lite', lite());
@@ -3668,7 +3684,7 @@
     // Big Picture's own things fade first; the dark stays while the phone turns back.
     box.classList.add('cover', 'out');
     if (!still()) await wait(190);
-    bp = null;
+    bpDone();
     el.bp = el.bpbg = el.bpin = null;
     box.lastChild.innerHTML = '';
     invoke('android_orientation', { landscape: false }).catch(() => {});
@@ -3693,7 +3709,7 @@
     const box = el.bp;
     bp.busy = 'out';
     await toTV();
-    bp = null;
+    bpDone();
     el.bp = el.bpbg = el.bpin = null;
     if (box) box.remove();
     under(false);
@@ -3753,7 +3769,7 @@
   }
   function leave() {
     P.on = false;
-    bp = null;
+    bpDone();
     document.body.classList.remove('phone-on');
     document.body.style.removeProperty('--ph-toast');
     root.hidden = true;
@@ -3810,7 +3826,10 @@
   function padScope() {
     if (P.sheet) return [el.sheet];
     const page = topPage() || $('#ph-v-' + P.tab, root);
-    return [page, el.nav, el.mini].filter(Boolean);
+    // Pages side by side: the game's page beside the list, and the player's corner, are on screen too.
+    const side = P.panes > 1 && P.stack.length ? el.gp : null;
+    const hub = hubShown() ? el.hub : null;
+    return [page, side, hub, el.nav, el.mini].filter(Boolean);
   }
   const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter((b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length);
   function padLight(b) {

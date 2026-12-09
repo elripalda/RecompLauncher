@@ -1188,7 +1188,7 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 #phone.ph-panes .ph-nav,#phone.ph-panes .ph-deep .ph-nav{left:calc(var(--pl) + var(--pw) / 2);transform:translateX(-50%);opacity:1;pointer-events:auto}
 #phone.ph-panes .ph-side .ph-nav{transform:translateX(-50%) translateY(170%);opacity:0;pointer-events:none}
 #phone.ph-panes .ph-mini{left:calc(var(--pl) + var(--pw) / 2)}
-#phone.ph-panes .ph-deep .ph-mini{transform:none;opacity:1;pointer-events:auto;visibility:visible}
+#phone.ph-panes .ph-deep .ph-mini.on{transform:none;opacity:1;pointer-events:auto;visibility:visible}
 /* The game that's open beside the list, marked where it is in the list. */
 #phone.ph-panes [data-open].on-pick .ph-cover,#phone.ph-panes .ph-wide.on-pick{box-shadow:0 0 0 3px var(--acc),0 0 24px rgba(52,242,232,.45)}
 /* Its Back button has nothing to go back to there. */
