@@ -26,7 +26,8 @@ function head(os) {
 
 test('index.html has no phone styles of its own: only droid.js puts them in, on Android', () => {
   assert.doesNotMatch(html, /phone\.css/);
-  assert.ok(html.indexOf('<script src="droid.js"></script>') < html.indexOf('</head>'));
+  const at = html.indexOf('<script src="droid.js"></script>');
+  assert.ok(at > 0 && at < html.indexOf('</head>'), 'droid.js runs from <head>');
   assert.deepEqual(head('android'), { droid: true, written: '<link rel="stylesheet" href="phone.css">' });
 });
 
