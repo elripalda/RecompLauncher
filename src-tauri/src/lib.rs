@@ -11020,12 +11020,6 @@ fn link_parts(link: &str) -> Option<(String, String)> {
     (id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| (verb, id.to_string()))
 }
 
-/// A game link from the website: recomplauncher://game/<id>, as the page-only form (kept for its tests).
-#[cfg(test)]
-fn link_game(link: &str) -> Option<String> {
-    link_parts(link).filter(|(verb, _)| verb == "game").map(|(_, id)| id)
-}
-
 /// Any link the launcher understands: the page, or a question about starting, installing or
 /// uninstalling.
 fn link_target(link: &str) -> Option<Link> {
@@ -13176,16 +13170,58 @@ mod tests {
         assert_eq!(kept, super::WindowPlace { x: 2520, y: 270, w: 1360, h: 860, maximized: true });
     }
 
+    /// What link_target read from a link, as (action, id).
+    fn link(s: &str) -> Option<(&'static str, String)> {
+        super::link_target(s).map(|l| (l.action, l.id))
+    }
+
     #[test]
-    fn only_plain_game_links_open_anything() {
-        assert_eq!(super::link_game("recomplauncher://game/recompia").as_deref(), Some("recompia"));
-        assert_eq!(super::link_game("RecompLauncher://Game/zelda64-recomp/").as_deref(), Some("zelda64-recomp"));
-        assert_eq!(super::link_game("recomplauncher://game/recompia?play=1#x").as_deref(), Some("recompia"));
-        assert_eq!(super::link_game("recomplauncher://game/recompia/extra").as_deref(), Some("recompia"));
-        for bad in ["recomplauncher://game/", "recomplauncher://game/../x", "recomplauncher://game/a%20b", "recomplauncher://install/recompia", "https://recomplauncher.com/game/recompia", "recomplauncher:game/x", "recomplauncher://game/a.exe", "--play"] {
-            assert_eq!(super::link_game(bad), None, "{bad}");
+    fn a_game_link_opens_its_page() {
+        assert_eq!(link("recomplauncher://game/recompia"), Some(("open", "recompia".into())));
+        assert_eq!(link("RecompLauncher://Game/zelda64-recomp/"), Some(("open", "zelda64-recomp".into())));
+        assert_eq!(link("recomplauncher://game/recompia?play=1#x"), Some(("open", "recompia".into())));
+        assert_eq!(link("recomplauncher://game/recompia/extra"), Some(("open", "recompia".into())));
+    }
+
+    #[test]
+    fn a_launch_link_asks_to_launch() {
+        assert_eq!(link("recomplauncher://launch/recompia"), Some(("launch", "recompia".into())));
+        assert_eq!(link("RECOMPLAUNCHER://LAUNCH/recompia"), Some(("launch", "recompia".into())));
+    }
+
+    #[test]
+    fn an_install_link_asks_to_install() {
+        assert_eq!(link("recomplauncher://install/recompia"), Some(("install", "recompia".into())));
+        assert_eq!(link("recomplauncher://Install/recompia/"), Some(("install", "recompia".into())));
+    }
+
+    #[test]
+    fn an_uninstall_link_asks_to_uninstall() {
+        assert_eq!(link("recomplauncher://uninstall/recompia"), Some(("uninstall", "recompia".into())));
+        assert_eq!(link("recomplauncher://UnInstall/recompia?x=1"), Some(("uninstall", "recompia".into())));
+    }
+
+    #[test]
+    fn a_link_word_the_launcher_doesnt_know_is_no_link() {
+        for bad in ["recomplauncher://play/recompia", "recomplauncher://delete/recompia", "recomplauncher://update/recompia", "recomplauncher://recompia"] {
+            assert_eq!(link(bad), None, "{bad}");
         }
-        assert_eq!(super::link_game(&format!("recomplauncher://game/{}", "a".repeat(81))), None);
+    }
+
+    #[test]
+    fn a_link_with_a_bad_id_is_no_link() {
+        for bad in ["recomplauncher://game/", "recomplauncher://install/", "recomplauncher://game/../x", "recomplauncher://launch/a%20b", "recomplauncher://uninstall/a.exe", "https://recomplauncher.com/game/recompia", "recomplauncher:game/x", "--play"] {
+            assert_eq!(link(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_link_with_a_long_id_is_no_link() {
+        let long = "a".repeat(81);
+        for verb in ["game", "launch", "install", "uninstall"] {
+            assert_eq!(link(&format!("recomplauncher://{verb}/{long}")), None, "{verb}");
+        }
+        assert_eq!(link(&format!("recomplauncher://game/{}", "a".repeat(80))), Some(("open", "a".repeat(80))));
     }
 
     #[test]
