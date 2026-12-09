@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} is niet geïnstalleerd.",
  "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
  "Update {name}?": "{name} bijwerken?",
- "A link asked RecompLauncher to update this game.": "Een link vroeg RecompLauncher om deze game bij te werken."
+ "A link asked RecompLauncher to update this game.": "Een link vroeg RecompLauncher om deze game bij te werken.",
+ "{name} is already installing.": "{name} wordt al geïnstalleerd.",
+ "{name} is busy. Try again once it's done.": "{name} is bezig. Probeer het opnieuw als het klaar is.",
+ "{name} is already running.": "{name} draait al."
 }

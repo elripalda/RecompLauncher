@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} n'est pas installé.",
  "Thank You, Ultra Supporters": "Merci à nos soutiens Ultra",
  "Update {name}?": "Mettre à jour {name} ?",
- "A link asked RecompLauncher to update this game.": "Un lien a demandé à RecompLauncher de mettre à jour ce jeu."
+ "A link asked RecompLauncher to update this game.": "Un lien a demandé à RecompLauncher de mettre à jour ce jeu.",
+ "{name} is already installing.": "{name} est déjà en cours d'installation.",
+ "{name} is busy. Try again once it's done.": "{name} est occupé. Réessayez une fois que c'est terminé.",
+ "{name} is already running.": "{name} est déjà lancé."
 }

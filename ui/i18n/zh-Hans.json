@@ -3926,5 +3926,8 @@
  "{name} isn't installed.": "{name} 未安装。",
  "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
  "Update {name}?": "更新 {name} 吗？",
- "A link asked RecompLauncher to update this game.": "有链接请求 RecompLauncher 更新这个游戏。"
+ "A link asked RecompLauncher to update this game.": "有链接请求 RecompLauncher 更新这个游戏。",
+ "{name} is already installing.": "{name} 已在安装中。",
+ "{name} is busy. Try again once it's done.": "{name} 正忙。完成后再试一次。",
+ "{name} is already running.": "{name} 已在运行。"
 }

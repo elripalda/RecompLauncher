@@ -3926,5 +3926,8 @@
  "{name} isn't installed.": "{name}: не установлено.",
  "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
  "Update {name}?": "Обновить {name}?",
- "A link asked RecompLauncher to update this game.": "Ссылка попросила RecompLauncher обновить эту игру."
+ "A link asked RecompLauncher to update this game.": "Ссылка попросила RecompLauncher обновить эту игру.",
+ "{name} is already installing.": "{name} уже устанавливается.",
+ "{name} is busy. Try again once it's done.": "{name} сейчас занят. Попробуйте снова, когда он закончит.",
+ "{name} is already running.": "{name} уже запущена."
 }

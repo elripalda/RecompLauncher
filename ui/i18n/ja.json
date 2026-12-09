@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} はインストールされていません。",
  "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
  "Update {name}?": "{name} をアップデートしますか？",
- "A link asked RecompLauncher to update this game.": "リンクから RecompLauncher にこのゲームのアップデートが求められました。"
+ "A link asked RecompLauncher to update this game.": "リンクから RecompLauncher にこのゲームのアップデートが求められました。",
+ "{name} is already installing.": "{name} はすでにインストール中です。",
+ "{name} is busy. Try again once it's done.": "{name} は処理中です。終わってからもう一度お試しください。",
+ "{name} is already running.": "{name} はすでに起動しています。"
 }

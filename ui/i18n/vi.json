@@ -4045,5 +4045,8 @@
  "{name} isn't installed.": "{name} chưa được cài đặt.",
  "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
  "Update {name}?": "Cập nhật {name}?",
- "A link asked RecompLauncher to update this game.": "Một liên kết đã yêu cầu RecompLauncher cập nhật trò chơi này."
+ "A link asked RecompLauncher to update this game.": "Một liên kết đã yêu cầu RecompLauncher cập nhật trò chơi này.",
+ "{name} is already installing.": "{name} đang được cài đặt.",
+ "{name} is busy. Try again once it's done.": "{name} đang bận. Hãy thử lại khi xong.",
+ "{name} is already running.": "{name} đang chạy rồi."
 }

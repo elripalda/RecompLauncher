@@ -11305,18 +11305,25 @@ async function linkAsk(action, id) {
   const lib = S.library[parentId(id)];
   const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
   const name = a.name || id;
+  // Busy games are said about before any question: a yes to one would only fail or wait behind it.
+  const job = S.jobs[id] || S.jobs[parentId(id)];
   if (action === 'uninstall') {
     if (!lib) return toast(tf('{name} isn\'t installed.', { name }), true);
+    // Any of its games running holds its files open.
+    if ([...S.running].some((x) => parentId(x) === parentId(id))) return toast(t('Close the game first.'), true);
+    if (job || S.uninstalling.has(parentId(id))) return toast(tf('{name} is busy. Try again once it\'s done.', { name }), true);
     return confirmUninstall(id);
   }
   if (action === 'launch') {
     if (!lib) return toast(tf('{name} isn\'t installed yet. Press Install on its page first.', { name }), true);
+    if (S.running.has(id)) return toast(tf('{name} is already running.', { name }), true);
     const v = await ask(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
       [{ label: t('Cancel'), v: null, focus: true }, { label: t('Play'), v: 'play', main: true }]);
     if (v === 'play') playGame(id);
     return;
   }
   if (action === 'install') {
+    if (job) return toast(tf('{name} is already installing.', { name }), true);
     const update = lib && S.updates[parentId(id)];
     if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
     // The update the check found, by name (updateGame): a plain install goes to the store's version.

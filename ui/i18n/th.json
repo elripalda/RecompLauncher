@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} ยังไม่ได้ติดตั้ง",
  "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
  "Update {name}?": "อัปเดต {name} ไหม",
- "A link asked RecompLauncher to update this game.": "ลิงก์ขอให้ RecompLauncher อัปเดตเกมนี้"
+ "A link asked RecompLauncher to update this game.": "ลิงก์ขอให้ RecompLauncher อัปเดตเกมนี้",
+ "{name} is already installing.": "{name} กำลังติดตั้งอยู่แล้ว",
+ "{name} is busy. Try again once it's done.": "{name} กำลังทำงานอยู่ ลองอีกครั้งเมื่อเสร็จแล้ว",
+ "{name} is already running.": "{name} กำลังทำงานอยู่แล้ว"
 }

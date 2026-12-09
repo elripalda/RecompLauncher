@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} tidak terpasang.",
  "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
  "Update {name}?": "Perbarui {name}?",
- "A link asked RecompLauncher to update this game.": "Sebuah tautan meminta RecompLauncher untuk memperbarui game ini."
+ "A link asked RecompLauncher to update this game.": "Sebuah tautan meminta RecompLauncher untuk memperbarui game ini.",
+ "{name} is already installing.": "{name} sedang dipasang.",
+ "{name} is busy. Try again once it's done.": "{name} sedang sibuk. Coba lagi setelah selesai.",
+ "{name} is already running.": "{name} sudah berjalan."
 }

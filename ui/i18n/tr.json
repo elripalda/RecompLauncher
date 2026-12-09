@@ -3925,5 +3925,8 @@
  "{name} isn't installed.": "{name} yüklü değil.",
  "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
  "Update {name}?": "{name} güncellensin mi?",
- "A link asked RecompLauncher to update this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu güncellemesini istedi."
+ "A link asked RecompLauncher to update this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu güncellemesini istedi.",
+ "{name} is already installing.": "{name} zaten yükleniyor.",
+ "{name} is busy. Try again once it's done.": "{name} meşgul. Bittiğinde tekrar deneyin.",
+ "{name} is already running.": "{name} zaten çalışıyor."
 }

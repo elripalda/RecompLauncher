@@ -130,3 +130,59 @@ test('an uninstall link opens the Uninstall window, which asks', async () => {
   await follow(c, 'uninstall');
   assert.deepEqual(did.calls, [['confirmUninstall', 'recompia']]);
 });
+
+test('an install link while it downloads says so and asks nothing', async () => {
+  const { c, did } = page('install');
+  c.S.jobs.recompia = { id: 'recompia', phase: 'download' };
+  await follow(c, 'install');
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.toasts, ['Recompia is already installing.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an uninstall link while the game runs says to close it first', async () => {
+  const { c, did } = page('yes');
+  installed(c);
+  c.S.running.add('recompia');
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.toasts, ['Close the game first.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an uninstall link while one of its games runs says to close it first', async () => {
+  const { c, did } = page('yes');
+  installed(c);
+  c.parentId = (id) => (id === 'recompia-two' ? 'recompia' : id);
+  c.S.running.add('recompia-two');
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.toasts, ['Close the game first.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an uninstall link while it downloads says it is busy', async () => {
+  const { c, did } = page('yes');
+  installed(c);
+  c.S.jobs.recompia = { id: 'recompia', phase: 'download' };
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.toasts, ['Recompia is busy. Try again once it\'s done.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an uninstall link while it is already uninstalling says it is busy', async () => {
+  const { c, did } = page('yes');
+  installed(c);
+  c.S.uninstalling.add('recompia');
+  await follow(c, 'uninstall');
+  assert.deepEqual(did.toasts, ['Recompia is busy. Try again once it\'s done.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('a launch link while the game runs says so and asks nothing', async () => {
+  const { c, did } = page('play');
+  installed(c);
+  c.S.running.add('recompia');
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.toasts, ['Recompia is already running.']);
+  assert.deepEqual(did.calls, []);
+});
