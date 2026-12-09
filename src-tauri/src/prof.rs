@@ -108,9 +108,11 @@ pub async fn prof_my_card(app: AppHandle, name: String) -> Res<Value> {
 
 /// The owner's own card from a=mycard. A private one is theirs alone: it goes back to the window but
 /// is never kept in profile/, where the open a=card's offline fallback would show it to whoever uses
-/// this PC next (signed out or as someone else). A public one is kept as a=card would keep it.
+/// this PC next (signed out or as someone else). The public card kept from before they went private
+/// is forgotten too, so it isn't shown offline either. A public one is kept as a=card would keep it.
 fn settle_mine(dir: &Path, name: &str, card: Value) -> Value {
     if card_private(&card) {
+        let _ = std::fs::remove_file(card_file(dir, name));
         return json!({"card": card});
     }
     settle(dir, name, Answer::Card(card))
@@ -423,6 +425,9 @@ mod tests {
         let public = json!({"user": {"username": "RubenPlays"}, "private": false});
         settle_mine(&dir, "RubenPlays", public.clone());
         assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], public, "a public card is kept as before");
+        settle_mine(&dir, "RubenPlays", private.clone());
+        assert!(!card_file(&dir, "RubenPlays").exists(), "going private forgets the public card kept before");
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], Value::Null, "so offline shows nothing");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
