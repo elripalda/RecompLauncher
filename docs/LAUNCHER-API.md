@@ -195,7 +195,11 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
   hour while it runs (with update checks on), when the player presses Refresh, after a `catalog`
   push, and when the site answers again after Offline. Its `updated` (when the site built it) tells
   the window that a list asked for again is another one: Big Picture draws its page again only
-  then. A list without `updated` always counts as another one.
+  then. A list without `updated` always counts as another one. Answers can reach the window out of
+  order (the newer list from the background often comes in before the window has put up the copy
+  on disk it asked for as it opened), so an answer asked for before the list on screen came in is
+  left out when its `updated` is older (`loadCatalog` in app.js). One asked for after it is always
+  shown.
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.
