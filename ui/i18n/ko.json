@@ -3917,5 +3917,8 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Hide Unlocked": "달성한 항목 숨기기",
+ "Show only the achievements you still need.": "아직 달성하지 않은 도전 과제만 표시합니다.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "여기 있는 도전 과제를 모두 달성했습니다. 보려면 달성한 항목 숨기기를 끄세요."
 }

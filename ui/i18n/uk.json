@@ -3918,5 +3918,8 @@
  "Report This Profile": "Поскаржитися на Профіль",
  "Top Games": "Улюблені Ігри",
  "Unlocked an achievement in {game}": "Розблоковано досягнення в {game}",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Hide Unlocked": "Сховати отримані",
+ "Show only the achievements you still need.": "Показувати лише досягнення, яких у вас ще немає.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити."
 }

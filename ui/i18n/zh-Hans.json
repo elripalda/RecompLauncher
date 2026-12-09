@@ -3918,5 +3918,8 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Hide Unlocked": "隐藏已解锁",
+ "Show only the achievements you still need.": "只显示你还没获得的成就。",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "这里的成就你都已获得。关闭“隐藏已解锁”即可查看。"
 }

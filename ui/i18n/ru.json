@@ -3918,5 +3918,8 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Hide Unlocked": "Скрыть полученные",
+ "Show only the achievements you still need.": "Показывать только достижения, которых у вас ещё нет.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас здесь все достижения. Выключите «Скрыть полученные», чтобы их увидеть."
 }

@@ -231,6 +231,9 @@ function achConsole(c) {
     const main = shown.filter((x) => !isBonus(x)), bonus = shown.filter(isBonus);
     const has = (x) => (d.unlocked || []).includes(Number(x.id));
     const got = main.filter(has).length;
+    // (Hide Unlocked) The player's choice, kept for every game: only the achievements still to get.
+    const hideGot = !!((S.settings.ui || {}).ach_hide_got);
+    const need = hideGot ? main.filter((x) => !has(x)) : main;
     // A native list with only a "total" (no names yet) counts against that.
     const of = list.length ? main.length : Math.max(shown.length, Number(d.count) || 0);
     const pct = of ? Math.round((got / of) * 100) : 0;
@@ -245,9 +248,10 @@ function achConsole(c) {
       <div class="ach-bar big${mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
       ${status ? `<p class="muted" style="margin:12px 0 0">${esc(status)}</p>` : ''}
       ${waitingRow(id, d)}
+      ${got ? `<div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Hide Unlocked'))}</b><span>${esc(t('Show only the achievements you still need.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${hideGot}" aria-label="${esc(t('Hide Unlocked'))}" data-ach="hide-got" data-id="${esc(id)}"></button></div>` : ''}
       <div class="set-row" style="margin-top:12px"><div class="k"><b>${esc(t('Unlock Sound'))}</b><span>${esc(t('A short chime with each toast over the game.'))}</span></div><button type="button" class="switch" role="switch" aria-checked="${!!d.sound}" aria-label="${esc(t('Unlock Sound'))}" data-ach="sound" data-id="${esc(id)}"></button></div>${resetRow(id, d)}</div>`;
     let body = shown.length
-      ? `<div class="card ach-list">${main.map((x) => row(x, d)).join('')}</div>`
+      ? (need.length || !main.length ? `<div class="card ach-list">${need.map((x) => row(x, d)).join('')}</div>` : `<div class="card"><p class="muted" style="margin:0">${esc(t('You have every achievement here. Turn off Hide Unlocked to see them.'))}</p></div>`)
       : `<div class="card"><p style="margin:0">${esc(t('No achievements for this game yet.'))}</p><p class="muted" style="margin:6px 0 0">${esc(t('A list for it shows here once there is one. For testing, put one in the achievements\\dev-lists folder as <game id>.json.'))}</p></div>`;
     if (bonus.length) body += `<section class="ach-sec"><div class="ach-sec-h"><h3>${esc(t('Bonus'))}</h3><span class="muted">${esc(tf('{n} of {total}', { n: bonus.filter(has).length, total: bonus.length }))}</span></div><p class="muted ach-sec-p">${esc(t('Bonus achievements don\'t count for Beaten or Mastered.'))}</p><div class="card ach-list">${bonus.map((x) => row(x, d)).join('')}</div></section>`;
     if (boards.length) body += `<section class="ach-sec"><div class="ach-sec-h"><h3>${esc(t('Leaderboards'))}</h3></div>${lbGrid(boards.map((b) => lbCard(id, b, (mine.boards || []).find((x) => String(x.id) === String(b.id)))))}</section>`;
@@ -320,6 +324,11 @@ function achConsole(c) {
       b.disabled = true;
       try { await invoke('ach_send_now'); } catch (err) { /* it tries again by itself */ }
       load(id, true);
+    } else if (k === 'hide-got') {
+      const on = b.getAttribute('aria-checked') !== 'true';
+      await saveUi({ ach_hide_got: on }, true);
+      render(true);
+      if (window.tvRefresh) window.tvRefresh();
     } else if (k === 'sound') {
       const on = b.getAttribute('aria-checked') !== 'true';
       b.setAttribute('aria-checked', String(on));
