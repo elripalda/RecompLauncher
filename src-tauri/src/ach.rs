@@ -415,6 +415,13 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
             let was = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).map(|l| is_draft(Some(&l))).unwrap_or(false);
             let _ = std::fs::create_dir_all(file.parent().unwrap());
             let _ = std::fs::write(&file, serde_json::to_vec_pretty(&list).unwrap_or_default());
+            // The icons makers uploaded come down with the list, so the popups and the game's page show
+            // them at once, and offline too.
+            let icons = icon_urls(&list);
+            if !icons.is_empty() {
+                let http = app.state::<App>().http.clone();
+                tauri::async_runtime::spawn(crate::media::prefetch(http, dir.join("cache/img"), icons));
+            }
             if draft != was || !draft {
                 clear_test(app, &dir, game);
             }
@@ -427,6 +434,30 @@ async fn fetch_list(app: &AppHandle, game: &str) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+/// An achievement's icon as the windows want it: a built-in name ("trophy", "trophy:blue") as it is,
+/// a picture uploaded on the website (/media/ach/<game>/<file>) as its full address there. Anything
+/// else is left out, and the star shows.
+pub fn icon_of(a: &Value) -> Option<String> {
+    let i = a.get("icon")?.as_str()?.trim();
+    let named = |s: &str| {
+        let (n, c) = s.split_once(':').unwrap_or((s, ""));
+        (2..=24).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-') && c.bytes().all(|b| b.is_ascii_lowercase()) && c.len() <= 8
+    };
+    if let Some(rest) = i.strip_prefix("/media/ach/") {
+        let ok = rest.split('/').count() == 2 && rest.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'/' || b == b'.') && (rest.ends_with(".svg") || rest.ends_with(".png") || rest.ends_with(".webp"));
+        return ok.then(|| format!("{}{i}", crate::net::base()));
+    }
+    named(i).then(|| i.to_string())
+}
+
+/// The uploaded icons on a list, as full addresses (for the picture cache).
+fn icon_urls(list: &Value) -> Vec<String> {
+    let mut v: Vec<String> = entries(list).iter().filter_map(icon_of).filter(|u| u.starts_with("https://") || u.starts_with("http://")).collect();
+    v.sort();
+    v.dedup();
+    v
 }
 
 /// The list is a maker's draft under test (marked by `fetch_list`).
@@ -1306,7 +1337,10 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
         let e = entry_of(list.as_ref(), id);
         let title = e.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).map(str::to_string).unwrap_or_else(|| format!("Achievement {id}"));
         let rate = with_store(&dir, |d| (rate_of(d.mine.get(game), id), false));
-        let card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
+        let mut card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
+        if let Some(icon) = e.as_ref().and_then(icon_of) {
+            card["icon"] = json!(icon);
+        }
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
             let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
@@ -4035,5 +4069,19 @@ mod tests {
         assert!(profile_cards(&Value::Null, site).is_empty());
         // A picture that already has an address, or isn't one of the website's paths, is left alone.
         assert_eq!(reward_of(&json!({"art": "https://x.example/a.webp", "art_small": ""}), site), json!({"art": "https://x.example/a.webp", "art_small": ""}));
+    }
+
+    #[test]
+    fn achievement_icons() {
+        let base = crate::net::base();
+        assert_eq!(icon_of(&json!({"icon": "trophy"})).as_deref(), Some("trophy"));
+        assert_eq!(icon_of(&json!({"icon": "skull:blue"})).as_deref(), Some("skull:blue"));
+        assert_eq!(icon_of(&json!({"icon": "/media/ach/sm64/0123456789abcdef.svg"})), Some(format!("{base}/media/ach/sm64/0123456789abcdef.svg")));
+        assert_eq!(icon_of(&json!({"icon": "https://tracker.example/p.png"})), None);
+        assert_eq!(icon_of(&json!({"icon": "/media/ach/../../etc/passwd"})), None);
+        assert_eq!(icon_of(&json!({"icon": "<img onerror=x>"})), None);
+        assert_eq!(icon_of(&json!({"title": "none"})), None);
+        let list = json!({"achievements": [{"icon": "star"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}, {"icon": "/media/ach/g/aaaaaaaaaaaaaaaa.png"}]});
+        assert_eq!(icon_urls(&list), vec![format!("{base}/media/ach/g/aaaaaaaaaaaaaaaa.png")]);
     }
 }

@@ -132,7 +132,8 @@ function cardOf(c) {
   return {
     kicker: c.many ? t('From Your Save') : rare ? t('Rare Unlock') : t('Achievement Unlocked'), title: c.title || '',
     sub: [c.game || '', c.casual ? t('Casual') : rarity(c.rate)].filter(Boolean).join(' · '),
-    pic: medal(rare ? 'gem' : 'trophy', c.casual ? SILVER : GOLD), tone: rare ? 'gold' : c.casual ? 'silver' : '', rare, points: Number(c.points) || 0, plain: !!c.casual,
+    // (The game's own icon for it, when its makers gave one.)
+    pic: c.icon && window.RLAchIcons && window.RLAchIcons.parse(String(c.icon).replace(/^https?:\/\/[^/]+/, '')) ? window.RLAchIcons.html(String(c.icon).replace(/^https?:\/\/[^/]+/, ''), { size: 52, src: () => picture(c.icon) }) : medal(rare ? 'gem' : 'trophy', c.casual ? SILVER : GOLD), tone: rare ? 'gold' : c.casual ? 'silver' : '', rare, points: Number(c.points) || 0, plain: !!c.casual,
   };
 }
 
