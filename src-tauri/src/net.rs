@@ -11,10 +11,11 @@
 //! The log (launcher-trail.log) says each time what was asked, why it failed and how long it had
 //! taken, and which failure put the site to rest as Offline.
 
+use crate::clock::Mark;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
 /// The RecompLauncher server: the list, release info, accounts, cloud saves, logs and stats. Move
@@ -58,17 +59,19 @@ const SITE_MOST_WAIT: u64 = 300;
 /// A request the player asked for themselves still waits this long after the last try.
 const PLAYER_GAP: Duration = Duration::from_secs(30);
 
+/// Its times are on the clock that counts sleep (clock.rs): a rest that ran out while the PC slept
+/// is over when it wakes.
 #[derive(Default)]
 struct Gate {
     fails: u32,
-    until: Option<Instant>,
-    last_try: Option<Instant>,
+    until: Option<Mark>,
+    last_try: Option<Mark>,
     /// When the last failure was counted: requests already on their way then don't count again.
-    last_fail: Option<Instant>,
+    last_fail: Option<Mark>,
     /// A non-trouble answer cleared this cooldown. Older in-flight failures cannot reopen it.
-    last_good: Option<Instant>,
+    last_good: Option<Mark>,
     /// When the log last said this site couldn't be reached (see NO_LINK_SAY_EVERY).
-    said: Option<Instant>,
+    said: Option<Mark>,
 }
 
 /// What kind of failure it was: it decides how long the site rests.
@@ -247,7 +250,7 @@ pub async fn probe(http: &reqwest::Client) -> bool {
 fn gate_rests(g: &HashMap<String, Gate>, k: &str, player: bool) -> bool {
     let Some(gate) = g.get(k) else { return false };
     match gate.until {
-        Some(u) if Instant::now() < u => !(player && gate.last_try.map(|t| t.elapsed() >= PLAYER_GAP).unwrap_or(true)),
+        Some(u) if Mark::now() < u => !(player && gate.last_try.map(|t| t.elapsed() >= PLAYER_GAP).unwrap_or(true)),
         _ => false,
     }
 }
@@ -263,7 +266,7 @@ pub fn resting(url: &str, player: bool) -> bool {
 
 fn tried(url: &str) {
     let mut g = GATES.lock().unwrap();
-    g.get_or_insert_with(HashMap::new).entry(key(url)).or_default().last_try = Some(Instant::now());
+    g.get_or_insert_with(HashMap::new).entry(key(url)).or_default().last_try = Some(Mark::now());
 }
 
 fn went_well(url: &str) {
@@ -276,7 +279,7 @@ fn went_well(url: &str) {
             let gate = g.entry(x.clone()).or_default();
             gate.fails = 0;
             gate.until = None;
-            gate.last_good = Some(Instant::now());
+            gate.last_good = Some(Mark::now());
             gate.said = None;
         }
         // Keep the indicator and its event ordered with the gate transition on other threads.
@@ -288,7 +291,7 @@ fn went_well(url: &str) {
 
 /// `started`: when the failed request was sent. Requests that were already on their way when an
 /// earlier failure was counted don't count again (an outage is one failure, not ten).
-fn went_badly(url: &str, after: Option<u64>, started: Instant) {
+fn went_badly(url: &str, after: Option<u64>, started: Mark) {
     went_badly_as(url, after, started, Failed::NoAnswer, "")
 }
 
@@ -340,7 +343,7 @@ fn why_status(r: &reqwest::Response) -> String {
 
 /// `kind`: how it failed (see Failed). `why`: what went wrong, for the log (see why_failed); the
 /// failed request's address and how long it took are added to it.
-fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, why: &str) {
+fn went_badly_as(url: &str, after: Option<u64>, started: Mark, kind: Failed, why: &str) {
     let k = key(url);
     let why = described(url, why, started.elapsed());
     let (secs, say) = {
@@ -359,7 +362,7 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, 
             if kind == Failed::NoLink {
                 gate.fails = gate.fails.min(2);
             }
-            gate.last_fail = Some(Instant::now());
+            gate.last_fail = Some(Mark::now());
         }
         let mut secs = match kind {
             Failed::NoLink => NO_LINK_WAIT + (5.0 * random()).round() as u64,
@@ -373,7 +376,7 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, 
                 secs = secs.min(SITE_MOST_WAIT);
             }
         }
-        let until = Instant::now() + Duration::from_secs(secs);
+        let until = Mark::now() + Duration::from_secs(secs);
         let longer = gate.until.is_some_and(|u| u > until);
         // Never shortened by a later failure of the same outage.
         if counted && longer {
@@ -381,7 +384,7 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, 
         }
         // Nor by one that couldn't connect: a longer rest the busy site asked for still holds.
         if longer && kind == Failed::NoLink {
-            secs = gate.until.map(|u| u.saturating_duration_since(Instant::now()).as_secs()).unwrap_or(secs);
+            secs = gate.until.map(|u| u.saturating_duration_since(Mark::now()).as_secs()).unwrap_or(secs);
         } else {
             gate.until = Some(until);
         }
@@ -392,7 +395,7 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, 
         }
         let say = say_now(gate.said, kind);
         if say && kind == Failed::NoLink {
-            gate.said = Some(Instant::now());
+            gate.said = Some(Mark::now());
         }
         (secs, say)
     };
@@ -404,7 +407,7 @@ fn went_badly_as(url: &str, after: Option<u64>, started: Instant, kind: Failed, 
 /// Whether a failure goes in the log. One that couldn't connect is said the first time, then once
 /// every ten minutes while it lasts: the site is asked again every few seconds meanwhile, and a line
 /// each time would push everything else out of the log.
-fn say_now(said: Option<Instant>, kind: Failed) -> bool {
+fn say_now(said: Option<Mark>, kind: Failed) -> bool {
     kind != Failed::NoLink || said.is_none_or(|t| t.elapsed() >= NO_LINK_SAY_EVERY)
 }
 
@@ -436,13 +439,13 @@ pub const NOT_ASKED: &str = "the answer wasn't what was asked for";
 /// was cut off: treated like the site having trouble. `why`: NOT_ASKED, or why_failed's words for
 /// an answer that stopped coming.
 pub fn bad_answer(url: &str, why: &str) {
-    went_badly_as(url, None, Instant::now(), Failed::NoAnswer, why);
+    went_badly_as(url, None, Mark::now(), Failed::NoAnswer, why);
 }
 
 /// Seconds until this address can be asked again (0 when it can be now).
 pub fn wait_left(url: &str) -> u64 {
     let g = GATES.lock().unwrap();
-    let left = |k: &str| g.as_ref().and_then(|m| m.get(k)).and_then(|gate| gate.until).map(|u| u.saturating_duration_since(Instant::now()).as_secs()).unwrap_or(0);
+    let left = |k: &str| g.as_ref().and_then(|m| m.get(k)).and_then(|gate| gate.until).map(|u| u.saturating_duration_since(Mark::now()).as_secs()).unwrap_or(0);
     left(&host(url)).max(left(&key(url)))
 }
 
@@ -495,7 +498,7 @@ async fn send_checked(rb: reqwest::RequestBuilder, spare: Option<reqwest::Reques
         return Err(crate::Error::Net(format!("Can't reach {} right now. Using what's saved on this PC.", host(url))));
     }
     tried(url);
-    let started = Instant::now();
+    let started = Mark::now();
     // With its name hidden (Encrypted Client Hello) when the usual way is blocked by name, or as
     // Settings → Networking says (ech.rs).
     let sent = crate::ech::send_with_spare(rb, spare);
@@ -587,14 +590,14 @@ fn picture_went_well(url: &str) {
     let gate = g.get_or_insert_with(HashMap::new).entry(key(url)).or_default();
     gate.fails = 0;
     gate.until = None;
-    gate.last_good = Some(Instant::now());
+    gate.last_good = Some(Mark::now());
 }
 
 pub async fn send_picture(rb: reqwest::RequestBuilder, url: &str) -> Option<reqwest::Response> {
     if resting(url, false) {
         return None;
     }
-    let started = Instant::now();
+    let started = Mark::now();
     match crate::ech::send(rb).await {
         Ok(r) => {
             let code = r.status().as_u16();
@@ -684,7 +687,7 @@ mod tests {
     #[test]
     fn one_outage_counts_once() {
         let u = "https://outage-test.example/a";
-        let before = Instant::now();
+        let before = Mark::now();
         went_badly(u, None, before);
         // Others that were already on their way when it failed.
         went_badly(u, None, before);
@@ -693,7 +696,7 @@ mod tests {
         assert_eq!(fails, 1);
         assert!(wait_left(u) <= 45);
         // A new try after that, failing too, counts.
-        went_badly(u, None, Instant::now() + Duration::from_millis(5));
+        went_badly(u, None, Mark::now() + Duration::from_millis(5));
         let fails = GATES.lock().unwrap().as_ref().unwrap().get("outage-test.example").unwrap().fails;
         assert_eq!(fails, 2);
     }
@@ -701,7 +704,7 @@ mod tests {
     #[test]
     fn a_recovered_site_is_not_put_back_to_rest_by_an_old_request() {
         let url = "https://recovered-test.example/api/launcher.php";
-        let old_request = Instant::now() - Duration::from_secs(1);
+        let old_request = Mark::now() - Duration::from_secs(1);
         went_badly(url, None, old_request);
         assert!(resting(url, false));
         went_well(url);
@@ -711,14 +714,14 @@ mod tests {
         assert!(!resting(url, false), "a stale failure reopened the site's cooldown");
         assert_eq!(wait_left(url), 0);
         // Requests made after recovery still count when they fail.
-        went_badly(url, None, Instant::now());
+        went_badly(url, None, Mark::now());
         assert!(resting(url, false));
     }
 
     #[test]
     fn the_first_good_answer_also_rejects_older_failures() {
         let url = "https://first-good-test.example/api/launcher.php";
-        let old_request = Instant::now() - Duration::from_secs(1);
+        let old_request = Mark::now() - Duration::from_secs(1);
         went_well(url);
         went_badly(url, None, old_request);
         assert!(!resting(url, false));
@@ -728,7 +731,7 @@ mod tests {
     fn picture_recovery_is_remembered_without_clearing_an_api_outage() {
         let picture = "https://picture-recovered-test.example/media/a.jpg";
         let api = "https://picture-recovered-test.example/api/launcher.php";
-        let old_request = Instant::now() - Duration::from_secs(1);
+        let old_request = Mark::now() - Duration::from_secs(1);
         went_badly(api, None, old_request);
         picture_went_well(picture);
         assert!(resting(api, false), "a picture must not clear the site's API outage");
@@ -770,7 +773,7 @@ mod tests {
         went_well(&list);
         // No network yet: every try fails before it reaches the site.
         for i in 0..6 {
-            went_badly_as(&list, None, Instant::now(), Failed::NoLink, "couldn't connect");
+            went_badly_as(&list, None, Mark::now(), Failed::NoLink, "couldn't connect");
             std::thread::sleep(Duration::from_millis(2));
             assert!(wait_left(&list) <= 20, "try {i}: {}s", wait_left(&list));
         }
@@ -785,35 +788,35 @@ mod tests {
     fn trouble_once_the_connection_is_back_starts_its_waits_low() {
         let u = "https://lost-then-slow-test.example/a";
         for _ in 0..6 {
-            went_badly_as(u, None, Instant::now(), Failed::NoLink, "couldn't connect");
+            went_badly_as(u, None, Mark::now(), Failed::NoLink, "couldn't connect");
             std::thread::sleep(Duration::from_millis(2));
         }
         // The site answers too slowly once: the third failure's wait, not the seventh's.
-        went_badly_as(u, None, Instant::now(), Failed::NoAnswer, "it took too long");
+        went_badly_as(u, None, Mark::now(), Failed::NoAnswer, "it took too long");
         assert!(wait_left(u) <= 120, "{}s", wait_left(u));
     }
 
     #[test]
     fn a_rest_the_site_asked_for_holds_when_the_connection_drops() {
         let u = "https://asked-rest-test.example/a";
-        went_badly_as(u, Some(200), Instant::now(), Failed::Busy, "it answered 503");
+        went_badly_as(u, Some(200), Mark::now(), Failed::Busy, "it answered 503");
         assert!(wait_left(u) >= 199);
         std::thread::sleep(Duration::from_millis(2));
-        went_badly_as(u, None, Instant::now(), Failed::NoLink, "couldn't connect");
+        went_badly_as(u, None, Mark::now(), Failed::NoLink, "couldn't connect");
         assert!(wait_left(u) >= 190, "{}s", wait_left(u));
     }
 
     #[test]
     fn a_site_that_cannot_be_reached_is_said_once_every_ten_minutes() {
         assert!(say_now(None, Failed::NoLink));
-        assert!(!say_now(Some(Instant::now()), Failed::NoLink));
+        assert!(!say_now(Some(Mark::now()), Failed::NoLink));
         // Some PCs haven't been on for eleven minutes: nothing to check then.
-        if let Some(earlier) = Instant::now().checked_sub(Duration::from_secs(660)) {
+        if let Some(earlier) = Mark::now().checked_sub(Duration::from_secs(660)) {
             assert!(say_now(Some(earlier), Failed::NoLink));
         }
         // Every other failure is said each time.
-        assert!(say_now(Some(Instant::now()), Failed::NoAnswer));
-        assert!(say_now(Some(Instant::now()), Failed::Busy));
+        assert!(say_now(Some(Mark::now()), Failed::NoAnswer));
+        assert!(say_now(Some(Mark::now()), Failed::Busy));
         let why = described("https://recomplauncher.com/api/launcher.php?a=me", "couldn't connect (dns error)", Duration::from_millis(40));
         assert_eq!(rest_note("recomplauncher.com", &why, 17, Failed::NoLink), "note: recomplauncher.com couldn't be reached (/api/launcher.php?a=me: couldn't connect (dns error), after 0.0 s); asking again in 17s");
     }
@@ -845,7 +848,7 @@ mod tests {
         let (save, list) = (format!("{}/api/launcher.php?a=save-put&game=g", base()), format!("{}/pc-catalog.json", base()));
         went_well(&list);
         for _ in 0..4 {
-            went_badly_as(&save, None, Instant::now(), Failed::Busy, "");
+            went_badly_as(&save, None, Mark::now(), Failed::Busy, "");
             std::thread::sleep(Duration::from_millis(2));
         }
         assert!(!offline(), "a cut-off upload isn't the site being down");
@@ -861,7 +864,7 @@ mod tests {
         let list = format!("{}/pc-catalog.json", base());
         went_well(&list);
         for _ in 0..12 {
-            went_badly(&list, Some(6 * 3600), Instant::now());
+            went_badly(&list, Some(6 * 3600), Mark::now());
             std::thread::sleep(Duration::from_millis(2));
         }
         assert!(offline());
@@ -880,8 +883,8 @@ mod tests {
             scope.spawn(|| {
                 for _ in 0..3000 {
                     round.wait();
-                    went_badly(&url, None, Instant::now());
-                    went_badly(&url, None, Instant::now());
+                    went_badly(&url, None, Mark::now());
+                    went_badly(&url, None, Mark::now());
                     round.wait();
                 }
             });
@@ -911,10 +914,10 @@ mod tests {
     fn release_info_rests_on_its_own() {
         let gh = "https://keys-test.example/api/gh.php?repo=a/b";
         let list = "https://keys-test.example/pc-catalog.json";
-        went_badly(gh, None, Instant::now());
+        went_badly(gh, None, Mark::now());
         assert!(resting(gh, false));
         assert!(!resting(list, false));
-        went_badly(list, None, Instant::now());
+        went_badly(list, None, Mark::now());
         assert!(resting("https://keys-test.example/api/gh.php?repo=c/d", false));
         // The site answering again doesn't end release info's own rest (GitHub may still be out).
         went_well(list);
@@ -948,7 +951,7 @@ mod tests {
     fn pictures_rest_on_their_own() {
         let pic = "https://pics-test.example/media/cover.jpg";
         let api = "https://pics-test.example/api/pc.php";
-        went_badly(pic, Some(60), Instant::now());
+        went_badly(pic, Some(60), Mark::now());
         assert!(resting(pic, false));
         // The site's list and the rest carry on.
         assert!(!resting(api, false));
@@ -960,7 +963,7 @@ mod tests {
     fn resting_sites_are_left_alone() {
         let u = "https://rest-test.example/api/x";
         assert!(!resting(u, false));
-        went_badly(u, Some(120), Instant::now());
+        went_badly(u, Some(120), Mark::now());
         assert!(resting(u, false));
         assert!(wait_left(u) >= 119);
         // A button press right after the failed try still waits.
@@ -1304,7 +1307,7 @@ mod proxy_tests {
         set_proxy("custom", &format!("http://127.0.0.1:{port}"), "", "").unwrap();
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
         let c = with_proxy(reqwest::Client::builder()).connect_timeout(Duration::from_secs(5)).build().unwrap();
-        let started = Instant::now();
+        let started = std::time::Instant::now();
         let e = rt.block_on(c.get("https://example.invalid/").send()).unwrap_err();
         assert!(started.elapsed() < Duration::from_secs(6));
         let msg = crate::Error::from(e).to_string();
