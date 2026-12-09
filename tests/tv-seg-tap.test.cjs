@@ -35,6 +35,7 @@ const ROWS = {
   glyphs: { vals: ['', 'xbox', 'ps', 'nintendo', 'steam'], set: (s, v) => { s.ui.tv_glyphs = v; }, get: (s) => s.ui.tv_glyphs || '' },
   clock: { vals: ['', '12', '24'], set: (s, v) => { s.ui.clock = v; }, get: (s) => s.ui.clock || '' },
   hidename: { vals: ['', 'always', 'never'], set: (s, v) => { s.hide_name = v; }, get: (s) => s.hide_name || '' },
+  saver: { vals: ['', '5', '10', '30'], set: (s, v) => { s.ui.tv_saver = v; }, get: (s) => s.ui.tv_saver || '' },
 };
 
 // Just enough of a page for the handler: a row (button) with its label and its choices.
@@ -102,7 +103,7 @@ function bigPicture() {
   };
 }
 
-test('all nine rows are drawn with their choices, the saved one lit', () => {
+test('all ten rows are drawn with their choices, the saved one lit', () => {
   const bp = bigPicture();
   for (const [act, { vals }] of Object.entries(ROWS)) {
     for (let i = 0; i < vals.length; i++) {

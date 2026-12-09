@@ -2331,6 +2331,8 @@ const stillNow = () => document.body.classList.contains('unfocused') || document
 function settleAnims() {
   if (!stillNow() || !document.getAnimations) return;
   for (const a of document.getAnimations()) {
+    // The Big Picture screensaver's slow drift is meant to run while nothing is pressed.
+    if (a.effect && a.effect.target && a.effect.target.closest && a.effect.target.closest('.tv-saver')) continue;
     const end = a.effect && a.effect.getComputedTiming().endTime;
     if (Number.isFinite(end) && a.playState !== 'finished') try { a.finish(); } catch (e) { /* can't finish: leave it */ }
   }
@@ -2358,6 +2360,8 @@ function stirred() {
   if (document.body.classList.contains('idle')) { document.body.classList.remove('idle'); markStill(); }
 }
 window.stirred = stirred;
+// When the player last did anything (Big Picture's screensaver goes by it).
+window.stirredAt = () => lastStir;
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
 setInterval(() => {
   const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();
