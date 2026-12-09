@@ -3918,5 +3918,10 @@
  "Report This Profile": "Поскаржитися на Профіль",
  "Top Games": "Улюблені Ігри",
  "Unlocked an achievement in {game}": "Розблоковано досягнення в {game}",
- "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra"
+ "Thank You, Ultra Supporters": "Дякуємо підтримувачам Ultra",
+ "Cover Flow Motion": "Рух Cover Flow",
+ "How the row moves when you go to another game": "Як рухається ряд, коли ви переходите до іншої гри",
+ "Spring|motion": "Пружина",
+ "Snap|motion": "Швидко",
+ "Ease|motion": "Плавно"
 }

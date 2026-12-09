@@ -924,7 +924,7 @@
   // Cover Flow, drawn every frame from one number: where along the row the view is. It glides to
   // the game you move to, however fast you go, so nothing jumps; each case's place comes from how
   // far it is from that point.
-  const FLOW = { pos: 0, target: 0, raf: 0, row: null, items: [], last: 0 };
+  const FLOW = { pos: 0, target: 0, raf: 0, row: null, items: [], last: 0, vel: 0, tw: null };
   const FLOW_P = 1500;
   // Where a block stands, d places from the one in front (as Porpoise lays them out): the first on
   // each side close by, a little smaller and turned a touch toward the middle, the rest stepping back
@@ -967,13 +967,32 @@
     });
     return true;
   }
+  // How the row moves to the game you go to (Settings, Cover Flow Motion):
+  // - Spring, the default: it overshoots a touch and settles, so each move feels physical.
+  // - Snap: fast and crisp, for holding the stick down a long Library.
+  // - Ease: an eased move of the same length every time (about a third of a second for one game).
+  const flowMotion = () => ({ snap: 'snap', ease: 'ease' })[(S.settings.ui || {}).tv_motion] || '';
+  const flowStop = () => { FLOW.raf = 0; FLOW.last = 0; FLOW.vel = 0; FLOW.tw = null; };
   function flowTick(now) {
     const dt = Math.min(0.05, FLOW.last ? (now - FLOW.last) / 1000 : 1 / 60);
     FLOW.last = now;
-    const diff = FLOW.target - FLOW.pos;
-    if (Math.abs(diff) < 0.002) { FLOW.pos = FLOW.target; flowPaint(); FLOW.raf = 0; FLOW.last = 0; return; }
-    FLOW.pos += diff * (1 - Math.exp(-dt * 10));
-    if (!flowPaint()) { FLOW.raf = 0; FLOW.last = 0; return; }
+    const diff = FLOW.target - FLOW.pos, m = flowMotion();
+    if (m === 'ease') {
+      // A new tween from wherever the row is whenever the target moves, so a quick run never jumps.
+      if (!FLOW.tw || FLOW.tw.to !== FLOW.target) FLOW.tw = { from: FLOW.pos, to: FLOW.target, t0: now - dt * 1000, dur: 330 * Math.min(2.4, Math.sqrt(Math.max(1, Math.abs(diff)))) };
+      const u = Math.min(1, (now - FLOW.tw.t0) / FLOW.tw.dur);
+      FLOW.pos = FLOW.tw.from + (FLOW.tw.to - FLOW.tw.from) * (1 - (1 - u) ** 3);
+      FLOW.vel = 0;
+    } else if (m === 'snap') {
+      FLOW.pos += diff * (1 - Math.exp(-dt * 26));
+      FLOW.vel = 0;
+    } else {
+      // A spring a little under its critical damping (0.55 of it), stepped once per frame.
+      FLOW.vel += (diff * 190 - FLOW.vel * 15.2) * dt;
+      FLOW.pos += FLOW.vel * dt;
+    }
+    if (Math.abs(FLOW.target - FLOW.pos) < 0.002 && Math.abs(FLOW.vel) < 0.02) { FLOW.pos = FLOW.target; flowPaint(); flowStop(); return; }
+    if (!flowPaint()) { flowStop(); return; }
     FLOW.raf = requestAnimationFrame(flowTick);
   }
   function flowLayout(el, instant) {
@@ -982,7 +1001,7 @@
     if (FLOW.row !== row) { FLOW.row = row; FLOW.items = $$('.tv-fcase', row); instant = true; }
     const i = FLOW.items.indexOf(el);
     FLOW.target = i;
-    if (instant || lighter()) { FLOW.pos = i; flowPaint(); }
+    if (instant || lighter()) { if (FLOW.raf) cancelAnimationFrame(FLOW.raf); FLOW.pos = i; flowPaint(); flowStop(); }
     else if (!FLOW.raf) { FLOW.last = 0; FLOW.raf = requestAnimationFrame(flowTick); }
     TV.flowId = el.dataset.hero;
     // The art for the games either side is fetched ahead, so the backdrop is ready when you get there.
@@ -1605,6 +1624,7 @@
           })()}
           <button type="button" class="tv-item" data-f data-key="s:size" data-tvact="size" data-seg="1" data-val="${esc(t(size))}"><span class="k">${esc(t('Size'))}<small>${esc(t('How big everything is in Big Picture mode'))}</small></span><span class="tv-seg">${[N_('Auto'), N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === size ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>
           ${(() => { const v = { flow: 'Cover Flow' }[(S.settings.ui || {}).tv_view] || 'Grid'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Grid'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${(S.settings.ui || {}).tv_view === 'flow' ? (() => { const v = { snap: 'Snap|motion', ease: 'Ease|motion' }[flowMotion()] || 'Spring|motion'; return `<button type="button" class="tv-item" data-f data-key="s:flowmot" data-tvact="flowmot" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Cover Flow Motion'))}<small>${esc(t('How the row moves when you go to another game'))}</small></span><span class="tv-seg">${[N_('Spring|motion'), N_('Snap|motion'), N_('Ease|motion')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })() : ''}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -3622,6 +3642,7 @@
     sfx('select');
     if (act === 'size') { await saveSettings({ tv_size: roll(['', 'small', 'medium', 'large'], S.settings.tv_size || '') }); TV.pill = null; TV.tabPill = null; }
     else if (act === 'libview') await saveUi({ tv_view: roll(['', 'flow'], ui.tv_view || '') });
+    else if (act === 'flowmot') await saveUi({ tv_motion: roll(['', 'snap', 'ease'], flowMotion()) });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
@@ -3954,7 +3975,8 @@
         // around, one case per case-width dragged, and lets go on the nearest one.
         if (FLOW.row !== at.row) { FLOW.row = at.row; FLOW.items = $$('.tv-fcase', at.row); }
         if (!FLOW.items.length) { touch.at = null; return; }
-        if (FLOW.raf) { cancelAnimationFrame(FLOW.raf); FLOW.raf = 0; FLOW.last = 0; }
+        if (FLOW.raf) cancelAnimationFrame(FLOW.raf);
+        flowStop();
         at.flow = { p0: FLOW.pos, step: (FLOW_X[1] - FLOW_X[0]) * flowK() };
       } else {
         const view = at.row.parentElement;

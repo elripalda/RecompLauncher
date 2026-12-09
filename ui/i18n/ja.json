@@ -3917,5 +3917,10 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Cover Flow Motion": "Cover Flow の動き",
+ "How the row moves when you go to another game": "別のゲームへ移るときの列の動き方",
+ "Spring|motion": "バネ",
+ "Snap|motion": "キビキビ",
+ "Ease|motion": "なめらか"
 }

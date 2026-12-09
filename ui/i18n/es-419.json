@@ -3906,5 +3906,10 @@
  "Report This Profile": "Reportar Este Perfil",
  "Top Games": "Juegos Principales",
  "Unlocked an achievement in {game}": "Desbloqueó un logro en {game}",
- "Thank You, Ultra Supporters": "Gracias, patrocinadores Ultra"
+ "Thank You, Ultra Supporters": "Gracias, patrocinadores Ultra",
+ "Cover Flow Motion": "Movimiento de Cover Flow",
+ "How the row moves when you go to another game": "Cómo se mueve la fila cuando pasas a otro juego",
+ "Spring|motion": "Elástico",
+ "Snap|motion": "Rápido",
+ "Ease|motion": "Suave"
 }

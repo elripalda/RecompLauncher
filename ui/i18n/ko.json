@@ -3917,5 +3917,10 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Cover Flow Motion": "Cover Flow 움직임",
+ "How the row moves when you go to another game": "다른 게임으로 넘어갈 때 줄이 움직이는 방식",
+ "Spring|motion": "탄성",
+ "Snap|motion": "빠르게",
+ "Ease|motion": "부드럽게"
 }

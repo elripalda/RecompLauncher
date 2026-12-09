@@ -3918,5 +3918,10 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Cover Flow Motion": "Cover Flow 动效",
+ "How the row moves when you go to another game": "切换到另一款游戏时这一排如何移动",
+ "Spring|motion": "弹性",
+ "Snap|motion": "利落",
+ "Ease|motion": "平滑"
 }

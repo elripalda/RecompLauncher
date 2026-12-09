@@ -3918,5 +3918,10 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Cover Flow Motion": "حركة Cover Flow",
+ "How the row moves when you go to another game": "كيف يتحرك الصف عندما تنتقل إلى لعبة أخرى",
+ "Spring|motion": "نابض",
+ "Snap|motion": "سريع",
+ "Ease|motion": "سلس"
 }

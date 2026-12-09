@@ -3917,5 +3917,10 @@
  "Report This Profile": "Dieses Profil Melden",
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Cover Flow Motion": "Cover-Flow-Bewegung",
+ "How the row moves when you go to another game": "Wie sich die Reihe bewegt, wenn du zu einem anderen Spiel gehst",
+ "Spring|motion": "Federnd",
+ "Snap|motion": "Zackig",
+ "Ease|motion": "Sanft"
 }

@@ -3918,5 +3918,10 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Cover Flow Motion": "Движение Cover Flow",
+ "How the row moves when you go to another game": "Как движется ряд, когда вы переходите к другой игре",
+ "Spring|motion": "Пружина",
+ "Snap|motion": "Быстро",
+ "Ease|motion": "Плавно"
 }

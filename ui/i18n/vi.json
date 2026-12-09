@@ -4037,5 +4037,10 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Cover Flow Motion": "Chuyển động Cover Flow",
+ "How the row moves when you go to another game": "Cách hàng di chuyển khi bạn chuyển sang trò chơi khác",
+ "Spring|motion": "Đàn hồi",
+ "Snap|motion": "Nhanh",
+ "Ease|motion": "Mượt"
 }
