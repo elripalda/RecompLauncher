@@ -636,6 +636,26 @@ pub fn deck_scores(scores: &Value) -> Value {
     Value::Object(out)
 }
 
+/// Of the scores, Top Rated by Players as recomplauncher.com ranks it, for Home's row: every recomp
+/// with 3 reports or more and an overall score of 70 or more, best first, the one more players
+/// reported on first in a tie. The overall score counts every report alike: the main score leans on
+/// the release out now, and a new release with a few reports shouldn't knock a game out of the row.
+/// -> [{id, score, n}]
+pub fn top_rated(scores: &Value) -> Value {
+    let mut top: Vec<(&String, f64, u64)> = Vec::new();
+    for (id, v) in scores.get("pc").and_then(Value::as_object).into_iter().flatten() {
+        let all = v.get("all").and_then(Value::as_f64);
+        // An answer without the overall score counts the main one, as the website does.
+        let score = all.or_else(|| v.get("score").and_then(Value::as_f64)).unwrap_or(0.0);
+        let n = v.get("n").and_then(Value::as_u64).unwrap_or(0);
+        if n >= 3 && score >= 70.0 {
+            top.push((id, score, n));
+        }
+    }
+    top.sort_by(|a, b| b.1.total_cmp(&a.1).then(b.2.cmp(&a.2)).then(a.0.cmp(b.0)));
+    Value::Array(top.into_iter().map(|(id, score, n)| serde_json::json!({ "id": id, "score": score, "n": n })).collect())
+}
+
 /// The list says this recomp's releases come from the RecompLauncher backup (its project is down).
 pub fn backup_on(entry: &Value) -> bool {
     entry.get("backup").and_then(Value::as_bool).unwrap_or(false)
@@ -2078,6 +2098,26 @@ mod tests {
         assert_eq!((notes[1]["link"].as_str(), notes[1]["linkText"].as_str(), notes[1]["tone"].as_str()), (Some(""), Some(""), Some("cyan")));
         assert!(notes_from(&serde_json::json!({ "ok": true, "notes": [] })).is_empty());
         assert!(notes_from(&serde_json::json!({ "ok": false })).is_empty());
+    }
+
+    #[test]
+    fn top_rated_ranks_on_the_overall_score() {
+        let scores = serde_json::json!({ "ok": true, "pc": {
+            // A new release with a few low reports pulls the main score down, not the overall one.
+            "a": { "score": 82, "all": 97, "n": 40 },
+            "b": { "score": 99, "all": 99, "n": 12 },
+            "c": { "score": 99, "all": 99, "n": 30 },
+            // No overall score: the main one counts.
+            "f": { "score": 90, "n": 9 },
+            // Too few reports, too low, or no score at all: not in the row.
+            "d": { "score": 100, "all": 100, "n": 2 },
+            "e": { "score": 69, "all": 69, "n": 50 },
+            "g": { "n": 9 } } });
+        let top = top_rated(&scores);
+        let ids: Vec<&str> = top.as_array().unwrap().iter().filter_map(|x| x["id"].as_str()).collect();
+        assert_eq!(ids, ["c", "b", "a", "f"]);
+        assert_eq!(top[2], serde_json::json!({ "id": "a", "score": 97.0, "n": 40 }));
+        assert_eq!(top_rated(&serde_json::json!({ "ok": true, "pc": [] })), serde_json::json!([]));
     }
 
     #[test]
