@@ -947,7 +947,7 @@
     const c = u && window.myCard ? window.myCard() : null;
     const st = (c && c.stats) || {};
     const who = c ? `<button type="button" class="ph-pf ph-hubpf ph-press" data-sub="account">${window.pfHero(c, '', compact ? 44 : 60)}</button>`
-      : u ? `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account">${avatarBtn()}<b>${esc(u.username || t('Player'))}</b></button>`
+      : u ? `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${u.avatar ? img(u.avatar) : esc((u.username || '?').slice(0, 1).toUpperCase())}</span><b>${esc(u.username || t('Player'))}</b></button>`
         : `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${ic('user', 's')}</span><span class="ph-col"><b>${esc(t('Sign In'))}</b><small class="ph-mut">${esc(t('Keep your saved games with your account.'))}</small></span></button>`;
     if (compact) return `<div class="ph-hub-c" data-key="hubc">${who}</div>`;
     const played = st.played ? (st.played < 3600 ? fmtTimeShort(st.played) : fmtTimeShort(Math.round(st.played / 3600) * 3600)) : '';
@@ -1021,11 +1021,13 @@
   }
   // A game's page is in: its README is asked for, and its cover sharpened (see shownFirst).
   function pageReady(a) {
-    if (!P.auto) loadReadme(a);
+    if (asked(a)) loadReadme(a);
     sharpen($('#ph-gpcover img', el.gp), coverUrl(a, 180));
   }
-  // auto: the page shown by itself beside the list (paneFill). It doesn't look through the phone for
-  // the player's copies or ask for the README until the player picks a game.
+  // auto: the page shown by itself beside the list (paneFill). Until the player picks a game it doesn't
+  // look through the phone for their copies, or ask for its README, its reviews or their achievements
+  // in it: it shows what's already here.
+  function asked(a) { return !(P.auto && P.stack[P.stack.length - 1] === a.id); }
   function openGame(id, from, auto) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
@@ -1035,7 +1037,7 @@
     if (P.panes > 1 && P.stack.length) {
       const wasAuto = P.auto;
       P.auto = false;
-      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) loadReadme(a); return; }
+      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) { loadReadme(a); soon(); } return; }
       P.stack = [id];
       picked();
       return swapGame(a, 1);
@@ -1528,6 +1530,7 @@
   function achBox(a) {
     const AT = achAT();
     if (!AT || !a || a.pc_only || a.soon) return '';
+    if (!asked(a) && AT.A.allowed && AT.A.games[a.id] === undefined) return '';
     const set = achSet(a.id), d = achData(a.id), id = esc(a.id);
     const head = `<h2>${esc(t('Achievements'))}</h2>`;
     if (!d) {
@@ -1586,7 +1589,7 @@
     return `<button type="button" class="ph-btn sec ph-press" data-act="rev-say" data-id="${esc(a.id)}" data-key="rsay:${esc(a.id)}">${ic('pen', 's')}${esc(mine ? t('Edit Your Review') : t('Write a Review'))}</button>`;
   }
   function revSection(a) {
-    if (!reviewable(a)) return '';
+    if (!reviewable(a) || (!asked(a) && S.reports[a.id] === undefined)) return '';
     const rep = S.reports[a.id];
     revLoad(a);
     const id = esc(a.id), say = revSay(a), mine = myReviewOf(a.id);
@@ -3823,6 +3826,9 @@
     requestAnimationFrame(() => padNav('start'));
   }
   // Where the controller is now: the sheet when one is up, else the page on top, and the tabs.
+  // LB and RB change tabs while the tabs are what's on screen. Side by side, a game's page sits beside
+  // them, so they still change.
+  function padTabs() { return !P.sheet && !(P.panes < 2 && P.stack.length) && !P.subs.length && !P.search; }
   function padScope() {
     if (P.sheet) return [el.sheet];
     const page = topPage() || $('#ph-v-' + P.tab, root);
@@ -3880,7 +3886,7 @@
       case 'b': if (P.asking) { closeSheet(); P.asking = false; P.padChoice = P.padChoice || 'phone'; } else back(); requestAnimationFrame(() => padNav('start')); break;
       case 'x': case 'y': { const id = cur.dataset.open || cur.dataset.id; if (id && appOf(id) && !P.sheet) menuSheet(id); requestAnimationFrame(() => padNav('start')); break; }
       case 'lb': case 'rb': {
-        if (P.sheet || P.stack.length || P.subs.length || P.search) break;
+        if (!padTabs()) break;
         const tabs = pref.tabs(), i = tabs.indexOf(P.tab);
         buzz('tab');
         go(tabs[(i + (b === 'rb' ? 1 : tabs.length - 1)) % tabs.length]);

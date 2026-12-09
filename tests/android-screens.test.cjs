@@ -88,3 +88,51 @@ test('Unfolding in the phone\'s Big Picture waits until it closes', () => {
   assert.equal(c.S.droidDev.sw, 673);
   assert.equal(c.bp, null);
 });
+
+// The page shown by itself beside the list (paneFill) asks nothing for its game until it's picked.
+const fn = (name) => phone.match(new RegExp(`^ {2}function ${name}\\([^)]*\\) \\{[^]*?^ {2}\\}`, 'm'))[0];
+function quiet(auto, stack, extra = {}) {
+  const c = vm.createContext(Object.assign({ P: { auto, stack } }, extra));
+  vm.runInContext(fn('asked'), c);
+  return c;
+}
+test('A game shown by itself beside the list doesn\'t ask for its reviews until it\'s picked', () => {
+  const asked = [];
+  const c = quiet(true, ['a'], { S: { reports: {} }, reviewable: () => true, revLoad: (a) => asked.push(a.id) });
+  vm.runInContext(fn('revSection'), c);
+  assert.equal(c.revSection({ id: 'a' }), '');
+  assert.deepEqual(asked, []);
+  c.P.auto = false;
+  assert.throws(() => c.revSection({ id: 'a' }));
+  assert.deepEqual(asked, ['a']);
+});
+test('Nor the player\'s achievements in it', () => {
+  const asked = [];
+  const A = { allowed: true, games: {} };
+  const c = quiet(true, ['a'], { achAT: () => ({ A }), achSet: () => null, achData: (id) => { asked.push(id); return null; }, esc: String, t: String });
+  vm.runInContext(fn('achBox'), c);
+  assert.equal(c.achBox({ id: 'a' }), '');
+  assert.deepEqual(asked, []);
+  c.P.auto = false;
+  assert.equal(c.achBox({ id: 'a' }), '');
+  assert.deepEqual(asked, ['a']);
+});
+test('Another game on screen is asked for as usual', () => {
+  const c = quiet(true, ['a']);
+  assert.equal(c.asked({ id: 'b' }), true);
+  assert.equal(c.asked({ id: 'a' }), false);
+});
+test('LB and RB change tabs with a game\'s page beside the list, not over it', () => {
+  const tabs = (P) => { const c = vm.createContext({ P: Object.assign({ sheet: false, subs: [], search: false }, P) }); vm.runInContext(fn('padTabs'), c); return c.padTabs(); };
+  assert.equal(tabs({ panes: 2, stack: ['a'] }), true);
+  assert.equal(tabs({ panes: 1, stack: ['a'] }), false);
+  assert.equal(tabs({ panes: 1, stack: [] }), true);
+  assert.equal(tabs({ panes: 2, stack: ['a'], sheet: true }), false);
+});
+test('The player\'s corner is one button when the account has no gamer card', () => {
+  const c = vm.createContext({ S: { account: { signedIn: true, user: { username: 'ruby' } } }, window: { myCard: () => null }, esc: String, t: String, img: () => '<img>', ic: () => '<svg></svg>' });
+  vm.runInContext(fn('hubHTML'), c);
+  const html = c.hubHTML(true);
+  assert.equal(html.match(/<button/g).length, 1);
+  assert.match(html, /ruby/);
+});
