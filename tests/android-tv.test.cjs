@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function settingsContext(os, touch = false) {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: { os, settings: {}, libs: [], library: {}, owned: {}, steam: false },
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -47,7 +47,7 @@ test('Big Picture on a PC keeps them', () => {
 });
 
 function startContext(os, { pads = [], touch = 0 } = {}) {
-  const c = vm.createContext({ S: { os, settings: {}, desktopArg: true }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
+  const c = vm.createContext({ sponsAccountOff: () => false, S: { os, settings: {}, desktopArg: true }, navigator: { getGamepads: () => pads, maxTouchPoints: touch } });
   for (const name of ['startsInTV', 'padHere', 'touchHere']) vm.runInContext(fn(app, name), c);
   return c;
 }
@@ -66,12 +66,9 @@ test('A PC starts where its settings say, whatever is plugged in', () => {
   assert.equal(startContext('windows', { touch: 10, pads: [{ id: 'pad' }] }).startsInTV(), false);
 });
 
-test('a controller leaves the phone layout alone when Open with a controller is off', () => {
+test('a controller goes to the phone layout first while it is up (it asks, switches or keeps the phone view)', () => {
   // Both ways a controller opens Big Picture mode on Android ask the phone layout first.
-  const press = tv.slice(tv.indexOf('if (!TV.on) {'), tv.indexOf('if (S.settings.pad_desktop === false)'));
-  assert.match(press, /android\(\)\) \{ if \(!window\.phonePadTv \|\| window\.phonePadTv\(\)\) enter\(\); return; \}/);
+  assert.match(tv, /if \(!TV\.on && android\(\) && window\.phonePad && window\.phoneOn && window\.phoneOn\(\)\) return void window\.phonePad\(b, kind\);/);
   const plug = tv.slice(tv.indexOf("addEventListener('gamepadconnected'"), tv.indexOf("addEventListener('gamepaddisconnected'"));
-  assert.match(plug, /\(window\.phonePadTv && !window\.phonePadTv\(\)\)\) return;/);
-  // A phone's own Big Picture mode asks the same (tv.js pad()).
-  assert.match(tv, /if \(b !== 'menu-hold' && \(!window\.phonePadTv \|\| window\.phonePadTv\(\)\)\) pb\.enter\(true\);/);
+  assert.match(plug, /if \(window\.phonePadHello\) return window\.phonePadHello\(\);/);
 });

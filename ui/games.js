@@ -40,13 +40,24 @@ function childArt(c, a, g, k) {
   c[pk] = g[pk] || (g[k] ? '' : a[pk] || '');
 }
 
+// A game's pictures in the catalog: its own, and its project's (set on the website).
+const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'project_cover', 'project_hero', 'project_logo', 'project_icon'];
 // One game as an app the pages and tiles can show: the recomp's details, the game's name and art
 // (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
+  // The catalog's art for the game wins over the core's list: that list is read once, as the
+  // window opens or the Library changes, so art added to the website since (a series' covers)
+  // would otherwise wait for a restart, and every game showed the recomp's cover until then.
+  const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === g.id);
+  if (mine && mine !== g) g = Object.assign({}, g, Object.fromEntries(GAME_ART.filter((k) => mine[k]).map((k) => [k, mine[k]])));
   const c = Object.assign({}, a, {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
   });
+  // Its own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
+  // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
+  const con = (mine && mine.origin) || g.origin || g.console;
+  if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
   for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.

@@ -1,9 +1,16 @@
-<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher: các bản recomp PC, tất cả ở một nơi." width="100%"></p>
+<p align="center"><img src="docs/images/banner.jpg" alt="RecompLauncher v0.95 Beta 1: mọi bản recomp, tất cả ở một nơi. Windows, macOS, Linux và Android." width="100%"></p>
 
 <p align="center">
   <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><b>Tải bản beta</b></a> ·
   <a href="https://recomplauncher.com">recomplauncher.com</a> ·
   <a href="https://discord.gg/FUzqGM2cvf">Discord</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/windows.svg" alt="Windows 10 or 11"></a>
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/macos.svg" alt="macOS on Apple Silicon"></a>
+  <a href="https://github.com/elripalda/RecompLauncher/releases/latest"><img src="docs/images/platforms/linux.svg" alt="Linux: AppImage, deb or Arch"></a>
+  <a href="https://recomplauncher.com/get"><img src="docs/images/platforms/android.svg" alt="Android 8 or newer"></a>
 </p>
 
 <p align="center">
@@ -49,18 +56,27 @@ riêng mình và launcher sẽ lo phần cài đặt.
 
 ## Dạo một vòng
 
-<p align="center"><img src="docs/images/home.jpg" alt="Trang chủ" width="100%"></p>
-
 <table>
   <tr>
+    <td width="50%"><img src="docs/images/home.jpg" alt="Trang chủ"><p align="center"><b>Trang chủ</b></p></td>
     <td width="50%"><img src="docs/images/discover.jpg" alt="Catalog"><p align="center"><b>Catalog</b></p></td>
-    <td width="50%"><img src="docs/images/game.jpg" alt="Trang của một game"><p align="center"><b>Trang của một game</b></p></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/bigpicture.jpg" alt="Big Picture mode"><p align="center"><b>Big Picture mode</b></p></td>
-    <td width="50%"><img src="docs/images/saves.jpg" alt="Saves"><p align="center"><b>Saves</b></p></td>
+    <td width="50%"><img src="docs/images/game.jpg" alt="Trang của một game"><p align="center"><b>Trang của một game</b></p></td>
+    <td width="50%"><img src="docs/images/easy-setup.jpg" alt="Easy Setup"><p align="center"><b>Easy Setup</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/settings.jpg" alt="Cài đặt game"><p align="center"><b>Cài đặt game</b></p></td>
+    <td width="50%"><img src="docs/images/library.jpg" alt="Thư viện"><p align="center"><b>Thư viện</b></p></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/saves.jpg" alt="Cloud Saves"><p align="center"><b>Cloud Saves</b></p></td>
+    <td width="50%"><img src="docs/images/achievements.jpg" alt="Thành tựu"><p align="center"><b>Thành tựu</b></p></td>
   </tr>
 </table>
+
+<p align="center"><img src="docs/images/bigpicture.jpg" alt="Big Picture Mode" width="100%"></p>
+<p align="center"><b>Big Picture Mode</b></p>
 
 ## Tải về
 

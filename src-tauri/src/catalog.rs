@@ -26,7 +26,7 @@ pub const RELEASES_FRESH: u64 = 6 * 3600;
 pub const COUNTS_FRESH: u64 = 3600;
 
 /// The list has been asked for once since the launcher opened: after that it comes from disk,
-/// whatever its age, until the player presses Refresh.
+/// whatever its age, until the player presses Refresh, a push or the half-hourly look asks again.
 static LIST_ASKED: AtomicBool = AtomicBool::new(false);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -190,6 +190,7 @@ async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64,
         }
         Ok(Some((v, headers))) if check(&v) => {
             let v = if url.contains(ANDROID_LIST) { android_view(v) } else { v };
+            let v = if is_forgejo_releases(url) { keep_stable(http, url, v, wait, player).await } else { v };
             save(&file, &v);
             save_tag_from(&file, &headers);
             Ok(Fetched { archived: None, data: v, offline: false, age: 0 })
@@ -295,7 +296,8 @@ pub async fn catalog(http: &reqwest::Client, dir: &Path, force: bool) -> Result<
 /// whether it's old enough to be asked for again in the background.
 pub fn catalog_now(dir: &Path) -> Option<(Fetched, bool)> {
     let f = on_disk(&list_file(dir), list_ok)?;
-    // Decided once per launch: after this, the list is only asked for again by Refresh or a push.
+    // Decided once per launch: after this, the list is only asked for again by Refresh, a push or
+    // the half-hourly look while the launcher stays open.
     let stale = f.age >= LIST_FRESH && !LIST_ASKED.swap(true, Ordering::Relaxed);
     Some((Fetched { data: with_mine(dir, f.data), ..f }, stale))
 }
@@ -311,6 +313,20 @@ pub async fn catalog_refresh(http: &reqwest::Client, dir: &Path) -> Result<Fetch
     let mut f = cached_as(http, &list_url(), list_file(dir), 0, crate::net::LONGER, false, list_ok, list_token(dir).as_deref()).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
+}
+
+// ---------- PC Discovery (Android) ----------
+
+/// The PC list on a phone, for PC Discovery (a switch in the phone's Settings): the recomps that
+/// play on a computer, to look through and save. Kept in its own file, never mixed into the
+/// phone's own list (what it installs and updates by), and asked for at most once an hour.
+fn pc_list_file(dir: &Path) -> PathBuf {
+    dir.join("cache/pc-discovery.json")
+}
+
+pub async fn pc_list(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
+    let fresh = if force { 0 } else { LIST_FRESH };
+    cached(http, &format!("{}/pc-catalog.json", base()), pc_list_file(dir), fresh, crate::net::LONGER, force, list_ok).await
 }
 
 // ---------- recomps the player added by their GitHub link ----------
@@ -347,7 +363,7 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     crate::boot::from_catalog(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
-        return with_repo_profiles(dir, with_known_project_status(dir, cat));
+        return with_known_project_status(dir, cat);
     }
     if !cat.is_object() {
         cat = serde_json::json!({ "apps": [] });
@@ -362,7 +378,7 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
             apps.push(e);
         }
     }
-    with_repo_profiles(dir, with_known_project_status(dir, cat))
+    with_known_project_status(dir, cat)
 }
 
 /// owner/repo from a GitHub link (or "owner/repo" itself), or gitlab:group/project from a GitLab
@@ -871,6 +887,47 @@ fn forgejo_releases_url(origin: &str, owner: &str, name: &str) -> String {
     format!("{origin}/api/v1/repos/{owner}/{name}/releases?limit=30")
 }
 
+fn is_forgejo_releases(url: &str) -> bool {
+    url.contains("/api/v1/repos/") && url.ends_with("/releases?limit=30")
+}
+
+/// How many older pages of 30 `keep_stable` reads at most, as the site does (`RS_REL_MORE_PAGES`).
+const STABLE_MORE_PAGES: u32 = 5;
+
+/// A project that puts out many pre-releases (Longshot's nightlies, several a day) pushes its last
+/// real release out of the newest 30, and the Versions list then had no stable release to pick.
+/// When the newest 30 (`list`, read from `url`) hold none that's neither a draft nor a pre-release,
+/// older pages are read until one turns up, and that release is added at the end, where its date
+/// puts it. A shorter list is every release there is. The site does the same for the lists it
+/// passes on (gh.php, gl.php, fj.php); this is for the ones the launcher reads itself: a Forgejo
+/// server, and GitHub while the site can't be reached.
+async fn keep_stable(http: &reqwest::Client, url: &str, mut list: Value, wait: Duration, player: bool) -> Value {
+    let stable = |r: &Value| !r.get("draft").and_then(Value::as_bool).unwrap_or(false) && !r.get("prerelease").and_then(Value::as_bool).unwrap_or(false);
+    let Some(have) = list.as_array() else { return list };
+    if have.len() < 30 || have.iter().any(stable) {
+        return list;
+    }
+    for n in 2..=STABLE_MORE_PAGES + 1 {
+        let page = format!("{url}&page={n}");
+        let rb = http.get(&page).header("Accept", "application/json").timeout(wait);
+        let Ok(r) = crate::net::send(rb, &page, player).await else { break };
+        if !r.status().is_success() {
+            break;
+        }
+        let Ok(Value::Array(more)) = r.json::<Value>().await else { break };
+        if let Some(found) = more.iter().find(|r| stable(r)) {
+            if let Some(a) = list.as_array_mut() {
+                a.push(found.clone());
+            }
+            break;
+        }
+        if more.len() < 30 {
+            break;
+        }
+    }
+    list
+}
+
 /// Many GitLab projects put their downloads in the release notes (files uploaded to the project,
 /// linked as `/uploads/<secret>/<file>`) rather than as release assets. For a release with no
 /// assets, those links become its assets, each with the SHA-256 the notes give for it, if any.
@@ -1207,6 +1264,7 @@ async fn from_github_at(http: &reqwest::Client, dir: &Path, repo: &str, api: &st
     if !v.is_array() {
         return Err(Error::Net("GitHub sent something unexpected".into()));
     }
+    let v = keep_stable(http, &url, v, crate::net::QUICK, true).await;
     let file = releases_file(dir, repo);
     save(&file, &v);
     // Not the site's copy: its tag no longer goes with it.
@@ -1257,101 +1315,6 @@ pub async fn releases_within(http: &reqwest::Client, dir: &Path, repo: &str, sec
     Ok(with_gitlab(Some(http), dir, repo, f).await)
 }
 
-// ---------- a Forgejo project's own recomplauncher.json ----------
-
-/// A Forgejo project's recomplauncher.json, read from its repo (the catalog can't carry it for
-/// these): the same file a developer would put in their release, used the same way until one is.
-fn repo_profile_url(origin: &str, owner: &str, name: &str) -> String {
-    format!("{origin}/api/v1/repos/{owner}/{name}/raw/recomplauncher.json")
-}
-
-fn repo_profile_file(dir: &Path, repo: &str) -> PathBuf {
-    dir.join("cache/repo-profiles").join(format!("{}.json", repo.replace(':', "_").replace('/', "__")))
-}
-
-/// A file worth keeping: a format 1 profile. A project without one is kept as `{"none": true}`,
-/// so it isn't asked for again until the copy is old.
-fn profile_ok(v: &Value) -> bool {
-    v.get("format").and_then(Value::as_u64) == Some(1)
-}
-
-/// The repo's file as kept on disk, if it is one.
-pub fn repo_profile_on_disk(dir: &Path, repo: &str) -> Option<Value> {
-    load(&repo_profile_file(dir, repo)).filter(profile_ok)
-}
-
-/// Asked again only when the copy on disk is older than the release info's six hours, or missing
-/// (`force`: asked now, as for an install). True when what's kept changed.
-pub async fn repo_profile(http: &reqwest::Client, dir: &Path, repo: &str, force: bool) -> bool {
-    let Some((server, owner, name)) = forgejo_parts(repo).filter(|_| repo_ok(repo)) else { return false };
-    let file = repo_profile_file(dir, repo);
-    if !force && age_of(&file).is_some_and(|a| a < RELEASES_FRESH) {
-        return false;
-    }
-    let url = repo_profile_url(&format!("https://{server}"), owner, name);
-    let Some(got) = fetch_profile(http, &url).await else { return false };
-    if load(&file).as_ref() == Some(&got) {
-        touch(&file);
-        return false;
-    }
-    save(&file, &got);
-    true
-}
-
-/// The file at `url`: the profile, `{"none": true}` when the project has none (404), or None when
-/// the server couldn't be asked (the copy on disk stays). No token is sent.
-async fn fetch_profile(http: &reqwest::Client, url: &str) -> Option<Value> {
-    let r = crate::net::send(http.get(url).timeout(crate::net::QUICK), url, false).await.ok()?;
-    if r.status() == reqwest::StatusCode::NOT_FOUND {
-        return Some(serde_json::json!({ "none": true }));
-    }
-    if !r.status().is_success() {
-        return None;
-    }
-    let bytes = r.bytes().await.ok()?;
-    repo_profile_reply(&bytes)
-}
-
-/// What a project's recomplauncher.json from its repo gives: the file, or "none" when it isn't one
-/// the launcher reads. A body that isn't JSON at all is a failed answer, asked again later.
-fn repo_profile_reply(bytes: &[u8]) -> Option<Value> {
-    let v = crate::profile::parse_json_bytes(bytes)?;
-    Some(if profile_ok(&v) { v } else { serde_json::json!({ "none": true }) })
-}
-
-/// Forgejo entries without the catalog's own "launcher" get the one from their repo, kept on disk,
-/// marked as the project's ("launcher_from": "repo").
-fn with_repo_profiles(dir: &Path, mut cat: Value) -> Value {
-    for a in cat.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
-        if a.get("launcher").is_some() {
-            continue;
-        }
-        let Some(repo) = a.get("repo").and_then(Value::as_str).filter(|r| is_forgejo(r)).map(str::to_string) else { continue };
-        if let Some(p) = repo_profile_on_disk(dir, &repo) {
-            a["launcher"] = p;
-            a["launcher_from"] = Value::String("repo".into());
-        }
-    }
-    cat
-}
-
-/// The Forgejo projects in the list whose file isn't on disk yet or is old (`force`: all of them).
-pub fn repo_profiles_due(dir: &Path, cat: &Value, force: bool) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
-        let from_repo = a.get("launcher_from").and_then(Value::as_str) == Some("repo");
-        if a.get("launcher").is_some() && !from_repo {
-            continue;
-        }
-        let Some(repo) = a.get("repo").and_then(Value::as_str).filter(|r| is_forgejo(r) && repo_ok(r)) else { continue };
-        let fresh = age_of(&repo_profile_file(dir, repo)).is_some_and(|x| x < RELEASES_FRESH);
-        if (force || !fresh) && !out.iter().any(|r| r == repo) {
-            out.push(repo.to_string());
-        }
-    }
-    out
-}
-
 /// A recomp's releases as kept on disk (any age), without asking anyone.
 pub fn releases_on_disk(dir: &Path, repo: &str) -> Option<Fetched> {
     if !repo_ok(repo) {
@@ -1389,6 +1352,26 @@ pub fn latest_for<'a>(rels: &'a [Release], installed: &str) -> Option<&'a Releas
     Some(pick)
 }
 
+/// `newest`, or when it has no build for this PC (a pre-release of only the tools the game builds
+/// with), the newest release after it that has one: a stable one unless `newest` is a pre-release.
+/// Install and the update check both take this one.
+pub fn with_build<'a>(rels: &'a [Release], newest: &'a Release, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    if builds(newest) {
+        return Some(newest);
+    }
+    rels.iter().filter(|r| !r.draft && (!r.prerelease || newest.prerelease)).find(|r| builds(r))
+}
+
+/// The release to update an installed one to (`latest_for`) that has a build for this PC. The
+/// newest with a build can be older than the installed one: then none.
+pub fn update_for<'a>(rels: &'a [Release], installed: &str, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    let r = with_build(rels, latest_for(rels, installed)?, builds)?;
+    let cur = rels.iter().position(|x| crate::same_tag(&x.tag_name, installed));
+    let at = rels.iter().position(|x| std::ptr::eq(x, r));
+    let older = matches!((cur, at), (Some(c), Some(i)) if i > c);
+    (!older).then_some(r)
+}
+
 /// One app's entry in the catalog, by id.
 pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))
@@ -1417,12 +1400,6 @@ pub fn art_url<'a>(entry: &'a Value, kind: &str, game_only: bool) -> &'a str {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn a_repo_profile_saved_with_a_byte_order_mark_is_read() {
-        let v = super::repo_profile_reply(b"\xef\xbb\xbf{\"format\":1}");
-        assert_eq!(v, Some(serde_json::json!({ "format": 1 })));
-    }
-
     #[test]
     fn a_backup_release_keeps_only_checked_files_for_this_pc() {
         let sha = "a".repeat(64);
@@ -1819,46 +1796,53 @@ mod tests {
         seen.join().unwrap();
     }
 
+    /// Longshot's case: 30 and more nightlies since the last stable release. The list keeps the
+    /// newest 30 and gets that stable release added at the end, read from the pages after them.
     #[test]
-    fn a_forgejo_projects_setup_file_is_read_from_its_repo() {
+    fn a_stable_release_past_the_newest_30_is_kept() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        let page = |from: usize, n: usize, stable: Option<&str>| {
+            let mut v: Vec<Value> = (0..n).map(|i| serde_json::json!({"tag_name": format!("nightly-{}", from - i), "prerelease": true, "draft": false})).collect();
+            if let Some(t) = stable {
+                v.push(serde_json::json!({"tag_name": "v9-draft", "prerelease": false, "draft": true}));
+                v.push(serde_json::json!({"tag_name": t, "prerelease": false, "draft": false}));
+                v.push(serde_json::json!({"tag_name": "v3.1.1", "prerelease": false, "draft": false}));
+            }
+            Value::Array(v).to_string()
+        };
+        let pages = [page(1077, 30, None), page(1047, 30, None), page(1017, 5, Some("v3.2.0"))];
+        let seen = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..3 {
+                let (mut c, _) = l.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                let at = if req.contains("page=3") { 2 } else if req.contains("page=2") { 1 } else { 0 };
+                let body = &pages[at];
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = c.write_all(resp.as_bytes());
+                asked.push(req);
+            }
+            asked
+        });
+        let dir = std::env::temp_dir().join(format!("rl-keep-stable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let url = forgejo_releases_url(&origin, "MagicBeanDev", "Longshot");
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let http = reqwest::Client::new();
-        let (origin, seen) = answer_once("200 OK", r#"{"format":1,"game":{"kind":"iso_or_folder","label":"Your copy"},"start":{"program":["Hopper.AppImage"]}}"#);
-        let url = repo_profile_url(&origin, "Studio", "Hopper");
-        let got = rt.block_on(fetch_profile(&http, &url)).unwrap();
-        let req = seen.join().unwrap();
-        assert!(req.starts_with("get /api/v1/repos/studio/hopper/raw/recomplauncher.json http/1.1"), "{req}");
-        assert!(!req.contains("authorization") && !req.contains("cookie"), "{req}");
-        assert_eq!(got["format"], 1);
-        // None in the project: kept as such, so it isn't asked again until the copy is old.
-        let (origin, seen) = answer_once("404 Not Found", r#"{"message":"not found"}"#);
-        let none = rt.block_on(fetch_profile(&http, &repo_profile_url(&origin, "Studio", "Hopper"))).unwrap();
-        seen.join().unwrap();
-        assert_eq!(none, serde_json::json!({"none": true}));
-        assert!(!profile_ok(&none));
-    }
-
-    #[test]
-    fn a_forgejo_entry_gets_its_projects_setup_file_from_disk() {
-        let dir = std::env::temp_dir().join(format!("rl-repo-profile-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let repo = "forgejo:git.example.dev/Studio/Hopper";
-        save(&repo_profile_file(&dir, repo), &serde_json::json!({"format": 1, "game": {"kind": "iso_or_folder"}}));
-        let cat = serde_json::json!({"apps": [
-            {"id": "hopper", "host": "forgejo", "repo": "git.example.dev/Studio/Hopper"},
-            {"id": "own", "host": "forgejo", "repo": "git.example.dev/Studio/Hopper", "launcher": {"format": 1}},
-            {"id": "gh", "repo": "owner/game"},
-        ]});
-        let cat = with_mine(&dir, cat);
-        assert_eq!(cat["apps"][0]["launcher"]["game"]["kind"], "iso_or_folder");
-        assert_eq!(cat["apps"][0]["launcher_from"], "repo");
-        // The catalog's own file stays the catalog's; a GitHub entry gets nothing.
-        assert!(cat["apps"][1].get("launcher_from").is_none());
-        assert!(cat["apps"][2].get("launcher").is_none());
-        // Just read: not due again (unless the player refreshes).
-        assert!(repo_profiles_due(&dir, &cat, false).is_empty());
-        assert_eq!(repo_profiles_due(&dir, &cat, true), vec![repo.to_string()]);
-        let _ = std::fs::remove_dir_all(&dir);
+        let f = rt.block_on(cached(&reqwest::Client::new(), &url, dir.join("r.json"), 0, Duration::from_secs(5), true, Value::is_array)).unwrap();
+        let asked = seen.join().unwrap();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert!(asked[1].contains("releases?limit=30&page=2") && asked[2].contains("releases?limit=30&page=3"), "{asked:?}");
+        let list = f.data.as_array().unwrap();
+        assert_eq!(list.len(), 31);
+        assert_eq!(list[0]["tag_name"], "nightly-1077");
+        assert_eq!(list[30]["tag_name"], "v3.2.0");
+        // Kept on disk that way too, so the list read from there has it.
+        assert_eq!(on_disk(&dir.join("r.json"), Value::is_array).unwrap().data.as_array().unwrap().len(), 31);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -2,30 +2,6 @@
 //! shortcuts, folder links, Credential Manager and the administrator prompt. Nothing here starts
 //! PowerShell, cmd, reg or tasklist.
 
-/// Splits a command line the way Windows keeps one (an uninstaller, say) into its program and the
-/// rest: a quoted program, else the first `.exe` followed by a space, else the first word.
-pub fn split_command(cmd: &str) -> (String, String) {
-    let c = cmd.trim();
-    if let Some(rest) = c.strip_prefix('"') {
-        if let Some(i) = rest.find('"') {
-            return (rest[..i].to_string(), rest[i + 1..].trim().to_string());
-        }
-    }
-    let low = c.to_ascii_lowercase();
-    let mut from = 0;
-    while let Some(i) = low[from..].find(".exe") {
-        let end = from + i + 4;
-        if end == c.len() || c[end..].starts_with(' ') {
-            return (c[..end].to_string(), c[end..].trim().to_string());
-        }
-        from = end;
-    }
-    match c.split_once(' ') {
-        Some((a, b)) => (a.to_string(), b.trim().to_string()),
-        None => (c.to_string(), String::new()),
-    }
-}
-
 /// What a folder link (a junction) points at, as Windows stores it.
 pub fn junction_data(target: &str) -> Vec<u8> {
     let subst: Vec<u16> = format!("\\??\\{target}").encode_utf16().collect();
@@ -264,39 +240,6 @@ mod imp {
         want.found.len()
     }
 
-    #[link(name = "ntdll")]
-    extern "system" {
-        fn NtQueryInformationProcess(h: *mut core::ffi::c_void, class: u32, info: *mut core::ffi::c_void, len: u32, ret: *mut u32) -> i32;
-    }
-
-    /// A running program's command line (what it was started with).
-    pub fn command_line(pid: u32) -> Option<String> {
-        const COMMAND_LINE: u32 = 60;
-        let h = open_process(pid)?;
-        let mut buf = vec![0u64; 1024];
-        let mut ret = 0u32;
-        let mut st = unsafe { NtQueryInformationProcess(h.0, COMMAND_LINE, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32, &mut ret) };
-        if st != 0 && ret as usize > buf.len() * 8 {
-            buf = vec![0u64; ret as usize / 8 + 1];
-            st = unsafe { NtQueryInformationProcess(h.0, COMMAND_LINE, buf.as_mut_ptr().cast(), (buf.len() * 8) as u32, &mut ret) };
-        }
-        unsafe {
-            let _ = CloseHandle(h);
-        }
-        if st != 0 {
-            return None;
-        }
-        // A UNICODE_STRING: its length in bytes, then a pointer to the text (inside buf).
-        let len = (buf[0] & 0xFFFF) as usize / 2;
-        let ptr = buf[1] as *const u16;
-        let start = buf.as_ptr() as usize;
-        let end = start + buf.len() * 8;
-        if ptr.is_null() || (ptr as usize) < start || (ptr as usize) + len * 2 > end {
-            return None;
-        }
-        Some(String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(ptr, len) }))
-    }
-
     // ---------- shortcuts ----------
 
     /// Runs `f` on a thread of its own with COM ready, the way Windows' shell objects want it.
@@ -344,28 +287,6 @@ mod imp {
             go().map_err(|e| e.message().to_string())
         })
         .unwrap_or_else(|| Err("Windows couldn't make the shortcut.".into()))
-    }
-
-    /// What some .lnk shortcuts start: (shortcut, program, its options). Ones that can't be read
-    /// are left out.
-    pub fn read_shortcuts(files: Vec<PathBuf>) -> Vec<(PathBuf, PathBuf, String)> {
-        with_com(move || {
-            use windows::Win32::System::Com::{CoCreateInstance, IPersistFile, CLSCTX_INPROC_SERVER, STGM_READ};
-            use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
-            let one = |f: &Path| -> windows::core::Result<(PathBuf, String)> {
-                unsafe {
-                    let sl: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER)?;
-                    sl.cast::<IPersistFile>()?.Load(&HSTRING::from(f), STGM_READ)?;
-                    let mut p = vec![0u16; 1024];
-                    sl.GetPath(&mut p, std::ptr::null_mut(), 0)?;
-                    let mut a = vec![0u16; 4096];
-                    sl.GetArguments(&mut a)?;
-                    Ok((PathBuf::from(text(&p)), text(&a)))
-                }
-            };
-            files.iter().filter_map(|f| one(f).ok().map(|(p, a)| (f.clone(), p, a))).collect()
-        })
-        .unwrap_or_default()
     }
 
     // ---------- folder links ----------
@@ -702,14 +623,6 @@ mod imp {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn uninstall_commands_split_like_windows_does() {
-        assert_eq!(split_command(r#""C:\Games\X\unins000.exe" /SILENT"#), (r"C:\Games\X\unins000.exe".into(), "/SILENT".into()));
-        assert_eq!(split_command("MsiExec.exe /X{1234}"), ("MsiExec.exe".into(), "/X{1234}".into()));
-        assert_eq!(split_command(r"C:\Program Files\Game\uninstall.exe --quiet"), (r"C:\Program Files\Game\uninstall.exe".into(), "--quiet".into()));
-        assert_eq!(split_command(r"C:\Games\Y\remove.exe"), (r"C:\Games\Y\remove.exe".into(), String::new()));
-    }
 
     #[test]
     fn a_junction_points_at_its_folder() {

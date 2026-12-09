@@ -18,6 +18,22 @@ pub fn start(data: &std::path::Path) {
 pub fn note(text: impl AsRef<str>) {
     let Some(f) = FILE.get() else { return };
     let _g = LOCK.lock();
+    write(f, text.as_ref());
+}
+
+/// The same line from a panic hook: left out when the trail is being written at that moment (a
+/// panic inside `note` itself would otherwise wait on its own lock for good).
+pub fn note_if_free(text: impl AsRef<str>) {
+    let Some(f) = FILE.get() else { return };
+    let _g = match LOCK.try_lock() {
+        Ok(g) => g,
+        Err(std::sync::TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(std::sync::TryLockError::WouldBlock) => return,
+    };
+    write(f, text.as_ref());
+}
+
+fn write(f: &std::path::Path, text: &str) {
     if std::fs::metadata(f).map(|m| m.len() > MAX).unwrap_or(false) {
         if let Ok(b) = std::fs::read(f) {
             let keep = &b[b.len() / 2..];
@@ -28,7 +44,7 @@ pub fn note(text: impl AsRef<str>) {
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     let (h, m, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
     if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-        let line: String = text.as_ref().chars().take(600).collect();
+        let line: String = text.chars().take(600).collect();
         let _ = writeln!(o, "{h:02}:{m:02}:{s:02} UTC  {}", line.replace('\n', " "));
     }
 }
