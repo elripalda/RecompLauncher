@@ -595,12 +595,13 @@ pub fn system_device_name() -> String {
 }
 
 /// The first source that gives a name, trimmed and capped like a chosen one; "This PC" when none do.
+/// "localhost" (some Linux installs leave the host name at it) tells PCs apart no better than nothing.
 fn first_name(sources: impl IntoIterator<Item = Option<String>>) -> String {
     sources
         .into_iter()
         .flatten()
         .map(|n| n.trim().chars().take(DEVICE_NAME_MAX).collect::<String>())
-        .find(|n| !n.is_empty())
+        .find(|n| !n.is_empty() && !n.eq_ignore_ascii_case("localhost") && !n.eq_ignore_ascii_case("localhost.localdomain"))
         .unwrap_or_else(|| "This PC".into())
 }
 
@@ -2905,6 +2906,8 @@ mod tests {
         assert_eq!(first_name([s("steamdeck"), s("etc-name"), s("shell")]), "steamdeck");
         // A missing or empty source is skipped, not taken.
         assert_eq!(first_name([None, s("  \n"), s("etc-name")]), "etc-name");
+        assert_eq!(first_name([s("localhost"), s("LocalHost.LocalDomain\n"), s("etc-name")]), "etc-name");
+        assert_eq!(first_name([s("localhost")]), "This PC");
         assert_eq!(first_name([s(&"x".repeat(60))]), "x".repeat(DEVICE_NAME_MAX));
         assert_eq!(first_name([None, s(""), None]), "This PC");
         assert_eq!(first_name(Vec::<Option<String>>::new()), "This PC");
