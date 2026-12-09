@@ -56,7 +56,7 @@
     return { name: (g && g.name) || a.game || a.name, cover: lead.cover || a.cover };
   };
   const sw = (k, label, sub) => `<div class="oob-row"><div class="k"><b>${esc(label)}</b><span>${esc(sub)}</span></div><button type="button" class="switch" role="switch" aria-checked="${S.settings[k] !== false}" aria-label="${esc(label)}" data-o="sw" data-k="${k}"></button></div>`;
-  const covers = (list) => `<div class="oob-covers">${list.slice(0, 6).map((a) => `<div class="oob-cover" title="${esc(a.name)}">${a.cover ? pic(sharpOf(a.cover, 94)) : `<span>${esc(a.name)}</span>`}</div>`).join('')}</div>`;
+  const covers = (list) => `<div class="oob-covers">${list.slice(0, 6).map((a) => `<div class="oob-cover" title="${esc(a.name)}">${a.cover ? pic(sharpOf(a.cover, 94), '', origAttr(a.cover)) : `<span>${esc(a.name)}</span>`}</div>`).join('')}</div>`;
 
   function body(k) {
     switch (k) {
