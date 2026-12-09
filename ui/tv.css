@@ -73,6 +73,16 @@ html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 .tv-btn.f,.tv-back.f,.tv-chip.f{transform:scale(1.04)}
 .tv-tab.f{box-shadow:0 0 0 3px var(--tvink,#F4F8FC),0 0 0 6px rgba(52,242,232,.6)!important}
 .tv-item.f{background:rgba(var(--tvinkrgb,244,248,252),.12);transform:translateX(6px)}
+/* Drawn on the processor (see app.css), anything that glides after the focus paints its part of
+   the window again on every frame: a move along the Library took half a second of frames of 0.2 s,
+   and with compositing off (Graphics Mode Safer) a move down Discover 0.6 s at 10 frames a second.
+   There the ring, the row, the page, the highlight under the tabs and the chips, the Settings panel
+   and the scroll rail are in their new place at once, and the focused game's glow is simply there.
+   The dock's cards mark their own glide important. A finger's fling keeps its glide: it's set on
+   the row or the page itself. */
+body.cpu-draw .tv-stage [data-f]{transition:none!important}
+body.cpu-draw .tv-row,body.cpu-draw .tv-scroll,body.cpu-draw .tv-tab-pill,body.cpu-draw .tv-chip-pill,body.cpu-draw .tv-setpanel,body.cpu-draw .tv-rail i{transition:none}
+body.cpu-draw .tv-cell:has(.tv-poster.f) .aura,body.cpu-draw .tv-setpanel.swap>*{animation:none}
 
 /* home: the hero, then rows */
 .tv-hero{min-height:calc(var(--H,1080px) - 124px - 92px - 380px);max-width:1160px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding-bottom:28px;transition:opacity .35s}
