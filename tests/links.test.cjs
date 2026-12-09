@@ -36,7 +36,7 @@ function page(answer = null) {
     window: {},
     setTimeout, clearTimeout, Date, console,
   });
-  vm.runInContext(`let linkWait = 0;\n${fn('linkAsk')}\n${fn('openLinkedGame')}`, c);
+  vm.runInContext(`let linkWait = 0;\nlet linkOpen = null;\n${fn('linkBusy')}\n${fn('linkQuestion')}\n${fn('linkAsk')}\n${fn('openLinkedGame')}`, c);
   return { c, did };
 }
 const installed = (c) => { c.S.library.recompia = { id: 'recompia', name: 'Recompia' }; };
@@ -185,4 +185,39 @@ test('a launch link while the game runs says so and asks nothing', async () => {
   assert.deepEqual(did.asked, []);
   assert.deepEqual(did.toasts, ['Recompia is already running.']);
   assert.deepEqual(did.calls, []);
+});
+
+test('a second link while a link\'s question is open is left alone', async () => {
+  const { c, did } = page();
+  const notes = [];
+  c.console = { info: (m) => notes.push(m) };
+  installed(c);
+  let answer;
+  c.ask = (title) => { did.asked.push(title); return new Promise((r) => { answer = r; }); };
+  await follow(c, 'launch');
+  c.openLinkedGame({ action: 'uninstall', id: 'recompia' });
+  await settle();
+  assert.deepEqual(did.asked, ['Play Recompia?']);
+  assert.deepEqual(did.went, [['game', 'recompia']]);
+  assert.deepEqual(did.calls, []);
+  assert.equal(notes.length, 1);
+  answer('play');
+  await settle();
+  assert.deepEqual(did.calls, [['playGame', 'recompia']]);
+});
+
+test('a second link while the Uninstall window a link opened is up is left alone', async () => {
+  const { c, did } = page('play');
+  c.console = { info: () => {} };
+  installed(c);
+  const win = { isConnected: true };
+  c.confirmUninstall = (id) => { did.calls.push(['confirmUninstall', id]); return win; };
+  await follow(c, 'uninstall');
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.went, [['game', 'recompia']]);
+  // Closed: the next link asks again.
+  win.isConnected = false;
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, ['Play Recompia?']);
 });

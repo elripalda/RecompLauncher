@@ -7825,6 +7825,8 @@ function confirmUninstall(id) {
     if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
   });
   s.addEventListener('keydown', (e) => { if (e.key === 'Escape') s.remove(); });
+  // A link that opened it stays its only question while it's up (linkBusy).
+  return s;
 }
 
 
@@ -11301,6 +11303,16 @@ T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
 // recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They
 // do nothing until the player says yes, so a link on a web page can't change their PC by itself.
 let linkWait = 0;
+// What a link has open: true while its question is up, or the Uninstall window it opened. Another
+// link meanwhile is left alone, so a page can't stack questions over the one the player is reading.
+let linkOpen = null;
+function linkBusy() {
+  return linkOpen === true || !!(linkOpen && linkOpen.isConnected);
+}
+async function linkQuestion(title, html, buttons) {
+  linkOpen = true;
+  try { return await ask(title, html, buttons); } finally { linkOpen = null; }
+}
 async function linkAsk(action, id) {
   const lib = S.library[parentId(id)];
   const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
@@ -11312,12 +11324,13 @@ async function linkAsk(action, id) {
     // Any of its games running holds its files open.
     if ([...S.running].some((x) => parentId(x) === parentId(id))) return toast(t('Close the game first.'), true);
     if (job || S.uninstalling.has(parentId(id))) return toast(tf('{name} is busy. Try again once it\'s done.', { name }), true);
-    return confirmUninstall(id);
+    linkOpen = confirmUninstall(id) || null;
+    return;
   }
   if (action === 'launch') {
     if (!lib) return toast(tf('{name} isn\'t installed yet. Press Install on its page first.', { name }), true);
     if (S.running.has(id)) return toast(tf('{name} is already running.', { name }), true);
-    const v = await ask(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
+    const v = await linkQuestion(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
       [{ label: t('Cancel'), v: null, focus: true }, { label: t('Play'), v: 'play', main: true }]);
     if (v === 'play') playGame(id);
     return;
@@ -11328,12 +11341,12 @@ async function linkAsk(action, id) {
     if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
     // The update the check found, by name (updateGame): a plain install goes to the store's version.
     if (update) {
-      const u = await ask(tf('Update {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to update this game.'))}</p>`,
+      const u = await linkQuestion(tf('Update {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to update this game.'))}</p>`,
         [{ label: t('Cancel'), v: null, focus: true }, { label: t('Update'), v: 'update', main: true }]);
       if (u === 'update') updateGame(id);
       return;
     }
-    const v = await ask(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
+    const v = await linkQuestion(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
       [{ label: t('Cancel'), v: null, focus: true }, { label: t('Install'), v: 'install', main: true }]);
     if (v === 'install') startInstall(id);
   }
@@ -11343,6 +11356,7 @@ function openLinkedGame(link) {
   const id = String(link && typeof link === 'object' ? link.id : link || '');
   if (!/^[A-Za-z0-9-]{1,80}$/.test(id)) return;
   invoke('take_link').catch(() => {});
+  if (linkBusy()) return console.info(`Link: ${action} ${id} left alone, another link's question is open`);
   clearTimeout(linkWait);
   const started = Date.now();
   let asked = false;
