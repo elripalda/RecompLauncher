@@ -13,8 +13,20 @@ const at = (rule) => {
 };
 
 test('the game in front hides its sides and rim, and only it', () => {
-  at('.tv-fcase.f .wl{visibility:hidden}');
-  assert.doesNotMatch(css, /\.tv-fcase:not\(\.f\) \.wl\{[^}]*visibility:hidden/);
+  at('.tv-fcase.f .wl{opacity:0}');
+  assert.doesNotMatch(css, /\.tv-fcase:not\(\.f\) \.wl\{[^}]*(visibility:hidden|opacity:0)/);
+});
+
+test('a case fades in and out of it, never snapping, except where drawing is light or in software', () => {
+  at('.tv-fcase .wl{transition:opacity .2s ease}');
+  at('.tv-fcase .plate{transition:background-color .2s ease,border-color .2s ease}');
+  at('.tv-fcase .front{transition:inset .2s ease,border-radius .2s ease,box-shadow .2s ease}');
+  at('.tv-fcase .refl{transition:left .2s ease,right .2s ease}');
+  at('body.lighter .tv-fcase :is(.wl,.plate,.front,.refl),body.cpu-draw .tv-fcase :is(.wl,.plate,.front,.refl){transition:none}');
+  // Each fade comes after the rule it would otherwise lose to.
+  assert.ok(at('.tv-fcase .front{transition:') > at('.tv-fcase .front{inset:7px'));
+  // The rim only changes colour (background-color), so a fade has something to fade between.
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.plate[^{]*\{background:none/);
 });
 
 test('its cover fills the case, outlined and lit in the game\'s colour', () => {
@@ -25,7 +37,7 @@ test('its cover fills the case, outlined and lit in the game\'s colour', () => {
 });
 
 test('the rim goes, in the light theme too, and nothing else lights the rim of the game in front', () => {
-  at('.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background:none;border-color:transparent}');
+  at('.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background-color:transparent;border-color:transparent}');
   // The only rules for its rim are that one: the old glow and light-theme rim are gone.
   assert.equal(css.match(/\.tv-fcase\.f \.plate[{,]/g).length, 2);
 });
