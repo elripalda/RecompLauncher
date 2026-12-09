@@ -99,5 +99,6 @@ fresh runner or a test machine, not on a PC you play on.
 `src-tauri/src/test_control/`: `mod.rs` reads the variables and runs the server, `http.rs` reads
 requests and turns away anything without the token or from a web page, `mcp.rs` has the tools,
 `page.rs` sends steps to the window, and `bridge.js` is the window's side, put in the page only
-when test control is on. The HTTP and MCP handling started from the local control API in
+when test control is on. `early.js` goes in before the page's own scripts (also only when test
+control is on) and keeps errors from those first moments, so the console log has them too. The HTTP and MCP handling started from the local control API in
 [#10](https://github.com/elripalda/RecompLauncher/pull/10) by Alex Southwell.

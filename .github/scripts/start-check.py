@@ -148,6 +148,7 @@ def main():
                 time.sleep(1)
             if not shown:
                 failures.append('the window never came up on the screen')
+            # From the page's first script on (test control's early.js), not only from the first call.
             errors, _ = call('read_logs', {'log': 'console', 'lines': 200}, sid)
             stopped = [e for e in json.loads(errors).get('console', []) if e.get('level') in ('uncaught', 'unhandled-rejection')]
             for e in stopped:
