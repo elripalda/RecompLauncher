@@ -58,6 +58,7 @@ impl Sub<Duration> for Mark {
 /// Linux and Mac: time since the PC started, read from a clock that counts sleep.
 #[cfg(any(target_os = "linux", target_os = "android", target_vendor = "apple"))]
 mod sys {
+    use std::sync::OnceLock;
     use std::time::{Duration, Instant};
 
     pub type Inner = Duration;
@@ -70,24 +71,60 @@ mod sys {
     const COUNTS_SLEEP: libc::clockid_t = libc::CLOCK_MONOTONIC;
 
     pub fn read() -> Duration {
-        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: `t` is a timespec for clock_gettime to fill in.
-        let failed = unsafe { libc::clock_gettime(COUNTS_SLEEP, &mut t) } != 0;
-        // The clock is there on every system Rust runs on (Linux 3.2+, macOS 10.12+). Were it ever
-        // missing, time since the launcher started stands in: rests still end, sleep just isn't counted.
-        if failed {
-            return since_launch();
-        }
-        Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
+        // The first reading (None when the clock isn't there), and when it was taken.
+        static FIRST: OnceLock<(Option<Duration>, Instant)> = OnceLock::new();
+        let &(first, at) = FIRST.get_or_init(|| (counting_sleep(), Instant::now()));
+        on_one_clock(first, counting_sleep, at.elapsed())
     }
 
-    fn since_launch() -> Duration {
-        static LAUNCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-        LAUNCH.get_or_init(Instant::now).elapsed()
+    /// Now, on the clock the first read found. Every mark has to come from one clock: the one that
+    /// counts sleep starts with the PC and `Instant` with the launcher, so a mark from one held up
+    /// against the other would put a rest days away, or end it at once. The clock is there on every
+    /// system Rust runs on (Linux 3.2+, macOS 10.12+), and one that's there keeps working. Were it
+    /// missing, time since the first read stands in (rests still end, sleep just isn't counted); a
+    /// read that failed anyway goes on from the first reading.
+    fn on_one_clock(first: Option<Duration>, now: impl FnOnce() -> Option<Duration>, since_first: Duration) -> Duration {
+        let Some(first) = first else {
+            return since_first;
+        };
+        now().unwrap_or(first + since_first)
+    }
+
+    /// The clock that counts sleep, or None when the system doesn't have it.
+    fn counting_sleep() -> Option<Duration> {
+        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+        // SAFETY: `t` is a timespec for clock_gettime to fill in.
+        if unsafe { libc::clock_gettime(COUNTS_SLEEP, &mut t) } != 0 {
+            return None;
+        }
+        Some(Duration::new(t.tv_sec as u64, t.tv_nsec as u32))
     }
 
     pub fn between(earlier: Duration, later: Duration) -> Duration {
         later.saturating_sub(earlier)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const DAY: Duration = Duration::from_secs(86_400);
+        const TEN_MINUTES: Duration = Duration::from_secs(600);
+
+        #[test]
+        fn the_clock_that_counts_sleep_is_read_while_it_works() {
+            assert_eq!(on_one_clock(Some(3 * DAY), || Some(3 * DAY + TEN_MINUTES), TEN_MINUTES), 3 * DAY + TEN_MINUTES);
+        }
+
+        #[test]
+        fn a_read_that_fails_goes_on_from_the_first_reading_not_from_zero() {
+            assert_eq!(on_one_clock(Some(3 * DAY), || None, TEN_MINUTES), 3 * DAY + TEN_MINUTES);
+        }
+
+        #[test]
+        fn without_the_clock_marks_count_from_the_first_read_even_if_it_turns_up() {
+            assert_eq!(on_one_clock(None, || Some(3 * DAY), TEN_MINUTES), TEN_MINUTES);
+        }
     }
 }
 
