@@ -2340,6 +2340,29 @@ fn deletable(list: &[CloudCopy], v: &str) -> bool {
     list.iter().skip(1).any(|c| c.v == v)
 }
 
+/// Deletes every cloud save of a game but its newest (the Save History's Delete Older Cloud Saves),
+/// for the same reason saves_cloud_delete keeps that one. -> how many went
+#[tauri::command]
+pub async fn saves_cloud_delete_older(app: AppHandle, id: String) -> Res<u32> {
+    let _busy = BUSY.lock().await;
+    let (list, _) = cloud_list(&app, &id).await?;
+    let game = cloud_id(&app.state::<App>(), &id);
+    let mut gone = 0;
+    for v in older_copies(&list) {
+        let r = post(&app, "save-delete", json!({"game": game, "v": v}), true).await?;
+        gone += 1;
+        if let (Some(used), Some(quota)) = (r.get("used").and_then(Value::as_u64), r.get("quota").and_then(Value::as_u64)) {
+            room_now(used, quota);
+        }
+    }
+    Ok(gone)
+}
+
+/// The copies Delete Older Cloud Saves removes: all of the list (newest first) but its newest.
+fn older_copies(list: &[CloudCopy]) -> Vec<String> {
+    list.iter().skip(1).map(|c| c.v.clone()).filter(|v| !v.is_empty()).collect()
+}
+
 /// The player's own answer to where the game saves (a folder they picked), or None to forget it.
 /// It only counts while neither the developer nor the catalog names a folder (saves::spots).
 #[tauri::command(async)]
@@ -3266,6 +3289,13 @@ mod status_tests {
     #[test]
     fn an_older_cloud_save_can_be_deleted() {
         assert!(deletable(&[cloud_copy("new"), cloud_copy("old")], "old"));
+    }
+
+    #[test]
+    fn delete_older_keeps_only_the_newest() {
+        assert_eq!(older_copies(&[cloud_copy("new"), cloud_copy("mid"), cloud_copy("old")]), vec!["mid".to_string(), "old".to_string()]);
+        assert!(older_copies(&[cloud_copy("new")]).is_empty());
+        assert!(older_copies(&[]).is_empty());
     }
 
     #[test]

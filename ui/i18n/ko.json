@@ -3917,5 +3917,8 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Delete Older Cloud Saves": "오래된 클라우드 저장 삭제",
+ "Delete older cloud saves?": "오래된 클라우드 저장을 삭제할까요?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "최신 저장은 남아 다음 PC에서도 받을 수 있습니다. {size}가 확보됩니다. 이 PC의 사본은 남습니다."
 }

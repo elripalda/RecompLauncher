@@ -3917,5 +3917,8 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Delete Older Cloud Saves": "ลบเซฟบนคลาวด์ที่เก่ากว่า",
+ "Delete older cloud saves?": "ลบเซฟบนคลาวด์ที่เก่ากว่าไหม?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "อันล่าสุดยังอยู่ พีซีเครื่องถัดไปจึงยังได้รับ จะว่างขึ้น {size} สำเนาบนพีซีนี้ยังอยู่"
 }

@@ -387,5 +387,8 @@
  "DLC included in your .nup": "DLC included in your .nup",
  "No Reports for This Game": "No Reports for This Game",
  "Its developer doesn't take reports for games run from a launcher.": "Its developer doesn't take reports for games run from a launcher.",
- "Thank You, Ultra Supporters": "Thank You, Ultra Supporters"
+ "Thank You, Ultra Supporters": "Thank You, Ultra Supporters",
+ "Delete Older Cloud Saves": "Delete Older Cloud Saves",
+ "Delete older cloud saves?": "Delete older cloud saves?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay."
 }

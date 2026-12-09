@@ -3917,5 +3917,8 @@
  "Report This Profile": "Laporkan Profil Ini",
  "Top Games": "Game Teratas",
  "Unlocked an achievement in {game}": "Membuka sebuah achievement di {game}",
- "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
+ "Delete Older Cloud Saves": "Hapus Simpanan Cloud Lama",
+ "Delete older cloud saves?": "Hapus simpanan cloud lama?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Yang terbaru tetap ada, jadi PC berikutnya tetap mendapatkannya. Ini membebaskan {size}. Salinan di PC ini tetap ada."
 }

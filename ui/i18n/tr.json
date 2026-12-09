@@ -3917,5 +3917,8 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Delete Older Cloud Saves": "Eski Bulut Kayıtlarını Sil",
+ "Delete older cloud saves?": "Eski bulut kayıtları silinsin mi?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "En yenisi kalır, böylece sonraki bilgisayarın yine onu alır. Bu {size} yer açar. Bu bilgisayardaki kopyalar kalır."
 }

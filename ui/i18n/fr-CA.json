@@ -1626,5 +1626,8 @@
  "Pick a game, team up with other makers and build its achievements together.": "Choisissez un jeu, faites équipe avec d'autres créateurs et créez ses succès ensemble.",
  "No Reports for This Game": "Aucun rapport pour ce jeu",
  "Its developer doesn't take reports for games run from a launcher.": "Son développeur n'accepte pas les rapports pour les jeux lancés depuis un lanceur.",
- "Thank You, Ultra Supporters": "Merci à nos partisans Ultra"
+ "Thank You, Ultra Supporters": "Merci à nos partisans Ultra",
+ "Delete Older Cloud Saves": "Supprimer les anciennes sauvegardes infonuagiques",
+ "Delete older cloud saves?": "Supprimer les anciennes sauvegardes infonuagiques?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "La plus récente reste, pour que ton prochain PC la reçoive. Ça libère {size}. Les copies sur ce PC restent."
 }

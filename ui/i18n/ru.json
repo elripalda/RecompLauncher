@@ -3918,5 +3918,8 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Delete Older Cloud Saves": "Удалить старые облачные сохранения",
+ "Delete older cloud saves?": "Удалить старые облачные сохранения?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Самое новое останется, и следующий ПК его получит. Освободится {size}. Копии на этом ПК останутся."
 }

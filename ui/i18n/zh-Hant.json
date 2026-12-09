@@ -3918,5 +3918,8 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
+ "Delete Older Cloud Saves": "刪除較舊的雲端存檔",
+ "Delete older cloud saves?": "刪除較舊的雲端存檔？",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新的會保留，所以你的下一台電腦仍能拿到。這會釋放 {size}。這台電腦上的副本會保留。"
 }
