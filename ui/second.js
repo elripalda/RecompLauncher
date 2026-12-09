@@ -13,8 +13,9 @@
   if (window.__RL_OS__ !== 'android') return;
 
   // screen: Android has a second screen we may use (null until it has said). page: it has our page.
-  // sent: what it shows now. busy: a send is on its way.
-  const SS = { screen: null, page: false, sent: '', busy: false };
+  // tried: the page was sent, even if the answer never came back (so turning it off still reaches
+  // Android). sent: what it shows now. busy: a send is on its way.
+  const SS = { screen: null, page: false, tried: false, sent: '', busy: false };
   const ui = () => (S.settings && S.settings.ui) || {};
   const pad = () => !!(S.droidDev && S.droidDev.pad);
   const wanted = () => pad() && ui().second_screen !== 'off';
@@ -255,9 +256,9 @@
   }
   async function step() {
     const on = wanted();
-    if (!on && SS.page) {
+    if (!on && (SS.page || SS.tried)) {
       if (!(await send({ off: true }))) return;
-      SS.page = false;
+      SS.page = SS.tried = false;
       SS.sent = '';
     }
     if (!pad()) return;
@@ -271,7 +272,9 @@
     if (SS.page && body === SS.sent) return;
     if (!SS.page) {
       const html = await pageHTML().catch(() => '');
-      if (!html || !(await send({ html, body }))) return;
+      if (!html) return;
+      SS.tried = true;
+      if (!(await send({ html, body }))) return;
       SS.page = true;
     } else {
       const r = await send({ body });
@@ -294,6 +297,7 @@
     const ready = S.library[id] && !(S.jobs || {})[id];
     if (m[1] === 'play' && ready && window.playGame) return window.playGame(id);
     if (document.body.classList.contains('tv-on') && window.tvGame) return window.tvGame(id);
+    if (window.phoneBp && window.phoneBp.on()) return window.phoneBp.game(id);
     if (window.phoneOn && window.phoneOn() && window.phoneGame) window.phoneGame(id);
   };
   // For Settings: whether to offer turning it off.

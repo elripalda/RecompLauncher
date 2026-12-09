@@ -200,6 +200,24 @@ test('The game open up top in the phone layout shows lit down there too', async 
   assert.equal(JSON.parse(sent[1].args.body).top, 'sonic');
 });
 
+test('In the phone\'s own Big Picture a tap opens the game there, not in the layout under it', () => {
+  const { c, opened } = run({ phoneOn: true });
+  c.phoneBp = { on: () => true, game: (id) => opened.push(['phone-bp', id]) };
+  c.secondTap('open:prime');
+  assert.deepEqual(opened, [['phone-bp', 'prime']]);
+});
+
+test('Turned off after a page went out with no answer back, Android is still told', async () => {
+  let down = false;
+  const { c, sent, tick } = run({ fail: (a) => down && a.html });
+  down = true;
+  await tick();
+  c.S.settings.ui.second_screen = 'off';
+  down = false;
+  await tick();
+  assert.equal(sent.filter((x) => x.args.off).length, 1);
+});
+
 test('A tap that comes after it was turned off does nothing', () => {
   const { c, opened } = run({ tvOn: true, settings: { second_screen: 'off' } });
   c.secondTap('open:prime');
@@ -245,4 +263,13 @@ test('Every word on it goes through translation', () => {
       assert.ok(d[s], `${f} has "${s}"`);
     }
   }
+});
+
+test('The phone layout says which game is open, in its own Big Picture too', () => {
+  const line = ui('phone.js').match(/^ {2}window\.phoneTop = .*$/m)[0];
+  const top = (P, bp) => { const c = vm.createContext({ window: {}, P, bp }); vm.runInContext(line, c); return c.window.phoneTop(); };
+  assert.equal(top({ on: true, stack: ['sonic'] }, null), 'sonic');
+  assert.equal(top({ on: true, stack: ['sonic'] }, { game: 'prime' }), 'prime');
+  assert.equal(top({ on: true, stack: [] }, { game: '' }), '');
+  assert.equal(top({ on: false, stack: ['sonic'] }, null), '');
 });

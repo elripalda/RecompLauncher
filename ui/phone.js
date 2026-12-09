@@ -2174,8 +2174,9 @@
   window.phoneInsets = () => { if (P.on) syncInsets(); };
   // The announcement bar's button, for a game the launcher has (announce.js).
   window.phoneGame = (id) => { if (P.on) openGame(id); };
-  // The game whose page is open, for a handheld's second screen (second.js).
-  window.phoneTop = () => (P.on && P.stack.length ? P.stack[P.stack.length - 1] : '');
+  // The game whose page is open, here or in the phone's own Big Picture, for a handheld's second
+  // screen (second.js).
+  window.phoneTop = () => (!P.on ? '' : bp ? bp.game || '' : P.stack.length ? P.stack[P.stack.length - 1] : '');
   addEventListener('resize', () => { if (P.on) { fit(); syncInsets(); } });
   function applyLook() {
     const theme = pref.theme();
@@ -3613,6 +3614,8 @@
     else bpLeave();
   }
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
+  // A game's page, from a handheld's second screen (second.js).
+  window.phoneBp.game = (id) => { if (bp && !bp.busy && bp.game !== id) bpGame(id); };
   // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
   addEventListener('keydown', (e) => {
     if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
