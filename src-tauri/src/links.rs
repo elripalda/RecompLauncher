@@ -50,9 +50,29 @@ pub fn may_open(url: &str) -> Verdict {
     v
 }
 
-/// The address up to the end of its path.
-fn page(url: &str) -> &str {
-    url.split(['?', '#']).next().unwrap_or(url)
+/// A page that was let through but didn't open (no browser, say): it no longer counts, so asking
+/// again opens it instead of being taken for the same click, and it doesn't use up the burst.
+pub fn not_opened(url: &str) {
+    forget(&mut OPENED.lock().unwrap(), url);
+}
+
+fn forget(opened: &mut Vec<(String, Instant)>, url: &str) {
+    if let Some(i) = opened.iter().rposition(|(u, _)| u == url) {
+        opened.remove(i);
+    }
+}
+
+/// The address up to the end of its path, without a name and password before the host
+/// (https://name:password@host/): the trail goes into reports people send.
+fn page(url: &str) -> String {
+    let path = url.split(['?', '#']).next().unwrap_or(url);
+    let Some((scheme, rest)) = path.split_once("://") else {
+        return path.to_string();
+    };
+    let host_end = rest.find('/').unwrap_or(rest.len());
+    let (host, tail) = rest.split_at(host_end);
+    let host = host.rsplit_once('@').map(|(_, h)| h).unwrap_or(host);
+    format!("{scheme}://{host}{tail}")
 }
 
 #[cfg(test)]
@@ -96,5 +116,22 @@ mod tests {
         assert_eq!(page("https://github.com/a/b/issues/new?title=x&body=y"), "https://github.com/a/b/issues/new");
         assert_eq!(page("https://example.com/readme#install"), "https://example.com/readme");
         assert_eq!(page("https://example.com/"), "https://example.com/");
+    }
+
+    #[test]
+    fn the_trail_never_gets_a_name_and_password_from_the_address() {
+        assert_eq!(page("https://alice:secret@example.com/page?x=1"), "https://example.com/page");
+        assert_eq!(page("https://alice@example.com"), "https://example.com");
+        assert_eq!(page("https://example.com/a@b"), "https://example.com/a@b");
+    }
+
+    #[test]
+    fn a_page_that_did_not_open_can_be_asked_for_again_at_once() {
+        let t = Instant::now();
+        let mut o = Vec::new();
+        let url = "https://example.com/star";
+        assert_eq!(judge(&mut o, url, t), Verdict::Open);
+        forget(&mut o, url);
+        assert_eq!(judge(&mut o, url, t + Duration::from_millis(400)), Verdict::Open);
     }
 }
