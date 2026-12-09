@@ -3918,5 +3918,9 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Case Color": "游戏盒颜色",
+ "The color of the game cases in Cover Flow": "Cover Flow 中游戏盒的颜色",
+ "Black": "黑色",
+ "Blue": "蓝色"
 }

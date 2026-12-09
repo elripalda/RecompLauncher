@@ -3917,5 +3917,9 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Case Color": "สีกล่อง",
+ "The color of the game cases in Cover Flow": "สีของกล่องเกมใน Cover Flow",
+ "Black": "ดำ",
+ "Blue": "น้ำเงิน"
 }

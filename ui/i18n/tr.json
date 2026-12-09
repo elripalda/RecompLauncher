@@ -3917,5 +3917,9 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Case Color": "Kutu Rengi",
+ "The color of the game cases in Cover Flow": "Cover Flow'daki oyun kutularının rengi",
+ "Black": "Siyah",
+ "Blue": "Mavi"
 }
