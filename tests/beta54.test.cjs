@@ -13,10 +13,10 @@ test('the window opens without waiting long for the scans of the player\'s copie
   assert.match(start, /await Promise\.race\(\[scans, new Promise\(\(ok\) => setTimeout\(ok, 400\)\)\]\);/);
   assert.match(start, /if \(!scanned\) scans\.finally\(\(\) => startDraw\(\)\);/);
   assert.doesNotMatch(start, /await Promise\.all\(\[loadOwned\(\), loadEasy\(true\)\]\)/);
-  // Each disc image is read once per scan, the list on disk once per change, and the project
-  // files once per launch.
+  // Each disc image is read once per scan, the list on disk read and merged once per change (one
+  // copy everyone shares), and the project files once per launch.
   assert.match(rust, /let disc_id = \|p: &Path\| -> Option<String> \{/);
-  assert.match(rust, /fn catalog_on_disk\(file: &Path\) -> Value \{/);
+  assert.match(rust, /fn cached_catalog\(st: &App\) -> Arc<Value> \{\n    let stamp = catalog::ListStamp::of\(&st\.dir\);/);
   assert.match(catalog, /static ARCHIVED_SEEN:/);
 });
 
