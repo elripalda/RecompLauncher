@@ -88,6 +88,13 @@ body.cpu-draw .tv-cell:has(.tv-poster.f) .aura,body.cpu-draw .tv-setpanel.swap>*
 .tv-hero{min-height:calc(var(--H,1080px) - 124px - 92px - 380px);max-width:1160px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding-bottom:28px;transition:opacity .35s}
 .tv-hero.swap>*{animation:tv-in .38s cubic-bezier(.2,.8,.2,1) both}
 .tv-hero.swap>*:nth-child(2){animation-delay:.03s}.tv-hero.swap>*:nth-child(3){animation-delay:.06s}.tv-hero.swap>*:nth-child(4){animation-delay:.09s}
+/* Drawn on the processor (see app.css), the title block paints its whole area again on every frame:
+   its words rising in again at each stop along the dock, and the block fading out as the page leaves
+   the dock and back in as it returns. With compositing on, that added up to half a second of frames
+   of about 0.2 s to a move on Home. There the new words are simply there, and the block (with the
+   arrow under the dock) is gone or back at once. */
+body.cpu-draw .tv-hero,body.cpu-draw .tv-down{transition:none}
+body.cpu-draw .tv-hero.swap>*{animation:none}
 .tv-kick{font-size:18px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#34F2E8}
 .tv-h1{margin:0;font:800 semi-expanded 84px/1.02 Archivo,sans-serif;letter-spacing:-.03em;white-space:nowrap;overflow:hidden}
 .tv-meta{margin:0;font-size:24px;color:var(--tvsoft,#c9d3e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
