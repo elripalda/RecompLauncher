@@ -2490,7 +2490,8 @@ body.linux .oob-aurora i{filter:none;mix-blend-mode:normal}
    core busy while the launcher just sat there, so its picture stands still. A new slide fades in
    as before, but its words and cover no longer fly in: those repainted the whole hero for most of
    a second every 8 seconds. The big soft shadows under the hero and the covers are blurred again
-   on every frame of a scroll, so they go too; the thin edges stay. */
+   on every frame of a scroll, so they go too; the thin edges stay. Pages come in without their
+   entrance as well (playEntrance in app.js). */
 body.cpu-draw .slide>.bg{transform:none;transition:none}
 body.cpu-draw .slide.on .sl-in>*,body.cpu-draw .slide.on .sl-cover{animation:none}
 body.cpu-draw .slider{box-shadow:none}
