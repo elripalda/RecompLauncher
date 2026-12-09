@@ -3918,5 +3918,10 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Cover Flow Layout": "Расположение Cover Flow",
+ "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
+ "Open|layout": "Открытый",
+ "Flat|layout": "Плоский",
+ "Arc|layout": "Дуга"
 }

@@ -1626,5 +1626,10 @@
  "Pick a game, team up with other makers and build its achievements together.": "Choisissez un jeu, faites équipe avec d'autres créateurs et créez ses succès ensemble.",
  "No Reports for This Game": "Aucun rapport pour ce jeu",
  "Its developer doesn't take reports for games run from a launcher.": "Son développeur n'accepte pas les rapports pour les jeux lancés depuis un lanceur.",
- "Thank You, Ultra Supporters": "Merci à nos partisans Ultra"
+ "Thank You, Ultra Supporters": "Merci à nos partisans Ultra",
+ "Cover Flow Layout": "Disposition de Cover Flow",
+ "How the games either side of the one in front are laid out": "Comment les jeux de chaque côté de celui à l'avant sont disposés",
+ "Open|layout": "Ouvert",
+ "Flat|layout": "À plat",
+ "Arc|layout": "Arc"
 }

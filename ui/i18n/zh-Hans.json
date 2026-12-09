@@ -3918,5 +3918,10 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Cover Flow Layout": "Cover Flow 布局",
+ "How the games either side of the one in front are laid out": "最前面那款游戏两侧的游戏如何排列",
+ "Open|layout": "展开",
+ "Flat|layout": "平铺",
+ "Arc|layout": "弧形"
 }

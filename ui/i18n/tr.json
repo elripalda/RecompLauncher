@@ -3917,5 +3917,10 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Cover Flow Layout": "Cover Flow Düzeni",
+ "How the games either side of the one in front are laid out": "Öndeki oyunun iki yanındaki oyunların nasıl dizildiği",
+ "Open|layout": "Açık",
+ "Flat|layout": "Düz",
+ "Arc|layout": "Yay"
 }

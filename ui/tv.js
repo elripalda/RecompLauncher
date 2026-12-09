@@ -916,7 +916,7 @@
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
         return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${pic}" alt="" decoding="async">` : ''}<span class="shade"></span>${badge}</span></span>${pic && !lighter() ? `<span class="refl"><img src="${pic}" alt="" decoding="async"></span>` : ''}</span></div>`;
       };
-      return `<div class="tv-flow"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
+      return `<div class="tv-flow${flowLayKey() ? ' lay-' + flowLayKey() : ''}"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
         <div class="tv-flow-cap" id="tv-flowcap"></div></div>`;
     }
     return grid(list, 'L');
@@ -925,31 +925,32 @@
   // the game you move to, however fast you go, so nothing jumps; each case's place comes from how
   // far it is from that point.
   const FLOW = { pos: 0, target: 0, raf: 0, row: null, items: [], last: 0 };
-  const FLOW_P = 1500;
-  // Where a block stands, d places from the one in front (as Porpoise lays them out): the first on
-  // each side close by, a little smaller and turned a touch toward the middle, the rest stepping back
-  // smaller still, and fading out before they reach the edge of the screen.
-  // Laid out like a shelf: each cover a little smaller and turned a touch toward the middle,
-  // with a small even gap between them, the one in focus up front and biggest.
-  const FLOW_W = 392, FLOW_GAP = 6, FLOW_YAW = 15;
-  const flowSc = a => a <= 1 ? 1 - 0.17 * a : Math.max(0.6, 0.83 - 0.06 * (a - 1));
-  const flowHw = a => FLOW_W / 2 * flowSc(a) * Math.cos(Math.min(a, 1) * FLOW_YAW * Math.PI / 180);
-  const FLOW_X = [0];
+  // Where a case stands, d places from the one in front, for each layout (Settings, Cover Flow
+  // Layout). Sizes are for a case 346 px wide; t is how far d is into its first step (0 to 1), al
+  // fades a case out before the edge of the screen, dim darkens it.
+  // - Open: the one in front faces you; every case on the left turns the same way toward the middle,
+  //   every case on the right the other way, all at one depth and one even spacing.
+  // - Flat: no turn, the cases either side a little smaller and darker, evenly spaced.
+  // - Arc: fanned out along a gentle curve, like cards held in a hand.
+  // step is how far one game is along the row, for a drag.
+  const FLOW_LAY = {
+    '': { step: 162, f: (a, sg, t) => ({ x: sg * (t * 314 + Math.max(0, a - 1) * 162), z: -t * 162, ry: -sg * t * 42, al: 1 - (a - 5.5), dim: Math.min(0.35, t * 0.12 + Math.max(0, a - 1) * 0.05) }) },
+    flat: { step: 309, f: (a, sg, t) => ({ x: sg * (t * 350 + Math.max(0, a - 1) * 309), s: 1 - 0.2 * t, al: 1 - (a - 3.4), dim: Math.min(0.5, t * 0.3 + Math.max(0, a - 1) * 0.06) }) },
+    // The curve stops just past the last case shown, so the ones out of sight don't hang below the
+    // page and make it scroll.
+    arc: { step: 249, f: (a, sg) => ({ x: sg * a * 249, y: Math.min(a, 4) ** 2 * 15, z: -a * 43, rz: sg * Math.min(a, 5) * 5, s: 1 - Math.min(a, 4) * 0.07, al: 1 - (a - 3.8), dim: Math.min(0.4, a * 0.1) }) },
+  };
+  const flowLayKey = () => { const k = (S.settings.ui || {}).tv_flow; return FLOW_LAY[k] ? k || '' : ''; };
+  const flowLay = () => FLOW_LAY[flowLayKey()];
   // How much Cover Flow is drawn down to fit a short screen (set with the stage's size in fit()).
   const flowK = () => Number(stage() && stage().style.getPropertyValue('--fk')) || 1;
-  for (let n = 1; n <= 9; n++) FLOW_X[n] = FLOW_X[n - 1] + flowHw(n - 1) + FLOW_GAP + flowHw(n);
   function flowGeom(d) {
     const a = Math.abs(d), sg = d < 0 ? -1 : 1;
-    const n = Math.min(8, Math.floor(a)), f = Math.min(1, a - n);
-    const x = sg * (FLOW_X[n] + (FLOW_X[n + 1] - FLOW_X[n]) * f);
-    const sc = flowSc(a), yaw = sg * Math.min(a, 1) * FLOW_YAW;
-    // Drawn smaller by standing further back, so the room's perspective shows each block's
-    // thickness on the side that faces the middle.
-    const z = FLOW_P * (1 / sc - 1);
-    const al = Math.max(0, Math.min(1, 1 - (a - 5)));
-    const dim = Math.min(0.28, a * 0.12);
-    const hide = a > 6.2 || al <= 0;
-    return { css: `transform:translate3d(${(x / sc).toFixed(1)}px,0,${(-z).toFixed(1)}px) rotateY(${yaw.toFixed(2)}deg);--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${hide ? ';visibility:hidden' : ''}`, x, sc, yaw, z, al, dim, hide };
+    const g = flowLay().f(a, sg, Math.min(a, 1));
+    const s = g.s || 1, al = Math.max(0, Math.min(1, g.al)), dim = g.dim, hide = al <= 0;
+    const tf = `translate3d(${g.x.toFixed(1)}px,${(g.y || 0).toFixed(1)}px,${(g.z || 0).toFixed(1)}px) rotateY(${(g.ry || 0).toFixed(2)}deg)`
+      + (g.rz ? ` rotateZ(${g.rz.toFixed(2)}deg)` : '') + (s !== 1 ? ` scale3d(${s.toFixed(3)},${s.toFixed(3)},${s.toFixed(3)})` : '');
+    return { css: `transform:${tf};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${hide ? ';visibility:hidden' : ''}`, tf, al, dim, hide };
   }
   function flowPaint() {
     const row = FLOW.row;
@@ -960,7 +961,7 @@
       const g = flowGeom(k - FLOW.pos);
       c.style.visibility = g.hide ? 'hidden' : '';
       if (g.hide) return;
-      c.style.transform = `translate3d(${(g.x / g.sc).toFixed(1)}px,0,${(-g.z).toFixed(1)}px) rotateY(${g.yaw.toFixed(2)}deg)`;
+      c.style.transform = g.tf;
       // Faded one part at a time: fading the whole block would flatten it.
       c.style.setProperty('--al', g.al.toFixed(3));
       c.style.setProperty('--dim', g.dim.toFixed(3));
@@ -1605,6 +1606,7 @@
           })()}
           <button type="button" class="tv-item" data-f data-key="s:size" data-tvact="size" data-seg="1" data-val="${esc(t(size))}"><span class="k">${esc(t('Size'))}<small>${esc(t('How big everything is in Big Picture mode'))}</small></span><span class="tv-seg">${[N_('Auto'), N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === size ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>
           ${(() => { const v = { flow: 'Cover Flow' }[(S.settings.ui || {}).tv_view] || 'Grid'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Grid'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${(S.settings.ui || {}).tv_view === 'flow' ? (() => { const v = { flat: 'Flat|layout', arc: 'Arc|layout' }[flowLayKey()] || 'Open|layout'; return `<button type="button" class="tv-item" data-f data-key="s:flowlay" data-tvact="flowlay" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Cover Flow Layout'))}<small>${esc(t('How the games either side of the one in front are laid out'))}</small></span><span class="tv-seg">${[N_('Open|layout'), N_('Flat|layout'), N_('Arc|layout')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })() : ''}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -3622,6 +3624,7 @@
     sfx('select');
     if (act === 'size') { await saveSettings({ tv_size: roll(['', 'small', 'medium', 'large'], S.settings.tv_size || '') }); TV.pill = null; TV.tabPill = null; }
     else if (act === 'libview') await saveUi({ tv_view: roll(['', 'flow'], ui.tv_view || '') });
+    else if (act === 'flowlay') await saveUi({ tv_flow: roll(['', 'flat', 'arc'], flowLayKey()) });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
@@ -3955,7 +3958,7 @@
         if (FLOW.row !== at.row) { FLOW.row = at.row; FLOW.items = $$('.tv-fcase', at.row); }
         if (!FLOW.items.length) { touch.at = null; return; }
         if (FLOW.raf) { cancelAnimationFrame(FLOW.raf); FLOW.raf = 0; FLOW.last = 0; }
-        at.flow = { p0: FLOW.pos, step: (FLOW_X[1] - FLOW_X[0]) * flowK() };
+        at.flow = { p0: FLOW.pos, step: flowLay().step * flowK() };
       } else {
         const view = at.row.parentElement;
         at.x0 = rowX(at.row);

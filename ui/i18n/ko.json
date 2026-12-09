@@ -3917,5 +3917,10 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Cover Flow Layout": "Cover Flow 배치",
+ "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
+ "Open|layout": "펼침",
+ "Flat|layout": "평면",
+ "Arc|layout": "아치"
 }

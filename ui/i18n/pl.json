@@ -3917,5 +3917,10 @@
  "Report This Profile": "Zgłoś Ten Profil",
  "Top Games": "Najczęściej Grane",
  "Unlocked an achievement in {game}": "Odblokowano osiągnięcie w {game}",
- "Thank You, Ultra Supporters": "Dziękujemy wspierającym Ultra"
+ "Thank You, Ultra Supporters": "Dziękujemy wspierającym Ultra",
+ "Cover Flow Layout": "Układ Cover Flow",
+ "How the games either side of the one in front are laid out": "Jak ułożone są gry po obu stronach tej z przodu",
+ "Open|layout": "Otwarty",
+ "Flat|layout": "Płaski",
+ "Arc|layout": "Łuk"
 }

@@ -3917,5 +3917,10 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Cover Flow Layout": "รูปแบบ Cover Flow",
+ "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
+ "Open|layout": "แบบเปิด",
+ "Flat|layout": "แบบแบน",
+ "Arc|layout": "แบบโค้ง"
 }

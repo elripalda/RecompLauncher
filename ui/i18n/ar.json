@@ -3918,5 +3918,10 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Cover Flow Layout": "تخطيط Cover Flow",
+ "How the games either side of the one in front are laid out": "كيف تُرتَّب الألعاب على جانبي اللعبة التي في المقدمة",
+ "Open|layout": "مفتوح",
+ "Flat|layout": "مسطّح",
+ "Arc|layout": "قوس"
 }
