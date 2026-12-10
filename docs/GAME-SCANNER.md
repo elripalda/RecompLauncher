@@ -31,7 +31,7 @@ update this page in the same commit.**
 | 3DS (`3ds`) | `.3ds`, `.cci`, `.cia`, `.cxi`; one in a zip or 7z | File type | None | `.3dsx`, `.app` |
 | DS (`ds`) | `.nds`; one in a zip or 7z | File type | Game code from the header (`ACVE`). Nothing is read from a zipped ROM | `.dsi` |
 | Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | A `.gba`'s game code from the header (`BPEE`). None for `.gb` and `.gbc`, nor from a zipped ROM | `.sgb` |
-| Atari 2600 (`atari2600`) | `.a26`, `.rom`; `.bin` only in an Atari 2600 folder; one inside a zip or 7z | File type, or the folder name for `.bin` | None | |
+| Atari 2600 (`atari2600`) | `.a26`; `.bin` and `.rom` only in an Atari 2600 folder; one inside a zip or 7z | File type, or the folder name for `.bin` and `.rom` | None | |
 | NES (`nes`) | `.nes`, `.fds`, `.unf`; one in a zip or 7z | File type | None | |
 | SNES (`snes`) | `.sfc`, `.smc`; one in a zip or 7z | File type | None | `.bs`, `.st` |
 | Virtual Boy (`vb`) | `.vb`, `.vboy`; one in a zip or 7z | File type | None | |
@@ -93,11 +93,12 @@ case, with `_` and `-` read as spaces:
 | Wii | `Wii` |
 | Dreamcast | `Dreamcast` |
 | Saturn | `Saturn` |
-| Atari 2600 | `Atari 2600`, `Atari2600`, `Atari VCS`, `VCS`, `2600` |
+| Atari 2600 (cartridge files only) | `Atari 2600`, `Atari2600`, `Atari VCS`, `VCS`, `2600` |
 | Arcade | `Arcade`, `MAME`, `FBNeo`, `FBA`, `FinalBurn` |
 
-So `Sony - PlayStation 2` and `ps2_games` both count. Switch and Switch 2 extracted games use their
-own check: a folder named exactly `Switch`, `Switch2` or `Switch 2` (any case) above the game. A
+Atari 2600 folder aliases identify ambiguous `.bin` and `.rom` cartridge files only; they do not
+classify disc images as Atari games. So `Sony - PlayStation 2` and `ps2_games` both count. Switch
+and Switch 2 extracted games use their own check: a folder named exactly `Switch`, `Switch2` or `Switch 2` (any case) above the game. A
 game with a plain `exefs` (no `base/`) has to sit right inside that folder, so an update kept
 next to its game isn't taken for one.
 
@@ -107,7 +108,7 @@ in `roms.rs`, so a name added there shows up by itself. **Create Console Folders
 for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
 `psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
 scanner reads; the cartridge consoles' folders (`atari2600`, `snes`, `n64`, `gba`…) help sort,
-and Atari 2600 folders also identify otherwise ambiguous `.bin` files. Tests in
+and Atari 2600 folders also identify otherwise ambiguous `.bin` and `.rom` files. Tests in
 `roms.rs` hold the two lists to that. The player picks one of their ROM folders, or adds a new
 one, and it has to be empty, so nothing they have gets mixed in (`console_folders_state`). What a
 system leaves on its own doesn't count: anything named with a leading dot (`.DS_Store`, `._` files,
