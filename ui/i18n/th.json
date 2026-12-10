@@ -3917,5 +3917,9 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Home Rows": "แถวในหน้าแรก",
+ "List": "รายการ",
+ "Covers, or each game's wide Grid picture": "ปก หรือภาพ Grid แบบกว้างของแต่ละเกม",
+ "Covers, wide Grid pictures, or a list": "ปก ภาพ Grid แบบกว้าง หรือรายการ"
 }
