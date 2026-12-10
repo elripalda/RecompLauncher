@@ -3950,5 +3950,8 @@
  "The rows in the usual order, all shown": "いつもの順番で、すべての列を表示",
  "Show and Order Rows": "列の表示と並び順",
  "More Like What You Play": "よく遊ぶゲームに似たもの",
- "Genre Rows": "ジャンル別の列"
+ "Genre Rows": "ジャンル別の列",
+ "Screensaver": "スクリーンセーバー",
+ "Your games' art in 4K when nothing's been pressed for a while": "しばらく何も押さないと、ゲームのアートを4Kで表示します",
+ "Press any button": "いずれかのボタンを押してください"
 }

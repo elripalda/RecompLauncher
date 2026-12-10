@@ -96,6 +96,7 @@
   const ICON = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     catalog: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
     wide: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/>',
     library: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -3345,6 +3346,7 @@
       ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
       ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
       ${go('home', t('Home Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="bp" data-key="s-rows"')}
+      ${go('image', t('Screensaver'), t('Your games\' art in 4K when nothing\'s been pressed for a while'), 'data-bp="saver" data-key="s-saver"', psMins() ? tf('{n} min', { n: psMins() }) : t('Off'))}
       ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
@@ -3665,6 +3667,7 @@
       case 'flowmot': { buzz('tab'); const k = ['', 'snap', 'ease']; await save('tv_motion', k[(k.indexOf(flowMotion()) + 1) % k.length] || null); return bpDraw(); }
       case 'flowdet': buzz('tab'); await save('tv_details', flowDet() ? null : 'pill'); return bpDraw();
       case 'accent': { buzz('tab'); await save('tv_accent', ACCENT_KEYS[(ACCENT_KEYS.indexOf(accentKey()) + 1) % ACCENT_KEYS.length] || null); return bpDraw(); }
+      case 'saver': { buzz('tab'); const k = ['', '5', '10', '30']; await save('tv_saver', k[(k.indexOf(String(psMins() || '')) + 1) % k.length] || null); return bpDraw(); }
       case 'dockview': buzz('tab'); await save('tv_dock', bpDockWide() ? null : 'wide'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).
@@ -3688,6 +3691,7 @@
   // A controller's button (from tv.js) or a key. True: Big Picture took it.
   function bpPad(b, kind) {
     if (!bp) return false;
+    if (psStir()) return true; // the screensaver up: any button only wakes it
     if (bp.busy) return true;
     const was = bp.pad, k = S.padKind;
     bp.pad = true;
@@ -3781,11 +3785,13 @@
     bp.busy = '';
     box.classList.remove('cover');
     bpDraw();
+    psWatch(true);
   }
   async function bpLeave() {
     if (!bp || bp.busy === 'out') return;
     const box = el.bp;
     bp.busy = 'out';
+    psWatch(false);
     if (P.sheet) closeSheet();
     // Big Picture's own things fade first; the dark stays while the phone turns back.
     box.classList.add('cover', 'out');
@@ -3814,6 +3820,7 @@
     if (!bp || !full) return bp ? bpDraw() : drawView('settings');
     const box = el.bp;
     bp.busy = 'out';
+    psWatch(false);
     await toTV();
     bp = null;
     el.bp = el.bpbg = el.bpin = null;
@@ -3828,10 +3835,153 @@
   // Android's Back: a step back, and from Home out of Big Picture (or, when it's how the launcher
   // opens, out of the way like any app).
   function bpSysBack() {
+    if (psStir()) return;
     if (bpBack()) return;
     if (S.settings.start_in_tv) invoke('android_to_back').catch(() => {});
     else bpLeave();
   }
+  // ---------- the screensaver ----------
+  // Settings, Screensaver (ui.tv_saver, shared with the full Big Picture mode: '' off, or '5', '10' or
+  // '30' minutes). After that long with nothing pressed or touched, the phone's Big Picture shows the
+  // art of the player's games full screen, one after another, with its logo, when it was last played
+  // and the time. Any button, key or touch brings back the page as it was, and does nothing else.
+  // Only 4K pictures (at least 3840 wide, checked as each loads), as in the full one: the website's 4K
+  // copies, or a background the player set themselves. Never while a game runs or a sheet is up. Still,
+  // and without fades, in Optimization Mode or where motion is reduced.
+  const PS = { el: null, list: [], i: -1, run: 0, timer: 0, tick: 0, check: 0, at: Date.now(), tried: -1 };
+  const PS_MIN = 3840, PS_MAX = 12, PS_EACH = 20000;
+  const psMins = () => (['5', '10', '30'].includes(ui().tv_saver) ? Number(ui().tv_saver) : 0);
+  const psPic = (a) => (!a ? '' : /^local:/.test(a.hero || '') ? a.hero : a.project_hero_4k || a.hero_4k || '');
+  // The player's games, last played first, then popular ones from the Catalog in a new order each
+  // time, 12 in all. [{ a, lib, pic }]
+  function psList(rand = Math.random) {
+    const out = [], seen = new Set();
+    const libs = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0));
+    for (const g of libs) {
+      const a = appOf(g.id) || libApp(g), pic = psPic(a);
+      if (a && pic && !seen.has(a.id)) { seen.add(a.id); out.push({ a, lib: g, pic }); }
+    }
+    const more = pool().filter((a) => !seen.has(a.id) && !S.library[a.id] && psPic(a)).sort((x, y) => (y.downloads || 0) - (x.downloads || 0)).slice(0, 30);
+    for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
+    for (const a of more) out.push({ a, lib: null, pic: psPic(a) });
+    return out.slice(0, PS_MAX);
+  }
+  const psRunning = () => !!(S.running && S.running.size);
+  const psMay = () => !!bp && !bp.busy && psMins() > 0 && !psRunning() && !P.sheet && !document.hidden && !document.querySelector('.scrim');
+  // A picture loaded and decoded, or null when it doesn't load or is under 3840 wide.
+  function psLoad(pic) {
+    return new Promise((done) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => done(im.naturalWidth >= PS_MIN ? im : null));
+      im.onerror = () => done(null);
+      im.src = media(pic);
+    });
+  }
+  // The next one that loads, taking out the ones that don't. -> { item, im } or null.
+  async function psPick(run) {
+    while (PS.list.length) {
+      const k = (PS.i + 1) % PS.list.length, item = PS.list[k];
+      const im = await psLoad(item.pic);
+      if (run !== PS.run) return null;
+      if (im) { PS.i = k; return { item, im }; }
+      PS.list.splice(k, 1);
+      if (k <= PS.i) PS.i--;
+    }
+    return null;
+  }
+  const psClock = () => new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' });
+  function psShow(item, im) {
+    const box = PS.el, calm = still();
+    const pics = box.querySelector('.ps-pics');
+    im.className = 'ps-pic' + (calm ? '' : PS.i % 2 ? ' drift r' : ' drift');
+    im.alt = '';
+    const old = [...pics.children];
+    pics.append(im);
+    if (calm) old.forEach((x) => x.remove());
+    else setTimeout(() => old.forEach((x) => x.remove()), 1300);
+    const a = item.a, info = box.querySelector('.ps-info');
+    const when = item.lib && item.lib.last_played ? tf('Played {when}', { when: ago(item.lib.last_played) }) : conName(a);
+    const fill = () => {
+      info.innerHTML = `${a.logo ? `<img class="ps-logo" src="${esc(media(a.logo))}" alt="">` : `<b class="nm" dir="auto">${esc(a.name)}</b>`}${when ? `<p dir="auto">${esc(when)}</p>` : ''}`;
+      const logo = info.querySelector('.ps-logo');
+      if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('b'), { className: 'nm', textContent: a.name }));
+      info.classList.remove('swap');
+    };
+    if (calm || !info.childElementCount) fill(); else { info.classList.add('swap'); setTimeout(() => { if (PS.el === box) fill(); }, 450); }
+    box.querySelector('.ps-dots').innerHTML = PS.list.length > 1 ? PS.list.map((x, k) => `<i class="${k === PS.i ? 'on' : ''}"></i>`).join('') : '';
+  }
+  async function psOpen() {
+    if (PS.el || !psMay()) return false;
+    const run = ++PS.run;
+    PS.list = psList();
+    PS.i = -1;
+    const first = await psPick(run);
+    if (!first || run !== PS.run || !psMay()) return false;
+    const box = document.createElement('div');
+    box.className = 'ph-saver' + (still() ? '' : ' in');
+    box.setAttribute('role', 'presentation');
+    box.innerHTML = `<div class="ps-pics"></div><div class="ps-shade"></div><div class="ps-clock"></div><div class="ps-info"></div><div class="ps-wake">${bp.pad ? glyph('a') : ''}<span>${esc(t('Press any button'))}</span></div><div class="ps-dots"></div>`;
+    PS.el = box;
+    el.bp.append(box);
+    psShow(first.item, first.im);
+    const clk = box.querySelector('.ps-clock');
+    clk.textContent = psClock();
+    PS.tick = setInterval(() => { clk.textContent = psClock(); }, 15000);
+    if (box.classList.contains('in')) requestAnimationFrame(() => requestAnimationFrame(() => box.classList.remove('in')));
+    const step = async () => {
+      if (run !== PS.run) return;
+      if (document.hidden) { PS.timer = setTimeout(step, 5000); return; }
+      const next = await psPick(run);
+      if (run !== PS.run) return;
+      if (next) psShow(next.item, next.im);
+      PS.timer = setTimeout(step, PS_EACH);
+    };
+    PS.timer = setTimeout(step, PS_EACH);
+    return true;
+  }
+  // -> whether it was up.
+  function psClose() {
+    PS.run++;
+    clearTimeout(PS.timer);
+    clearInterval(PS.tick);
+    const box = PS.el;
+    if (!box) return false;
+    PS.el = null;
+    PS.list = [];
+    if (still() || !box.animate) box.remove();
+    else box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' }).onfinish = () => box.remove();
+    return true;
+  }
+  // Anything the player does counts: a button (bpPad), a key, a touch.
+  function psStir() {
+    PS.at = Date.now();
+    return psClose();
+  }
+  // Every 10 seconds while the phone's Big Picture is up: up once nothing has been pressed for the time
+  // picked (once each time it's left alone), down when a game starts or a sheet opens.
+  function psWatch(on) {
+    clearInterval(PS.check);
+    PS.check = 0;
+    PS.at = Date.now();
+    if (!on) { psClose(); return; }
+    PS.check = setInterval(() => {
+      if (PS.el) { if (!bp || psRunning() || P.sheet) psClose(); return; }
+      if (!psMay() || PS.at === PS.tried || Date.now() - PS.at < psMins() * 60000) return;
+      PS.tried = PS.at;
+      psOpen();
+    }, 10000);
+  }
+  // A touch or key while it's up only wakes it (nothing under it is pressed).
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    document.addEventListener(type, (e) => {
+      if (!bp) return;
+      if (PS.el && !(type === 'keydown' && e.key === 'F11')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      psStir();
+    }, { capture: true, passive: false });
+  }
+  window.phoneSaver = { open: psOpen, close: psClose, list: psList };
+
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
   // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
   addEventListener('keydown', (e) => {

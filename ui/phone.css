@@ -1249,3 +1249,29 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-rowpick .ph-ibtn{width:38px;height:38px;color:var(--fg)}
 .ph-rowpick .ph-ibtn:disabled{opacity:.25}
 .ph-rowpick .ph-sw{margin-left:6px}
+/* The phone's Big Picture screensaver (Settings, Screensaver): a game's 4K art full screen, drifting
+   slowly, its logo, when it was last played and the time. The drift loops (each picture goes before it
+   ends), so the launcher's idle rest, which pauses loops and ends the rest, leaves it running. Still,
+   and changing without fades, in Optimization Mode or where motion is reduced. */
+.ph-saver{position:absolute;inset:0;z-index:200;overflow:hidden;background:#000;color:#F4F8FC;transition:opacity .5s ease}
+.ph-saver.in{opacity:0}
+.ps-pics{position:absolute;inset:0}
+.ps-pic{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;user-select:none;pointer-events:none}
+.ps-pic.drift{animation:ps-drift 21.5s linear infinite;will-change:transform,opacity}
+.ps-pic.drift.r{animation-name:ps-drift-r}
+body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animation-play-state:running!important}
+@keyframes ps-drift{0%{opacity:0;transform:scale(1.08) translateX(2.5%)}6%{opacity:1}100%{opacity:1;transform:scale(1.08) translateX(-2.5%)}}
+@keyframes ps-drift-r{0%{opacity:0;transform:scale(1.08) translateX(-2.5%)}6%{opacity:1}100%{opacity:1;transform:scale(1.08) translateX(2.5%)}}
+.ps-shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.28) 34%,rgba(0,0,0,0) 56%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 22%)}
+.ps-clock{position:absolute;top:calc(var(--pt,0px) + 14px);right:calc(var(--or,26px) + 4px);font:600 20px/1 Figtree,system-ui,sans-serif;text-shadow:0 1px 8px rgba(0,0,0,.5)}
+.ps-info{position:absolute;left:calc(var(--ol,26px) + 4px);bottom:30px;max-width:46cqw;transition:opacity .4s ease,transform .4s ease}
+.ps-info.swap{opacity:0;transform:translateY(6px)}
+.ps-logo{display:block;width:auto;height:min(92px,24cqh);max-width:34cqw;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 2px 10px rgba(0,0,0,.55))}
+.ps-info .nm{display:block;font:700 30px/1.05 Archivo,sans-serif;text-shadow:0 2px 10px rgba(0,0,0,.55)}
+.ps-info p{margin:8px 0 0;font-size:14px;color:#dbe5ee;text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.ps-wake{position:absolute;right:calc(var(--or,26px) + 4px);bottom:30px;display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:rgba(244,248,252,.8);text-shadow:0 1px 6px rgba(0,0,0,.6)}
+.ps-wake .glyph{width:22px;height:22px}
+.ps-dots{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;align-items:center;gap:5px}
+.ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
+.ps-dots i.on{width:16px;background:#F4F8FC}
+#phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
