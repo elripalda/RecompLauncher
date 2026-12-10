@@ -3953,5 +3953,7 @@
  "You have every achievement here. Turn off Hide Unlocked to see them.": "这里的成就你都已获得。关闭“隐藏已解锁”即可查看。",
  "Delete Older Cloud Saves": "删除较旧的云存档",
  "Delete older cloud saves?": "删除较旧的云存档？",
- "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新的会保留，所以你的下一台电脑仍能拿到。这会释放 {size}。这台电脑上的副本会保留。"
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新的会保留，所以你的下一台电脑仍能拿到。这会释放 {size}。这台电脑上的副本会保留。",
+ "Second Screen": "第二屏幕",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。"
 }

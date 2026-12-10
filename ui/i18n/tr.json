@@ -3952,5 +3952,7 @@
  "You have every achievement here. Turn off Hide Unlocked to see them.": "Buradaki tüm başarımlar sende. Görmek için Açılanları Gizle’yi kapat.",
  "Delete Older Cloud Saves": "Eski Bulut Kayıtlarını Sil",
  "Delete older cloud saves?": "Eski bulut kayıtları silinsin mi?",
- "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "En yenisi kalır, böylece sonraki bilgisayarın yine onu alır. Bu {size} yer açar. Bu bilgisayardaki kopyalar kalır."
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "En yenisi kalır, böylece sonraki bilgisayarın yine onu alır. Bu {size} yer açar. Bu bilgisayardaki kopyalar kalır.",
+ "Second Screen": "İkinci ekran",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Küçük ekran oyuncu kartını ve oyunlarını gösterir. Oradaki bir oyuna dokun, burada açılsın."
 }

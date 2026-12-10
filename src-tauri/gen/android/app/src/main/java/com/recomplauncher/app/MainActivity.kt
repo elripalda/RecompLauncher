@@ -49,6 +49,10 @@ class MainActivity : TauriActivity() {
       onInsets?.invoke()
     }
   }
+  // A handheld's second, smaller screen (the AYN Thor's lower one): the page the launcher sends for it
+  // shows there while the launcher is in front (SecondScreen.kt). Made on first use, once the
+  // activity can reach Android's services.
+  val second: SecondScreen by lazy { SecondScreen(this) }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -98,10 +102,13 @@ class MainActivity : TauriActivity() {
     super.onStart()
     val w = foldWatch ?: WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also { foldWatch = it }
     w.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), foldSeen)
+    second.start()
   }
 
+  // A game started (or the player left): the small screen is free for it, and the folds aren't watched.
   override fun onStop() {
     foldWatch?.removeWindowLayoutInfoListener(foldSeen)
+    second.stop()
     super.onStop()
   }
 

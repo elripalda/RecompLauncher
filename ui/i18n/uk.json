@@ -3953,5 +3953,7 @@
  "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити.",
  "Delete Older Cloud Saves": "Видалити старіші хмарні збереження",
  "Delete older cloud saves?": "Видалити старіші хмарні збереження?",
- "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Найновіше залишиться, тож наступний ПК його отримає. Звільниться {size}. Копії на цьому ПК залишаться."
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Найновіше залишиться, тож наступний ПК його отримає. Звільниться {size}. Копії на цьому ПК залишаться.",
+ "Second Screen": "Другий екран",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меншому екрані видно вашу картку гравця та ваші ігри. Торкніться там гри, щоб відкрити її тут."
 }

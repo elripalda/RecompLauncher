@@ -3953,5 +3953,7 @@
  "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас здесь все достижения. Выключите «Скрыть полученные», чтобы их увидеть.",
  "Delete Older Cloud Saves": "Удалить старые облачные сохранения",
  "Delete older cloud saves?": "Удалить старые облачные сохранения?",
- "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Самое новое останется, и следующий ПК его получит. Освободится {size}. Копии на этом ПК останутся."
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Самое новое останется, и следующий ПК его получит. Освободится {size}. Копии на этом ПК останутся.",
+ "Second Screen": "Второй экран",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меньшем экране видны ваша карточка игрока и ваши игры. Нажмите там на игру, чтобы открыть её здесь."
 }

@@ -1540,6 +1540,21 @@ fn android_device() -> Res<Value> {
     Ok(Value::Null)
 }
 
+/// Android: the page for a handheld's second, smaller screen (the AYN Thor's lower one), which
+/// ui/second.js builds. `html` is the page itself, sent once; `body` is what it shows now; `off` takes
+/// it down. Answers `{screen, shown}`: whether there is such a screen and whether the page is on it.
+/// Nothing on a PC.
+#[tauri::command]
+async fn android_second(html: Option<String>, body: Option<String>, off: Option<bool>) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::second(html, body, off.unwrap_or(false)).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (html, body, off);
+        Ok(Value::Null)
+    }
+}
+
 /// Android: a light tick under the finger ("tick" for scrolling past something, "tap", "ok").
 #[tauri::command(async)]
 fn android_haptic(kind: String) -> Res<()> {
@@ -12053,7 +12068,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
