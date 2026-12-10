@@ -3794,6 +3794,7 @@
   const STD = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 6: 'lt', 7: 'rt', 8: 'view', 9: 'menu', 10: 'ls', 11: 'rs', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide' };
   const held = {};
   const menuAt = {};
+  let menuMissed = false;
   let rep = { b: null, t: 0, n: 0 };
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
   // so an idle window doesn't keep drawing; and it stops for good once the launcher's own works.
@@ -3806,11 +3807,14 @@
   function pollPads() {
     if (nativeSeen || !navigator.getGamepads) return;
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
-    // A Menu hold counts only if it's watched whole, like the core's (one the window got focus back
-    // during isn't one).
-    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; return; }
+    // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
+    // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
+    // starts over, and a Menu already down when it reads again isn't timed.
+    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; menuMissed = true; return; }
+    const seen = new Set();
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
+      seen.add(gp.index);
       const kind = /054c|sony|dualsense|playstation|wireless controller/i.test(gp.id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(gp.id) ? 'nintendo' : /28de|valve|steam/i.test(gp.id) || S.deck ? 'steam' : 'xbox';
       const now = {};
       // Buttons go by what's printed on them: on a Nintendo pad A is on the right, B at the bottom.
@@ -3824,7 +3828,7 @@
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
       held[k] = held[k] || {};
-      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu') menuAt[k] = performance.now(); }
+      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
       // not while it's held, since holding Start for 3 seconds turns some controllers off.
       if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
@@ -3832,6 +3836,10 @@
       if (rep.b && !now[rep.b]) rep.b = null;
       held[k] = now;
     }
+    menuMissed = false;
+    // A controller that's gone takes what it held with it: its place in the list can come back
+    // (for it, turned on again, or another) with nothing held.
+    for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; }
   }
   padsAnswer.then((off) => { if (!off) pollPads(); });
 
