@@ -283,6 +283,7 @@
     readCut();
   }
   async function leave() {
+    saverClose();
     // Android has no desktop view: out of Big Picture is the phone layout (phone.js), on a touch screen.
     // The dark comes over Big Picture first, the phone layout is drawn under it and the screen turns
     // back, and the dark lifts once it has settled.
@@ -1744,6 +1745,7 @@
           <button type="button" class="tv-item" data-f data-key="s:homerows" data-tvact="homerows"><span class="k">${esc(t('Home Rows'))}<small>${esc(t('Pick which rows Home shows, and their order'))}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
+          ${(() => { const m = ['5', '10', '30'].includes((S.settings.ui || {}).tv_saver) ? S.settings.ui.tv_saver : ''; const name = (v) => (v ? tf('{n} min', { n: Number(v) }) : t('Off')); return `<button type="button" class="tv-item" data-f data-key="s:saver" data-tvact="saver" data-seg="1" data-val="${esc(name(m))}"><span class="k">${esc(t('Screensaver'))}<small>${esc(t('Your games\' art in 4K when nothing\'s been pressed for a while'))}</small></span><span class="tv-seg">${['', '5', '10', '30'].map((v) => `<span class="${v === m ? 'on' : ''}">${esc(name(v))}</span>`).join('')}</span></button>`; })()}
           ${S.noSound ? '' : sw('sounds', t('Sounds'), t('The start-up sound and a soft click as you move around'), S.settings.sounds !== false)}
           ${sw('pad_stick', t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), S.settings.pad_stick !== false)}
           ${droid ? '' : sw('pad_desktop', t('Controller as a Mouse'), t('On: the desktop view ignores your controller\'s buttons, so a mouse mapping doesn\'t press things twice. Big Picture mode always uses the controller.'), S.settings.pad_desktop === false)}
@@ -3957,6 +3959,7 @@
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
     else if (act === 'accent') { await saveUi({ tv_accent: roll(['', 'teal', 'purple', 'orange', 'pink'], ui.tv_accent || '') }); setTone(TV.toneWant); }
     else if (act === 'clock') await saveUi({ clock: roll(['', '12', '24'], ui.clock || '') });
+    else if (act === 'saver') await saveUi({ tv_saver: roll(['', '5', '10', '30'], ui.tv_saver || '') });
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     // A handheld's second screen (second.js): on unless turned off.
     else if (act === 'second') await saveUi({ second_screen: roll(['', 'off'], ui.second_screen || '') });
@@ -4018,6 +4021,8 @@
 
   function press(name) {
     if (!TV.on) return false;
+    // The screensaver up: any button brings the page back, and does nothing else.
+    if (saverClose()) return true;
     // While the camera is flying into or out of a game, it finishes first.
     if (TV.flying) return true;
     // A dialog on top (Restart Steam, Switch games): the d-pad moves between its choices, A picks,
@@ -4076,6 +4081,178 @@
     return true;
   }
 
+  // ---------- the screensaver ----------
+  // Settings, Screensaver (ui.tv_saver: '' off, or '5', '10' or '30' minutes; off until the player turns
+  // it on). After that long with nothing pressed, Big Picture shows the art of the player's games full
+  // screen, one after another, and any button, key, click or touch brings back the page as it was.
+  // Only pictures at least 3840 pixels wide: anything smaller looks soft on a TV. They're the website's
+  // 4K copies (project_hero_4k, hero_4k), or a background the player set themselves when that's 4K
+  // (checked as it loads). Never while a game runs, a dialog is up or the window isn't in front.
+  // The picture drifts slowly across (a transition, which the page's resting animations don't pause);
+  // it stays still and changes without a fade where motion is reduced or the window draws without the
+  // graphics card (cpu-draw).
+  const SAVER = { el: null, list: [], i: -1, run: 0, timer: 0, tick: 0, tried: -1, from: null };
+  const SAVER_MIN = 3840;
+  const SAVER_MAX = 12;
+  const SAVER_EACH = 20000;
+  const saverMins = () => Number((S.settings.ui || {}).tv_saver) || 0;
+  const saverStill = () => document.body.classList.contains('still') || document.body.classList.contains('cpu-draw');
+  // A game's 4K picture: a background the player set themselves (only that one), else the website's 4K
+  // copy of the recomp's own background, then of the game's.
+  function saverPic(a) {
+    if (!a) return '';
+    if (/^local:/.test(a.hero || '')) return a.hero;
+    return a.project_hero_4k || a.hero_4k || '';
+  }
+  // What it shows: the player's games, last played first, then popular ones from the Catalog in a new
+  // order each time, 12 in all. [{ a, g, pic }]
+  function saverList(rand = Math.random) {
+    const out = [], seen = new Set();
+    for (const { g, a } of installed()) {
+      const pic = saverPic(a);
+      if (pic && !seen.has(a.id)) { seen.add(a.id); out.push({ a, g, pic }); }
+    }
+    const more = pool().filter((a) => !seen.has(a.id) && !S.library[a.id] && saverPic(a)).sort((x, y) => (y.downloads || 0) - (x.downloads || 0)).slice(0, 30);
+    for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
+    for (const a of more) out.push({ a, g: null, pic: saverPic(a) });
+    return out.slice(0, SAVER_MAX);
+  }
+  // Whether it may come up (or stay up).
+  const saverMay = () => TV.on && !TV.booting && !TV.flying && saverMins() > 0 && !S.running.size && !S.away
+    && !document.querySelector('.scrim') && !$('.tv-boot', root) && (typeof windowInFront !== 'function' || windowInFront());
+  // A picture loaded and decoded, or null when it doesn't load or is under 3840 wide.
+  function saverLoad(pic) {
+    return new Promise((done) => {
+      const img = new Image();
+      img.decoding = 'async';
+      img.onload = () => (img.decode ? img.decode() : Promise.resolve()).catch(() => {}).then(() => done(img.naturalWidth >= SAVER_MIN ? img : null));
+      img.onerror = () => done(null);
+      img.src = media(pic);
+    });
+  }
+  // The next one that loads, taking out the ones that don't. -> { item, img } or null.
+  async function saverPick(run) {
+    while (SAVER.list.length) {
+      const k = (SAVER.i + 1) % SAVER.list.length;
+      const item = SAVER.list[k];
+      const img = await saverLoad(item.pic);
+      if (run !== SAVER.run) return null;
+      if (img) { SAVER.i = k; return { item, img }; }
+      SAVER.list.splice(k, 1);
+      if (k <= SAVER.i) SAVER.i--;
+    }
+    return null;
+  }
+  // Where a picture sits: big enough to cover the window, and a little more to drift across (a quarter
+  // of the window at most, around its middle), the other way each time. -> [width, height, from, to]
+  function saverFit(nw, nh, vw, vh, i, stay) {
+    const k = Math.max(vw / nw, vh / nh) * (stay ? 1 : 1.06);
+    const w = nw * k, h = nh * k, dx = w - vw, dy = h - vh;
+    const rx = Math.min(dx, vw / 4), ry = Math.min(dy, vh / 4);
+    const at = (f) => `translate(${Math.round(-(dx - rx) / 2 - f * rx)}px, ${Math.round(-(dy - ry) / 2 - f * ry)}px)`;
+    if (stay) return [Math.round(w), Math.round(h), `translate(${Math.round(-dx / 2)}px, ${Math.round(-dy / 2)}px)`, null];
+    return [Math.round(w), Math.round(h), at(i % 2 ? 1 : 0), at(i % 2 ? 0 : 1)];
+  }
+  function saverShow(item, img) {
+    const el = SAVER.el, stay = saverStill();
+    const pics = $('.sv-pics', el);
+    const [w, h, from, to] = saverFit(img.naturalWidth, img.naturalHeight, el.clientWidth || innerWidth, el.clientHeight || innerHeight, SAVER.i, stay);
+    img.className = 'sv-pic';
+    img.alt = '';
+    img.style.width = w + 'px';
+    img.style.height = h + 'px';
+    img.style.transform = from;
+    const old = $$('.sv-pic', pics);
+    pics.append(img);
+    if (stay) old.forEach((x) => x.remove());
+    else {
+      img.style.opacity = '0';
+      void img.offsetWidth; // its first place is drawn, so the move and the fade start from it
+      img.style.transition = `opacity 1.2s ease, transform ${SAVER_EACH + 1500}ms linear`;
+      img.style.opacity = '1';
+      img.style.transform = to;
+      setTimeout(() => old.forEach((x) => x.remove()), 1300);
+    }
+    const a = item.a, info = $('.sv-info', el);
+    const fill = () => {
+      info.innerHTML = `${a.logo ? `<img class="sv-logo" src="${esc(media(a.logo))}" alt="">` : `<h1>${esc(a.name)}</h1>`}<p>${esc(item.g ? timeLine(item.g) : originName(a.origin))}</p>`;
+      const logo = $('.sv-logo', info);
+      if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('h1'), { textContent: a.name }));
+      info.classList.remove('swap');
+    };
+    if (stay || !info.childElementCount) fill(); else { info.classList.add('swap'); setTimeout(() => { if (SAVER.el === el) fill(); }, 450); }
+    $('.sv-dots', el).innerHTML = SAVER.list.length > 1 ? SAVER.list.map((x, k) => `<i class="${k === SAVER.i ? 'on' : ''}"></i>`).join('') : '';
+  }
+  async function saverOpen() {
+    if (SAVER.el || !saverMay()) return false;
+    const run = ++SAVER.run;
+    SAVER.list = saverList();
+    SAVER.i = -1;
+    const first = await saverPick(run);
+    if (!first || run !== SAVER.run || !saverMay()) return false;
+    const el = document.createElement('div');
+    el.className = 'tv-saver' + (saverStill() ? '' : ' in');
+    el.setAttribute('role', 'presentation');
+    el.innerHTML = `<div class="sv-pics"></div><div class="sv-shade"></div><div class="sv-clock"></div><div class="sv-info"></div><div class="sv-wake">${glyph('a', 'tv-keyg')}<span>${esc(t('Press any button'))}</span></div><div class="sv-dots"></div>`;
+    // A click, a touch, the wheel or the mouse moving a little brings the page back.
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); saverClose(); });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); saverClose(); }, { passive: false });
+    el.addEventListener('pointermove', (e) => {
+      if (!SAVER.from) { SAVER.from = [e.clientX, e.clientY]; return; }
+      if (Math.abs(e.clientX - SAVER.from[0]) + Math.abs(e.clientY - SAVER.from[1]) > 12) saverClose();
+    });
+    SAVER.el = el;
+    SAVER.from = null;
+    root.append(el);
+    saverShow(first.item, first.img);
+    const clockEl = $('.sv-clock', el);
+    clockEl.textContent = clock();
+    SAVER.tick = setInterval(() => { clockEl.textContent = clock(); }, 15000);
+    if (el.classList.contains('in')) requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('in')));
+    const step = async () => {
+      if (run !== SAVER.run) return;
+      // Behind other windows it waits where it is rather than loading pictures nobody sees.
+      if (typeof windowInFront === 'function' && !windowInFront()) { SAVER.timer = setTimeout(step, 5000); return; }
+      const next = await saverPick(run);
+      if (run !== SAVER.run) return;
+      if (next) saverShow(next.item, next.img);
+      SAVER.timer = setTimeout(step, SAVER_EACH);
+    };
+    SAVER.timer = setTimeout(step, SAVER_EACH);
+    return true;
+  }
+  // -> whether it was up.
+  function saverClose() {
+    SAVER.run++;
+    clearTimeout(SAVER.timer);
+    clearInterval(SAVER.tick);
+    const el = SAVER.el;
+    if (!el) return false;
+    SAVER.el = null;
+    SAVER.list = [];
+    if (saverStill()) el.remove();
+    else { el.classList.add('out'); setTimeout(() => el.remove(), 260); }
+    return true;
+  }
+  // Every 10 seconds: up once nothing has been pressed for the time picked (once for each time it's
+  // left alone), and down when a game starts, a dialog opens or Big Picture closes.
+  setInterval(() => {
+    if (SAVER.el) { if (!TV.on || S.running.size || document.querySelector('.scrim')) saverClose(); return; }
+    if (typeof window.stirredAt !== 'function' || !saverMay()) return;
+    const at = window.stirredAt();
+    if (at === SAVER.tried || Date.now() - at < saverMins() * 60000) return;
+    SAVER.tried = at;
+    saverOpen();
+  }, 10000);
+  // Any key wakes it, and does nothing else (Enter doesn't also press what's in focus).
+  document.addEventListener('keydown', (e) => {
+    if (!SAVER.el || !TV.on || e.key === 'F11') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    saverClose();
+  }, true);
+  window.tvSaver = { open: saverOpen, close: saverClose };
+
   // Controllers: from the core (SDL), with the window's own gamepad support as the fallback while
   // the core reads none (leaveToCore).
   let lastPad = { b: '', t: 0 };
@@ -4130,6 +4307,7 @@
       else if (!TV.hinted && ['a', 'b', 'up', 'down', 'left', 'right', 'menu'].includes(b) && !document.querySelector('.oob')) { TV.hinted = true; if (window.toast) toast(t('Hold Menu on your controller to switch to Big Picture mode.')); }
       return;
     }
+    if (saverClose()) return; // the screensaver up: any button only wakes it
     // Holding Menu (Options) for a second and letting go goes back to the desktop view, the way it came in.
     if (b === 'menu-hold') { if (!TV.sheet && performance.now() - (TV.enteredAt || 0) > 2000) leave(); return; }
     root.classList.add('mouse-off');

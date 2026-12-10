@@ -2653,6 +2653,8 @@ function stirred() {
   if (document.body.classList.contains('idle')) document.body.classList.remove('idle');
 }
 window.stirred = stirred;
+// When the player last did anything (Big Picture's screensaver goes by it).
+window.stirredAt = () => lastStir;
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
 setInterval(() => {
   const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();

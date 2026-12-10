@@ -114,6 +114,7 @@ function pressOn(view) {
   c.document = { querySelectorAll: () => [] };
   c.$ = () => null; c.root = {}; c.focused = () => null; c.performance = { now: () => 0 };
   c.checks = 0; c.checkAll = () => { c.checks += 1; };
+  c.saverClose = () => false; // no screensaver up
   vm.runInContext(fn(tv, 'press'), c);
   return c;
 }

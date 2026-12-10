@@ -4006,5 +4006,8 @@
  "The picker opens in the game's folder.": "يُفتح المنتقي في مجلد اللعبة.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "يمكن لمطوريها إضافة باب الحفظ من RecompLauncher، وعندها يظهر حفظها هنا.",
  "Unlink Folder": "إلغاء ربط المجلد",
- "Unlinked. Its copies stay.": "تم إلغاء الربط. تبقى النسخ."
+ "Unlinked. Its copies stay.": "تم إلغاء الربط. تبقى النسخ.",
+ "Screensaver": "شاشة التوقف",
+ "Your games' art in 4K when nothing's been pressed for a while": "صور ألعابك بدقة 4K عندما لا يُضغط أي شيء لفترة",
+ "Press any button": "اضغط أي زر"
 }

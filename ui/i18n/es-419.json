@@ -3994,5 +3994,8 @@
  "The picker opens in the game's folder.": "El selector se abre en la carpeta del juego.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Sus desarrolladores pueden añadir la puerta de partidas de RecompLauncher, y entonces sus partidas aparecerán aquí.",
  "Unlink Folder": "Desvincular Carpeta",
- "Unlinked. Its copies stay.": "Desvinculada. Sus copias se quedan."
+ "Unlinked. Its copies stay.": "Desvinculada. Sus copias se quedan.",
+ "Screensaver": "Protector de pantalla",
+ "Your games' art in 4K when nothing's been pressed for a while": "El arte de tus juegos en 4K cuando no se presiona nada por un rato",
+ "Press any button": "Presiona cualquier botón"
 }

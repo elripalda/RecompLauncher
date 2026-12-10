@@ -4005,5 +4005,8 @@
  "The picker opens in the game's folder.": "Die Auswahl öffnet sich im Ordner des Spiels.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Ihre Entwickler können die Spielstand-Tür von RecompLauncher einbauen, dann erscheinen ihre Spielstände hier.",
  "Unlink Folder": "Ordner Trennen",
- "Unlinked. Its copies stay.": "Getrennt. Die Kopien bleiben."
+ "Unlinked. Its copies stay.": "Getrennt. Die Kopien bleiben.",
+ "Screensaver": "Bildschirmschoner",
+ "Your games' art in 4K when nothing's been pressed for a while": "Bilder deiner Spiele in 4K, wenn eine Weile nichts gedrückt wurde",
+ "Press any button": "Beliebige Taste drücken"
 }

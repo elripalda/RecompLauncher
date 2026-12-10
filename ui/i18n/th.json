@@ -4005,5 +4005,8 @@
  "The picker opens in the game's folder.": "ตัวเลือกจะเปิดในโฟลเดอร์ของเกม",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "ผู้พัฒนาสามารถเพิ่มประตูเซฟของ RecompLauncher ได้ แล้วเซฟจะแสดงที่นี่",
  "Unlink Folder": "ยกเลิกการเชื่อมโยงโฟลเดอร์",
- "Unlinked. Its copies stay.": "ยกเลิกการเชื่อมโยงแล้ว สำเนายังอยู่"
+ "Unlinked. Its copies stay.": "ยกเลิกการเชื่อมโยงแล้ว สำเนายังอยู่",
+ "Screensaver": "สกรีนเซฟเวอร์",
+ "Your games' art in 4K when nothing's been pressed for a while": "ภาพเกมของคุณแบบ 4K เมื่อไม่มีการกดอะไรสักพัก",
+ "Press any button": "กดปุ่มใดก็ได้"
 }

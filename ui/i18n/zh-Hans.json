@@ -4006,5 +4006,8 @@
  "The picker opens in the game's folder.": "选择器会在游戏的文件夹中打开。",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "开发者可以加入 RecompLauncher 的存档门，之后它们的存档就会显示在这里。",
  "Unlink Folder": "取消关联文件夹",
- "Unlinked. Its copies stay.": "已取消关联。副本仍然保留。"
+ "Unlinked. Its copies stay.": "已取消关联。副本仍然保留。",
+ "Screensaver": "屏幕保护程序",
+ "Your games' art in 4K when nothing's been pressed for a while": "一段时间未按任何键时，以 4K 展示你的游戏美术图",
+ "Press any button": "按任意键"
 }

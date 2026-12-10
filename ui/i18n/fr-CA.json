@@ -1694,5 +1694,8 @@
  "The picker opens in the game's folder.": "Le sélecteur s'ouvre dans le dossier du jeu.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Leurs développeurs peuvent ajouter la porte de sauvegardes de RecompLauncher, et leurs sauvegardes apparaîtront alors ici.",
  "Unlink Folder": "Délier le Dossier",
- "Unlinked. Its copies stay.": "Délié. Ses copies restent."
+ "Unlinked. Its copies stay.": "Délié. Ses copies restent.",
+ "Screensaver": "Économiseur d'écran",
+ "Your games' art in 4K when nothing's been pressed for a while": "Les visuels de vos jeux en 4K quand rien n'a été appuyé depuis un moment",
+ "Press any button": "Appuyez sur un bouton"
 }

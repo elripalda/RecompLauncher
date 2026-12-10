@@ -4006,5 +4006,8 @@
  "The picker opens in the game's folder.": "Выбор откроется в папке игры.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Разработчики могут добавить дверь сохранений RecompLauncher, и тогда их сохранения появятся здесь.",
  "Unlink Folder": "Отключить Папку",
- "Unlinked. Its copies stay.": "Отключено. Копии остаются."
+ "Unlinked. Its copies stay.": "Отключено. Копии остаются.",
+ "Screensaver": "Заставка",
+ "Your games' art in 4K when nothing's been pressed for a while": "Арт ваших игр в 4K, если какое-то время ничего не нажимать",
+ "Press any button": "Нажмите любую кнопку"
 }

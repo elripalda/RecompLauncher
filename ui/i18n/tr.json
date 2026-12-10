@@ -4005,5 +4005,8 @@
  "The picker opens in the game's folder.": "Seçici oyunun klasöründe açılır.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Geliştiricileri RecompLauncher'ın kayıt kapısını ekleyebilir, o zaman kayıtları burada görünür.",
  "Unlink Folder": "Klasör Bağlantısını Kaldır",
- "Unlinked. Its copies stay.": "Bağlantı kaldırıldı. Kopyaları duruyor."
+ "Unlinked. Its copies stay.": "Bağlantı kaldırıldı. Kopyaları duruyor.",
+ "Screensaver": "Ekran koruyucu",
+ "Your games' art in 4K when nothing's been pressed for a while": "Bir süre hiçbir şeye basılmadığında oyunlarının görselleri 4K olarak",
+ "Press any button": "Herhangi bir düğmeye bas"
 }

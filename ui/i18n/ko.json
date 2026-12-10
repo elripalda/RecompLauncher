@@ -4005,5 +4005,8 @@
  "The picker opens in the game's folder.": "선택 화면이 게임 폴더에서 열려요.",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "개발자가 RecompLauncher의 세이브 도어를 추가하면 세이브가 여기에 나타나요.",
  "Unlink Folder": "폴더 연결 해제",
- "Unlinked. Its copies stay.": "연결을 해제했어요. 복사본은 남아요."
+ "Unlinked. Its copies stay.": "연결을 해제했어요. 복사본은 남아요.",
+ "Screensaver": "화면 보호기",
+ "Your games' art in 4K when nothing's been pressed for a while": "한동안 아무것도 누르지 않으면 게임 아트를 4K로 보여줍니다",
+ "Press any button": "아무 버튼이나 누르세요"
 }

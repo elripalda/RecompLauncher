@@ -4005,5 +4005,8 @@
  "The picker opens in the game's folder.": "選択画面はゲームのフォルダで開きます。",
  "Their developers can add RecompLauncher's save door, and then their saves show up here.": "開発者が RecompLauncher のセーブドアを追加すると、セーブがここに表示されます。",
  "Unlink Folder": "フォルダのリンクを解除",
- "Unlinked. Its copies stay.": "リンクを解除しました。コピーは残ります。"
+ "Unlinked. Its copies stay.": "リンクを解除しました。コピーは残ります。",
+ "Screensaver": "スクリーンセーバー",
+ "Your games' art in 4K when nothing's been pressed for a while": "しばらく何も押さないと、ゲームのアートを4Kで表示します",
+ "Press any button": "いずれかのボタンを押してください"
 }
