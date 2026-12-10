@@ -23,6 +23,8 @@ import android.os.Build
 import android.os.Environment
 import android.provider.Settings
 import android.util.Base64
+import androidx.activity.result.ActivityResult
+import app.tauri.annotation.ActivityCallback
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
 import app.tauri.annotation.TauriPlugin
@@ -59,6 +61,12 @@ class PackagesArgs {
 class DoorArgs {
   lateinit var pkg: String
   lateinit var dir: String
+}
+
+@InvokeArg
+class LinkArgs {
+  lateinit var pkg: String
+  var kind: String = "app"
 }
 
 @InvokeArg
@@ -172,6 +180,77 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
     val args = invoke.parseArgs(DoorArgs::class.java)
     offScreen(invoke) {
       SaveDoors.push(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
+    }
+  }
+
+  // Linked save folders (SaveLinks.kt): which of these games can be linked ("app" or "storage"),
+  // and which are linked now.
+  @Command
+  fun links(invoke: Invoke) {
+    val args = invoke.parseArgs(PackagesArgs::class.java)
+    offScreen(invoke) {
+      val can = JSObject()
+      for ((pkg, kind) in SaveLinks.linkable(activity, args.pkgs)) can.put(pkg, kind)
+      val now = JSArray()
+      for (pkg in SaveLinks.linked(activity, args.pkgs)) now.put(pkg)
+      val out = JSObject()
+      out.put("linkable", can)
+      out.put("linked", now)
+      invoke.resolve(out)
+    }
+  }
+
+  // Android's folder picker, for the player to link a game's save folder once.
+  @Command
+  fun linkSaves(invoke: Invoke) {
+    val args = invoke.parseArgs(LinkArgs::class.java)
+    pickingFor = args.pkg
+    startActivityForResult(invoke, SaveLinks.pickIntent(args.pkg, args.kind), "linkPicked")
+  }
+
+  // The game the open picker is for: Android's answer carries only the folder.
+  private var pickingFor: String? = null
+
+  @ActivityCallback
+  fun linkPicked(invoke: Invoke, result: ActivityResult) {
+    val pkg = pickingFor
+    pickingFor = null
+    val tree = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || tree == null || pkg == null) {
+      invoke.reject("CANCELLED")
+      return
+    }
+    offScreen(invoke) {
+      SaveLinks.keep(activity, pkg, tree)
+      invoke.resolve(JSObject())
+    }
+  }
+
+  @Command
+  fun unlinkSaves(invoke: Invoke) {
+    val args = invoke.parseArgs(PackageArgs::class.java)
+    offScreen(invoke) {
+      SaveLinks.drop(activity, args.pkg)
+      invoke.resolve(JSObject())
+    }
+  }
+
+  // The launcher's copy of a linked folder brought up to date, or sent back.
+  @Command
+  fun linkPull(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveLinks.pull(activity, args.pkg, File(args.dir))
+      invoke.resolve(JSObject())
+    }
+  }
+
+  @Command
+  fun linkPush(invoke: Invoke) {
+    val args = invoke.parseArgs(DoorArgs::class.java)
+    offScreen(invoke) {
+      SaveLinks.push(activity, args.pkg, File(args.dir))
       invoke.resolve(JSObject())
     }
   }

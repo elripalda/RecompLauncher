@@ -4106,5 +4106,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Cần khóa SteamGridDB của bạn, đặt trên giao diện máy tính tại Cài đặt → Game và thư mục",
  "Your Own Picture": "Ảnh của bạn",
  "A file on this PC": "Một tệp trên PC này",
- "Back to the one picked for this game.": "Đã quay lại ảnh đã chọn cho game này."
+ "Back to the one picked for this game.": "Đã quay lại ảnh đã chọn cho game này.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android không còn cho trình khởi chạy vào thư mục của trò chơi này. Hãy liên kết lại trong mục Bản lưu.",
+ "Android doesn't let the launcher link this game's folder.": "Android không cho trình khởi chạy liên kết thư mục của trò chơi này.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android giữ thư mục của các trò chơi này cho riêng chúng. Chọn thư mục của từng trò một lần và trình khởi chạy sẽ sao lưu bản lưu như mọi trò chơi khác.",
+ "Android shows its folder picker next. Here's what to pick:": "Tiếp theo Android sẽ mở trình chọn thư mục. Đây là thứ cần chọn:",
+ "If it has a folder named save or saves, open it.": "Nếu có thư mục tên save hoặc saves, hãy mở nó.",
+ "Keeps its saves in its own folder": "Giữ bản lưu trong thư mục riêng",
+ "Link Saves": "Liên Kết Bản Lưu",
+ "Link Their Saves": "Liên Kết Bản Lưu Của Chúng",
+ "Linked. Backing up its saves…": "Đã liên kết. Đang sao lưu bản lưu…",
+ "Open the menu at the top left and choose {name}.": "Mở menu ở góc trên bên trái và chọn {name}.",
+ "Press Use This Folder, then Allow.": "Nhấn Sử dụng thư mục này, rồi Cho phép.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Thư mục đó chứa cả trò chơi, không chỉ bản lưu. Hãy mở thư mục bản lưu bên trong và chọn nó.",
+ "That folder isn't this game's. Pick the game's own folder.": "Thư mục đó không phải của trò chơi này. Hãy chọn thư mục của chính trò chơi.",
+ "The picker opens in the game's folder.": "Trình chọn sẽ mở trong thư mục của trò chơi.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Nhà phát triển có thể thêm cửa bản lưu của RecompLauncher, khi đó bản lưu sẽ hiện ở đây.",
+ "Unlink Folder": "Bỏ Liên Kết Thư Mục",
+ "Unlinked. Its copies stay.": "Đã bỏ liên kết. Các bản sao vẫn còn."
 }

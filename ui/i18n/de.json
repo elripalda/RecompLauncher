@@ -3988,5 +3988,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Braucht deinen eigenen SteamGridDB-Schlüssel, am Desktop unter Einstellungen → Spiele und Ordner",
  "Your Own Picture": "Eigenes Bild",
  "A file on this PC": "Eine Datei auf diesem PC",
- "Back to the one picked for this game.": "Zurück zu dem für dieses Spiel ausgewählten."
+ "Back to the one picked for this game.": "Zurück zu dem für dieses Spiel ausgewählten.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android lässt den Launcher nicht mehr in den Ordner dieses Spiels. Verknüpfe ihn unter Spielstände erneut.",
+ "Android doesn't let the launcher link this game's folder.": "Android lässt den Launcher den Ordner dieses Spiels nicht verknüpfen.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android hält die Ordner dieser Spiele für sich. Wähle den Ordner jedes Spiels einmal aus, und der Launcher sichert seine Spielstände wie bei jedem anderen Spiel.",
+ "Android shows its folder picker next. Here's what to pick:": "Als Nächstes zeigt Android seine Ordnerauswahl. Das wählst du dort:",
+ "If it has a folder named save or saves, open it.": "Wenn es einen Ordner namens save oder saves gibt, öffne ihn.",
+ "Keeps its saves in its own folder": "Speichert seine Spielstände im eigenen Ordner",
+ "Link Saves": "Spielstände Verknüpfen",
+ "Link Their Saves": "Ihre Spielstände Verknüpfen",
+ "Linked. Backing up its saves…": "Verknüpft. Spielstände werden gesichert…",
+ "Open the menu at the top left and choose {name}.": "Öffne das Menü oben links und wähle {name}.",
+ "Press Use This Folder, then Allow.": "Tippe auf Diesen Ordner verwenden und dann auf Zulassen.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Dieser Ordner enthält das ganze Spiel, nicht nur die Spielstände. Öffne den Spielstand-Ordner darin und wähle diesen.",
+ "That folder isn't this game's. Pick the game's own folder.": "Dieser Ordner gehört nicht zu diesem Spiel. Wähle den Ordner des Spiels selbst.",
+ "The picker opens in the game's folder.": "Die Auswahl öffnet sich im Ordner des Spiels.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Ihre Entwickler können die Spielstand-Tür von RecompLauncher einbauen, dann erscheinen ihre Spielstände hier.",
+ "Unlink Folder": "Ordner Trennen",
+ "Unlinked. Its copies stay.": "Getrennt. Die Kopien bleiben."
 }

@@ -3978,5 +3978,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Precisa da sua chave SteamGridDB, definida na área de trabalho em Configurações → Jogos e pastas",
  "Your Own Picture": "Sua própria imagem",
  "A file on this PC": "Um arquivo neste PC",
- "Back to the one picked for this game.": "De volta à escolhida para este jogo."
+ "Back to the one picked for this game.": "De volta à escolhida para este jogo.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "O Android não deixa mais o launcher entrar na pasta deste jogo. Vincule de novo em Saves.",
+ "Android doesn't let the launcher link this game's folder.": "O Android não deixa o launcher vincular a pasta deste jogo.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "O Android guarda as pastas desses jogos só para eles. Escolha a pasta de cada um uma vez e o launcher faz backup dos saves como em qualquer outro jogo.",
+ "Android shows its folder picker next. Here's what to pick:": "Agora o Android mostra o seletor de pastas. Veja o que escolher:",
+ "If it has a folder named save or saves, open it.": "Se tiver uma pasta chamada save ou saves, abra ela.",
+ "Keeps its saves in its own folder": "Guarda os saves na própria pasta",
+ "Link Saves": "Vincular Saves",
+ "Link Their Saves": "Vincule os Saves",
+ "Linked. Backing up its saves…": "Vinculada. Fazendo backup dos saves…",
+ "Open the menu at the top left and choose {name}.": "Abra o menu no canto superior esquerdo e escolha {name}.",
+ "Press Use This Folder, then Allow.": "Toque em Usar esta pasta e depois em Permitir.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Essa pasta tem o jogo inteiro, não só os saves. Abra a pasta de saves dentro dela e escolha essa.",
+ "That folder isn't this game's. Pick the game's own folder.": "Essa pasta não é deste jogo. Escolha a pasta do próprio jogo.",
+ "The picker opens in the game's folder.": "O seletor abre na pasta do jogo.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Os desenvolvedores podem adicionar a porta de saves do RecompLauncher, e aí os saves aparecem aqui.",
+ "Unlink Folder": "Desvincular Pasta",
+ "Unlinked. Its copies stay.": "Desvinculada. As cópias ficam."
 }

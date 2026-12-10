@@ -3988,5 +3988,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Wymaga Twojego klucza SteamGridDB, ustawianego na pulpicie w Ustawienia → Gry i foldery",
  "Your Own Picture": "Własny obraz",
  "A file on this PC": "Plik na tym komputerze",
- "Back to the one picked for this game.": "Przywrócono wybraną dla tej gry."
+ "Back to the one picked for this game.": "Przywrócono wybraną dla tej gry.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android nie wpuszcza już launchera do folderu tej gry. Połącz go ponownie w Zapisach.",
+ "Android doesn't let the launcher link this game's folder.": "Android nie pozwala launcherowi połączyć folderu tej gry.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android trzyma foldery tych gier tylko dla nich. Wybierz raz folder każdej z nich, a launcher będzie kopiował zapisy jak w każdej innej grze.",
+ "Android shows its folder picker next. Here's what to pick:": "Teraz Android pokaże wybór folderu. Wybierz w nim:",
+ "If it has a folder named save or saves, open it.": "Jeśli jest folder o nazwie save lub saves, otwórz go.",
+ "Keeps its saves in its own folder": "Trzyma zapisy we własnym folderze",
+ "Link Saves": "Połącz Zapisy",
+ "Link Their Saves": "Połącz Ich Zapisy",
+ "Linked. Backing up its saves…": "Połączono. Kopiowanie zapisów…",
+ "Open the menu at the top left and choose {name}.": "Otwórz menu w lewym górnym rogu i wybierz {name}.",
+ "Press Use This Folder, then Allow.": "Naciśnij Użyj tego folderu, a potem Zezwól.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Ten folder zawiera całą grę, nie tylko zapisy. Otwórz folder zapisów w środku i wybierz go.",
+ "That folder isn't this game's. Pick the game's own folder.": "Ten folder nie należy do tej gry. Wybierz folder samej gry.",
+ "The picker opens in the game's folder.": "Wybór otworzy się w folderze gry.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Ich twórcy mogą dodać drzwi zapisów RecompLaunchera, a wtedy ich zapisy pojawią się tutaj.",
+ "Unlink Folder": "Rozłącz Folder",
+ "Unlinked. Its copies stay.": "Rozłączono. Kopie zostają."
 }

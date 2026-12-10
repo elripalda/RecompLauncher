@@ -3989,5 +3989,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "需要你自己的 SteamGridDB 金鑰，在桌面版的「設定」→「遊戲和資料夾」中設定",
  "Your Own Picture": "你自己的圖片",
  "A file on this PC": "這台電腦上的檔案",
- "Back to the one picked for this game.": "已改回為此遊戲挑選的圖片。"
+ "Back to the one picked for this game.": "已改回為此遊戲挑選的圖片。",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android 不再允許啟動器進入此遊戲的資料夾。請在存檔中重新連結。",
+ "Android doesn't let the launcher link this game's folder.": "Android 不允許啟動器連結此遊戲的資料夾。",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android 不讓其他應用程式進入這些遊戲的資料夾。為每個遊戲選擇一次資料夾，啟動器就會像其他遊戲一樣備份它的存檔。",
+ "Android shows its folder picker next. Here's what to pick:": "接下來 Android 會開啟資料夾選擇器。請這樣選：",
+ "If it has a folder named save or saves, open it.": "如果裡面有名為 save 或 saves 的資料夾，開啟它。",
+ "Keeps its saves in its own folder": "把存檔放在自己的資料夾裡",
+ "Link Saves": "連結存檔",
+ "Link Their Saves": "連結它們的存檔",
+ "Linked. Backing up its saves…": "已連結。正在備份存檔…",
+ "Open the menu at the top left and choose {name}.": "開啟左上角的選單，選擇 {name}。",
+ "Press Use This Folder, then Allow.": "點按「使用這個資料夾」，然後點按「允許」。",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "該資料夾包含整個遊戲，而不只是存檔。請開啟其中的存檔資料夾並選擇它。",
+ "That folder isn't this game's. Pick the game's own folder.": "該資料夾不屬於此遊戲。請選擇遊戲自己的資料夾。",
+ "The picker opens in the game's folder.": "選擇器會在遊戲的資料夾中開啟。",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "開發者可以加入 RecompLauncher 的存檔門，之後它們的存檔就會顯示在這裡。",
+ "Unlink Folder": "取消連結資料夾",
+ "Unlinked. Its copies stay.": "已取消連結。副本仍然保留。"
 }

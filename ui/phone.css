@@ -611,6 +611,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-svout summary{cursor:pointer;list-style:none;text-decoration:underline;text-underline-offset:3px}
 .ph-svout summary::-webkit-details-marker{display:none}
 .ph-svout p{margin:8px 0 0;color:var(--fg)}
+.ph-svout p.ph-mut{color:var(--mut)}
+.ph-svlp{font-size:12.5px;line-height:1.45;margin:0 0 6px}
+.ph-lkstep{gap:12px;min-height:40px;font-size:14px;line-height:1.4}
+.ph-lkn{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accbg);color:var(--acc);font-size:12px;font-weight:600;flex:none}
 .ph-view .ph-set[data-key="auto"],.ph-sp .ph-set[data-key="auto"]{margin-top:10px}
 
 /* A README as its developer wrote it. */

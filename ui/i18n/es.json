@@ -3988,5 +3988,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Necesita tu propia clave de SteamGridDB, configurada en el escritorio en Configuración → Juegos y carpetas",
  "Your Own Picture": "Tu propia imagen",
  "A file on this PC": "Un archivo de este PC",
- "Back to the one picked for this game.": "De vuelta a la elegida para este juego."
+ "Back to the one picked for this game.": "De vuelta a la elegida para este juego.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android ya no deja al launcher entrar en la carpeta de este juego. Vuelve a vincularla desde Partidas guardadas.",
+ "Android doesn't let the launcher link this game's folder.": "Android no deja al launcher vincular la carpeta de este juego.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android guarda las carpetas de estos juegos para ellos solos. Elige la carpeta de cada uno una vez y el launcher hará copia de sus partidas como con cualquier otro juego.",
+ "Android shows its folder picker next. Here's what to pick:": "Ahora Android muestra su selector de carpetas. Esto es lo que debes elegir:",
+ "If it has a folder named save or saves, open it.": "Si tiene una carpeta llamada save o saves, ábrela.",
+ "Keeps its saves in its own folder": "Guarda sus partidas en su propia carpeta",
+ "Link Saves": "Vincular Partidas",
+ "Link Their Saves": "Vincula Sus Partidas",
+ "Linked. Backing up its saves…": "Vinculada. Haciendo copia de sus partidas…",
+ "Open the menu at the top left and choose {name}.": "Abre el menú arriba a la izquierda y elige {name}.",
+ "Press Use This Folder, then Allow.": "Pulsa Usar esta carpeta y luego Permitir.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "Esa carpeta tiene el juego entero, no solo sus partidas. Abre su carpeta de partidas y elige esa.",
+ "That folder isn't this game's. Pick the game's own folder.": "Esa carpeta no es de este juego. Elige la carpeta del propio juego.",
+ "The picker opens in the game's folder.": "El selector se abre en la carpeta del juego.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Sus desarrolladores pueden añadir la puerta de partidas de RecompLauncher, y entonces sus partidas aparecerán aquí.",
+ "Unlink Folder": "Desvincular Carpeta",
+ "Unlinked. Its copies stay.": "Desvinculada. Sus copias se quedan."
 }

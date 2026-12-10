@@ -3988,5 +3988,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "ต้องใช้คีย์ SteamGridDB ของคุณ ตั้งค่าบนเดสก์ท็อปใน การตั้งค่า → เกมและโฟลเดอร์",
  "Your Own Picture": "ภาพของคุณเอง",
  "A file on this PC": "ไฟล์ในพีซีเครื่องนี้",
- "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว"
+ "Back to the one picked for this game.": "กลับไปใช้ภาพที่เลือกไว้สำหรับเกมนี้แล้ว",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android ไม่ให้ตัวเรียกเกมเข้าโฟลเดอร์ของเกมนี้อีกแล้ว เชื่อมโยงใหม่ได้จากเซฟ",
+ "Android doesn't let the launcher link this game's folder.": "Android ไม่ให้ตัวเรียกเกมเชื่อมโยงโฟลเดอร์ของเกมนี้",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android เก็บโฟลเดอร์ของเกมเหล่านี้ไว้เฉพาะตัว เลือกโฟลเดอร์ของแต่ละเกมครั้งเดียว แล้วตัวเรียกเกมจะสำรองเซฟให้เหมือนเกมอื่น",
+ "Android shows its folder picker next. Here's what to pick:": "ต่อไป Android จะแสดงตัวเลือกโฟลเดอร์ ให้เลือกแบบนี้:",
+ "If it has a folder named save or saves, open it.": "ถ้ามีโฟลเดอร์ชื่อ save หรือ saves ให้เปิดโฟลเดอร์นั้น",
+ "Keeps its saves in its own folder": "เก็บเซฟไว้ในโฟลเดอร์ของตัวเอง",
+ "Link Saves": "เชื่อมโยงเซฟ",
+ "Link Their Saves": "เชื่อมโยงเซฟของเกมเหล่านี้",
+ "Linked. Backing up its saves…": "เชื่อมโยงแล้ว กำลังสำรองเซฟ…",
+ "Open the menu at the top left and choose {name}.": "เปิดเมนูที่มุมซ้ายบนแล้วเลือก {name}",
+ "Press Use This Folder, then Allow.": "แตะ ใช้โฟลเดอร์นี้ แล้วแตะ อนุญาต",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "โฟลเดอร์นั้นมีทั้งเกม ไม่ใช่แค่เซฟ เปิดโฟลเดอร์เซฟข้างในแล้วเลือกโฟลเดอร์นั้น",
+ "That folder isn't this game's. Pick the game's own folder.": "โฟลเดอร์นั้นไม่ใช่ของเกมนี้ เลือกโฟลเดอร์ของเกมเอง",
+ "The picker opens in the game's folder.": "ตัวเลือกจะเปิดในโฟลเดอร์ของเกม",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "ผู้พัฒนาสามารถเพิ่มประตูเซฟของ RecompLauncher ได้ แล้วเซฟจะแสดงที่นี่",
+ "Unlink Folder": "ยกเลิกการเชื่อมโยงโฟลเดอร์",
+ "Unlinked. Its copies stay.": "ยกเลิกการเชื่อมโยงแล้ว สำเนายังอยู่"
 }

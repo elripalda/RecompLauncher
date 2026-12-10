@@ -3989,5 +3989,22 @@
  "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Потрібен ваш ключ SteamGridDB, задається на робочому столі в Налаштування → Ігри й теки",
  "Your Own Picture": "Власне зображення",
  "A file on this PC": "Файл на цьому ПК",
- "Back to the one picked for this game.": "Повернуто вибране для цієї гри."
+ "Back to the one picked for this game.": "Повернуто вибране для цієї гри.",
+ "Android doesn't let the launcher into this game's folder anymore. Link it again from Saves.": "Android більше не пускає лаунчер до папки цієї гри. Під'єднайте її знову в розділі Збереження.",
+ "Android doesn't let the launcher link this game's folder.": "Android не дає лаунчеру під'єднати папку цієї гри.",
+ "Android keeps these games' folders to themselves. Pick each one's folder once and the launcher backs up its saves like any other game's.": "Android не пускає інші застосунки до папок цих ігор. Виберіть папку кожної гри один раз, і лаунчер копіюватиме її збереження, як у будь-якої іншої гри.",
+ "Android shows its folder picker next. Here's what to pick:": "Зараз Android відкриє вибір папки. Ось що вибрати:",
+ "If it has a folder named save or saves, open it.": "Якщо там є папка save або saves, відкрийте її.",
+ "Keeps its saves in its own folder": "Зберігає збереження у власній папці",
+ "Link Saves": "Під'єднати Збереження",
+ "Link Their Saves": "Під'єднайте Їхні Збереження",
+ "Linked. Backing up its saves…": "Під'єднано. Копіюємо збереження…",
+ "Open the menu at the top left and choose {name}.": "Відкрийте меню вгорі ліворуч і виберіть {name}.",
+ "Press Use This Folder, then Allow.": "Натисніть Використовувати цю папку, а потім Дозволити.",
+ "That folder holds the whole game, not only its saves. Open its save folder and pick that one.": "У цій папці вся гра, а не лише збереження. Відкрийте всередині папку збережень і виберіть її.",
+ "That folder isn't this game's. Pick the game's own folder.": "Ця папка не від цієї гри. Виберіть папку самої гри.",
+ "The picker opens in the game's folder.": "Вибір відкриється в папці гри.",
+ "Their developers can add RecompLauncher's save door, and then their saves show up here.": "Розробники можуть додати двері збережень RecompLauncher, і тоді їхні збереження з'являться тут.",
+ "Unlink Folder": "Від'єднати Папку",
+ "Unlinked. Its copies stay.": "Від'єднано. Копії залишаються."
 }

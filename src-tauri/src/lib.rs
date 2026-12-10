@@ -1448,6 +1448,31 @@ async fn android_copies(st: State<'_, App>, look: bool) -> Res<Value> {
     }
 }
 
+/// Android, Saves: the player links a game's folder in Android's folder picker, for a game that
+/// keeps its saves in its own folder (`door.rs`). Never on a PC, which reaches every folder.
+#[tauri::command]
+async fn android_link_saves(id: String) -> Res<()> {
+    #[cfg(target_os = "android")]
+    return android::link_saves(&id).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = id;
+        Err(Error::Msg("Only on Android.".into()))
+    }
+}
+
+/// Android, Saves: a linked folder unlinked. The copies already made stay.
+#[tauri::command]
+async fn android_unlink_saves(st: State<'_, App>, id: String) -> Res<()> {
+    #[cfg(target_os = "android")]
+    return android::unlink_saves(&st, &id).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (st, id);
+        Err(Error::Msg("Only on Android.".into()))
+    }
+}
+
 /// Android, the Saves tab: what the account keeps in cloud saves, a PC's copies too, which the
 /// phone only shows (`cloud::account_saves`). Never on a PC, whose Saves page is its own.
 #[tauri::command]
@@ -12085,7 +12110,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits, android_link_saves, android_unlink_saves,
             emulator_folders,
             games_rom_folder,
             console_folders_make,

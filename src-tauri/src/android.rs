@@ -420,6 +420,7 @@ pub fn sync(st: &App) -> bool {
         return false;
     };
     find_doors(&by_pkg, &own, &on_device);
+    find_links(&by_pkg, &own, &on_device);
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
@@ -483,6 +484,43 @@ fn find_doors(by_pkg: &HashMap<String, &Value>, own: &[String], on_device: &Hash
     crate::door::set(doors);
 }
 
+/// Which installed games' folders the player can link in Android's picker, and which are linked
+/// (door.rs), asked with the doors: an update can start sharing its files. Left as it was when
+/// Android couldn't say.
+fn find_links(by_pkg: &HashMap<String, &Value>, own: &[String], on_device: &HashMap<String, i64>) {
+    let mut ids: HashMap<String, String> = by_pkg.iter().map(|(pkg, e)| (pkg.clone(), str_of(e, "id").to_string())).collect();
+    ids.extend(own.iter().map(|pkg| (pkg.clone(), format!("{OWN}{pkg}"))));
+    let pkgs: Vec<&String> = ids.keys().filter(|p| on_device.contains_key(*p)).collect();
+    let Ok(v) = call::<Value>("links", json!({ "pkgs": pkgs })) else { return };
+    let Some(found) = crate::door::links_from(&v, &ids) else { return };
+    crate::door::set_links(found);
+}
+
+/// Saves: the player links the game's folder in Android's picker. Waits for the player.
+pub async fn link_saves(id: &str) -> Res<()> {
+    let (pkg, kind) = crate::door::link_target(id).ok_or_else(|| Error::Msg(NOT_LINKABLE.into()))?;
+    let kind = serde_json::to_value(kind)?;
+    call_async::<Value>("linkSaves", json!({ "pkg": pkg, "kind": kind })).await.map_err(crate::door::said)?;
+    crate::door::set_linked(id, true);
+    Ok(())
+}
+
+/// Saves: the game's folder unlinked. The copies already made stay; the launcher's copy of the
+/// folder goes, so nothing old is ever read as the game's saves.
+pub async fn unlink_saves(st: &App, id: &str) -> Res<()> {
+    let (pkg, _) = crate::door::link_target(id).ok_or_else(|| Error::Msg(NOT_LINKABLE.into()))?;
+    call_async::<Value>("unlinkSaves", json!({ "pkg": pkg })).await?;
+    crate::door::set_linked(id, false);
+    let folder = st.lib.lock().unwrap().installed.get(id).map(|g| g.path.clone());
+    if let Some(f) = folder {
+        let _ = std::fs::remove_dir_all(f.join(".savedoor"));
+    }
+    Ok(())
+}
+
+/// A fixed text, so the window can translate it.
+const NOT_LINKABLE: &str = "Android doesn't let the launcher link this game's folder.";
+
 /// A game's folder in the launcher's storage, once the game is gone: empty but for the launcher's
 /// copy of saves behind its save door, which goes with it (the cloud and the copies keep the saves).
 fn remove_folder(path: &std::path::Path) {
@@ -493,7 +531,7 @@ fn remove_folder(path: &std::path::Path) {
 /// One of the save door commands (`doorPull`, `doorPush`) for a game's package and the launcher's
 /// copy of its saves. Waits for Android, so never on the async threads.
 pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
-    call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
+    call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ()).map_err(crate::door::said)
 }
 
 /// The start of the id an app the player added from the phone's own apps has in the Library

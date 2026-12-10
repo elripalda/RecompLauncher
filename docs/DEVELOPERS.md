@@ -821,6 +821,12 @@ The launcher copies the files while your game is closed: before it plays and aft
 from it. Releases of RecompLauncher are signed with its own key, so a door never opens for a build
 someone else signed.
 
+Without a door, a player can still link your game's folder once from the launcher's Saves page, in
+Android's folder picker, when your app shares its files there (a `DocumentsProvider` of its own, like
+the Files app shows) or on Android 12 and older. The player picks the folder, so the launcher keeps
+those copies apart from the PC's even with `android_saves_shared`. The door needs no step from the
+player and is the better way.
+
 ### `games`: several games in one release
 
 A release that carries a whole series lists its games. Players see each one as a game of its own:
