@@ -24,6 +24,7 @@ const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  }
 const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
   libview: { vals: ['', 'wide', 'list', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  covsize: { vals: ['small', '', 'large'], set: (s, v) => { s.ui.tv_covers = v; }, get: (s) => s.ui.tv_covers || '' },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },

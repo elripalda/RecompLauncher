@@ -4008,5 +4008,7 @@
  "Unlinked. Its copies stay.": "Délié. Ses copies restent.",
  "Screensaver": "Économiseur d'écran",
  "Your games' art in 4K when nothing's been pressed for a while": "Les visuels de vos jeux en 4K quand rien n'a été pressé depuis un moment",
- "Press any button": "Appuyez sur un bouton"
+ "Press any button": "Appuyez sur un bouton",
+ "Cover Size": "Taille des jaquettes",
+ "How big the covers are in the Library grid": "La taille des jaquettes dans la grille de la bibliothèque"
 }

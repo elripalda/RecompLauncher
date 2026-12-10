@@ -4009,5 +4009,7 @@
  "Unlinked. Its copies stay.": "Отключено. Копии остаются.",
  "Screensaver": "Заставка",
  "Your games' art in 4K when nothing's been pressed for a while": "Арт ваших игр в 4K, если какое-то время ничего не нажимать",
- "Press any button": "Нажмите любую кнопку"
+ "Press any button": "Нажмите любую кнопку",
+ "Cover Size": "Размер обложек",
+ "How big the covers are in the Library grid": "Насколько крупные обложки в сетке библиотеки"
 }

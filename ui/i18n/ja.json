@@ -4008,5 +4008,7 @@
  "Unlinked. Its copies stay.": "リンクを解除しました。コピーは残ります。",
  "Screensaver": "スクリーンセーバー",
  "Your games' art in 4K when nothing's been pressed for a while": "しばらく何も押さないと、ゲームのアートを4Kで表示します",
- "Press any button": "いずれかのボタンを押してください"
+ "Press any button": "いずれかのボタンを押してください",
+ "Cover Size": "カバーのサイズ",
+ "How big the covers are in the Library grid": "ライブラリのグリッドでのカバーの大きさ"
 }
