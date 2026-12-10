@@ -30,7 +30,7 @@ test('it faces the player, and its top and bottom walls never draw over the cove
 
 test('the light is a halo around the whole case, in the game\'s colour, never a shadow inside the box', () => {
   assert.doesNotMatch(css, /\.tv-fcase\.f \.(plate|front)\{box-shadow/);
-  const rule = css.slice(at(HALO)).split('\n')[0];
+  const rule = css.slice(at(HALO)).split(/\r?\n/)[0];
   assert.match(rule, /drop-shadow\(0 0 44px color-mix\(in srgb,var\(--acc,#34F2E8\) 80%,transparent\)\)/);
   assert.match(rule, /!important;transition:filter \.2s ease!important\}$/);
   // It comes after (and is more specific than) the rule that turns filters off on every case.
