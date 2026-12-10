@@ -8,7 +8,9 @@
 // absent: every entry point here answers "not on" and the pages draw what they always did.
 (() => {
   const HM = { st: null, apps: null, loading: null, stat: {}, opened: null, playing: null };
-  const droid = () => S.os === 'android';
+  // The system the core put on the page before any script ran: S.os is only filled in once the
+  // core answers, which can be after this file has loaded.
+  const droid = () => (window.__RL_OS__ || S.os) === 'android';
   const ask = (action, args) => invoke('android_home', { action, args: args || {} });
   const ui = () => (S.settings && S.settings.ui) || {};
 
