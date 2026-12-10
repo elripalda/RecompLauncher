@@ -131,9 +131,13 @@
   // that (the TV's steps would all be smaller than Auto on a phone).
   const PHONE = [1600, 900];
   const PHONE_SIZES = { small: [1840, 1035], medium: PHONE, large: [1480, 832] };
+  // A screen 1280 pixels wide or less (a Steam Deck's 1280x800) showed the TV stage at two thirds,
+  // its smallest words under 9 pixels, Valve's floor for the Deck. It draws as a phone held sideways
+  // does: Auto a step bigger, and Smaller (about today's) and Larger around it.
+  const smallScreen = () => screen.width * (devicePixelRatio || 1) <= 1280;
   function stageSize() {
     let k = S.settings.tv_size;
-    if (android() && Math.min(innerWidth, innerHeight) < 600) return PHONE_SIZES[k] || PHONE;
+    if ((android() && Math.min(innerWidth, innerHeight) < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
@@ -174,9 +178,9 @@
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);
-    // A short stage (a phone held sideways): Home's title, buttons and dock are drawn a size down so
-    // they all fit under the bar.
-    st.classList.toggle('short', H < 1000);
+    // A stage shorter than a TV's 1080 (a phone held sideways, a Steam Deck): Home's title, buttons
+    // and dock are drawn a size down so they all fit under the bar.
+    st.classList.toggle('short', H < 1080);
     st.classList.toggle('shorter', H < 880);
     // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
     // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.

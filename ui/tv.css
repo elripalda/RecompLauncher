@@ -36,6 +36,8 @@ body.tv-on #app{visibility:hidden}
 .tv-stage.narrow .tv-nav{justify-self:center}
 .tv-stage.narrow .tv-tab{padding:0 18px}
 .tv-stage.narrow .tv-wm,html.droid .tv-wm{display:none}
+/* A game page's buttons stay on one line beside a narrower panel. */
+.tv-stage.narrow .tv-game{grid-template-columns:minmax(0,1fr) 500px;gap:48px}
 /* Android: the side margins make room for the camera hole (--cut, set by tv.js), which the
    backdrop reaches under. */
 html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
