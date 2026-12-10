@@ -25,7 +25,7 @@ function settingsContext(settings, setTab = 'updates') {
     SET_SECTIONS: [['updates', 'Updates']], SET_ICONS: {}, DL_LIMITS: [0],
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {}, applyFrameMeter: () => {},
   });
   c.window = c;

@@ -768,6 +768,10 @@ body.light .tv-ambient.m-grid .sky{background:linear-gradient(180deg,#f7f9fc,#e7
 @keyframes tv-drift{to{transform:translate(25%,-25%)}}
 body.light .tv-ambient.m-drift .d1{background-image:radial-gradient(circle,rgba(7,117,112,.5) 0 1.5px,transparent 2.5px)}
 body.light .tv-ambient.m-drift .d2{background-image:radial-gradient(circle,rgba(55,123,182,.35) 0 2.5px,transparent 4px)}
+/* Backdrop: Your Picture, dimmed a little so the page reads on it whatever the picture. */
+.tv-ambient.m-pic .pic{inset:0;background-position:center;background-size:cover;background-repeat:no-repeat}
+.tv-ambient.m-pic .pic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,11,20,.45),rgba(7,11,20,.72))}
+body.light .tv-ambient.m-pic .pic::after{background:linear-gradient(180deg,rgba(247,248,250,.35),rgba(247,248,250,.65))}
 body.lighter .tv-ambient i{animation:none!important}
 /* Drawn on the processor (see app.css), the backdrop that moves behind every page cost a whole
    core and the bobbing arrow half of another, with nothing else on screen moving. Both stand still. */
