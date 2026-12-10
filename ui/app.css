@@ -2261,12 +2261,14 @@ body.light .setup-steps li::marker{color:#b38900}
 .ts-view:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 /* Wide tiles: the game's art blurred and dark, its logo in the middle. */
 #llist.wide .grid{grid-template-columns:repeat(auto-fill,minmax(calc(var(--tile,168) * 1.7px),1fr))}
-.poster.wide{aspect-ratio:2/1;isolation:isolate}
+/* The Grid picture's own shape (920x430), so it shows whole; the blurred art fills any shape. */
+.poster.wide{aspect-ratio:920/430;isolation:isolate}
 .poster.wide .wbg{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(10px) saturate(1.15);transform:translateZ(0)}
 .poster.wide .wshade{position:absolute;inset:0;background:var(--noise),radial-gradient(120% 90% at 50% 50%,rgba(6,10,20,.25),rgba(6,10,20,.72)),linear-gradient(180deg,rgba(6,10,20,0) 40%,rgba(6,10,20,.55))}
 .poster.wide .wlogo{position:absolute;left:12%;right:12%;top:16%;bottom:16%;width:76%;height:68%;object-fit:contain;filter:drop-shadow(0 6px 18px rgba(0,0,0,.55))}
 .poster.wide .wname{position:absolute;inset:0;display:grid;place-items:center;padding:12px 18px;text-align:center;font:800 semi-expanded clamp(15px, calc(var(--tile,168) * .11px), 26px)/1.1 Archivo,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);text-wrap:balance}
 .poster.wide .ph{background:var(--card2)}
+.poster.wide .wgrid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Lists that scroll inside a dropdown or panel use the launcher's own thin scrollbar, not the system's. */
 .dropmenu,.menu,.modal,.fb-list,.fb-side{scrollbar-width:auto}
@@ -2276,7 +2278,7 @@ body.light .setup-steps li::marker{color:#b38900}
 .dropmenu::-webkit-scrollbar-thumb:hover{background-color:rgba(244,248,252,.28)}
 body.light .dropmenu::-webkit-scrollbar-thumb{background-color:rgba(14,22,38,.18)}
 /* Wide tiles: the hover glow and the play button sit on the wide tile itself. */
-#llist.wide .qpw,#llist.wide .tile .glow{aspect-ratio:2/1}
+#llist.wide .qpw,#llist.wide .tile .glow{aspect-ratio:920/430}
 #llist.wide .tile .glow{left:4%;right:4%;top:6%}
 /* The cover size control stays at the bottom right, over the covers. */
 .tile-size{z-index:120}
