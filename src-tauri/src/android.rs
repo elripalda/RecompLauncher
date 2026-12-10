@@ -16,6 +16,7 @@ use tauri::AppHandle;
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
 static APK: OnceLock<Handle> = OnceLock::new();
 static SCREEN: OnceLock<Handle> = OnceLock::new();
+static HOME: OnceLock<Handle> = OnceLock::new();
 
 /// The plugin that holds `ApkPlugin.kt`.
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
@@ -37,6 +38,25 @@ pub fn screen_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
             Ok(())
         })
         .build()
+}
+
+/// The plugin that holds `HomePlugin.kt`: Use as Home Screen, the device's apps for the Apps page,
+/// and the Quick Menu's device controls.
+pub fn home_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::new("home")
+        .setup(|_app, api| {
+            let h = api.register_android_plugin("com.recomplauncher.app", "HomePlugin")?;
+            let _ = HOME.set(h);
+            Ok(())
+        })
+        .build()
+}
+
+/// One of `HomePlugin`'s commands, by name (`state`, `set`, `apps`, `panel`, `status`...). It waits
+/// for Android's answer, so it's called from a command that runs off the async threads.
+pub fn home(action: &str, args: Value) -> Res<Value> {
+    let h = HOME.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
+    h.run_mobile_plugin::<Value>(action, args).map_err(|e| Error::Msg(e.to_string()))
 }
 
 /// Which way the window turns: Big Picture mode only sideways, the phone layout as the phone is
