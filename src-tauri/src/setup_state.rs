@@ -99,6 +99,22 @@ fn set_up_on_this_release(f: &Facts) -> bool {
     brought_built || (!f.set_up.is_empty() && f.set_up == g.tag)
 }
 
+/// The release a game counts as set up on after an update put a new one in its folder (`p` is the
+/// new release's profile). What it was, except for a build brought in with the game by another
+/// launcher, which counts as set up on whatever release is installed: that build belongs to the
+/// release it came with, so the new release builds again, as every new release does.
+pub fn set_up_after_update(prev: &Installed, p: Option<&Profile>) -> String {
+    let built_here = p.is_some_and(|p| p.build_done(&prev.path) == Some(true));
+    let brought_built = prev.files_in_place && prev.set_up.is_empty() && built_here;
+    if !brought_built {
+        return prev.set_up.clone();
+    }
+    if prev.tag.is_empty() {
+        return crate::SET_UP_BEFORE.to_string();
+    }
+    prev.tag.clone()
+}
+
 pub fn of(f: &Facts) -> Status {
     let (p, g) = (f.profile, f.game);
     if f.own_program {
@@ -331,6 +347,26 @@ mod tests {
         }));
         fs::write(d.join("Hookshot").join("image.bin"), b"built").unwrap();
         assert_eq!(status(&p, &g), ready("built"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_build_brought_in_with_the_game_is_built_again_after_an_update() {
+        let d = dir("brought-update");
+        let mut g = set_up(&d);
+        g.setup_inputs.clear();
+        g.set_up.clear();
+        g.files_in_place = true;
+        let p = profile(serde_json::json!({
+            "game": { "kind": "folder", "label": "Your copy" },
+            "prepare": { "program": ["Builder.exe"], "done": ["{install}/Hookshot/image.bin"] },
+            "start": { "program": ["Hookshot/bin/hookshot"] }
+        }));
+        fs::write(d.join("Hookshot").join("image.bin"), b"built").unwrap();
+        // The record an update writes for the next release, with the old build still in the folder.
+        let updated = Installed { tag: "v3".into(), set_up: set_up_after_update(&g, Some(&p)), ..g.clone() };
+        // The new release builds again, from the player's copy, which it asks for.
+        assert_eq!(status(&p, &updated), needs("copy", "Your copy"));
         let _ = fs::remove_dir_all(&d);
     }
 

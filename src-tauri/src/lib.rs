@@ -853,6 +853,10 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         _ => exe,
     };
 
+    // What was set up, and on which release, stays through an update: a new release is told apart
+    // from the one it was set up on, and builds again on the next Play.
+    let new_profile = profile::find(&target, &tag_got, &entry);
+    let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
     let mut rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
@@ -879,9 +883,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         runtime_off: prev.as_ref().map(|p| p.runtime_off.clone()).unwrap_or_default(),
         prepare_opts: prev.as_ref().map(|p| p.prepare_opts.clone()).unwrap_or_default(),
         from_backup,
-        // What was set up, and on which release, stays through an update: a new release is told
-        // apart from the one it was set up on, and builds again on the next Play.
-        set_up: prev.as_ref().map(|p| p.set_up.clone()).unwrap_or_default(),
+        set_up,
         // A build cut short before the update still has to be built again after it.
         build_cut: prev.as_ref().is_some_and(|p| p.build_cut),
         upgrade: prev.as_ref().and_then(|p| p.upgrade.clone()),
