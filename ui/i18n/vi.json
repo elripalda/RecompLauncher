@@ -4045,5 +4045,20 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Một thanh nhỏ ở đầu cửa sổ: số khung hình nó vẽ mỗi giây, khung hình chậm nhất trên trang bạn đang xem và bao nhiêu khung hình mất hơn 50 ms (những khung đó trông như bị khựng). Để kiểm tra trình khởi chạy chạy mượt đến đâu trên máy này.",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "Khung hình chậm nhất: {ms} ms",
- "Slow frames: {n}": "Khung hình chậm: {n}"
+ "Slow frames: {n}": "Khung hình chậm: {n}",
+ "Tester Mode": "Chế độ thử nghiệm",
+ "Tester Games": "Game thử nghiệm",
+ "Show Tester Games": "Hiện game thử nghiệm",
+ "Refresh Tester Games": "Làm mới game thử nghiệm",
+ "Tester Games updated.": "Đã cập nhật game thử nghiệm.",
+ "Tester Games are hidden.": "Game thử nghiệm đang bị ẩn.",
+ "Updated just now": "Vừa cập nhật",
+ "Updating…": "Đang cập nhật…",
+ "Version {v} · Sent by {who}": "Phiên bản {v} · Gửi bởi {who}",
+ "Nothing to Test Right Now": "Hiện chưa có gì để thử",
+ "Turned Off": "Đã tắt",
+ "Games the team sends to testers show here and in your Catalog.": "Game mà nhóm gửi cho người thử nghiệm sẽ hiện ở đây và trong Danh mục của bạn.",
+ "Turn on Show Tester Games to see them.": "Bật Hiện game thử nghiệm để xem chúng.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Game mà nhóm gửi bạn thử sẽ hiện trong Danh mục với nhãn Thử nghiệm, trước khi bất kỳ ai khác thấy. Cài đặt, chơi và thử Thiết lập dễ dàng như mọi game khác.",
+ "Couldn't keep the tester list on this PC.": "Không thể lưu danh sách thử nghiệm trên PC này."
 }

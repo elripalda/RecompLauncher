@@ -29,6 +29,7 @@ function anotherListSource() {
 
 // The handler with the rest of the window faked: `was` is the list showing before, `now` the one
 // loadCatalog leaves (the same object when the site couldn't send one). `bigPicture`: tv.js loaded.
+// The update check retires older checks as it starts (updateCheckRevision) and ends a moment later.
 function freshCatalog({ before, after, was = { updated: STAMP }, now = { updated: STAMP }, bigPicture = true }) {
   let handler;
   let tag = before;
@@ -38,9 +39,15 @@ function freshCatalog({ before, after, was = { updated: STAMP }, now = { updated
     S: { cat: was },
     window: bigPicture ? { tvRefresh: () => { seen.push('big picture'); } } : {},
     approvedReleases: () => tag,
+    updateCheckRevision: 0,
     loadCatalog: async () => { tag = after; ctx.S.cat = now; },
+    loadEasy: async () => { const at = ctx.updateCheckRevision; await Promise.resolve(); seen.push('easy@' + at); },
     render: () => { seen.push('desktop'); },
-    afterCatalog: async () => { seen.push('update check'); },
+    afterCatalog: () => {
+      ctx.updateCheckRevision++;
+      seen.push('update check');
+      return new Promise((ok) => setTimeout(() => { seen.push('update check done'); ok(); }, 0));
+    },
   });
   vm.runInContext(anotherListSource(), ctx);
   vm.runInContext(catalogFreshSource(), ctx);
@@ -69,6 +76,18 @@ test('a newly approved release is checked when the fresh catalog arrives', async
   const site = freshCatalog({ before: 'v1', after: 'v2' });
   await site.run();
   assert.equal(site.checks, 1);
+});
+
+test('a fresh catalog reads Easy Setup again before it redraws', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1' });
+  await site.run();
+  assert.deepEqual(site.seen.filter((x) => x === 'desktop' || x.startsWith('easy@')), ['easy@0', 'desktop']);
+});
+
+test('new releases retire older update checks before Easy Setup is read again', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v2' });
+  await site.run();
+  assert.deepEqual(site.seen.filter((x) => x === 'desktop' || x.startsWith('easy@')), ['easy@1', 'desktop']);
 });
 
 test('a fresh catalog with the same releases asks nothing more', async () => {
@@ -129,13 +148,16 @@ test('the desktop page is drawn for every list that comes, changed or not', asyn
 test('without Big Picture loaded, the desktop page still gets the new list', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER }, bigPicture: false });
   await site.run();
-  assert.deepEqual(site.seen, ['desktop']);
+  assert.equal(site.draws, 1);
+  assert.equal(site.redraws, 0);
 });
 
 test('Big Picture shows the new list before the update check is done', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v2', now: { updated: LATER } });
   await site.run();
-  assert.deepEqual(site.seen, ['desktop', 'big picture', 'update check']);
+  const at = (x) => site.seen.indexOf(x);
+  assert.ok(at('desktop') >= 0 && at('desktop') < at('update check done'));
+  assert.ok(at('big picture') >= 0 && at('big picture') < at('update check done'));
 });
 
 test('the update check for a catalog retires any older check', async () => {
@@ -152,7 +174,7 @@ test('the update check for a catalog respects update checks being turned off', a
 });
 
 test('startup checks the saved catalog through the same function', () => {
-  const catalogIn = app.indexOf('  await loadCatalog(false, catAsk);');
+  const catalogIn = app.indexOf('await loadCatalog(false, catAsk);');
   const startupCheck = app.indexOf('  const upd = afterCatalog();');
   assert.ok(catalogIn >= 0);
   assert.ok(startupCheck > catalogIn);

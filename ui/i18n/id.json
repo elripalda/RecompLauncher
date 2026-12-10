@@ -3925,5 +3925,22 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Bilah kecil di bagian atas jendela: jumlah frame yang digambarnya tiap detik, frame paling lambat di halaman yang sedang dibuka, dan berapa frame yang butuh lebih dari 50 ms (yang itu terlihat sebagai patah-patah). Untuk mengecek seberapa mulus launcher berjalan di PC ini.",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "Frame paling lambat: {ms} ms",
- "Slow frames: {n}": "Frame lambat: {n}"
+ "Slow frames: {n}": "Frame lambat: {n}",
+ "Tester Mode": "Mode Penguji",
+ "Tester Games": "Game Penguji",
+ "Show Tester Games": "Tampilkan Game Penguji",
+ "Refresh Tester Games": "Segarkan Game Penguji",
+ "Tester Games updated.": "Game Penguji diperbarui.",
+ "Tester Games are hidden.": "Game Penguji disembunyikan.",
+ "Updated just now": "Baru saja diperbarui",
+ "Updating…": "Memperbarui…",
+ "Version {v} · Sent by {who}": "Versi {v} · Dikirim oleh {who}",
+ "Nothing to Test Right Now": "Belum Ada yang Perlu Diuji",
+ "Turned Off": "Dimatikan",
+ "Games the team sends to testers show here and in your Catalog.": "Game yang dikirim tim ke penguji muncul di sini dan di Katalog kamu.",
+ "Turn on Show Tester Games to see them.": "Nyalakan Tampilkan Game Penguji untuk melihatnya.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Game yang dikirim tim untuk kamu uji muncul di Katalog dengan label Penguji, sebelum orang lain bisa melihatnya. Pasang, mainkan, dan coba Penyiapan mudah seperti game lainnya.",
+ "Couldn't keep the tester list on this PC.": "Tidak dapat menyimpan daftar penguji di PC ini.",
+ "1 min ago": "1 mnt lalu",
+ "{n} min ago": "{n} mnt lalu"
 }

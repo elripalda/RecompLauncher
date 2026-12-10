@@ -39,6 +39,8 @@ async function loadAccount(fresh) {
   if (typeof sponsAccountOff === 'function' && sponsAccountOff() !== sponsWas) render(true);
   // Signed in and not asked yet: cloud saves for every game, or only the ones they pick.
   askCloudAll();
+  // A tester: their tester list, fresh once per launch (tester.js).
+  if (fresh && typeof window.testerSync === 'function') window.testerSync();
 }
 
 // ---------- your reports ----------
@@ -1287,7 +1289,7 @@ window.accountAct = async (act, el) => {
   return null;
 };
 
-T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
+T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); if (typeof window.testerSync === 'function') window.testerSync(); } else loadAccount(true); });
 T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(); if (payload && payload.id) { delete S.saves[payload.id]; loadSaveStatus(payload.id); if (S.view === 'game' && S.arg === payload.id && S.tab === 'saves') loadSaves(payload.id); } });
 // A check, upload or download for a game started or ended: the badge says so, and asks for the
 // outcome once it's over.

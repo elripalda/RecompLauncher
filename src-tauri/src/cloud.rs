@@ -41,6 +41,10 @@ pub struct User {
     /// there, so it's off in the launcher too (app.js `sponsAccountOff`). Missing from older answers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sponsored: Option<bool>,
+    /// Marked Tester on the website: Settings > Tester shows, and the tester list can be asked for
+    /// (tester.rs). Only sent for testers.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tester: bool,
 }
 
 /// account.json in the app's data folder. Windows keeps the token sealed (secret.rs); elsewhere
@@ -204,6 +208,10 @@ fn still_signed_in_as(dir: &Path, a: &Account, id: &str) -> bool {
 fn forget(app: &AppHandle) {
     let st = app.state::<App>();
     store(&st.dir, None);
+    // Signed out: the tester list was this account's, so it goes too, and the window shows the list without it.
+    if crate::tester::forget(&st.dir) {
+        let _ = app.emit("catalog-fresh", ());
+    }
     forget_peeks();
     let _ = app.emit("account", json!({"signedIn": false}));
 }
@@ -352,6 +360,26 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let url = api();
     let r = crate::net::send(st.http.get(&url).query(q).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK), &url, true).await?;
+    answer(app, r).await
+}
+
+/// The tester list (tester.rs). The site's own 403 (a JSON answer: not a tester, or not anymore) is a
+/// refusal that drops the list, and isn't trouble with the site, so other calls don't rest for it. A 403
+/// that isn't the site's (blocked on the way) is the same as no connection: the list stays.
+pub(crate) async fn get_tester(app: &AppHandle) -> Res<Value> {
+    let st = app.state::<App>();
+    let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
+    let url = api();
+    let rb = st.http.get(&url).query(&[("a", "tester")]).bearer_auth(&a.token).header("X-RL-Token", a.token.as_str()).timeout(crate::net::QUICK);
+    let r = crate::net::send_allowing(rb, &url, true, &[403]).await?;
+    if r.status().as_u16() == 403 {
+        let v: Value = r.json().await.unwrap_or(Value::Null);
+        if v.get("ok") == Some(&Value::Bool(false)) {
+            let why = v.get("error").and_then(Value::as_str).unwrap_or("This account isn't a tester.");
+            return Err(Error::Msg(why.to_string()));
+        }
+        return Err(Error::Net("Can't reach recomplauncher.com right now.".into()));
+    }
     answer(app, r).await
 }
 
@@ -683,6 +711,10 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
             // must not make them look like another account's.
             if user.uid.is_empty() {
                 user.uid = a.user.uid.clone();
+            }
+            // No longer a tester: their tester list leaves the catalog on this PC too.
+            if !user.tester && crate::tester::forget(&st.dir) {
+                let _ = app.emit("catalog-fresh", ());
             }
             // An answer without the figures keeps the last ones.
             let kept = Account { token: a.token, user, space: space_in(&v).or(a.space), ..Default::default() };

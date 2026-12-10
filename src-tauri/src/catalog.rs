@@ -400,12 +400,14 @@ fn merged_changed(dir: &Path) {
 }
 
 /// What the merged list (`with_mine` over the list on disk) is made from, as it stands: the list
-/// file and the player's own recomps' file (each by its time and size, which also catches a file
-/// written from outside), and the launcher's own changes (MERGED). The same stamp, the same list.
+/// file, the player's own recomps' file and a tester's list (tester.rs) (each by its time and size,
+/// which also catches a file written from outside), and the launcher's own changes (MERGED). The
+/// same stamp, the same list.
 #[derive(PartialEq, Debug)]
 pub struct ListStamp {
     list: Option<(SystemTime, u64)>,
     mine: Option<(SystemTime, u64)>,
+    tester: Option<(SystemTime, u64)>,
     changes: u64,
 }
 
@@ -414,7 +416,7 @@ impl ListStamp {
         let at = |f: PathBuf| std::fs::metadata(f).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
         // Read first: a change counted while the files are looked at builds the list again next time.
         let changes = MERGED.lock().unwrap_or_else(|e| e.into_inner()).get(dir).copied().unwrap_or(0);
-        ListStamp { list: at(list_file(dir)), mine: at(mine_file(dir)), changes }
+        ListStamp { list: at(list_file(dir)), mine: at(mine_file(dir)), tester: at(crate::tester::file(dir)), changes }
     }
 }
 
@@ -430,6 +432,8 @@ pub fn with_these(dir: &Path, mut cat: Value, list: Vec<Value>) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     crate::boot::from_catalog(&mut cat);
+    // A tester's listings that aren't live yet, while tester mode is on (tester.rs).
+    crate::tester::merge(dir, &mut cat);
     if list.is_empty() {
         return with_known_project_status(dir, cat);
     }

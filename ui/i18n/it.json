@@ -3925,5 +3925,22 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Una piccola barra in cima alla finestra: i fotogrammi che disegna ogni secondo, il fotogramma più lento della pagina in cui sei e quanti hanno impiegato più di 50 ms (quelli si notano come uno scatto). Serve a controllare quanto è fluido il launcher su questo PC.",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "Fotogramma più lento: {ms} ms",
- "Slow frames: {n}": "Fotogrammi lenti: {n}"
+ "Slow frames: {n}": "Fotogrammi lenti: {n}",
+ "Tester Mode": "Modalità Tester",
+ "Tester Games": "Giochi Tester",
+ "Show Tester Games": "Mostra giochi Tester",
+ "Refresh Tester Games": "Aggiorna giochi Tester",
+ "Tester Games updated.": "Giochi Tester aggiornati.",
+ "Tester Games are hidden.": "I giochi Tester sono nascosti.",
+ "Updated just now": "Aggiornato ora",
+ "Updating…": "Aggiornamento…",
+ "Version {v} · Sent by {who}": "Versione {v} · Inviato da {who}",
+ "Nothing to Test Right Now": "Niente da testare al momento",
+ "Turned Off": "Disattivato",
+ "Games the team sends to testers show here and in your Catalog.": "I giochi che il team invia ai tester compaiono qui e nel tuo Catalogo.",
+ "Turn on Show Tester Games to see them.": "Attiva Mostra giochi Tester per vederli.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "I giochi che il team ti invia da testare compaiono nel tuo Catalogo con l'etichetta Tester, prima che chiunque altro possa vederli. Installa, gioca e prova la Configurazione facile come con qualsiasi gioco.",
+ "Couldn't keep the tester list on this PC.": "Impossibile salvare l'elenco Tester su questo PC.",
+ "1 min ago": "1 min fa",
+ "{n} min ago": "{n} min fa"
 }

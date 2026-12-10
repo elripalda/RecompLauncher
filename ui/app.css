@@ -249,6 +249,9 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .qp:hover{filter:brightness(1.08)}
 .qp.add{background:rgba(11,18,32,.82);color:var(--cyan);border:1.5px solid rgba(52,242,232,.6);backdrop-filter:blur(6px)}
 .badge.tl.lib{color:var(--cyan)}
+/* Tester mode: a listing sent to testers, not live yet (tester.js) */
+.badge.tl.tester{display:inline-flex;align-items:center;gap:4px;color:#FFC857;border-color:rgba(255,200,87,.45)}
+.set-gh .set-gh-x{margin-left:auto;font-size:13px}
 
 /* ---------- home ---------- */
 /* The banner follows the window's width, and aims for no more than half its height: on a

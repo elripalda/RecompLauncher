@@ -50,6 +50,7 @@ function launcher({ home, render, tv = false } = {}) {
     systemLang: () => 'en',
     askData: () => calls.push('askData'),
     afterCatalog: said('afterCatalog'),
+    catGen: 0,
     sponsBand: () => '', homeBanner: () => '', homeBox: () => '',
   };
   // Whatever else start() calls does nothing and answers at once.

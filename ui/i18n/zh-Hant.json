@@ -3926,5 +3926,22 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "在視窗頂端顯示一個小條：每秒繪製的幀數、目前頁面上最慢的一幀，以及有多少幀超過 50 毫秒（這些會呈現為卡頓）。用來檢查啟動器在這台電腦上執行得有多流暢。",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "最慢一幀：{ms} 毫秒",
- "Slow frames: {n}": "慢幀：{n}"
+ "Slow frames: {n}": "慢幀：{n}",
+ "Tester Mode": "測試員模式",
+ "Tester Games": "測試員遊戲",
+ "Show Tester Games": "顯示測試員遊戲",
+ "Refresh Tester Games": "重新整理測試員遊戲",
+ "Tester Games updated.": "測試員遊戲已更新。",
+ "Tester Games are hidden.": "測試員遊戲已隱藏。",
+ "Updated just now": "剛剛更新",
+ "Updating…": "正在更新…",
+ "Version {v} · Sent by {who}": "版本 {v} · 由 {who} 傳送",
+ "Nothing to Test Right Now": "暫時沒有要測試的內容",
+ "Turned Off": "已關閉",
+ "Games the team sends to testers show here and in your Catalog.": "團隊傳給測試員的遊戲會顯示在這裡和你的目錄中。",
+ "Turn on Show Tester Games to see them.": "開啟「顯示測試員遊戲」即可看到它們。",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "團隊傳給你測試的遊戲會帶著測試員標籤顯示在你的目錄中，早於其他任何人。像其他遊戲一樣安裝、遊玩並試試輕鬆設定。",
+ "Couldn't keep the tester list on this PC.": "無法在這台電腦上儲存測試員清單。",
+ "1 min ago": "1 分鐘前",
+ "{n} min ago": "{n} 分鐘前"
 }

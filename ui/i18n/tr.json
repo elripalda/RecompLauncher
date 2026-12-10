@@ -3925,5 +3925,22 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Pencerenin üstünde küçük bir çubuk: saniyede çizdiği kare sayısı, bulunduğun sayfadaki en yavaş kare ve kaç karenin 50 ms'den uzun sürdüğü (bunlar takılma olarak görünür). Başlatıcının bu bilgisayarda ne kadar akıcı çalıştığını kontrol etmek için.",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "En yavaş kare: {ms} ms",
- "Slow frames: {n}": "Yavaş kareler: {n}"
+ "Slow frames: {n}": "Yavaş kareler: {n}",
+ "Tester Mode": "Test Modu",
+ "Tester Games": "Test Oyunları",
+ "Show Tester Games": "Test Oyunlarını Göster",
+ "Refresh Tester Games": "Test Oyunlarını Yenile",
+ "Tester Games updated.": "Test oyunları güncellendi.",
+ "Tester Games are hidden.": "Test oyunları gizli.",
+ "Updated just now": "Az önce güncellendi",
+ "Updating…": "Güncelleniyor…",
+ "Version {v} · Sent by {who}": "Sürüm {v} · Gönderen: {who}",
+ "Nothing to Test Right Now": "Şu An Test Edilecek Bir Şey Yok",
+ "Turned Off": "Kapalı",
+ "Games the team sends to testers show here and in your Catalog.": "Ekibin test kullanıcılarına gönderdiği oyunlar burada ve Kataloğunda görünür.",
+ "Turn on Show Tester Games to see them.": "Görmek için Test Oyunlarını Göster seçeneğini aç.",
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Ekibin test etmen için gönderdiği oyunlar, başka kimse göremeden Kataloğunda Test etiketiyle görünür. Her oyun gibi kur, oyna ve Kolay kurulumu dene.",
+ "Couldn't keep the tester list on this PC.": "Test listesi bu bilgisayarda saklanamadı.",
+ "1 min ago": "1 dk önce",
+ "{n} min ago": "{n} dk önce"
 }
