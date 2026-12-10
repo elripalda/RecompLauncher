@@ -18,8 +18,12 @@
   const tvTabs = () => {
     const ui = (S.settings && S.settings.ui) || {}, order = ui.side_order || [], hide = new Set(ui.side_hide || []);
     const rank = (k) => (k === 'settings' ? 999 : order.indexOf(k) >= 0 ? order.indexOf(k) : 100 + TABS.findIndex((x) => x[0] === k));
-    return TABS.filter(([k]) => k === 'settings' || k === 'home' || k === 'library' || !hide.has(k)).sort((a, b) => rank(a[0]) - rank(b[0]));
+    const list = TABS.filter(([k]) => k === 'settings' || k === 'home' || k === 'library' || !hide.has(k)).sort((a, b) => rank(a[0]) - rank(b[0]));
+    // Use as Home Screen (home.js): the device's other apps, just before Settings.
+    if (homeOn()) list.splice(list.length - 1, 0, ['apps', N_('Apps')]);
+    return list;
   };
+  const homeOn = () => !!(window.homeMode && window.homeMode.on());
   const SX = 96; // the side margin, in stage pixels
   // Android: no desktop view to go back to, and no PC-only settings (see pageSettings).
   const android = () => S.os === 'android';
@@ -64,6 +68,12 @@
     bin: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
     play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
     pin: '<path d="M9 4h6l-1 5 3 3v2H7v-2l3-3z"/><path d="M12 14v6"/>',
+    wifi: '<path d="M2 8.8a15 15 0 0 1 20 0"/><path d="M5.5 12.5a10 10 0 0 1 13 0"/><path d="M9 16.2a5 5 0 0 1 6 0"/><circle cx="12" cy="19.5" r="1" fill="currentColor"/>',
+    wifiOff: '<path d="M2 8.8a15 15 0 0 1 20 0" opacity=".35"/><path d="M5.5 12.5a10 10 0 0 1 13 0" opacity=".35"/><path d="M9 16.2a5 5 0 0 1 6 0" opacity=".35"/><path d="m3 3 18 18"/>',
+    bt: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+    vol: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+    swap: '<path d="m16 3 4 4-4 4M20 7H4M8 21l-4-4 4-4M4 17h16"/>',
     page: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>',
     save: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v3.5M12 3v3.5M15 3v3.5M8.5 12h7v5h-7z"/>',
     chevD: '<path d="m5 9 7 7 7-7"/>',
@@ -613,15 +623,94 @@
   const clock = () => new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
   const bar = () => `<header class="tv-bar"><div class="tv-brand">${MARK}<img class="tv-wm" src="img/${document.body.classList.contains('light') ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher"></div>
     <nav class="tv-nav" aria-label="${esc(t('Sections'))}">${glyph('lb', 'tv-bumpg')}<span class="tv-tab-pill" aria-hidden="true"></span>${tvTabs().map(([k, n]) => `<button type="button" class="tv-tab${tabOf() === k ? ' on' : ''}" data-f data-key="tab:${k}" data-tab="${k}">${esc(t(n))}${k === 'downloads' && updatesReady() ? `<b class="tv-tab-n">${updatesReady()}</b>` : ''}</button>`).join('')}${glyph('rb', 'tv-bumpg')}</nav>
-    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
+    <div class="tv-status">${homeStatus()}<span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
   // The game page has a Back pill instead of the sections.
   const gameBar = () => `<header class="tv-bar"><button type="button" class="tv-back" data-f data-key="back" data-tvact="back">${glyph('b', 'tv-keyg')}<span>${esc(t('Back'))}</span></button><span></span>
-    <div class="tv-status"><span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
+    <div class="tv-status">${homeStatus()}<span class="tv-clock" id="tv-clock">${clock()}</span></div></header>`;
 
   function hints(list) {
     const g = (k) => k.toLowerCase().split('+').map((n) => glyph(n)).join('<em>+</em>');
     const playing = S.running.size > 0;
-    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${playing ? `<span class="end">${glyph('view')}${esc(t('Hold for the quick menu'))}</span>` : ''}</footer>`;
+    const end = playing ? `<span class="end">${glyph('view')}${esc(t('Hold for the quick menu'))}</span>` : homeOn() ? `<span class="end hm">${glyph('view')}${esc(t('Quick Menu'))}</span>` : '';
+    return `<footer class="tv-hints">${list.map(([k, l]) => `<span>${g(k)}${esc(l)}</span>`).join('')}${end}</footer>`;
+  }
+
+  // ---------- Use as Home Screen (home.js) ----------
+  // Wi-Fi and battery beside the clock while the launcher is the device's home screen.
+  function homeStatus() {
+    if (!window.homeMode || !window.homeMode.showStatus()) return '';
+    const s = window.homeMode.stat();
+    const net = s.offline ? svg('wifiOff', 26) : s.wifi ? svg('wifi', 26) : '';
+    const bat = s.battery == null ? '' : `<span class="b${s.charging ? ' chg' : ''}">${batteryIcon(s.battery)}${esc(tf('{pct}%', { pct: s.battery }))}</span>`;
+    return `<span class="tv-hm-st">${net ? `<span class="b">${net}</span>` : ''}${bat}</span>`;
+  }
+  function batteryIcon(pct) {
+    const w = Math.max(1, Math.round(10 * pct / 100));
+    return `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="17" height="10" rx="2.2"/><path d="M22 11v2"/><rect x="4.2" y="9.2" width="${w}" height="5.6" rx="1" fill="currentColor" stroke="none"/></svg>`;
+  }
+  window.tvHomeStatus = homeStatus;
+  window.tvHomeRedraw = () => { if (!TV.on) return; if (TV.view === 'apps' && !homeOn()) { TV.view = 'home'; draw(); return; } if (!TV.sheet) draw(true); };
+  // The Home button: the page the player picked (Settings > Start On), from anywhere.
+  window.tvHomeGo = (start) => {
+    if (!TV.on) return;
+    const view = start === 'library' ? 'library' : start === 'last' ? tabOf() : 'home';
+    if (TV.sheet) closeSheet();
+    if (view === TV.view && !GAMEVIEWS.includes(TV.view)) return draw(true);
+    switchTo(view, 'in');
+  };
+  // The Apps page: Android Settings first, the pinned apps, then all of them.
+  function pageApps() {
+    const H = window.homeMode, v = H.apps();
+    if (v.loading) H.loadApps();
+    const tile = (a, key) => `<button type="button" class="tv-app" data-f data-key="${key}" data-tvact="hm-app" data-id="${esc(a.pkg)}"><span class="ic"><img src="data:image/png;base64,${a.icon}" alt=""></span><span class="nm">${esc(a.name)}</span></button>`;
+    const setTile = `<button type="button" class="tv-app sys" data-f data-key="hs:settings" data-tvact="hm-panel" data-id="settings"><span class="ic">${svg('gear', 58)}</span><span class="nm">${esc(t('Android Settings'))}</span></button>`;
+    const allHead = H.sortBy() === 'used' ? t('Most Used') : t('All Apps');
+    const all = v.loading ? `<p class="tv-empty">${esc(t('Loading your apps…'))}</p>` : v.all.length ? `<div class="tv-apps">${v.all.map((a) => tile(a, 'ha:' + a.pkg)).join('')}</div>` : `<p class="tv-empty">${esc(t('No apps found.'))}</p>`;
+    const sortHint = H.sortBy() === 'used' ? t('Sort A-Z') : t('Most Used');
+    return `${backdrop(null)}${bar()}
+      ${region(`${pageHead(t('Apps'), t('Everything else on your device. Press X to pin an app.'))}
+        <h3 class="tv-lh">${esc(t('Pinned'))}</h3><div class="tv-apps">${setTile}${v.pinned.map((a) => tile(a, 'hp:' + a.pkg)).join('')}</div>
+        <h3 class="tv-lh">${esc(allHead)}</h3>${all}`, 'top')}
+      ${hints([['A', t('Open')], ['X', t('Pin')], ['Y', sortHint], ['B', t('Back')]])}`;
+  }
+  // The Quick Menu (View): the everyday device controls, without leaving the launcher.
+  function quickMenu() {
+    const H = window.homeMode;
+    const draw1 = () => {
+      const s = H.stat();
+      const volPct = s.volumeMax ? Math.round(100 * (s.volume || 0) / s.volumeMax) : null;
+      const bri = s.brightness >= 0 ? s.brightness : s.deviceBrightness;
+      const briPct = bri == null ? null : Math.round(bri * 100);
+      const meter = (pct) => (pct == null ? '' : `<span class="tv-hm-bar"><i style="width:${pct}%"></i></span>`);
+      const items = [
+        { label: t('Wi-Fi'), sub: s.offline ? t('Not connected') : s.wifi ? t('Connected') : t('Mobile data'), icon: s.offline ? 'wifiOff' : 'wifi', run: () => H.panel('wifi') },
+        { label: t('Bluetooth'), sub: t('Controllers, headphones and more'), icon: 'bt', run: () => H.panel('bluetooth') },
+        { label: t('Volume'), sub: volPct == null ? '' : tf('{pct}%', { pct: volPct }), icon: 'vol', end: meter(volPct), slide: (d) => H.volume(d) },
+        { label: t('Brightness'), sub: briPct == null ? '' : tf('{pct}%', { pct: briPct }), icon: 'sun', end: meter(briPct), slide: (d) => H.brightness(d * 0.1) },
+        { label: t('Notifications'), sub: t('Swipe down from the top of the screen'), icon: 'bell', run: () => H.bars() },
+        { label: t('Android Settings'), sub: t('Everything else on your device'), icon: 'gear', run: () => H.panel('settings') },
+        { label: t('Device Home Screen'), sub: t('Pick the home screen Home opens'), icon: 'swap', run: () => H.picker() },
+      ];
+      const head = `<h3>${esc(t('Quick Menu'))}</h3><p class="tv-sh-p">${esc(s.battery == null ? clock() : `${clock()} · ${tf('Battery {pct}%', { pct: s.battery })}`)}</p>`;
+      return { items, head };
+    };
+    const { items, head } = draw1();
+    sheet('', items, 'tv-hm-quick', head);
+    // Left and right on Volume and Brightness change them in place.
+    TV.sheet.keys = (name, cur) => {
+      if (name !== 'left' && name !== 'right') return false;
+      const it = cur && cur.dataset.sheet !== undefined ? TV.sheet.items[Number(cur.dataset.sheet)] : null;
+      if (!it || !it.slide) return false;
+      const i = Number(cur.dataset.sheet);
+      Promise.resolve(it.slide(name === 'right' ? 1 : -1)).then(() => {
+        const fresh = draw1().items[i];
+        const k = $('.k small', cur), e = $('.tv-hm-bar i', cur);
+        if (k) k.textContent = fresh.sub;
+        if (e) e.parentElement.outerHTML = fresh.end;
+      });
+      sfx('move');
+      return true;
+    };
   }
 
   const region = (inner, cls = '') => `<main class="tv-region ${cls}"><div class="tv-scroll" id="tv-scroll">${inner}</div></main>`;
@@ -779,6 +868,13 @@
     draw(true);
   }
 
+  // Home's button hints. On the game that's open behind the launcher (home screen mode), Y is
+  // Close Game, as the hero's buttons say.
+  function homeHints() {
+    if (TV.sort) return [['dpad', t('Move')], ['A', t('Done')], ['B', t('Cancel')]];
+    const y = TV.hero && homePlaying() === TV.hero ? t('Close Game') : t('Game page');
+    return [['A', t('Select')], ['X', t('Options')], ['Y', y], ['LB+RB', t('Sections')]];
+  }
   function pageHome() {
     const d = dockList(), list = d.list;
     const sel = list.find((a) => a.id === TV.hero) || (TV.heroBelow && TV.hero ? libAppOf(TV.hero) : null) || list[0];
@@ -803,7 +899,7 @@
       return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
     }).join('');
     const label = d.kind === 'pinned' ? t('Pinned') : d.kind === 'mine' ? t('Continue playing') : d.kind === 'banner' ? t('Featured') : t('Most played recomps');
-    const hintList = TV.sort ? [['dpad', t('Move')], ['A', t('Done')], ['B', t('Cancel')]] : [['A', t('Select')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]];
+    const hintList = homeHints();
     return `${backdrop(sel, 'home')}${bar()}
       ${region(`<div class="tv-home1">${tvNotes()}<div class="tv-hero" id="tv-hero">${sel ? heroText(sel, S.library[sel.id], true) : `<h1 class="tv-h1">${esc(t('Welcome'))}</h1>`}</div>
         <section class="tv-dock${TV.sort ? ' sorting' : ''}" style="--dw:${w}px;--dg:${gap}px"><h3>${esc(label)}</h3><div class="tv-rowview"><div class="tv-row tv-dockrow" data-row="dock">${dock}</div></div></section>
@@ -854,10 +950,13 @@
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
   function heroText(a, g, home) {
-    const kick = S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played'));
+    const open = home && homePlaying() === a.id;
+    const kick = open ? t('Now Playing') : S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played'));
     const play = gamePlaytime(a);
     const meta = [a.game ? '' : originName(a.origin), g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : ''].filter(Boolean).join(' · ');
-    const acts = home
+    const acts = open
+      ? `<span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(t('Resume'))}</span></span><span class="tv-btn tv-fake" data-hact="close" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Close Game'))}</span></span>`
+      : home
       ? `<span class="tv-btn main tv-fake" data-hact="main" data-id="${esc(a.id)}">${glyph('a', 'tv-keyg')}<span>${esc(mainWords(a))}</span></span><span class="tv-btn tv-fake" data-hact="page" data-id="${esc(a.id)}">${glyph('y', 'tv-keyg')}<span>${esc(t('Game page'))}</span></span>`
       : `${mainButton(a, 'hero-main')}${btn('hero-page', 'page', esc(t('Game page')), { id: a.id, g: 'y' })}`;
     // On Home the time played joins the line over the title, to leave the logo room.
@@ -1583,6 +1682,19 @@
     draw(true);
   }
   // Settings in groups, with the focused one shown large on the right (what it does, and its value).
+  // Settings > Home Screen, on Android devices that let an app be the home screen.
+  function homeRows(head) {
+    const on = homeOn(), ui = S.settings.ui || {};
+    const start = { library: 'Library', last: 'Last Page' }[ui.home_start] || 'Home';
+    const status = ui.home_status !== false;
+    const onRow = `<button type="button" class="tv-item" data-f data-key="s:homeon" data-tvact="homeon"><span class="k">${esc(t('Use as Home Screen'))}<small>${esc(t('Press Home on your device and land here. Android asks once which home screen to use: pick RecompLauncher, then Always.'))}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+    if (!on) return `${head(t('Home Screen'))}${onRow}`;
+    const startRow = `<button type="button" class="tv-item" data-f data-key="s:homestart" data-tvact="homestart" data-seg="1" data-val="${esc(t(start))}"><span class="k">${esc(t('Start On'))}<small>${esc(t('What you see when you press Home'))}</small></span><span class="tv-seg">${[N_('Home'), N_('Library'), N_('Last Page')].map((n) => `<span class="${n === start ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`;
+    const statusRow = `<button type="button" class="tv-item" data-f data-key="s:homestatus" data-tvact="homestatus"><span class="k">${esc(t('Status Icons'))}<small>${esc(t('Wi-Fi and battery beside the clock'))}</small></span><span class="switch" aria-checked="${status}"></span></button>`;
+    return `${head(t('Home Screen'))}${onRow}${startRow}${statusRow}`;
+  }
+  const homePlaying = () => (window.homeMode ? window.homeMode.playing() : null);
+
   function pageSettings() {
     // Android: no desktop view to leave for, and none of the PC-only settings.
     const droid = S.os === 'android';
@@ -1592,6 +1704,7 @@
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Settings'), droid ? '' : t('Folders, updates and the rest are in the desktop view.'))}
         <div class="tv-setwrap"><div class="tv-list tv-setlist">
+          ${window.homeMode && window.homeMode.supported() ? homeRows(head) : ''}
           ${head(t('Account'))}
           ${S.account && S.account.signedIn
             ? `<button type="button" class="tv-item" data-f data-key="s:account" data-tvact="account" data-val="${esc(S.account.user.username)}"><span class="k">${esc(tf('Signed in as {name}', { name: S.account.user.username }))}<small>${esc(t('Cloud saves keep each game\'s saves on your account'))}</small></span><span class="tv-pill on">${esc(t('Account'))}</span></button>`
@@ -2178,7 +2291,7 @@
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span>${x.end || ''}</button>`).join('')}</div>`;
     stage().append(el);
     focus($('[data-sheet="0"]', el), true);
     sfx('open');
@@ -2870,7 +2983,7 @@
           <figure><img src="img/qr-support.svg" alt=""><figcaption><b class="tv-heart">${HEART}${esc(t('Support Us'))}</b><span>recomplauncher.com/support</span></figcaption></figure></div></div>`)}
       ${hints([['B', t('Back')]])}`;
   }
-  const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, about: pageAbout, storage: pageStorage, saves: pageSavesAll };
+  const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, apps: () => (homeOn() ? pageApps() : pageHome()), about: pageAbout, storage: pageStorage, saves: pageSavesAll };
   function draw(keep) {
     expandLib();
     if (!TV.on || TV.booting) return;
@@ -2987,6 +3100,8 @@
       settle(el, a, instant);
       const hero = $('#tv-hero', root);
       if (hero) { hero.innerHTML = heroText(a, S.library[hid], true); hero.classList.remove('swap'); void hero.offsetWidth; hero.classList.add('swap'); fitAll(hero); }
+      const foot = homePlaying() ? $('.tv-hints', root) : null;
+      if (foot) foot.outerHTML = hints(homeHints());
     }
     if (TV.view === 'gsettings' || TV.view === 'settings') setPanel(el);
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
@@ -3381,8 +3496,14 @@
     const b = TV.back.pop();
     if (!b) {
       if (TV.view !== 'home') { TV.view = 'home'; TV.enter = 'back'; draw(); return; }
-      // Back on Home: offer the way out, like Steam (B or Esc, then A).
+      // Back on Home: offer the way out, like Steam (B or Esc, then A). As the device's home screen
+      // there's nothing to quit to: only the phone layout, for touch.
       const out = !android() || touchHere();
+      if (homeOn() && !out) return;
+      if (homeOn()) return sheet(t('Leave Big Picture mode'), [
+        { label: t('Leave Big Picture mode'), sub: t('The phone layout, for playing with your fingers'), icon: 'chevL', run: () => leave() },
+        { label: t('Cancel'), icon: 'check', run: () => {} },
+      ]);
       return sheet(out ? t('Leave Big Picture mode') : t('Quit RecompLauncher'), [
         ...(out ? [{ label: t('Leave Big Picture mode'), sub: android() ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'), icon: 'chevL', run: () => leave() }] : []),
         { label: t('Quit RecompLauncher'), icon: 'close', run: () => invoke('quit_launcher').catch(fail) },
@@ -3471,6 +3592,10 @@
       case 'monitor': sfx('open'); return tvMonitorSheet();
       case 'devname': return tvDevName();
       // Asking for a review after a long session, as Settings > Reviews has it on the desktop.
+      case 'hm-app': sfx('select'); return window.homeMode.openApp(id);
+      case 'hm-panel': sfx('select'); return window.homeMode.panel(id);
+      case 'homeon': sfx('select'); return window.homeMode.set(!homeOn());
+      case 'homestatus': sfx('select'); await saveUi({ home_status: (S.settings.ui || {}).home_status === false }); return draw(true);
       case 'reviewask': sfx('select'); await window.setReviewAsk(!window.reviewAskOn()); return draw(true);
       // Show sponsored content, the same setting as the desktop's (stored the other way round).
       case 'sponsored': sfx('select'); await saveUi({ hide_buy: !sponsLocalOff() }); return draw(true);
@@ -3626,6 +3751,7 @@
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
     else if (act === 'clock') await saveUi({ clock: roll(['', '12', '24'], ui.clock || '') });
+    else if (act === 'homestart') await saveUi({ home_start: roll(['', 'library', 'last'], ui.home_start || '') });
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     else if (act === 'hidename') await saveSettings({ hide_name: roll(HIDE_NAME.map(([k]) => k), S.settings.hide_name || '') }, true);
     else if (act === 'theme') {
@@ -3714,7 +3840,8 @@
       case 'up': case 'down': { const before = focused(); move(name); if (focused() !== before) sfx('move'); break; }
       case 'a': activate(cur); break;
       case 'b': if (TV.sheet || TV.back.length || TV.view !== 'home') sfx('back'); back(); break;
-      case 'x': if (TV.view === 'mods') { const mm = S.mods[TV.arg]; if (mm && mm.community && mm.gamebanana) { S.modSrc[TV.arg] = (S.modSrc[TV.arg] || 'ts') === 'ts' ? 'gb' : 'ts'; sfx('move'); draw(true); } break; }
+      case 'x': if (TV.view === 'apps' && cur && cur.dataset.tvact === 'hm-app') { sfx('select'); window.homeMode.togglePin(cur.dataset.id); break; }
+        if (TV.view === 'mods') { const mm = S.mods[TV.arg]; if (mm && mm.community && mm.gamebanana) { S.modSrc[TV.arg] = (S.modSrc[TV.arg] || 'ts') === 'ts' ? 'gb' : 'ts'; sfx('move'); draw(true); } break; }
         if (TV.view === 'shots' && cur && cur.dataset.shotI !== undefined) { TV.shot = Number(cur.dataset.shotI); shotAct('x'); break; }
         if (TV.sheet && (TV.sheet.vers || TV.sheet.game)) { sfx('back'); closeSheet(); break; }
         if (!TV.sheet) {
@@ -3727,7 +3854,10 @@
         if (TV.sheet) break;
         // On Downloads, Y checks every game and RecompLauncher for updates (A still opens a game).
         if (TV.view === 'downloads') { sfx('select'); checkAll(); break; }
+        if (TV.view === 'apps') { sfx('select'); window.homeMode.toggleSort(); break; }
         const id = cur && (cur.dataset.hero || cur.dataset.goGame || (cur.closest('.tv-hero') && TV.hero));
+        // Home, on the game that's open behind the launcher: Y is Close Game (the hero says so).
+        if (id && TV.view === 'home' && homePlaying() === id) { sfx('select'); window.homeMode.closeGame(id); break; }
         if (id && TV.view !== 'game') {
           // From Home's big picture, the camera flies into that game's cover in the row below.
           const from = cur.matches('.tv-dk, .tv-poster, .tv-fcase, .tv-card') ? cur : $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage());
@@ -3738,6 +3868,7 @@
       case 'lb': tab(-1); break;
       case 'rb': tab(1); break;
       case 'menu': switchTo('settings'); break;
+      case 'view': if (!homeOn() || TV.sheet) return false; quickMenu(); break;
       default: return false;
     }
     return true;
@@ -3877,8 +4008,10 @@
 
   root.addEventListener('mousemove', () => root.classList.remove('mouse-off'));
   root.addEventListener('click', (e) => {
+    // A tap on Wi-Fi and battery, or on the Quick Menu hint, opens it without a controller.
+    if (window.homeMode && window.homeMode.on() && !TV.sheet && e.target.closest('.tv-hm-st, .tv-hints .end.hm')) { e.stopPropagation(); return quickMenu(); }
     const fk = e.target.closest('.tv-fake[data-hact]');
-    if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
+    if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'close') return window.homeMode.closeGame(id); if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
     const el = e.target.closest('[data-f]');
     if (!el) return;
     if (el.matches('.tv-fcase') && !el.classList.contains('f')) { e.stopPropagation(); return focus(el); }
@@ -4014,7 +4147,8 @@
     app.onBackButtonPress(() => {
       if (TV.on) return press('b');
       if (window.phoneBp && window.phoneBp.on()) return window.phoneBp.back();
-      if (window.phoneOn && window.phoneOn() && !window.phoneBack()) invoke('android_to_back').catch(() => {});
+      // As the device's home screen there's nothing behind the launcher to step back to.
+      if (window.phoneOn && window.phoneOn() && !window.phoneBack() && !homeOn()) invoke('android_to_back').catch(() => {});
     }).catch(() => { backHooked = false; });
   }
   window.hookAndroidBack = hookAndroidBack;
