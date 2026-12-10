@@ -172,9 +172,16 @@ fn closeness(me: &Pc, my_sys: &str, review: &Value) -> u32 {
     if gpu == 0 {
         return 0;
     }
+    let cpu = cpu_closeness(&me.cpu, &them.cpu);
+    // Built-in graphics without a model number ("Radeon Graphics", "UHD Graphics") name many chips
+    // across years, so the same name alone says little: the processor has to match too. A Steam Deck
+    // and a Mac still do, since their processors carry the same name as well.
+    if gpu_model(&me.gpu).is_none() && cpu == 0 {
+        return 0;
+    }
     let their_sys = review.get("sys").and_then(Value::as_str).unwrap_or("");
     let sys = if !my_sys.is_empty() && my_sys == their_sys { SYS_SAME } else { 0 };
-    gpu + cpu_closeness(&me.cpu, &them.cpu) + ram_closeness(me.ram_gb, them.ram_gb) + sys
+    gpu + cpu + ram_closeness(me.ram_gb, them.ram_gb) + sys
 }
 
 /// A version as players and the site write it, to tell whether two are the same ("v0.1.1" = "0.1.1"),
@@ -349,6 +356,30 @@ mod tests {
             json!({ "n": 2, "sys": "windows", "specs": "Windows 11 · RTX 5060" }),
         ] });
         put_first(&mut reps, MINE, "windows");
+        assert_eq!(order(&reps), [2, 1]);
+    }
+
+    #[test]
+    fn generic_built_in_graphics_match_only_with_a_matching_processor() {
+        let mut reps = json!({ "items": [
+            review(1, "Windows 11 · Ryzen 3 3250U · Radeon Graphics · 8 GB"),
+            review(2, "Windows 11 · Ryzen 7 5700U · Radeon Graphics · 16 GB"),
+        ] });
+        put_first(&mut reps, "Windows 11 · Ryzen 7 5825U · Radeon Graphics · 16 GB", "windows");
+        assert_eq!(order(&reps), [2, 1]);
+        assert_eq!(reps["items"][0]["like_this_pc"], json!(true));
+        assert!(reps["items"][1].get("like_this_pc").is_none());
+    }
+
+    #[test]
+    fn a_steam_deck_and_a_mac_still_match_their_own() {
+        let deck = "SteamOS 3.7.13 · Custom APU 0405 · Custom GPU 0405 · 15 GB";
+        let mut reps = json!({ "items": [review(1, "Windows 11 · RTX 5090"), json!({ "n": 2, "sys": "linux", "specs": deck })] });
+        put_first(&mut reps, deck, "linux");
+        assert_eq!(order(&reps), [2, 1]);
+        let mac = "macOS 15.1 · Apple M2 Pro · Apple M2 Pro · 16 GB";
+        let mut reps = json!({ "items": [review(1, "Windows 11 · RTX 5090"), json!({ "n": 2, "sys": "mac", "specs": mac })] });
+        put_first(&mut reps, mac, "mac");
         assert_eq!(order(&reps), [2, 1]);
     }
 
