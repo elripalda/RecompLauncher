@@ -102,7 +102,7 @@ test('Console Labels on Covers: a setting, the site\'s PNG over the top, badges 
   S.cat.labels.x360.push = true;
   assert.match(label[1]({ origin: 'x360' }), /cvl-on cvl-push/);
   assert.match(fn(app, 'poster'), /class="poster\$\{lb \? ' local' : ''\}\$\{coverLabelPush\(a\)\}"[^]*\$\{coverLabel\(a\)\}/);
-  assert.match(tv, /class="tv-poster\$\{coverLabelPush\(a\)\}"/);
+  assert.match(tv, /class="tv-poster\$\{wide \? ' wide' : coverLabelPush\(a\)\}"/);
   assert.match(css, /\.poster img\.cvl,\.tv-poster img\.cvl\{/);
   assert.match(css, /\.poster\.cvl-on \.badge\.tl,\.poster\.cvl-on \.badge\.tr\{top:calc\(var\(--cvl-top\) \* 100% \+ 9px\)\}\.poster\.cvl-on \.badge\.rank\{top:calc\(var\(--cvl-top\) \* 100% \+ 10px\)\}/);
 });
