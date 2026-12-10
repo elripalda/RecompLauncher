@@ -3955,5 +3955,11 @@
  "Delete older cloud saves?": "Видалити старіші хмарні збереження?",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Найновіше залишиться, тож наступний ПК його отримає. Звільниться {size}. Копії на цьому ПК залишаться.",
  "Second Screen": "Другий екран",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меншому екрані видно вашу картку гравця та ваші ігри. Торкніться там гри, щоб відкрити її тут."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меншому екрані видно вашу картку гравця та ваші ігри. Торкніться там гри, щоб відкрити її тут.",
+ "Accent Color": "Колір акценту",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Колір кнопок і виділень. «Зображення гри» бере його з вибраної гри.",
+ "Teal": "Бірюзовий",
+ "Purple": "Фіолетовий",
+ "Orange": "Помаранчевий",
+ "Pink": "Рожевий"
 }

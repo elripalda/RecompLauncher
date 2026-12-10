@@ -3954,5 +3954,11 @@
  "Delete older cloud saves?": "오래된 클라우드 저장을 삭제할까요?",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "최신 저장은 남아 다음 PC에서도 받을 수 있습니다. {size}가 확보됩니다. 이 PC의 사본은 남습니다.",
  "Second Screen": "보조 화면",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "작은 화면에 플레이어 카드와 게임이 표시됩니다. 거기서 게임을 탭하면 여기서 열립니다."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "작은 화면에 플레이어 카드와 게임이 표시됩니다. 거기서 게임을 탭하면 여기서 열립니다.",
+ "Accent Color": "강조 색상",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "버튼과 강조 표시의 색상입니다. 게임 아트는 선택한 게임에서 색을 가져옵니다.",
+ "Teal": "청록",
+ "Purple": "보라",
+ "Orange": "주황",
+ "Pink": "분홍"
 }

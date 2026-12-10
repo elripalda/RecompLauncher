@@ -3954,5 +3954,11 @@
  "Delete older cloud saves?": "ลบเซฟบนคลาวด์ที่เก่ากว่าไหม?",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "อันล่าสุดยังอยู่ พีซีเครื่องถัดไปจึงยังได้รับ จะว่างขึ้น {size} สำเนาบนพีซีนี้ยังอยู่",
  "Second Screen": "หน้าจอที่สอง",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "หน้าจอที่เล็กกว่าจะแสดงการ์ดผู้เล่นและเกมของคุณ แตะเกมที่นั่นเพื่อเปิดที่นี่"
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "หน้าจอที่เล็กกว่าจะแสดงการ์ดผู้เล่นและเกมของคุณ แตะเกมที่นั่นเพื่อเปิดที่นี่",
+ "Accent Color": "สีเน้น",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "สีของปุ่มและไฮไลต์ ภาพเกมจะใช้สีจากเกมที่คุณเลือกอยู่",
+ "Teal": "เขียวอมฟ้า",
+ "Purple": "ม่วง",
+ "Orange": "ส้ม",
+ "Pink": "ชมพู"
 }

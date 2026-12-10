@@ -3954,5 +3954,11 @@
  "Delete older cloud saves?": "¿Borrar las partidas antiguas de la nube?",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "La más reciente se queda, así tu próximo PC la recibe. Esto libera {size}. Las copias en este PC se quedan.",
  "Second Screen": "Segunda pantalla",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "La pantalla más pequeña muestra tu tarjeta de jugador y tus juegos. Toca un juego allí para abrirlo aquí."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "La pantalla más pequeña muestra tu tarjeta de jugador y tus juegos. Toca un juego allí para abrirlo aquí.",
+ "Accent Color": "Color de acento",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "El color de los botones y lo resaltado. Imagen del juego lo toma del juego en el que estás.",
+ "Teal": "Verde azulado",
+ "Purple": "Morado",
+ "Orange": "Naranja",
+ "Pink": "Rosa"
 }

@@ -401,5 +401,7 @@
  "Delete older cloud saves?": "Delete older cloud saves?",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.",
  "Second Screen": "Second Screen",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "The smaller screen shows your player card and your games. Tap a game there to open it here."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "The smaller screen shows your player card and your games. Tap a game there to open it here.",
+ "Accent Color": "Accent Colour",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "The colour of buttons and highlights. Game Art takes it from the game you're on."
 }

@@ -3955,5 +3955,11 @@
  "Delete older cloud saves?": "删除较旧的云存档？",
  "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新的会保留，所以你的下一台电脑仍能拿到。这会释放 {size}。这台电脑上的副本会保留。",
  "Second Screen": "第二屏幕",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。"
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。",
+ "Accent Color": "强调色",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "按钮和高亮的颜色。选择“游戏图片”时，取自当前所选的游戏。",
+ "Teal": "青色",
+ "Purple": "紫色",
+ "Orange": "橙色",
+ "Pink": "粉色"
 }
