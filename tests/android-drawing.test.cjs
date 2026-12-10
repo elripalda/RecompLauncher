@@ -63,14 +63,15 @@ test('A PC still draws its desktop view', () => {
   assert.ok(!calls.includes('phone'));
 });
 
-test('Android draws lighter by default, a PC only when it is a handheld', () => {
+test('An older phone draws lighter by default, a PC only when it is a handheld', () => {
   const run = (os, lighter, handheld) => {
     const on = {};
     const c = vm.createContext({ S: { os, handheld, settings: { lighter } }, document: { body: { classList: { toggle: (k, v) => { on[k] = v; } } } }, matchMedia: () => ({ matches: false }) });
-    vm.runInContext(fn(app, 'applyLighter'), c);
+    vm.runInContext(fn(app, 'droidWeak') + fn(app, 'applyLighter'), c);
     c.applyLighter();
     return on.lighter;
   };
+  // Android before it has said what phone this is: lighter (android-lighter-default tests the rest).
   assert.equal(run('android', undefined, false), true);
   assert.equal(run('android', false, false), false);
   assert.equal(run('windows', undefined, false), false);

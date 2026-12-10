@@ -7107,11 +7107,24 @@ function fbCrumbs(path) {
   return out;
 }
 // Lighter Launcher: no animations or moving pictures (CSS does the rest).
+// An older phone or a TV box, where blurs and moving pictures cost more than they give: Android
+// counts it as low on memory, or it has under 5 GB or 4 cores or fewer (android_device). Not known
+// yet (before Android has said): lighter, as before.
+function droidWeak() {
+  const d = S.droidDev;
+  if (!d) return true;
+  if (d.low === true) return true;
+  const ram = Number(d.ram) || 0, cores = Number(d.cores) || 0;
+  if (!ram) return true;
+  return ram < 5000 || (cores > 0 && cores <= 4);
+}
 function applyLighter() {
   const st = S.settings || {};
-  // A phone or TV box draws lighter by default too, as a handheld PC does: their graphics chips are
-  // small next to a PC's, and the moving backdrop and blurs are what cost the most.
-  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || S.os === 'android' : !!st.lighter);
+  // A handheld PC draws lighter by default, and so does an older phone or a TV box (droidWeak):
+  // their graphics chips are small next to a PC's, and the moving backdrop and blurs are what cost
+  // the most. A phone like a Galaxy S24 keeps Big Picture's animations (Cover Flow's motion, the
+  // pages' entrances), as on a PC.
+  document.body.classList.toggle('lighter', st.lighter == null ? !!S.handheld || (S.os === 'android' && droidWeak()) : !!st.lighter);
   // Nothing animates: Lighter Launcher turned on by the player, or the system asking for less
   // motion. Not on Linux, where game-mode sessions on handhelds ask for that by default and the
   // menus would stop moving; Lighter Launcher still turns it off there. A handheld that's lighter
@@ -11439,6 +11452,7 @@ function pageError(what, e) {
     // Big Picture (tv.js) and the phone layout (phone.js) load after this file: both are in once the page is.
     if (document.readyState === 'loading') await new Promise((ok) => addEventListener('DOMContentLoaded', ok, { once: true }));
     S.droidDev = await invoke('android_device').catch(() => null);
+    applyLighter();
     // The phone layout has its own short first-time setup (phone.js); Big Picture on a TV or with a
     // controller starts straight away.
     if (!S.settings.setup_done && startsInTV()) await saveSettings({ setup_done: true }, true);
