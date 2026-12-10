@@ -4077,5 +4077,9 @@
   "Lower": "下げる",
   "Higher": "上げる",
  "Customization": "カスタマイズ",
- "How Big Picture mode looks": "Big Picture モードの見た目"
+ "How Big Picture mode looks": "Big Picture モードの見た目",
+ "Controller Test": "コントローラーテスト",
+ "The last buttons you pressed, and any press that came in twice": "最後に押したボタンと、二重に届いた入力",
+ "Same press, left out": "同じ入力のため無視",
+ "Nothing pressed yet": "まだ何も押されていません"
 }

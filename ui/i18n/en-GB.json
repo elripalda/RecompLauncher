@@ -406,5 +406,9 @@
  "The color of buttons and highlights. Game Art takes it from the game you're on.": "The colour of buttons and highlights. Game Art takes it from the game you're on.",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Behind Home and the Library: a moving backdrop in the launcher's colours, the art of the game you're on, or a picture of your own",
  "Customization": "Customisation",
- "How Big Picture mode looks": "How Big Picture mode looks"
+ "How Big Picture mode looks": "How Big Picture mode looks",
+ "Controller Test": "Controller Test",
+ "The last buttons you pressed, and any press that came in twice": "The last buttons you pressed, and any press that came in twice",
+ "Same press, left out": "Same press, left out",
+ "Nothing pressed yet": "Nothing pressed yet"
 }

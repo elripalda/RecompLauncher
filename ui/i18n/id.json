@@ -4077,5 +4077,9 @@
   "Lower": "Turunkan",
   "Higher": "Naikkan",
  "Customization": "Kustomisasi",
- "How Big Picture mode looks": "Tampilan mode Big Picture"
+ "How Big Picture mode looks": "Tampilan mode Big Picture",
+ "Controller Test": "Tes Kontroler",
+ "The last buttons you pressed, and any press that came in twice": "Tombol terakhir yang kamu tekan, dan tekanan yang masuk dua kali",
+ "Same press, left out": "Tekanan yang sama, diabaikan",
+ "Nothing pressed yet": "Belum ada yang ditekan"
 }

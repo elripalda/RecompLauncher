@@ -4077,5 +4077,9 @@
   "Lower": "Zmniejsz",
   "Higher": "Zwiększ",
  "Customization": "Personalizacja",
- "How Big Picture mode looks": "Wygląd trybu Big Picture"
+ "How Big Picture mode looks": "Wygląd trybu Big Picture",
+ "Controller Test": "Test kontrolera",
+ "The last buttons you pressed, and any press that came in twice": "Ostatnio naciśnięte przyciski i każde naciśnięcie, które dotarło dwa razy",
+ "Same press, left out": "To samo naciśnięcie, pominięte",
+ "Nothing pressed yet": "Nic jeszcze nie naciśnięto"
 }

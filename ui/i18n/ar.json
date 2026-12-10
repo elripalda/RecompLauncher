@@ -4078,5 +4078,9 @@
   "Lower": "أخفض",
   "Higher": "أعلى",
  "Customization": "التخصيص",
- "How Big Picture mode looks": "شكل وضع Big Picture"
+ "How Big Picture mode looks": "شكل وضع Big Picture",
+ "Controller Test": "اختبار وحدة التحكم",
+ "The last buttons you pressed, and any press that came in twice": "آخر الأزرار التي ضغطتها، وأي ضغطة وصلت مرتين",
+ "Same press, left out": "الضغطة نفسها، تم تجاهلها",
+ "Nothing pressed yet": "لم يُضغط شيء بعد"
 }

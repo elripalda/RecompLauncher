@@ -13,8 +13,9 @@ const plain = (x) => JSON.parse(JSON.stringify(x));
 const tick = () => new Promise((r) => setImmediate(r));
 
 // home.js with a stand-in for Android: `answers` per HomePlugin command, every call kept in `calls`.
-function homeContext(os, answers = {}) {
+function homeContext(os, answers = {}, pageOs) {
   const calls = [];
+  const timers = [];
   const c = {
     S: { os, settings: { ui: {} } },
     calls,
@@ -30,9 +31,11 @@ function homeContext(os, answers = {}) {
     navigator: { onLine: true, connection: { type: 'wifi' } },
     document: { hidden: false, body: { classList: { contains: () => true } }, addEventListener: () => {}, querySelector: () => null },
     addEventListener: () => {},
-    setTimeout: () => 0,
+    timers,
+    setTimeout: (f, ms) => { timers.push(ms); return 0; },
     setInterval: () => 0,
   };
+  if (pageOs) c.__RL_OS__ = pageOs;
   c.window = c;
   vm.createContext(c);
   vm.runInContext(home, c);
@@ -52,6 +55,20 @@ test('On a PC nothing asks Android and nothing is on', async () => {
   assert.equal(c.homeMode.supported(), false);
   assert.equal(c.homeMode.on(), false);
   assert.equal(c.calls.length, 0);
+});
+
+// The core's answer (S.os) can come after home.js has loaded, most often on a phone's first start.
+// The system the core put on the page before any script still counts: the state is asked, and the
+// page says it's up for Safe Start.
+test('On Android it starts even when the core has not answered yet', async () => {
+  const c = homeContext('windows', ON, 'android');
+  await tick();
+  assert.ok(c.calls.some((x) => x[1] === 'state'));
+  assert.ok(c.timers.includes(4000));
+  assert.equal(c.homeMode.on(), true);
+  const pc = homeContext('windows', ON, 'windows');
+  await tick();
+  assert.equal(pc.calls.length, 0);
 });
 
 test('On Android the switch shows what Android says', async () => {

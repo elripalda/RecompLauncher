@@ -4078,5 +4078,9 @@
   "Lower": "Меньше",
   "Higher": "Больше",
  "Customization": "Оформление",
- "How Big Picture mode looks": "Как выглядит режим Big Picture"
+ "How Big Picture mode looks": "Как выглядит режим Big Picture",
+ "Controller Test": "Проверка геймпада",
+ "The last buttons you pressed, and any press that came in twice": "Последние нажатые кнопки и нажатия, пришедшие дважды",
+ "Same press, left out": "То же нажатие, пропущено",
+ "Nothing pressed yet": "Пока ничего не нажато"
 }
