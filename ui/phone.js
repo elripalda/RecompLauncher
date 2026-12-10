@@ -877,8 +877,8 @@
   // Settings is a short list of groups, each opening its own page (as Android's own Settings does):
   // one long page of everything was hard to find your way around. The rows are the same as before.
   const SET_GROUPS = [
-    { k: 'look', icon: 'brush', c: '#7c6cff', title: N_('Appearance'), line: N_('Theme, display size, vibration and the menu bar') },
-    { k: 'covers', icon: 'image', c: '#ff8a3d', title: N_('Covers and Names'), line: N_('Home rows, the Library view and how covers look') },
+    { k: 'look', icon: 'pen', c: '#7c6cff', title: N_('Appearance'), line: N_('Theme, display size, vibration and the menu bar') },
+    { k: 'covers', icon: 'layers', c: '#ff8a3d', title: N_('Covers and Names'), line: N_('Home rows, the Library view and how covers look') },
     { k: 'bp', icon: 'tv', c: '#2fb7ff', title: N_('Big Picture Mode'), line: N_('Controllers, the home screen and when it opens') },
     { k: 'cat', icon: 'catalog', c: '#23c483', title: N_('Catalog and Updates'), line: N_('The list of recomps, game updates and reviews') },
     { k: 'stor', icon: 'box', c: '#f5b928', title: N_('Storage'), line: N_('Your game copies and the space your games take') },
