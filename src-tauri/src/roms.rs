@@ -541,8 +541,8 @@ const CART_FOLDER_WORDS: [(&str, &str); 5] = [
 /// The folders an extracted Switch or Switch 2 game has to sit under, matched whole (any case).
 const SWITCH_FOLDERS: [(&str, &str); 3] = [("switch2", "switch2"), ("switch 2", "switch2"), ("switch", "switch")];
 
-/// Every folder name the scanner reads a console from, as (console, name): the disc words, then
-/// the Switch folders. "playstation" is the one name that fits two consoles (PS1 or PS2).
+/// Every folder name the scanner reads a console from, as (console, name): disc hints,
+/// cartridge-only hints, then Switch folders. "playstation" fits two consoles (PS1 or PS2).
 pub fn folder_names() -> Vec<(&'static str, &'static str)> {
     let words = FOLDER_WORDS.iter().map(|(name, console)| (*console, *name));
     let cartridge = CART_FOLDER_WORDS.iter().map(|(name, console)| (*console, *name));
