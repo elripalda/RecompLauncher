@@ -1,0 +1,31 @@
+// Android's Big Picture draws less: no blurred cover glow behind each cover, and a page coming in
+// animates only its first tiles one by one. PCs keep both.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
+const cellLine = tv.split('\n').find((l) => l.includes('return `<div class="tv-cell">${a.cover && !android()'));
+
+function cell(os) {
+  const c = vm.createContext({ S: { os }, cssUrl: String, media: String, thumbOf: (x) => x });
+  c.android = () => c.S.os === 'android';
+  const aura = cellLine.match(/\$\{a\.cover && !android\(\) \? (`<span class="aura"[^`]*`) : ''\}/)[1];
+  vm.runInContext(`this.f = (a) => a.cover && !android() ? ${aura} : ''`, c);
+  return c.f({ cover: 'c.jpg' });
+}
+
+test('no blurred glow behind the covers on Android, as before on a PC', () => {
+  assert.ok(cellLine, 'the cell line checks android()');
+  assert.equal(cell('android'), '');
+  assert.match(cell('windows'), /class="aura"/);
+});
+
+test('on Android only the first tiles of each row and grid come in one by one', () => {
+  assert.match(css, /html\.droid \.tv-stage\[class\*=tvx-\] \.tv-row>:nth-child\(n\+7\),html\.droid \.tv-stage\[class\*=tvx-\] :is\(\.tv-grid,\.tv-list\)>:nth-child\(n\+13\)\{animation:none\}/);
+  // The old Android-only aura rule went with the aura.
+  assert.doesNotMatch(css, /html\.droid \.tv-cell \.aura/);
+});
