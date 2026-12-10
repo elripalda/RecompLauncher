@@ -873,8 +873,10 @@
     const k = window.bannerKick ? bannerKick(a.id) : { label: '' };
     return k.label ? [k.label, k.fact].filter(Boolean).join(' · ') : '';
   }
+  // The line over a game's title: what's going on with it for you.
+  const heroKick = (a, g) => (S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played')));
   function heroText(a, g, home) {
-    const kick = S.running.has(a.id) ? t('Playing now') : S.updates[a.id] ? t('Update ready') : g ? (g.last_played ? tf('Played {when}', { when: ago(g.last_played) }) : t('In your library')) : bannerWords(a) || (a.featured ? t('Featured') : t('Most played'));
+    const kick = heroKick(a, g);
     const play = gamePlaytime(a);
     const meta = [a.game ? '' : originName(a.origin), g ? (play?.played_secs ? tf('{time} played', { time: fmtTime(play.played_secs) }) : '') : a.downloads ? tf('{n} downloads', { n: fmtN(a.downloads) }) : ''].filter(Boolean).join(' · ');
     const acts = home
@@ -941,7 +943,39 @@
     }
     // Wide: four Grid pictures across, the shape of a TV.
     if (v === 'wide') return grid(list, 'L', { min: 400, item: (a) => poster(a, 'L:' + a.id, '', 0, '', true) });
+    if (v === 'list') return listView(list);
     return grid(list, 'L');
+  }
+  // List: a row per game (its Grid picture, name and when you played it), and beside the list a
+  // panel with the game you're on, large. Moving along the list only changes the panel.
+  function listView(list) {
+    const at = list.find((a) => a.id === TV.listId) || list[0];
+    const rows = list.map((a) => {
+      const g = S.library[a.id], pic = gridArt(a) || wideArt(a);
+      const badge = S.running.has(a.id) ? t('Playing') : S.updates[a.id] ? t('Update') : '';
+      return `<button type="button" class="tv-item tv-lrow" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}"><span class="pic">${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}</span><span class="k">${esc(a.name)}<small>${esc(g ? timeLine(g) : a.game || '')}</small></span>${badge ? `<span class="tv-lbadge">${esc(badge)}</span>` : sreqBadge(a)}</button>`;
+    }).join('');
+    return `<div class="tv-lview"><div class="tv-list tv-lcol">${rows}</div><aside class="tv-lpane" id="tv-lpane" data-id="${esc(at.id)}">${listPane(at)}</aside></div>`;
+  }
+  // The List view's panel for one game: its art with its logo, what's going on with it, and a few facts.
+  function listPane(a) {
+    const g = S.library[a.id], art = wideArt(a);
+    const title = a.logo ? `<img class="logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}">` : `<h3>${esc(a.name)}</h3>`;
+    const based = a.game ? `<p class="tv-based"><span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}${a.origin ? ` · ${esc(originName(a.origin))}` : ''}</span></p>` : '';
+    const play = gamePlaytime(a);
+    const facts = [[t('Version'), g ? g.tag : storeVersion(a) ? window.verText(storeVersion(a)) : ''], [t('Played'), play && play.played_secs ? fmtTime(play.played_secs) : ''], [t('Size'), a.size]].filter(([, v]) => v);
+    return `<div class="art">${art ? `<img src="${esc(art)}" alt="" decoding="async">` : ''}${title}</div>
+      <div class="body"><p class="kick">${esc(heroKick(a, g))}</p>${based}${a.blurb ? `<p class="sum" dir="auto">${esc(a.blurb)}</p>` : ''}
+      ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<span><b>${esc(v)}</b>${esc(k)}</span>`).join('')}</div>` : ''}</div>`;
+  }
+  // The panel follows the row you move to.
+  function listFollow(el) {
+    TV.listId = el.dataset.hero;
+    const pane = $('#tv-lpane', root);
+    if (!pane || pane.dataset.id === TV.listId) return;
+    pane.dataset.id = TV.listId;
+    pane.innerHTML = listPane(libAppOf(TV.listId));
+    pane.classList.remove('swap'); void pane.offsetWidth; pane.classList.add('swap');
   }
   // Cover Flow, drawn every frame from one number: where along the row the view is. It glides to
   // the game you move to, however fast you go, so nothing jumps; each case's place comes from how
@@ -1637,7 +1671,7 @@
             return `<button type="button" class="tv-item" data-f data-key="s:monitor" data-tvact="monitor" data-val="${esc(now)}"><span class="k">${esc(t('Monitor'))}<small>${esc(now)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`;
           })()}
           <button type="button" class="tv-item" data-f data-key="s:size" data-tvact="size" data-seg="1" data-val="${esc(t(size))}"><span class="k">${esc(t('Size'))}<small>${esc(t('How big everything is in Big Picture mode'))}</small></span><span class="tv-seg">${[N_('Auto'), N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === size ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>
-          ${(() => { const v = { flow: 'Cover Flow', wide: 'Wide' }[(S.settings.ui || {}).tv_view] || 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${(() => { const v = { flow: 'Cover Flow', wide: 'Wide', list: 'List' }[(S.settings.ui || {}).tv_view] || 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide'), N_('List'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -2985,7 +3019,7 @@
     requestAnimationFrame(() => window.tvRails && window.tvRails());
     movePill();
     moveTabPill(!keep);
-    if (!keep || TV.view !== 'home') setTone(GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' && (S.settings.ui || {}).tv_view === 'flow' ? TV.flowId : null);
+    if (!keep || TV.view !== 'home') setTone(GAMEVIEWS.includes(v) ? TV.arg : v === 'home' ? TV.hero : v === 'library' ? libTone() : null);
     const pick = (k) => k && $(`.tv-stage:not(.leaving) > :not(.tv-sheet) [data-key="${CSS.escape(k)}"]`, root);
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
@@ -3024,6 +3058,8 @@
     else go(view, id || null);
   };
 
+  // The Library's colours: Cover Flow's and List's follow the game you're on, the grids' are the launcher's.
+  const libTone = () => ({ flow: TV.flowId, list: TV.listId })[(S.settings.ui || {}).tv_view] || null;
   const focused = () => $('.tv-stage:not(.leaving) [data-f].f', root);
   const r0 = (e) => e.getBoundingClientRect();
 
@@ -3045,6 +3081,7 @@
     }
     if (TV.view === 'gsettings' || TV.view === 'settings') setPanel(el);
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
+    if (el.classList.contains('tv-lrow')) { listFollow(el); settle(el, libAppOf(el.dataset.hero), instant); }
     keepInView(el, instant);
   }
   // The backdrop and the colours follow the game you stop on, not each one you pass: a change fades
@@ -3677,7 +3714,7 @@
     const ui = S.settings.ui || {};
     sfx('select');
     if (act === 'size') { await saveSettings({ tv_size: roll(['', 'small', 'medium', 'large'], S.settings.tv_size || '') }); TV.pill = null; TV.tabPill = null; }
-    else if (act === 'libview') await saveUi({ tv_view: roll(['', 'wide', 'flow'], ui.tv_view || '') });
+    else if (act === 'libview') await saveUi({ tv_view: roll(['', 'wide', 'list', 'flow'], ui.tv_view || '') });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
