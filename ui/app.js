@@ -6383,13 +6383,19 @@ function scrollAnchor(main) {
 // frames for 70 to 100 ms.
 function playEntrance(main, anim) {
   main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
-  if (S.away || document.hidden) return;
-  if (document.body.classList.contains('cpu-draw')) return;
+  if (S.away || document.hidden) return enterStill(main);
+  if (document.body.classList.contains('cpu-draw')) return enterStill(main);
   // Flush styles (not layout) so the entrance animation restarts.
   getComputedStyle(main).animationName;
   main.classList.add(anim);
   let i = 0;
   for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
+}
+// A page that comes in without its entrance. A game page's columns and play time bars also come in
+// by themselves (app.css paneIn and growUp), so they're held still in their own style, which a
+// redraw of the page keeps. A tab opened after that comes in as usual.
+function enterStill(main) {
+  for (const el of $$('.g-body > .stack, .g-body .bars i', main)) el.style.animation = 'none';
 }
 function render(keepScroll) {
   // Records set from an answer about one of a recomp's games go back on the recomp, and its games' records follow.

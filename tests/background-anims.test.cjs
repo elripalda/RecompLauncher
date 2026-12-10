@@ -171,14 +171,19 @@ test('nothing pauses every animation while out of sight any more', () => {
 // A page gone to while the window is minimized or hidden: WebKit holds its entrance until the window
 // is back and plays it then, so the page came in late. It's simply there instead.
 const entrance = app.match(/^function playEntrance\(main, anim\) \{[^]*?^\}$/m)[0];
-function enterWith({ away = false, hidden = false } = {}) {
+const enterStill = app.match(/^function enterStill\(main\) \{[^]*?^\}$/m)[0];
+// `held`: a game page's columns and play time bars, which come in by themselves.
+function enterWith({ away = false, hidden = false, held = [] } = {}) {
   const classes = new Set(['enter-game']);
   const main = { classList: {
     add: (c) => classes.add(c),
     remove: (...cs) => cs.forEach((c) => classes.delete(c))
   } };
-  const c = vm.createContext({ S: { away }, document: { hidden, body: { classList: { contains: () => false } } }, getComputedStyle: () => ({ animationName: 'none' }), $$: () => [] });
-  vm.runInContext(entrance, c);
+  const c = vm.createContext({
+    S: { away }, document: { hidden, body: { classList: { contains: () => false } } }, getComputedStyle: () => ({ animationName: 'none' }),
+    $$: (sel) => (sel === '.g-body > .stack, .g-body .bars i' ? held : [])
+  });
+  vm.runInContext(entrance + enterStill, c);
   c.playEntrance(main, 'enter');
   return [...classes];
 }
@@ -190,6 +195,20 @@ test('going to a page plays its entrance while the window can be seen', () => {
 test('a page gone to while the window is minimized or hidden has no entrance to play later', () => {
   assert.deepEqual(enterWith({ away: true }), []);
   assert.deepEqual(enterWith({ hidden: true }), []);
+});
+
+test('a game page gone to while the window is minimized or hidden holds its columns and bars still too', () => {
+  for (const opts of [{ away: true }, { hidden: true }]) {
+    const held = [{ style: {} }, { style: {} }];
+    enterWith({ ...opts, held });
+    assert.deepEqual(held.map((el) => el.style.animation), ['none', 'none']);
+  }
+});
+
+test('a game page gone to while the window can be seen lets its columns and bars come in', () => {
+  const held = [{ style: {} }, { style: {} }];
+  enterWith({ held });
+  assert.deepEqual(held.map((el) => el.style.animation), [undefined, undefined]);
 });
 
 test('every page drawn with an entrance goes through it', () => {
