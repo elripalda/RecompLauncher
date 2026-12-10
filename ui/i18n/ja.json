@@ -3921,5 +3921,19 @@
  "Home Rows": "ホームの列",
  "List": "リスト",
  "Covers, or each game's wide Grid picture": "カバー、または各ゲームの横長のGrid画像",
- "Covers, wide Grid pictures, or a list": "カバー、横長のGrid画像、またはリスト"
+ "Covers, wide Grid pictures, or a list": "カバー、横長のGrid画像、またはリスト",
+ "Cover Flow Layout": "Cover Flow のレイアウト",
+ "How the games either side of the one in front are laid out": "手前のゲームの両側に並ぶゲームの配置",
+ "Open|layout": "オープン",
+ "Flat|layout": "フラット",
+ "Arc|layout": "アーチ",
+ "Cover Flow Motion": "Cover Flow の動き",
+ "How the row moves when you go to another game": "別のゲームへ移るときの列の動き方",
+ "Spring|motion": "バネ",
+ "Snap|motion": "キビキビ",
+ "Ease|motion": "なめらか",
+ "Cover Flow Details": "Cover Flow の詳細",
+ "How your play time, achievements and size show under the game in front": "手前のゲームの下にプレイ時間、実績、サイズをどう表示するか",
+ "Icons|details": "アイコン",
+ "Pill|details": "ピル"
 }

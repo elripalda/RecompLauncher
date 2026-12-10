@@ -3922,5 +3922,19 @@
  "Home Rows": "صفوف الرئيسية",
  "List": "قائمة",
  "Covers, or each game's wide Grid picture": "أغلفة، أو صورة Grid العريضة لكل لعبة",
- "Covers, wide Grid pictures, or a list": "أغلفة، أو صور Grid عريضة، أو قائمة"
+ "Covers, wide Grid pictures, or a list": "أغلفة، أو صور Grid عريضة، أو قائمة",
+ "Cover Flow Layout": "تخطيط Cover Flow",
+ "How the games either side of the one in front are laid out": "كيف تُرتَّب الألعاب على جانبي اللعبة التي في المقدمة",
+ "Open|layout": "مفتوح",
+ "Flat|layout": "مسطّح",
+ "Arc|layout": "قوس",
+ "Cover Flow Motion": "حركة Cover Flow",
+ "How the row moves when you go to another game": "كيف يتحرك الصف عندما تنتقل إلى لعبة أخرى",
+ "Spring|motion": "نابض",
+ "Snap|motion": "سريع",
+ "Ease|motion": "سلس",
+ "Cover Flow Details": "تفاصيل Cover Flow",
+ "How your play time, achievements and size show under the game in front": "كيف يظهر وقت اللعب والإنجازات والحجم تحت اللعبة التي في المقدمة",
+ "Icons|details": "أيقونات",
+ "Pill|details": "شريط"
 }

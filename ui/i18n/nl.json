@@ -3921,5 +3921,19 @@
  "Home Rows": "Rijen op Start",
  "List": "Lijst",
  "Covers, or each game's wide Grid picture": "Hoezen, of de brede Grid-afbeelding van elke game",
- "Covers, wide Grid pictures, or a list": "Hoezen, brede Grid-afbeeldingen of een lijst"
+ "Covers, wide Grid pictures, or a list": "Hoezen, brede Grid-afbeeldingen of een lijst",
+ "Cover Flow Layout": "Cover Flow-indeling",
+ "How the games either side of the one in front are laid out": "Hoe de games aan weerszijden van de voorste worden neergezet",
+ "Open|layout": "Open",
+ "Flat|layout": "Plat",
+ "Arc|layout": "Boog",
+ "Cover Flow Motion": "Cover Flow-beweging",
+ "How the row moves when you go to another game": "Hoe de rij beweegt als je naar een andere game gaat",
+ "Spring|motion": "Verend",
+ "Snap|motion": "Vlot",
+ "Ease|motion": "Soepel",
+ "Cover Flow Details": "Cover Flow-details",
+ "How your play time, achievements and size show under the game in front": "Hoe je speeltijd, prestaties en grootte onder de game vooraan staan",
+ "Icons|details": "Pictogrammen",
+ "Pill|details": "Pil"
 }

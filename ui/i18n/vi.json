@@ -4041,5 +4041,19 @@
  "Home Rows": "Các hàng ở Trang chủ",
  "List": "Danh sách",
  "Covers, or each game's wide Grid picture": "Bìa, hoặc ảnh Grid rộng của từng trò chơi",
- "Covers, wide Grid pictures, or a list": "Bìa, ảnh Grid rộng, hoặc danh sách"
+ "Covers, wide Grid pictures, or a list": "Bìa, ảnh Grid rộng, hoặc danh sách",
+ "Cover Flow Layout": "Bố cục Cover Flow",
+ "How the games either side of the one in front are laid out": "Cách xếp các trò chơi ở hai bên trò chơi phía trước",
+ "Open|layout": "Mở rộng",
+ "Flat|layout": "Phẳng",
+ "Arc|layout": "Hình cung",
+ "Cover Flow Motion": "Chuyển động Cover Flow",
+ "How the row moves when you go to another game": "Cách hàng di chuyển khi bạn chuyển sang trò chơi khác",
+ "Spring|motion": "Đàn hồi",
+ "Snap|motion": "Nhanh",
+ "Ease|motion": "Mượt",
+ "Cover Flow Details": "Chi tiết Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Cách hiển thị thời gian chơi, thành tựu và kích thước bên dưới trò chơi ở phía trước",
+ "Icons|details": "Biểu tượng",
+ "Pill|details": "Viên"
 }

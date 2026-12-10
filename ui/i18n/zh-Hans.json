@@ -3922,5 +3922,19 @@
  "Home Rows": "主页行",
  "List": "列表",
  "Covers, or each game's wide Grid picture": "封面，或每个游戏的宽幅 Grid 图片",
- "Covers, wide Grid pictures, or a list": "封面、宽幅 Grid 图片或列表"
+ "Covers, wide Grid pictures, or a list": "封面、宽幅 Grid 图片或列表",
+ "Cover Flow Layout": "Cover Flow 布局",
+ "How the games either side of the one in front are laid out": "最前面那款游戏两侧的游戏如何排列",
+ "Open|layout": "展开",
+ "Flat|layout": "平铺",
+ "Arc|layout": "弧形",
+ "Cover Flow Motion": "Cover Flow 动效",
+ "How the row moves when you go to another game": "切换到另一款游戏时这一排如何移动",
+ "Spring|motion": "弹性",
+ "Snap|motion": "利落",
+ "Ease|motion": "平滑",
+ "Cover Flow Details": "Cover Flow 详情",
+ "How your play time, achievements and size show under the game in front": "前面那款游戏下方如何显示游戏时长、成就和大小",
+ "Icons|details": "图标",
+ "Pill|details": "胶囊"
 }

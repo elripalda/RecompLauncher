@@ -3921,5 +3921,19 @@
  "Home Rows": "홈 줄",
  "List": "목록",
  "Covers, or each game's wide Grid picture": "커버 또는 각 게임의 넓은 Grid 그림",
- "Covers, wide Grid pictures, or a list": "커버, 넓은 Grid 그림 또는 목록"
+ "Covers, wide Grid pictures, or a list": "커버, 넓은 Grid 그림 또는 목록",
+ "Cover Flow Layout": "Cover Flow 배치",
+ "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
+ "Open|layout": "펼침",
+ "Flat|layout": "평면",
+ "Arc|layout": "아치",
+ "Cover Flow Motion": "Cover Flow 움직임",
+ "How the row moves when you go to another game": "다른 게임으로 넘어갈 때 줄이 움직이는 방식",
+ "Spring|motion": "탄성",
+ "Snap|motion": "빠르게",
+ "Ease|motion": "부드럽게",
+ "Cover Flow Details": "Cover Flow 세부 정보",
+ "How your play time, achievements and size show under the game in front": "앞에 있는 게임 아래에 플레이 시간, 업적, 크기를 보여 주는 방식",
+ "Icons|details": "아이콘",
+ "Pill|details": "알약형"
 }

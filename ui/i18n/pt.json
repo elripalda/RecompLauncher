@@ -3921,5 +3921,19 @@
  "Home Rows": "Filas do Início",
  "List": "Lista",
  "Covers, or each game's wide Grid picture": "Capas, ou a imagem Grid larga de cada jogo",
- "Covers, wide Grid pictures, or a list": "Capas, imagens Grid largas ou uma lista"
+ "Covers, wide Grid pictures, or a list": "Capas, imagens Grid largas ou uma lista",
+ "Cover Flow Layout": "Disposição do Cover Flow",
+ "How the games either side of the one in front are laid out": "Como os jogos de cada lado do que está à frente ficam dispostos",
+ "Open|layout": "Aberto",
+ "Flat|layout": "Plano",
+ "Arc|layout": "Arco",
+ "Cover Flow Motion": "Movimento do Cover Flow",
+ "How the row moves when you go to another game": "Como a fila se move quando passas para outro jogo",
+ "Spring|motion": "Elástico",
+ "Snap|motion": "Rápido",
+ "Ease|motion": "Suave",
+ "Cover Flow Details": "Detalhes do Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Como o teu tempo de jogo, as tuas conquistas e o tamanho aparecem por baixo do jogo da frente",
+ "Icons|details": "Ícones",
+ "Pill|details": "Cápsula"
 }

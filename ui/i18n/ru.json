@@ -3922,5 +3922,19 @@
  "Home Rows": "Ряды Главной",
  "List": "Список",
  "Covers, or each game's wide Grid picture": "Обложки или широкая картинка Grid каждой игры",
- "Covers, wide Grid pictures, or a list": "Обложки, широкие картинки Grid или список"
+ "Covers, wide Grid pictures, or a list": "Обложки, широкие картинки Grid или список",
+ "Cover Flow Layout": "Расположение Cover Flow",
+ "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
+ "Open|layout": "Открытый",
+ "Flat|layout": "Плоский",
+ "Arc|layout": "Дуга",
+ "Cover Flow Motion": "Движение Cover Flow",
+ "How the row moves when you go to another game": "Как движется ряд, когда вы переходите к другой игре",
+ "Spring|motion": "Пружина",
+ "Snap|motion": "Быстро",
+ "Ease|motion": "Плавно",
+ "Cover Flow Details": "Подробности Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Как время в игре, достижения и размер показываются под игрой впереди",
+ "Icons|details": "Значки",
+ "Pill|details": "Капсула"
 }

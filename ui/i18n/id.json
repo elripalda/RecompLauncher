@@ -3921,5 +3921,19 @@
  "Home Rows": "Baris Beranda",
  "List": "Daftar",
  "Covers, or each game's wide Grid picture": "Sampul, atau gambar Grid lebar tiap game",
- "Covers, wide Grid pictures, or a list": "Sampul, gambar Grid lebar, atau daftar"
+ "Covers, wide Grid pictures, or a list": "Sampul, gambar Grid lebar, atau daftar",
+ "Cover Flow Layout": "Tata Letak Cover Flow",
+ "How the games either side of the one in front are laid out": "Bagaimana game di kedua sisi game paling depan disusun",
+ "Open|layout": "Terbuka",
+ "Flat|layout": "Datar",
+ "Arc|layout": "Lengkung",
+ "Cover Flow Motion": "Gerakan Cover Flow",
+ "How the row moves when you go to another game": "Bagaimana barisan bergerak saat kamu pindah ke game lain",
+ "Spring|motion": "Pegas",
+ "Snap|motion": "Cepat",
+ "Ease|motion": "Halus",
+ "Cover Flow Details": "Detail Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Bagaimana waktu bermain, pencapaian, dan ukuran tampil di bawah game yang di depan",
+ "Icons|details": "Ikon",
+ "Pill|details": "Pil"
 }
