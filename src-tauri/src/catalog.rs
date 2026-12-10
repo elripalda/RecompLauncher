@@ -275,6 +275,11 @@ pub fn apk_mismatch(read: &Value, pkg: &str, sig: &str) -> Option<String> {
         return Some(format!("the file is {got_pkg}, the list says {pkg}"));
     }
     let sigs: Vec<String> = read.get("sigs").and_then(Value::as_str).unwrap_or("").split(',').map(|x| x.trim().to_ascii_lowercase()).filter(|x| !x.is_empty()).collect();
+    // A file Android named no signer for is never taken as the developer's: it's turned down too,
+    // with a note that says so (the trail of a phone whose Android didn't read it showed "signed by ,").
+    if !sig.is_empty() && sigs.is_empty() {
+        return Some(format!("Android didn't say who signed the file, the list says {sig}"));
+    }
     if !sig.is_empty() && !sigs.iter().any(|x| x == &sig.to_ascii_lowercase()) {
         return Some(format!("signed by {}, the list says {sig}", sigs.join(",")));
     }
@@ -2082,6 +2087,10 @@ mod tests {
         assert_eq!(apk_mismatch(&read, "", ""), None);
         assert!(apk_mismatch(&read, "com.other", "ab12").is_some());
         assert!(apk_mismatch(&read, "com.dev.game", "ffff").is_some());
+        // No signer read: still turned down, and the note says why.
+        let unread = serde_json::json!({ "pkg": "com.dev.game", "sigs": "" });
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", "ab12").as_deref(), Some("Android didn't say who signed the file, the list says ab12"));
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", ""), None);
     }
 
     #[test]
