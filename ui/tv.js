@@ -2916,6 +2916,13 @@
     if (!TV.on || TV.booting) return;
     // A refresh while the camera is flying would cut it short: it waits until the game's page has landed.
     if (keep && TV.flying) { TV.later = true; return; }
+    // A phone or tablet: a refresh while a new page is still coming in (the list, a download or the
+    // app coming back often lands then) took the page under it away at once and cut the new one's
+    // way in short. It waits until the page is in.
+    clearTimeout(TV.inWait);
+    const inLeft = (TV.inUntil || 0) - performance.now();
+    if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
+    if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
