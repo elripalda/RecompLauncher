@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 
 // frame-meter.js in a sandbox: frames are run by hand at the times a test gives, and what the
 // counter shows, draws and writes to the trail is kept for the test to read. There's no timer in
@@ -48,7 +49,7 @@ function meter(opts = {}) {
     observe() { this.on = true; }
     disconnect() { this.on = false; }
   }
-  const S = { view: 'home' };
+  const S = { view: 'home', settings: opts.settings || {} };
   const ctx = vm.createContext({
     document, S, MutationObserver,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k]) : m)),
@@ -57,11 +58,13 @@ function meter(opts = {}) {
     cancelAnimationFrame: () => { frameCb = null; },
   });
   ctx.window = ctx;
-  if (opts.tv) ctx.tvWhere = () => ({ view: 'library' });
+  if (opts.tv) ctx.tvWhere = () => opts.tv;
+  // app.js's own applyFrameMeter, which runs before this file does.
+  if (opts.app) vm.runInContext(app.match(/^function applyFrameMeter\([^]*?^}/m)[0], ctx);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../ui/frame-meter.js'), 'utf8'), ctx);
   const box = () => body.children.find((c) => c.classList.contains('fmeter'));
   return {
-    S, document, notes, bars, box,
+    S, document, notes, bars, box, ctx,
     on: (v) => ctx.frameMeter(v),
     asks: () => rafAsks,
     waiting: () => !!frameCb,
@@ -196,11 +199,19 @@ test('the frame that built a page is that page\'s slowest', () => {
 });
 
 test('Big Picture\'s pages are named as its own', () => {
-  const m = meter({ tv: true });
+  const m = meter({ tv: { view: 'library', arg: null } });
   m.on(true);
   m.run(0, 800, 20);
   m.on(false);
   assert.match(m.notes[0].text, /^Frames on Big Picture library: /);
+});
+
+test('a game\'s page in Big Picture is named with its game', () => {
+  const m = meter({ tv: { view: 'game', arg: 'sm64' } });
+  m.on(true);
+  m.run(0, 800, 20);
+  m.on(false);
+  assert.match(m.notes[0].text, /^Frames on Big Picture game sm64: /);
 });
 
 test('hidden, it stops asking for frames', () => {
@@ -359,4 +370,46 @@ test('a frame shown as 50 ms isn\'t counted as over 50', () => {
   m.at(250.3);
   m.run(270.3, 1010.3, 20);
   assert.deepEqual(m.text().slice(1, 3), ['Slowest frame: 50 ms', 'Slow frames: 0']);
+});
+
+test('going from one game\'s page to another\'s starts the numbers over', () => {
+  const m = meter();
+  m.on(true);
+  Object.assign(m.S, { view: 'game', arg: 'first' });
+  m.run(0, 400, 20);
+  m.at(600);
+  m.run(620, 800, 20);
+  m.S.arg = 'second';
+  m.run(820, 2000, 20);
+  assert.equal(m.notes[0].text, 'Frames on game first: 38 fps over 0.8 s, slowest 200 ms, 1 over 50 ms');
+  assert.deepEqual(m.text().slice(1, 3), ['Slowest frame: 20 ms', 'Slow frames: 0']);
+});
+
+test('after a gap that isn\'t counted, the frame count doesn\'t show frames from before it', () => {
+  const m = meter();
+  m.on(true);
+  m.run(0, 1000, 20);
+  m.at(12000);
+  assert.equal(m.text()[0], '0 fps');
+});
+
+test('turned on in Settings before its file runs, the counter comes on as it runs', () => {
+  // The settings came in first (app.js asks for them as it starts), when frameMeter wasn't there yet.
+  const m = meter({ app: true, settings: { ui: { frame_meter: true } } });
+  assert.ok(m.box());
+  assert.ok(m.waiting());
+});
+
+test('off in Settings, nothing comes on as its file runs', () => {
+  const m = meter({ app: true, settings: { ui: {} } });
+  assert.equal(m.box(), undefined);
+  assert.equal(m.asks(), 0);
+});
+
+test('settings that come in after its file runs turn it on, as before', () => {
+  const m = meter({ app: true });
+  assert.equal(m.box(), undefined);
+  m.S.settings = { ui: { frame_meter: true } };
+  m.ctx.applyFrameMeter();
+  assert.ok(m.box());
 });
