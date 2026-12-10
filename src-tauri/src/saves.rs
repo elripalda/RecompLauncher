@@ -324,7 +324,9 @@ fn is_save_file(name: &str, size: u64) -> bool {
 
 fn skip_dir(name: &str) -> bool {
     // An update's old files, set aside while it goes in, are never the player's saves.
-    name == crate::swap::FOLDER || NOT_SAVE_DIRS.contains(&name.to_lowercase().as_str())
+    name == crate::swap::FOLDER
+        || name.starts_with(".recomplauncher-savedir-")
+        || NOT_SAVE_DIRS.contains(&name.to_lowercase().as_str())
 }
 
 /// `*.sav` against a file name.
@@ -364,7 +366,7 @@ pub struct Entry {
 /// Every save file under a folder. Gives up (false) on a folder far too big to be a save place:
 /// more than WALK_MAX entries, or longer than WALK_SECS to look through (a slow or network drive).
 /// Links aren't followed, so a folder that links back into itself can't loop forever.
-fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<String>, budget: u64, secs: u64, strict: bool) -> bool {
+fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<String>, budget: u64, secs: u64, strict: bool, mut non_save: Option<&mut bool>) -> bool {
     let start = std::time::Instant::now();
     let mut seen = 0usize;
     let mut total = 0u64;
@@ -398,6 +400,12 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
             if m.is_dir() {
                 if !skip_dir(&name) && depth < 16 {
                     stack.push((p, depth + 1));
+                } else if skip_dir(&name) {
+                    if let Some(flag) = non_save.as_deref_mut() {
+                        *flag = true;
+                    } else if strict {
+                        return false;
+                    }
                 } else if strict {
                     return false;
                 }
@@ -405,12 +413,17 @@ fn walk(root: &Path, out: &mut Vec<(String, PathBuf, u64)>, release: &HashSet<St
             }
             let Ok(rel) = p.strip_prefix(root) else { continue };
             let rel = rel.to_string_lossy().replace('\\', "/");
+            if strict && (!m.is_file() || !plain_save_path(&rel) || root.join(&rel) != p) {
+                return false;
+            }
             if is_save_file(&name, m.len()) && !release.contains(&rel.to_lowercase()) {
-                if strict && (!m.is_file() || !plain_save_path(&rel) || root.join(&rel) != p || total + m.len() > budget) {
+                if strict && total + m.len() > budget {
                     return false;
                 }
                 total += m.len();
                 out.push((rel, p, m.len()));
+            } else if let Some(flag) = non_save.as_deref_mut() {
+                *flag = true;
             } else if strict {
                 return false;
             }
@@ -483,7 +496,7 @@ pub fn look(spots: &[Spot], g: &Installed) -> (Vec<Entry>, Vec<usize>) {
             let install = lower(&g.path);
             let is_install = place.trim_end_matches(['/', '\\']) == install.trim_end_matches(['/', '\\']);
             let skip = if rel_of_install && is_install { &release } else { &none };
-            if !walk(&p, &mut found, skip, SPOT_MAX, WALK_SECS, false) {
+            if !walk(&p, &mut found, skip, SPOT_MAX, WALK_SECS, false, None) {
                 too_big.push(i);
                 found.clear();
             }
@@ -1360,7 +1373,7 @@ pub fn manifest(zip_file: &Path) -> Option<Manifest> {
     read_manifest(zip_file)
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ShareFile {
     path: PathBuf,
     hash: String,
@@ -1375,24 +1388,168 @@ impl ShareFile {
     }
 }
 
-fn share_dir_files(path: &Path) -> Option<Vec<(String, PathBuf, u64)>> {
+struct DirScan {
+    files: Vec<(String, PathBuf, u64)>,
+    has_non_save: bool,
+}
+
+struct DirCandidate {
+    path: PathBuf,
+    files: Vec<(String, PathBuf, u64)>,
+}
+
+fn share_dir_scan(path: &Path, g: Option<&Installed>) -> Option<DirScan> {
     let mut files = Vec::new();
+    let mut has_non_save = false;
     match fs::symlink_metadata(path) {
         Ok(m) if m.is_dir() && !is_save_link(&m) => {
-            if !walk(path, &mut files, &HashSet::new(), SPOT_MAX, WALK_SECS, true) { return None; }
+            if !walk(path, &mut files, &HashSet::new(), SPOT_MAX, WALK_SECS, true, Some(&mut has_non_save)) {
+                return None;
+            }
+            if let Some(g) = g {
+                let before = files.len();
+                files.retain(|(_, abs, _)| share_path_allowed(g, abs));
+                if files.len() != before {
+                    has_non_save = true;
+                }
+            }
+            files.sort_by(|a, b| a.0.cmp(&b.0));
         }
         Err(e) if e.kind() == io::ErrorKind::NotFound => {}
         _ => return None,
     }
-    Some(files)
+    Some(DirScan { files, has_non_save })
 }
 
 fn share_path_allowed(g: &Installed, path: &Path) -> bool {
     !crate::inputs::excluded(g, path) && !g.files.iter().any(|f| lower(&g.path.join(f)) == lower(path))
 }
 
-/// Compare a save at one known location. A selected folder is a save set even when it has one slot.
-pub fn share_file(spot: &Spot, g: &Installed, peer: Option<&ShareFile>) -> Option<ShareFile> {
+fn build_share_dir(path: PathBuf, files: &[(String, PathBuf, u64)], allow_empty: bool) -> Option<ShareFile> {
+    if files.is_empty() && !allow_empty {
+        return None;
+    }
+    let mut modified = None;
+    let mut infos = Vec::new();
+    for (rel, abs, size) in files {
+        modified = modified.max(Some(fs::metadata(abs).ok()?.modified().ok()?));
+        infos.push(FileInfo { spot: 0, rel: rel.clone(), size: *size, sha256: sha_file(abs).ok()? });
+    }
+    let hash = if infos.is_empty() { String::new() } else { set_hash(&infos) };
+    Some(ShareFile { path, hash, modified, is_dir: true })
+}
+
+/// Unwrap single-wrapper subfolders (like per-profile UUID folders) so outer save spots can match
+/// and sync the save structure inside without replacing the target's own folder name.
+fn dir_candidates(root: &Path, files: &[(String, PathBuf, u64)]) -> Vec<DirCandidate> {
+    let mut out = vec![DirCandidate { path: root.to_path_buf(), files: files.to_vec() }];
+    if files.is_empty() {
+        if let Ok(entries) = fs::read_dir(root) {
+            let mut sub: Option<PathBuf> = None;
+            for e in entries.flatten() {
+                let p = e.path();
+                let Ok(m) = fs::symlink_metadata(&p) else { return out };
+                let name = e.file_name().to_string_lossy().to_string();
+                if m.is_dir() && !is_save_link(&m) && !skip_dir(&name) {
+                    if sub.is_some() {
+                        return out;
+                    }
+                    sub = Some(p);
+                } else if !m.is_dir() && is_save_file(&name, m.len()) {
+                    return out;
+                }
+            }
+            if let Some(sub) = sub {
+                out.push(DirCandidate { path: sub, files: Vec::new() });
+            }
+        }
+        return out;
+    }
+    let mut cur_path = root.to_path_buf();
+    let mut cur_files = files.to_vec();
+    for _ in 0..4 {
+        let Some((first_seg, _)) = cur_files[0].0.split_once('/') else { break };
+        if !cur_files.iter().all(|(rel, _, _)| rel.split_once('/').is_some_and(|(s, _)| s == first_seg)) {
+            break;
+        }
+        cur_path = cur_path.join(first_seg);
+        cur_files = cur_files
+            .into_iter()
+            .filter_map(|(rel, abs, size)| rel.split_once('/').map(|(_, rest)| (rest.to_string(), abs, size)))
+            .collect();
+        out.push(DirCandidate { path: cur_path.clone(), files: cur_files.clone() });
+    }
+    out
+}
+
+/// Normalize short slot/index numbers (e.g. `slot_00` -> `slot_#`, `0.sav` -> `#.sav`) while keeping
+/// long profile/UUID digit sequences distinct so different profile folders aren't conflated with slots.
+fn normalize_save_pattern(rel: &str) -> String {
+    let lower = rel.to_lowercase();
+    let bytes = lower.as_bytes();
+    let mut out = String::with_capacity(lower.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_digit() {
+            let start = i;
+            while i < bytes.len() && bytes[i].is_ascii_digit() {
+                i += 1;
+            }
+            if i - start <= 4 {
+                out.push('#');
+            } else {
+                out.push_str(&lower[start..i]);
+            }
+        } else {
+            let ch = lower[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn compatible_save_score(src: &[(String, PathBuf, u64)], dst: &[(String, PathBuf, u64)]) -> Option<(usize, usize)> {
+    if dst.is_empty() {
+        return Some((0, 0));
+    }
+    let src_rels: HashSet<String> = src.iter().map(|(r, _, _)| r.to_lowercase()).collect();
+    let dst_rels: HashSet<String> = dst.iter().map(|(r, _, _)| r.to_lowercase()).collect();
+    let exact = src_rels.intersection(&dst_rels).count();
+    let src_pats: HashSet<String> = src.iter().map(|(r, _, _)| normalize_save_pattern(r)).collect();
+    let dst_pats: HashSet<String> = dst.iter().map(|(r, _, _)| normalize_save_pattern(r)).collect();
+    let common_pats: HashSet<&String> = src_pats.intersection(&dst_pats).collect();
+    let common = common_pats.len();
+    if common == 0 || (common * 2 <= src_pats.len() && common * 2 <= dst_pats.len()) {
+        return None;
+    }
+    let matched = src.iter().filter(|(r, _, _)| common_pats.contains(&normalize_save_pattern(r))).count()
+        + dst.iter().filter(|(r, _, _)| common_pats.contains(&normalize_save_pattern(r))).count();
+    Some((exact, matched))
+}
+
+fn match_dir_candidates<'a>(src_cands: &'a [DirCandidate], dst_cands: &'a [DirCandidate]) -> Option<(&'a DirCandidate, &'a DirCandidate)> {
+    if dst_cands[0].files.is_empty() {
+        return if dst_cands.len() >= 2 {
+            Some((src_cands.get(1).unwrap_or(&src_cands[0]), &dst_cands[1]))
+        } else {
+            Some((&src_cands[0], &dst_cands[0]))
+        };
+    }
+    let mut best: Option<((isize, usize, usize, isize), usize, usize)> = None;
+    for (i, s) in src_cands.iter().enumerate() {
+        for (j, t) in dst_cands.iter().enumerate() {
+            let Some((exact, matched)) = compatible_save_score(&s.files, &t.files) else { continue };
+            let key = (-((i + j) as isize), exact, matched, -(i as isize));
+            if best.is_none_or(|(b, _, _)| key > b) {
+                best = Some((key, i, j));
+            }
+        }
+    }
+    best.map(|(_, i, j)| (&src_cands[i], &dst_cands[j]))
+}
+
+fn spot_dir_valid(spot: &Spot, g: &Installed) -> Option<PathBuf> {
     if !matches!(spot.from, "developer" | "catalog" | "player") { return None; }
     let place = resolve_for(&spot.template, g);
     let name = place.file_name()?.to_str()?;
@@ -1400,13 +1557,20 @@ pub fn share_file(spot: &Spot, g: &Installed, peer: Option<&ShareFile>) -> Optio
     if let Ok(install) = g.path.canonicalize() {
         if place.canonicalize().is_ok_and(|p| p == install) { return None; }
     }
-    let folder = spot.from == "player" || place.is_dir();
+    Some(place)
+}
+
+/// Compare a save at one known location. A selected folder is a save set even when it has one slot.
+pub fn share_file(spot: &Spot, g: &Installed, peer: Option<&ShareFile>) -> Option<ShareFile> {
+    let place = spot_dir_valid(spot, g)?;
+    let missing_dir = peer.is_some_and(|p| p.is_dir) && !place.exists() && place.extension().is_none();
+    let folder = spot.from == "player" || place.is_dir() || missing_dir;
     if !folder || peer.is_some_and(|p| !p.is_dir) {
         if peer.is_some_and(|p| p.is_dir) { return None; }
         let path = if folder {
             let name = peer?.path.file_name()?;
-            let files = share_dir_files(&place)?;
-            if !files.is_empty() && (files.len() != 1 || files[0].1 != place.join(name)) { return None; }
+            let scan = share_dir_scan(&place, Some(g))?;
+            if !scan.files.is_empty() && (scan.files.len() != 1 || scan.files[0].1 != place.join(name)) { return None; }
             place.join(name)
         } else {
             place
@@ -1425,31 +1589,42 @@ pub fn share_file(spot: &Spot, g: &Installed, peer: Option<&ShareFile>) -> Optio
         };
     }
     if holds_programs(&place) { return None; }
-    let files = share_dir_files(&place)?;
-    if files.is_empty() && peer.is_none() { return None; }
-    let mut modified = None;
-    let mut infos = Vec::new();
-    for (rel, abs, size) in files {
-        if !share_path_allowed(g, &place.join(&rel)) { return None; }
-        modified = modified.max(Some(fs::metadata(&abs).ok()?.modified().ok()?));
-        infos.push(FileInfo { spot: 0, rel, size, sha256: sha_file(&abs).ok()? });
-    }
-    let hash = if infos.is_empty() { String::new() } else { set_hash(&infos) };
-    Some(ShareFile { path: place, hash, modified, is_dir: true })
+    let scan = share_dir_scan(&place, Some(g))?;
+    let Some(peer) = peer else {
+        return build_share_dir(place, &scan.files, false);
+    };
+    let peer_scan = share_dir_scan(&peer.path, None)?;
+    if peer_scan.files.is_empty() { return None; }
+    let peer_root = [DirCandidate { path: peer.path.clone(), files: peer_scan.files }];
+    let dst_cands = dir_candidates(&place, &scan.files);
+    let (_, matched) = match_dir_candidates(&peer_root, &dst_cands)?;
+    build_share_dir(matched.path.clone(), &matched.files, true)
 }
 
 pub fn share_pair(spot: &Spot, g: &Installed, mut source: ShareFile) -> Option<(ShareFile, ShareFile)> {
-    if let Some(target) = share_file(spot, g, Some(&source)) {
+    if !source.is_dir {
+        let target = share_file(spot, g, Some(&source))?;
         return Some((source, target));
     }
-    let place = resolve_for(&spot.template, g);
-    if !source.is_dir || spot.from == "player" || place.is_dir() { return None; }
-    let files = share_dir_files(&source.path)?;
-    let [(rel, path, _)] = files.as_slice() else { return None };
-    if Path::new(rel).file_name()? != rel.as_str() { return None; }
-    source = ShareFile { path: path.clone(), hash: sha_file(path).ok()?, modified: source.modified, is_dir: false };
-    let target = share_file(spot, g, Some(&source))?;
-    Some((source, target))
+    let place = spot_dir_valid(spot, g)?;
+    if spot.from != "player" && !place.is_dir() && (place.is_file() || place.extension().is_some()) {
+        let scan = share_dir_scan(&source.path, None)?;
+        let [(rel, path, _)] = scan.files.as_slice() else { return None };
+        if Path::new(rel).file_name()? != rel.as_str() { return None; }
+        source = ShareFile { path: path.clone(), hash: sha_file(path).ok()?, modified: source.modified, is_dir: false };
+        let target = share_file(spot, g, Some(&source))?;
+        return Some((source, target));
+    }
+    if holds_programs(&place) { return None; }
+    let src_scan = share_dir_scan(&source.path, None)?;
+    let dst_scan = share_dir_scan(&place, Some(g))?;
+    if src_scan.files.is_empty() { return None; }
+    let src_cands = dir_candidates(&source.path, &src_scan.files);
+    let dst_cands = dir_candidates(&place, &dst_scan.files);
+    let (src_pick, dst_pick) = match_dir_candidates(&src_cands, &dst_cands)?;
+    let resolved_src = build_share_dir(src_pick.path.clone(), &src_pick.files, false)?;
+    let resolved_dst = build_share_dir(dst_pick.path.clone(), &dst_pick.files, true)?;
+    Some((resolved_src, resolved_dst))
 }
 
 pub fn newer_save(source: &ShareFile, target: &ShareFile) -> bool {
@@ -1479,7 +1654,18 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             let man = read_manifest(&zip_path).ok_or_else(changed)?;
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
-            if man.hash != target.hash || set_hash(&man.files) != target.hash {
+            let place = resolve_for(&spot.template, g);
+            let prefix = target.path.strip_prefix(&place).ok().map(|p| p.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            let sub_files: Vec<FileInfo> = if prefix.is_empty() {
+                man.files.clone()
+            } else {
+                let slash = format!("{prefix}/");
+                man.files
+                    .iter()
+                    .filter_map(|f| f.rel.strip_prefix(&slash).map(|rest| FileInfo { spot: f.spot, rel: rest.to_string(), size: f.size, sha256: f.sha256.clone() }))
+                    .collect()
+            };
+            if man.hash != set_hash(&man.files) || set_hash(&sub_files) != target.hash {
                 return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
             }
             for file in &man.files {
@@ -1519,7 +1705,7 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
         }
         staged?;
     } else if source.is_dir && target.is_dir {
-        let src_found = share_dir_files(&source.path).ok_or_else(changed)?;
+        let src_found = share_dir_scan(&source.path, None).ok_or_else(changed)?.files;
         let parent = target.path.parent().ok_or_else(changed)?;
         fs::create_dir_all(parent)?;
         let source_root = source.path.canonicalize()?;
@@ -1569,14 +1755,56 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             if share_file(spot, g, Some(source)).as_ref() != Some(target) {
                 return Err(changed());
             }
-            let moved = target.path.try_exists()?;
-            if moved { fs::rename(&target.path, &previous)?; }
-            if let Err(e) = fs::rename(&incoming, &target.path) {
-                if moved && fs::rename(&previous, &target.path).is_err() {
-                    keep_previous = true;
-                    return Err(Error::Msg(format!("The save could not be copied. The original is at {}.", previous.display())));
+            let dst_scan = share_dir_scan(&target.path, Some(g)).ok_or_else(changed)?;
+            if !dst_scan.has_non_save {
+                let moved = target.path.try_exists()?;
+                if moved { fs::rename(&target.path, &previous)?; }
+                if let Err(e) = fs::rename(&incoming, &target.path) {
+                    if moved && fs::rename(&previous, &target.path).is_err() {
+                        keep_previous = true;
+                        return Err(Error::Msg(format!("The save could not be copied. The original is at {}.", previous.display())));
+                    }
+                    return Err(e.into());
                 }
-                return Err(e.into());
+            } else {
+                fs::create_dir_all(&target.path)?;
+                let mut backed = Vec::new();
+                let mut placed = Vec::new();
+                let swap = (|| -> Result<(), Error> {
+                    for (rel, abs_dst, _) in &dst_scan.files {
+                        let prev = previous.join(rel);
+                        if let Some(p) = prev.parent() { fs::create_dir_all(p)?; }
+                        fs::rename(abs_dst, &prev)?;
+                        backed.push((abs_dst.clone(), prev));
+                        let mut cur = abs_dst.parent();
+                        while let Some(dir) = cur {
+                            if dir == target.path || fs::remove_dir(dir).is_err() { break; }
+                            cur = dir.parent();
+                        }
+                    }
+                    for (rel, _, _) in &src_found {
+                        let dest = target.path.join(rel);
+                        if let Some(p) = dest.parent() { fs::create_dir_all(p)?; }
+                        fs::rename(incoming.join(rel), &dest)?;
+                        placed.push(dest);
+                    }
+                    Ok(())
+                })();
+                if let Err(e) = swap {
+                    for dest in placed.iter().rev() {
+                        let _ = fs::remove_file(dest);
+                    }
+                    let mut restored = true;
+                    for (orig, prev) in backed.iter().rev() {
+                        if let Some(p) = orig.parent() { let _ = fs::create_dir_all(p); }
+                        if fs::rename(prev, orig).is_err() { restored = false; }
+                    }
+                    if !restored {
+                        keep_previous = true;
+                        return Err(Error::Msg(format!("The save could not be copied. The original is at {}.", previous.display())));
+                    }
+                    return Err(e);
+                }
             }
             Ok(())
         })();
@@ -2220,6 +2448,163 @@ mod tests {
         fs::write(&from.path, b"changed").unwrap();
         assert!(share_save(&d, "target", &to_spot, &target, &from, &to).is_err());
         assert_eq!(fs::read(&to.path).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    fn write_timed(path: &Path, bytes: &[u8], secs: u64) {
+        if let Some(p) = path.parent() {
+            fs::create_dir_all(p).unwrap();
+        }
+        let mut f = fs::File::create(path).unwrap();
+        f.write_all(bytes).unwrap();
+        f.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(secs)).unwrap();
+    }
+
+    #[test]
+    fn sharing_outer_folders_with_different_profile_uuids() {
+        let d = tmp("sharing-uuids");
+        let a = game(&d.join("longshot"));
+        let b = game(&d.join("nx2navi"));
+        let a_spot = Spot { template: "{install}/saves/save".into(), from: "developer" };
+        let b_spot = Spot { template: "{install}/game/profile/save".into(), from: "player" };
+        let a_uuid = a.path.join("saves/save/5a3c9e1f0b7d24680000000000000001");
+        let b_uuid = b.path.join("game/profile/save/00642c240a2a61b91ea6825bf65e977b");
+
+        write_timed(&a_uuid.join("account.sav"), b"acc-a", 3000);
+        write_timed(&a_uuid.join("slot_00/caption.sav"), b"cap-0", 3000);
+        write_timed(&a_uuid.join("slot_00/progress.sav"), b"prog-0", 3000);
+        write_timed(&a_uuid.join("slot_05/progress.sav"), b"prog-5", 3000);
+
+        write_timed(&b_uuid.join("account.sav"), b"acc-b", 1000);
+        write_timed(&b_uuid.join("slot_00/caption.sav"), b"cap-old", 1000);
+        write_timed(&b_uuid.join("slot_00/progress.sav"), b"prog-old", 1000);
+
+        let raw_a = share_file(&a_spot, &a, None).unwrap();
+        let (from, to) = share_pair(&b_spot, &b, raw_a).unwrap();
+        assert_eq!(from.path, a_uuid);
+        assert_eq!(to.path, b_uuid);
+        assert!(newer_save(&from, &to));
+
+        share_save(&d, "nx2navi", &b_spot, &b, &from, &to).unwrap();
+        assert!(!b.path.join("game/profile/save/5a3c9e1f0b7d24680000000000000001").exists());
+        assert_eq!(fs::read(b_uuid.join("slot_05/progress.sav")).unwrap(), b"prog-5");
+        assert_eq!(fs::read(b_uuid.join("slot_00/progress.sav")).unwrap(), b"prog-0");
+
+        let raw_a2 = share_file(&a_spot, &a, None).unwrap();
+        let (from2, to2) = share_pair(&b_spot, &b, raw_a2).unwrap();
+        assert!(!newer_save(&from2, &to2));
+
+        // Progressing further in B offers to sync back into A's UUID folder.
+        write_timed(&b_uuid.join("slot_06/progress.sav"), b"prog-6", 4000);
+        let raw_b = share_file(&b_spot, &b, None).unwrap();
+        let (back_from, back_to) = share_pair(&a_spot, &a, raw_b).unwrap();
+        assert_eq!(back_from.path, b_uuid);
+        assert_eq!(back_to.path, a_uuid);
+        assert!(newer_save(&back_from, &back_to));
+        share_save(&d, "longshot", &a_spot, &a, &back_from, &back_to).unwrap();
+        assert_eq!(fs::read(a_uuid.join("slot_06/progress.sav")).unwrap(), b"prog-6");
+
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sharing_outer_folder_to_uncreated_developer_folder() {
+        let d = tmp("sharing-uncreated-dev");
+        let source = game(&d.join("source"));
+        let target = game(&d.join("target"));
+        let spot_src = Spot { template: "{install}/saves/save".into(), from: "developer" };
+        let spot_dst = Spot { template: "{install}/game/profile/save".into(), from: "developer" };
+        write_timed(&source.path.join("saves/save/5a3c9e1f/account.sav"), b"acc", 2000);
+        write_timed(&source.path.join("saves/save/5a3c9e1f/slot_00/progress.sav"), b"prog", 2000);
+
+        let raw = share_file(&spot_src, &source, None).unwrap();
+        let (from, to) = share_pair(&spot_dst, &target, raw).unwrap();
+        assert!(to.is_dir);
+        assert_eq!(to.modified, None);
+        assert!(newer_save(&from, &to));
+
+        share_save(&d, "target", &spot_dst, &target, &from, &to).unwrap();
+        assert_eq!(fs::read(target.path.join("game/profile/save/5a3c9e1f/slot_00/progress.sav")).unwrap(), b"prog");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sharing_outer_folder_with_empty_profile_folder() {
+        let d = tmp("sharing-empty-uuid");
+        let source = game(&d.join("source"));
+        let target = game(&d.join("target"));
+        let spot_src = Spot { template: "{install}/saves/save".into(), from: "developer" };
+        let spot_dst = Spot { template: "{install}/game/profile/save".into(), from: "developer" };
+        write_timed(&source.path.join("saves/save/5a3c9e1f/account.sav"), b"acc", 2000);
+        write_timed(&source.path.join("saves/save/5a3c9e1f/slot_00/progress.sav"), b"prog", 2000);
+        let empty_uuid = target.path.join("game/profile/save/00642c24");
+        fs::create_dir_all(&empty_uuid).unwrap();
+
+        let raw = share_file(&spot_src, &source, None).unwrap();
+        let (from, to) = share_pair(&spot_dst, &target, raw).unwrap();
+        assert_eq!(to.path, empty_uuid);
+        share_save(&d, "target", &spot_dst, &target, &from, &to).unwrap();
+        assert_eq!(fs::read(empty_uuid.join("account.sav")).unwrap(), b"acc");
+        assert_eq!(fs::read(empty_uuid.join("slot_00/progress.sav")).unwrap(), b"prog");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sharing_rejects_incompatible_directory_formats() {
+        let d = tmp("sharing-incompatible");
+        let source = game(&d.join("source"));
+        let target = game(&d.join("target"));
+        let spot = Spot { template: "{install}/save".into(), from: "developer" };
+        write_timed(&source.path.join("save/5a3c/account.sav"), b"acc", 3000);
+        write_timed(&source.path.join("save/5a3c/slot_00/progress.sav"), b"prog", 3000);
+        write_timed(&target.path.join("save/0064/eeprom.eep"), b"eep", 1000);
+        write_timed(&target.path.join("save/0064/settings.bin"), b"cfg", 1000);
+
+        let raw = share_file(&spot, &source, None).unwrap();
+        assert!(share_pair(&spot, &target, raw).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sharing_preserves_non_save_files_in_outer_folder() {
+        let d = tmp("sharing-non-save");
+        let source = game(&d.join("source"));
+        let target = game(&d.join("target"));
+        let spot = Spot { template: "{install}/save".into(), from: "developer" };
+        write_timed(&source.path.join("save/slot_00/progress.sav"), b"new", 3000);
+        write_timed(&target.path.join("save/slot_00/progress.sav"), b"old", 1000);
+        write_timed(&target.path.join("save/deleted.sav"), b"gone", 1000);
+        write_timed(&target.path.join("save/logs/run.log"), b"log-data", 1000);
+        write_timed(&target.path.join("save/scratch.tmp"), b"tmp-data", 1000);
+
+        let raw = share_file(&spot, &source, None).unwrap();
+        let (from, to) = share_pair(&spot, &target, raw).unwrap();
+        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        assert_eq!(fs::read(target.path.join("save/slot_00/progress.sav")).unwrap(), b"new");
+        assert!(!target.path.join("save/deleted.sav").exists());
+        assert_eq!(fs::read(target.path.join("save/logs/run.log")).unwrap(), b"log-data");
+        assert_eq!(fs::read(target.path.join("save/scratch.tmp")).unwrap(), b"tmp-data");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sharing_matches_different_slot_numbers_without_unwrapping_slots() {
+        let d = tmp("sharing-slot-nums");
+        let source = game(&d.join("source"));
+        let target = game(&d.join("target"));
+        let spot = Spot { template: "{install}/save".into(), from: "developer" };
+        let src_uuid = source.path.join("save/5a3c9e1f0b7d24680000000000000001");
+        let tgt_uuid = target.path.join("save/00642c240a2a61b91ea6825bf65e977b");
+        write_timed(&src_uuid.join("slot_00/progress.sav"), b"slot0", 3000);
+        write_timed(&tgt_uuid.join("slot_01/progress.sav"), b"slot1", 1000);
+
+        let raw = share_file(&spot, &source, None).unwrap();
+        let (from, to) = share_pair(&spot, &target, raw).unwrap();
+        assert_eq!(from.path, src_uuid);
+        assert_eq!(to.path, tgt_uuid);
+        share_save(&d, "target", &spot, &target, &from, &to).unwrap();
+        assert_eq!(fs::read(tgt_uuid.join("slot_00/progress.sav")).unwrap(), b"slot0");
+        assert!(!tgt_uuid.join("slot_01").exists());
         let _ = fs::remove_dir_all(&d);
     }
 

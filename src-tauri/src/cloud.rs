@@ -2069,6 +2069,44 @@ pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>
     after_session(&app, &id).await
 }
 
+fn pick_share_offer<'a>(
+    target: &Installed,
+    target_spots: &[saves::Spot],
+    peers: &[(&'a Installed, Vec<saves::Spot>)],
+) -> Option<(&'a Installed, saves::ShareFile, saves::ShareFile, saves::Spot)> {
+    let target_spots: Vec<&saves::Spot> = target_spots.iter().filter(|s| !crate::door::is_door(&s.template)).collect();
+    if target_spots.is_empty() {
+        return None;
+    }
+    let mut best_peers: Vec<_> = peers
+        .iter()
+        .filter_map(|(g, peer_spots)| {
+            let sources: Vec<(usize, saves::ShareFile)> = peer_spots
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| !crate::door::is_door(&s.template))
+                .filter_map(|(i, spot)| saves::share_file(spot, g, None).map(|file| (i, file)))
+                .collect();
+            let mut best: Option<((bool, bool, Option<std::time::SystemTime>, Option<std::time::SystemTime>, std::cmp::Reverse<(usize, usize)>), saves::ShareFile, saves::ShareFile, saves::Spot)> = None;
+            for (src_idx, raw_src) in sources {
+                for (dst_idx, target_spot) in target_spots.iter().enumerate() {
+                    let Some((source, destination)) = saves::share_pair(target_spot, target, raw_src.clone()) else { continue };
+                    let key = (source.is_dir, destination.modified.is_some(), destination.modified, source.modified, std::cmp::Reverse((dst_idx, src_idx)));
+                    if best.as_ref().is_none_or(|(b, _, _, _)| key > *b) {
+                        best = Some((key, source, destination, (*target_spot).clone()));
+                    }
+                }
+            }
+            best.map(|(_, source, destination, spot)| (*g, source, destination, spot))
+        })
+        .collect();
+    best_peers.sort_unstable_by(|(a, af, _, _), (b, bf, _, _)| {
+        bf.modified.cmp(&af.modified).then_with(|| bf.is_dir.cmp(&af.is_dir)).then_with(|| a.id.cmp(&b.id))
+    });
+    let (g, source, destination, spot) = best_peers.into_iter().next()?;
+    saves::newer_save(&source, &destination).then_some((g, source, destination, spot))
+}
+
 /// Checks a catalog title's other installed recomps, or copies the one the player just approved.
 #[tauri::command]
 pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -> Res<Option<Value>> {
@@ -2093,29 +2131,13 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
             if !available(&id) || crate::STARTING.lock().unwrap().contains(&id) {
                 return None;
             }
-            let mut candidates: Vec<_> = peers.iter().filter_map(|g| {
-                if !available(&g.id) || crate::STARTING.lock().unwrap().contains(&g.id) {
-                    return None;
-                }
-                let spots = spots_of(&st, &g.id, g);
-                let [spot] = spots.as_slice() else { return None };
-                // The launcher's copy behind a save door isn't the game's saves until it's pulled.
-                if crate::door::is_door(&spot.template) {
-                    return None;
-                }
-                saves::share_file(spot, g, None).map(|file| (g, file))
-            }).collect();
-            candidates.sort_unstable_by(|(a, af), (b, bf)| bf.modified.cmp(&af.modified).then_with(|| a.id.cmp(&b.id)));
-            let spots = spots_of(&st, &id, &target);
-            let [spot] = spots.as_slice() else { return None };
-            if crate::door::is_door(&spot.template) {
-                return None;
-            }
-            let (g, source, destination) = candidates.into_iter().find_map(|(g, source)| {
-                let (source, destination) = saves::share_pair(spot, &target, source)?;
-                Some((g, source, destination))
-            })?;
-            saves::newer_save(&source, &destination).then(|| (g, source, destination, spot.clone()))
+            let peer_spots: Vec<(&Installed, Vec<saves::Spot>)> = peers
+                .iter()
+                .filter(|g| available(&g.id) && !crate::STARTING.lock().unwrap().contains(&g.id))
+                .map(|g| (g, spots_of(&st, &g.id, g)))
+                .collect();
+            let target_spots = spots_of(&st, &id, &target);
+            pick_share_offer(&target, &target_spots, &peer_spots)
         };
         let Some((g, source, destination, spot)) = offer() else {
             return unavailable();
@@ -3361,5 +3383,67 @@ mod android_tests {
     fn a_pc_never_reads_the_developers_android_save_places() {
         let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"]}});
         assert!(catalog_saves(&e, false).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod share_offer_tests {
+    use super::*;
+    use std::io::Write;
+    use std::time::{Duration, UNIX_EPOCH};
+
+    fn write_timed(p: &Path, data: &[u8], secs: u64) {
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let mut f = std::fs::File::create(p).unwrap();
+        f.write_all(data).unwrap();
+        f.set_modified(UNIX_EPOCH + Duration::from_secs(secs)).unwrap();
+    }
+
+    #[test]
+    fn multi_spot_peer_and_target_with_outer_uuid_folders_still_offer_to_sync() {
+        let root = std::env::temp_dir().join(format!("rl-share-offer-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let longshot = Installed { id: "longshot".into(), name: "Longshot".into(), path: root.join("longshot"), ..Default::default() };
+        let nx2navi = Installed { id: "nx2navi".into(), name: "NX2navi".into(), path: root.join("nx2navi"), ..Default::default() };
+
+        let ls_uuid = longshot.path.join("saves/save/5a3c9e1f0b7d24680000000000000001");
+        let nx_uuid = nx2navi.path.join("game/profile/save/00642c240a2a61b91ea6825bf65e977b");
+        write_timed(&ls_uuid.join("account.sav"), b"acc-ls", 3000);
+        write_timed(&ls_uuid.join("option.sav"), b"opt-ls", 3000);
+        write_timed(&ls_uuid.join("slot_00/caption.sav"), b"cap0-ls", 3000);
+        write_timed(&ls_uuid.join("slot_00/progress.sav"), b"prog0-ls", 3000);
+        write_timed(&ls_uuid.join("slot_12/progress.sav"), b"prog12-ls", 3000);
+        write_timed(&longshot.path.join("mouse_sens.txt"), b"1.0", 4000);
+
+        write_timed(&nx_uuid.join("account.sav"), b"acc-nx", 1000);
+        write_timed(&nx_uuid.join("option.sav"), b"opt-nx", 1000);
+        write_timed(&nx_uuid.join("slot_00/caption.sav"), b"cap0-nx", 1000);
+        write_timed(&nx_uuid.join("slot_00/progress.sav"), b"prog0-nx", 1000);
+
+        let ls_spots = vec![
+            saves::Spot { template: "{install}/saves/save".into(), from: "developer" },
+            saves::Spot { template: "{install}/legacy/save".into(), from: "developer" },
+            saves::Spot { template: "{install}/mouse_sens.txt".into(), from: "developer" },
+        ];
+        let nx_spots = vec![saves::Spot { template: "{install}/game/profile/save".into(), from: "player" }];
+
+        // Longshot -> NX2navi offers the directory save (not mouse_sens.txt).
+        let (peer, src, dst, spot) = pick_share_offer(&nx2navi, &nx_spots, &[(&longshot, ls_spots.clone())]).unwrap();
+        assert_eq!(peer.id, "longshot");
+        assert_eq!(src.when(), Some(3000));
+        assert_eq!(dst.when(), Some(1000));
+        assert_eq!(spot.template, "{install}/game/profile/save");
+
+        // Progressing in NX2navi offers NX2navi -> Longshot's existing saves/save spot (not legacy/save).
+        write_timed(&nx_uuid.join("slot_05/progress.sav"), b"prog5-nx", 5000);
+        let (peer, src, dst, spot) = pick_share_offer(&longshot, &ls_spots, &[(&nx2navi, nx_spots)]).unwrap();
+        assert_eq!(peer.id, "nx2navi");
+        assert_eq!(src.when(), Some(5000));
+        assert_eq!(dst.when(), Some(3000));
+        assert_eq!(spot.template, "{install}/saves/save");
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
