@@ -875,7 +875,7 @@
     if (st === 'soon') return `<button type="button" class="ph-btn pri" disabled>${esc(t('Coming Soon'))}</button>${saveBtn}`;
     if (st === 'get') return `<button type="button" class="ph-btn pri ph-press" data-act="install" data-id="${id}">${ic('downloads', 's')}${esc([t('Install'), sizeOf(a)].filter(Boolean).join(' · '))}</button>${saveBtn}`;
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
-    return `<button type="button" class="ph-btn pri" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] || 'Android' }))}</button>`;
+    return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;

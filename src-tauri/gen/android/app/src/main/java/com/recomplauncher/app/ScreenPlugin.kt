@@ -133,6 +133,7 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
   // controller is built in (a handheld like a Retroid or an Odin), which a plugged-in or Bluetooth
   // one is not. And how much the phone has to give: its memory in MB, whether Android counts it as
   // a low-memory phone, and its processor cores, so the phone layout can go easy on older phones.
+  // And its Android and processor types, for which games it can run.
   @Command
   fun device(invoke: Invoke) {
     val ret = JSObject()
@@ -154,6 +155,10 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       if (gamepad && stick && !external && !d.isVirtual) pad = true
     }
     ret.put("pad", pad)
+    // Which games this phone can run: its Android (API level) and the processor types it runs
+    // apps for, best first (catalog.rs android_needs).
+    ret.put("sdk", Build.VERSION.SDK_INT)
+    ret.put("abis", Build.SUPPORTED_ABIS.joinToString(","))
     invoke.resolve(ret)
   }
 

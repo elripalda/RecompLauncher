@@ -264,6 +264,79 @@ pub fn apk_mismatch(read: &Value, pkg: &str, sig: &str) -> Option<String> {
     None
 }
 
+/// The Android version a level of Android's API is known by ("11" for 30), as players know it.
+pub fn android_name(sdk: i64) -> String {
+    match sdk {
+        21 => "5.0".into(),
+        22 => "5.1".into(),
+        23 => "6".into(),
+        24 => "7".into(),
+        25 => "7.1".into(),
+        26 => "8".into(),
+        27 => "8.1".into(),
+        28 => "9".into(),
+        29 => "10".into(),
+        30 => "11".into(),
+        31 => "12".into(),
+        32 => "12L".into(),
+        ..=20 => "5".into(),
+        // 33 is Android 13, and each Android since has been one level up.
+        n => (n - 20).to_string(),
+    }
+}
+
+/// Why this phone can't run a game's Android app, or None when it can: the oldest Android the app
+/// says it runs on (`android_min_sdk`, read from its manifest by the website) against the phone's
+/// (`sdk`), and the processor types it has native code for (`android_abis`; none: it has no native
+/// code) against the phone's (`abis`, best first). Android itself won't install it otherwise: an
+/// app made for a newer Android can't even be read, and the phone had downloaded the whole game
+/// before it said "That file isn't an Android app". `{"android": "11"}` or `{"abi": true}`.
+pub fn android_needs(entry: &Value, sdk: i64, abis: &[String]) -> Option<Value> {
+    let min = entry.get("android_min_sdk").and_then(Value::as_i64).unwrap_or(0);
+    if sdk > 0 && min > sdk {
+        return Some(serde_json::json!({ "android": android_name(min) }));
+    }
+    let made_for: Vec<&str> = entry.get("android_abis").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if !abis.is_empty() && !made_for.is_empty() && !made_for.iter().any(|m| abis.iter().any(|a| a == m)) {
+        return Some(serde_json::json!({ "abi": true }));
+    }
+    None
+}
+
+/// The words a player is told when Install is pressed on a game `android_needs` says no to (the
+/// page shows its own, with the version).
+pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
+pub const ANDROID_WRONG_CHIP: &str = "This game isn't made for this phone's kind of processor.";
+
+/// Each Android game this phone can't run says so (`android_needs`), for the window to show in
+/// place of Install. Only on Android, where the list is the phone's own; the same entries on a PC
+/// are left as they are.
+fn mark_phone_fit(cat: &mut Value) {
+    #[cfg(target_os = "android")]
+    if let Some((sdk, abis)) = crate::android::phone() {
+        mark_fit(cat, sdk, &abis);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = cat;
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn mark_fit(cat: &mut Value, sdk: i64, abis: &[String]) {
+    for key in ["apps", "apps_min"] {
+        let Some(list) = cat.get_mut(key).and_then(Value::as_array_mut) else { continue };
+        for e in list.iter_mut() {
+            match android_needs(e, sdk, abis) {
+                Some(why) => e["android_needs"] = why,
+                None => {
+                    if let Some(o) = e.as_object_mut() {
+                        o.remove("android_needs");
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The sign-in sent with the list: only Android's needs it (testers only while Android is hidden).
 fn list_token(dir: &Path) -> Option<String> {
     if cfg!(target_os = "android") {
@@ -360,6 +433,7 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
 pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
+    mark_phone_fit(&mut cat);
     crate::boot::from_catalog(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
@@ -1987,6 +2061,32 @@ mod tests {
         assert_eq!(apk_mismatch(&read, "", ""), None);
         assert!(apk_mismatch(&read, "com.other", "ab12").is_some());
         assert!(apk_mismatch(&read, "com.dev.game", "ffff").is_some());
+    }
+
+    #[test]
+    fn android_games_this_phone_cant_run() {
+        let abis = vec!["arm64-v8a".to_string(), "armeabi-v7a".to_string()];
+        let game = |min: i64, made: Value| serde_json::json!({ "id": "g", "android_min_sdk": min, "android_abis": made });
+        // An app for Android 11 on an Android 10 phone (the Galaxy S9 report), and on Android 11.
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 29, &abis), Some(serde_json::json!({ "android": "11" })));
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 30, &abis), None);
+        // No native code, or code for one of the phone's processor types: fine. Only x86: not.
+        assert_eq!(android_needs(&game(24, serde_json::json!([])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["armeabi-v7a"])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["x86_64"])), 29, &abis), Some(serde_json::json!({ "abi": true })));
+        // Not known (an old list, or Android didn't say): nothing is held back.
+        assert_eq!(android_needs(&serde_json::json!({ "id": "g" }), 29, &abis), None);
+        assert_eq!(android_needs(&game(30, serde_json::json!(["x86_64"])), 0, &[]), None);
+        // Names players know.
+        assert_eq!((android_name(29), android_name(32), android_name(33), android_name(36), android_name(21)), ("10".into(), "12L".into(), "13".into(), "16".into(), "5.0".into()));
+        // Marked on the list, and taken off again once the phone can (an Android update).
+        let mut cat = serde_json::json!({ "apps": [game(30, serde_json::json!([])), game(21, serde_json::json!([]))], "apps_min": [game(31, serde_json::json!([]))] });
+        mark_fit(&mut cat, 29, &abis);
+        assert_eq!(cat["apps"][0]["android_needs"]["android"], "11");
+        assert!(cat["apps"][1].get("android_needs").is_none());
+        assert_eq!(cat["apps_min"][0]["android_needs"]["android"], "12");
+        mark_fit(&mut cat, 34, &abis);
+        assert!(cat["apps"][0].get("android_needs").is_none());
     }
 
     #[test]

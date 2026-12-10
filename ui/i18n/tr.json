@@ -3917,5 +3917,9 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Needs Android {version} or Newer": "Android {version} veya Daha Yenisi Gerekli",
+ "Not Made for This Phone": "Bu Telefon İçin Yapılmamış",
+ "This game needs a newer version of Android than this phone has.": "Bu oyun, bu telefondakinden daha yeni bir Android sürümü gerektiriyor.",
+ "This game isn't made for this phone's kind of processor.": "Bu oyun bu telefonun işlemci türü için yapılmamış."
 }

@@ -3917,5 +3917,9 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Needs Android {version} or Newer": "Android {version} 以降が必要",
+ "Not Made for This Phone": "このスマホには対応していません",
+ "This game needs a newer version of Android than this phone has.": "このゲームには、このスマホより新しいバージョンの Android が必要です。",
+ "This game isn't made for this phone's kind of processor.": "このゲームはこのスマホのプロセッサーの種類に対応していません。"
 }

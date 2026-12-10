@@ -3917,5 +3917,9 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Needs Android {version} or Newer": "ต้องใช้ Android {version} ขึ้นไป",
+ "Not Made for This Phone": "ไม่ได้ทำมาสำหรับโทรศัพท์นี้",
+ "This game needs a newer version of Android than this phone has.": "เกมนี้ต้องใช้ Android เวอร์ชันที่ใหม่กว่าที่โทรศัพท์นี้มี",
+ "This game isn't made for this phone's kind of processor.": "เกมนี้ไม่ได้ทำมาสำหรับหน่วยประมวลผลประเภทของโทรศัพท์นี้"
 }

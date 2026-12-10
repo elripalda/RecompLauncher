@@ -3917,5 +3917,9 @@
  "Report This Profile": "Laporkan Profil Ini",
  "Top Games": "Game Teratas",
  "Unlocked an achievement in {game}": "Membuka sebuah achievement di {game}",
- "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
+ "Needs Android {version} or Newer": "Perlu Android {version} atau Lebih Baru",
+ "Not Made for This Phone": "Tidak Dibuat untuk Ponsel Ini",
+ "This game needs a newer version of Android than this phone has.": "Game ini perlu versi Android yang lebih baru dari yang ada di ponsel ini.",
+ "This game isn't made for this phone's kind of processor.": "Game ini tidak dibuat untuk jenis prosesor ponsel ini."
 }

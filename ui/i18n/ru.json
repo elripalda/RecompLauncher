@@ -3918,5 +3918,9 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Needs Android {version} or Newer": "Нужен Android {version} или новее",
+ "Not Made for This Phone": "Не подходит для этого телефона",
+ "This game needs a newer version of Android than this phone has.": "Этой игре нужна более новая версия Android, чем на этом телефоне.",
+ "This game isn't made for this phone's kind of processor.": "Эта игра не рассчитана на тип процессора этого телефона."
 }

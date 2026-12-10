@@ -4037,5 +4037,9 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Needs Android {version} or Newer": "Cần Android {version} trở lên",
+ "Not Made for This Phone": "Không dành cho điện thoại này",
+ "This game needs a newer version of Android than this phone has.": "Trò chơi này cần phiên bản Android mới hơn bản trên điện thoại này.",
+ "This game isn't made for this phone's kind of processor.": "Trò chơi này không dành cho loại bộ xử lý của điện thoại này."
 }

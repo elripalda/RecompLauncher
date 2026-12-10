@@ -57,10 +57,25 @@ pub fn insets() -> Res<Value> {
 }
 
 /// What kind of screen the launcher is on: `{sw, pad}`, the screen's smaller side in the page's
-/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld).
+/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld), with the
+/// phone's Android (`sdk`) and processor types (`abis`, comma-separated, best first).
 pub fn device() -> Res<Value> {
     let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
     h.run_mobile_plugin::<Value>("device", json!({})).map_err(|e| Error::Msg(e.to_string()))
+}
+
+/// This phone's Android (its API level) and the processor types it runs apps for, best first, from
+/// `device`. Neither changes while the launcher runs, so Android is asked once. None until the
+/// window is ready, or when Android didn't say.
+pub fn phone() -> Option<(i64, Vec<String>)> {
+    static PHONE: OnceLock<(i64, Vec<String>)> = OnceLock::new();
+    if let Some(p) = PHONE.get() {
+        return Some(p.clone());
+    }
+    let d = device().ok()?;
+    let sdk = d.get("sdk").and_then(Value::as_i64).filter(|n| *n > 0)?;
+    let abis = d.get("abis").and_then(Value::as_str).unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+    Some(PHONE.get_or_init(|| (sdk, abis)).clone())
 }
 
 /// A light tick under the finger.
@@ -177,6 +192,14 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
+    }
+    // One this phone can't run is never downloaded: Android would turn it down after the whole
+    // game came down (an app for a newer Android can't even be read).
+    if let Some((sdk, abis)) = phone() {
+        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+            crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
+            return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
+        }
     }
     crate::trail::note(format!("Install {id} (Android): {repo} {tag}"));
     let rels: Vec<Release> = serde_json::from_value(crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?;

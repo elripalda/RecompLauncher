@@ -3918,5 +3918,9 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Needs Android {version} or Newer": "يتطلب Android {version} أو أحدث",
+ "Not Made for This Phone": "غير مصممة لهذا الهاتف",
+ "This game needs a newer version of Android than this phone has.": "تحتاج هذه اللعبة إلى إصدار Android أحدث من الموجود على هذا الهاتف.",
+ "This game isn't made for this phone's kind of processor.": "هذه اللعبة غير مصممة لنوع معالج هذا الهاتف."
 }

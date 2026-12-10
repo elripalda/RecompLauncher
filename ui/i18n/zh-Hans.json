@@ -3918,5 +3918,9 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Needs Android {version} or Newer": "需要 Android {version} 或更高版本",
+ "Not Made for This Phone": "不适用于此手机",
+ "This game needs a newer version of Android than this phone has.": "此游戏需要比此手机更新的 Android 版本。",
+ "This game isn't made for this phone's kind of processor.": "此游戏不适用于此手机的处理器类型。"
 }

@@ -3917,5 +3917,9 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Needs Android {version} or Newer": "Android {version} 이상 필요",
+ "Not Made for This Phone": "이 휴대폰용이 아님",
+ "This game needs a newer version of Android than this phone has.": "이 게임은 이 휴대폰보다 최신 버전의 Android가 필요합니다.",
+ "This game isn't made for this phone's kind of processor.": "이 게임은 이 휴대폰의 프로세서 종류용으로 만들어지지 않았습니다."
 }

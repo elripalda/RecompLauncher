@@ -3917,5 +3917,9 @@
  "Report This Profile": "Segnala Questo Profilo",
  "Top Games": "Giochi Principali",
  "Unlocked an achievement in {game}": "Ha sbloccato un obiettivo in {game}",
- "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra"
+ "Thank You, Ultra Supporters": "Grazie ai sostenitori Ultra",
+ "Needs Android {version} or Newer": "Richiede Android {version} o successivo",
+ "Not Made for This Phone": "Non fatto per questo telefono",
+ "This game needs a newer version of Android than this phone has.": "Questo gioco richiede una versione di Android più recente di quella di questo telefono.",
+ "This game isn't made for this phone's kind of processor.": "Questo gioco non è fatto per il tipo di processore di questo telefono."
 }

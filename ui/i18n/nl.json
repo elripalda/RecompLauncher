@@ -3917,5 +3917,9 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Needs Android {version} or Newer": "Vereist Android {version} of nieuwer",
+ "Not Made for This Phone": "Niet gemaakt voor deze telefoon",
+ "This game needs a newer version of Android than this phone has.": "Deze game heeft een nieuwere Android-versie nodig dan deze telefoon heeft.",
+ "This game isn't made for this phone's kind of processor.": "Deze game is niet gemaakt voor het soort processor van deze telefoon."
 }
