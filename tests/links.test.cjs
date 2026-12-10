@@ -221,3 +221,31 @@ test('a second link while the Uninstall window a link opened is up is left alone
   await follow(c, 'launch');
   assert.deepEqual(did.asked, ['Play Recompia?']);
 });
+
+test('a link waiting on the catalog is dropped when another link asks meanwhile', async () => {
+  const { c, did } = page();
+  const notes = [];
+  c.console = { info: (m) => notes.push(m) };
+  // A game only the fresh catalog has.
+  let fetched;
+  c.loadCatalog = () => new Promise((r) => { fetched = r; });
+  c.openLinkedGame({ action: 'launch', id: 'newgame' });
+  await settle();
+  installed(c);
+  let answer;
+  c.ask = (title) => { did.asked.push(title); return new Promise((r) => { answer = r; }); };
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, ['Play Recompia?']);
+  c.S.library.newgame = { id: 'newgame', name: 'Newgame' };
+  fetched();
+  await settle();
+  // No second question, no page change under the open one.
+  assert.deepEqual(did.asked, ['Play Recompia?']);
+  assert.deepEqual(did.went, [['game', 'recompia']]);
+  assert.equal(notes.length, 1);
+  // Closing the open one leaves no stale owner behind: the next link asks.
+  answer(null);
+  await settle();
+  await follow(c, 'launch');
+  assert.deepEqual(did.asked, ['Play Recompia?', 'Play Recompia?']);
+});

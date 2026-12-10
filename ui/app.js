@@ -11303,15 +11303,21 @@ T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
 // recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They
 // do nothing until the player says yes, so a link on a web page can't change their PC by itself.
 let linkWait = 0;
-// What a link has open: true while its question is up, or the Uninstall window it opened. Another
+// What a link has open: its question while it's up, or the Uninstall window it opened. Another
 // link meanwhile is left alone, so a page can't stack questions over the one the player is reading.
+// A link that waited (for the catalog, or the update check) looks again before it goes on.
 let linkOpen = null;
 function linkBusy() {
-  return linkOpen === true || !!(linkOpen && linkOpen.isConnected);
+  return !!(linkOpen && linkOpen.isConnected);
 }
 async function linkQuestion(title, html, buttons) {
-  linkOpen = true;
-  try { return await ask(title, html, buttons); } finally { linkOpen = null; }
+  // Its own mark: closing it clears only that, never a question another link has up.
+  const mine = { isConnected: true };
+  linkOpen = mine;
+  try { return await ask(title, html, buttons); } finally {
+    mine.isConnected = false;
+    if (linkOpen === mine) linkOpen = null;
+  }
 }
 async function linkAsk(action, id) {
   const lib = S.library[parentId(id)];
@@ -11372,6 +11378,8 @@ function openLinkedGame(link) {
       render(true);
       if (window.tvRefresh) window.tvRefresh();
     }
+    // Another link's question went up while this one waited: that one stays alone.
+    if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
     if (known()) {
       if (tv) window.tvGoto('game', id); else go('game', id);
       if (action !== 'open') linkAsk(action, id);
