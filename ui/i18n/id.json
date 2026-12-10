@@ -4016,5 +4016,10 @@
  "Black": "Hitam",
  "Blue": "Biru",
  "Your Picture|backdrop": "Gambarmu",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Di belakang Beranda dan Pustaka: latar bergerak dengan warna launcher, gambar game yang sedang kamu pilih, atau gambar milikmu sendiri"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Di belakang Beranda dan Pustaka: latar bergerak dengan warna launcher, gambar game yang sedang kamu pilih, atau gambar milikmu sendiri",
+ "Cover Flow Layout": "Tata Letak Cover Flow",
+ "How the games either side of the one in front are laid out": "Bagaimana game di kedua sisi game paling depan disusun",
+ "Open|layout": "Terbuka",
+ "Flat|layout": "Datar",
+ "Arc|layout": "Lengkung"
 }

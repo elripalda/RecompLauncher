@@ -658,7 +658,16 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 /* Cover Flow, as Porpoise lays it out: each game a block of tinted glass with real thickness (slices
    stacked behind its face), a rim round its edge, the cover set into it, and its reflection on the
    floor. The one in front glows. Drawn each frame from where the view is along the row. */
-.tv-flow{height:calc(var(--H,1080px) - 216px);margin:0;perspective:1500px;perspective-origin:50% 56%}
+.tv-flow{height:calc(var(--H,1080px) - 216px);margin:0;perspective:1200px;perspective-origin:50% 56%}
+/* Open (the default) looks from a little closer, so its turned cases read as turned; Flat and Arc
+   stand square to you and keep the wider view. */
+.tv-flow.lay-flat,.tv-flow.lay-arc{perspective:1500px}
+/* Arc's cases are cards fanned in a hand: thin, with no sides. They overlap the one in front, and
+   a side standing inside its face is drawn over it by Chromium (as with the back panel in #1314). */
+.tv-flow.lay-arc .wl{display:none}
+/* Cover Flow is exactly as tall as the page. Cases the curve of Arc carries low, and their
+   reflections, are cut at its edge (where the page cuts them anyway) instead of making it scroll. */
+.tv-flow{overflow-x:visible;overflow-y:clip}
 /* Case Color (Settings): the cases are black, or blue (Cover Flow's first look) for players who pick it.
    Each side's two colours run from its outer edge in. */
 .tv-flow{--cs-plate:#141518;--cs-rim:#3b3f46;--cs-front:#0b0c0e;--cs-wall:#191a1d;--cs-side:#3a3d43,#16171a;--cs-top:#4a4e55,#24262a;--cs-bottom:#121315,#0c0d0f;--cs-back:#0c0d0f}

@@ -4017,5 +4017,10 @@
  "Black": "Чорний",
  "Blue": "Синій",
  "Your Picture|backdrop": "Власне зображення",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "За Головною та бібліотекою: рухоме тло в кольорах лаунчера, зображення вибраної гри або власне зображення"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "За Головною та бібліотекою: рухоме тло в кольорах лаунчера, зображення вибраної гри або власне зображення",
+ "Cover Flow Layout": "Розташування Cover Flow",
+ "How the games either side of the one in front are laid out": "Як розташовані ігри обабіч передньої",
+ "Open|layout": "Відкритий",
+ "Flat|layout": "Плаский",
+ "Arc|layout": "Дуга"
 }

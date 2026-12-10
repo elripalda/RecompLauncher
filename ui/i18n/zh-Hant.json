@@ -4017,5 +4017,10 @@
  "Black": "黑色",
  "Blue": "藍色",
  "Your Picture|backdrop": "自己的圖片",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "首頁和收藏庫的背景：使用啟動器配色的動態背景、目前所選遊戲的圖片，或你自己的圖片"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "首頁和收藏庫的背景：使用啟動器配色的動態背景、目前所選遊戲的圖片，或你自己的圖片",
+ "Cover Flow Layout": "Cover Flow 版面",
+ "How the games either side of the one in front are laid out": "最前面那款遊戲兩側的遊戲如何排列",
+ "Open|layout": "展開",
+ "Flat|layout": "平鋪",
+ "Arc|layout": "弧形"
 }

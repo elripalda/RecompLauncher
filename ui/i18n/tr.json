@@ -4016,5 +4016,10 @@
  "Black": "Siyah",
  "Blue": "Mavi",
  "Your Picture|backdrop": "Kendi Resmin",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Ana sayfa ve Kitaplığın arkasında: başlatıcının renklerinde hareketli bir arka plan, üzerinde olduğun oyunun resmi ya da kendi resmin"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Ana sayfa ve Kitaplığın arkasında: başlatıcının renklerinde hareketli bir arka plan, üzerinde olduğun oyunun resmi ya da kendi resmin",
+ "Cover Flow Layout": "Cover Flow Düzeni",
+ "How the games either side of the one in front are laid out": "Öndeki oyunun iki yanındaki oyunların nasıl dizildiği",
+ "Open|layout": "Açık",
+ "Flat|layout": "Düz",
+ "Arc|layout": "Yay"
 }

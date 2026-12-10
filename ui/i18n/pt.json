@@ -4016,5 +4016,10 @@
  "Black": "Preto",
  "Blue": "Azul",
  "Your Picture|backdrop": "A tua imagem",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Por trás do Início e da biblioteca: um fundo em movimento com as cores do launcher, a imagem do jogo em que estás ou uma imagem tua"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Por trás do Início e da biblioteca: um fundo em movimento com as cores do launcher, a imagem do jogo em que estás ou uma imagem tua",
+ "Cover Flow Layout": "Disposição do Cover Flow",
+ "How the games either side of the one in front are laid out": "Como os jogos de cada lado do que está à frente ficam dispostos",
+ "Open|layout": "Aberto",
+ "Flat|layout": "Plano",
+ "Arc|layout": "Arco"
 }

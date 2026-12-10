@@ -4016,5 +4016,10 @@
  "Black": "ดำ",
  "Blue": "น้ำเงิน",
  "Your Picture|backdrop": "รูปภาพของคุณ",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "ด้านหลังหน้าแรกและคลัง: พื้นหลังเคลื่อนไหวในสีของตัวเปิดเกม ภาพของเกมที่คุณเลือกอยู่ หรือรูปภาพของคุณเอง"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "ด้านหลังหน้าแรกและคลัง: พื้นหลังเคลื่อนไหวในสีของตัวเปิดเกม ภาพของเกมที่คุณเลือกอยู่ หรือรูปภาพของคุณเอง",
+ "Cover Flow Layout": "รูปแบบ Cover Flow",
+ "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
+ "Open|layout": "แบบเปิด",
+ "Flat|layout": "แบบแบน",
+ "Arc|layout": "แบบโค้ง"
 }

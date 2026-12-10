@@ -4016,5 +4016,10 @@
  "Black": "ブラック",
  "Blue": "ブルー",
  "Your Picture|backdrop": "自分の画像",
- "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "ホームとライブラリの背景：ランチャーの色で動く背景、選択中のゲームの画像、または自分の画像"
+ "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "ホームとライブラリの背景：ランチャーの色で動く背景、選択中のゲームの画像、または自分の画像",
+ "Cover Flow Layout": "Cover Flow のレイアウト",
+ "How the games either side of the one in front are laid out": "手前のゲームの両側に並ぶゲームの配置",
+ "Open|layout": "オープン",
+ "Flat|layout": "フラット",
+ "Arc|layout": "アーチ"
 }
