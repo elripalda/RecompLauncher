@@ -49,7 +49,7 @@ function windowWithCore() {
     render: () => {},
     window: {},
   });
-  const src = block('function askCatalog(force) {') + block('function listMade(data) {') + line('let catOn = ') + block('async function loadCatalog(force, asked) {');
+  const src = block('function askCatalog(force) {') + block('function listMade(data) {') + line('let catOn = ') + line('let catGen = ') + block('async function loadCatalog(force, asked) {');
   vm.runInContext(src, ctx);
   const load = (force, asked) => vm.runInContext('loadCatalog', ctx)(force, asked);
   const ask = (force) => vm.runInContext('askCatalog', ctx)(force);
