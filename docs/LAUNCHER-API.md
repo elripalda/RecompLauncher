@@ -138,7 +138,8 @@ accounts are turned off on the website, and are rate limited per IP.
 - `POST ?a=events {install, events: [{kind, at, game, version, secs, code, detail}]}`: `session`
   (30 s or more), `crash` (closed in under 15 s with an error code), `install`, `update`, `error`,
   `uninstall`. Kept on the PC in `cache/events.json` and sent together 10 to 15 minutes after the
-  first one (or with the next hello), 200 at most.
+  first one (or with the next hello), 200 at most. A send that doesn't get through is tried again 10
+  to 15 minutes later while the launcher is open.
 - `POST ?a=recomp-request {a, install, url, note, version}`: Request a Recomp, from the Coming Soon
   page. `url` is a project link the launcher has already tidied (https, no sign-in, no trailing
   slash or `.git`, 300 characters at most) on GitHub or GitLab only: the player picks one and types
