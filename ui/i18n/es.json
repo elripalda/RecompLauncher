@@ -3961,5 +3961,15 @@
  "Purple": "Morado",
  "Orange": "Naranja",
  "Pink": "Rosa",
- "List": "Lista"
+ "List": "Lista",
+ "Home Rows": "Filas de Inicio",
+ "Pick which rows Home shows, and their order": "Elige qué filas muestra Inicio y en qué orden",
+ "Hidden": "Oculta",
+ "On Home": "En Inicio",
+ "The rows in the usual order, all shown": "Las filas en su orden habitual, todas visibles",
+ "Show on Home": "Mostrar en Inicio",
+ "Hide from Home": "Ocultar de Inicio",
+ "Move Up": "Subir",
+ "Move Down": "Bajar",
+ "Move to Top": "Mover arriba del todo"
 }

@@ -3962,5 +3962,15 @@
  "Purple": "紫色",
  "Orange": "橙色",
  "Pink": "粉色",
- "List": "列表"
+ "List": "列表",
+ "Home Rows": "主页行",
+ "Pick which rows Home shows, and their order": "选择主页显示哪些行，以及它们的顺序",
+ "Hidden": "已隐藏",
+ "On Home": "在主页上",
+ "The rows in the usual order, all shown": "按默认顺序，全部显示",
+ "Show on Home": "在主页显示",
+ "Hide from Home": "从主页隐藏",
+ "Move Up": "上移",
+ "Move Down": "下移",
+ "Move to Top": "移到顶部"
 }

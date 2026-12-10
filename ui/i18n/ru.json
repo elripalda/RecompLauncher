@@ -3962,5 +3962,15 @@
  "Purple": "Фиолетовый",
  "Orange": "Оранжевый",
  "Pink": "Розовый",
- "List": "Список"
+ "List": "Список",
+ "Home Rows": "Ряды Главной",
+ "Pick which rows Home shows, and their order": "Выберите, какие ряды показывает Главная и в каком порядке",
+ "Hidden": "Скрыт",
+ "On Home": "На Главной",
+ "The rows in the usual order, all shown": "Ряды в обычном порядке, все видны",
+ "Show on Home": "Показать на Главной",
+ "Hide from Home": "Скрыть с Главной",
+ "Move Up": "Выше",
+ "Move Down": "Ниже",
+ "Move to Top": "В самый верх"
 }

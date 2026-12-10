@@ -3961,5 +3961,15 @@
  "Purple": "Viola",
  "Orange": "Arancione",
  "Pink": "Rosa",
- "List": "Elenco"
+ "List": "Elenco",
+ "Home Rows": "Righe della Home",
+ "Pick which rows Home shows, and their order": "Scegli quali righe mostra la Home e in che ordine",
+ "Hidden": "Nascosta",
+ "On Home": "Nella Home",
+ "The rows in the usual order, all shown": "Le righe nell'ordine solito, tutte visibili",
+ "Show on Home": "Mostra nella Home",
+ "Hide from Home": "Nascondi dalla Home",
+ "Move Up": "Sposta su",
+ "Move Down": "Sposta giù",
+ "Move to Top": "Sposta in cima"
 }

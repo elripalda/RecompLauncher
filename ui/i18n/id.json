@@ -3961,5 +3961,15 @@
  "Purple": "Ungu",
  "Orange": "Oranye",
  "Pink": "Merah Muda",
- "List": "Daftar"
+ "List": "Daftar",
+ "Home Rows": "Baris Beranda",
+ "Pick which rows Home shows, and their order": "Pilih baris yang tampil di Beranda, dan urutannya",
+ "Hidden": "Disembunyikan",
+ "On Home": "Di Beranda",
+ "The rows in the usual order, all shown": "Baris dalam urutan biasa, semuanya tampil",
+ "Show on Home": "Tampilkan di Beranda",
+ "Hide from Home": "Sembunyikan dari Beranda",
+ "Move Up": "Pindah ke Atas",
+ "Move Down": "Pindah ke Bawah",
+ "Move to Top": "Pindah ke Paling Atas"
 }

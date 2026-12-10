@@ -3961,5 +3961,15 @@
  "Purple": "パープル",
  "Orange": "オレンジ",
  "Pink": "ピンク",
- "List": "リスト"
+ "List": "リスト",
+ "Home Rows": "ホームの列",
+ "Pick which rows Home shows, and their order": "ホームに表示する列と、その順番を選びます",
+ "Hidden": "非表示",
+ "On Home": "ホームに表示",
+ "The rows in the usual order, all shown": "いつもの順番で、すべての列を表示",
+ "Show on Home": "ホームに表示",
+ "Hide from Home": "ホームから隠す",
+ "Move Up": "上へ移動",
+ "Move Down": "下へ移動",
+ "Move to Top": "一番上へ"
 }

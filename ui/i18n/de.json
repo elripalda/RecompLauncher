@@ -3961,5 +3961,15 @@
  "Purple": "Lila",
  "Orange": "Orange",
  "Pink": "Rosa",
- "List": "Liste"
+ "List": "Liste",
+ "Home Rows": "Startseiten-Reihen",
+ "Pick which rows Home shows, and their order": "Wähle, welche Reihen die Startseite zeigt und in welcher Reihenfolge",
+ "Hidden": "Ausgeblendet",
+ "On Home": "Auf der Startseite",
+ "The rows in the usual order, all shown": "Die Reihen in der üblichen Reihenfolge, alle sichtbar",
+ "Show on Home": "Auf der Startseite zeigen",
+ "Hide from Home": "Von der Startseite ausblenden",
+ "Move Up": "Nach oben",
+ "Move Down": "Nach unten",
+ "Move to Top": "Ganz nach oben"
 }

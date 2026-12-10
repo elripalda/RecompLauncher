@@ -1650,5 +1650,15 @@
  "Purple": "Mauve",
  "Orange": "Orange",
  "Pink": "Rose",
- "List": "Liste"
+ "List": "Liste",
+ "Home Rows": "Rangées de l'Accueil",
+ "Pick which rows Home shows, and their order": "Choisissez les rangées affichées sur l'Accueil et leur ordre",
+ "Hidden": "Masquée",
+ "On Home": "Sur l'Accueil",
+ "The rows in the usual order, all shown": "Les rangées dans l'ordre habituel, toutes affichées",
+ "Show on Home": "Afficher sur l'Accueil",
+ "Hide from Home": "Masquer de l'Accueil",
+ "Move Up": "Monter",
+ "Move Down": "Descendre",
+ "Move to Top": "Mettre en haut"
 }

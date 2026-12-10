@@ -3961,5 +3961,15 @@
  "Purple": "Fioletowy",
  "Orange": "Pomarańczowy",
  "Pink": "Różowy",
- "List": "Lista"
+ "List": "Lista",
+ "Home Rows": "Rzędy Strony głównej",
+ "Pick which rows Home shows, and their order": "Wybierz, które rzędy pokazuje Strona główna i w jakiej kolejności",
+ "Hidden": "Ukryty",
+ "On Home": "Na Stronie głównej",
+ "The rows in the usual order, all shown": "Rzędy w zwykłej kolejności, wszystkie widoczne",
+ "Show on Home": "Pokaż na Stronie głównej",
+ "Hide from Home": "Ukryj na Stronie głównej",
+ "Move Up": "Przenieś w górę",
+ "Move Down": "Przenieś w dół",
+ "Move to Top": "Przenieś na górę"
 }

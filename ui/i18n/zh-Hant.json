@@ -3962,5 +3962,15 @@
  "Purple": "紫色",
  "Orange": "橙色",
  "Pink": "粉紅色",
- "List": "清單"
+ "List": "清單",
+ "Home Rows": "首頁列",
+ "Pick which rows Home shows, and their order": "選擇首頁顯示哪些列，以及它們的順序",
+ "Hidden": "已隱藏",
+ "On Home": "在首頁上",
+ "The rows in the usual order, all shown": "依預設順序，全部顯示",
+ "Show on Home": "在首頁顯示",
+ "Hide from Home": "從首頁隱藏",
+ "Move Up": "上移",
+ "Move Down": "下移",
+ "Move to Top": "移到最上方"
 }
