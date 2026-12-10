@@ -4073,5 +4073,7 @@
  "Wi-Fi": "WLAN",
  "Wi-Fi and battery beside the clock": "WLAN und Akku neben der Uhr",
  "Pick RecompLauncher, then Always.": "Wähle RecompLauncher, dann Immer.",
- "Home opens your device's own home screen again.": "Home öffnet wieder den eigenen Startbildschirm deines Geräts."
+ "Home opens your device's own home screen again.": "Home öffnet wieder den eigenen Startbildschirm deines Geräts.",
+  "Lower": "Verringern",
+  "Higher": "Erhöhen"
 }

@@ -97,6 +97,13 @@
 
   // ---------- small pieces ----------
   const ICON = {
+    apps: '<circle cx="5.5" cy="5.5" r="2"/><circle cx="12" cy="5.5" r="2"/><circle cx="18.5" cy="5.5" r="2"/><circle cx="5.5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="18.5" cy="12" r="2"/><circle cx="5.5" cy="18.5" r="2"/><circle cx="12" cy="18.5" r="2"/><circle cx="18.5" cy="18.5" r="2"/>',
+    wifi: '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.6a10 10 0 0 1 14 0M8.5 16.4a5 5 0 0 1 7 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/>',
+    wifiOff: '<path d="M2 2l20 20M8.5 16.4a5 5 0 0 1 7 0M5 12.6a10 10 0 0 1 5.2-2.7M16.7 10.6A10 10 0 0 1 19 12.6M2 8.8a15 15 0 0 1 4.4-2.8M10.7 5a15 15 0 0 1 11.3 3.8"/>',
+    bt: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+    vol: '<path d="M11 5 6 9H2v6h4l5 4zM15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>',
+    swap: '<path d="M7 4 3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     catalog: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
@@ -3093,11 +3100,13 @@
   // Settings, a game's full page (reviews, what it is, its README, notes and updates) and its menu.
   // Drawn over the phone layout, which waits underneath as it was.
   const BP_TABS = [['home', N_('Home')], ['library', N_('Library')], ['catalog', N_('Catalog')], ['downloads', N_('Downloads')], ['saves', N_('Saves')], ['ach', N_('Achievements')], ['settings', N_('Settings')]];
-  const BP_ICON = { home: 'home', library: 'library', catalog: 'catalog', downloads: 'downloads', saves: 'saves', ach: 'trophy', settings: 'settings' };
+  const BP_ICON = { apps: 'apps', home: 'home', library: 'library', catalog: 'catalog', downloads: 'downloads', saves: 'saves', ach: 'trophy', settings: 'settings' };
   const BP_STEP = 36;
   const GLYPHS = [['', N_('Automatic')], ['xbox', 'Xbox'], ['ps', 'PlayStation'], ['nintendo', 'Nintendo'], ['steam', 'Steam']];
-  const bpTabKey = () => BP_TABS[bp.tab][0];
-  const bpTabOf = (k) => BP_TABS.findIndex(([x]) => x === k);
+  // While the launcher is the device's home screen (home.js), an Apps section sits before Settings.
+  const bpTabs = () => (homeScreen() ? BP_TABS.slice(0, -1).concat([['apps', N_('Apps')], BP_TABS[BP_TABS.length - 1]]) : BP_TABS);
+  const bpTabKey = () => (bpTabs()[bp.tab] || bpTabs()[0])[0];
+  const bpTabOf = (k) => bpTabs().findIndex(([x]) => x === k);
   const dlIds = () => uniq([...Object.keys(S.jobs), ...Object.keys(S.paused || {})]);
   // Home's shelf: the player's own games first, then the week's top 10.
   function bpShelf() {
@@ -3137,8 +3146,13 @@
     // The score players gave it, in a word: on Home and on its page.
     const c = runTally((S.runCounts || {})[a.id]);
     const score = c.n ? `<span class="ph-bpscore ${rvTone(c.pct('runs'))}">${esc(tf('{pct}% say it plays great', { pct: c.pct('runs') }))} · ${esc(tn(c.n, '1 review', '{n} reviews'))}</span>` : '';
-    return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
-      <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
+    // Home, on the game still open behind the launcher after the Home button (home.js): Now Playing,
+    // with Resume and Close Game in place of Play and Details.
+    const now = !full && homeScreen() && window.homeMode.playing() === a.id;
+    const acts = now ? `<button type="button" class="ph-btn pri ph-press" data-bp="hmresume" data-id="${id}" data-key="now:go">${ic('play', 's')}${esc(t('Resume'))}</button><button type="button" class="ph-btn sec ph-press" data-bp="hmclose" data-id="${id}" data-key="now:x">${ic('x', 's')}${esc(t('Close Game'))}</button>`
+      : `<div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}`;
+    return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${now ? `<span class="ph-tag acc">${esc(t('Now Playing'))}</span>` : tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
+      <div class="ph-row ph-bpacts">${acts}</div>
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
   }
   function bpSide(a) {
@@ -3585,13 +3599,70 @@
       <div class="ph-bprow set" data-f data-key="s-ver"><span class="ph-col ph-grow"><span>${esc(tf('RecompLauncher {v}', { v: S.version || '' }))}</span><small>${esc(engine())}</small></span></div>
       <button type="button" class="ph-bprow ph-press" data-bp="exit" data-key="exitrow">${ic('phone', 's')}<span>${esc(t('Leave Big Picture Mode'))}</span></button></div></div>`;
   }
+  // ---------- Use as Home Screen (home.js) ----------
+  // While the launcher is the device's home screen: Wi-Fi, battery and the time in the top bar (a
+  // tap, or View on a controller, opens the Quick Menu), an Apps section for the device's other
+  // apps, and on Home the game that's still open behind it after the Home button, to go back to or close.
+  function hmStatus() {
+    if (!homeScreen()) return '';
+    const s = window.homeMode.stat(), show = window.homeMode.showStatus();
+    const net = s.offline ? ic('wifiOff', 's') : s.wifi ? ic('wifi', 's') : '';
+    const bat = s.battery == null ? '' : `<span class="b${s.charging ? ' chg' : ''}">${batIcon(s.battery)}${esc(tf('{pct}%', { pct: s.battery }))}</span>`;
+    const clock = new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
+    return `<button type="button" class="ph-bpst ph-press" data-bp="hmquick" data-key="hmst" aria-label="${esc(t('Quick Menu'))}">${show ? net + bat : ''}<span class="t">${esc(clock)}</span></button>`;
+  }
+  function batIcon(pct) {
+    const w = Math.max(1, Math.round(10 * pct / 100));
+    return `<svg class="ph-ic s" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="17" height="10" rx="2.2"/><path d="M22 11v2"/><rect x="4.2" y="9.2" width="${w}" height="5.6" rx="1" fill="currentColor" stroke="none"/></svg>`;
+  }
+  function bpApps() {
+    const v = window.homeMode.apps();
+    if (v.loading) { window.homeMode.loadApps(); return `<div class="ph-bpnone" data-key="none"><span class="ph-spin"></span><span>${esc(t('Loading…'))}</span></div>`; }
+    const pinned = new Set(window.homeMode.pins());
+    const tile = (x, k) => `<button type="button" class="ph-bpapp ph-press${pinned.has(x.pkg) ? ' pin' : ''}" data-bp="hmapp" data-pkg="${esc(x.pkg)}" data-key="${k}:${esc(x.pkg)}"><span class="ic">${x.icon ? `<img src="data:image/png;base64,${x.icon}" alt="" decoding="async">` : ''}</span><span class="nm" dir="auto">${esc(x.name)}</span></button>`;
+    const set = `<button type="button" class="ph-bpapp ph-press sys" data-bp="hmpanel" data-k="settings" data-key="app:settings"><span class="ic">${ic('settings')}</span><span class="nm">${esc(t('Android Settings'))}</span></button>`;
+    const used = window.homeMode.sortBy() === 'used';
+    const head = `<div class="ph-bphead" data-key="ah"><h2>${esc(t('Apps'))}</h2><span class="ph-mut">${esc(t('Everything else on your device. Press X to pin an app.'))}</span><span class="ph-grow"></span><button type="button" class="ph-chip ph-press" data-bp="hmsort" data-key="hmsort">${ic('sort', 's')}${esc(used ? t('Most Used') : t('A to Z'))}</button></div>`;
+    return `<div class="ph-bpscroll" data-key="apps">${head}<div class="ph-bpapps" data-key="pinned">${set}${v.pinned.map((x) => tile(x, 'p')).join('')}</div>
+      <div class="ph-bphead" data-key="ah2"><h2>${esc(used ? t('Most Used') : t('All Apps'))}</h2></div><div class="ph-bpapps" data-key="all">${v.all.map((x) => tile(x, 'a')).join('')}</div></div>`;
+  }
+  // The Quick Menu: Wi-Fi and Bluetooth open Android's own panels (apps can't turn them on or off),
+  // volume and brightness step here, and Android's notifications and Settings are a press away.
+  function hmQuick(again) {
+    const s = window.homeMode.stat();
+    const pct = (v) => esc(tf('{pct}%', { pct: Math.round(v * 100) }));
+    const vol = s.volumeMax ? (s.volume || 0) / s.volumeMax : 0;
+    const bri = s.brightness >= 0 ? s.brightness : s.deviceBrightness != null ? s.deviceBrightness : 0.5;
+    const item = (icon, label, sub, attr) => `<button type="button" class="ph-step ph-press" ${attr}>${ic(icon, 's')}<span class="ph-col ph-grow"><b>${esc(label)}</b><small>${esc(sub)}</small></span></button>`;
+    const step = (icon, label, v, key) => `<div class="ph-step ph-hmstep">${ic(icon, 's')}<span class="ph-col ph-grow"><b>${esc(label)}</b><small>${pct(v)}</small><i class="bar"><i style="width:${Math.round(v * 100)}%"></i></i></span><button type="button" class="ph-ibtn ph-press" data-bp="${key}" data-s="-1" data-key="${key}:-" aria-label="${esc(t('Lower'))}">−</button><button type="button" class="ph-ibtn ph-press" data-bp="${key}" data-s="1" data-key="${key}:+" aria-label="${esc(t('Higher'))}">+</button></div>`;
+    const head = `<h2 class="ph-disp">${esc(t('Quick Menu'))}</h2><p class="ph-mut">${esc([new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' })), s.battery != null ? tf('Battery {pct}%', { pct: s.battery }) : ''].filter(Boolean).join(' · '))}</p>`;
+    const html = head + item(s.offline ? 'wifiOff' : 'wifi', t('Wi-Fi'), s.offline ? t('Not connected') : s.wifi ? t('Connected') : t('Mobile data'), 'data-bp="hmpanel" data-k="wifi" data-key="q:wifi"')
+      + item('bt', t('Bluetooth'), t('Controllers, headphones and more'), 'data-bp="hmpanel" data-k="bluetooth" data-key="q:bt"')
+      + step('vol', t('Volume'), vol, 'hmvol') + step('sun', t('Brightness'), bri, 'hmbri')
+      + item('bell', t('Notifications'), t('Swipe down from the top of the screen'), 'data-bp="hmbars" data-key="q:bars"')
+      + item('settings', t('Android Settings'), t('Everything else on your device'), 'data-bp="hmpanel" data-k="settings" data-key="q:set"')
+      + item('swap', t('Device Home Screen'), t('Pick the home screen Home opens'), 'data-bp="hmpicker" data-key="q:home"');
+    if (again && P.sheet) { const f = bp && bp.sf; el.sheet.innerHTML = '<div class="ph-grab"></div>' + html; if (bp) { bp.sf = f; bpLight(false); } return; }
+    sheet(html);
+  }
+  window.phoneHomeRedraw = () => {
+    if (!bp || bp.busy) return;
+    if (!homeScreen() && bpTabKey() === 'apps') bp.tab = 0;
+    // Back from the Home button during a game: Home shows that game.
+    const id = homeScreen() && window.homeMode.playing();
+    if (id && appOf(id) && bpShelf().some((a) => a.id === id)) bp.focus = id;
+    bpDraw();
+  };
+  window.phoneHomeStatus = () => { const st = bp && el.bpin && $('.ph-bpst', el.bpin); if (st) st.outerHTML = hmStatus(); };
+
   function bpHTML() {
     const pad = bp.pad, k = bpTabKey();
     const back = `<button type="button" class="ph-btn sec sm ph-press ph-bpback" data-bp="back" data-key="back">${pad ? glyph('b') : ic('back', 's')}${esc(t('Back'))}</button>`;
     const n = dlIds().length;
-    const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${BP_TABS.map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
-    const hints = pad ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
-    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
+    const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${bpTabs().map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
+    // While it's the home screen, Wi-Fi, battery and the time take the hints' place in the top bar.
+    const hints = pad && !homeScreen() ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
+    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player ? back : tabs}<span class="ph-grow"></span>${hints}${hmStatus()}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
     let body;
     if (bp.player) body = bpPlayerHTML(bp.player);
     else if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
@@ -3601,6 +3672,7 @@
     else if (k === 'ach') body = bpAch();
     else if (k === 'saves') body = bpSaves();
     else if (k === 'settings') body = bpSettings();
+    else if (k === 'apps') body = bpApps();
     else body = bpGridHTML();
     return top + body;
   }
@@ -3862,6 +3934,16 @@
     switch (d.bp) {
       case 'tab': return bpTab(Number(d.i));
       case 'exit': return bpLeave();
+      case 'hmapp': buzz(); return window.homeMode.openApp(d.pkg);
+      case 'hmpanel': buzz(); if (P.sheet) closeSheet(); return window.homeMode.panel(d.k);
+      case 'hmquick': buzz(); return hmQuick();
+      case 'hmvol': buzz('tab'); await window.homeMode.volume(Number(d.s)); return P.sheet && hmQuick(true);
+      case 'hmbri': buzz('tab'); await window.homeMode.brightness(Number(d.s) * 0.1); return P.sheet && hmQuick(true);
+      case 'hmbars': closeSheet(); return window.homeMode.bars();
+      case 'hmpicker': closeSheet(); return window.homeMode.picker();
+      case 'hmresume': buzz(); return window.homeMode.resume(d.id);
+      case 'hmclose': buzz(); return window.homeMode.closeGame(d.id);
+      case 'hmsort': buzz('tab'); return window.homeMode.toggleSort();
       case 'back': return bpBack();
       case 'game': bp.player = ''; return bpGame(d.id);
       case 'player': if (window.achTV && window.achTV.isMine(d.id)) return; buzz(); bp.pback = bp.f; bp.player = d.id; bp.f = ''; return bpDraw();
@@ -3917,12 +3999,15 @@
       case 'b': bpBack(); break;
       case 'x': case 'y': {
         if (P.sheet) break;
+        // Apps: X pins the app in focus, Y sorts A to Z or most used first.
+        if (bpTabKey() === 'apps' && !bp.game && !bp.menu) { if (b === 'y') window.homeMode.toggleSort(); else if (cur && cur.dataset.pkg) window.homeMode.togglePin(cur.dataset.pkg); break; }
         const id = bp.menu ? '' : (cur && cur.dataset.id && (cur.dataset.bp === 'focus' || cur.dataset.bp === 'game') ? cur.dataset.id : bp.game || (bpTabKey() === 'home' ? bp.focus : ''));
         if (bp.menu) bpBack(); else if (id) bpMenu(id);
         break;
       }
-      case 'lb': case 'rb': if (!bp.game && !bp.menu && !P.sheet) bpTab((bp.tab + (b === 'rb' ? 1 : BP_TABS.length - 1)) % BP_TABS.length); break;
+      case 'lb': case 'rb': if (!bp.game && !bp.menu && !P.sheet) bpTab((bp.tab + (b === 'rb' ? 1 : bpTabs().length - 1)) % bpTabs().length); break;
       case 'menu': if (P.sheet) closeSheet(); bpTab(bpTabOf('settings')); break;
+      case 'view': if (homeScreen()) { if (P.sheet) closeSheet(); else hmQuick(); } break;
     }
     return true;
   }
@@ -4261,12 +4346,15 @@
   const homeScreen = () => !!(window.homeMode && window.homeMode.on());
   window.phoneHomeScreen = homeScreen;
   // The Home button: back to Home from wherever the phone layout was.
+  // The launcher's home on a phone is its own Big Picture mode: from the phone layout, Home opens it;
+  // in it, Home closes a sheet or steps back from a game's page (animated, one step), else goes to Home.
   window.phoneHomeGo = () => {
     if (!P.on) return;
-    // Big Picture's steps back are animated, one at a time: one step there. The phone layout closes
-    // a page per step, at once (a few at most are ever open).
-    if (bp) { bpBack(); return; }
-    for (let i = 0; i < 8 && back(); i++) { /* each step closes one page */ }
+    if (!bp) { bpEnter(false); return; }
+    if (bp.busy) return;
+    if (P.sheet) { closeSheet(); return; }
+    if (bp.game || bp.menu || bp.player) { bpBack(); return; }
+    if (bp.tab !== 0) bpTab(0);
   };
   window.phoneOn = () => P.on;
   window.phoneBack = back;

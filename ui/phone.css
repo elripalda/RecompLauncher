@@ -1332,3 +1332,23 @@ body.idle .ph-saver .ps-pic.drift,body.unfocused .ph-saver .ps-pic.drift{animati
 .ps-dots i{width:5px;height:5px;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .ps-dots i.on{width:16px;background:#F4F8FC}
 #phone.ph-lite .ph-saver,#phone.ph-lite .ph-saver *{transition:none!important}
+/* ---------- Use as Home Screen (home.js) in the phone's Big Picture ---------- */
+/* Wi-Fi, battery and the time in the top bar: a tap opens the Quick Menu. */
+.ph-bpst{display:flex;align-items:center;gap:10px;height:40px;padding:0 14px;border-radius:999px;background:rgba(11,18,32,.62);border:1px solid rgba(255,255,255,.14);color:#F4F8FC;font-size:14px;font-weight:600;white-space:nowrap}
+.ph-bpst .b{display:inline-flex;align-items:center;gap:4px}
+.ph-bpst .b.chg{color:#7CF29A}
+.ph-bpst .t{font-variant-numeric:tabular-nums}
+.ph-bpst .glyph{width:20px;height:20px}
+/* Apps: icons in a grid, Android Settings first; a pinned app marked with a dot. */
+.ph-bpapps{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:14px 12px;margin-bottom:14px}
+.ph-bpapp{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px 10px;border-radius:16px;background:rgba(255,255,255,.05);box-shadow:0 0 0 1px rgba(255,255,255,.07);color:inherit;min-width:0}
+.ph-bpapp .ic{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;overflow:hidden}
+.ph-bpapp .ic img{width:100%;height:100%;object-fit:contain}
+.ph-bpapp.sys .ic{background:rgba(20,31,51,.92);color:#F4F8FC}
+.ph-bpapp .nm{max-width:100%;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-bpapp.pin::after{content:"";position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--acc)}
+.ph-bp.pad .ph-bpapp.ph-bpon{outline:0;background:rgba(255,255,255,.12);box-shadow:0 0 0 3px var(--acc)}
+/* The Quick Menu's volume and brightness: a bar, then lower and higher. */
+.ph-hmstep .bar{display:block;height:4px;margin-top:6px;border-radius:2px;background:rgba(255,255,255,.14);overflow:hidden}
+.ph-hmstep .bar i{display:block;height:100%;background:var(--acc)}
+.ph-hmstep .ph-ibtn{width:40px;height:40px;font-size:22px;font-weight:700;flex:none}

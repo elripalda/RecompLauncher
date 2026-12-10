@@ -4073,5 +4073,7 @@
  "Wi-Fi": "Wi-Fi",
  "Wi-Fi and battery beside the clock": "Wi-Fi และแบตเตอรี่ข้างนาฬิกา",
  "Pick RecompLauncher, then Always.": "เลือก RecompLauncher แล้วเลือก ทุกครั้ง",
- "Home opens your device's own home screen again.": "ปุ่มโฮมจะเปิดหน้าจอหลักของอุปกรณ์อีกครั้ง"
+ "Home opens your device's own home screen again.": "ปุ่มโฮมจะเปิดหน้าจอหลักของอุปกรณ์อีกครั้ง",
+  "Lower": "ลด",
+  "Higher": "เพิ่ม"
 }
