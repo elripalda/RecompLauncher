@@ -188,7 +188,8 @@ test('wired in: buttons, the controller, leaving, the setting, and the page\'s r
   assert.match(src, /if \(saverClose\(\)\) return; \/\/ the screensaver up: any button only wakes it\n\s+\/\/ Holding Menu/);
   assert.match(src, /async function leave\(\) \{\n\s+saverClose\(\);/);
   // The Settings row itself (Off, 5, 10 or 30 min) is checked with the others in tv-seg-tap.test.cjs.
-  assert.match(src, /\$\{clockRow\(\)\}\n\s+\$\{\(\(\) => \{ const m = \['5', '10', '30'\]/);
+  // The row is on the Customization page (pageCustom), under Look.
+  assert.match(src, /function pageCustom\(\) \{[^]*?\$\{\(\(\) => \{ const m = \['5', '10', '30'\]/);
   const appSrc = ui('app.js');
   assert.match(appSrc, /window\.stirredAt = \(\) => lastStir;/);
   // While nothing is pressed the page's own code no longer finishes animations (app.css rests them, and

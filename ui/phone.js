@@ -154,6 +154,7 @@
     star: '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4-4.7-4.4 6.4-.8z"/>',
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+    brush: '<path d="M14.5 4.5 19.5 9.5 11 18l-5-5zM6 13l-2 2c-1 1-1 3-1 5 2 0 4 0 5-1l2-2"/>',
     notes: '<path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/>',
     sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
@@ -3539,7 +3540,7 @@
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
   // Settings: the phone layout's, and the big-screen Big Picture mode's, that matter on a phone.
-  function bpSettings() {
+  function bpSettings(custom) {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const head = (k, title) => `<h3 class="ph-bph3" data-key="sh:${k}">${esc(title)}</h3>`;
     const row = (title, sub, key, on, off) => `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${sw(key, on, off)}</div>`;
@@ -3547,12 +3548,31 @@
     const g = GLYPHS.find(([k]) => k === (ui().tv_glyphs || '')) || GLYPHS[0];
     const lang = (LANGS.find((l) => l[0] === ui().lang) || [])[1] || t('Same as Your Phone');
     const ups = updatesList().length;
+    // Customization: how Big Picture looks, on a page of its own (Back returns to Settings).
+    if (custom) return `<div class="ph-bpscroll" data-key="setc"><div class="ph-bpset">
+      ${head('look', t('Look'))}
+      ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
+      ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
+      ${go('image', t('Screensaver'), t('Your games\' art in 4K when nothing\'s been pressed for a while'), 'data-bp="saver" data-key="s-saver"', psMins() ? tf('{n} min', { n: psMins() }) : t('Off'))}
+      ${head('home', t('Home'))}
+      ${go('home', t('Home Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="bp" data-key="s-rows"')}
+      ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
+      ${head('covers', t('Covers and Names'))}
+      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', t(BP_VIEW_NAME[bpView()]))}
+      ${flowOn() ? `${go('layers', t('Cover Flow Layout'), t('How the games either side of the one in front are laid out'), 'data-bp="flowlay" data-key="s-flay"', tc(FLOW_NAMES.lay[flowLayKey()]))}
+      ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
+      ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
+      ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
+      ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
+      ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
+      ${row(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), 'gmedia', !!ui().game_media)}
+    </div></div>`;
     return `<div class="ph-bpscroll" data-key="set"><div class="ph-bpset">
       ${head('acc', t('Account'))}
       ${user ? go('user', tf('Signed in as {name}', { name: user.username }), t('Your saved games and reviews follow you.'), 'data-act="account-site" data-key="s-acc"') : go('user', t('Sign In'), t('Keep your saved games with your account, and write reviews.'), 'data-act="signin" data-key="s-acc"')}
       ${head('bp', t('Big Picture Mode'))}
       ${go('tv', t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), 'data-act="bpstyle-roll" data-key="s-style"', pref.bpStyle() === 'full' ? t('Full') : t('Phone'))}
-      ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
+      ${go('brush', t('Customization'), t('How Big Picture mode looks'), 'data-bp="custom" data-key="s-custom"')}
       ${row(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), 'bpstart', !!S.settings.start_in_tv)}
       ${window.homeMode && window.homeMode.supported() ? row(t('Use as Home Screen'), t('Press Home on your device and land here. Android asks once which home screen to use: pick RecompLauncher, then Always.'), 'homeon', window.homeMode.on()) : ''}
       ${go('pad', t('When a Controller Connects'), t('In the phone view: ask, switch to this view, or keep the phone view.'), 'data-act="padmode-roll" data-key="s-pad"', t(PAD_NAMES[pref.padMode()]))}
@@ -3560,19 +3580,6 @@
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
       ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
-      ${head('covers', t('Covers and Names'))}
-      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', t(BP_VIEW_NAME[bpView()]))}
-      ${flowOn() ? `${go('layers', t('Cover Flow Layout'), t('How the games either side of the one in front are laid out'), 'data-bp="flowlay" data-key="s-flay"', tc(FLOW_NAMES.lay[flowLayKey()]))}
-      ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
-      ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
-      ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
-      ${go('home', t('Home Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="bp" data-key="s-rows"')}
-      ${go('image', t('Screensaver'), t('Your games\' art in 4K when nothing\'s been pressed for a while'), 'data-bp="saver" data-key="s-saver"', psMins() ? tf('{n} min', { n: psMins() }) : t('Off'))}
-      ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
-      ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
-      ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
-      ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
-      ${row(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), 'gmedia', !!ui().game_media)}
       ${head('cat', t('Catalog and Updates'))}
       ${row(t('Hide AI-assisted Recomps'), t('They won\'t show in the Catalog'), 'hideai', !!S.settings.hide_ai)}
       ${go('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat" data-key="s-ref"')}
@@ -3666,7 +3673,7 @@
     const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${bpTabs().map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
     // While it's the home screen, Wi-Fi, battery and the time take the hints' place in the top bar.
     const hints = pad && !homeScreen() ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
-    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player ? back : tabs}<span class="ph-grow"></span>${hints}${hmStatus()}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
+    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player || bp.sub ? back : tabs}<span class="ph-grow"></span>${hints}${hmStatus()}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
     let body;
     if (bp.player) body = bpPlayerHTML(bp.player);
     else if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
@@ -3675,7 +3682,7 @@
     else if (k === 'downloads') body = bpDownloads();
     else if (k === 'ach') body = bpAch();
     else if (k === 'saves') body = bpSaves();
-    else if (k === 'settings') body = bpSettings();
+    else if (k === 'settings') body = bpSettings(bp.sub === 'custom');
     else if (k === 'apps') body = bpApps();
     else body = bpGridHTML();
     return top + body;
@@ -3883,7 +3890,7 @@
     const how = bp.game || bp.menu ? 'back' : i > bp.tab ? 'right' : 'left';
     buzz('tab');
     bpTurn(how, () => {
-      Object.assign(bp, { tab: i, game: '', menu: '', f: '', n: BP_STEP, low: false });
+      Object.assign(bp, { tab: i, game: '', menu: '', sub: '', f: '', n: BP_STEP, low: false });
       bpDraw();
       const sc = $('.ph-bpscroll', el.bpin);
       if (sc) sc.scrollTop = 0;
@@ -3919,6 +3926,7 @@
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches('input,textarea')) { document.activeElement.blur(); return true; }
     if (bp.player) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { player: '', f: bp.pback || '' }); bpDraw(); }); return true; }
     if (bp.menu) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }); return true; }
+    if (bp.sub && !bp.game) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { sub: '', f: bp.subback || '' }); bpDraw(); }); return true; }
     if (bp.game) {
       const b = bp.back || {};
       buzz('back');
@@ -3949,6 +3957,15 @@
       case 'hmclose': buzz(); return window.homeMode.closeGame(d.id);
       case 'hmsort': buzz('tab'); return window.homeMode.toggleSort();
       case 'back': return bpBack();
+      case 'custom':
+        bp.subback = bp.f;
+        buzz('open');
+        return bpTurn('deep', () => {
+          Object.assign(bp, { sub: 'custom', f: '' });
+          bpDraw();
+          const sc = $('.ph-bpscroll', el.bpin);
+          if (sc) sc.scrollTop = 0;
+        });
       case 'game': bp.player = ''; return bpGame(d.id);
       case 'player': if (window.achTV && window.achTV.isMine(d.id)) return; buzz(); bp.pback = bp.f; bp.player = d.id; bp.f = ''; return bpDraw();
       // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.

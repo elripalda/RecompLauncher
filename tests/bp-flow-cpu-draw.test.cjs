@@ -26,6 +26,7 @@ function coverFlow(classes) {
     $: () => null,
     $$: () => cases,
     lighter: () => false,
+    still: () => false,
     flowPaint: () => { seen.painted++; return true; },
     flowTick: () => {},
     flowStop: () => {},
