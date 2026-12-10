@@ -1446,7 +1446,7 @@
     const bar = pr && pr.target ? `<span class="ph-achpr"><i style="width:${Math.min(100, (pr.value / pr.target) * 100)}%"></i></span><small>${esc(tf('{n} of {total}', { n: fmtN(pr.value), total: fmtN(pr.target) }))}</small>` : '';
     const rate = full ? (((d.mine || {}).rarity || {})[id] || {}).rate : null;
     const rare = rate != null ? AT.rarityText(rate) : '';
-    return `<div class="ph-achrow${got ? ' got' : ''}">${ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
+    return `<div class="ph-achrow${got ? ' got' : ''}">${achIcon(x.icon, 36, !got) || ic('star', 's')}<span class="ph-col ph-grow"><b dir="auto">${esc(x.title || tf('Achievement {n}', { n: id }))}</b>${x.description ? `<small dir="auto">${esc(x.description)}</small>` : ''}${bar}${rare ? `<small>${esc(rare)}</small>` : ''}</span>${pts ? `<em>${esc(tf('{n} pts', { n: fmtN(pts) }))}</em>` : ''}</div>`;
   }
   function achSum(p, d) {
     return `<div class="ph-achsum"><b>${esc(tf('{n} of {total}', { n: p.got, total: p.of }))}</b>${d.total ? `<small>${esc(tf('{n} of {total} points', { n: fmtN(d.points || 0), total: fmtN(d.total) }))}</small>` : ''}</div><div class="ph-achbar${p.mastered ? ' gold' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${p.pct}"><i style="width:${p.pct}%"></i></div>`;
