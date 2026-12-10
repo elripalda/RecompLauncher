@@ -18,21 +18,23 @@ function classes(log, start = []) {
 }
 
 // playEntrance as app.js has it, on a page of `tiles` tiles, with the window drawing on the
-// processor or not. `log` has the style flush and the classes added, in order.
+// processor or not. `log` has the style flush and the classes added, in order. `held` are a game
+// page's columns and play time bars, which come in by themselves.
 function enter({ cpuDraw, tiles = 3, anim = 'enter', had = [] }) {
   const log = [];
   const main = { classList: classes(log, had) };
   const els = Array.from({ length: tiles }, () => ({ vars: {}, style: { setProperty(k, v) { this.owner.vars[k] = v; } } }));
   for (const el of els) el.style.owner = el;
+  const held = Array.from({ length: 3 }, () => ({ style: {} }));
   const c = vm.createContext({
     S: { away: false },
     document: { hidden: false, body: { classList: classes([], cpuDraw ? ['cpu-draw'] : []) } },
     getComputedStyle: () => { log.push('flush'); return {}; },
-    $$: () => els
+    $$: (sel) => (sel === '.g-body > .stack, .g-body .bars i' ? held : els)
   });
-  vm.runInContext(fn('playEntrance'), c);
+  vm.runInContext(fn('playEntrance') + fn('enterStill'), c);
   c.playEntrance(main, anim);
-  return { log, main, els };
+  return { log, main, els, held };
 }
 
 test('a PC drawing on the processor shows the page at once, without its entrance', () => {
@@ -49,6 +51,35 @@ test('a PC drawing on the processor leaves the tiles without an entrance order',
 test('a PC drawing on the processor takes off the entrance of the page before', () => {
   const { main } = enter({ cpuDraw: true, had: ['enter-game'] });
   assert.equal(main.classList.contains('enter-game'), false);
+});
+
+test('a PC drawing on the processor holds a game page\'s columns and play time bars still', () => {
+  const { held } = enter({ cpuDraw: true, anim: 'enter-game' });
+  assert.deepEqual(held.map((el) => el.style.animation), ['none', 'none', 'none']);
+});
+
+test('a PC drawing on its graphics card lets a game page\'s columns and bars come in', () => {
+  const { held } = enter({ cpuDraw: false, anim: 'enter-game' });
+  assert.deepEqual(held.map((el) => el.style.animation), [undefined, undefined, undefined]);
+});
+
+test('held still in their own style, they stay still when the page is drawn again', () => {
+  // morphNode as app.js has it, on an element whose own style the new markup doesn't have.
+  const node = (attrs) => {
+    const a = new Map(Object.entries(attrs));
+    return {
+      nodeType: 1, tagName: 'DIV',
+      get attributes() { return [...a].map(([name, value]) => ({ name, value })); },
+      hasAttribute: (k) => a.has(k), getAttribute: (k) => (a.has(k) ? a.get(k) : null),
+      setAttribute: (k, v) => a.set(k, String(v)), removeAttribute: (k) => a.delete(k),
+      classList: { contains: (c) => (a.get('class') || '').split(' ').includes(c), add() {} }
+    };
+  };
+  const c = vm.createContext({ morphKids() {}, document: { activeElement: null } });
+  vm.runInContext(fn('morphNode'), c);
+  const column = node({ class: 'stack', style: 'animation: none;' });
+  c.morphNode(column, node({ class: 'stack' }));
+  assert.equal(column.getAttribute('style'), 'animation: none;');
 });
 
 test('a PC drawing on its graphics card plays the entrance, styles flushed first so it starts again', () => {
