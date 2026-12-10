@@ -1843,11 +1843,16 @@
     TV.shot = i;
     let v = $('.tv-viewer', stage());
     if (!v) { v = document.createElement('div'); v.className = 'tv-viewer'; stage().append(v); }
+    // Opened again as it was closing (B, then A at once; or a click on the screenshots, which show
+    // at once where it's gone at once): it stays.
+    clearTimeout(v.gone);
+    v.classList.remove('out');
     const x = list[i];
     v.innerHTML = `<img src="${esc(fileSrc(x.path))}" alt="${esc(t('Screenshot'))}"><div class="tv-viewer-bar"><span><b>${esc(x.game)}</b> · ${esc(when(x.time))} · ${esc(tf('{i} of {n}', { i: i + 1, n: list.length }))}</span>
       <span class="tv-hints-inline"><span>${glyph('x')}${esc(t('Share'))}</span><span>${glyph('y')}${esc(t('Delete'))}</span><span>${glyph('b')}${esc(t('Back'))}</span></span></div>`;
   }
-  const closeShot = () => { const v = $('.tv-viewer', root); if (v) { v.classList.add('out'); setTimeout(() => v.remove(), 200); } TV.shot = null; };
+  // Closed, it goes once it has faded, unless it's opened again first.
+  const closeShot = () => { const v = $('.tv-viewer', root); if (v) { v.classList.add('out'); clearTimeout(v.gone); v.gone = setTimeout(() => v.remove(), 200); } TV.shot = null; };
   async function shotAct(name) {
     const list = shotsOf(TV.arg);
     const x = list[TV.shot];
