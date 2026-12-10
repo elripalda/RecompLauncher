@@ -55,7 +55,7 @@ test('the phone layout: Home Rows and a Wide Library view, kept with the setting
 
 test("the phone's Big Picture follows the full one's Home Row and Library View", () => {
   assert.match(phone, /const bpDockWide = \(\) => ui\(\)\.tv_dock === 'wide';/);
-  assert.match(phone, /const BP_VIEWS = \['', 'wide', 'flow'\];/);
+  assert.match(phone, /const BP_VIEWS = \['', 'wide', (?:'list', )?'flow'\];/);
   assert.match(phone, /<div class="ph-bpshelf\$\{wide \? ' wide' : ''\}"/);
   assert.match(phone, /case 'dockview': buzz\('tab'\); await save\('tv_dock', bpDockWide\(\) \? null : 'wide'\)/);
 });
