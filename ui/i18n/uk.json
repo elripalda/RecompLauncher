@@ -3936,5 +3936,11 @@
  "Cover Flow Details": "Подробиці Cover Flow",
  "How your play time, achievements and size show under the game in front": "Як час у грі, досягнення та розмір показуються під грою спереду",
  "Icons|details": "Значки",
- "Pill|details": "Капсула"
+ "Pill|details": "Капсула",
+ "Accent Color": "Колір акценту",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Колір кнопок і виділень. «Зображення гри» бере його з вибраної гри.",
+ "Teal": "Бірюзовий",
+ "Purple": "Фіолетовий",
+ "Orange": "Помаранчевий",
+ "Pink": "Рожевий"
 }

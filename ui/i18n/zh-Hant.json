@@ -3936,5 +3936,11 @@
  "Cover Flow Details": "Cover Flow 詳細資訊",
  "How your play time, achievements and size show under the game in front": "前面那款遊戲下方如何顯示遊玩時間、成就和大小",
  "Icons|details": "圖示",
- "Pill|details": "膠囊"
+ "Pill|details": "膠囊",
+ "Accent Color": "強調色",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "按鈕和醒目提示的顏色。選擇「遊戲圖片」時，取自目前所選的遊戲。",
+ "Teal": "青綠色",
+ "Purple": "紫色",
+ "Orange": "橙色",
+ "Pink": "粉紅色"
 }

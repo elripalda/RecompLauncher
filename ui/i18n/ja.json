@@ -3935,5 +3935,11 @@
  "Cover Flow Details": "Cover Flow の詳細",
  "How your play time, achievements and size show under the game in front": "手前のゲームの下にプレイ時間、実績、サイズをどう表示するか",
  "Icons|details": "アイコン",
- "Pill|details": "ピル"
+ "Pill|details": "ピル",
+ "Accent Color": "アクセントカラー",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "ボタンや強調表示の色。ゲームアートでは、選択中のゲームから色を取ります。",
+ "Teal": "ティール",
+ "Purple": "パープル",
+ "Orange": "オレンジ",
+ "Pink": "ピンク"
 }

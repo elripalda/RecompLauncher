@@ -3935,5 +3935,11 @@
  "Cover Flow Details": "Cover Flow Ayrıntıları",
  "How your play time, achievements and size show under the game in front": "Öndeki oyunun altında oynama süren, başarımların ve boyutun nasıl görüneceği",
  "Icons|details": "Simgeler",
- "Pill|details": "Kapsül"
+ "Pill|details": "Kapsül",
+ "Accent Color": "Vurgu Rengi",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Düğmelerin ve vurguların rengi. Oyun resmi, rengi üzerinde olduğun oyundan alır.",
+ "Teal": "Camgöbeği",
+ "Purple": "Mor",
+ "Orange": "Turuncu",
+ "Pink": "Pembe"
 }

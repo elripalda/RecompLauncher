@@ -3935,5 +3935,11 @@
  "Cover Flow Details": "Szczegóły Cover Flow",
  "How your play time, achievements and size show under the game in front": "Jak czas gry, osiągnięcia i rozmiar wyświetlają się pod grą z przodu",
  "Icons|details": "Ikony",
- "Pill|details": "Pigułka"
+ "Pill|details": "Pigułka",
+ "Accent Color": "Kolor akcentu",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "Kolor przycisków i wyróżnień. Grafika gry bierze go z gry, na której jesteś.",
+ "Teal": "Morski",
+ "Purple": "Fioletowy",
+ "Orange": "Pomarańczowy",
+ "Pink": "Różowy"
 }

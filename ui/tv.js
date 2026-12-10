@@ -413,6 +413,8 @@
     });
     return TONES[a.id];
   }
+  // The phone's own Big Picture (phone.js, Android) takes its Game Art accent from the same colours.
+  window.tvToneOf = toneOf;
   // The colours for the game in view (none: the launcher's own).
   function setTone(id) {
     TV.toneWant = id || null;

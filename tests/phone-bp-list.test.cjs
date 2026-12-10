@@ -30,6 +30,6 @@ test('the panel: when it was played, what it\'s based on, version, time played a
 
 test('the focused row has a ring, also in Optimization Mode (no shadows there)', () => {
   assert.match(css, /\.ph-bp\.pad \.ph-bplr\.ph-bpon\{outline:0;/);
-  assert.match(css, /#phone\.ph-lite \.ph-bp\.pad \.ph-bplr\.ph-bpon\{outline:3px solid #34F2E8;/);
+  assert.match(css, /#phone\.ph-lite \.ph-bp\.pad \.ph-bplr\.ph-bpon\{outline:3px solid (?:#34F2E8|var\(--acc\));/);
   assert.match(css, /\.ph-bplvp\{flex:0 0 42%;position:sticky;top:0;/);
 });

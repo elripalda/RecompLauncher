@@ -3935,5 +3935,11 @@
  "Cover Flow Details": "Cover Flow 세부 정보",
  "How your play time, achievements and size show under the game in front": "앞에 있는 게임 아래에 플레이 시간, 업적, 크기를 보여 주는 방식",
  "Icons|details": "아이콘",
- "Pill|details": "알약형"
+ "Pill|details": "알약형",
+ "Accent Color": "강조 색상",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "버튼과 강조 표시의 색상입니다. 게임 아트는 선택한 게임에서 색을 가져옵니다.",
+ "Teal": "청록",
+ "Purple": "보라",
+ "Orange": "주황",
+ "Pink": "분홍"
 }

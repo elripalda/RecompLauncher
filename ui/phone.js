@@ -3287,6 +3287,7 @@
       ${flowOn() ? `${go('layers', t('Cover Flow Layout'), t('How the games either side of the one in front are laid out'), 'data-bp="flowlay" data-key="s-flay"', tc(FLOW_NAMES.lay[flowLayKey()]))}
       ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
       ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
+      ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
       ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
@@ -3342,7 +3343,33 @@
     return top + body;
   }
   // The focused game's art fades in over the last one.
+  // Accent Color (Settings, shared with the full Big Picture mode): Game Art, the default, takes the
+  // colour of the game in view from its cover (the full one's own reading of it); Teal is the
+  // launcher's own; Purple, Orange and Pink stay put. It colours the focus rings, the main button
+  // and the small highlights.
+  const ACCENTS = { purple: { h: 268, s: 80 }, orange: { h: 28, s: 90 }, pink: { h: 330, s: 80 } };
+  const ACCENT_KEYS = ['', 'teal', 'purple', 'orange', 'pink'];
+  const ACCENT_NAME = { '': N_('Game Art'), teal: N_('Teal'), purple: N_('Purple'), orange: N_('Orange'), pink: N_('Pink') };
+  const accentKey = () => (ACCENT_KEYS.includes(ui().tv_accent) ? ui().tv_accent || '' : '');
+  function bpTone(a) {
+    const box = el.bp, want = a ? a.id : '';
+    if (!box) return;
+    box.dataset.tone = want;
+    const paint = (tn) => {
+      if (!bp || box.dataset.tone !== want) return;
+      box.classList.toggle('tone', !!tn);
+      if (!tn) { box.style.removeProperty('--acc'); box.style.removeProperty('--accg'); return; }
+      box.style.setProperty('--acc', `hsl(${tn.h} ${tn.s}% 64%)`);
+      box.style.setProperty('--accg', `hsl(${tn.h} ${tn.s}% 64% / .55)`);
+    };
+    const k = accentKey();
+    if (k === 'teal') return paint(null);
+    if (ACCENTS[k]) return paint(ACCENTS[k]);
+    if (!a || !window.tvToneOf) return paint(null);
+    window.tvToneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null), () => paint(null));
+  }
   function bpBg(a) {
+    bpTone(a);
     const box = el.bpbg, u = a ? pageArt(a) : '';
     if (!box || box.dataset.u === u) return;
     box.dataset.u = u;
@@ -3580,6 +3607,7 @@
       case 'flowlay': { buzz('tab'); const k = ['', 'flat', 'arc']; await save('tv_flow', k[(k.indexOf(flowLayKey()) + 1) % k.length] || null); return bpDraw(); }
       case 'flowmot': { buzz('tab'); const k = ['', 'snap', 'ease']; await save('tv_motion', k[(k.indexOf(flowMotion()) + 1) % k.length] || null); return bpDraw(); }
       case 'flowdet': buzz('tab'); await save('tv_details', flowDet() ? null : 'pill'); return bpDraw();
+      case 'accent': { buzz('tab'); await save('tv_accent', ACCENT_KEYS[(ACCENT_KEYS.indexOf(accentKey()) + 1) % ACCENT_KEYS.length] || null); return bpDraw(); }
       case 'dockview': buzz('tab'); await save('tv_dock', bpDockWide() ? null : 'wide'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).

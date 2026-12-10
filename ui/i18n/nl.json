@@ -3935,5 +3935,11 @@
  "Cover Flow Details": "Cover Flow-details",
  "How your play time, achievements and size show under the game in front": "Hoe je speeltijd, prestaties en grootte onder de game vooraan staan",
  "Icons|details": "Pictogrammen",
- "Pill|details": "Pil"
+ "Pill|details": "Pil",
+ "Accent Color": "Accentkleur",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "De kleur van knoppen en markeringen. Game-afbeelding neemt die over van de game waar je op staat.",
+ "Teal": "Blauwgroen",
+ "Purple": "Paars",
+ "Orange": "Oranje",
+ "Pink": "Roze"
 }

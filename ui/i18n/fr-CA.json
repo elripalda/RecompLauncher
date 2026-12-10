@@ -1644,5 +1644,11 @@
  "Cover Flow Details": "Détails de Cover Flow",
  "How your play time, achievements and size show under the game in front": "Comment ton temps de jeu, tes succès et la taille s'affichent sous le jeu en avant",
  "Icons|details": "Icônes",
- "Pill|details": "Pastille"
+ "Pill|details": "Pastille",
+ "Accent Color": "Couleur d'accent",
+ "The color of buttons and highlights. Game Art takes it from the game you're on.": "La couleur des boutons et des éléments mis en avant. Image du jeu la prend du jeu sélectionné.",
+ "Teal": "Sarcelle",
+ "Purple": "Mauve",
+ "Orange": "Orange",
+ "Pink": "Rose"
 }
