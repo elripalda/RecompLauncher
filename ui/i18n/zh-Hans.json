@@ -4082,5 +4082,13 @@
  "Controller Test": "手柄测试",
  "The last buttons you pressed, and any press that came in twice": "最近按下的按键，以及重复收到的按键",
  "Same press, left out": "同一次按键，已忽略",
- "Nothing pressed yet": "还没有按任何键"
+ "Nothing pressed yet": "还没有按任何键",
+ "Theme, display size, vibration and the menu bar": "主题、显示大小、振动和菜单栏",
+ "Home rows, the Library view and how covers look": "主页行、游戏库视图和封面样式",
+ "Controllers, the home screen and when it opens": "手柄、主屏幕以及何时打开",
+ "The list of recomps, game updates and reviews": "重编译列表、游戏更新和评价",
+ "Your game copies and the space your games take": "你的游戏副本和游戏占用的空间",
+ "Bold text, contrast, motion and Optimization Mode": "粗体文字、对比度、动画和优化模式",
+ "Report a problem, logs and what's shared": "报告问题、日志以及共享的内容",
+ "Language, Discord, the version and starting over": "语言、Discord、版本和重新开始"
 }

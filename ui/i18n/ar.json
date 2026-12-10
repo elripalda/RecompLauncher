@@ -4082,5 +4082,13 @@
  "Controller Test": "اختبار وحدة التحكم",
  "The last buttons you pressed, and any press that came in twice": "آخر الأزرار التي ضغطتها، وأي ضغطة وصلت مرتين",
  "Same press, left out": "الضغطة نفسها، تم تجاهلها",
- "Nothing pressed yet": "لم يُضغط شيء بعد"
+ "Nothing pressed yet": "لم يُضغط شيء بعد",
+ "Theme, display size, vibration and the menu bar": "المظهر وحجم العرض والاهتزاز وشريط القائمة",
+ "Home rows, the Library view and how covers look": "صفوف الرئيسية وعرض المكتبة وشكل الأغلفة",
+ "Controllers, the home screen and when it opens": "وحدات التحكم والشاشة الرئيسية ومتى يفتح",
+ "The list of recomps, game updates and reviews": "قائمة الريكومبات وتحديثات الألعاب والمراجعات",
+ "Your game copies and the space your games take": "نسخ ألعابك والمساحة التي تأخذها ألعابك",
+ "Bold text, contrast, motion and Optimization Mode": "خط عريض وتباين وحركة ووضع التحسين",
+ "Report a problem, logs and what's shared": "الإبلاغ عن مشكلة والسجلات وما تتم مشاركته",
+ "Language, Discord, the version and starting over": "اللغة وDiscord والإصدار والبدء من جديد"
 }
