@@ -3907,5 +3907,9 @@
  "Report This Profile": "Denunciar Este Perfil",
  "Top Games": "Jogos Principais",
  "Unlocked an achievement in {game}": "Desbloqueou uma conquista em {game}",
- "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra"
+ "Thank You, Ultra Supporters": "Obrigado, apoiadores Ultra",
+ "Controller Test": "Teste do controle",
+ "The last buttons you pressed, and any press that came in twice": "Os últimos botões que você apertou e qualquer toque que chegou duas vezes",
+ "Same press, left out": "O mesmo toque, ignorado",
+ "Nothing pressed yet": "Nada apertado ainda"
 }

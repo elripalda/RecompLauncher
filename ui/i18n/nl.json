@@ -3917,5 +3917,9 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Controller Test": "Controllertest",
+ "The last buttons you pressed, and any press that came in twice": "De laatst ingedrukte knoppen, en elke druk die twee keer binnenkwam",
+ "Same press, left out": "Dezelfde druk, genegeerd",
+ "Nothing pressed yet": "Nog niets ingedrukt"
 }

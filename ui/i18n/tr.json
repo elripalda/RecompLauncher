@@ -3917,5 +3917,9 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Controller Test": "Kumanda Testi",
+ "The last buttons you pressed, and any press that came in twice": "Son bastığın tuşlar ve iki kez gelen basışlar",
+ "Same press, left out": "Aynı basış, sayılmadı",
+ "Nothing pressed yet": "Henüz bir şeye basılmadı"
 }

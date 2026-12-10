@@ -3917,5 +3917,9 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Controller Test": "컨트롤러 테스트",
+ "The last buttons you pressed, and any press that came in twice": "마지막으로 누른 버튼과 두 번 들어온 입력",
+ "Same press, left out": "같은 입력이라 무시함",
+ "Nothing pressed yet": "아직 누른 버튼이 없습니다"
 }

@@ -3917,5 +3917,9 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Controller Test": "コントローラーテスト",
+ "The last buttons you pressed, and any press that came in twice": "最後に押したボタンと、二重に届いた入力",
+ "Same press, left out": "同じ入力のため無視",
+ "Nothing pressed yet": "まだ何も押されていません"
 }

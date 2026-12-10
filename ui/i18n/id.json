@@ -3917,5 +3917,9 @@
  "Report This Profile": "Laporkan Profil Ini",
  "Top Games": "Game Teratas",
  "Unlocked an achievement in {game}": "Membuka sebuah achievement di {game}",
- "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
+ "Controller Test": "Tes Kontroler",
+ "The last buttons you pressed, and any press that came in twice": "Tombol terakhir yang kamu tekan, dan tekanan yang masuk dua kali",
+ "Same press, left out": "Tekanan yang sama, diabaikan",
+ "Nothing pressed yet": "Belum ada yang ditekan"
 }

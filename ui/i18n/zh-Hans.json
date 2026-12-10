@@ -3918,5 +3918,9 @@
  "Report This Profile": "举报此个人资料",
  "Top Games": "常玩游戏",
  "Unlocked an achievement in {game}": "在 {game} 中解锁了一个成就",
- "Thank You, Ultra Supporters": "感谢 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感谢 Ultra 支持者",
+ "Controller Test": "手柄测试",
+ "The last buttons you pressed, and any press that came in twice": "最近按下的按键，以及重复收到的按键",
+ "Same press, left out": "同一次按键，已忽略",
+ "Nothing pressed yet": "还没有按任何键"
 }

@@ -387,5 +387,9 @@
  "DLC included in your .nup": "DLC included in your .nup",
  "No Reports for This Game": "No Reports for This Game",
  "Its developer doesn't take reports for games run from a launcher.": "Its developer doesn't take reports for games run from a launcher.",
- "Thank You, Ultra Supporters": "Thank You, Ultra Supporters"
+ "Thank You, Ultra Supporters": "Thank You, Ultra Supporters",
+ "Controller Test": "Controller Test",
+ "The last buttons you pressed, and any press that came in twice": "The last buttons you pressed, and any press that came in twice",
+ "Same press, left out": "Same press, left out",
+ "Nothing pressed yet": "Nothing pressed yet"
 }

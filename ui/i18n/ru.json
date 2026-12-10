@@ -3918,5 +3918,9 @@
  "Report This Profile": "Пожаловаться на Профиль",
  "Top Games": "Любимые Игры",
  "Unlocked an achievement in {game}": "Разблокировано достижение в {game}",
- "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra"
+ "Thank You, Ultra Supporters": "Спасибо поддерживающим Ultra",
+ "Controller Test": "Проверка геймпада",
+ "The last buttons you pressed, and any press that came in twice": "Последние нажатые кнопки и нажатия, пришедшие дважды",
+ "Same press, left out": "То же нажатие, пропущено",
+ "Nothing pressed yet": "Пока ничего не нажато"
 }

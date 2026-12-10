@@ -3918,5 +3918,9 @@
  "Report This Profile": "檢舉此個人檔案",
  "Top Games": "常玩遊戲",
  "Unlocked an achievement in {game}": "在 {game} 中解鎖了一個成就",
- "Thank You, Ultra Supporters": "感謝 Ultra 支持者"
+ "Thank You, Ultra Supporters": "感謝 Ultra 支持者",
+ "Controller Test": "控制器測試",
+ "The last buttons you pressed, and any press that came in twice": "最近按下的按鍵，以及重複收到的按鍵",
+ "Same press, left out": "同一次按鍵，已略過",
+ "Nothing pressed yet": "還沒有按任何鍵"
 }

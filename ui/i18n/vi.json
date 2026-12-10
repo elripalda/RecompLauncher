@@ -4037,5 +4037,9 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Controller Test": "Kiểm tra tay cầm",
+ "The last buttons you pressed, and any press that came in twice": "Các nút bạn bấm gần nhất, và lần bấm nào đến hai lần",
+ "Same press, left out": "Cùng một lần bấm, bỏ qua",
+ "Nothing pressed yet": "Chưa bấm gì"
 }

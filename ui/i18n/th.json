@@ -3917,5 +3917,9 @@
  "Report This Profile": "รายงานโปรไฟล์นี้",
  "Top Games": "เกมยอดนิยม",
  "Unlocked an achievement in {game}": "ปลดล็อกความสำเร็จใน {game}",
- "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra"
+ "Thank You, Ultra Supporters": "ขอบคุณผู้สนับสนุน Ultra",
+ "Controller Test": "ทดสอบคอนโทรลเลอร์",
+ "The last buttons you pressed, and any press that came in twice": "ปุ่มที่กดล่าสุด และการกดที่เข้ามาสองครั้ง",
+ "Same press, left out": "การกดเดียวกัน ไม่นับซ้ำ",
+ "Nothing pressed yet": "ยังไม่ได้กดอะไร"
 }

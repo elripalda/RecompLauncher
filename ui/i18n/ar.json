@@ -3918,5 +3918,9 @@
  "Report This Profile": "الإبلاغ عن هذا الملف",
  "Top Games": "أكثر الألعاب لعبًا",
  "Unlocked an achievement in {game}": "فتح إنجازًا في {game}",
- "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra"
+ "Thank You, Ultra Supporters": "شكرًا لداعمي Ultra",
+ "Controller Test": "اختبار وحدة التحكم",
+ "The last buttons you pressed, and any press that came in twice": "آخر الأزرار التي ضغطتها، وأي ضغطة وصلت مرتين",
+ "Same press, left out": "الضغطة نفسها، تم تجاهلها",
+ "Nothing pressed yet": "لم يُضغط شيء بعد"
 }
