@@ -84,6 +84,12 @@ It only needs the internet for the game list, updates, accounts and cloud saves.
 
 If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
 
+## The launcher feels choppy
+
+Turn on **Settings → Appearance → Show Frame Rate**. A small bar at the top of the window shows the frames it draws each second, the slowest frame on the page you're on, and how many frames took over 50 ms (the ones you see as a hitch). When you leave a page, its numbers go into `launcher-trail.log`, so a report sent with **Settings → Report a Problem** shows which page was slow. While it's on and you're using the launcher, it times every frame, which costs a little, so turn it off when you're done. It stops by itself while the launcher is minimized, behind another window or untouched for a minute.
+
+If the launcher sees it's drawing slowly, it offers **Lighter Launcher**, which turns off animations and moving pictures. On Linux, **Settings → Appearance → Graphics Mode** can also help.
+
 ## Cloud saves aren't syncing
 
 Make sure you're signed in and cloud saves are on for that game in its **Saves** tab. If a sync fails, the launcher tries again by itself and shows when the next try is.

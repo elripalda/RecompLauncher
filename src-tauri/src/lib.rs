@@ -10623,8 +10623,8 @@ fn ui_drew(st: State<'_, App>) {
     let _ = st;
 }
 
-/// An error the window carried on past (a page that couldn't be drawn at start), for the trail:
-/// the player's report then says what went wrong.
+/// Something from the window for the trail, so the player's report shows it: an error it carried
+/// on past (a page that couldn't be drawn at start), or a page's frame numbers with Show Frame Rate on.
 #[tauri::command]
 fn ui_note(text: String) {
     trail::note(format!("Window: {text}"));
