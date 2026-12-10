@@ -31,6 +31,7 @@ update this page in the same commit.**
 | 3DS (`3ds`) | `.3ds`, `.cci`, `.cia`, `.cxi`; one in a zip or 7z | File type | None | `.3dsx`, `.app` |
 | DS (`ds`) | `.nds`; one in a zip or 7z | File type | Game code from the header (`ACVE`). Nothing is read from a zipped ROM | `.dsi` |
 | Game Boy, Color, Advance (`gb`, `gbc`, `gba`) | `.gb`, `.gbc`, `.gba`; one in a zip or 7z. A GB file fits a GBC recomp and the other way round | File type | A `.gba`'s game code from the header (`BPEE`). None for `.gb` and `.gbc`, nor from a zipped ROM | `.sgb` |
+| Atari 2600 (`atari2600`) | `.a26`, `.rom`; `.bin` only in an Atari 2600 folder; one inside a zip or 7z | File type, or the folder name for `.bin` | None | |
 | NES (`nes`) | `.nes`, `.fds`, `.unf`; one in a zip or 7z | File type | None | |
 | SNES (`snes`) | `.sfc`, `.smc`; one in a zip or 7z | File type | None | `.bs`, `.st` |
 | Virtual Boy (`vb`) | `.vb`, `.vboy`; one in a zip or 7z | File type | None | |
@@ -54,9 +55,10 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
 
 ## Rules that apply to every console
 
-- **Size:** a disc image has to be over 50 MB and a cartridge ROM at least 8 KB, so small files
-  that happen to share a file type aren't taken. N64 ROMs and Xbox 360 `default.xex` have no
-  minimum; sheets, packages, Wii U files and archives are checked by their headers instead.
+- **Size:** a disc image has to be over 50 MB and most cartridge ROMs at least 8 KB, so small files
+  that happen to share a file type aren't taken. Atari 2600 ROMs have a 2 KB minimum. N64 ROMs and
+  Xbox 360 `default.xex` have no minimum; sheets, packages, Wii U files and archives are checked
+  by their headers instead.
 - **Disc sets:** a `.cue`, `.gdi` or `.m3u` stands for its tracks or discs. It's found once, and
   the files it lists aren't listed again on their own. Its size is its tracks'. A sheet over 64 KB
   isn't read.
@@ -91,6 +93,7 @@ case, with `_` and `-` read as spaces:
 | Wii | `Wii` |
 | Dreamcast | `Dreamcast` |
 | Saturn | `Saturn` |
+| Atari 2600 | `Atari 2600`, `Atari2600`, `Atari VCS`, `VCS`, `2600` |
 | Arcade | `Arcade`, `MAME`, `FBNeo`, `FBA`, `FinalBurn` |
 
 So `Sony - PlayStation 2` and `ps2_games` both count. Switch and Switch 2 extracted games use their
@@ -103,7 +106,8 @@ again** (Console Folder Names). That window reads them from `FOLDER_WORDS` and `
 in `roms.rs`, so a name added there shows up by itself. **Create Console Folders** makes a folder
 for each console with the names ES-DE and EmuDeck use (`CONSOLE_FOLDERS`): `psx`, `ps2`, `ps3`,
 `psp`, `gc`, `wii`, `wiiu`, `xbox`, `xbox360`, `saturn`, `dreamcast` and `arcade` are names the
-scanner reads; the cartridge consoles' folders (`snes`, `n64`, `gba`…) only help sort. Tests in
+scanner reads; the cartridge consoles' folders (`atari2600`, `snes`, `n64`, `gba`…) help sort,
+and Atari 2600 folders also identify otherwise ambiguous `.bin` files. Tests in
 `roms.rs` hold the two lists to that. The player picks one of their ROM folders, or adds a new
 one, and it has to be empty, so nothing they have gets mixed in (`console_folders_state`). What a
 system leaves on its own doesn't count: anything named with a leading dot (`.DS_Store`, `._` files,

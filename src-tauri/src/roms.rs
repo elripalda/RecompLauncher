@@ -27,10 +27,10 @@ pub struct RomFile {
 
 const N64: [&str; 3] = ["z64", "n64", "v64"];
 const DISC: [&str; 7] = ["iso", "gcm", "rvz", "wia", "wbfs", "ciso", "chd"];
-/// Cartridge ROMs and game files of the other consoles recomps come from (NES, Game Boy, DS, 3DS,
-/// Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a recomp by
-/// name; which console is left open, as their ids in the catalog vary.
-const CART: [&str; 28] = ["nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
+/// Cartridge ROMs and game files of the other consoles recomps come from (Atari 2600, NES, Game Boy,
+/// DS, 3DS, Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a
+/// recomp by name; which console is left open, as their ids in the catalog vary.
+const CART: [&str; 30] = ["a26", "rom", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
 
 fn n64_header(p: &Path) -> Option<(String, String)> {
     let mut f = fs::File::open(p).ok()?;
@@ -68,6 +68,7 @@ fn system_for(ext: &str) -> &'static str {
         "wbfs" => "wii",
         "xex" => "x360",
         // Cartridges say by their file type which console they're for.
+        "a26" | "rom" => "atari2600",
         "nes" | "fds" | "unf" => "nes",
         "gb" => "gb",
         "gbc" => "gbc",
@@ -524,12 +525,13 @@ pub fn copy_ids(app: &Value) -> Vec<String> {
 /// The words in a folder's name that say which console a disc in it is for, in the order they're
 /// tried ("xbox 360" before "xbox"). Settings' Console Folder Names window lists these, so what it
 /// shows is what the scanner follows.
-const FOLDER_WORDS: [(&str, &str); 31] = [
+const FOLDER_WORDS: [(&str, &str); 36] = [
     ("arcade", "arcade"), ("mame", "arcade"), ("fbneo", "arcade"), ("fba", "arcade"), ("finalburn", "arcade"),
     ("xbox 360", "x360"), ("xbox360", "x360"), ("x360", "x360"), ("original xbox", "xbox"), ("ogxbox", "xbox"), ("xbox", "xbox"),
     ("playstation 2", "ps2"), ("playstation2", "ps2"), ("ps2", "ps2"), ("playstation portable", "psp"), ("psp", "psp"),
     ("playstation 3", "ps3"), ("ps3", "ps3"), ("playstation 1", "ps1"), ("psx", "ps1"), ("ps1", "ps1"), ("psone", "ps1"), ("playstation", "playstation"),
     ("gamecube", "gc"), ("ngc", "gc"), ("gc", "gc"), ("wii u", "wiiu"), ("wiiu", "wiiu"), ("wii", "wii"), ("dreamcast", "dc"), ("saturn", "saturn"),
+    ("atari 2600", "atari2600"), ("atari2600", "atari2600"), ("atari vcs", "atari2600"), ("vcs", "atari2600"), ("2600", "atari2600"),
 ];
 
 /// The folders an extracted Switch or Switch 2 game has to sit under, matched whole (any case).
@@ -547,8 +549,8 @@ pub fn folder_names() -> Vec<(&'static str, &'static str)> {
 /// a player who has those already shares one tree. A disc console's name is one the scanner falls
 /// back on (tests hold it to that); a cartridge console's only helps sort, as its files say what
 /// they are.
-pub const CONSOLE_FOLDERS: [(&str, &str); 30] = [
-    ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
+pub const CONSOLE_FOLDERS: [(&str, &str); 31] = [
+    ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("atari2600", "atari2600"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
     ("ds", "nds"), ("3ds", "n3ds"), ("vb", "virtualboy"), ("gc", "gc"), ("wii", "wii"), ("wiiu", "wiiu"),
     ("switch", "switch"), ("switch2", "switch2"), ("ps1", "psx"), ("ps2", "ps2"), ("ps3", "ps3"), ("ps4", "ps4"),
     ("ps5", "ps5"), ("psp", "psp"), ("xbox", "xbox"), ("x360", "xbox360"), ("genesis", "genesis"), ("s32x", "sega32x"),
@@ -884,7 +886,7 @@ pub fn fold_sets(found: Vec<RomFile>) -> Vec<RomFile> {
 }
 
 /// Consoles whose games come on cartridges (or as cartridge files): a disc image is never one of theirs.
-const CART_ORIGINS: [&str; 14] = ["n64", "snes", "nes", "gb", "gbc", "gba", "ds", "3ds", "vb", "genesis", "s32x", "switch", "switch2", "amiga"];
+const CART_ORIGINS: [&str; 15] = ["n64", "snes", "nes", "atari2600", "gb", "gbc", "gba", "ds", "3ds", "vb", "genesis", "s32x", "switch", "switch2", "amiga"];
 
 /// Can this file be a game for that console? The same console, or one that plays its games
 /// (Game Boy and Game Boy Color), or a disc image of unknown kind for a console that uses discs.
@@ -949,14 +951,17 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     }
     let is_n64 = N64.contains(&ext.as_str());
     let is_disc = DISC.contains(&ext.as_str());
+    let atari_bin = ext == "bin" && folder_kind(p) == "atari2600";
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
-    // when it has a Mega Drive header.
-    let is_cart = CART.contains(&ext.as_str()) && (ext != "md" || mega_drive_file(p));
+    // when it has a Mega Drive header. A .bin needs an Atari 2600 folder because other consoles use it.
+    let is_cart = (CART.contains(&ext.as_str()) || atari_bin) && (ext != "md" || mega_drive_file(p));
     if !is_n64 && !is_disc && !is_cart && ext != "xex" {
         return None;
     }
     let size = size()?;
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    let cart_system = if atari_bin { "atari2600" } else { system_for(&ext) };
+    let min_cart_size = if cart_system == "atari2600" { 2 * 1024 } else { 8 * 1024 };
     if is_n64 {
         let (title, region) = n64_header(p).unwrap_or((stem.clone(), String::new()));
         Some(RomFile { path: p.to_path_buf(), system: "n64".into(), title, region, size })
@@ -969,8 +974,8 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
             s => s,
         };
         Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size })
-    } else if is_cart && size >= 8 * 1024 {
-        Some(RomFile { path: p.to_path_buf(), system: system_for(&ext).into(), title: stem, region: String::new(), size })
+    } else if is_cart && size >= min_cart_size {
+        Some(RomFile { path: p.to_path_buf(), system: cart_system.into(), title: stem, region: String::new(), size })
     } else if ext == "xex" && stem.eq_ignore_ascii_case("default") {
         // An extracted Xbox 360 game: the folder's name is the game's.
         let folder = p.parent()?;
@@ -1143,9 +1148,10 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
 }
 
 /// The file type of a name inside an archive, when it's a cartridge ROM's.
-fn rom_ext(name: &str) -> Option<String> {
+fn rom_ext(name: &str, folder: &str) -> Option<String> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str());
+    let is_atari_bin = ext == "bin" && folder == "atari2600";
+    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str()) || is_atari_bin;
     is_rom.then_some(ext)
 }
 
@@ -1205,9 +1211,11 @@ fn is_set_name(stem: &str) -> bool {
 fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
     let entries = archive_entries(p, ext)?;
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-    let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n)).collect();
+    let folder = folder_kind(p);
+    let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n, folder)).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
     let system = match roms.as_slice() {
+        [inner] if inner == "bin" => "atari2600",
         [inner] => system_for(inner),
         [] if !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem) => "arcade",
         [] => archived_disc(p, &entries)?,
@@ -2803,6 +2811,9 @@ pub(crate) mod tests {
         assert_eq!(folder_kind(Path::new("E:/Games/Black.iso")), "");
         assert_eq!(folder_kind(Path::new("E:/Gamecube Stuff/gcc/Black.iso")), "gc");
         assert_eq!(folder_kind(Path::new("E:/Roms/Sega Saturn/Baroque (Japan).chd")), "saturn");
+        assert_eq!(folder_kind(Path::new("E:/Roms/Atari 2600/Pitfall.bin")), "atari2600");
+        assert_eq!(folder_kind(Path::new("E:/Roms/atari2600/Adventure.bin")), "atari2600");
+        assert_eq!(folder_kind(Path::new("E:/Roms/VCS/Asteroids.bin")), "atari2600");
         // A PS2 disc never matches an original Xbox recomp; one of two only matches those two.
         let r = |p: &str, sys: &str| RomFile { path: PathBuf::from(p), system: sys.into(), title: "Black".into(), region: String::new(), size: 1 << 30 };
         assert!(!fits(&r("D:/Roms/PS2/Black (USA).iso", "ps2"), "xbox"));
@@ -2991,6 +3002,42 @@ pub(crate) mod tests {
         let listed = vec![PathBuf::from("/mnt/other")];
         let with = rom_dirs_with(&listed, Path::new("/home/me/Games/ROMs"));
         assert_eq!(with, vec![PathBuf::from("/mnt/other"), PathBuf::from("/home/me/Games/ROMs")]);
+    }
+
+    #[test]
+    fn scans_atari_2600_cartridges_and_keeps_generic_bin_files_out() {
+        let root = tmp("atari2600-roms");
+        let atari = root.join("Atari 2600");
+        fs::create_dir_all(&atari).unwrap();
+        fs::write(root.join("Pitfall.a26"), vec![0; 2048]).unwrap();
+        fs::write(root.join("Adventure.rom"), vec![0; 4096]).unwrap();
+        fs::write(atari.join("Asteroids.bin"), vec![0; 2048]).unwrap();
+        fs::write(root.join("Too Small.a26"), vec![0; 2047]).unwrap();
+        fs::write(root.join("Unsorted.bin"), vec![0; 4096]).unwrap();
+
+        let found = scan(&[root.clone()]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found.iter().all(|rom| rom.system == "atari2600"));
+        assert!(found.iter().all(|rom| fits(rom, "atari2600")));
+        assert!(found.iter().all(|rom| !fits(rom, "nes")));
+        assert!(!found.iter().any(|rom| rom.title == "Too Small" || rom.title == "Unsorted"));
+    }
+
+    #[test]
+    fn an_atari_2600_archive_uses_the_console_folder_for_bin_files() {
+        let root = tmp("atari2600-archive");
+        let roms = root.join("Atari 2600");
+        fs::create_dir_all(&roms).unwrap();
+        let atari_zip = roms.join("Asteroids.zip");
+        write_zip(&atari_zip, &["Asteroids.bin"]);
+        let generic = root.join("Generic.zip");
+        write_zip(&generic, &["Generic.bin"]);
+        let found = scan(&[root.clone()]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].system, "atari2600");
+        assert_eq!(found[0].title, "Asteroids");
     }
 
     #[test]
