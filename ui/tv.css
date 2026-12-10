@@ -23,6 +23,11 @@ body.tv-on #app{visibility:hidden}
 .tv-bar{position:absolute;left:var(--sx);right:var(--sx);top:34px;height:76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;z-index:6}
 .tv-brand{display:flex;align-items:center;gap:14px;font:700 semi-expanded 26px Archivo,sans-serif;letter-spacing:-.01em;justify-self:start;white-space:nowrap}
 .tv-brand svg{width:44px;height:44px}
+/* The name beside the mark only where the bar has room for it next to the sections (a 4K or 1440p
+   screen). On a 1080p TV, a Steam Deck or with long section names, the bar is full: the mark alone,
+   so it never runs into them, and the sections sit in the middle. */
+.tv-stage:not(.narrow) .tv-brand{container:tv-brand/inline-size;justify-self:stretch}
+@container tv-brand (max-width:333px){.tv-brand .tv-wm{display:none}}
 .tv-nav{display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:rgba(var(--tvrgb2),.6);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);backdrop-filter:blur(16px)}
 .tv-tab{height:54px;padding:0 26px;border-radius:999px;display:flex;align-items:center;font-weight:600;font-size:21px;color:var(--tvsoft,#c9d3e0);border:0;background:transparent;transition:background .25s,color .25s,box-shadow .2s}
 .tv-tab.on{color:var(--tvbg);background:var(--tvink,#F4F8FC);font-weight:700}
