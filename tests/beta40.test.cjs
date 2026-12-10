@@ -18,7 +18,10 @@ function arrow(src, name) {
   }
   return src.slice(start, i + 1);
 }
-const ghCrashUrl = new Function(`${arrow(app, 'ghCrashUrl')} return ghCrashUrl;`)();
+const crashReport = new Function(`${arrow(app, 'crashReport')} return crashReport;`)();
+// The game's own GitHub page, the way newIssueUrl makes it.
+const devIssue = (title, body) => `https://github.com/dev/game/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
+const ghCrashUrl = (c) => crashReport({ issue: devIssue, ...c }).url;
 const parts = (url) => {
   const u = new URL(url);
   return { base: u.origin + u.pathname, title: u.searchParams.get('title'), body: u.searchParams.get('body') };
@@ -29,10 +32,10 @@ const crash = (lines, extra = {}) => ({
   file: 'C:\\Users\\someone\\Games\\a-game\\log.txt', text: lines.join('\n'), ...extra,
 });
 
-test('a crash report on GitHub has the versions, the PC, the game and the last 60 log lines', () => {
+test('a crash report for the developer has the versions, the PC, the game and the last 60 log lines', () => {
   const lines = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`);
   const { base, title, body } = parts(ghCrashUrl(crash(lines)));
-  assert.equal(base, 'https://github.com/elripalda/RecompLauncher/issues/new');
+  assert.equal(base, 'https://github.com/dev/game/issues/new');
   assert.match(title, /^Crash: A Game closed with code/);
   for (const s of ['0.90.0-beta.40', 'Windows 11', 'Some Graphics Card', 'A Game v1.0 (a-game)', 'after 12 s']) assert.ok(body.includes(s), s);
   assert.match(body, /Last 60 lines of ~\\Games\\a-game\\log\.txt:\n```text\nline 41\n/);
@@ -58,10 +61,36 @@ test('a crash report address stays under 8 KB by dropping log lines from the top
   assert.match(parts(ghCrashUrl(crash(['a', '```', 'b']))).body, /````text\na\n```\nb\n````/);
 });
 
-test('the crash window has a Report on GitHub button that asks for the graphics card', () => {
-  assert.match(app, /data-x="ghreport">\$\{esc\(t\('Report on GitHub'\)\)\}/);
-  assert.match(app, /x\.dataset\.x === 'ghreport'/);
-  assert.match(app, /invoke\('pc_specs'\)/);
+test('a note too long for any address leaves the report for the clipboard', () => {
+  const r = crashReport(crash([], { note: '很'.repeat(1000), file: null, text: null, issue: devIssue }));
+  assert.equal(r.url, '');
+  assert.ok(r.body.includes('很'.repeat(1000)));
+});
+
+test('the clipboard gets the whole excerpt when the note is too long for an address', () => {
+  const r = crashReport(crash(['first', 'last'], { note: '很'.repeat(1000), issue: devIssue }));
+  assert.equal(r.url, '');
+  assert.match(r.body, /Last 2 lines of ~\\Games\\a-game\\log\.txt:\n```text\nfirst\nlast\n```/);
+});
+
+test('a long game name ending in an emoji is cut between characters in the title', () => {
+  const url = ghCrashUrl(crash([], { reason: `${'a'.repeat(78)}😀 closed with code 1`, file: null, text: null }));
+  assert.equal(parts(url).title, `Crash: ${'a'.repeat(78)}😀…`);
+});
+
+test('a long line of emoji is cut between characters, so the address can be made', () => {
+  const url = ghCrashUrl(crash(['😀'.repeat(5000) + 'ab']));
+  assert.ok(url.length <= 8000, url.length);
+  assert.ok(parts(url).body.includes('😀ab'));
+});
+
+test('with no page to fill in, the report is the whole text, for the clipboard', () => {
+  const lines = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`);
+  const r = crashReport(crash(lines));
+  assert.equal(r.url, '');
+  assert.match(r.title, /^Crash: A Game closed with code/);
+  assert.match(r.body, /Last 60 lines of/);
+  assert.ok(!r.body.includes('someone'));
 });
 
 test('the window opens even when a hidden window gets no frames', () => {
