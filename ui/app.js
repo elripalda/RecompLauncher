@@ -1460,8 +1460,18 @@ function status(a) {
   if (inst && S.updates[rid]) return 'update';
   if (inst) return 'installed';
   if (a.soon) return 'soon';
-  if (!forOS(a)) return 'nobuild';
+  // Android: a game this phone can't run (too old an Android, another kind of processor) has no
+  // version for it either. The core decides (catalog.rs android_needs); never set on a PC.
+  if (!forOS(a) || a.android_needs) return 'nobuild';
   return 'get';
+}
+// What a game without a version for this system says in place of Install: on Android, why this
+// phone can't run the one it has.
+function noBuildText(a) {
+  const n = a && a.android_needs;
+  if (n && n.android) return tf('Needs Android {version} or Newer', { version: n.android });
+  if (n && n.abi) return t('Not Made for This Phone');
+  return tf('No {os} version yet', { os: OS_NAME[S.os] || 'Android' });
 }
 
 // ---------- pieces ----------
@@ -1822,7 +1832,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(b('', 'play', esc(t('Play')), PLAY)) + more;
     case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? b('main', 'play', esc(t('Start Server')), PLAY) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY)) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] }))}</button>` + more;
+    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
