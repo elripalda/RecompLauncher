@@ -4022,5 +4022,10 @@
  "How the games either side of the one in front are laid out": "Як розташовані ігри обабіч передньої",
  "Open|layout": "Відкритий",
  "Flat|layout": "Плаский",
- "Arc|layout": "Дуга"
+ "Arc|layout": "Дуга",
+ "Cover Flow Motion": "Рух Cover Flow",
+ "How the row moves when you go to another game": "Як рухається ряд, коли ви переходите до іншої гри",
+ "Spring|motion": "Пружина",
+ "Snap|motion": "Швидко",
+ "Ease|motion": "Плавно"
 }

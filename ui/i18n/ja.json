@@ -4021,5 +4021,10 @@
  "How the games either side of the one in front are laid out": "手前のゲームの両側に並ぶゲームの配置",
  "Open|layout": "オープン",
  "Flat|layout": "フラット",
- "Arc|layout": "アーチ"
+ "Arc|layout": "アーチ",
+ "Cover Flow Motion": "Cover Flow の動き",
+ "How the row moves when you go to another game": "別のゲームへ移るときの列の動き方",
+ "Spring|motion": "バネ",
+ "Snap|motion": "キビキビ",
+ "Ease|motion": "なめらか"
 }

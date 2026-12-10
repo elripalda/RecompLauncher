@@ -4021,5 +4021,10 @@
  "How the games either side of the one in front are laid out": "Bagaimana game di kedua sisi game paling depan disusun",
  "Open|layout": "Terbuka",
  "Flat|layout": "Datar",
- "Arc|layout": "Lengkung"
+ "Arc|layout": "Lengkung",
+ "Cover Flow Motion": "Gerakan Cover Flow",
+ "How the row moves when you go to another game": "Bagaimana barisan bergerak saat kamu pindah ke game lain",
+ "Spring|motion": "Pegas",
+ "Snap|motion": "Cepat",
+ "Ease|motion": "Halus"
 }

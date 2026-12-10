@@ -4022,5 +4022,10 @@
  "How the games either side of the one in front are laid out": "最前面那款游戏两侧的游戏如何排列",
  "Open|layout": "展开",
  "Flat|layout": "平铺",
- "Arc|layout": "弧形"
+ "Arc|layout": "弧形",
+ "Cover Flow Motion": "Cover Flow 动效",
+ "How the row moves when you go to another game": "切换到另一款游戏时这一排如何移动",
+ "Spring|motion": "弹性",
+ "Snap|motion": "利落",
+ "Ease|motion": "平滑"
 }

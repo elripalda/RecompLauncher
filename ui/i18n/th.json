@@ -4021,5 +4021,10 @@
  "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
  "Open|layout": "แบบเปิด",
  "Flat|layout": "แบบแบน",
- "Arc|layout": "แบบโค้ง"
+ "Arc|layout": "แบบโค้ง",
+ "Cover Flow Motion": "การเคลื่อนไหวของ Cover Flow",
+ "How the row moves when you go to another game": "แถวเคลื่อนที่อย่างไรเมื่อคุณเลื่อนไปยังเกมอื่น",
+ "Spring|motion": "เด้ง",
+ "Snap|motion": "ฉับไว",
+ "Ease|motion": "นุ่มนวล"
 }

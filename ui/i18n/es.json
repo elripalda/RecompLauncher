@@ -4021,5 +4021,10 @@
  "How the games either side of the one in front are laid out": "Cómo se colocan los juegos a cada lado del que está delante",
  "Open|layout": "Abierto",
  "Flat|layout": "Plano",
- "Arc|layout": "Arco"
+ "Arc|layout": "Arco",
+ "Cover Flow Motion": "Movimiento de Cover Flow",
+ "How the row moves when you go to another game": "Cómo se mueve la fila cuando pasas a otro juego",
+ "Spring|motion": "Elástico",
+ "Snap|motion": "Rápido",
+ "Ease|motion": "Suave"
 }

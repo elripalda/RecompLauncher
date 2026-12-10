@@ -4021,5 +4021,10 @@
  "How the games either side of the one in front are laid out": "Hoe de games aan weerszijden van de voorste worden neergezet",
  "Open|layout": "Open",
  "Flat|layout": "Plat",
- "Arc|layout": "Boog"
+ "Arc|layout": "Boog",
+ "Cover Flow Motion": "Cover Flow-beweging",
+ "How the row moves when you go to another game": "Hoe de rij beweegt als je naar een andere game gaat",
+ "Spring|motion": "Verend",
+ "Snap|motion": "Vlot",
+ "Ease|motion": "Soepel"
 }

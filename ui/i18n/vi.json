@@ -4139,5 +4139,10 @@
  "How the games either side of the one in front are laid out": "Cách xếp các trò chơi ở hai bên trò chơi phía trước",
  "Open|layout": "Mở rộng",
  "Flat|layout": "Phẳng",
- "Arc|layout": "Hình cung"
+ "Arc|layout": "Hình cung",
+ "Cover Flow Motion": "Chuyển động Cover Flow",
+ "How the row moves when you go to another game": "Cách hàng di chuyển khi bạn chuyển sang trò chơi khác",
+ "Spring|motion": "Đàn hồi",
+ "Snap|motion": "Nhanh",
+ "Ease|motion": "Mượt"
 }

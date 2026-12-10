@@ -4022,5 +4022,10 @@
  "How the games either side of the one in front are laid out": "كيف تُرتَّب الألعاب على جانبي اللعبة التي في المقدمة",
  "Open|layout": "مفتوح",
  "Flat|layout": "مسطّح",
- "Arc|layout": "قوس"
+ "Arc|layout": "قوس",
+ "Cover Flow Motion": "حركة Cover Flow",
+ "How the row moves when you go to another game": "كيف يتحرك الصف عندما تنتقل إلى لعبة أخرى",
+ "Spring|motion": "نابض",
+ "Snap|motion": "سريع",
+ "Ease|motion": "سلس"
 }

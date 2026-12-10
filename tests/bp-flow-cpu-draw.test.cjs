@@ -28,6 +28,8 @@ function coverFlow(classes) {
     lighter: () => false,
     flowPaint: () => { seen.painted++; return true; },
     flowTick: () => {},
+    flowStop: () => {},
+    cancelAnimationFrame: () => {},
     requestAnimationFrame: () => { seen.glides++; return 1; },
     preload: () => {},
     heroOf: () => '',
