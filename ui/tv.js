@@ -3874,8 +3874,18 @@
     polling = true;
     pollPads();
   }
+  // What the window saw of the controllers is out of date once the core has read them: a Menu press
+  // it was timing isn't a hold, a direction stops repeating, and when it reads them again it starts
+  // from how they are then (`afresh`), so a button already down presses nothing until it's let go,
+  // as in the core (pads::HeldOver).
+  let afresh = false;
+  function leftToCore() {
+    for (const k in menuAt) delete menuAt[k];
+    rep = { b: null, t: 0, n: 0 };
+    afresh = true;
+  }
   function pollPads() {
-    if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; return; }
+    if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; leftToCore(); return; }
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
     // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
     // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
@@ -3897,6 +3907,7 @@
       if (Math.abs(ax) < 0.3 && Math.abs(ay) < 0.3) rested[rk] = true;
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
+      if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
@@ -3907,6 +3918,7 @@
       held[k] = now;
     }
     menuMissed = false;
+    afresh = false;
     // A controller that's gone takes what it held with it: its place in the list can come back
     // (for it, turned on again, or another) with nothing held.
     for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; }
