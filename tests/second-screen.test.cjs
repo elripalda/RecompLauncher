@@ -382,7 +382,7 @@ test('The phone\'s own Big Picture Settings has the Second Screen switch, only w
       S: { account: {}, settings: {} }, esc: String, t: String, tf: String, tn: () => '', ic: () => '',
       GLYPHS: [['', 'Automatic']], LANGS: [], ui: () => ({ second_screen: off ? 'off' : '' }), updatesList: () => [], pref,
       SIZE_LABELS: [''], SIZE_KEYS: [''], PAD_NAMES: {}, flowOn: () => false, liteLine: () => '', engine: () => '',
-      window: { secondHere: () => here },
+      window: { secondHere: () => here }, BP_VIEW_NAME: { '': 'Covers' }, bpView: () => '', go: () => '', bpDockWide: new Proxy(function(){return ''}, { get: () => '' }), psMins: new Proxy(function(){return ''}, { get: () => '' }), accentKey: new Proxy(function(){return ''}, { get: () => '' }), ACCENT_NAME: new Proxy(function(){return ''}, { get: () => '' }),
     });
     vm.runInContext(`${swLine}\n${set}`, c);
     return c.bpSettings();
