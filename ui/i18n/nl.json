@@ -3975,5 +3975,18 @@
  "Made From Its Background": "Gemaakt van de achtergrond",
  "It has no background to make one from.": "Er is geen achtergrond om er een van te maken.",
  "Its background couldn't be read.": "De achtergrond kon niet worden gelezen.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Getoond op brede tegels. Kies er een met de naam van de game erin, of maak er een van de achtergrond en het logo."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Getoond op brede tegels. Kies er een met de naam van de game erin, of maak er een van de achtergrond en het logo.",
+ "Change Art": "Afbeeldingen wijzigen",
+ "Its cover, Grid picture, background and logo": "De hoes, Grid-afbeelding, achtergrond en het logo",
+ "Yours, in use": "Die van jou, in gebruik",
+ "None yet": "Nog geen",
+ "Go back to the one picked for this game": "Terug naar die voor deze game gekozen",
+ "Your own background and logo show instead": "Je eigen achtergrond en logo worden in plaats daarvan getoond",
+ "The one picked for this game": "Die voor deze game gekozen",
+ "Its background with its logo on top": "De achtergrond met het logo erop",
+ "Hundreds more made by players": "Honderden meer, gemaakt door spelers",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Vereist je eigen SteamGridDB-sleutel, in te stellen op de desktop bij Instellingen → Games en mappen",
+ "Your Own Picture": "Je eigen afbeelding",
+ "A file on this PC": "Een bestand op deze pc",
+ "Back to the one picked for this game.": "Terug naar die voor deze game gekozen."
 }

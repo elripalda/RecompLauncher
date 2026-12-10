@@ -3975,5 +3975,18 @@
  "Made From Its Background": "배경으로 만들기",
  "It has no background to make one from.": "만들 배경이 없습니다.",
  "Its background couldn't be read.": "배경을 읽을 수 없습니다.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "와이드 타일에 표시됩니다. 게임 이름이 들어간 그림을 고르거나 배경과 로고로 만드세요."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "와이드 타일에 표시됩니다. 게임 이름이 들어간 그림을 고르거나 배경과 로고로 만드세요.",
+ "Change Art": "그림 바꾸기",
+ "Its cover, Grid picture, background and logo": "표지, 그리드 그림, 배경, 로고",
+ "Yours, in use": "내 그림 사용 중",
+ "None yet": "아직 없음",
+ "Go back to the one picked for this game": "이 게임에 고른 그림으로 돌아가기",
+ "Your own background and logo show instead": "대신 내 배경과 로고가 표시됩니다",
+ "The one picked for this game": "이 게임에 고른 그림",
+ "Its background with its logo on top": "배경 위에 로고를 얹은 그림",
+ "Hundreds more made by players": "플레이어가 만든 수백 개의 그림",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "내 SteamGridDB 키가 필요합니다. 데스크톱의 설정 → 게임 및 폴더에서 설정하세요",
+ "Your Own Picture": "내 그림",
+ "A file on this PC": "이 PC의 파일",
+ "Back to the one picked for this game.": "이 게임에 고른 그림으로 돌아갔습니다."
 }

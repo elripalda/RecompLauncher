@@ -3965,5 +3965,18 @@
  "Made From Its Background": "Criada a partir do fundo",
  "It has no background to make one from.": "Não tem um fundo para criá-la.",
  "Its background couldn't be read.": "Não foi possível ler o fundo.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Mostrada nos blocos largos. Escolha uma com o nome do jogo ou crie uma a partir do fundo e do logo."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Mostrada nos blocos largos. Escolha uma com o nome do jogo ou crie uma a partir do fundo e do logo.",
+ "Change Art": "Mudar imagens",
+ "Its cover, Grid picture, background and logo": "A capa, imagem Grid, fundo e logo",
+ "Yours, in use": "A sua, em uso",
+ "None yet": "Nenhuma ainda",
+ "Go back to the one picked for this game": "Voltar à escolhida para este jogo",
+ "Your own background and logo show instead": "Em vez disso, aparecem seu fundo e logo",
+ "The one picked for this game": "A escolhida para este jogo",
+ "Its background with its logo on top": "O fundo com o logo por cima",
+ "Hundreds more made by players": "Centenas mais feitas por jogadores",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Precisa da sua chave SteamGridDB, definida na área de trabalho em Configurações → Jogos e pastas",
+ "Your Own Picture": "Sua própria imagem",
+ "A file on this PC": "Um arquivo neste PC",
+ "Back to the one picked for this game.": "De volta à escolhida para este jogo."
 }

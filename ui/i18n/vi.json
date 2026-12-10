@@ -4093,5 +4093,18 @@
  "Made From Its Background": "Tạo từ ảnh nền",
  "It has no background to make one from.": "Không có ảnh nền để tạo.",
  "Its background couldn't be read.": "Không đọc được ảnh nền.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Hiển thị trên ô rộng. Chọn ảnh có tên game, hoặc tạo từ ảnh nền và logo."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Hiển thị trên ô rộng. Chọn ảnh có tên game, hoặc tạo từ ảnh nền và logo.",
+ "Change Art": "Đổi hình ảnh",
+ "Its cover, Grid picture, background and logo": "Bìa, ảnh Grid, ảnh nền và logo",
+ "Yours, in use": "Của bạn, đang dùng",
+ "None yet": "Chưa có",
+ "Go back to the one picked for this game": "Quay lại ảnh đã chọn cho game này",
+ "Your own background and logo show instead": "Thay vào đó hiển thị ảnh nền và logo của bạn",
+ "The one picked for this game": "Ảnh đã chọn cho game này",
+ "Its background with its logo on top": "Ảnh nền có logo ở trên",
+ "Hundreds more made by players": "Hàng trăm ảnh khác do người chơi làm",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Cần khóa SteamGridDB của bạn, đặt trên giao diện máy tính tại Cài đặt → Game và thư mục",
+ "Your Own Picture": "Ảnh của bạn",
+ "A file on this PC": "Một tệp trên PC này",
+ "Back to the one picked for this game.": "Đã quay lại ảnh đã chọn cho game này."
 }

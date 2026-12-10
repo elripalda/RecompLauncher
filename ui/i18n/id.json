@@ -3975,5 +3975,18 @@
  "Made From Its Background": "Dibuat dari Latarnya",
  "It has no background to make one from.": "Tidak ada latar untuk membuatnya.",
  "Its background couldn't be read.": "Latarnya tidak dapat dibaca.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Ditampilkan di ubin lebar. Pilih gambar yang memuat nama game, atau buat dari latar dan logonya."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Ditampilkan di ubin lebar. Pilih gambar yang memuat nama game, atau buat dari latar dan logonya.",
+ "Change Art": "Ganti Gambar",
+ "Its cover, Grid picture, background and logo": "Sampul, gambar Grid, latar, dan logonya",
+ "Yours, in use": "Milikmu, sedang dipakai",
+ "None yet": "Belum ada",
+ "Go back to the one picked for this game": "Kembali ke yang dipilih untuk game ini",
+ "Your own background and logo show instead": "Latar dan logomu sendiri yang tampil",
+ "The one picked for this game": "Yang dipilih untuk game ini",
+ "Its background with its logo on top": "Latarnya dengan logo di atasnya",
+ "Hundreds more made by players": "Ratusan lagi buatan pemain",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Perlu kunci SteamGridDB milikmu, diatur di desktop di Pengaturan → Game dan folder",
+ "Your Own Picture": "Gambarmu Sendiri",
+ "A file on this PC": "File di PC ini",
+ "Back to the one picked for this game.": "Kembali ke yang dipilih untuk game ini."
 }

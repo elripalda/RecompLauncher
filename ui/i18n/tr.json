@@ -3975,5 +3975,18 @@
  "Made From Its Background": "Arka Planından Oluştur",
  "It has no background to make one from.": "Oluşturmak için bir arka planı yok.",
  "Its background couldn't be read.": "Arka planı okunamadı.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Geniş kutucuklarda gösterilir. İçinde oyunun adı olan bir resim seç ya da arka planı ve logosundan bir tane oluştur."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Geniş kutucuklarda gösterilir. İçinde oyunun adı olan bir resim seç ya da arka planı ve logosundan bir tane oluştur.",
+ "Change Art": "Görselleri Değiştir",
+ "Its cover, Grid picture, background and logo": "Kapağı, Grid resmi, arka planı ve logosu",
+ "Yours, in use": "Seninki, kullanımda",
+ "None yet": "Henüz yok",
+ "Go back to the one picked for this game": "Bu oyun için seçilene geri dön",
+ "Your own background and logo show instead": "Bunun yerine kendi arka planın ve logon gösterilir",
+ "The one picked for this game": "Bu oyun için seçilen",
+ "Its background with its logo on top": "Arka planı, üstünde logosuyla",
+ "Hundreds more made by players": "Oyuncuların yaptığı yüzlercesi daha",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "Kendi SteamGridDB anahtarın gerekir; masaüstünde Ayarlar → Oyunlar ve klasörler bölümünden girilir",
+ "Your Own Picture": "Kendi Resmin",
+ "A file on this PC": "Bu bilgisayardaki bir dosya",
+ "Back to the one picked for this game.": "Bu oyun için seçilene geri dönüldü."
 }

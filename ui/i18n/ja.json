@@ -3975,5 +3975,18 @@
  "Made From Its Background": "背景から作成",
  "It has no background to make one from.": "作成に使う背景がありません。",
  "Its background couldn't be read.": "背景を読み込めませんでした。",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "ワイドタイルに表示されます。ゲーム名が入った画像を選ぶか、背景とロゴから作成してください。"
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "ワイドタイルに表示されます。ゲーム名が入った画像を選ぶか、背景とロゴから作成してください。",
+ "Change Art": "画像を変更",
+ "Its cover, Grid picture, background and logo": "カバー、グリッド画像、背景、ロゴ",
+ "Yours, in use": "あなたの画像を使用中",
+ "None yet": "まだありません",
+ "Go back to the one picked for this game": "このゲーム用に選ばれた画像に戻す",
+ "Your own background and logo show instead": "代わりにあなたの背景とロゴが表示されます",
+ "The one picked for this game": "このゲーム用に選ばれた画像",
+ "Its background with its logo on top": "背景の上にロゴを重ねた画像",
+ "Hundreds more made by players": "プレイヤーが作った数百の画像",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "自分の SteamGridDB キーが必要です。デスクトップの 「設定」→「ゲームとフォルダー」で設定します",
+ "Your Own Picture": "自分の画像",
+ "A file on this PC": "この PC のファイル",
+ "Back to the one picked for this game.": "このゲーム用に選ばれた画像に戻しました。"
 }

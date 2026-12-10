@@ -3976,5 +3976,18 @@
  "Made From Its Background": "مصنوعة من خلفيتها",
  "It has no background to make one from.": "لا توجد خلفية لصنع واحدة منها.",
  "Its background couldn't be read.": "تعذّرت قراءة خلفيتها.",
- "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "تظهر على المربعات العريضة. اختر صورة فيها اسم اللعبة، أو اصنع واحدة من خلفيتها وشعارها."
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "تظهر على المربعات العريضة. اختر صورة فيها اسم اللعبة، أو اصنع واحدة من خلفيتها وشعارها.",
+ "Change Art": "تغيير الصور",
+ "Its cover, Grid picture, background and logo": "غلافها وصورة الشبكة وخلفيتها وشعارها",
+ "Yours, in use": "صورتك، قيد الاستخدام",
+ "None yet": "لا شيء بعد",
+ "Go back to the one picked for this game": "العودة إلى الصورة المختارة لهذه اللعبة",
+ "Your own background and logo show instead": "تظهر خلفيتك وشعارك بدلاً منها",
+ "The one picked for this game": "الصورة المختارة لهذه اللعبة",
+ "Its background with its logo on top": "خلفيتها مع شعارها فوقها",
+ "Hundreds more made by players": "مئات أخرى صنعها اللاعبون",
+ "Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders": "يتطلب مفتاح SteamGridDB الخاص بك، يُضبط على سطح المكتب في الإعدادات ← الألعاب والمجلدات",
+ "Your Own Picture": "صورتك الخاصة",
+ "A file on this PC": "ملف على هذا الكمبيوتر",
+ "Back to the one picked for this game.": "عادت إلى الصورة المختارة لهذه اللعبة."
 }

@@ -39,6 +39,7 @@
     picklist: '<path d="M10 6.5h10M10 12h10M10 17.5h10"/><path d="m3.5 6.5 1.5 1.5 2.5-3"/><circle cx="5.2" cy="12" r=".6"/><circle cx="5.2" cy="17.5" r=".6"/>',
     close:'<path d="m6 6 12 12M18 6 6 18"/>',
     shot: '<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M8 6l1.5-2h5L16 6"/><circle cx="12" cy="13" r="3.5"/>',
+    art: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 15.5-4.5-4.5L7 19"/>',
     puzzle: '<path d="M9 4h4v2.5a1.5 1.5 0 0 0 3 0V4h4v6h-2.5a1.5 1.5 0 0 0 0 3H20v7h-6v-2.5a1.5 1.5 0 0 0-3 0V20H4v-6h2.5a1.5 1.5 0 0 0 0-3H4V4z"/>',
     more: '<circle cx="5" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="19" cy="12" r="1.6" fill="currentColor"/>',
     steam: '<path d="M12 5v14M5 12h14"/>',
@@ -2369,6 +2370,8 @@
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
       ...(TV.view === 'game' && onPage && verGroup(a) ? [{ label: tn(verGroup(a).list.length, '1 version', '{n} versions'), sub: t('Pick which one this page is for'), icon: 'layers', run: () => pickVersion(id) }] : []),
+      // Its pictures, as the desktop's Customize changes them (any game, installed or not).
+      { label: t('Change Art'), sub: t('Its cover, Grid picture, background and logo'), icon: 'art', run: () => setTimeout(() => artSheet(id), 250) },
       ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
@@ -2395,6 +2398,171 @@
     sheet(a.name, items, 'tv-gsheet', head);
     TV.sheet.game = id;
   }
+  // ---------- a game's pictures, with a controller ----------
+  // X on a game > Change Art: its cover, Grid picture, background and logo, each from the one
+  // RecompLauncher picked, one made from its background and logo (Grid only), SteamGridDB (with the
+  // player's own key, set on the desktop) or a picture on this PC. LB and RB switch the kind. A
+  // picture is framed the usual way (a cover, Grid picture or background filling its frame, a logo
+  // whole), as Add From GitHub frames one; the desktop's Customize frames by hand.
+  const ART_TABS = [['cover', N_('Cover')], ['grid', N_('Grid')], ['hero', N_('Background')], ['logo', N_('Logo')]];
+  // SteamGridDB's lists for each kind (art_for's answer).
+  const SG_LIST = { cover: 'covers', grid: 'grids', hero: 'heroes', logo: 'logos' };
+  const AS = { el: null };
+  const sgKey = () => ((S.settings.ui || {}).sgdb_key || '').trim();
+  const errText = (e) => t(String(e && e.message ? e.message : e));
+  // The player's own picture of a kind for this game (this version, as Customize keeps it).
+  const ownArtFile = (id, k) => ((S.library[id] || (S.arts || {})[id] || {})[k + '_file']) || '';
+  // A picture as the core reads it for art_made: the player's own file, else its web address.
+  const artAddr = (u) => (!u ? '' : String(u).startsWith('local:') ? u : webUrl(u));
+  function artSheet(id, kind) {
+    if (AS.el) AS.el.remove();
+    const a = libAppOf(id);
+    const el = document.createElement('div');
+    el.className = 'tv-sheet tv-artsheet';
+    stage().append(el);
+    Object.assign(AS, { el, id, kind: kind || 'cover', view: 'tiles', busy: false, prevKey: (focused() || {}).dataset?.key, sg: { term: a.game || a.name, games: null, sel: 0, art: {}, err: '', asked: false } });
+    sfx('open');
+    artDraw();
+    // With a key, SteamGridDB's pictures for the game are looked up at once, so its tile shows some.
+    if (sgKey()) artFind();
+  }
+  function artKind(step) {
+    const i = ART_TABS.findIndex((x) => x[0] === AS.kind);
+    AS.kind = ART_TABS[(i + step + ART_TABS.length) % ART_TABS.length][0];
+    sfx('move');
+    // The same place in the new kind when it has one (a tab follows to the new kind's tab).
+    const at = ((focused() || {}).dataset || {}).key || '';
+    artDraw(at.startsWith('as:tab:') ? 'as:tab:' + AS.kind : at);
+  }
+  function artDraw(focusKey) {
+    const el = AS.el;
+    if (!el || !el.isConnected) return;
+    const a = libAppOf(AS.id), k = AS.kind;
+    const items = [];
+    const item = (key, html, run, cls = '') => { items.push({ run }); return `<button type="button" class="tv-item ${cls}" data-f data-key="${esc(key)}" data-sheet="${items.length - 1}">${html}</button>`; };
+    const tabs = ART_TABS.map(([x, label]) => item('as:tab:' + x, esc(t(label)), () => { if (AS.kind !== x) { AS.kind = x; sfx('move'); artDraw('as:tab:' + x); } }, 'tv-arttab' + (x === k ? ' on' : ''))).join('');
+    const own = ownArtFile(AS.id, k);
+    const now = own ? `<span class="tv-artnow ${k}"><img src="${esc(media('local:' + own))}" alt=""><small>${esc(t('Yours, in use'))}</small></span>` : '';
+    const body = AS.view === 'sg' ? artSgBody(k, item) : artTiles(a, k, own, item);
+    el.innerHTML = `<div class="tv-sheet-in${AS.busy ? ' busy' : ''}"><div class="tv-arthead"><div><h3>${esc(AS.view === 'sg' ? 'SteamGridDB' : t('Change Art'))}</h3><p class="tv-sh-p">${esc(a.name)}</p></div>${now}</div>
+      <div class="tv-arttabs">${glyph('lb')}${tabs}${glyph('rb')}</div>${body}</div>`;
+    el.classList.add('kept');
+    TV.sheet = {
+      items, keep: true, prev: AS.prevKey,
+      // B: from SteamGridDB's pictures back to the choices, then out.
+      back: () => { if (AS.view !== 'sg') return false; AS.view = 'tiles'; artDraw('as:sgdb'); return true; },
+      keys: (name) => {
+        if (name === 'lb' || name === 'rb') { artKind(name === 'rb' ? 1 : -1); return true; }
+        // The page's own buttons do nothing under it.
+        return ['menu', 'x', 'y'].includes(name);
+      },
+      onClose: () => { AS.el = null; },
+    };
+    const f = (focusKey && $(`[data-key="${CSS.escape(focusKey)}"]`, el)) || $('.tv-artgrid .tv-item, .tv-artsg .tv-item', el) || $('.tv-artgame.on', el) || $('.tv-item', el);
+    if (f) focus(f, true);
+  }
+  // The choices for a kind, each with the picture it gives.
+  function artTiles(a, k, own, item) {
+    const usual = usualArt(a, k);
+    // The player's own background or logo makes a game's wide tiles until they pick a Grid picture
+    // (applyCover): then the one RecompLauncher picked isn't the one showing.
+    const theirs = !own && k === 'grid' && usual && !a.grid;
+    const inUse = !own && !theirs;
+    const img = (u, cls = '') => (u ? `<img${cls ? ` class="${cls}"` : ''} src="${esc(media(k === 'logo' ? u : thumbOf(u, 640)))}" alt="">` : '');
+    const tile = (key, pic, label, sub, run, cls = '') => item(key, `<span class="pic ${cls}">${pic}</span><span class="k">${esc(label)}<small>${esc(sub)}</small></span>`, run, 'tv-arttile');
+    const sub = own ? t('Go back to the one picked for this game') : theirs ? t('Your own background and logo show instead') : t('The one picked for this game');
+    const tiles = [
+      tile('as:usual', (usual ? img(usual) : `<em>${esc(t('None yet'))}</em>`) + (inUse ? `<b class="tv-badge">${esc(t('In Use'))}</b>` : ''), t('From RecompLauncher'), sub, () => (own ? artUse(null) : null), usual ? '' : 'none'),
+    ];
+    if (k === 'grid') {
+      tiles.push(a.hero ? tile('as:made', img(a.hero) + img(a.logo, 'logo'), t('Made From Its Background'), t('Its background with its logo on top'), () => artMade(a), 'made')
+        : tile('as:made', `<em>${esc(t('None yet'))}</em>`, t('Made From Its Background'), t('It has no background to make one from.'), () => toast(t('It has no background to make one from.'), true), 'none'));
+    }
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    const some = ((game && sg.art[game.id]) || {})[SG_LIST[k]] || [];
+    const mosaic = some.slice(0, 4).map((x) => `<img src="${esc(media(x.thumb))}" alt="">`).join('');
+    tiles.push(tile('as:sgdb', mosaic || svg('grid', 64), 'SteamGridDB', sgKey() ? t('Hundreds more made by players') : t('Needs your own SteamGridDB key, set on the desktop in Settings → Games and folders'),
+      () => (sgKey() ? artSgOpen() : toast(t('Add your SteamGridDB key in Settings → Games and folders first.'), true)), mosaic ? 'more' : 'icon'));
+    tiles.push(tile('as:file', svg('shot', 64), t('Your Own Picture'), t('A file on this PC'), () => artFile(), 'icon'));
+    return `<div class="tv-artgrid ${k}">${tiles.join('')}</div>`;
+  }
+  // SteamGridDB: the game found by its name (another of the names it found can be picked), and its
+  // pictures of this kind.
+  function artSgBody(k, item) {
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    const games = (sg.games || []).slice(0, 6).map((g, i) => item('as:g:' + i, `<span class="k">${esc(g.name)}${g.year ? `<small>${esc(g.year)}</small>` : ''}</span>`, () => { sg.sel = i; artLoad(); }, 'tv-artgame' + (i === sg.sel ? ' on' : ''))).join('');
+    const art = game && sg.art[game.id];
+    const list = art ? art[SG_LIST[k]] || [] : null;
+    const wait = `<p class="tv-empty">${esc(t('Loading…'))}</p>`;
+    const pics = sg.err ? `<p class="tv-empty">${esc(sg.err)}</p>`
+      : !sg.games ? wait
+        : !game ? `<p class="tv-empty">${esc(t('SteamGridDB has nothing by that name. Try another.'))}</p>`
+          : !list ? wait
+            : !list.length ? `<p class="tv-empty">${esc(t('SteamGridDB has none of these for this game.'))}</p>`
+              : list.map((x, i) => item('as:p:' + i, `<img src="${esc(media(x.thumb))}" alt="" loading="lazy">`, () => artSgPick(x.url), 'tv-artpick')).join('');
+    return `${games ? `<div class="tv-artgames">${games}</div>` : ''}<div class="tv-artsg ${k}">${pics}</div>`;
+  }
+  async function artFind() {
+    const sg = AS.sg;
+    if (sg.asked) return;
+    sg.asked = true;
+    try { sg.games = await invoke('art_search', { term: sg.term, key: sgKey() }); } catch (e) { sg.games = []; sg.err = errText(e); }
+    if (AS.sg === sg) await artLoad();
+  }
+  async function artLoad() {
+    const sg = AS.sg, game = sg.games && sg.games[sg.sel];
+    // Still on a tab where the sheet put it while the pictures came: to the first picture once they're in.
+    const redraw = () => { if (AS.sg !== sg) return; const at = (focused() || {}).dataset?.key || ''; artDraw(at.startsWith('as:tab:') ? null : at); };
+    if (!game || sg.art[game.id]) return redraw();
+    redraw();
+    try { sg.art[game.id] = await invoke('art_for', { sgdb: game.id, key: sgKey() }); } catch (e) { sg.err = errText(e); }
+    redraw();
+  }
+  function artSgOpen() {
+    AS.view = 'sg';
+    artDraw();
+    artFind();
+  }
+  async function artSgPick(url) {
+    if (AS.busy) return;
+    const pic = await artGet(() => invoke('art_source', { id: AS.id, kind: AS.kind, url }));
+    if (pic) await artUse(pic);
+  }
+  async function artFile() {
+    if (AS.busy) return;
+    const p = await pickFile({ title: t('A picture'), directory: false, multiple: false, filters: [{ name: t('Pictures'), extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'] }] }).catch(fail);
+    if (!p) return;
+    const pic = await artGet(() => window.ownArt.open(AS.id, AS.kind, typeof p === 'string' ? p : p.path));
+    if (pic) await artUse(pic);
+  }
+  async function artMade(a) {
+    if (AS.busy) return;
+    const pic = await artGet(() => invoke('art_made', { id: AS.id, hero: artAddr(a.hero), logo: artAddr(a.logo) || null }));
+    if (pic) await artUse(pic);
+  }
+  // A picture read in by the core ({ src, data }), with the sheet marked busy meanwhile.
+  async function artGet(read) {
+    AS.busy = true;
+    artDraw((focused() || {}).dataset?.key);
+    try { return await read(); } catch (e) { fail(e); return null; } finally { AS.busy = false; artDraw((focused() || {}).dataset?.key); }
+  }
+  // Kept as this game's picture of the kind (null: back to the one RecompLauncher picked); the page
+  // behind and the sheet show it at once.
+  async function artUse(pic) {
+    if (AS.busy) return;
+    const id = AS.id, k = AS.kind;
+    AS.busy = true;
+    try {
+      if (pic) await window.ownArt.save(id, k, pic); else await window.ownArt.clear(id, k);
+      toast(pic ? t('Saved. It shows everywhere now, and in Steam the next time you add it.') : t('Back to the one picked for this game.'));
+    } catch (e) { fail(e); }
+    AS.busy = false;
+    soon();
+    if (AS.id !== id || !AS.el) return;
+    AS.view = 'tiles';
+    artDraw('as:usual');
+  }
+  window.tvArtSheet = artSheet;
   async function togglePin(id) {
     const now = pins(), on = now.includes(id);
     const next = on ? now.filter((x) => x !== id) : now.concat(id);
