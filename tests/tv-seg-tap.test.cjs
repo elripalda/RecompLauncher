@@ -25,6 +25,7 @@ const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
   libview: { vals: ['', 'wide', 'list', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
   covsize: { vals: ['small', '', 'large'], set: (s, v) => { s.ui.tv_covers = v; }, get: (s) => s.ui.tv_covers || '' },
+  bare: { vals: [false, true], set: (s, v) => { s.ui.hide_names = v; }, get: (s) => !!s.ui.hide_names },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },

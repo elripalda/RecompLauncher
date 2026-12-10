@@ -715,9 +715,9 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 .tv-dk.wide{aspect-ratio:920/430;border-radius:18px}
 .tv-dk.wide .cap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:28px 16px 12px;font-weight:700;font-size:19px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
 .tv-dk.wide.f{transform:translateY(-8px) scale(1.06)}
-/* Just the covers (Settings, Game Names). */
-.tv-stage.nonames .tv-name,.tv-stage.nonames .tv-sub{display:none}
-.tv-stage.nonames .tv-cell{gap:0}
+/* Covers Only (Settings): the Library grid without the names under its covers (coversOnly in tv.js). */
+.tv-grid.bare .tv-name,.tv-grid.bare .tv-sub{display:none}
+.tv-grid.bare .tv-cell{gap:0}
 /* The other covers step back while one opens. */
 /* Handhelds and Lighter Launcher: nothing blurred behind the bar, buttons and hints. */
 body.lighter .tv-stage *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
