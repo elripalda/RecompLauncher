@@ -24,6 +24,7 @@ function home(dock, games) {
     esc: same, t: same, svg: () => '', media: same, thumbOf: same, sharpOf: same, android: () => false, preload: () => {},
     dockList: () => ({ list: games, kind: 'mine' }), withGames: same, pool: () => [], tvHomeRows: () => [], status: () => 'installed',
     backdrop: () => '', bar: () => '', region: same, tvNotes: () => '', heroText: () => '', hints: () => '', libAppOf: () => null,
+    wantCounts: () => {},
   });
   vm.runInContext(line('const heroOf = ') + '\n' + line('const wideArt = ') + '\n' + line('const gridArt = ') + '\n' + fnTv('pageHome'), c);
   return vm.runInContext('pageHome()', c);

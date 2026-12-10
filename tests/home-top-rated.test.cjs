@@ -121,7 +121,7 @@ function bigPicture(top) {
     recentlyUpdated: () => [], turnkeyFirst: same, trendList: () => [], topRated: () => top, pool: () => [], notPC: () => true,
     byDl: () => 0, HOME_ROW: 14, favs: () => [], follows: () => [], tvFoundBox: () => '', DISC_L: '',
   });
-  vm.runInContext(fnApp('homePlan') + line(app, 'const HOME_ROWS') + line(tv, 'const TV_HOME_ROWS') + fnTv('tvHomeRows'), c);
+  vm.runInContext(fnApp('homePlan') + line(app, 'const HOME_ROWS') + line(tv, 'const TV_HOME_ROWS') + line(tv, 'const sitePlan') + fnTv('myRows') + fnTv('rowOrder') + fnTv('homePlanMine') + fnTv('tvHomeRows'), c);
   c.dock = { kind: 'top' };
   return vm.runInContext('tvHomeRows(dock, pool()).join("")', c);
 }

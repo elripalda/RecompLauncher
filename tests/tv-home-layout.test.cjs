@@ -50,7 +50,7 @@ function page(home, kind = 'mine', S = {}) {
   c.dock = { kind };
   return vm.runInContext('tvHomeRows(dock, pool()).join("")', c);
 }
-const ALL = ['played', 'favs', 'ready', 'updated', 'follow', 'found', 'trend', 'new', 'easy', 'news'];
+const ALL = ['played', 'favs', 'ready', 'updated', 'follow', 'found', 'trend', 'rated', 'new', 'easy', 'news'];
 
 test('Without the website\'s list, Big Picture\'s Home keeps its own order', () => {
   assert.equal(page(null), '[own][ready][disc][news][upd][new][top]');
@@ -253,7 +253,7 @@ test('The first row can\'t move up and the last can\'t move down', () => {
   const c = rowSheets({});
   c.tvRowSheet('played');
   assert.equal(pick(c, 'Move Up'), undefined);
-  c.tvRowSheet('trend');
+  c.tvRowSheet('rated');
   assert.equal(pick(c, 'Move Down'), undefined);
 });
 
