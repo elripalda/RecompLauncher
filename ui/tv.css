@@ -821,7 +821,6 @@ body.cpu-draw #tv{transition:none}
 .tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,#3A86D8,#1C4E96)}
 .tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,#4B97E6,#2563B4)}
 .tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,#173F7C,#123264)}
-.tv-fcase .wl.k{inset:0;border-radius:12px;transform:translateZ(calc(var(--dp) * -1));background:#123264}
 .tv-fcase .refl{left:7px;right:7px}
 body.light .tv-fcase .wl{background:#c9dcec}
 .tv-stage .tv-flow-row .tv-fcase{--dp:36px}

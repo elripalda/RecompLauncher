@@ -992,13 +992,15 @@
     if (v === 'flow') {
       // Laid out in the page itself, around the game you were on, so coming back doesn't slide in.
       // Each game is a block of tinted glass with real thickness (solid sides running back from its
-      // face), the cover set into it, and its reflection on the floor.
+      // face), the cover set into it, and its reflection on the floor. No panel closes the block at
+      // the back: the face always hides it at Cover Flow's angles, and the browser could sort it in
+      // front of the cover, which drew a dark frame over the top and left of the game in front.
       const at = Math.max(0, list.findIndex((a) => a.id === TV.flowId));
       FLOW.row = null;
       const box = (a, k) => {
         const g = flowGeom(k - at), pic = a.cover ? esc(media(thumbOf(a.cover, 400))) : '';
         const badge = S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a);
-        const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span><span class="wl k"></span>';
+        const sl = '<span class="wl l"></span><span class="wl r"></span><span class="wl t"></span><span class="wl b"></span>';
         // A div, not a button: a button's own inner box flattens everything in it, and the block needs real depth.
         return `<div role="button" tabindex="-1" class="tv-fcase" style="${g.css}" data-f data-key="L:${esc(a.id)}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="bx">${sl}<span class="plate"><span class="front"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${pic}" alt="" decoding="async">` : ''}<span class="shade"></span>${badge}</span></span>${pic && !lighter() ? `<span class="refl"><img src="${pic}" alt="" decoding="async"></span>` : ''}</span></div>`;
       };
