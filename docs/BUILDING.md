@@ -350,7 +350,10 @@ into place, so the game never finds half a save. No All files access is needed f
 `android_saves_shared` (the listing's or the developer's) lets a door game share the PC's copies.
 
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
-never shows at start-up, and `render()` builds nothing for it. The launcher tells the page which
+never shows at start-up, and `render()` builds nothing for it. It goes the other way too: only
+Android loads the phone layout. `droid.js` writes `phone.css` into the page on Android only (it isn't
+in `index.html`), and `phone.js` stops at its first line on Windows, Linux and Mac, so none of its
+styles, listeners or timers are there (`tests/desktop-no-phone.test.cjs`). The launcher tells the page which
 system it's on before any of the page's scripts run (`page_os` in `lib.rs` sets `window.__RL_OS__`).
 The web view's own name (its user agent) is never asked: WebKitGTK on a Linux handheld calls itself
 "Linux; like Android 4.4", which once hid the desktop view on a ROG Ally. Android also draws lighter by default
