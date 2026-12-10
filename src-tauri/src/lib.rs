@@ -11620,6 +11620,11 @@ pub fn run() {
     // Keep what the session's bursts leave in the allocator's arenas from staying (on Linux).
     sysenv::tune_allocator();
     let builder = tauri::Builder::default().plugin(page_os());
+    // Test control only: keep errors from the page's first scripts (test_control/early.js).
+    let builder = match test_control::early_plugin() {
+        Some(p) => builder.plugin(p),
+        None => builder,
+    };
     // Android: installing, opening and uninstalling the games through Android, and the window (android.rs).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin()).plugin(android::screen_plugin()).plugin(android::home_plugin());
