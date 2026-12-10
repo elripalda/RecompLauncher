@@ -3946,5 +3946,8 @@
  "System": "Systeem",
  "All Systems": "Alle systemen",
  "Fixed in Next Release": "Opgelost in volgende release",
- "Fixed in {v}": "Opgelost in {v}"
+ "Fixed in {v}": "Opgelost in {v}",
+ "Hide Unlocked": "Ontgrendelde verbergen",
+ "Show only the achievements you still need.": "Toon alleen de prestaties die je nog nodig hebt.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Je hebt hier elke prestatie. Zet Ontgrendelde verbergen uit om ze te zien."
 }

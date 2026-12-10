@@ -1635,5 +1635,8 @@
  "System": "Système",
  "All Systems": "Tous les systèmes",
  "Fixed in Next Release": "Corrigé dans la prochaine version",
- "Fixed in {v}": "Corrigé dans {v}"
+ "Fixed in {v}": "Corrigé dans {v}",
+ "Hide Unlocked": "Masquer les débloqués",
+ "Show only the achievements you still need.": "Affiche seulement les succès qu’il te manque.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Tu as tous les succès ici. Désactive Masquer les débloqués pour les voir."
 }

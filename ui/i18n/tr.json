@@ -3946,5 +3946,8 @@
  "System": "Sistem",
  "All Systems": "Tüm Sistemler",
  "Fixed in Next Release": "Sonraki sürümde düzeltildi",
- "Fixed in {v}": "{v} sürümünde düzeltildi"
+ "Fixed in {v}": "{v} sürümünde düzeltildi",
+ "Hide Unlocked": "Açılanları Gizle",
+ "Show only the achievements you still need.": "Yalnızca henüz almadığın başarımları göster.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Buradaki tüm başarımlar sende. Görmek için Açılanları Gizle’yi kapat."
 }

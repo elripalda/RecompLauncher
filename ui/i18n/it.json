@@ -3946,5 +3946,8 @@
  "System": "Sistema",
  "All Systems": "Tutti i sistemi",
  "Fixed in Next Release": "Risolto nella prossima versione",
- "Fixed in {v}": "Risolto in {v}"
+ "Fixed in {v}": "Risolto in {v}",
+ "Hide Unlocked": "Nascondi sbloccati",
+ "Show only the achievements you still need.": "Mostra solo gli obiettivi che ti mancano.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Hai tutti gli obiettivi qui. Disattiva Nascondi sbloccati per vederli."
 }

@@ -3946,5 +3946,8 @@
  "System": "Sistema",
  "All Systems": "Todos los sistemas",
  "Fixed in Next Release": "Corregido en la próxima versión",
- "Fixed in {v}": "Corregido en {v}"
+ "Fixed in {v}": "Corregido en {v}",
+ "Hide Unlocked": "Ocultar desbloqueados",
+ "Show only the achievements you still need.": "Muestra solo los logros que aún te faltan.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Tienes todos los logros de aquí. Desactiva Ocultar desbloqueados para verlos."
 }

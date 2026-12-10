@@ -393,5 +393,8 @@
  "System": "System",
  "All Systems": "All Systems",
  "Fixed in Next Release": "Fixed in Next Release",
- "Fixed in {v}": "Fixed in {v}"
+ "Fixed in {v}": "Fixed in {v}",
+ "Hide Unlocked": "Hide Unlocked",
+ "Show only the achievements you still need.": "Show only the achievements you still need.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "You have every achievement here. Turn off Hide Unlocked to see them."
 }

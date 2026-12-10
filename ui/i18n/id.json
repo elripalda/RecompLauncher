@@ -3946,5 +3946,8 @@
  "System": "Sistem",
  "All Systems": "Semua Sistem",
  "Fixed in Next Release": "Diperbaiki di Rilis Berikutnya",
- "Fixed in {v}": "Diperbaiki di {v}"
+ "Fixed in {v}": "Diperbaiki di {v}",
+ "Hide Unlocked": "Sembunyikan yang Terbuka",
+ "Show only the achievements you still need.": "Tampilkan hanya pencapaian yang masih kamu perlukan.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Kamu punya semua pencapaian di sini. Matikan Sembunyikan yang Terbuka untuk melihatnya."
 }

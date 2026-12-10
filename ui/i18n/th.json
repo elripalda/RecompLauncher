@@ -3946,5 +3946,8 @@
  "System": "ระบบ",
  "All Systems": "ทุกระบบ",
  "Fixed in Next Release": "แก้ไขในรุ่นถัดไป",
- "Fixed in {v}": "แก้ไขใน {v}"
+ "Fixed in {v}": "แก้ไขใน {v}",
+ "Hide Unlocked": "ซ่อนที่ปลดล็อกแล้ว",
+ "Show only the achievements you still need.": "แสดงเฉพาะความสำเร็จที่คุณยังไม่ได้",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "คุณได้ความสำเร็จทั้งหมดที่นี่แล้ว ปิดซ่อนที่ปลดล็อกแล้วเพื่อดู"
 }

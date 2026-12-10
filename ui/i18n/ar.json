@@ -3947,5 +3947,8 @@
  "System": "النظام",
  "All Systems": "كل الأنظمة",
  "Fixed in Next Release": "تم الإصلاح في الإصدار القادم",
- "Fixed in {v}": "تم الإصلاح في {v}"
+ "Fixed in {v}": "تم الإصلاح في {v}",
+ "Hide Unlocked": "إخفاء المفتوحة",
+ "Show only the achievements you still need.": "اعرض فقط الإنجازات التي لا تزال تحتاجها.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "لديك كل إنجاز هنا. أوقف إخفاء المفتوحة لرؤيتها."
 }

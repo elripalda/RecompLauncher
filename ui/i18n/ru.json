@@ -3947,5 +3947,8 @@
  "System": "Система",
  "All Systems": "Все системы",
  "Fixed in Next Release": "Исправлено в следующем выпуске",
- "Fixed in {v}": "Исправлено в {v}"
+ "Fixed in {v}": "Исправлено в {v}",
+ "Hide Unlocked": "Скрыть полученные",
+ "Show only the achievements you still need.": "Показывать только достижения, которых у вас ещё нет.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас здесь все достижения. Выключите «Скрыть полученные», чтобы их увидеть."
 }

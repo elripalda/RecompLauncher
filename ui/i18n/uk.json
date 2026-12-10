@@ -3947,5 +3947,8 @@
  "System": "Система",
  "All Systems": "Усі системи",
  "Fixed in Next Release": "Виправлено в наступному випуску",
- "Fixed in {v}": "Виправлено в {v}"
+ "Fixed in {v}": "Виправлено в {v}",
+ "Hide Unlocked": "Сховати отримані",
+ "Show only the achievements you still need.": "Показувати лише досягнення, яких у вас ще немає.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити."
 }

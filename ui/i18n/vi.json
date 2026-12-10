@@ -4064,5 +4064,8 @@
  "System": "Hệ thống",
  "All Systems": "Tất cả hệ thống",
  "Fixed in Next Release": "Đã sửa trong bản phát hành tới",
- "Fixed in {v}": "Đã sửa trong {v}"
+ "Fixed in {v}": "Đã sửa trong {v}",
+ "Hide Unlocked": "Ẩn đã mở khóa",
+ "Show only the achievements you still need.": "Chỉ hiện những thành tựu bạn còn thiếu.",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Bạn đã có mọi thành tựu ở đây. Tắt Ẩn đã mở khóa để xem."
 }

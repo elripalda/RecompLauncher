@@ -3947,5 +3947,8 @@
  "System": "系統",
  "All Systems": "所有系統",
  "Fixed in Next Release": "已在下個版本修復",
- "Fixed in {v}": "已在 {v} 修復"
+ "Fixed in {v}": "已在 {v} 修復",
+ "Hide Unlocked": "隱藏已解鎖",
+ "Show only the achievements you still need.": "只顯示你還沒獲得的成就。",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "這裡的成就你都已獲得。關閉「隱藏已解鎖」即可查看。"
 }

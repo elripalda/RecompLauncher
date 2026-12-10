@@ -3947,5 +3947,8 @@
  "System": "系统",
  "All Systems": "所有系统",
  "Fixed in Next Release": "已在下个版本修复",
- "Fixed in {v}": "已在 {v} 修复"
+ "Fixed in {v}": "已在 {v} 修复",
+ "Hide Unlocked": "隐藏已解锁",
+ "Show only the achievements you still need.": "只显示你还没获得的成就。",
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "这里的成就你都已获得。关闭“隐藏已解锁”即可查看。"
 }
