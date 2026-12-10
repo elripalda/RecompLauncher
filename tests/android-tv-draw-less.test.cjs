@@ -29,3 +29,9 @@ test('on Android only the first tiles of each row and grid come in one by one', 
   // The old Android-only aura rule went with the aura.
   assert.doesNotMatch(css, /html\.droid \.tv-cell \.aura/);
 });
+
+test('the phone layout asks the window its size once, not once for every game it draws', () => {
+  const phone = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'ui', 'phone.js'), 'utf8');
+  assert.match(phone, /const screenW = \(\) => scrW \|\| \(scrW = Math\.max\(window\.innerWidth \|\| 0, window\.innerHeight \|\| 0, 360\)\);/);
+  assert.match(phone, /addEventListener\('resize', \(\) => \{ scrW = 0; \}\);/);
+});
