@@ -166,11 +166,42 @@ pub fn leave_to_sdl(w: &tauri::WebviewWindow) {
 mod tests {
     use super::*;
 
+    /// Every feature this WebKitGTK lists, by name.
+    fn names(f: &Features) -> Vec<String> {
+        // SAFETY: as in with_gamepads.
+        unsafe {
+            let list = (f.all)();
+            if list.is_null() {
+                return Vec::new();
+            }
+            let names = (0..(f.len)(list))
+                .map(|i| (f.get)(list, i))
+                .filter(|feature| !feature.is_null())
+                .map(|feature| (f.name)(feature))
+                .filter(|name| !name.is_null())
+                .map(|name| CStr::from_ptr(name).to_string_lossy().into_owned())
+                .collect();
+            (f.unref)(list);
+            names
+        }
+    }
+
     /// The real WebKitGTK the launcher is built with lists the feature by that name. (Turning it off
-    /// needs a window's settings, and those need a screen, which the tests don't have.)
+    /// needs a window's settings, and those need a screen, which the tests don't have.) An older
+    /// WebKitGTK with no feature switches, or one with no controller reading of its own, is one the
+    /// launcher runs on too: there's nothing to check there, and the test says so.
     #[test]
     fn webkitgtk_lists_its_controller_reading() {
-        let f = features().expect("WebKitGTK 2.42 or later has feature switches");
-        assert_eq!(with_gamepads(f, |_| ()), Some(()));
+        let Some(f) = features() else {
+            eprintln!("Skipped: this WebKitGTK has no feature switches (older than 2.42).");
+            return;
+        };
+        if with_gamepads(f, |_| ()) == Some(()) {
+            return;
+        }
+        // Not by that name: right only if it has no controller reading under another name either.
+        let names = names(f);
+        assert!(!names.iter().any(|n| n.to_lowercase().contains("gamepad")), "WebKitGTK names its controller reading differently: {names:?}");
+        eprintln!("Skipped: this WebKitGTK has no controller reading of its own.");
     }
 }
