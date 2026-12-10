@@ -1,5 +1,6 @@
 package com.recomplauncher.app
 
+import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
@@ -26,6 +27,11 @@ class MainActivity : TauriActivity() {
   // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
   // it's made, and again whenever the window comes back to the front.
   private var web: WebView? = null
+  // Use as Home Screen (HomeMode.kt): whether the window came to the front from the Home button.
+  // The page hears it each time the window comes back (homeBack in ui/home.js): from Home it goes to
+  // the player's start page and keeps the game it opened as Now Playing; back any other way (the
+  // game closed, or Back out of it) that game is done.
+  private var fromHome = false
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -36,12 +42,35 @@ class MainActivity : TauriActivity() {
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
+    // A fresh start while it's the home screen: counted until the page says it's up (Safe Start).
+    if (savedInstanceState == null) HomeMode.countStart(this)
+    fromHome = intent?.getBooleanExtra(HomeMode.EXTRA_HOME, false) == true
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     // With three buttons at the bottom, Android would put its own grey strip behind them.
     if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
     showBars()
     watchEdges()
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    setIntent(intent)
+    if (intent.getBooleanExtra(HomeMode.EXTRA_HOME, false)) fromHome = true
+  }
+
+  override fun onResume() {
+    super.onResume()
+    val home = fromHome
+    fromHome = false
+    web?.let { it.post { it.evaluateJavascript("window.homeBack&&window.homeBack($home)", null) } }
+  }
+
+  // Quick Menu > Notifications: Android's bars show for a few seconds so its list can be pulled down.
+  fun peekBars() {
+    val bars = WindowCompat.getInsetsController(window, window.decorView)
+    bars.show(WindowInsetsCompat.Type.systemBars())
+    window.decorView.postDelayed({ showBars() }, 5000)
   }
 
   fun useEdges(phone: Boolean, light: Boolean) {

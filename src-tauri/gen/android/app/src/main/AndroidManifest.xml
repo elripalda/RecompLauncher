@@ -42,6 +42,35 @@
             </intent-filter>
         </activity>
 
+        <!-- Use as Home Screen (HomeMode.kt). HomeEntry is the "I can be the home screen" door: it
+             ships switched off, so Android doesn't offer the launcher as a home app until the player
+             turns the switch on in Settings. Home presses land on HomeActivity, which draws nothing
+             and opens the launcher (or Safe Start, when the last starts never got going). -->
+        <activity
+            android:name=".HomeActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay" />
+        <activity-alias
+            android:name=".HomeEntry"
+            android:targetActivity=".HomeActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <activity
+            android:name=".SafeStartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:theme="@style/Theme.recomplauncher" />
+
         <!-- Easy Setup: the player's own game copies in Android's file picker (CopiesProvider.kt). -->
         <provider
           android:name=".CopiesProvider"

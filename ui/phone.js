@@ -818,6 +818,7 @@
         ${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
         ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:204px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
         ${srow(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), sw('bpstart', !!S.settings.start_in_tv))}
+        ${window.homeMode && window.homeMode.supported() ? srow(t('Use as Home Screen'), t('Press Home on your device and land here. Android asks once which home screen to use: pick RecompLauncher, then Always.'), sw('homeon', window.homeMode.on())) : ''}
         ${srow(t('When a Controller Connects'), t('Ask each time, switch to the controller view, or keep the phone view and use the controller in it.'), `<div class="ph-pick" style="width:230px">${seg('padmode', [esc(t('Ask')), esc(t('Controller')), esc(t('Phone'))], PAD_MODES.indexOf(pref.padMode()))}</div>`)}
         <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
       <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
@@ -2445,6 +2446,7 @@
     if (key === 'padkeep') { P.padKeep = on; b.setAttribute('aria-checked', String(on)); return; }
     if (key === 'padstick') return saveSettings({ pad_stick: on }, true);
     if (key === 'bpstart') return saveSettings({ start_in_tv: on }, true);
+    if (key === 'homeon') return window.homeMode.set(on);
     if (key === 'lite' || key === 'still' || key === 'contrast') {
       await save({ lite: 'phone_lite', still: 'phone_still', contrast: 'phone_contrast' }[key], on);
       applyLook();
@@ -3146,6 +3148,7 @@
       ${go('tv', t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), 'data-act="bpstyle-roll" data-key="s-style"', pref.bpStyle() === 'full' ? t('Full') : t('Phone'))}
       ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
       ${row(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), 'bpstart', !!S.settings.start_in_tv)}
+      ${window.homeMode && window.homeMode.supported() ? row(t('Use as Home Screen'), t('Press Home on your device and land here. Android asks once which home screen to use: pick RecompLauncher, then Always.'), 'homeon', window.homeMode.on()) : ''}
       ${go('pad', t('When a Controller Connects'), t('In the phone view: ask, switch to this view, or keep the phone view.'), 'data-act="padmode-roll" data-key="s-pad"', t(PAD_NAMES[pref.padMode()]))}
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
@@ -3604,7 +3607,7 @@
   // opens, out of the way like any app).
   function bpSysBack() {
     if (bpBack()) return;
-    if (S.settings.start_in_tv) invoke('android_to_back').catch(() => {});
+    if (S.settings.start_in_tv) { if (!homeScreen()) invoke('android_to_back').catch(() => {}); }
     else bpLeave();
   }
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
@@ -3662,6 +3665,17 @@
   const toTV = () => window.startTV && window.startTV();
   window.startPhone = enter;
   window.phoneLeave = leave;
+  // As the device's home screen (home.js) there's nothing behind the launcher to step back to.
+  const homeScreen = () => !!(window.homeMode && window.homeMode.on());
+  window.phoneHomeScreen = homeScreen;
+  // The Home button: back to Home from wherever the phone layout was.
+  window.phoneHomeGo = () => {
+    if (!P.on) return;
+    // Big Picture's steps back are animated, one at a time: one step there. The phone layout closes
+    // a page per step, at once (a few at most are ever open).
+    if (bp) { bpBack(); return; }
+    for (let i = 0; i < 8 && back(); i++) { /* each step closes one page */ }
+  };
   window.phoneOn = () => P.on;
   window.phoneBack = back;
   // Whether a controller's button press should switch to Big Picture mode (Settings, here).

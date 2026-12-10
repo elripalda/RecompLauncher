@@ -1238,3 +1238,19 @@ body.light .tv-badge.soon{color:#1a1400}
 /* Setup Required is said once, on its button */
 .tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
+
+/* Use as Home Screen (home.js): Wi-Fi and battery beside the clock, the Apps page, the Quick Menu. */
+.tv-hm-st{display:flex;align-items:center;gap:14px;color:var(--tvsoft,#dbe5ee);cursor:pointer}
+.tv-hm-st .b{display:flex;align-items:center;gap:6px;font-size:19px;font-weight:700;white-space:nowrap}
+.tv-hm-st .b.chg svg{color:#34F2E8}
+.tv-status:has(.tv-hm-st){gap:16px}
+.tv-apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:26px;margin:14px 0 8px}
+.tv-app{display:flex;flex-direction:column;align-items:center;gap:14px;min-width:0;padding:18px 10px 16px;border-radius:26px;background:rgba(var(--tvinkrgb,244,248,252),.05);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);color:var(--tvink,#F4F8FC);transition:transform .15s ease,background .15s ease}
+.tv-app .ic{width:112px;height:112px;border-radius:28px;display:grid;place-items:center;overflow:hidden}
+.tv-app .ic img{width:100%;height:100%;object-fit:contain}
+.tv-app.sys .ic{background:linear-gradient(160deg,#3d4f6b,#1f2a3d);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
+.tv-app .nm{max-width:100%;font-size:20px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-app.f{background:rgba(var(--tvinkrgb,244,248,252),.14);box-shadow:0 0 0 4px var(--tvink,#F4F8FC),0 20px 50px -10px rgba(0,0,0,.6);transform:scale(1.04)}
+.tv-hm-bar{width:170px;height:10px;flex:none;border-radius:9px;background:rgba(var(--tvinkrgb,244,248,252),.14);overflow:hidden}
+.tv-hm-bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#34F2E8,#377BB6)}
+.tv-hints .end.hm{cursor:pointer}
