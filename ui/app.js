@@ -32,7 +32,11 @@ window.looksHere = () => S.os === 'windows' || S.os === 'linux';
 const AI_USE = { code: N_('code'), art: N_('art'), text: N_('writing'), audio: N_('voice or music') };
 
 const S = {
-  os: 'windows', arch: 'x64', version: '', site: 'https://recomplauncher.com',
+  // The system is known before any page script runs (window.__RL_OS__, the page-os plugin in
+  // lib.rs); the rest of the state comes later from the core. A script that loads before that
+  // answer (they load one by one, and the answer can land between two of them) sees the real
+  // system, never a stand-in: Linux, Mac or Android are never taken for Windows at start.
+  os: window.__RL_OS__ || 'windows', arch: 'x64', version: '', site: 'https://recomplauncher.com',
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
