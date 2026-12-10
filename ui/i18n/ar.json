@@ -3942,5 +3942,14 @@
  "Teal": "أزرق مخضر",
  "Purple": "بنفسجي",
  "Orange": "برتقالي",
- "Pink": "وردي"
+ "Pink": "وردي",
+ "Pick which rows Home shows, and their order": "اختر الصفوف التي تظهر في الرئيسية وترتيبها",
+ "Hidden": "مخفي",
+ "On Home": "في الرئيسية",
+ "Move Up": "نقل لأعلى",
+ "Move Down": "نقل لأسفل",
+ "The rows in the usual order, all shown": "الصفوف بترتيبها المعتاد، وكلها ظاهرة",
+ "Show and Order Rows": "إظهار الصفوف وترتيبها",
+ "More Like What You Play": "المزيد مثل ما تلعبه",
+ "Genre Rows": "صفوف الأنواع"
 }

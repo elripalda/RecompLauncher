@@ -1650,5 +1650,14 @@
  "Teal": "Sarcelle",
  "Purple": "Mauve",
  "Orange": "Orange",
- "Pink": "Rose"
+ "Pink": "Rose",
+ "Pick which rows Home shows, and their order": "Choisissez les rangées affichées sur l'Accueil et leur ordre",
+ "Hidden": "Masquée",
+ "On Home": "Sur l'Accueil",
+ "Move Up": "Monter",
+ "Move Down": "Descendre",
+ "The rows in the usual order, all shown": "Les rangées dans l'ordre habituel, toutes affichées",
+ "Show and Order Rows": "Afficher et ordonner les rangées",
+ "More Like What You Play": "Plus comme ce à quoi tu joues",
+ "Genre Rows": "Rangées par genre"
 }

@@ -3942,5 +3942,14 @@
  "Teal": "青綠色",
  "Purple": "紫色",
  "Orange": "橙色",
- "Pink": "粉紅色"
+ "Pink": "粉紅色",
+ "Pick which rows Home shows, and their order": "選擇首頁顯示哪些列，以及它們的順序",
+ "Hidden": "已隱藏",
+ "On Home": "在首頁上",
+ "Move Up": "上移",
+ "Move Down": "下移",
+ "The rows in the usual order, all shown": "依預設順序，全部顯示",
+ "Show and Order Rows": "顯示與排列列",
+ "More Like What You Play": "與你常玩的相似",
+ "Genre Rows": "依類型的列"
 }

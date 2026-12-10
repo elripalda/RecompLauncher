@@ -3941,5 +3941,14 @@
  "Teal": "เขียวอมฟ้า",
  "Purple": "ม่วง",
  "Orange": "ส้ม",
- "Pink": "ชมพู"
+ "Pink": "ชมพู",
+ "Pick which rows Home shows, and their order": "เลือกแถวที่จะแสดงในหน้าแรก และลำดับของแถว",
+ "Hidden": "ซ่อนอยู่",
+ "On Home": "อยู่ในหน้าแรก",
+ "Move Up": "เลื่อนขึ้น",
+ "Move Down": "เลื่อนลง",
+ "The rows in the usual order, all shown": "แถวตามลำดับปกติ แสดงทั้งหมด",
+ "Show and Order Rows": "แสดงและจัดลำดับแถว",
+ "More Like What You Play": "เกมคล้ายที่คุณเล่น",
+ "Genre Rows": "แถวตามประเภท"
 }

@@ -131,6 +131,8 @@
     saves: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     up: '<path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/>',
+    rowup: '<path d="m6 15 6-6 6 6"/>',
+    rowdown: '<path d="m6 9 6 6 6-6"/>',
     phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3"/>',
@@ -441,6 +443,42 @@
     for (const a of pool()) if (GENRES[a.genre]) n[a.genre] = (n[a.genre] || 0) + 1;
     return Object.keys(n).filter((g) => n[g] >= 4).sort((x, y) => (mine[y] || 0) - (mine[x] || 0) || n[y] - n[x]);
   }
+  // Home Rows (Settings): which rows Home shows, and their order, for the phone layout's Home and for
+  // Big Picture's, each its own ({ order, hide }, row keys). A row the player hasn't placed (new in
+  // this version) keeps its place among the others they haven't placed, after theirs.
+  const ROWS = { home: ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres'], bp: ['cont', 'trend', 'saved', 'upd', 'new', 'pop'] };
+  const ROWS_KEY = { home: 'phone_home_rows', bp: 'phone_bp_rows' };
+  const ROW_TITLE = { continue: N_('Continue Playing'), cont: N_('Continue Playing'), trend: N_('Trending This Week'), popular: N_('Popular on Android'), pop: N_('Popular on Android'), easy: N_('Easy Setup'), updated: N_('Recently Updated'), upd: N_('Recently Updated'), new: N_('Just Added'), played: N_('More Like What You Play'), genres: N_('Genre Rows'), saved: N_('Saved for Later') };
+  function myRows(kind) {
+    const m = ui()[ROWS_KEY[kind]] || {};
+    return { order: Array.isArray(m.order) ? m.order.filter((k) => ROWS[kind].includes(k)) : [], hide: Array.isArray(m.hide) ? m.hide.filter((k) => ROWS[kind].includes(k)) : [] };
+  }
+  function rowOrder(kind) {
+    const { order } = myRows(kind), ids = ROWS[kind];
+    const rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length + ids.indexOf(k));
+    return [...ids].sort((p, q) => rank(p) - rank(q));
+  }
+  const shownRows = (kind) => { const { hide } = myRows(kind); return rowOrder(kind).filter((k) => !hide.includes(k)); };
+  // The list of rows, each with a switch to show it and arrows to move it, and Reset to Default once
+  // anything changed.
+  function rowsSheet(kind, at) {
+    const ids = rowOrder(kind), { order, hide } = myRows(kind);
+    const line = (k, i) => {
+      const off = hide.includes(k);
+      const mv = (to, icon, label) => `<button type="button" class="ph-ibtn ph-press" data-act="row-move" data-kind="${kind}" data-k="${k}" data-to="${to}" data-key="rm:${k}:${icon}" aria-label="${esc(label)}"${to < 0 || to >= ids.length ? ' disabled' : ''}>${ic(icon, 's')}</button>`;
+      return `<div class="ph-step ph-rowpick${off ? ' off' : ''}" data-key="rp:${k}"><span class="ph-col ph-grow"><b dir="auto">${esc(t(ROW_TITLE[k]))}</b><small>${esc(off ? t('Hidden') : t('On Home'))}</small></span>${mv(i - 1, 'rowup', t('Move Up'))}${mv(i + 1, 'rowdown', t('Move Down'))}${sw(`row:${kind}:${k}`, !off)}</div>`;
+    };
+    const reset = order.length || hide.length ? `<button type="button" class="ph-step ph-press" data-act="row-reset" data-kind="${kind}" data-key="rr"><span class="ph-col ph-grow"><b>${esc(t('Reset to Default'))}</b><small>${esc(t('The rows in the usual order, all shown'))}</small></span>${ic('undo', 's')}</button>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Home Rows'))}</p><p class="ph-rowsub">${esc(t('Pick which rows Home shows, and their order'))}</p>${ids.map(line).join('')}${reset}`);
+    // Back on the arrow or switch that was pressed, so a row can be moved several places in a row.
+    const hit = at && $(`[data-key="${at}"]`, el.sheet);
+    if (hit && bp) { bp.sf = at; bpLight(false); }
+  }
+  async function saveRows(kind, order, hide, at) {
+    await save(ROWS_KEY[kind], order.length || hide.length ? { order, hide } : null);
+    if (kind === 'bp') { if (bp) bpDraw(); } else drawView('home');
+    rowsSheet(kind, at);
+  }
   function viewHome() {
     const all = pool();
     if (!all.length) {
@@ -455,11 +493,13 @@
       <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
-      ${continueRow()}
-      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'easy', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
-      ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
-      ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
+      ${shownRows('home').map((k) => {
+        if (k === 'continue') return continueRow();
+        if (k === 'trend') return `<section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>`;
+        if (k === 'genres') return genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('') + (P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : '');
+        const L = rowList(k);
+        return row(k, L.name, L.list, L.sub, seeAll(k));
+      }).join('')}`;
   }
 
   // ---------- Catalog ----------
@@ -815,6 +855,7 @@
         ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}</div>
       <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
         ${srow(t('Home Rows'), t('Covers, or each game\'s wide Grid picture'), `<div class="ph-pick" style="width:150px">${seg('rows', [esc(t('Covers')), esc(t('Wide'))], pref.rows() === 'wide' ? 1 : 0)}</div>`)}
+        ${link('home', t('Show and Order Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="home"')}
         ${srow(t('Library View'), t('Covers, wide Grid pictures, or a list'), `<div class="ph-pick" style="width:204px">${seg('libview', [esc(t('Covers')), esc(t('Wide')), esc(t('List'))], ['grid', 'wide', 'list'].indexOf(pref.libview()))}</div>`)}
         ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
@@ -2305,6 +2346,15 @@
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
       case 'sort': return sortSheet();
+      case 'rows': return rowsSheet(b.dataset.kind || 'home');
+      case 'row-move': {
+        const kind = b.dataset.kind, k = b.dataset.k, to = Number(b.dataset.to), ids = rowOrder(kind).filter((x) => x !== k);
+        if (!(to >= 0 && to <= ids.length)) return;
+        ids.splice(to, 0, k);
+        buzz('tick');
+        return saveRows(kind, ids, myRows(kind).hide, `rm:${k}:${b.dataset.key.split(':').pop()}`);
+      }
+      case 'row-reset': buzz(); return saveRows(b.dataset.kind, [], [], '');
       case 'sort-pick': await save('phone_sort', b.dataset.k); P.allN = ALL_STEP; return drawView('catalog');
       case 'libview': { const v = b.dataset.v; if (!v || v === pref.libview()) return; buzz(); await save('phone_libview', v === 'grid' ? null : v); return drawView('library'); }
       case 'signin': return window.signIn && window.signIn(false);
@@ -2433,6 +2483,11 @@
   // A switch flips at once under the finger; what it changes follows.
   async function flip(b) {
     const key = b.dataset.sw, on = b.getAttribute('aria-checked') !== 'true';
+    if (key.startsWith('row:')) {
+      const [, kind, k] = key.split(':'), { order, hide } = myRows(kind);
+      buzz();
+      return saveRows(kind, order, on ? hide.filter((x) => x !== k) : [...hide, k], `rp:${k}`);
+    }
     if (key.startsWith('tab:')) {
       const k = key.slice(4), tabs = pref.tabs();
       if (!on && tabs.length <= 3) return toast(t('Keep at least 3 tabs.'));
@@ -2906,7 +2961,8 @@
       ['new', t('Just Added'), [...all].sort(byNew), null],
       ['pop', t('Popular on Android'), [...all].sort(byDl), null],
     ];
-    return rows.filter((r) => r[2].length).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a), bpDockWide())).join('')}</div></section>`).join('');
+    const mine = shownRows('bp');
+    return rows.filter((r) => mine.includes(r[0]) && r[2].length).sort((p, q) => mine.indexOf(p[0]) - mine.indexOf(q[0])).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a), bpDockWide())).join('')}</div></section>`).join('');
   }
   function bpHome() {
     const sh = bpShelf();
@@ -3288,6 +3344,7 @@
       ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
       ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
       ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
+      ${go('home', t('Home Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="bp" data-key="s-rows"')}
       ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}

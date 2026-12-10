@@ -3941,5 +3941,14 @@
  "Teal": "Verde acqua",
  "Purple": "Viola",
  "Orange": "Arancione",
- "Pink": "Rosa"
+ "Pink": "Rosa",
+ "Pick which rows Home shows, and their order": "Scegli quali righe mostra la Home e in che ordine",
+ "Hidden": "Nascosta",
+ "On Home": "Nella Home",
+ "Move Up": "Sposta su",
+ "Move Down": "Sposta giù",
+ "The rows in the usual order, all shown": "Le righe nell'ordine solito, tutte visibili",
+ "Show and Order Rows": "Mostra e ordina le righe",
+ "More Like What You Play": "Altro come ciò a cui giochi",
+ "Genre Rows": "Righe per genere"
 }

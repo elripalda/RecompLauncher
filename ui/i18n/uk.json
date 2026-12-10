@@ -3942,5 +3942,14 @@
  "Teal": "Бірюзовий",
  "Purple": "Фіолетовий",
  "Orange": "Помаранчевий",
- "Pink": "Рожевий"
+ "Pink": "Рожевий",
+ "Pick which rows Home shows, and their order": "Виберіть, які ряди показує Головна і в якому порядку",
+ "Hidden": "Приховано",
+ "On Home": "На Головній",
+ "Move Up": "Вище",
+ "Move Down": "Нижче",
+ "The rows in the usual order, all shown": "Ряди у звичному порядку, усі видно",
+ "Show and Order Rows": "Показ і порядок рядів",
+ "More Like What You Play": "Схожі на те, у що ви граєте",
+ "Genre Rows": "Ряди за жанрами"
 }

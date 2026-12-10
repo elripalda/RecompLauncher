@@ -3941,5 +3941,14 @@
  "Teal": "Morski",
  "Purple": "Fioletowy",
  "Orange": "Pomarańczowy",
- "Pink": "Różowy"
+ "Pink": "Różowy",
+ "Pick which rows Home shows, and their order": "Wybierz, które rzędy pokazuje Strona główna i w jakiej kolejności",
+ "Hidden": "Ukryty",
+ "On Home": "Na Stronie głównej",
+ "Move Up": "Przenieś w górę",
+ "Move Down": "Przenieś w dół",
+ "The rows in the usual order, all shown": "Rzędy w zwykłej kolejności, wszystkie widoczne",
+ "Show and Order Rows": "Pokaż i ułóż rzędy",
+ "More Like What You Play": "Więcej podobnych do tego, w co grasz",
+ "Genre Rows": "Rzędy gatunków"
 }

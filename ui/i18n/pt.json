@@ -3941,5 +3941,14 @@
  "Teal": "Verde-azulado",
  "Purple": "Roxo",
  "Orange": "Laranja",
- "Pink": "Rosa"
+ "Pink": "Rosa",
+ "Pick which rows Home shows, and their order": "Escolhe que filas o Início mostra e a ordem delas",
+ "Hidden": "Oculta",
+ "On Home": "No Início",
+ "Move Up": "Mover para cima",
+ "Move Down": "Mover para baixo",
+ "The rows in the usual order, all shown": "As filas pela ordem habitual, todas visíveis",
+ "Show and Order Rows": "Mostrar e ordenar filas",
+ "More Like What You Play": "Mais como o que jogas",
+ "Genre Rows": "Filas por género"
 }

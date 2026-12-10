@@ -3941,5 +3941,14 @@
  "Teal": "Petrol",
  "Purple": "Lila",
  "Orange": "Orange",
- "Pink": "Rosa"
+ "Pink": "Rosa",
+ "Pick which rows Home shows, and their order": "Wähle, welche Reihen die Startseite zeigt und in welcher Reihenfolge",
+ "Hidden": "Ausgeblendet",
+ "On Home": "Auf der Startseite",
+ "Move Up": "Nach oben",
+ "Move Down": "Nach unten",
+ "The rows in the usual order, all shown": "Die Reihen in der üblichen Reihenfolge, alle sichtbar",
+ "Show and Order Rows": "Reihen zeigen und ordnen",
+ "More Like What You Play": "Mehr wie das, was du spielst",
+ "Genre Rows": "Genre-Reihen"
 }

@@ -3941,5 +3941,14 @@
  "Teal": "Blauwgroen",
  "Purple": "Paars",
  "Orange": "Oranje",
- "Pink": "Roze"
+ "Pink": "Roze",
+ "Pick which rows Home shows, and their order": "Kies welke rijen Start toont, en in welke volgorde",
+ "Hidden": "Verborgen",
+ "On Home": "Op Start",
+ "Move Up": "Omhoog",
+ "Move Down": "Omlaag",
+ "The rows in the usual order, all shown": "De rijen in de gewone volgorde, allemaal zichtbaar",
+ "Show and Order Rows": "Rijen tonen en ordenen",
+ "More Like What You Play": "Meer zoals wat je speelt",
+ "Genre Rows": "Rijen per genre"
 }

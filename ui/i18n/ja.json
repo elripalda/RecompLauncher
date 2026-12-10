@@ -3941,5 +3941,14 @@
  "Teal": "ティール",
  "Purple": "パープル",
  "Orange": "オレンジ",
- "Pink": "ピンク"
+ "Pink": "ピンク",
+ "Pick which rows Home shows, and their order": "ホームに表示する列と、その順番を選びます",
+ "Hidden": "非表示",
+ "On Home": "ホームに表示",
+ "Move Up": "上へ移動",
+ "Move Down": "下へ移動",
+ "The rows in the usual order, all shown": "いつもの順番で、すべての列を表示",
+ "Show and Order Rows": "列の表示と並び順",
+ "More Like What You Play": "よく遊ぶゲームに似たもの",
+ "Genre Rows": "ジャンル別の列"
 }

@@ -3941,5 +3941,14 @@
  "Teal": "Camgöbeği",
  "Purple": "Mor",
  "Orange": "Turuncu",
- "Pink": "Pembe"
+ "Pink": "Pembe",
+ "Pick which rows Home shows, and their order": "Ana sayfanın hangi sıraları göstereceğini ve sıralarını seç",
+ "Hidden": "Gizli",
+ "On Home": "Ana sayfada",
+ "Move Up": "Yukarı Taşı",
+ "Move Down": "Aşağı Taşı",
+ "The rows in the usual order, all shown": "Sıralar her zamanki düzende, hepsi görünür",
+ "Show and Order Rows": "Sıraları Göster ve Düzenle",
+ "More Like What You Play": "Oynadıklarına Benzer",
+ "Genre Rows": "Tür Sıraları"
 }

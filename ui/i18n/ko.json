@@ -3941,5 +3941,14 @@
  "Teal": "청록",
  "Purple": "보라",
  "Orange": "주황",
- "Pink": "분홍"
+ "Pink": "분홍",
+ "Pick which rows Home shows, and their order": "홈에 표시할 줄과 순서를 고르세요",
+ "Hidden": "숨김",
+ "On Home": "홈에 표시",
+ "Move Up": "위로 이동",
+ "Move Down": "아래로 이동",
+ "The rows in the usual order, all shown": "기본 순서로, 모든 줄 표시",
+ "Show and Order Rows": "줄 표시 및 순서",
+ "More Like What You Play": "즐겨 하는 게임과 비슷한 게임",
+ "Genre Rows": "장르별 줄"
 }

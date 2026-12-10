@@ -4061,5 +4061,14 @@
  "Teal": "Xanh mòng két",
  "Purple": "Tím",
  "Orange": "Cam",
- "Pink": "Hồng"
+ "Pink": "Hồng",
+ "Pick which rows Home shows, and their order": "Chọn các hàng hiển thị ở Trang chủ và thứ tự của chúng",
+ "Hidden": "Đã ẩn",
+ "On Home": "Ở Trang chủ",
+ "Move Up": "Chuyển lên",
+ "Move Down": "Chuyển xuống",
+ "The rows in the usual order, all shown": "Các hàng theo thứ tự thường lệ, hiện tất cả",
+ "Show and Order Rows": "Hiện và sắp xếp hàng",
+ "More Like What You Play": "Tương tự những gì bạn chơi",
+ "Genre Rows": "Hàng theo thể loại"
 }

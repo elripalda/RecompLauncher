@@ -3942,5 +3942,14 @@
  "Teal": "Бирюзовый",
  "Purple": "Фиолетовый",
  "Orange": "Оранжевый",
- "Pink": "Розовый"
+ "Pink": "Розовый",
+ "Pick which rows Home shows, and their order": "Выберите, какие ряды показывает Главная и в каком порядке",
+ "Hidden": "Скрыт",
+ "On Home": "На Главной",
+ "Move Up": "Выше",
+ "Move Down": "Ниже",
+ "The rows in the usual order, all shown": "Ряды в обычном порядке, все видны",
+ "Show and Order Rows": "Показ и порядок рядов",
+ "More Like What You Play": "Похожие на то, во что вы играете",
+ "Genre Rows": "Ряды по жанрам"
 }
