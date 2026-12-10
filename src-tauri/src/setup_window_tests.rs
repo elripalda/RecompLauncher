@@ -167,3 +167,23 @@ fn a_games_setup_run_leaves_other_recomps_free() {
     SETUP_RUN.lock().unwrap().as_mut().unwrap().remove("free-cogbox2--gow1");
     assert!(!busy);
 }
+
+/// A window opened again while setup runs: each finished step keeps the last line it said, and
+/// the running step's progress lines don't land on the ones before it.
+#[test]
+fn finished_steps_keep_their_own_last_line() {
+    let ev = |step: &str, text: &str| SetupEv { step: step.into(), text: text.into(), ..Default::default() };
+    let mut lines = StepLines::default();
+    assert!(lines.note(&ev("read", "")).is_empty());
+    assert!(lines.note(&ev("verify", "")).is_empty());
+    assert!(lines.note(&ev("verify", "Checked: matches USA")).is_empty());
+    let said = lines.note(&ev("extras", "Translating the game code: main (1 of 4)"));
+    assert_eq!(said.get("verify").map(String::as_str), Some("Checked: matches USA"));
+    // The read step said nothing of its own: the window names the copy for it.
+    assert!(!said.contains_key("read"));
+    assert!(!said.contains_key("extras"));
+    lines.note(&ev("extras", "Translating the game code: main (4 of 4)"));
+    let said = lines.note(&ev("setup", ""));
+    assert_eq!(said.get("extras").map(String::as_str), Some("Translating the game code: main (4 of 4)"));
+    assert_eq!(said.get("verify").map(String::as_str), Some("Checked: matches USA"));
+}
