@@ -181,3 +181,45 @@ test('outside the launcher (no core to ask) the window reads controllers itself'
   c.tick();
   assert.deepEqual(c.presses, ['a']);
 });
+
+test('Menu held as SDL takes the controllers over isn\'t a hold when the window reads again', async () => {
+  const c = await controller();
+  c.gp.buttons[9].pressed = true;
+  c.tick();
+  assert.deepEqual(c.presses, ['menu']);
+  c.say(true);
+  c.tick();
+  // SDL lets go of its controller while Menu is still down here.
+  c.say(false);
+  c.tick(1000);
+  c.tick(1000);
+  assert.deepEqual(c.presses, ['menu']);
+});
+
+test('a button already down when the window reads again presses nothing until it is let go', async () => {
+  const c = await controller();
+  c.tick();
+  c.say(true);
+  c.tick();
+  c.gp.buttons[0].pressed = true;
+  c.say(false);
+  c.tick();
+  assert.deepEqual(c.presses, []);
+  c.gp.buttons[0].pressed = false;
+  c.tick();
+  c.gp.buttons[0].pressed = true;
+  c.tick();
+  assert.deepEqual(c.presses, ['a']);
+});
+
+test('a direction held as SDL takes over doesn\'t go on repeating when the window reads again', async () => {
+  const c = await controller();
+  c.gp.buttons[13].pressed = true;
+  c.tick();
+  c.say(true);
+  c.tick();
+  c.say(false);
+  c.tick(600);
+  c.tick(600);
+  assert.deepEqual(c.presses, ['down']);
+});

@@ -3819,8 +3819,18 @@
     polling = true;
     pollPads();
   }
+  // What the window saw of the controllers is out of date once the core has read them: a Menu press
+  // it was timing isn't a hold, a direction stops repeating, and when it reads them again it starts
+  // from how they are then (`afresh`), so a button already down presses nothing until it's let go,
+  // as in the core (pads::HeldOver).
+  let afresh = false;
+  function leftToCore() {
+    for (const k in menuAt) delete menuAt[k];
+    rep = { b: null, t: 0, n: 0 };
+    afresh = true;
+  }
   function pollPads() {
-    if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; return; }
+    if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; leftToCore(); return; }
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
     if (!document.hasFocus() || S.away) return;
     if (S.running.size && !padBack) return;
@@ -3838,6 +3848,7 @@
       if (Math.abs(ax) < 0.3 && Math.abs(ay) < 0.3) rested[rk] = true;
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
+      if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu') menuAt[k] = performance.now(); }
       if (!now.menu) delete menuAt[k];
@@ -3846,6 +3857,7 @@
       if (rep.b && !now[rep.b]) rep.b = null;
       held[k] = now;
     }
+    afresh = false;
   }
   // Asked again once the window listens, for a change between the first answer and then.
   Promise.all([padsAnswer, padsHeard]).then(() => invoke('pads_window_off')).then((off) => { if (padsSaid === null) padsSaid = !!off; }, () => {}).then(padsChanged);
