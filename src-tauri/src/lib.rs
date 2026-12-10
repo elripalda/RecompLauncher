@@ -4376,6 +4376,38 @@ struct SetupEv {
     part: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     file: String,
+    /// The player's copy it sets up with (the main file), on every event: a window opened again
+    /// while it runs names it, not the latest progress line. Empty: built from what it kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    copy: String,
+    /// Each step it has finished, with the last line that step said (StepLines).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    said: BTreeMap<String, String>,
+}
+
+/// A setup run's finished steps and the last line each said, so a window opened again while it
+/// runs shows them as they ended, not the step that's running now.
+#[derive(Default)]
+struct StepLines {
+    step: String,
+    last: String,
+    done: BTreeMap<String, String>,
+}
+
+impl StepLines {
+    /// One more event: when it starts another step, the one before is finished with its last line.
+    fn note(&mut self, ev: &SetupEv) -> BTreeMap<String, String> {
+        if self.step != ev.step {
+            if !self.last.is_empty() {
+                self.done.insert(self.step.clone(), std::mem::take(&mut self.last));
+            }
+            self.step.clone_from(&ev.step);
+        }
+        if !ev.text.is_empty() {
+            self.last.clone_from(&ev.text);
+        }
+        self.done.clone()
+    }
 }
 
 /// Easy Setup's one run, for every game: each file with known good dumps is read whole (the
@@ -4424,6 +4456,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
+    let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
         None => p.clone(),
@@ -4440,8 +4473,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     std::thread::spawn(move || {
         let stopped = || setup_stopped(&id, run);
         let extras = run_p.prepare.is_some() || run_p.inputs.iter().any(|i| !i.extract.is_empty());
+        let lines = Mutex::new(StepLines::default());
         let emit = |ev: SetupEv| {
-            let ev = SetupEv { id: id.clone(), extras, ..ev };
+            let said = lines.lock().unwrap().note(&ev);
+            let ev = SetupEv { id: id.clone(), extras, copy: copy.clone(), said, ..ev };
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         };
