@@ -1490,7 +1490,7 @@
     const meta = [RV_SYS[x.sys] || '', x.version || '', when].filter(Boolean).join(' · ');
     const dev = (x.replies || []).filter((r) => r.dev).map((r) => `<div class="dev"><b>${esc(r.name || t('Developer'))}</b><span class="ph-tag">${esc(t('Developer'))}</span><p dir="auto">${esc(r.text)}</p></div>`).join('');
     // One from a PC like this one says so (the core puts those first).
-    const like = x.like_this_pc ? `<span class="ph-tag">${esc(t('PC Like Yours'))}</span>` : '';
+    const like = x.like_this_pc ? `<span class="ph-tag acc">${esc(t('PC Like Yours'))}</span>` : '';
     return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}${like}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
   // The score as an app store has it: this version's once three or more said, else every version's.

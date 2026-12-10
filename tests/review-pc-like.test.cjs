@@ -41,7 +41,7 @@ test('on the desktop, a review from another PC says nothing about it', () => {
 });
 
 test('on the phone, a review from a PC like this one says so', () => {
-  assert.match(phoneList().item(like), /<span class="ph-tag">PC Like Yours<\/span>/);
+  assert.match(phoneList().item(like), /<span class="ph-tag acc">PC Like Yours<\/span>/);
 });
 
 test('on the phone, a review from another PC says nothing about it', () => {
