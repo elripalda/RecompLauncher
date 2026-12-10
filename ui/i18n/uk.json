@@ -3950,5 +3950,8 @@
  "Fixed in {v}": "Виправлено в {v}",
  "Hide Unlocked": "Сховати отримані",
  "Show only the achievements you still need.": "Показувати лише досягнення, яких у вас ще немає.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас тут усі досягнення. Вимкніть «Сховати отримані», щоб їх побачити.",
+ "Delete Older Cloud Saves": "Видалити старіші хмарні збереження",
+ "Delete older cloud saves?": "Видалити старіші хмарні збереження?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Найновіше залишиться, тож наступний ПК його отримає. Звільниться {size}. Копії на цьому ПК залишаться."
 }

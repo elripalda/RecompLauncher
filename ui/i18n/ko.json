@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "{v}에서 수정됨",
  "Hide Unlocked": "달성한 항목 숨기기",
  "Show only the achievements you still need.": "아직 달성하지 않은 도전 과제만 표시합니다.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "여기 있는 도전 과제를 모두 달성했습니다. 보려면 달성한 항목 숨기기를 끄세요."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "여기 있는 도전 과제를 모두 달성했습니다. 보려면 달성한 항목 숨기기를 끄세요.",
+ "Delete Older Cloud Saves": "오래된 클라우드 저장 삭제",
+ "Delete older cloud saves?": "오래된 클라우드 저장을 삭제할까요?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "최신 저장은 남아 다음 PC에서도 받을 수 있습니다. {size}가 확보됩니다. 이 PC의 사본은 남습니다."
 }

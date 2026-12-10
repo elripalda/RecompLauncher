@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "Naprawione w {v}",
  "Hide Unlocked": "Ukryj odblokowane",
  "Show only the achievements you still need.": "Pokazuj tylko osiągnięcia, których jeszcze nie masz.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Masz tu wszystkie osiągnięcia. Wyłącz Ukryj odblokowane, aby je zobaczyć."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Masz tu wszystkie osiągnięcia. Wyłącz Ukryj odblokowane, aby je zobaczyć.",
+ "Delete Older Cloud Saves": "Usuń starsze zapisy w chmurze",
+ "Delete older cloud saves?": "Usunąć starsze zapisy w chmurze?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Najnowszy zostaje, więc Twój następny PC nadal go dostanie. To zwolni {size}. Kopie na tym PC zostają."
 }

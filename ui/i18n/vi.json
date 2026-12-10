@@ -4067,5 +4067,8 @@
  "Fixed in {v}": "Đã sửa trong {v}",
  "Hide Unlocked": "Ẩn đã mở khóa",
  "Show only the achievements you still need.": "Chỉ hiện những thành tựu bạn còn thiếu.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Bạn đã có mọi thành tựu ở đây. Tắt Ẩn đã mở khóa để xem."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Bạn đã có mọi thành tựu ở đây. Tắt Ẩn đã mở khóa để xem.",
+ "Delete Older Cloud Saves": "Xóa bản lưu đám mây cũ hơn",
+ "Delete older cloud saves?": "Xóa các bản lưu đám mây cũ hơn?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Bản mới nhất vẫn giữ lại, nên PC tiếp theo vẫn nhận được. Việc này giải phóng {size}. Bản sao trên PC này vẫn giữ."
 }

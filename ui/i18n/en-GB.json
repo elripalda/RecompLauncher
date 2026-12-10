@@ -396,5 +396,8 @@
  "Fixed in {v}": "Fixed in {v}",
  "Hide Unlocked": "Hide Unlocked",
  "Show only the achievements you still need.": "Show only the achievements you still need.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "You have every achievement here. Turn off Hide Unlocked to see them."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "You have every achievement here. Turn off Hide Unlocked to see them.",
+ "Delete Older Cloud Saves": "Delete Older Cloud Saves",
+ "Delete older cloud saves?": "Delete older cloud saves?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay."
 }

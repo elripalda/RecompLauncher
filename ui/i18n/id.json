@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "Diperbaiki di {v}",
  "Hide Unlocked": "Sembunyikan yang Terbuka",
  "Show only the achievements you still need.": "Tampilkan hanya pencapaian yang masih kamu perlukan.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Kamu punya semua pencapaian di sini. Matikan Sembunyikan yang Terbuka untuk melihatnya."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Kamu punya semua pencapaian di sini. Matikan Sembunyikan yang Terbuka untuk melihatnya.",
+ "Delete Older Cloud Saves": "Hapus Simpanan Cloud Lama",
+ "Delete older cloud saves?": "Hapus simpanan cloud lama?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Yang terbaru tetap ada, jadi PC berikutnya tetap mendapatkannya. Ini membebaskan {size}. Salinan di PC ini tetap ada."
 }

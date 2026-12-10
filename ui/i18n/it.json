@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "Risolto in {v}",
  "Hide Unlocked": "Nascondi sbloccati",
  "Show only the achievements you still need.": "Mostra solo gli obiettivi che ti mancano.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Hai tutti gli obiettivi qui. Disattiva Nascondi sbloccati per vederli."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Hai tutti gli obiettivi qui. Disattiva Nascondi sbloccati per vederli.",
+ "Delete Older Cloud Saves": "Elimina salvataggi cloud più vecchi",
+ "Delete older cloud saves?": "Eliminare i salvataggi cloud più vecchi?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Il più recente resta, così il tuo prossimo PC lo riceve. Libera {size}. Le copie su questo PC restano."
 }

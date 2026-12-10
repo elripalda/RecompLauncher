@@ -3950,5 +3950,8 @@
  "Fixed in {v}": "Исправлено в {v}",
  "Hide Unlocked": "Скрыть полученные",
  "Show only the achievements you still need.": "Показывать только достижения, которых у вас ещё нет.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас здесь все достижения. Выключите «Скрыть полученные», чтобы их увидеть."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "У вас здесь все достижения. Выключите «Скрыть полученные», чтобы их увидеть.",
+ "Delete Older Cloud Saves": "Удалить старые облачные сохранения",
+ "Delete older cloud saves?": "Удалить старые облачные сохранения?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Самое новое останется, и следующий ПК его получит. Освободится {size}. Копии на этом ПК останутся."
 }

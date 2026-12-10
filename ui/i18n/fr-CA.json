@@ -1638,5 +1638,8 @@
  "Fixed in {v}": "Corrigé dans {v}",
  "Hide Unlocked": "Masquer les débloqués",
  "Show only the achievements you still need.": "Affiche seulement les succès qu’il te manque.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Tu as tous les succès ici. Désactive Masquer les débloqués pour les voir."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Tu as tous les succès ici. Désactive Masquer les débloqués pour les voir.",
+ "Delete Older Cloud Saves": "Supprimer les anciennes sauvegardes infonuagiques",
+ "Delete older cloud saves?": "Supprimer les anciennes sauvegardes infonuagiques?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "La plus récente reste, pour que ton prochain PC la reçoive. Ça libère {size}. Les copies sur ce PC restent."
 }

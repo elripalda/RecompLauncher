@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "{v} で修正",
  "Hide Unlocked": "解除済みを隠す",
  "Show only the achievements you still need.": "まだ取っていない実績だけを表示します。",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "ここの実績はすべて解除済みです。見るには「解除済みを隠す」をオフにしてください。"
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "ここの実績はすべて解除済みです。見るには「解除済みを隠す」をオフにしてください。",
+ "Delete Older Cloud Saves": "古いクラウドセーブを削除",
+ "Delete older cloud saves?": "古いクラウドセーブを削除しますか？",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "最新のものは残るので、次の PC でも受け取れます。{size} が空きます。この PC のコピーは残ります。"
 }

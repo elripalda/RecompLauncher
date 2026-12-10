@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "Corregido en {v}",
  "Hide Unlocked": "Ocultar desbloqueados",
  "Show only the achievements you still need.": "Muestra solo los logros que aún te faltan.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Tienes todos los logros de aquí. Desactiva Ocultar desbloqueados para verlos."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Tienes todos los logros de aquí. Desactiva Ocultar desbloqueados para verlos.",
+ "Delete Older Cloud Saves": "Borrar partidas antiguas de la nube",
+ "Delete older cloud saves?": "¿Borrar las partidas antiguas de la nube?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "La más reciente se queda, así tu próximo PC la recibe. Esto libera {size}. Las copias en este PC se quedan."
 }

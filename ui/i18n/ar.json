@@ -3950,5 +3950,8 @@
  "Fixed in {v}": "تم الإصلاح في {v}",
  "Hide Unlocked": "إخفاء المفتوحة",
  "Show only the achievements you still need.": "اعرض فقط الإنجازات التي لا تزال تحتاجها.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "لديك كل إنجاز هنا. أوقف إخفاء المفتوحة لرؤيتها."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "لديك كل إنجاز هنا. أوقف إخفاء المفتوحة لرؤيتها.",
+ "Delete Older Cloud Saves": "حذف النسخ السحابية الأقدم",
+ "Delete older cloud saves?": "حذف النسخ السحابية الأقدم؟",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "تبقى الأحدث، فيحصل عليها جهازك التالي. هذا يحرر {size}. تبقى النسخ على هذا الجهاز."
 }

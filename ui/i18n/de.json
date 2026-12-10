@@ -3949,5 +3949,8 @@
  "Fixed in {v}": "Behoben in {v}",
  "Hide Unlocked": "Freigeschaltete ausblenden",
  "Show only the achievements you still need.": "Zeigt nur die Erfolge, die dir noch fehlen.",
- "You have every achievement here. Turn off Hide Unlocked to see them.": "Du hast hier jeden Erfolg. Schalte „Freigeschaltete ausblenden“ aus, um sie zu sehen."
+ "You have every achievement here. Turn off Hide Unlocked to see them.": "Du hast hier jeden Erfolg. Schalte „Freigeschaltete ausblenden“ aus, um sie zu sehen.",
+ "Delete Older Cloud Saves": "Ältere Cloud-Spielstände löschen",
+ "Delete older cloud saves?": "Ältere Cloud-Spielstände löschen?",
+ "The newest stays, so your next PC still gets it. This frees {size}. Copies on this PC stay.": "Der neueste bleibt, damit dein nächster PC ihn bekommt. Das gibt {size} frei. Kopien auf diesem PC bleiben."
 }
