@@ -3881,11 +3881,11 @@ async function setupModal(id) {
       upd: false,
       stage: 'run',
       step: activeJob.step || 'read',
-      steps: { [activeJob.step || 'read']: Object.assign({}, activeJob) },
+      steps: jobSteps(activeJob),
       ev: activeJob,
       q: [],
       at: Date.now(),
-      path: activeJob.text || '',
+      path: activeJob.copy || '',
       extras: !!activeJob.extras,
       result: null,
       err: '',
@@ -4182,6 +4182,14 @@ function verifyLine(v, idle) {
   if (!v || !v.total) return idle;
   const far = tf('{done} of {total}', { done: fmtB(v.done), total: fmtB(v.total) });
   return v.part ? tf('{part} · {progress}', { part: v.part, progress: far }) : far;
+}
+// A setup that's running, its window opened again: the steps it finished with the last line each
+// said, and the one it's on as it is now. The copy it reads comes with every event (`copy`).
+function jobSteps(job) {
+  const steps = {};
+  for (const [k, text] of Object.entries(job.said || {})) steps[k] = { text, over: true };
+  steps[job.step || 'read'] = Object.assign({}, job);
+  return steps;
 }
 async function suBegin(path, anyway) {
   // A copy dropped or found while a required option is unticked waits on the pick screen.
