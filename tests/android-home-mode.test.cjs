@@ -279,3 +279,22 @@ test('phone Big Picture Home shows the game left open behind the launcher with R
   assert.match(src, /data-bp="hmclose"[^`]*Close Game/);
   assert.match(src, /phoneHomeRedraw[\s\S]{0,400}bp\.focus = id/);
 });
+
+// Coming back to the window asks Android again; the same answer leaves the page alone, so a page
+// still sliding in isn't drawn over halfway.
+test('The same answer from Android does not draw the page again', async () => {
+  const st = { supported: true, on: true, isDefault: true };
+  const c = homeContext('android', { state: () => Object.assign({}, st), status: {}, apps: () => ({ apps: APPS.slice() }) });
+  await tick();
+  let draws = 0;
+  c.tvHomeRedraw = () => { draws++; };
+  await c.homeMode.refresh();
+  assert.equal(draws, 0);
+  await c.homeMode.loadApps(true);
+  assert.equal(draws, 1);
+  await c.homeMode.loadApps(true);
+  assert.equal(draws, 1);
+  st.isDefault = false;
+  await c.homeMode.refresh();
+  assert.equal(draws, 2);
+});

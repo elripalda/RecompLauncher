@@ -4081,5 +4081,13 @@
  "Controller Test": "Kumanda Testi",
  "The last buttons you pressed, and any press that came in twice": "Son bastığın tuşlar ve iki kez gelen basışlar",
  "Same press, left out": "Aynı basış, sayılmadı",
- "Nothing pressed yet": "Henüz bir şeye basılmadı"
+ "Nothing pressed yet": "Henüz bir şeye basılmadı",
+ "Theme, display size, vibration and the menu bar": "Tema, ekran boyutu, titreşim ve menü çubuğu",
+ "Home rows, the Library view and how covers look": "Ana sayfa sıraları, Kütüphane görünümü ve kapakların görünümü",
+ "Controllers, the home screen and when it opens": "Kontrolcüler, ana ekran ve ne zaman açılacağı",
+ "The list of recomps, game updates and reviews": "Recomp listesi, oyun güncellemeleri ve incelemeler",
+ "Your game copies and the space your games take": "Oyun kopyaların ve oyunlarının kapladığı alan",
+ "Bold text, contrast, motion and Optimization Mode": "Kalın yazı, kontrast, hareket ve Optimizasyon Modu",
+ "Report a problem, logs and what's shared": "Sorun bildir, kayıtlar ve nelerin paylaşıldığı",
+ "Language, Discord, the version and starting over": "Dil, Discord, sürüm ve baştan başlama"
 }

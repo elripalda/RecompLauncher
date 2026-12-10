@@ -874,9 +874,31 @@
   // Optimization Mode's line says when it came on by itself, so a player who wonders why it's flat
   // knows; turning it off (or on) is theirs from then on.
   const liteLine = () => t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.') + (typeof ui().phone_lite !== 'boolean' && weakPhone() ? ' ' + t('On by itself on this phone.') : '');
+  // Settings is a short list of groups, each opening its own page (as Android's own Settings does):
+  // one long page of everything was hard to find your way around. The rows are the same as before.
+  const SET_GROUPS = [
+    { k: 'look', icon: 'pen', c: '#7c6cff', title: N_('Appearance'), line: N_('Theme, display size, vibration and the menu bar') },
+    { k: 'covers', icon: 'layers', c: '#ff8a3d', title: N_('Covers and Names'), line: N_('Home rows, the Library view and how covers look') },
+    { k: 'bp', icon: 'tv', c: '#2fb7ff', title: N_('Big Picture Mode'), line: N_('Controllers, the home screen and when it opens') },
+    { k: 'cat', icon: 'catalog', c: '#23c483', title: N_('Catalog and Updates'), line: N_('The list of recomps, game updates and reviews') },
+    { k: 'stor', icon: 'box', c: '#f5b928', title: N_('Storage'), line: N_('Your game copies and the space your games take') },
+    { k: 'ease', icon: 'eye', c: '#ff5c8a', title: N_('Accessibility'), line: N_('Bold text, contrast, motion and Optimization Mode') },
+    { k: 'help', icon: 'shield', c: '#8a97a8', title: N_('Help and Privacy'), line: N_('Report a problem, logs and what\'s shared') },
+    { k: 'about', icon: 'phone', c: '#5d7bff', title: N_('About'), line: N_('Language, Discord, the version and starting over') },
+  ];
+  const SET_SPLIT = [['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
+    const row = (g) => `<button type="button" class="ph-srow ph-press ph-setgo" data-sub="set" data-k="${g.k}" data-key="sg:${g.k}"><span class="ph-settile" style="--c:${g.c}">${ic(g.icon, 's')}</span><div class="t"><b>${esc(t(g.title))}</b><span>${esc(t(g.line))}</span></div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
+    const byK = Object.fromEntries(SET_GROUPS.map((g) => [g.k, g]));
+    return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Settings'))}</h1></header>
+      <button type="button" class="ph-panel ph-set link ph-press" data-sub="account" data-key="acc"><span class="ph-ibtn ph-avatar big">${face}</span><span class="ph-col ph-grow"><b>${esc(user ? user.username : t('Sign In'))}</b><small>${esc(user ? t('Signed in. Your saved games follow you.') : t('Keep your saved games with your account.'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>
+      <div class="ph-setcols ph-setgroups" data-key="cols">${SET_SPLIT.map((ks, i) => `<div class="ph-panel ph-set" data-key="sgp${i}">${ks.map((k) => row(byK[k])).join('')}</div>`).join('')}</div>`;
+  }
+  // One group's page: its rows, in one panel or a few with their own headings.
+  function setGroupHTML(k) {
+    const g = SET_GROUPS.find((x) => x.k === k) || SET_GROUPS[0];
     const mine = Object.keys(S.library).map(appOf).filter(Boolean);
     const bytes = mine.map((a) => parseSize(sizeOf(a)));
     const total = bytes.reduce((x, y) => x + y, 0);
@@ -886,67 +908,60 @@
     const tabs = pref.tabs();
     const tabRow = (k) => `<div class="ph-srow">${ic(k, 's')}<div class="t"><b>${esc(t(TABS[k]))}</b></div>${sw('tab:' + k, tabs.includes(k), TABS_FIXED.includes(k))}</div>`;
     const stor = (a, i) => `<div class="ph-srow" data-key="st:${esc(a.id)}"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="t"><b>${esc(a.name)}</b><span>${esc(sizeOf(a))}</span></div><button type="button" class="ph-ibtn ph-press ph-mut" data-act="uninstall" data-id="${esc(a.id)}" aria-label="${esc(tf('Uninstall {name}', { name: a.name }))}">${ic('trash', 's')}</button></div>`;
-    return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Settings'))}</h1></header>
-      <button type="button" class="ph-panel ph-set link ph-press" data-sub="account" data-key="acc"><span class="ph-ibtn ph-avatar big">${face}</span><span class="ph-col ph-grow"><b>${esc(user ? user.username : t('Sign In'))}</b><small>${esc(user ? t('Signed in. Your saved games follow you.') : t('Keep your saved games with your account.'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>
-      <div class="ph-setcols" data-key="cols">
-      <div class="ph-panel ph-set" data-key="look"><h3>${esc(t('Appearance'))}</h3>
-        ${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
+    const panel = (key, title, body) => `<div class="ph-panel ph-set" data-key="${key}">${title ? `<h3>${esc(title)}</h3>` : ''}${body}</div>`;
+    const P_ = {
+      look: () => panel('look', '', `${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
         ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
         ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
         ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
-        ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}</div>
-      <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
-        ${srow(t('Home Rows'), t('Covers, or each game\'s wide Grid picture'), `<div class="ph-pick" style="width:150px">${seg('rows', [esc(t('Covers')), esc(t('Wide'))], pref.rows() === 'wide' ? 1 : 0)}</div>`)}
+        ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}`) + panel('menu', t('Menu Bar'), `<div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
+        ${Object.keys(TABS).map(tabRow).join('')}`),
+      covers: () => panel('covers', '', `${srow(t('Home Rows'), t('Covers, or each game\'s wide Grid picture'), `<div class="ph-pick" style="width:150px">${seg('rows', [esc(t('Covers')), esc(t('Wide'))], pref.rows() === 'wide' ? 1 : 0)}</div>`)}
         ${link('home', t('Show and Order Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="home"')}
         ${srow(t('Library View'), t('Covers, wide Grid pictures, or a list'), `<div class="ph-pick" style="width:204px">${seg('libview', [esc(t('Covers')), esc(t('Wide')), esc(t('List'))], ['grid', 'wide', 'list'].indexOf(pref.libview()))}</div>`)}
         ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
         ${srow(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), sw('gnames', !!ui().game_names))}
-        ${srow(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), sw('gmedia', !!ui().game_media))}</div>
-      <div class="ph-panel ph-set" data-key="menu"><h3>${esc(t('Menu Bar'))}</h3>
-        <div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
-        ${Object.keys(TABS).map(tabRow).join('')}</div>
-      <div class="ph-panel ph-set" data-key="bp"><h3>${esc(t('Big Picture Mode'))}</h3>
-        ${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
+        ${srow(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), sw('gmedia', !!ui().game_media))}`),
+      bp: () => panel('bp', '', `${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
         ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:204px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
         ${srow(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), sw('bpstart', !!S.settings.start_in_tv))}
         ${window.homeMode && window.homeMode.supported() ? srow(t('Use as Home Screen'), t('Press Home on your device and land here. Android asks once which home screen to use: pick RecompLauncher, then Always.'), sw('homeon', window.homeMode.on())) : ''}
         ${srow(t('When a Controller Connects'), t('Ask each time, switch to the controller view, or keep the phone view and use the controller in it.'), `<div class="ph-pick" style="width:230px">${seg('padmode', [esc(t('Ask')), esc(t('Controller')), esc(t('Phone'))], PAD_MODES.indexOf(pref.padMode()))}</div>`)}
-        <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
-      <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
-        ${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
+        <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div>`),
+      cat: () => panel('cat', '', `${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
         ${PC_DISCOVERY ? srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn())) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}</div>
-      <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
-        ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
-        ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
-      ${S.os === 'android' ? `<div class="ph-panel ph-set" data-key="ezs"><h3>${esc(t('Easy Setup'))}</h3>
-        ${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}</div>` : ''}
-      ${mine.length ? `<div class="ph-panel ph-set" data-key="stor"><h3>${esc(t('Storage'))}</h3><div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
-        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}</div>` : ''}
-      <div class="ph-panel ph-set" data-key="ease"><h3>${esc(t('Accessibility'))}</h3>
-        ${srow(t('Bold Text'), t('Heavier letters everywhere, easier to read'), sw('bold', pref.bold()))}
+        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
+        ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}`),
+      stor: () => (S.os === 'android' ? panel('ezs', t('Easy Setup'), `${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}`) : '') + (mine.length ? panel('stor', '', `<div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
+        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
+      ease: () => panel('ease', '', `${srow(t('Bold Text'), t('Heavier letters everywhere, easier to read'), sw('bold', pref.bold()))}
         ${srow(t('High Contrast'), t('Stronger text and edges'), sw('contrast', pref.contrast()))}
         ${srow(t('Reduce Transparency'), t('Solid menus and buttons instead of see-through ones'), sw('solid', pref.solid()))}
         ${srow(t('Reduce Motion'), t('Pages change without sliding or zooming'), sw('still', pref.still() || pref.lite(), pref.lite()))}
-        ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}</div>
-      <div class="ph-panel ph-set" data-key="help"><h3>${esc(t('Help and Privacy'))}</h3>
-        ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
+        ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}`),
+      help: () => panel('help', '', `${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
         ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
-        ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}</div>
-      <div class="ph-panel ph-set" data-key="over"><h3>${esc(t('Start Over'))}</h3>
-        ${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
-        ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}</div>
-      <div class="ph-panel ph-set" data-key="about"><h3>${esc(t('About'))}</h3>
-        ${link('lang', t('Language'), lang, 'data-act="lang"')}
+        ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}`),
+      about: () => panel('about', '', `${link('lang', t('Language'), lang, 'data-act="lang"')}
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
         ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
-        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}</div></div>`;
+        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
+        ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}`),
+    };
+    return subHead(t(g.title), t(g.line)) + `<div class="ph-in ph-setpage" style="padding-bottom:40px" data-key="sgpage:${g.k}"><div class="ph-setcols">${P_[g.k]()}</div></div>`;
+  }
+
+  // A setting that changes other rows: Settings and the group's page open on it are drawn again.
+  function drawSettings() {
+    drawView('settings');
+    const s = P.subs[P.subs.length - 1];
+    if (s && s.t === 'set') { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; }
   }
 
   // Achievements as a tab of its own, when it's picked for the menu (Settings, Menu Bar).
@@ -1389,6 +1404,7 @@
     }
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
+    if (s.t === 'set') return setGroupHTML(s.k);
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     if (s.t === 'player') return playerHTML(s.k);
     if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
@@ -2703,7 +2719,7 @@
       buildPager();
       drawNav();
       viewEl('settings').scrollTop = y;
-      return;
+      return drawSettings();
     }
     b.setAttribute('aria-checked', String(on));
     buzz(on ? 'on' : 'off');
@@ -2720,7 +2736,7 @@
       await save({ lite: 'phone_lite', still: 'phone_still', contrast: 'phone_contrast' }[key], on);
       applyLook();
       if (bp) bpDraw();
-      return drawView('settings');
+      return drawSettings();
     }
     if (key === 'bold' || key === 'solid') { await save(key === 'bold' ? 'phone_bold' : 'phone_solid', on); applyLook(); if (bp) bpDraw(); return; }
     // The desktop's own settings, so a PC and this phone agree on them.
@@ -2771,7 +2787,7 @@
     }
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
-    if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawView('settings'); }
+    if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawSettings(); }
     if (key === 'rows') { await save('phone_rows', i ? 'wide' : null); return drawView('home'); }
     if (key === 'libview') { await save('phone_libview', [null, 'wide', 'list'][i] || null); return drawView('library'); }
   }
@@ -4137,7 +4153,7 @@
     const full = pref.bpStyle() !== 'full';
     buzz();
     await save('bp_style', full ? 'full' : 'phone');
-    if (!bp || !full) return bp ? bpDraw() : drawView('settings');
+    if (!bp || !full) return bp ? bpDraw() : drawSettings();
     const box = el.bp;
     bp.busy = 'out';
     psWatch(false);

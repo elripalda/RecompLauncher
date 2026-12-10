@@ -4081,5 +4081,13 @@
  "Controller Test": "컨트롤러 테스트",
  "The last buttons you pressed, and any press that came in twice": "마지막으로 누른 버튼과 두 번 들어온 입력",
  "Same press, left out": "같은 입력이라 무시함",
- "Nothing pressed yet": "아직 누른 버튼이 없습니다"
+ "Nothing pressed yet": "아직 누른 버튼이 없습니다",
+ "Theme, display size, vibration and the menu bar": "테마, 화면 크기, 진동 및 메뉴 바",
+ "Home rows, the Library view and how covers look": "홈 줄, 라이브러리 보기 및 표지 모양",
+ "Controllers, the home screen and when it opens": "컨트롤러, 홈 화면 및 열리는 시점",
+ "The list of recomps, game updates and reviews": "리컴프 목록, 게임 업데이트 및 리뷰",
+ "Your game copies and the space your games take": "게임 사본과 게임이 차지하는 공간",
+ "Bold text, contrast, motion and Optimization Mode": "굵은 텍스트, 대비, 움직임 및 최적화 모드",
+ "Report a problem, logs and what's shared": "문제 신고, 로그 및 공유되는 항목",
+ "Language, Discord, the version and starting over": "언어, Discord, 버전 및 처음부터 다시 시작"
 }

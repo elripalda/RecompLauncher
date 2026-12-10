@@ -4082,5 +4082,13 @@
  "Controller Test": "Проверка геймпада",
  "The last buttons you pressed, and any press that came in twice": "Последние нажатые кнопки и нажатия, пришедшие дважды",
  "Same press, left out": "То же нажатие, пропущено",
- "Nothing pressed yet": "Пока ничего не нажато"
+ "Nothing pressed yet": "Пока ничего не нажато",
+ "Theme, display size, vibration and the menu bar": "Тема, размер отображения, вибрация и панель меню",
+ "Home rows, the Library view and how covers look": "Ряды на главной, вид библиотеки и внешний вид обложек",
+ "Controllers, the home screen and when it opens": "Контроллеры, главный экран и когда он открывается",
+ "The list of recomps, game updates and reviews": "Список рекомпов, обновления игр и отзывы",
+ "Your game copies and the space your games take": "Ваши копии игр и место, которое занимают игры",
+ "Bold text, contrast, motion and Optimization Mode": "Жирный текст, контраст, анимация и режим оптимизации",
+ "Report a problem, logs and what's shared": "Сообщить о проблеме, журналы и что передаётся",
+ "Language, Discord, the version and starting over": "Язык, Discord, версия и начать заново"
 }

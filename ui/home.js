@@ -23,11 +23,15 @@
     if (window.phoneHomeRedraw) window.phoneHomeRedraw();
   };
 
+  // Only a change redraws: this runs each time the window comes back, often while the page is
+  // still sliding in, and drawing it again then cut that short.
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   async function refresh() {
     if (!droid()) return;
+    const was = HM.st;
     try { HM.st = await ask('state'); } catch (e) { HM.st = null; }
     if (on()) status();
-    redraw();
+    if (!same(was, HM.st)) redraw();
   }
 
   // The switch. On: Android asks which home screen to use (unless the launcher already is). Off:
@@ -45,9 +49,12 @@
     if (!on()) return [];
     if (HM.apps && !force) return HM.apps;
     if (HM.loading) return HM.loading;
-    HM.loading = ask('apps').then((r) => (r && r.apps) || []).catch(() => []);
-    HM.apps = await HM.loading;
+    const was = HM.apps;
+    HM.loading = ask('apps').then((r) => (r && r.apps) || []).catch(() => (was || []));
+    const got = await HM.loading;
     HM.loading = null;
+    if (was && same(was, got)) return HM.apps;
+    HM.apps = got;
     redraw();
     return HM.apps;
   }

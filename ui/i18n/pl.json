@@ -4081,5 +4081,13 @@
  "Controller Test": "Test kontrolera",
  "The last buttons you pressed, and any press that came in twice": "Ostatnio naciśnięte przyciski i każde naciśnięcie, które dotarło dwa razy",
  "Same press, left out": "To samo naciśnięcie, pominięte",
- "Nothing pressed yet": "Nic jeszcze nie naciśnięto"
+ "Nothing pressed yet": "Nic jeszcze nie naciśnięto",
+ "Theme, display size, vibration and the menu bar": "Motyw, rozmiar wyświetlania, wibracje i pasek menu",
+ "Home rows, the Library view and how covers look": "Rzędy na stronie głównej, widok biblioteki i wygląd okładek",
+ "Controllers, the home screen and when it opens": "Kontrolery, ekran główny i kiedy się otwiera",
+ "The list of recomps, game updates and reviews": "Lista rekompilacji, aktualizacje gier i recenzje",
+ "Your game copies and the space your games take": "Twoje kopie gier i miejsce, które zajmują gry",
+ "Bold text, contrast, motion and Optimization Mode": "Pogrubiony tekst, kontrast, ruch i tryb optymalizacji",
+ "Report a problem, logs and what's shared": "Zgłoś problem, logi i to, co jest udostępniane",
+ "Language, Discord, the version and starting over": "Język, Discord, wersja i zaczęcie od nowa"
 }

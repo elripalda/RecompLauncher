@@ -4081,5 +4081,13 @@
  "Controller Test": "ทดสอบคอนโทรลเลอร์",
  "The last buttons you pressed, and any press that came in twice": "ปุ่มที่กดล่าสุด และการกดที่เข้ามาสองครั้ง",
  "Same press, left out": "การกดเดียวกัน ไม่นับซ้ำ",
- "Nothing pressed yet": "ยังไม่ได้กดอะไร"
+ "Nothing pressed yet": "ยังไม่ได้กดอะไร",
+ "Theme, display size, vibration and the menu bar": "ธีม ขนาดการแสดงผล การสั่น และแถบเมนู",
+ "Home rows, the Library view and how covers look": "แถวในหน้าแรก มุมมองคลัง และหน้าตาของปก",
+ "Controllers, the home screen and when it opens": "คอนโทรลเลอร์ หน้าจอหลัก และเวลาที่เปิด",
+ "The list of recomps, game updates and reviews": "รายการรีคอมพ์ อัปเดตเกม และรีวิว",
+ "Your game copies and the space your games take": "สำเนาเกมของคุณและพื้นที่ที่เกมใช้",
+ "Bold text, contrast, motion and Optimization Mode": "ตัวหนา คอนทราสต์ การเคลื่อนไหว และโหมดเพิ่มประสิทธิภาพ",
+ "Report a problem, logs and what's shared": "รายงานปัญหา บันทึก และสิ่งที่แชร์",
+ "Language, Discord, the version and starting over": "ภาษา Discord เวอร์ชัน และเริ่มใหม่"
 }
