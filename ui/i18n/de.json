@@ -3918,5 +3918,16 @@
  "Top Games": "Top-Spiele",
  "Unlocked an achievement in {game}": "Hat einen Erfolg in {game} freigeschaltet",
  "PC Like Yours": "PC wie deiner",
- "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer"
+ "A link asked RecompLauncher to start this game.": "Ein Link hat RecompLauncher gebeten, dieses Spiel zu starten.",
+ "A link asked RecompLauncher to install this game.": "Ein Link hat RecompLauncher gebeten, dieses Spiel zu installieren.",
+ "Play {name}?": "{name} spielen?",
+ "{name} is already installed.": "{name} ist schon installiert.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} ist noch nicht installiert. Drück zuerst auf der Seite des Spiels auf „Installieren“.",
+ "{name} isn't installed.": "{name} ist nicht installiert.",
+ "Thank You, Ultra Supporters": "Danke an unsere Ultra-Unterstützer",
+ "Update {name}?": "{name} aktualisieren?",
+ "A link asked RecompLauncher to update this game.": "Ein Link hat RecompLauncher gebeten, dieses Spiel zu aktualisieren.",
+ "{name} is already installing.": "{name} wird schon installiert.",
+ "{name} is busy. Try again once it's done.": "{name} ist gerade beschäftigt. Versuch es noch mal, wenn es fertig ist.",
+ "{name} is already running.": "{name} läuft schon."
 }

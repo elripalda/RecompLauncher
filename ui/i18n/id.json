@@ -3918,5 +3918,16 @@
  "Top Games": "Game Teratas",
  "Unlocked an achievement in {game}": "Membuka sebuah achievement di {game}",
  "PC Like Yours": "PC seperti milikmu",
- "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra"
+ "A link asked RecompLauncher to start this game.": "Sebuah tautan meminta RecompLauncher untuk memulai game ini.",
+ "A link asked RecompLauncher to install this game.": "Sebuah tautan meminta RecompLauncher untuk memasang game ini.",
+ "Play {name}?": "Mainkan {name}?",
+ "{name} is already installed.": "{name} sudah terpasang.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} belum terpasang. Tekan Pasang di halamannya dulu.",
+ "{name} isn't installed.": "{name} tidak terpasang.",
+ "Thank You, Ultra Supporters": "Terima Kasih, Pendukung Ultra",
+ "Update {name}?": "Perbarui {name}?",
+ "A link asked RecompLauncher to update this game.": "Sebuah tautan meminta RecompLauncher untuk memperbarui game ini.",
+ "{name} is already installing.": "{name} sedang dipasang.",
+ "{name} is busy. Try again once it's done.": "{name} sedang sibuk. Coba lagi setelah selesai.",
+ "{name} is already running.": "{name} sudah berjalan."
 }

@@ -6862,13 +6862,29 @@ function readyLine(ids) {
   return name ? tf('An update is ready for {name}.', { name }) : t('An update is ready for a game.');
 }
 let updateCheckRevision = 0;
+// The newest catalog update check, so an install link at start-up can wait for its answer. Pending
+// until the first one starts.
+let updFirst;
+let updLatest = new Promise((ok) => { updFirst = ok; });
 // The update check for the catalog that just came in: the saved one at startup, a fresh one later.
 // A fresh one can land while the startup check still waits on its answer. Moving the revision on
 // retires that older check, so its late answer (from the old list) can't undo this one.
 function afterCatalog() {
-  if (S.settings?.check_updates === false) return Promise.resolve();
+  if (S.settings?.check_updates === false) { updFirst(); return Promise.resolve(); }
   updateCheckRevision++;
-  return checkUpdates();
+  updLatest = checkUpdates();
+  updFirst(updLatest);
+  return updLatest;
+}
+// Resolves once the newest catalog update check has answered: one that a newer check took over
+// waits for that newer one too. Never longer than half a minute.
+async function updatesIn() {
+  const end = Date.now() + 30000;
+  let p;
+  while (p !== updLatest && Date.now() < end) {
+    p = updLatest;
+    await Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, end - Date.now()))]);
+  }
 }
 // Whether a game is still the install an update check looked at (was: the game then, with the
 // download it had started), so that check's answer still applies to it.
@@ -7831,6 +7847,8 @@ function confirmUninstall(id) {
     if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
   });
   s.addEventListener('keydown', (e) => { if (e.key === 'Escape') s.remove(); });
+  // A link that opened it stays its only question while it's up (linkBusy).
+  return s;
 }
 
 
@@ -9350,7 +9368,7 @@ async function crashModal(p) {
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
   // The graphics card or its driver can't run it.
-  const gpu = /no Vulkan [\d.]+ device|vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT/i.test(said);
+  const gpu = /no Vulkan [\d.]+ device|vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said);
   // OpenGL in particular: often a game that can draw another way, in its Game settings.
   const gl = /failed to initiali[sz]e opengl|opengl loader|(?:couldn't|could not|unable to|failed to) create (?:an? )?(?:opengl|gl) context|wglCreateContext failed/i.test(said);
   let su = S.setup[p.id] && S.setup[p.id] !== 'loading' ? S.setup[p.id] : null;
@@ -9438,8 +9456,9 @@ async function crashModal(p) {
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
   const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said);
-  // Windows itself stopped the program: Smart App Control, or an app control policy.
-  const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7/i.test(said);
+  // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
+  // its message in the player's language, so its error number (4551, 4556) counts on its own.
+  const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
   // The release has a program for each version of the game, and this one isn't for the player's.
   const otherBuild = /use the build that matches|recompiled from a different version of the game executable/i.test(said);
   const wrongCopy = !armProton && /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|validation failed|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|failed validation|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said);
@@ -11305,14 +11324,77 @@ T.event.listen('goto', ({ payload: p }) => {
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
-// A game link from the website (recomplauncher://game/<id>): that game's page, once the catalog is
+// A link from the website: recomplauncher://game/<id> opens that game's page, once the catalog is
 // in and the first-time setup is done. A game the catalog doesn't have: Discover, with a word on why.
-// Only the page opens: installing and playing stay the player's own presses.
+// recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They
+// do nothing until the player says yes, so a link on a web page can't change their PC by itself.
 let linkWait = 0;
-function openLinkedGame(id) {
-  id = String(id || '');
+// What a link has open: its question while it's up, or the Uninstall window it opened. Another
+// link meanwhile is left alone, so a page can't stack questions over the one the player is reading.
+// A link that waited (for the catalog, or the update check) looks again before it goes on.
+let linkOpen = null;
+function linkBusy() {
+  return !!(linkOpen && linkOpen.isConnected);
+}
+async function linkQuestion(title, html, buttons) {
+  // Its own mark: closing it clears only that, never a question another link has up.
+  const mine = { isConnected: true };
+  linkOpen = mine;
+  try { return await ask(title, html, buttons); } finally {
+    mine.isConnected = false;
+    if (linkOpen === mine) linkOpen = null;
+  }
+}
+async function linkAsk(action, id, waited) {
+  const lib = S.library[parentId(id)];
+  const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
+  const name = a.name || id;
+  // Busy games are said about before any question: a yes to one would only fail or wait behind it.
+  const job = S.jobs[id] || S.jobs[parentId(id)];
+  if (action === 'uninstall') {
+    if (!lib) return toast(tf('{name} isn\'t installed.', { name }), true);
+    // Any of its games running holds its files open.
+    if ([...S.running].some((x) => parentId(x) === parentId(id))) return toast(t('Close the game first.'), true);
+    if (job || S.uninstalling.has(parentId(id))) return toast(tf('{name} is busy. Try again once it\'s done.', { name }), true);
+    linkOpen = confirmUninstall(id) || null;
+    return;
+  }
+  if (action === 'launch') {
+    if (!lib) return toast(tf('{name} isn\'t installed yet. Press Install on its page first.', { name }), true);
+    if (S.running.has(id)) return toast(tf('{name} is already running.', { name }), true);
+    const v = await linkQuestion(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Play'), v: 'play', main: true }]);
+    if (v === 'play') playGame(id);
+    return;
+  }
+  if (action === 'install') {
+    if (job) return toast(tf('{name} is already installing.', { name }), true);
+    const update = lib && S.updates[parentId(id)];
+    // At start-up the update check may not have answered yet: an update it finds is asked about.
+    if (lib && !update && !S.updLookedAt && !waited) {
+      await updatesIn();
+      if (linkBusy()) return console.info(`Link: install ${id} dropped, another link's question opened while it waited`);
+      return linkAsk(action, id, true);
+    }
+    if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
+    // The update the check found, by name (updateGame): a plain install goes to the store's version.
+    if (update) {
+      const u = await linkQuestion(tf('Update {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to update this game.'))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Update'), v: 'update', main: true }]);
+      if (u === 'update') updateGame(id);
+      return;
+    }
+    const v = await linkQuestion(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Install'), v: 'install', main: true }]);
+    if (v === 'install') startInstall(id);
+  }
+}
+function openLinkedGame(link) {
+  const action = link && typeof link === 'object' ? String(link.action || 'open') : 'open';
+  const id = String(link && typeof link === 'object' ? link.id : link || '');
   if (!/^[A-Za-z0-9-]{1,80}$/.test(id)) return;
   invoke('take_link').catch(() => {});
+  if (linkBusy()) return console.info(`Link: ${action} ${id} left alone, another link's question is open`);
   clearTimeout(linkWait);
   const started = Date.now();
   let asked = false;
@@ -11328,7 +11410,13 @@ function openLinkedGame(id) {
       render(true);
       if (window.tvRefresh) window.tvRefresh();
     }
-    if (known()) { if (tv) window.tvGoto('game', id); else go('game', id); return; }
+    // Another link's question went up while this one waited: that one stays alone.
+    if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
+    if (known()) {
+      if (tv) window.tvGoto('game', id); else go('game', id);
+      if (action !== 'open') linkAsk(action, id);
+      return;
+    }
     if (tv) window.tvGoto('discover'); else go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
@@ -11507,7 +11595,7 @@ function pageError(what, e) {
   setTimeout(ready, 150);
   confirmDrawing();
   // Started by a game link from the website: that game's page.
-  invoke('take_link').then((id) => { if (id) setTimeout(() => openLinkedGame(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
+  invoke('take_link').then((link) => { if (link) setTimeout(() => openLinkedGame(link), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
   // A shortcut asked to play a recomp that still needs setting up: its Set Up window.
   // The same for a game with new setup options to answer before it plays.
   invoke('take_options_asked').then((id) => { if (id) setTimeout(() => newOptsFromShortcut(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
