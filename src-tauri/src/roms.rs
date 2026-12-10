@@ -1123,9 +1123,9 @@ fn archive_entries(p: &Path, ext: &str) -> Option<Vec<(String, u64)>> {
 
 /// The console of a disc kept in an archive: a disc image (.iso, .chd) over the size a loose one
 /// needs, a .cue alongside a .bin, or a .gdi or .m3u sheet. What's inside isn't read, as that means
-/// unpacking it: the image's type says (.rvz, .wbfs), or else the folder it's kept in, as for a
-/// loose disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a
-/// console nothing says.
+/// unpacking it: the image's type says (.wbfs), or else the folder it's kept in, as for a loose
+/// disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a console
+/// nothing says.
 fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     let ext = |n: &str| Path::new(n).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| DISC.contains(&e.as_str()) && *size > 50 * 1024 * 1024);
@@ -1135,6 +1135,9 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     Some(match (system_for(&kind), folder_kind(p)) {
         ("", "") if kind == "gdi" => "dc",
         ("", folder) => folder,
+        // An .rvz or .gcm can hold a Wii game too, and only its header says so. A loose one's
+        // header is read (identify_with_size); an archived one's isn't, so a Wii folder says.
+        ("gc", "wii") => "wii",
         (s, _) => s,
     })
 }
@@ -2052,6 +2055,37 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].system, "ps2");
+    }
+
+    #[test]
+    fn an_archived_rvz_in_a_wii_folder_is_a_wii_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Wii/Game.7z"), &entries), Some("wii"));
+    }
+
+    #[test]
+    fn an_archived_gcm_in_a_wii_folder_is_a_wii_disc() {
+        let entries = [("Game.gcm".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Wii/Game.zip"), &entries), Some("wii"));
+    }
+
+    #[test]
+    fn an_archived_rvz_in_a_gamecube_folder_is_a_gamecube_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/GameCube/Game.7z"), &entries), Some("gc"));
+    }
+
+    #[test]
+    fn an_archived_rvz_in_no_console_folder_stays_a_gamecube_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Game.7z"), &entries), Some("gc"));
+    }
+
+    #[test]
+    fn an_archived_wbfs_stays_a_wii_disc_in_a_gamecube_folder() {
+        // A .wbfs only ever holds a Wii game, so its type wins over the folder.
+        let entries = [("Game.wbfs".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/GameCube/Game.7z"), &entries), Some("wii"));
     }
 
     #[test]

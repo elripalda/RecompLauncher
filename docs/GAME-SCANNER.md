@@ -63,6 +63,8 @@ A recomp whose `origin` is empty, `other` or `arcade` takes any file that matche
 - **Zips and 7z** can hold one cartridge or N64 ROM, an arcade set, a supported disc image over
   50 MiB before compression, or a disc sheet. An archived `.cue` needs a `.bin` in the same archive.
   The disc scan uses the member names and sizes, and the archive's console folder when needed.
+  An archived `.rvz` or `.gcm` counts as GameCube unless its folder is a Wii one, since its header,
+  which says which, isn't read.
 - **Extracted games** (PS3, PS4, PS5, Switch) are found as one folder, and what's inside them
   isn't looked through.
 - **Skipped folders:** names starting with `.`, `node_modules` and `windows`. A linked folder is
