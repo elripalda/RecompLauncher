@@ -101,3 +101,51 @@ test('a hold the window lost focus during switches nothing', async () => {
   c.tick();
   assert.deepEqual(c.presses, ['menu']);
 });
+
+test('a Menu that went down while the window wasn\'t reading isn\'t timed as a hold', async () => {
+  const c = await controller();
+  c.tick();
+  c.focus(false);
+  c.tick(500);
+  c.hold();
+  c.tick(500);
+  // Back to the window with Menu still down (on its way to turning the controller off).
+  c.focus(true);
+  c.tick();
+  c.tick(1000);
+  c.letGo();
+  c.tick();
+  assert.ok(!c.presses.includes('menu-hold'), c.presses.join());
+});
+
+test('after that, a whole hold the window sees switches the view again', async () => {
+  const c = await controller();
+  c.tick();
+  c.focus(false);
+  c.hold();
+  c.tick(500);
+  c.focus(true);
+  c.tick();
+  c.letGo();
+  c.tick();
+  c.hold();
+  c.tick();
+  c.tick(1000);
+  c.letGo();
+  c.tick();
+  assert.equal(c.presses.filter((p) => p === 'menu-hold').length, 1);
+});
+
+test('a controller gone and back during a press switches nothing as Menu is let go', async () => {
+  const c = await controller();
+  c.hold();
+  c.tick();
+  c.tick(500);
+  c.off();
+  c.tick(200);
+  // Back in the same place in the list, with Menu up.
+  c.letGo();
+  c.on();
+  c.tick(500);
+  assert.deepEqual(c.presses, ['menu']);
+});
