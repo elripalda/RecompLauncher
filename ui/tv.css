@@ -760,15 +760,15 @@ body.light .tv-fcase .wl{background:#c9dcec}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
 .tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
-/* Clean Case: the game in front keeps its case, rim and sides, as the games beside it do, turned a
-   little so its depth shows, with a thin line and a soft light in the game's own colour (--acc, from
-   setTone). The light comes and goes in a short fade as the row moves; Lighter and software drawing
-   skip the fade (a glow is costly to redraw each frame). */
-.tv-stage .tv-flow-row .tv-fcase.f .bx{transform:rotateY(-14deg) rotateX(2deg)}
-.tv-fcase.f .plate{box-shadow:0 0 40px 6px color-mix(in srgb,var(--acc,#34F2E8) 35%,transparent),0 30px 60px -20px rgba(0,0,0,.7)}
-.tv-fcase.f .front{box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#34F2E8) 85%,transparent),0 0 18px 2px color-mix(in srgb,var(--acc,#34F2E8) 45%,transparent)}
-.tv-fcase .plate,.tv-fcase .front{transition:box-shadow .2s ease}
-body.lighter .tv-fcase :is(.plate,.front),body.cpu-draw .tv-fcase :is(.plate,.front){transition:none}
+/* Clean Case: the game in front keeps its black case, rim and sides, facing the player, with a soft
+   halo in the game's own colour (--acc, from setTone). The halo is a drop-shadow on the whole case,
+   outside its 3D box: a shadow inside the box got cut off square by the walls beside it, and the
+   case's top and bottom walls, which can't be seen face on, drew over the cover's top edge in
+   Chromium and WebView2, so they step aside on the game in front. The halo comes and goes in a short
+   fade as the row moves; Lighter and software drawing skip the fade. */
+.tv-fcase.f .wl.t,.tv-fcase.f .wl.b{opacity:0}
+body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:drop-shadow(0 0 14px color-mix(in srgb,color-mix(in srgb,var(--acc,#34F2E8) 70%,#fff) 90%,transparent)) drop-shadow(0 0 44px color-mix(in srgb,var(--acc,#34F2E8) 80%,transparent)) drop-shadow(0 24px 30px rgba(0,0,0,.5))!important;transition:filter .2s ease!important}
+body.lighter .tv-stage .tv-flow-row .tv-fcase.f[data-f],body.cpu-draw .tv-stage .tv-flow-row .tv-fcase.f[data-f]{transition:none!important}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
 .tv-stage.tvx-thru *,.tv-stage.tvx-thru>*,.tv-stage.tvx-thruback *,.tv-stage.tvx-thruback>*{animation:none!important}
 .tv-stage.leaving{z-index:1}
@@ -1196,8 +1196,7 @@ body.light .tv-badge.soon{color:#1a1400}
   .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#0e1729,#0b1220)}
   body.oled .tv-sheet-in{background:#05070a}
   body.light .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#F7F8FA,#ECEEF2)}
-  .tv-fcase.f .plate{box-shadow:0 0 40px 6px rgba(52,242,232,.35),0 30px 60px -20px rgba(0,0,0,.7)}
-  .tv-fcase.f .front{box-shadow:0 0 0 2px rgba(52,242,232,.85),0 0 18px 2px rgba(52,242,232,.45)}
+  body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:drop-shadow(0 0 14px rgba(150,250,245,.9)) drop-shadow(0 0 44px rgba(52,242,232,.8)) drop-shadow(0 24px 30px rgba(0,0,0,.5))!important}
   .tv-chip.act{box-shadow:inset 0 0 0 2px var(--acc)}
   .tv-sheet.kb .tv-item.key.done{background:rgba(52,242,232,.18)}
   .tv-kb-field{border:2px solid var(--acc)}
