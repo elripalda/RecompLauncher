@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Grafiki twoich gier w 4K, gdy przez chwilę nic nie zostanie naciśnięte",
  "Press any button": "Naciśnij dowolny przycisk",
  "Cover Size": "Rozmiar okładek",
- "How big the covers are in the Library grid": "Jak duże są okładki w siatce Biblioteki"
+ "How big the covers are in the Library grid": "Jak duże są okładki w siatce Biblioteki",
+ "Case Color": "Kolor pudełka",
+ "The color of the game cases in Cover Flow": "Kolor pudełek gier w Cover Flow",
+ "Black": "Czarny",
+ "Blue": "Niebieski"
 }

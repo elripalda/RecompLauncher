@@ -659,13 +659,17 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
    stacked behind its face), a rim round its edge, the cover set into it, and its reflection on the
    floor. The one in front glows. Drawn each frame from where the view is along the row. */
 .tv-flow{height:calc(var(--H,1080px) - 216px);margin:0;perspective:1500px;perspective-origin:50% 56%}
+/* Case Color (Settings): the cases are black, or blue (Cover Flow's first look) for players who pick it.
+   Each side's two colours run from its outer edge in. */
+.tv-flow{--cs-plate:#141518;--cs-rim:#3b3f46;--cs-front:#0b0c0e;--cs-wall:#191a1d;--cs-side:#3a3d43,#16171a;--cs-top:#4a4e55,#24262a;--cs-bottom:#121315,#0c0d0f;--cs-back:#0c0d0f}
+.tv-flow.blue{--cs-plate:#1E57A8;--cs-rim:#4C9BE6;--cs-front:#16328F;--cs-wall:#1F57A6;--cs-side:#3A86D8,#1C4E96;--cs-top:#4B97E6,#2563B4;--cs-bottom:#173F7C,#123264;--cs-back:#123264}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2)}
 .tv-stage .tv-flow-row .tv-fcase{left:-173px;top:0;width:346px;height:474px;padding:0;border:0;background:none;border-radius:0}
 .tv-stage .tv-flow-row .tv-fcase[data-f],body .tv-stage .tv-flow-row .tv-fcase[data-f]{transition:none!important;filter:none!important;box-shadow:none!important;transform-style:preserve-3d;will-change:transform}
 .tv-fcase .bx{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .12s linear}
 .tv-fcase .plate{position:absolute;inset:0;border-radius:18px;opacity:var(--al,1)}
-.tv-fcase .plate{background:#1E57A8;border:1.5px solid #4C9BE6;outline:1px solid transparent}
-.tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:#16328F}
+.tv-fcase .plate{background:var(--cs-plate);border:1.5px solid var(--cs-rim);outline:1px solid transparent}
+.tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:var(--cs-front)}
 .tv-fcase .front>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tv-fcase .front .ph{display:grid;place-items:center;padding:20px;text-align:center;font:800 26px/1.15 Archivo,sans-serif;color:#fff}
 .tv-fcase .shade{position:absolute;inset:0;z-index:2;background:#03060c;opacity:var(--dim,0);pointer-events:none}
@@ -673,7 +677,7 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .refl img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.9) saturate(.8)}
 .tv-fcase .refl::after{content:"";position:absolute;inset:0;background:rgba(150,180,255,.25)}
 .tv-fcase .tv-badge{z-index:4}
-body.light .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
+body.light .tv-flow.blue .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
 body.light .tv-fcase .shade{background:#dde3ea}
 .tv-flow-floor{display:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 474px + 92px);bottom:auto}
@@ -814,13 +818,13 @@ body.cpu-draw #tv{transition:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 538px - 170px) / 2 + 538px + 78px)}
 .tv-fcase .plate{border-radius:12px}
 .tv-fcase .front{inset:7px;border-radius:7px}
-.tv-fcase .wl{position:absolute;opacity:var(--al,1);background:#1F57A6;-webkit-backface-visibility:visible;backface-visibility:visible}
-.tv-fcase .wl.l{left:0;top:6px;bottom:6px;width:var(--dp);transform-origin:0 50%;transform:rotateY(90deg);background:linear-gradient(90deg,#3A86D8,#1C4E96)}
-.tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,#3A86D8,#1C4E96)}
-.tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,#4B97E6,#2563B4)}
-.tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,#173F7C,#123264)}
+.tv-fcase .wl{position:absolute;opacity:var(--al,1);background:var(--cs-wall);-webkit-backface-visibility:visible;backface-visibility:visible}
+.tv-fcase .wl.l{left:0;top:6px;bottom:6px;width:var(--dp);transform-origin:0 50%;transform:rotateY(90deg);background:linear-gradient(90deg,var(--cs-side))}
+.tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,var(--cs-side))}
+.tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,var(--cs-top))}
+.tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,var(--cs-bottom))}
 .tv-fcase .refl{left:7px;right:7px}
-body.light .tv-fcase .wl{background:#c9dcec}
+body.light .tv-flow.blue .tv-fcase .wl{background:#c9dcec}
 .tv-stage .tv-flow-row .tv-fcase{--dp:36px}
 .tv-fcase .bx{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .tv-fcase.f .bx{transform:rotateY(-9deg) rotateX(-4deg)}

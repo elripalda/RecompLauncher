@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "A arte dos teus jogos em 4K quando nada é premido durante algum tempo",
  "Press any button": "Prime qualquer botão",
  "Cover Size": "Tamanho das capas",
- "How big the covers are in the Library grid": "O tamanho das capas na grelha da biblioteca"
+ "How big the covers are in the Library grid": "O tamanho das capas na grelha da biblioteca",
+ "Case Color": "Cor da caixa",
+ "The color of the game cases in Cover Flow": "A cor das caixas dos jogos no Cover Flow",
+ "Black": "Preto",
+ "Blue": "Azul"
 }

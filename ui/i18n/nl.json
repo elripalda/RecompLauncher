@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "De art van je games in 4K als er een tijdje niets is ingedrukt",
  "Press any button": "Druk op een knop",
  "Cover Size": "Covergrootte",
- "How big the covers are in the Library grid": "Hoe groot de covers in het bibliotheekraster zijn"
+ "How big the covers are in the Library grid": "Hoe groot de covers in het bibliotheekraster zijn",
+ "Case Color": "Hoeskleur",
+ "The color of the game cases in Cover Flow": "De kleur van de gamehoesjes in Cover Flow",
+ "Black": "Zwart",
+ "Blue": "Blauw"
 }

@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "ภาพเกมของคุณแบบ 4K เมื่อไม่มีการกดอะไรสักพัก",
  "Press any button": "กดปุ่มใดก็ได้",
  "Cover Size": "ขนาดหน้าปก",
- "How big the covers are in the Library grid": "ขนาดของหน้าปกในตารางคลัง"
+ "How big the covers are in the Library grid": "ขนาดของหน้าปกในตารางคลัง",
+ "Case Color": "สีกล่อง",
+ "The color of the game cases in Cover Flow": "สีของกล่องเกมใน Cover Flow",
+ "Black": "ดำ",
+ "Blue": "น้ำเงิน"
 }

@@ -4011,5 +4011,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Арт ваших игр в 4K, если какое-то время ничего не нажимать",
  "Press any button": "Нажмите любую кнопку",
  "Cover Size": "Размер обложек",
- "How big the covers are in the Library grid": "Насколько крупные обложки в сетке библиотеки"
+ "How big the covers are in the Library grid": "Насколько крупные обложки в сетке библиотеки",
+ "Case Color": "Цвет коробки",
+ "The color of the game cases in Cover Flow": "Цвет коробок игр в Cover Flow",
+ "Black": "Чёрный",
+ "Blue": "Синий"
 }

@@ -3999,5 +3999,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "El arte de tus juegos en 4K cuando no se presiona nada por un rato",
  "Press any button": "Presiona cualquier botón",
  "Cover Size": "Tamaño de portadas",
- "How big the covers are in the Library grid": "Qué tan grandes se ven las portadas en la cuadrícula de la biblioteca"
+ "How big the covers are in the Library grid": "Qué tan grandes se ven las portadas en la cuadrícula de la biblioteca",
+ "Case Color": "Color de la caja",
+ "The color of the game cases in Cover Flow": "El color de las cajas de los juegos en Cover Flow",
+ "Black": "Negro",
+ "Blue": "Azul"
 }

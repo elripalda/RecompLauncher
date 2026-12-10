@@ -4011,5 +4011,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "一段時間未按任何按鍵時，以 4K 展示你的遊戲美術圖",
  "Press any button": "按任意鍵",
  "Cover Size": "封面大小",
- "How big the covers are in the Library grid": "收藏庫格狀檢視中封面的大小"
+ "How big the covers are in the Library grid": "收藏庫格狀檢視中封面的大小",
+ "Case Color": "遊戲盒顏色",
+ "The color of the game cases in Cover Flow": "Cover Flow 中遊戲盒的顏色",
+ "Black": "黑色",
+ "Blue": "藍色"
 }

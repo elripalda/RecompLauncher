@@ -4011,5 +4011,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "صور ألعابك بدقة 4K عندما لا يُضغط أي شيء لفترة",
  "Press any button": "اضغط أي زر",
  "Cover Size": "حجم الأغلفة",
- "How big the covers are in the Library grid": "حجم الأغلفة في شبكة المكتبة"
+ "How big the covers are in the Library grid": "حجم الأغلفة في شبكة المكتبة",
+ "Case Color": "لون العلبة",
+ "The color of the game cases in Cover Flow": "لون علب الألعاب في Cover Flow",
+ "Black": "أسود",
+ "Blue": "أزرق"
 }

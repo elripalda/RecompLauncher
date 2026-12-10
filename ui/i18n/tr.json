@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Bir süre hiçbir şeye basılmadığında oyunlarının görselleri 4K olarak",
  "Press any button": "Herhangi bir düğmeye bas",
  "Cover Size": "Kapak Boyutu",
- "How big the covers are in the Library grid": "Kitaplık ızgarasında kapakların ne kadar büyük olduğu"
+ "How big the covers are in the Library grid": "Kitaplık ızgarasında kapakların ne kadar büyük olduğu",
+ "Case Color": "Kutu Rengi",
+ "The color of the game cases in Cover Flow": "Cover Flow'daki oyun kutularının rengi",
+ "Black": "Siyah",
+ "Blue": "Mavi"
 }

@@ -4010,5 +4010,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Gambar game kamu dalam 4K saat tidak ada yang ditekan untuk sementara",
  "Press any button": "Tekan tombol apa saja",
  "Cover Size": "Ukuran Sampul",
- "How big the covers are in the Library grid": "Seberapa besar sampul di kisi Pustaka"
+ "How big the covers are in the Library grid": "Seberapa besar sampul di kisi Pustaka",
+ "Case Color": "Warna Kotak",
+ "The color of the game cases in Cover Flow": "Warna kotak game di Cover Flow",
+ "Black": "Hitam",
+ "Blue": "Biru"
 }

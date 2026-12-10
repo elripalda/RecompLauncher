@@ -1699,5 +1699,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Les visuels de vos jeux en 4K quand rien n'a été appuyé depuis un moment",
  "Press any button": "Appuyez sur un bouton",
  "Cover Size": "Taille des jaquettes",
- "How big the covers are in the Library grid": "La taille des jaquettes dans la grille de la bibliothèque"
+ "How big the covers are in the Library grid": "La taille des jaquettes dans la grille de la bibliothèque",
+ "Case Color": "Couleur du boîtier",
+ "The color of the game cases in Cover Flow": "La couleur des boîtiers de jeux dans Cover Flow",
+ "Black": "Noir",
+ "Blue": "Bleu"
 }

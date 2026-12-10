@@ -4128,5 +4128,9 @@
  "Your games' art in 4K when nothing's been pressed for a while": "Hình ảnh game của bạn ở 4K khi không nhấn gì trong một lúc",
  "Press any button": "Nhấn nút bất kỳ",
  "Cover Size": "Cỡ ảnh bìa",
- "How big the covers are in the Library grid": "Ảnh bìa lớn cỡ nào trong lưới Thư viện"
+ "How big the covers are in the Library grid": "Ảnh bìa lớn cỡ nào trong lưới Thư viện",
+ "Case Color": "Màu hộp",
+ "The color of the game cases in Cover Flow": "Màu của hộp trò chơi trong Cover Flow",
+ "Black": "Đen",
+ "Blue": "Xanh dương"
 }
