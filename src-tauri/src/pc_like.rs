@@ -177,16 +177,31 @@ fn closeness(me: &Pc, my_sys: &str, review: &Value) -> u32 {
     gpu + cpu_closeness(&me.cpu, &them.cpu) + ram_closeness(me.ram_gb, them.ram_gb) + sys
 }
 
+/// A version as players and the site write it, to tell whether two are the same ("v0.1.1" = "0.1.1"),
+/// like the page's verNorm.
+fn ver_norm(v: &str) -> String {
+    let v = v.trim().to_lowercase();
+    let v = v.strip_prefix("version").map(str::trim_start).unwrap_or(&v);
+    match v.strip_prefix('v') {
+        Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => rest.to_string(),
+        _ => v.to_string(),
+    }
+}
+
 /// Reviews from PCs like this one (`this_pc` as usage::specs_line writes it, `this_sys` as reviews
 /// name the system) go to the top of `reports.items`, closest first, and are marked `like_this_pc`.
-/// Equally close ones, and all the others, keep the order the site sent them in (newest first).
+/// Only reviews of the version out now (`reports.latest.version`, the one the score uses) move up:
+/// an old version's review from a PC like this one shouldn't push the current version's reviews off
+/// the card. Equally close ones, and all the others, keep the order the site sent them in (newest first).
 pub fn put_first(reports: &mut Value, this_pc: &str, this_sys: &str) {
     let me = read_line(this_pc);
     if me.gpu.is_empty() {
         return;
     }
+    let latest = reports.pointer("/latest/version").and_then(Value::as_str).map(ver_norm).filter(|v| !v.is_empty());
     let Some(items) = reports.get_mut("items").and_then(Value::as_array_mut) else { return };
-    let mut ranked: Vec<(u32, Value)> = items.drain(..).map(|x| (closeness(&me, this_sys, &x), x)).collect();
+    let current = |x: &Value| latest.as_ref().is_none_or(|l| ver_norm(x.get("version").and_then(Value::as_str).unwrap_or("")) == *l);
+    let mut ranked: Vec<(u32, Value)> = items.drain(..).map(|x| (if current(&x) { closeness(&me, this_sys, &x) } else { 0 }, x)).collect();
     // A stable sort: reviews that score the same keep their place among each other.
     ranked.sort_by_key(|r| std::cmp::Reverse(r.0));
     for (score, mut x) in ranked {
@@ -335,6 +350,33 @@ mod tests {
         ] });
         put_first(&mut reps, MINE, "windows");
         assert_eq!(order(&reps), [2, 1]);
+    }
+
+    #[test]
+    fn a_matching_review_of_an_older_version_stays_below_a_newer_one() {
+        let ver = |n: u32, v: &str, specs: &str| json!({ "n": n, "verdict": "runs", "sys": "windows", "version": v, "specs": specs });
+        let mut reps = json!({ "latest": { "version": "v1.2" }, "items": [
+            ver(1, "1.2", "Windows 11 · RTX 5090"),
+            ver(2, "1.1", "Windows 11 · Ryzen 7 5700X · RTX 5060 · 16 GB"),
+            ver(3, "v1.2", "Windows 11 · RTX 5070"),
+        ] });
+        put_first(&mut reps, MINE, "windows");
+        assert_eq!(order(&reps), [3, 1, 2]);
+        assert!(reps["items"][2].get("like_this_pc").is_none());
+    }
+
+    #[test]
+    fn without_a_latest_version_every_matching_review_moves_up() {
+        let mut reps = json!({ "items": [review(1, "Windows 11 · RTX 5090"), json!({ "n": 2, "version": "1.1", "specs": "Windows 11 · RTX 5060" })] });
+        put_first(&mut reps, MINE, "windows");
+        assert_eq!(order(&reps), [2, 1]);
+    }
+
+    #[test]
+    fn versions_are_compared_as_the_page_does() {
+        assert_eq!(ver_norm(" V1.2 "), "1.2");
+        assert_eq!(ver_norm("Version 0.1.1"), "0.1.1");
+        assert_eq!(ver_norm("vulkan"), "vulkan");
     }
 
     #[test]
