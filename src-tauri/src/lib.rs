@@ -6401,6 +6401,9 @@ fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     profile::find_for(g, &entry).map(|mut p| {
         p.windows_build = Some(is_windows_build(g));
+        if let Some(pr) = p.prepare.as_mut() {
+            pr.windows_build = p.windows_build;
+        }
         // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
         inputs::prepare(&mut p, dlss::applies(&st.dir));
         p.input_paths = inputs::available(&p, g, &st.dir);
@@ -14711,6 +14714,7 @@ mod tests {
             done: vec![],
             env: BTreeMap::new(),
             keeps_copy: false,
+            windows_build: None,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -14756,7 +14760,7 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {

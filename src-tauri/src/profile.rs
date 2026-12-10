@@ -119,6 +119,10 @@ pub struct Prepare {
     /// runs again from there without the copy: then the arguments with {game} are left out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keeps_copy: bool,
+    /// The installed build is the Windows one, as the profile's own `windows_build`, so the step
+    /// picks the same kind of program Play starts. Supplied by the launcher, never a manifest.
+    #[serde(skip)]
+    pub windows_build: Option<bool>,
 }
 
 /// A path or a list of them; anything else is nothing.
@@ -260,11 +264,12 @@ impl Prepare {
         !cfg!(windows) && self.program_in(install).is_some_and(|e| crate::proton::is_windows_program(&e))
     }
 
-    /// Its program in the game's folder: a name it gives (one made for this system first), or on
-    /// Linux and Mac the native build by the same name (a release's Game-nightly-4-x86_64.AppImage
-    /// for "Game.AppImage"), as Play finds the game's own program.
+    /// Its program in the game's folder: a name it gives (one made for the installed build first,
+    /// as Play picks), or on Linux and Mac the native build by the same name (a release's
+    /// Game-nightly-4-x86_64.AppImage for "Game.AppImage"), as Play finds the game's own program.
     pub fn program_in(&self, install: &Path) -> Option<PathBuf> {
-        let named = listed_program(install, &self.program, cfg!(windows)).map(|(_, p)| p);
+        let windows_build = self.windows_build.unwrap_or(cfg!(windows));
+        let named = listed_program(install, &self.program, windows_build).map(|(_, p)| p);
         if named.is_some() || cfg!(windows) {
             return named;
         }
@@ -5333,6 +5338,16 @@ mod listed_program_tests {
         let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["run.sh","Game.exe"]}}"#).unwrap();
         let (exe, _) = p.command_for(&d, None, &BTreeMap::new(), true).unwrap();
         assert_eq!(exe, d.join("Game.exe"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_setup_step_picks_the_same_kind_as_the_installed_build() {
+        let d = folder("prepare-build", &["Setup.cmd", "setup.sh"]);
+        let step = |windows_build| Prepare { program: names(&["setup.sh", "Setup.cmd"]), windows_build: Some(windows_build), ..Default::default() };
+        assert_eq!(step(true).program_in(&d), Some(d.join("Setup.cmd")));
+        assert_eq!(step(true).through_proton(&d), !cfg!(windows));
+        assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
     }
 }
