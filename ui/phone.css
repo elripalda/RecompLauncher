@@ -1194,3 +1194,34 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-rk .num{margin-right:7px;min-width:0;letter-spacing:-.02em}
 /* The phone's Big Picture: the same 12px on its panels */
 .ph-bpside,.ph-bpgbody .ph-about,.ph-bpempty,.ph-bpnote,.ph-bprow{border-radius:12px}
+/* Big Picture's Library as a List: a row per game with its Grid picture, and beside the rows the
+   game in focus (its art and logo, when it was played, what it's based on, version, time, size). */
+.ph-bplv{display:flex;gap:16px;align-items:flex-start;padding-bottom:12px}
+.ph-bplv .rows{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.ph-bplr{position:relative;display:flex;align-items:center;gap:12px;padding:6px 12px 6px 6px;border-radius:14px;background:rgba(255,255,255,.06);box-shadow:0 0 0 1px rgba(255,255,255,.07);text-align:left;color:inherit;transition:background 200ms,box-shadow 200ms}
+.ph-bplr .ph-cover.wide{flex:none;width:96px;border-radius:9px}
+.ph-bplr .ph-cover.wide .cap{display:none}
+.ph-bplr .ph-gname{font-size:13.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-bplr .ph-gsub{font-size:11.5px}
+.ph-bplr .ph-ringp{position:static;flex:none}
+.ph-bp.pad .ph-bplr.ph-bpon{outline:0;background:rgba(255,255,255,.12);box-shadow:0 0 0 3px #34F2E8}
+.ph-bplvp{flex:0 0 42%;position:sticky;top:0;border-radius:16px;overflow:hidden;background:rgba(9,14,26,.72);box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.ph-bplvp .art{position:relative;aspect-ratio:16/8;overflow:hidden;background:var(--p3)}
+.ph-bplvp .art img.bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ph-bplvp .art img.blur{filter:blur(14px) brightness(.7);transform:scale(1.2)}
+.ph-bplvp .art .ph-shade{position:absolute;inset:0;background:linear-gradient(rgba(0,0,0,0) 40%,rgba(6,10,18,.85))}
+.ph-bplvp .tt{position:absolute;left:14px;right:14px;bottom:10px}
+.ph-bplvp .tt img.logo{display:block;max-width:70%;max-height:58px;object-fit:contain;object-position:left bottom}
+.ph-bplvp .tt .nm{font:800 18px/1.15 var(--ff);color:#F4F8FC}
+.ph-bplvp .in{padding:10px 14px 14px}
+.ph-bplvp .eye{display:block;font:700 10.5px var(--ff);letter-spacing:.12em;text-transform:uppercase;color:#34F2E8}
+.ph-bplvp p{margin:4px 0 0;font-size:12px;color:var(--mut)}
+.ph-bplvp .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.ph-bplvp .facts div{padding:6px 8px;border-radius:9px;background:rgba(255,255,255,.06);min-width:0}
+.ph-bplvp .facts span{display:block;font:700 9.5px var(--ff);letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.ph-bplvp .facts b{display:block;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@container ph-bp (min-height:500px){
+  .ph-bplr .ph-cover.wide{width:118px}
+  .ph-bplr .ph-gname{font-size:15px}
+}
+#phone.ph-lite .ph-bp.pad .ph-bplr.ph-bpon{outline:3px solid #34F2E8;outline-offset:2px}
