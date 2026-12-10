@@ -7014,7 +7014,8 @@ function startAtLoginNote() {
   return t('RecompLauncher starts when you sign in and waits by the clock. It also shows in your system\'s startup apps.');
 }
 
-// Show Frame Rate (frame-meter.js) follows the setting from the start and on every save.
+// Show Frame Rate (frame-meter.js) follows the setting from the start and on every save. That file
+// runs after this one and calls this too, for settings that came in before it ran.
 function applyFrameMeter() {
   if (window.frameMeter) window.frameMeter(!!(S.settings.ui || {}).frame_meter);
 }

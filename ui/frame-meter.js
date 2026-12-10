@@ -28,10 +28,12 @@
   // Those marks change on the body: the counter rests and comes back with them, with no timer.
   const watch = new MutationObserver(() => check());
 
-  // The page on screen: Big Picture's own, or the desktop's.
+  // The page on screen: Big Picture's own, or the desktop's, with what it shows (a game's page is
+  // that game's: going from one game to another starts the numbers over).
   function where() {
-    if (document.body.classList.contains('tv-on') && window.tvWhere) return 'Big Picture ' + window.tvWhere().view;
-    return S.view;
+    const tv = document.body.classList.contains('tv-on') && window.tvWhere ? window.tvWhere() : null;
+    const [view, arg] = tv ? ['Big Picture ' + tv.view, tv.arg] : [S.view, S.arg];
+    return typeof arg === 'string' || typeof arg === 'number' ? `${view} ${arg}` : view;
   }
 
   // A page's numbers, for the trail: what a player's report then shows about each page.
@@ -58,7 +60,12 @@
     times.push(whole);
     if (times.length > STRIP) times.shift();
     stamps.push(now);
-    while (now - stamps[0] >= 1000) stamps.shift();
+    expire(now);
+  }
+
+  // The last second's frames: older ones drop off.
+  function expire(now) {
+    while (stamps.length && now - stamps[0] >= 1000) stamps.shift();
   }
 
   const shade = (ms) => (ms > SLOW ? '#ff6b6b' : ms > 20 ? '#ffc94a' : '#5ee08a');
@@ -100,6 +107,8 @@
     last = now;
     if (now - drawn >= EVERY) {
       drawn = now;
+      // Also after a gap that wasn't counted, so the count never shows frames from before it.
+      expire(now);
       paint();
     }
     ask();
@@ -141,4 +150,8 @@
     document.addEventListener('visibilitychange', check);
     check();
   };
+
+  // app.js asks for the settings as it starts and turns the counter on from them, and that answer
+  // can come before this file has run: the counter follows them now too, whichever came first.
+  if (typeof applyFrameMeter === 'function') applyFrameMeter();
 })();
