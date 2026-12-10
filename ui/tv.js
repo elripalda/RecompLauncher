@@ -3751,6 +3751,26 @@
   // Holding Menu on the desktop view opens Big Picture mode: not in the first few seconds after the
   // launcher opens, and not while the first-run setup is up.
   const holdOpensTV = () => document.hasFocus() && performance.now() - BORN > 3000 && !document.querySelector('.oob');
+  // Android: a controller's D-pad reaches the page twice, as the controller's own buttons (read
+  // below with getGamepads) and as arrow keys (Android turns a D-pad into key presses, and the web
+  // view keeps only a controller's other buttons out of the keys). One press moved two places, and
+  // skipped a section on the tab bar. The second arrival of a direction from the other road within
+  // 150 ms is the same press. Held down, the window's own reading repeats it, so the keys' repeats
+  // are left out. A D-pad the window doesn't read (a controller that only sends keys) still works
+  // through the keys.
+  const DIRS = ['up', 'down', 'left', 'right'];
+  const twin = { b: '', t: 0, from: '' };
+  function padTwin(b, from) {
+    if (!android() || !DIRS.includes(b)) return false;
+    const at = performance.now();
+    if (twin.b === b && twin.from !== from && at - twin.t < 150) { twin.b = ''; return true; }
+    Object.assign(twin, { b, t: at, from });
+    return false;
+  }
+  // An arrow key on Android while a controller is connected: false when it's the D-pad's second
+  // arrival or a key repeat (phone.js asks too, for its own Big Picture).
+  const keyTwin = (e, b) => android() && /^Arrow/.test(e.key) && padHere() && (e.repeat || padTwin(b, 'key'));
+  window.padKeyTwin = keyTwin;
   function pad(b, kind) {
     // A controller press counts as the player being here (app.js: animations rest when nobody is).
     if (window.stirred) window.stirred();
@@ -3760,6 +3780,7 @@
     const at = performance.now();
     if (b !== 'menu-hold' && b === lastPad.b && at - lastPad.t < 70) return;
     if (b !== 'menu-hold') lastPad = { b, t: at };
+    if (padTwin(b, 'pad')) return;
     // Waiting for a key binding: the press is the answer.
     if (window.bindPad && b !== 'menu-hold' && window.bindPad(b, kind || S.padKind)) return;
     if (kind && kind !== S.padKind) {
@@ -3871,6 +3892,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
   }, true);
