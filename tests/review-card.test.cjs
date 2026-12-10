@@ -49,9 +49,9 @@ test('the player\'s own review is on the card only, not in All Reviews', () => {
   assert.doesNotMatch(fn(app, 'reviewsModal'), /myReviewBlock/);
 });
 
-test('the card shows the three newest, and All Reviews has the rest in the launcher', () => {
+test('the card shows the first three the core sent, and All Reviews has the rest in the launcher', () => {
   const card = fn(app, 'runsCard');
-  assert.match(card, /const newest = items\.slice\(0, 3\)\.map\(repItem\)\.join\(''\);/);
+  assert.match(card, /const first = items\.slice\(0, 3\)\.map\(repItem\)\.join\(''\);/);
   assert.match(card, /items\.length > 3\n\s*\? `<button type="button" class="btn" data-act="rep-all"/);
   assert.doesNotMatch(card, /rep-more|Show More Reviews/);
   assert.match(app, /case 'rep-all': return reviewsModal\(id\);/);

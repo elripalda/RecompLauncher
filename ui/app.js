@@ -3185,14 +3185,14 @@ function repSys(x) {
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
 // One player's review: their answer, where and on which version, what they said, their PC in a
-// line, and the developer's answers.
+// line, and the developer's answers. One from a PC like this one says so (the core puts those first).
 function repItem(x) {
   const long = !!x.note && [...x.note].length > REP_LONG;
   const note = x.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(x.note)}</p>` : '';
   const open = long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : '';
   const pc = x.specs || (x.pc ? [x.pc.gpu, x.pc.cpu, x.pc.ram ? tf('{n} GB', { n: x.pc.ram }) : '', x.pc.os].filter(Boolean).join(' · ') : '');
   const when = x.when ? ago(Date.parse(x.when) / 1000 || x.when) : '';
-  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repSys(x)}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
+  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repSys(x)}${x.like_this_pc ? `<span class="rep-pxtag rep-like">${esc(t('PC Like Yours'))}</span>` : ''}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
     ${note}${open}${pc ? `<p class="rep-pc" title="${esc(pc)}">${esc(pc)}</p>` : ''}${devReplies(x)}</div>`;
 }
 // In All Reviews, how the reviews split: a row for each answer with its share as a bar, which narrows
@@ -3259,14 +3259,15 @@ function runsCard(a) {
     : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
-  // The three newest; the rest, and narrowing them down, are in All Reviews.
-  const newest = items.slice(0, 3).map(repItem).join('');
+  // The first three: those from PCs like this one, then the newest. The rest, and narrowing them
+  // down, are in All Reviews.
+  const first = items.slice(0, 3).map(repItem).join('');
   return `<div class="card runs">${head(tn(all.n, '1 review', '{n} reviews'))}
-    ${runsLine(rep)}${myReviewBlock(a.id)}${newest ? `<div class="reps">${newest}</div>` : ''}${acts}</div>`;
+    ${runsLine(rep)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
 }
 // All Reviews: every review the launcher gets for a project (the site sends the newest 60), in a
 // window over its page, with the rows and This Version to narrow them (the player's own review
-// stays on the card).
+// stays on the card). Those from PCs like this one come first, as on the card.
 // When the project has more, the rest are on its page on recomplauncher.com.
 function reviewsModal(id, verdict) {
   const rep = S.reports[id];
