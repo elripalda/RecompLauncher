@@ -74,7 +74,38 @@ test('a new press part way through carries on from where the row is, without a j
   }
 });
 
-test('landing at once (lighter drawing, coming back to the page) clears any motion left', () => {
-  assert.match(fn('flowLayout'), /if \(instant \|\| lighter\(\)(?: \|\| cpuDraw\(\))?\) \{ if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\); FLOW\.pos = i; flowPaint\(\); flowStop\(\); \}/);
+test('landing at once (no motion asked for, coming back to the page) clears any motion left', () => {
+  assert.match(fn('flowLayout'), /if \(instant \|\| still\(\)(?: \|\| cpuDraw\(\))?\) \{ if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\); FLOW\.pos = i; flowPaint\(\); flowStop\(\); \}/);
   assert.match(tv, /if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\);\n        flowStop\(\);\n        at\.flow = /);
+});
+
+// flowLayout as tv.js runs it, with the page's classes: lighter by default (a phone, a handheld) or
+// still (Lighter Launcher turned on by hand, Reduce Motion).
+function layout(classes) {
+  const c = vm.createContext({
+    FLOW: { row: null, items: [], pos: 0, target: 0, raf: 0 }, TV: {},
+    document: { body: { classList: { contains: (k) => classes.includes(k) } } },
+    requestAnimationFrame: () => 7, cancelAnimationFrame: () => {},
+    flowPaint: () => {}, flowStop: () => {}, flowTick: () => {}, preload: () => {}, heroOf: () => '', libAppOf: () => ({}), tiltStart: () => {},
+  });
+  const items = [{ dataset: { hero: 'a' } }, { dataset: { hero: 'b' } }];
+  const row = {};
+  for (const it of items) it.closest = () => row;
+  c.$$ = () => items;
+  vm.runInContext(line('const still = ') + (/cpuDraw\(\)/.test(fn('flowLayout')) ? line('const cpuDraw = ') : '') + fn('flowLayout').replace(/\n    const a = libAppOf[^]*$/, '\n  }'), c);
+  c.flowLayout(items[0], true);
+  c.flowLayout(items[1], false);
+  return c.FLOW;
+}
+
+test('a phone or handheld that is lighter by default still moves the row', () => {
+  const f = layout(['lighter']);
+  assert.equal(f.raf, 7);
+  assert.equal(f.pos, 0);
+});
+
+test('Lighter Launcher turned on by hand, or Reduce Motion, lands at once', () => {
+  const f = layout(['lighter', 'still']);
+  assert.equal(f.raf, 0);
+  assert.equal(f.pos, 1);
 });

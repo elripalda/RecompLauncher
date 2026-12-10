@@ -1240,9 +1240,13 @@
     if (FLOW.row !== row) { FLOW.row = row; FLOW.items = $$('.tv-fcase', row); instant = true; }
     const i = FLOW.items.indexOf(el);
     FLOW.target = i;
+    // The row moves (Settings, Cover Flow Motion) unless the player asked for no motion: Lighter
+    // Launcher turned on by hand, or the system's Reduce Motion (still). A phone, a TV box or a
+    // handheld PC is lighter by default to save its graphics chip (no blurs or moving backdrop), and
+    // moving a row of cases is cheap: there every motion landed at once and they all looked the same.
     // Drawn on the processor, every step of the glide paints the whole row of cases again: a move
     // took about a second at 15 frames a second. There the row lands on the game at once.
-    if (instant || lighter() || cpuDraw()) { if (FLOW.raf) cancelAnimationFrame(FLOW.raf); FLOW.pos = i; flowPaint(); flowStop(); }
+    if (instant || still() || cpuDraw()) { if (FLOW.raf) cancelAnimationFrame(FLOW.raf); FLOW.pos = i; flowPaint(); flowStop(); }
     else if (!FLOW.raf) { FLOW.last = 0; FLOW.raf = requestAnimationFrame(flowTick); }
     TV.flowId = el.dataset.hero;
     // The art for the games either side is fetched ahead, so the backdrop is ready when you get there.
