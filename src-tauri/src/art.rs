@@ -1,4 +1,4 @@
-//! Customize: the player's own pictures for a game (cover, background, logo, icon), from
+//! Customize: the player's own pictures for a game (cover, background, logo, icon, grid), from
 //! SteamGridDB or their own files, framed in the window and kept in the launcher's covers folder.
 //!
 //! The window frames a picture on a canvas and sends back the finished one. A picture from another
@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use tauri::State;
 
-pub const KINDS: [&str; 4] = ["cover", "hero", "logo", "icon"];
+pub const KINDS: [&str; 5] = ["cover", "hero", "logo", "icon", "grid"];
 const MOST: u64 = 30 * 1024 * 1024;
 
 fn covers(st: &App) -> PathBuf {
@@ -55,7 +55,7 @@ pub fn drop_set(st: &App, id: &str) {
         if l.installed.contains_key(id) { None } else { l.arts.remove(id) }
     };
     let Some(a) = gone else { return };
-    for f in [&a.cover_file, &a.hero_file, &a.logo_file, &a.icon_file].into_iter().flatten() {
+    for f in [&a.cover_file, &a.hero_file, &a.logo_file, &a.icon_file, &a.grid_file].into_iter().flatten() {
         remove_ours(st, f);
     }
     if let Some(f) = &a.icon_file {
@@ -83,6 +83,7 @@ macro_rules! holder {
                     "hero" => Some(&mut self.hero_file),
                     "logo" => Some(&mut self.logo_file),
                     "icon" => Some(&mut self.icon_file),
+                    "grid" => Some(&mut self.grid_file),
                     _ => None,
                 }
             }
@@ -157,6 +158,40 @@ pub async fn art_source(st: State<'_, App>, id: String, kind: String, path: Opti
     let src = covers(&st).join(format!("{}-{kind}-src-{}.{}", folder_name(&id), now(), if mime == "image/bmp" { "bmp" } else { ext_for(mime) }));
     tokio::fs::write(&src, &bytes).await?;
     Ok(json!({ "src": src, "data": data_url(&bytes) }))
+}
+
+/// A Grid picture made from the game's own background and logo, for a game with none yet: the
+/// background filled to 920x430 with the logo in the middle, as Steam's wide picture is made. Each
+/// comes as the window shows it: a web address, a `local:` file of the player's own, or a `data:`
+/// address (a picture framed in Customize and not saved yet). Kept like any picture to frame:
+/// returns { src, data }.
+#[tauri::command]
+pub async fn art_made(st: State<'_, App>, id: String, hero: String, logo: Option<String>) -> Res<Value> {
+    let hero = picture_at(&st, &hero).await.ok_or_else(|| Error::Msg("It has no background to make one from.".into()))?;
+    let logo = match logo.filter(|l| !l.trim().is_empty()) {
+        Some(l) => picture_at(&st, &l).await.unwrap_or_default(),
+        None => vec![],
+    };
+    let made = crate::wide_capsule(&hero, &logo).ok_or_else(|| Error::Msg("Its background couldn't be read.".into()))?;
+    std::fs::create_dir_all(covers(&st))?;
+    let src = covers(&st).join(format!("{}-grid-src-{}.jpg", folder_name(&id), now()));
+    tokio::fs::write(&src, &made).await?;
+    Ok(json!({ "src": src, "data": data_url(&made) }))
+}
+
+/// A picture as the window shows it (see `art_made`). Only the player's own pictures are read from
+/// this PC.
+async fn picture_at(st: &App, at: &str) -> Option<Vec<u8>> {
+    let at = at.trim();
+    if let Some(f) = at.strip_prefix("local:") {
+        let p = PathBuf::from(f);
+        return if p.starts_with(covers(st)) { tokio::fs::read(&p).await.ok() } else { None };
+    }
+    if let Some(d) = at.strip_prefix("data:") {
+        let (_, body) = d.split_once(',')?;
+        return base64::engine::general_purpose::STANDARD.decode(body.trim()).ok().filter(|b| !b.is_empty() && b.len() as u64 <= MOST);
+    }
+    crate::media::get(&st.http, &st.dir.join("cache/img"), at).await.filter(|b| !b.is_empty())
 }
 
 /// What Customize needs to open a picture the player framed before: { src, data, x, y, zoom }.

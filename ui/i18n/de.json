@@ -3971,5 +3971,9 @@
  "Hide from Home": "Von der Startseite ausblenden",
  "Move Up": "Nach oben",
  "Move Down": "Nach unten",
- "Move to Top": "Ganz nach oben"
+ "Move to Top": "Ganz nach oben",
+ "Made From Its Background": "Aus dem Hintergrund erstellt",
+ "It has no background to make one from.": "Es gibt keinen Hintergrund, aus dem eines erstellt werden kann.",
+ "Its background couldn't be read.": "Der Hintergrund konnte nicht gelesen werden.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Wird auf breiten Kacheln gezeigt. Wähle eines mit dem Namen des Spiels darin oder erstelle eines aus Hintergrund und Logo."
 }

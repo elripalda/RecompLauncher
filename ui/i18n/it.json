@@ -3971,5 +3971,9 @@
  "Hide from Home": "Nascondi dalla Home",
  "Move Up": "Sposta su",
  "Move Down": "Sposta giù",
- "Move to Top": "Sposta in cima"
+ "Move to Top": "Sposta in cima",
+ "Made From Its Background": "Creata dallo sfondo",
+ "It has no background to make one from.": "Non ha uno sfondo da cui crearla.",
+ "Its background couldn't be read.": "Impossibile leggere lo sfondo.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Mostrata nei riquadri larghi. Scegline una con il nome del gioco o creala dallo sfondo e dal logo."
 }

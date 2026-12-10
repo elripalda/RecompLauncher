@@ -3972,5 +3972,9 @@
  "Hide from Home": "Приховати з Головної",
  "Move Up": "Вище",
  "Move Down": "Нижче",
- "Move to Top": "На самий верх"
+ "Move to Top": "На самий верх",
+ "Made From Its Background": "Зі тла",
+ "It has no background to make one from.": "Немає тла, з якого її можна зробити.",
+ "Its background couldn't be read.": "Не вдалося прочитати тло.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показується на широких плитках. Виберіть зображення з назвою гри або зробіть його з тла й логотипа."
 }

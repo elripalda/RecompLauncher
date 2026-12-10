@@ -3971,5 +3971,9 @@
  "Hide from Home": "ホームから隠す",
  "Move Up": "上へ移動",
  "Move Down": "下へ移動",
- "Move to Top": "一番上へ"
+ "Move to Top": "一番上へ",
+ "Made From Its Background": "背景から作成",
+ "It has no background to make one from.": "作成に使う背景がありません。",
+ "Its background couldn't be read.": "背景を読み込めませんでした。",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "ワイドタイルに表示されます。ゲーム名が入った画像を選ぶか、背景とロゴから作成してください。"
 }

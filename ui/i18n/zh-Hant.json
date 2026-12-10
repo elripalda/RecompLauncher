@@ -3972,5 +3972,9 @@
  "Hide from Home": "從首頁隱藏",
  "Move Up": "上移",
  "Move Down": "下移",
- "Move to Top": "移到最上方"
+ "Move to Top": "移到最上方",
+ "Made From Its Background": "用背景製作",
+ "It has no background to make one from.": "沒有可用來製作的背景。",
+ "Its background couldn't be read.": "無法讀取背景。",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "顯示在寬磚上。選一張帶遊戲名稱的圖片，或用背景和標誌製作一張。"
 }

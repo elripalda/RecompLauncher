@@ -3971,5 +3971,9 @@
  "Hide from Home": "홈에서 숨기기",
  "Move Up": "위로 이동",
  "Move Down": "아래로 이동",
- "Move to Top": "맨 위로"
+ "Move to Top": "맨 위로",
+ "Made From Its Background": "배경으로 만들기",
+ "It has no background to make one from.": "만들 배경이 없습니다.",
+ "Its background couldn't be read.": "배경을 읽을 수 없습니다.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "와이드 타일에 표시됩니다. 게임 이름이 들어간 그림을 고르거나 배경과 로고로 만드세요."
 }

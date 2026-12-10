@@ -3971,5 +3971,9 @@
  "Hide from Home": "Ana sayfadan gizle",
  "Move Up": "Yukarı Taşı",
  "Move Down": "Aşağı Taşı",
- "Move to Top": "En Üste Taşı"
+ "Move to Top": "En Üste Taşı",
+ "Made From Its Background": "Arka Planından Oluştur",
+ "It has no background to make one from.": "Oluşturmak için bir arka planı yok.",
+ "Its background couldn't be read.": "Arka planı okunamadı.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Geniş kutucuklarda gösterilir. İçinde oyunun adı olan bir resim seç ya da arka planı ve logosundan bir tane oluştur."
 }

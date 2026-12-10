@@ -3971,5 +3971,9 @@
  "Hide from Home": "Masquer de l'Accueil",
  "Move Up": "Monter",
  "Move Down": "Descendre",
- "Move to Top": "Mettre en haut"
+ "Move to Top": "Mettre en haut",
+ "Made From Its Background": "Créée à partir de son arrière-plan",
+ "It has no background to make one from.": "Il n'a pas d'arrière-plan à partir duquel en créer une.",
+ "Its background couldn't be read.": "Son arrière-plan n'a pas pu être lu.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Affichée sur les tuiles larges. Choisis-en une avec le nom du jeu, ou crée-la à partir de son arrière-plan et de son logo."
 }

@@ -4089,5 +4089,9 @@
  "Hide from Home": "Ẩn khỏi Trang chủ",
  "Move Up": "Chuyển lên",
  "Move Down": "Chuyển xuống",
- "Move to Top": "Chuyển lên đầu"
+ "Move to Top": "Chuyển lên đầu",
+ "Made From Its Background": "Tạo từ ảnh nền",
+ "It has no background to make one from.": "Không có ảnh nền để tạo.",
+ "Its background couldn't be read.": "Không đọc được ảnh nền.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Hiển thị trên ô rộng. Chọn ảnh có tên game, hoặc tạo từ ảnh nền và logo."
 }

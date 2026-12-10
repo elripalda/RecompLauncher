@@ -3971,5 +3971,9 @@
  "Hide from Home": "Sembunyikan dari Beranda",
  "Move Up": "Pindah ke Atas",
  "Move Down": "Pindah ke Bawah",
- "Move to Top": "Pindah ke Paling Atas"
+ "Move to Top": "Pindah ke Paling Atas",
+ "Made From Its Background": "Dibuat dari Latarnya",
+ "It has no background to make one from.": "Tidak ada latar untuk membuatnya.",
+ "Its background couldn't be read.": "Latarnya tidak dapat dibaca.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Ditampilkan di ubin lebar. Pilih gambar yang memuat nama game, atau buat dari latar dan logonya."
 }

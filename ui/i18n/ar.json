@@ -3972,5 +3972,9 @@
  "Hide from Home": "إخفاء من الرئيسية",
  "Move Up": "نقل لأعلى",
  "Move Down": "نقل لأسفل",
- "Move to Top": "نقل إلى الأعلى"
+ "Move to Top": "نقل إلى الأعلى",
+ "Made From Its Background": "مصنوعة من خلفيتها",
+ "It has no background to make one from.": "لا توجد خلفية لصنع واحدة منها.",
+ "Its background couldn't be read.": "تعذّرت قراءة خلفيتها.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "تظهر على المربعات العريضة. اختر صورة فيها اسم اللعبة، أو اصنع واحدة من خلفيتها وشعارها."
 }

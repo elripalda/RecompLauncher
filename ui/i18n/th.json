@@ -3971,5 +3971,9 @@
  "Hide from Home": "ซ่อนจากหน้าแรก",
  "Move Up": "เลื่อนขึ้น",
  "Move Down": "เลื่อนลง",
- "Move to Top": "ย้ายไปบนสุด"
+ "Move to Top": "ย้ายไปบนสุด",
+ "Made From Its Background": "สร้างจากพื้นหลัง",
+ "It has no background to make one from.": "ไม่มีพื้นหลังให้ใช้สร้าง",
+ "Its background couldn't be read.": "อ่านพื้นหลังไม่ได้",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "แสดงบนไทล์แบบกว้าง เลือกภาพที่มีชื่อเกม หรือสร้างจากพื้นหลังและโลโก้"
 }

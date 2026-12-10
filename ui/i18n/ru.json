@@ -3972,5 +3972,9 @@
  "Hide from Home": "Скрыть с Главной",
  "Move Up": "Выше",
  "Move Down": "Ниже",
- "Move to Top": "В самый верх"
+ "Move to Top": "В самый верх",
+ "Made From Its Background": "Из фона",
+ "It has no background to make one from.": "Нет фона, из которого её можно сделать.",
+ "Its background couldn't be read.": "Не удалось прочитать фон.",
+ "Shown on wide tiles. Pick one with the game's name in it, or make one from its background and logo.": "Показывается на широких плитках. Выберите картинку с названием игры или сделайте её из фона и логотипа."
 }
