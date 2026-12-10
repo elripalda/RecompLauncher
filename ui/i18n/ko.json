@@ -4077,5 +4077,9 @@
   "Lower": "낮추기",
   "Higher": "높이기",
  "Customization": "맞춤 설정",
- "How Big Picture mode looks": "Big Picture 모드의 모양"
+ "How Big Picture mode looks": "Big Picture 모드의 모양",
+ "Controller Test": "컨트롤러 테스트",
+ "The last buttons you pressed, and any press that came in twice": "마지막으로 누른 버튼과 두 번 들어온 입력",
+ "Same press, left out": "같은 입력이라 무시함",
+ "Nothing pressed yet": "아직 누른 버튼이 없습니다"
 }

@@ -4078,5 +4078,9 @@
   "Lower": "降低",
   "Higher": "提高",
  "Customization": "自訂",
- "How Big Picture mode looks": "大螢幕模式的外觀"
+ "How Big Picture mode looks": "大螢幕模式的外觀",
+ "Controller Test": "控制器測試",
+ "The last buttons you pressed, and any press that came in twice": "最近按下的按鍵，以及重複收到的按鍵",
+ "Same press, left out": "同一次按鍵，已略過",
+ "Nothing pressed yet": "還沒有按任何鍵"
 }

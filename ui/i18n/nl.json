@@ -4077,5 +4077,9 @@
   "Lower": "Lager",
   "Higher": "Hoger",
  "Customization": "Aanpassen",
- "How Big Picture mode looks": "Hoe de Big Picture-modus eruitziet"
+ "How Big Picture mode looks": "Hoe de Big Picture-modus eruitziet",
+ "Controller Test": "Controllertest",
+ "The last buttons you pressed, and any press that came in twice": "De laatst ingedrukte knoppen, en elke druk die twee keer binnenkwam",
+ "Same press, left out": "Dezelfde druk, genegeerd",
+ "Nothing pressed yet": "Nog niets ingedrukt"
 }

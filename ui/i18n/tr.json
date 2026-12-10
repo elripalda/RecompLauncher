@@ -4077,5 +4077,9 @@
   "Lower": "Azalt",
   "Higher": "Artır",
  "Customization": "Özelleştirme",
- "How Big Picture mode looks": "Big Picture modunun görünümü"
+ "How Big Picture mode looks": "Big Picture modunun görünümü",
+ "Controller Test": "Kumanda Testi",
+ "The last buttons you pressed, and any press that came in twice": "Son bastığın tuşlar ve iki kez gelen basışlar",
+ "Same press, left out": "Aynı basış, sayılmadı",
+ "Nothing pressed yet": "Henüz bir şeye basılmadı"
 }
