@@ -637,7 +637,7 @@ pub fn rom_dirs_with(dirs: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
 
 /// The console a folder the file sits in is named for ("PS2", "Sony - PlayStation 2", "xbox"): the
 /// nearest such folder. "" when none is.
-fn folder_kind_from(p: &Path, words: &[(&str, &str)]) -> &'static str {
+fn folder_kind_from(p: &Path, words: &[(&str, &'static str)]) -> &'static str {
     let word = |text: &str, w: &str| {
         let b = text.as_bytes();
         text.match_indices(w).any(|(s, _)| {
@@ -3019,7 +3019,7 @@ pub(crate) mod tests {
 
     #[test]
     fn scans_atari_2600_cartridges_and_keeps_generic_bin_files_out() {
-        let root = tmp("atari2600-roms");
+        let root = tmp("cart-roms");
         let atari = root.join("Atari 2600");
         fs::create_dir_all(&atari).unwrap();
         fs::write(root.join("Pitfall.a26"), vec![0; 2048]).unwrap();
@@ -3040,7 +3040,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_atari_2600_archive_uses_the_console_folder_for_bin_files() {
-        let root = tmp("atari2600-archive");
+        let root = tmp("cart-archive");
         let roms = root.join("Atari 2600");
         fs::create_dir_all(&roms).unwrap();
         let atari_zip = roms.join("Asteroids.zip");
