@@ -3917,5 +3917,16 @@
  "Report This Profile": "Bu Profili Bildir",
  "Top Games": "En Çok Oynananlar",
  "Unlocked an achievement in {game}": "{game} oyununda bir başarımın kilidini açtı",
- "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler"
+ "A link asked RecompLauncher to start this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu başlatmasını istedi.",
+ "A link asked RecompLauncher to install this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu yüklemesini istedi.",
+ "Play {name}?": "{name} oynansın mı?",
+ "{name} is already installed.": "{name} zaten yüklü.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} henüz yüklü değil. Önce sayfasındaki Yükle'ye bas.",
+ "{name} isn't installed.": "{name} yüklü değil.",
+ "Thank You, Ultra Supporters": "Teşekkürler, Ultra Destekçiler",
+ "Update {name}?": "{name} güncellensin mi?",
+ "A link asked RecompLauncher to update this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu güncellemesini istedi.",
+ "{name} is already installing.": "{name} zaten yükleniyor.",
+ "{name} is busy. Try again once it's done.": "{name} meşgul. Bittiğinde tekrar deneyin.",
+ "{name} is already running.": "{name} zaten çalışıyor."
 }

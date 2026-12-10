@@ -4037,5 +4037,16 @@
  "Report This Profile": "Báo Cáo Hồ Sơ Này",
  "Top Games": "Trò Chơi Hàng Đầu",
  "Unlocked an achievement in {game}": "Đã mở khóa một thành tựu trong {game}",
- "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra"
+ "A link asked RecompLauncher to start this game.": "Một liên kết đã yêu cầu RecompLauncher khởi chạy trò chơi này.",
+ "A link asked RecompLauncher to install this game.": "Một liên kết đã yêu cầu RecompLauncher cài đặt trò chơi này.",
+ "Play {name}?": "Chơi {name}?",
+ "{name} is already installed.": "{name} đã được cài đặt.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} chưa được cài đặt. Hãy nhấn Cài đặt trên trang của trò chơi trước.",
+ "{name} isn't installed.": "{name} chưa được cài đặt.",
+ "Thank You, Ultra Supporters": "Cảm ơn những người ủng hộ Ultra",
+ "Update {name}?": "Cập nhật {name}?",
+ "A link asked RecompLauncher to update this game.": "Một liên kết đã yêu cầu RecompLauncher cập nhật trò chơi này.",
+ "{name} is already installing.": "{name} đang được cài đặt.",
+ "{name} is busy. Try again once it's done.": "{name} đang bận. Hãy thử lại khi xong.",
+ "{name} is already running.": "{name} đang chạy rồi."
 }
