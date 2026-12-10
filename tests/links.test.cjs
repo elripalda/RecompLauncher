@@ -31,6 +31,7 @@ function page(answer = null) {
     invoke: () => Promise.resolve(null),
     go: (view, id) => { did.went.push([view, id]); },
     loadCatalog: async () => {},
+    updatesIn: async () => {},
     render: () => {},
     document: { body: { classList: { contains: () => false } }, querySelector: () => null },
     window: {},
@@ -220,6 +221,57 @@ test('a second link while the Uninstall window a link opened is up is left alone
   win.isConnected = false;
   await follow(c, 'launch');
   assert.deepEqual(did.asked, ['Play Recompia?']);
+});
+
+test('an install link at start-up waits for the update check, then asks about the update it found', async () => {
+  const { c, did } = page('update');
+  installed(c);
+  let checked;
+  c.updatesIn = () => new Promise((r) => { checked = r; });
+  await follow(c, 'install');
+  assert.deepEqual(did.toasts, []);
+  assert.deepEqual(did.asked, []);
+  c.S.updates.recompia = 'v2';
+  c.S.updLookedAt = 1;
+  checked();
+  await settle();
+  assert.deepEqual(did.asked, ['Update Recompia?']);
+  assert.deepEqual(did.calls, [['updateGame', 'recompia']]);
+});
+
+test('an install link at start-up still says installed when the update check finds nothing', async () => {
+  const { c, did } = page('install');
+  installed(c);
+  let checked;
+  c.updatesIn = () => new Promise((r) => { checked = r; });
+  await follow(c, 'install');
+  c.S.updLookedAt = 1;
+  checked();
+  await settle();
+  assert.deepEqual(did.asked, []);
+  assert.deepEqual(did.toasts, ['Recompia is already installed.']);
+  assert.deepEqual(did.calls, []);
+});
+
+test('an install link waiting on the update check is dropped when another link asks meanwhile', async () => {
+  const { c, did } = page();
+  const notes = [];
+  c.console = { info: (m) => notes.push(m) };
+  installed(c);
+  let checked;
+  c.updatesIn = () => new Promise((r) => { checked = r; });
+  await follow(c, 'install');
+  let answer;
+  c.ask = (title) => { did.asked.push(title); return new Promise((r) => { answer = r; }); };
+  await follow(c, 'launch');
+  c.S.updates.recompia = 'v2';
+  checked();
+  await settle();
+  assert.deepEqual(did.asked, ['Play Recompia?']);
+  assert.equal(notes.length, 1);
+  answer('play');
+  await settle();
+  assert.deepEqual(did.calls, [['playGame', 'recompia']]);
 });
 
 test('a link waiting on the catalog is dropped when another link asks meanwhile', async () => {

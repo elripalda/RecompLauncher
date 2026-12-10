@@ -6861,13 +6861,29 @@ function readyLine(ids) {
   return name ? tf('An update is ready for {name}.', { name }) : t('An update is ready for a game.');
 }
 let updateCheckRevision = 0;
+// The newest catalog update check, so an install link at start-up can wait for its answer. Pending
+// until the first one starts.
+let updFirst;
+let updLatest = new Promise((ok) => { updFirst = ok; });
 // The update check for the catalog that just came in: the saved one at startup, a fresh one later.
 // A fresh one can land while the startup check still waits on its answer. Moving the revision on
 // retires that older check, so its late answer (from the old list) can't undo this one.
 function afterCatalog() {
-  if (S.settings?.check_updates === false) return Promise.resolve();
+  if (S.settings?.check_updates === false) { updFirst(); return Promise.resolve(); }
   updateCheckRevision++;
-  return checkUpdates();
+  updLatest = checkUpdates();
+  updFirst(updLatest);
+  return updLatest;
+}
+// Resolves once the newest catalog update check has answered: one that a newer check took over
+// waits for that newer one too. Never longer than half a minute.
+async function updatesIn() {
+  const end = Date.now() + 30000;
+  let p;
+  while (p !== updLatest && Date.now() < end) {
+    p = updLatest;
+    await Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, end - Date.now()))]);
+  }
 }
 // Whether a game is still the install an update check looked at (was: the game then, with the
 // download it had started), so that check's answer still applies to it.
@@ -11319,7 +11335,7 @@ async function linkQuestion(title, html, buttons) {
     if (linkOpen === mine) linkOpen = null;
   }
 }
-async function linkAsk(action, id) {
+async function linkAsk(action, id, waited) {
   const lib = S.library[parentId(id)];
   const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
   const name = a.name || id;
@@ -11344,6 +11360,12 @@ async function linkAsk(action, id) {
   if (action === 'install') {
     if (job) return toast(tf('{name} is already installing.', { name }), true);
     const update = lib && S.updates[parentId(id)];
+    // At start-up the update check may not have answered yet: an update it finds is asked about.
+    if (lib && !update && !S.updLookedAt && !waited) {
+      await updatesIn();
+      if (linkBusy()) return console.info(`Link: install ${id} dropped, another link's question opened while it waited`);
+      return linkAsk(action, id, true);
+    }
     if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
     // The update the check found, by name (updateGame): a plain install goes to the store's version.
     if (update) {
