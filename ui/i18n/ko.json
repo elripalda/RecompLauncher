@@ -4026,5 +4026,9 @@
  "How the row moves when you go to another game": "다른 게임으로 넘어갈 때 줄이 움직이는 방식",
  "Spring|motion": "탄성",
  "Snap|motion": "빠르게",
- "Ease|motion": "부드럽게"
+ "Ease|motion": "부드럽게",
+ "Cover Flow Details": "Cover Flow 세부 정보",
+ "How your play time, achievements and size show under the game in front": "앞에 있는 게임 아래에 플레이 시간, 업적, 크기를 보여 주는 방식",
+ "Icons|details": "아이콘",
+ "Pill|details": "알약형"
 }

@@ -1057,7 +1057,7 @@
   // Cover Flow, drawn every frame from one number: where along the row the view is. It glides to
   // the game you move to, however fast you go, so nothing jumps; each case's place comes from how
   // far it is from that point.
-  const FLOW = { pos: 0, target: 0, raf: 0, row: null, items: [], last: 0, vel: 0, tw: null };
+  const FLOW = { pos: 0, target: 0, raf: 0, row: null, items: [], last: 0, vel: 0, tw: null, szT: 0 };
   // Where a case stands, d places from the one in front, for each layout (Settings, Cover Flow
   // Layout). Sizes are for a case 346 px wide; t is how far d is into its first step (0 to 1), al
   // fades a case out before the edge of the screen, dim darkens it.
@@ -1146,7 +1146,51 @@
     const a = libAppOf(el.dataset.hero);
     const g = S.library[el.dataset.hero];
     const cap = $('#tv-flowcap', root);
-    if (cap) { cap.innerHTML = `<b>${esc(a.game || a.name)}</b><span>${esc(g ? timeLine(g) : '')}</span>`; cap.classList.remove('swap'); void cap.offsetWidth; cap.classList.add('swap'); }
+    if (cap) { cap.innerHTML = flowCap(a, g); cap.classList.remove('swap'); void cap.offsetWidth; cap.classList.add('swap'); }
+    clearTimeout(FLOW.szT);
+    if (g && !flowSize(g)) FLOW.szT = setTimeout(() => flowSizeAsk(g), 350);
+  }
+
+  // Cover Flow's line under the cover (Settings, Cover Flow Details): when you last played the game,
+  // for how long, your achievements in it and the room it takes, each after its own icon. Icons is
+  // the default; Pill holds them in one soft strip. Anything it doesn't know yet is left out.
+  const flowDet = () => ((S.settings.ui || {}).tv_details === 'pill' ? 'pill' : '');
+  const FACT_ICON = {
+    last: 'M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM11.1 7.1h1.8v4.55l3.05 1.8-.9 1.55-3.95-2.3zM11.3 3.6h1.4v2.1h-1.4zM11.3 18.3h1.4v2.1h-1.4zM18.3 11.3h2.1v1.4h-2.1zM3.6 11.3h2.1v1.4H3.6z',
+    time: 'M7.2 5.2h9.6c2.5 0 4.3 1.5 4.9 4l1.3 5.9c.5 2.4-1 4.4-3.1 4.4-1.2 0-2.2-.6-2.9-1.6l-1.2-1.8c-.4-.6-1-.9-1.7-.9H9.9c-.7 0-1.3.3-1.7.9L7 17.9c-.7 1-1.7 1.6-2.9 1.6-2.1 0-3.6-2-3.1-4.4l1.3-5.9c.6-2.5 2.4-4 4.9-4zM6.45 7.5h1.5v1.65H9.6v1.5H7.95v1.65h-1.5v-1.65H4.8v-1.5h1.65zM16.05 8.3a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM17.7 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM16.05 11.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM14.4 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM8.15 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM13.35 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z',
+    ach: 'M6.5 3h11v1.6h2.6c.5 0 .9.4.9.9v1.3c0 2.6-1.9 4.6-4.4 4.9-.9 1.6-2.4 2.7-4.1 3V17h2.4c.6 0 1 .4 1 1v1.5H18v1.9H6v-1.9h2.1V18c0-.6.4-1 1-1h2.4v-2.3c-1.7-.3-3.2-1.4-4.1-3C4.9 11.4 3 9.4 3 6.8V5.5c0-.5.4-.9.9-.9h2.6zM4.6 6.2v.6c0 1.5.9 2.8 2.2 3.3-.2-.6-.3-1.3-.3-2V6.2zM19.4 6.2v.6c0 1.5-.9 2.8-2.2 3.3.2-.6.3-1.3.3-2V6.2zM12 5.2l.95 1.95 2.15.3-1.55 1.5.37 2.13L12 10.07l-1.92 1.01.37-2.13-1.55-1.5 2.15-.3z',
+    size: 'M6.5 2.5h11a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM6.9 9.6a5.1 5.1 0 1 0 10.2 0a5.1 5.1 0 1 0-10.2 0zM10.75 9.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM6.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.6 18.3l-3.2-5.4 1.05-.6 3.2 5.4z',
+  };
+  // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a hard drive).
+  const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
+  function flowFacts(g) {
+    const play = gamePlaytime(byId(g.id)) || g;
+    const out = [['last', play.last_played ? agoCap(play.last_played) : t('Not played yet')]];
+    if (play.last_played) out.push(['time', playedFor(play)]);
+    const ach = window.achTV && window.achTV.count(g.id);
+    if (ach) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
+    const size = flowSize(g);
+    if (size) out.push(['size', fmtB(size)]);
+    return out;
+  }
+  function flowCap(a, g) {
+    const facts = g ? flowFacts(g).map(([k, v]) => `<span>${factIcon(k)}${esc(v)}</span>`) : [];
+    return `<b>${esc(a.game || a.name)}</b><div class="tv-flow-det${flowDet() ? ' pill' : ''}">${facts.join(flowDet() ? '<i></i>' : '')}</div>`;
+  }
+  // The room an installed game takes: asked once it has been in front for a moment (not for every
+  // game the row passes on the way) and kept until it's updated or installed again.
+  const FLOWSZ = new Map();
+  const sizeKey = (g) => `${g.id}|${g.tag || g.version || ''}|${g.installed_at || ''}`;
+  const flowSize = (g) => FLOWSZ.get(sizeKey(g)) || (TV.sizes && TV.sizes.sizes && TV.sizes.sizes[g.id]) || 0;
+  function flowSizeAsk(g) {
+    const key = sizeKey(g);
+    if (FLOWSZ.has(key)) return;
+    FLOWSZ.set(key, 0);
+    invoke('game_size', { id: g.id }).then((n) => {
+      FLOWSZ.set(key, n || 0);
+      const cap = TV.flowId === g.id && n && $('#tv-flowcap');
+      if (cap) cap.innerHTML = flowCap(libAppOf(g.id), S.library[g.id] || g);
+    }).catch(() => {});
   }
 
   // Pictures fetched ahead of time (kept while they're likely to be needed).
@@ -1774,6 +1818,7 @@
           ${(() => { const v = (S.settings.ui || {}).tv_case === 'blue' ? 'Blue' : 'Black'; return `<button type="button" class="tv-item" data-f data-key="s:case" data-tvact="casecolor" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Case Color'))}<small>${esc(t('The color of the game cases in Cover Flow'))}</small></span><span class="tv-seg">${[N_('Black'), N_('Blue')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(S.settings.ui || {}).tv_view === 'flow' ? (() => { const v = { flat: 'Flat|layout', arc: 'Arc|layout' }[flowLayKey()] || 'Open|layout'; return `<button type="button" class="tv-item" data-f data-key="s:flowlay" data-tvact="flowlay" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Cover Flow Layout'))}<small>${esc(t('How the games either side of the one in front are laid out'))}</small></span><span class="tv-seg">${[N_('Open|layout'), N_('Flat|layout'), N_('Arc|layout')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })() : ''}
           ${(S.settings.ui || {}).tv_view === 'flow' ? (() => { const v = { snap: 'Snap|motion', ease: 'Ease|motion' }[flowMotion()] || 'Spring|motion'; return `<button type="button" class="tv-item" data-f data-key="s:flowmot" data-tvact="flowmot" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Cover Flow Motion'))}<small>${esc(t('How the row moves when you go to another game'))}</small></span><span class="tv-seg">${[N_('Spring|motion'), N_('Snap|motion'), N_('Ease|motion')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })() : ''}
+          ${(S.settings.ui || {}).tv_view === 'flow' ? (() => { const v = flowDet() ? 'Pill|details' : 'Icons|details'; return `<button type="button" class="tv-item" data-f data-key="s:flowdet" data-tvact="flowdet" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Cover Flow Details'))}<small>${esc(t('How your play time, achievements and size show under the game in front'))}</small></span><span class="tv-seg">${[N_('Icons|details'), N_('Pill|details')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })() : ''}
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = ownBg() ? 'Your Picture|backdrop' : { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(tc(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(droid ? t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on') : t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, the art of the game you\'re on, or a picture of your own'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].concat(droid ? [] : [N_('Your Picture|backdrop')]).map((n) => `<span class="${n === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
@@ -4017,6 +4062,7 @@
     else if (act === 'casecolor') await saveUi({ tv_case: roll(['', 'blue'], ui.tv_case || '') });
     else if (act === 'flowlay') await saveUi({ tv_flow: roll(['', 'flat', 'arc'], flowLayKey()) });
     else if (act === 'flowmot') await saveUi({ tv_motion: roll(['', 'snap', 'ease'], flowMotion()) });
+    else if (act === 'flowdet') await saveUi({ tv_details: roll(['', 'pill'], flowDet()) });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') {

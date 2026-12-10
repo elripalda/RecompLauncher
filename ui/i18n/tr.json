@@ -4026,5 +4026,9 @@
  "How the row moves when you go to another game": "Başka bir oyuna geçtiğinde sıranın nasıl hareket ettiği",
  "Spring|motion": "Yaylı",
  "Snap|motion": "Hızlı",
- "Ease|motion": "Yumuşak"
+ "Ease|motion": "Yumuşak",
+ "Cover Flow Details": "Cover Flow Ayrıntıları",
+ "How your play time, achievements and size show under the game in front": "Öndeki oyunun altında oynama süren, başarımların ve boyutun nasıl görüneceği",
+ "Icons|details": "Simgeler",
+ "Pill|details": "Kapsül"
 }

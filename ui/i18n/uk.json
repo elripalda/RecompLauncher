@@ -4027,5 +4027,9 @@
  "How the row moves when you go to another game": "Як рухається ряд, коли ви переходите до іншої гри",
  "Spring|motion": "Пружина",
  "Snap|motion": "Швидко",
- "Ease|motion": "Плавно"
+ "Ease|motion": "Плавно",
+ "Cover Flow Details": "Подробиці Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Як час у грі, досягнення та розмір показуються під грою спереду",
+ "Icons|details": "Значки",
+ "Pill|details": "Капсула"
 }

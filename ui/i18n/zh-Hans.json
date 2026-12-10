@@ -4027,5 +4027,9 @@
  "How the row moves when you go to another game": "切换到另一款游戏时这一排如何移动",
  "Spring|motion": "弹性",
  "Snap|motion": "利落",
- "Ease|motion": "平滑"
+ "Ease|motion": "平滑",
+ "Cover Flow Details": "Cover Flow 详情",
+ "How your play time, achievements and size show under the game in front": "前面那款游戏下方如何显示游戏时长、成就和大小",
+ "Icons|details": "图标",
+ "Pill|details": "胶囊"
 }

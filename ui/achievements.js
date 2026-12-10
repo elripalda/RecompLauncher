@@ -1225,6 +1225,8 @@ Your account's Terms and Privacy still apply.`;
     isBonus,
     topOf,
     nameIn,
+    // One game's count for the line under its cover in Cover Flow, from what's here already (asks for nothing).
+    count(id) { if (!A.allowed) return null; const g = games().find((x) => x.id === id); return g && g.achievements ? { got: g.unlocked || 0, total: g.achievements } : null; },
     game(id) { if (!A.allowed) return null; if (A.games[id] === undefined) { A.games[id] = null; load(id, true); } const d = A.games[id]; if (d) { d.id = id; const b = d.list && Array.isArray(d.list.leaderboards) ? d.list.leaderboards : []; if (b.length && A.web[id] === undefined) { A.web[id] = null; loadWeb(id); } } return d; },
     page() { if (!A.tvAsked) { A.tvAsked = true; loadStatus(true); if (A.allowed) loadBoard('', 'points'); } return { status: A.status, tester: !!(A.status && A.status.tester && A.allowed), profile: A.profile, board: A.boards['|points'] || null, games: games() }; },
     left() { A.tvAsked = false; },

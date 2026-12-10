@@ -4144,5 +4144,9 @@
  "How the row moves when you go to another game": "Cách hàng di chuyển khi bạn chuyển sang trò chơi khác",
  "Spring|motion": "Đàn hồi",
  "Snap|motion": "Nhanh",
- "Ease|motion": "Mượt"
+ "Ease|motion": "Mượt",
+ "Cover Flow Details": "Chi tiết Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Cách hiển thị thời gian chơi, thành tựu và kích thước bên dưới trò chơi ở phía trước",
+ "Icons|details": "Biểu tượng",
+ "Pill|details": "Viên"
 }

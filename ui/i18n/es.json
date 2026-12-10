@@ -4026,5 +4026,9 @@
  "How the row moves when you go to another game": "Cómo se mueve la fila cuando pasas a otro juego",
  "Spring|motion": "Elástico",
  "Snap|motion": "Rápido",
- "Ease|motion": "Suave"
+ "Ease|motion": "Suave",
+ "Cover Flow Details": "Detalles de Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Cómo se ven tu tiempo de juego, tus logros y el tamaño debajo del juego que está delante",
+ "Icons|details": "Iconos",
+ "Pill|details": "Cápsula"
 }

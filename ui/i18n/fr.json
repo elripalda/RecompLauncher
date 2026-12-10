@@ -4026,5 +4026,9 @@
  "How the row moves when you go to another game": "Comment la rangée bouge quand vous passez à un autre jeu",
  "Spring|motion": "Rebond",
  "Snap|motion": "Vif",
- "Ease|motion": "Doux"
+ "Ease|motion": "Doux",
+ "Cover Flow Details": "Détails de Cover Flow",
+ "How your play time, achievements and size show under the game in front": "Comment votre temps de jeu, vos succès et la taille s'affichent sous le jeu au premier plan",
+ "Icons|details": "Icônes",
+ "Pill|details": "Pastille"
 }

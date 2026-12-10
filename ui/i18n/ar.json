@@ -4027,5 +4027,9 @@
  "How the row moves when you go to another game": "كيف يتحرك الصف عندما تنتقل إلى لعبة أخرى",
  "Spring|motion": "نابض",
  "Snap|motion": "سريع",
- "Ease|motion": "سلس"
+ "Ease|motion": "سلس",
+ "Cover Flow Details": "تفاصيل Cover Flow",
+ "How your play time, achievements and size show under the game in front": "كيف يظهر وقت اللعب والإنجازات والحجم تحت اللعبة التي في المقدمة",
+ "Icons|details": "أيقونات",
+ "Pill|details": "شريط"
 }

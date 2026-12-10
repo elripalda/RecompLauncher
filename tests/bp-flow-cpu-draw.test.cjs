@@ -30,6 +30,7 @@ function coverFlow(classes) {
     flowTick: () => {},
     flowStop: () => {},
     cancelAnimationFrame: () => {},
+    clearTimeout: () => {},
     requestAnimationFrame: () => { seen.glides++; return 1; },
     preload: () => {},
     heroOf: () => '',
