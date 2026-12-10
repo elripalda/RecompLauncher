@@ -3942,5 +3942,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Spiele, die dir das Team zum Testen schickt, erscheinen mit einem Tester-Schild in deinem Katalog, bevor jemand anderes sie sehen kann. Installiere, spiele und probiere die Einfache Einrichtung aus wie bei jedem Spiel.",
  "Couldn't keep the tester list on this PC.": "Die Tester-Liste konnte auf diesem PC nicht gespeichert werden.",
  "1 min ago": "vor 1 Min.",
- "{n} min ago": "vor {n} Min."
+ "{n} min ago": "vor {n} Min.",
+ "System": "System",
+ "All Systems": "Alle Systeme",
+ "Fixed in Next Release": "Behoben im nächsten Release",
+ "Fixed in {v}": "Behoben in {v}"
 }

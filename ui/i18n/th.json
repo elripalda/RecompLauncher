@@ -3942,5 +3942,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "เกมที่ทีมส่งให้คุณทดสอบจะแสดงในแคตตาล็อกพร้อมป้ายผู้ทดสอบ ก่อนที่คนอื่นจะเห็น ติดตั้ง เล่น และลองตั้งค่าง่ายได้เหมือนเกมทั่วไป",
  "Couldn't keep the tester list on this PC.": "ไม่สามารถเก็บรายการผู้ทดสอบไว้ในพีซีเครื่องนี้",
  "1 min ago": "1 นาทีที่แล้ว",
- "{n} min ago": "{n} นาทีที่แล้ว"
+ "{n} min ago": "{n} นาทีที่แล้ว",
+ "System": "ระบบ",
+ "All Systems": "ทุกระบบ",
+ "Fixed in Next Release": "แก้ไขในรุ่นถัดไป",
+ "Fixed in {v}": "แก้ไขใน {v}"
 }

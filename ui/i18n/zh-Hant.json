@@ -3943,5 +3943,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "團隊傳給你測試的遊戲會帶著測試員標籤顯示在你的目錄中，早於其他任何人。像其他遊戲一樣安裝、遊玩並試試輕鬆設定。",
  "Couldn't keep the tester list on this PC.": "無法在這台電腦上儲存測試員清單。",
  "1 min ago": "1 分鐘前",
- "{n} min ago": "{n} 分鐘前"
+ "{n} min ago": "{n} 分鐘前",
+ "System": "系統",
+ "All Systems": "所有系統",
+ "Fixed in Next Release": "已在下個版本修復",
+ "Fixed in {v}": "已在 {v} 修復"
 }

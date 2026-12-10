@@ -1631,5 +1631,9 @@
  "A small bar at the top of the window: the frames it draws each second, the slowest frame on the page you're on, and how many took over 50 ms (those show as a hitch). For checking how smoothly the launcher runs on this PC.": "Une petite barre en haut de la fenêtre: les images qu'elle dessine chaque seconde, l'image la plus lente sur la page où vous êtes, et combien ont pris plus de 50 ms (elles se voient comme un à-coup). Pour vérifier la fluidité du lanceur sur ce PC.",
  "{n} fps": "{n} fps",
  "Slowest frame: {ms} ms": "Image la plus lente: {ms} ms",
- "Slow frames: {n}": "Images lentes: {n}"
+ "Slow frames: {n}": "Images lentes: {n}",
+ "System": "Système",
+ "All Systems": "Tous les systèmes",
+ "Fixed in Next Release": "Corrigé dans la prochaine version",
+ "Fixed in {v}": "Corrigé dans {v}"
 }

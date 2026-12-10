@@ -3942,5 +3942,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Game yang dikirim tim untuk kamu uji muncul di Katalog dengan label Penguji, sebelum orang lain bisa melihatnya. Pasang, mainkan, dan coba Penyiapan mudah seperti game lainnya.",
  "Couldn't keep the tester list on this PC.": "Tidak dapat menyimpan daftar penguji di PC ini.",
  "1 min ago": "1 mnt lalu",
- "{n} min ago": "{n} mnt lalu"
+ "{n} min ago": "{n} mnt lalu",
+ "System": "Sistem",
+ "All Systems": "Semua Sistem",
+ "Fixed in Next Release": "Diperbaiki di Rilis Berikutnya",
+ "Fixed in {v}": "Diperbaiki di {v}"
 }

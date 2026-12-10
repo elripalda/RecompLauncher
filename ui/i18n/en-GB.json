@@ -389,5 +389,9 @@
  "Its developer doesn't take reports for games run from a launcher.": "Its developer doesn't take reports for games run from a launcher.",
  "Thank You, Ultra Supporters": "Thank You, Ultra Supporters",
  "Games the team sends to testers show here and in your Catalog.": "Games the team sends to testers show here and in your Catalogue.",
- "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Games the team sends you to test show in your Catalogue with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game."
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Games the team sends you to test show in your Catalogue with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.",
+ "System": "System",
+ "All Systems": "All Systems",
+ "Fixed in Next Release": "Fixed in Next Release",
+ "Fixed in {v}": "Fixed in {v}"
 }

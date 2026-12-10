@@ -3942,5 +3942,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Ekibin test etmen için gönderdiği oyunlar, başka kimse göremeden Kataloğunda Test etiketiyle görünür. Her oyun gibi kur, oyna ve Kolay kurulumu dene.",
  "Couldn't keep the tester list on this PC.": "Test listesi bu bilgisayarda saklanamadı.",
  "1 min ago": "1 dk önce",
- "{n} min ago": "{n} dk önce"
+ "{n} min ago": "{n} dk önce",
+ "System": "Sistem",
+ "All Systems": "Tüm Sistemler",
+ "Fixed in Next Release": "Sonraki sürümde düzeltildi",
+ "Fixed in {v}": "{v} sürümünde düzeltildi"
 }

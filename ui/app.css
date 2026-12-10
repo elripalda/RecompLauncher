@@ -1928,6 +1928,9 @@ main.enter-back>*{animation:backIn .22s var(--ease) backwards}
 .rva-foot .btn{margin-left:auto;flex:none}
 .rep-none{margin:14px 0 0}
 @media (max-width:760px){.rv-sum{grid-template-columns:1fr;gap:14px}}
+.rep-fixed{flex:none;height:22px;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:#5BE49B;background:rgba(91,228,155,.14)}
+.rvall .rep-sysf{margin-top:8px;flex-wrap:wrap}
+.rep-sysf .chip{display:inline-flex;align-items:center;gap:6px}.rep-sysf .chip svg,.rep-sysf .chip .os-ico{width:13px;height:13px;flex:none}.rep-sysf .chip b{font-weight:600;color:var(--muted)}
 .rep-pxtag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--fill2);border:1px solid var(--line2)}
 .rep-px{margin:2px 0 0;font-size:13px;color:var(--muted)}
 .rverdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
@@ -2146,7 +2149,7 @@ body.light{--noise:url(img/noise-light.png);--paper:#F7F8FA;--bg:#ECEEF2;--bg2:#
   --switch-off:rgba(14,22,38,.14);--switch-knob:var(--paper);--switch-knob-shadow:0 1px 3px rgba(14,22,38,.35);color-scheme:light}
 body.light .slide, body.light .gp-hero, body.light .sl-in, body.light .gp-amb, body.light .sl-arrows, body.light .badge{--ink:#F4F8FC;--muted:#C9D2DE;--dim:#AAB4C4;--cyan:#34F2E8;--cyan-h:#6ff7f0;--warn:#f5b83d;--bad:#ff7a7a;--ai:#c9b6ff;--ok:#3ee08f;--line2:rgba(244,248,252,.14);--fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065)}
 /* The dark theme's bright greens and cyans, written as fixed colours, as words or ticks on paper. */
-body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.sup-ok,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set){color:var(--ok)}
+body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.sup-ok,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set,.rep-fixed){color:var(--ok)}
 body.light :is(.vtick,.vpill,.follow-btn.on){color:var(--cyan)}
 body.light .vpill{background:rgba(7,117,112,.08);box-shadow:inset 0 0 0 1px rgba(7,117,112,.3)}
 body.light .follow-btn.on{border-color:rgba(7,117,112,.35);background:rgba(7,117,112,.08)}

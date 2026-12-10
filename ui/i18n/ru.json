@@ -3943,5 +3943,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Игры, которые команда отправляет вам на тест, появляются в вашем Каталоге с меткой «Тестер» раньше, чем их увидит кто-либо ещё. Устанавливайте, играйте и пробуйте Простую настройку, как с любой игрой.",
  "Couldn't keep the tester list on this PC.": "Не удалось сохранить список тестера на этом ПК.",
  "1 min ago": "1 мин назад",
- "{n} min ago": "{n} мин назад|{n} мин назад|{n} мин назад"
+ "{n} min ago": "{n} мин назад|{n} мин назад|{n} мин назад",
+ "System": "Система",
+ "All Systems": "Все системы",
+ "Fixed in Next Release": "Исправлено в следующем выпуске",
+ "Fixed in {v}": "Исправлено в {v}"
 }

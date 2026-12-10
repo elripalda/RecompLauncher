@@ -3942,5 +3942,9 @@
  "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Games die het team je stuurt om te testen, verschijnen in je Catalogus met een Tester-label, voordat iemand anders ze kan zien. Installeer, speel en probeer Eenvoudig instellen zoals bij elke game.",
  "Couldn't keep the tester list on this PC.": "Kon de testerlijst niet op deze pc bewaren.",
  "1 min ago": "1 min geleden",
- "{n} min ago": "{n} min geleden"
+ "{n} min ago": "{n} min geleden",
+ "System": "Systeem",
+ "All Systems": "Alle systemen",
+ "Fixed in Next Release": "Opgelost in volgende release",
+ "Fixed in {v}": "Opgelost in {v}"
 }
