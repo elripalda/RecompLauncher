@@ -382,10 +382,12 @@ pub fn right_stick() -> [f32; 2] {
 
 /// Whether the window must leave controllers to the launcher, waiting a moment if SDL is still
 /// starting. On Windows, while SDL reads them, the window must not ask for gamepads
-/// (navigator.getGamepads): that starts WebView2's own controller reading, raw input beside
-/// SDL's XInput, and that pair switches off a controller reconnecting through the Xbox Wireless
-/// Adapter (issue #496). Elsewhere the window's reading does no harm and stays as the fallback
-/// for a controller SDL doesn't open.
+/// (navigator.getGamepads) or listen for them (gamepadconnected, which the window does only on
+/// Android): either starts WebView2's own controller reading, Windows.Gaming.Input in its browser
+/// process. That keeps hold of an Xbox controller that turned off, and a controller reconnecting
+/// through the Xbox Wireless Adapter then switches itself off again (issues #496, #1036).
+/// Elsewhere the window's reading does no harm and stays as the fallback for a controller SDL
+/// doesn't open.
 pub fn window_stays_off() -> bool {
     if !cfg!(windows) {
         return false;
