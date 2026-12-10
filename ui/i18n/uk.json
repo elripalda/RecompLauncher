@@ -3952,5 +3952,7 @@
  "Wi-Fi": "Wi-Fi",
  "Wi-Fi and battery beside the clock": "Wi-Fi і батарея біля годинника",
  "Pick RecompLauncher, then Always.": "Виберіть RecompLauncher, потім «Завжди».",
- "Home opens your device's own home screen again.": "«Додому» знову відкриває головний екран пристрою."
+ "Home opens your device's own home screen again.": "«Додому» знову відкриває головний екран пристрою.",
+  "Lower": "Менше",
+  "Higher": "Більше"
 }

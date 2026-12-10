@@ -197,3 +197,68 @@ test('Home\'s Y hint says Close Game only on the game that\'s open behind the la
   c.TV.hero = 'sm64';
   assert.equal(y(), 'Game page');
 });
+
+// ---------- the phone's own Big Picture (phone.js) ----------
+const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
+const pline = (start) => phone.split('\n').find((l) => l.startsWith(start)) + '\n';
+
+function bpTabsCtx(home) {
+  const c = vm.createContext({ N_: (s) => s, bp: { tab: 0 } });
+  c.homeScreen = () => home;
+  vm.runInContext(pline('  const BP_TABS = ') + pline('  const bpTabs = ') + pline('  const bpTabKey = ') + pline('  const bpTabOf = ') + 'this.bpTabs = bpTabs; this.bpTabKey = bpTabKey; this.bpTabOf = bpTabOf;', c);
+  return c;
+}
+
+test('the phone\'s Big Picture gets Apps before Settings only while it\'s the home screen', () => {
+  assert.equal(bpTabsCtx(false).bpTabs().some((x) => x[0] === 'apps'), false);
+  const keys = bpTabsCtx(true).bpTabs().map((x) => x[0]);
+  assert.deepEqual(plain(keys.slice(-2)), ['apps', 'settings']);
+  // A section kept from before the switch went off falls back to Home.
+  const c = bpTabsCtx(false);
+  c.bp.tab = 99;
+  assert.equal(c.bpTabKey(), 'home');
+});
+
+function statusCtx(stat, show = true, home = true) {
+  const c = vm.createContext({ esc: String, t: (s) => s, tf: (s, o) => s.replace('{pct}', o.pct), ic: (n) => `[${n}]`, glyph: (n) => `<${n}>`, bp: { pad: false }, curLocale: () => 'en', timeOpts: (o) => o });
+  c.homeScreen = () => home;
+  c.window = { homeMode: { stat: () => stat, showStatus: () => show } };
+  vm.runInContext(fn(phone, 'hmStatus', '  ') + fn(phone, 'batIcon', '  '), c);
+  return c.hmStatus();
+}
+
+test('its top bar shows Wi-Fi, battery and the time, and opens the Quick Menu', () => {
+  const html = statusCtx({ wifi: true, battery: 82 });
+  assert.match(html, /data-bp="hmquick"/);
+  assert.match(html, /\[wifi\]/);
+  assert.match(html, /82%/);
+  assert.match(html, /<span class="t">/);
+  assert.match(statusCtx({ offline: true, battery: 5 }), /\[wifiOff\]/);
+  // Status Icons off: the time alone. Not the home screen: nothing.
+  assert.doesNotMatch(statusCtx({ wifi: true, battery: 82 }, false), /82%/);
+  assert.equal(statusCtx({ wifi: true }, true, false), '');
+});
+
+test('Home opens the phone\'s Big Picture from the phone layout, and goes to its Home in it', () => {
+  const src = phone.slice(phone.indexOf('  window.phoneHomeGo = () => {'), phone.indexOf('  window.phoneOn = '));
+  const run = (bp, sheet = false) => {
+    const did = [];
+    const c = vm.createContext({ window: {}, P: { on: true, sheet }, bp, bpEnter: (p) => did.push('enter:' + p), closeSheet: () => did.push('sheet'), bpBack: () => did.push('back'), bpTab: (i) => did.push('tab:' + i) });
+    vm.runInContext(src, c);
+    c.window.phoneHomeGo();
+    return did;
+  };
+  assert.deepEqual(run(null), ['enter:false']);
+  assert.deepEqual(run({ tab: 2 }, true), ['sheet']);
+  assert.deepEqual(run({ tab: 2, game: 'sonic' }), ['back']);
+  assert.deepEqual(run({ tab: 3 }), ['tab:0']);
+  assert.deepEqual(run({ tab: 0 }), []);
+});
+
+test('phone Big Picture Home shows the game left open behind the launcher with Resume and Close Game', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'ui', 'phone.js'), 'utf8');
+  assert.match(src, /const now = !full && homeScreen\(\) && window\.homeMode\.playing\(\) === a\.id/);
+  assert.match(src, /data-bp="hmresume"[^`]*Resume/);
+  assert.match(src, /data-bp="hmclose"[^`]*Close Game/);
+  assert.match(src, /phoneHomeRedraw[\s\S]{0,400}bp\.focus = id/);
+});

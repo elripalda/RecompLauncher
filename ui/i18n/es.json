@@ -3951,5 +3951,7 @@
  "Wi-Fi": "Wi-Fi",
  "Wi-Fi and battery beside the clock": "Wi-Fi y batería junto al reloj",
  "Pick RecompLauncher, then Always.": "Elige RecompLauncher y luego Siempre.",
- "Home opens your device's own home screen again.": "Inicio vuelve a abrir la pantalla de inicio de tu dispositivo."
+ "Home opens your device's own home screen again.": "Inicio vuelve a abrir la pantalla de inicio de tu dispositivo.",
+  "Lower": "Bajar",
+  "Higher": "Subir"
 }

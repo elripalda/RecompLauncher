@@ -73,6 +73,7 @@ class HomePlugin(private val activity: Activity) : Plugin(activity) {
       return
     }
     HomeMode.setOn(activity, args.on)
+    activity.runOnUiThread { (activity as? MainActivity)?.refreshBars() }
     if (args.on && !HomeMode.isDefault(activity)) HomeMode.openPicker(activity)
     invoke.resolve(stateOf())
   }

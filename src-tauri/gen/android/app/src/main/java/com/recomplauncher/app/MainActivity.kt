@@ -112,6 +112,9 @@ class MainActivity : TauriActivity() {
     showBars()
   }
 
+  // Use as Home Screen turned on or off: the bars follow at once.
+  fun refreshBars() = showBars()
+
   // The phone layout held upright (or on a tablet, either way) shows the clock and the system's
   // bottom strip like any app. A phone held sideways, and Big Picture mode, are full screen: a
   // swipe from the edge shows the bars for a moment.
@@ -121,7 +124,9 @@ class MainActivity : TauriActivity() {
     val cfg = resources.configuration
     val sideways = cfg.orientation == Configuration.ORIENTATION_LANDSCAPE
     val small = cfg.smallestScreenWidthDp < 600
-    if (phone && !(sideways && small)) {
+    // While the launcher is the device's home screen it's full screen everywhere, like a console's
+    // home: a swipe from the edge still shows the bars for a moment (Quick Menu > Notifications too).
+    if (phone && !(sideways && small) && !HomeMode.isOn(this)) {
       bars.isAppearanceLightStatusBars = lightBars
       bars.isAppearanceLightNavigationBars = lightBars
       bars.show(WindowInsetsCompat.Type.systemBars())

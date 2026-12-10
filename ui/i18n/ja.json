@@ -3951,5 +3951,7 @@
  "Wi-Fi": "Wi-Fi",
  "Wi-Fi and battery beside the clock": "時計の横に Wi-Fi とバッテリー",
  "Pick RecompLauncher, then Always.": "RecompLauncher を選んでから「常時」を選んでください。",
- "Home opens your device's own home screen again.": "ホームボタンで端末のホーム画面がまた開くようになりました。"
+ "Home opens your device's own home screen again.": "ホームボタンで端末のホーム画面がまた開くようになりました。",
+  "Lower": "下げる",
+  "Higher": "上げる"
 }

@@ -3952,5 +3952,7 @@
  "Wi-Fi": "Wi-Fi",
  "Wi-Fi and battery beside the clock": "时钟旁显示 Wi-Fi 和电量",
  "Pick RecompLauncher, then Always.": "选择 RecompLauncher，然后选择“始终”。",
- "Home opens your device's own home screen again.": "主页键将再次打开设备自带的主屏幕。"
+ "Home opens your device's own home screen again.": "主页键将再次打开设备自带的主屏幕。",
+  "Lower": "降低",
+  "Higher": "提高"
 }

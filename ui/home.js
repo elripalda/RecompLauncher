@@ -1,10 +1,11 @@
 'use strict';
 // Use as Home Screen (Android only): the launcher as the device's home screen. The player turns it
 // on in Settings; Android itself keeps the answer (HomeMode.kt and HomePlugin.kt in the Android
-// project), so this asks it rather than keeping a copy. While it's on, Big Picture mode (tv.js) gets
-// an Apps page for the device's other apps, Wi-Fi and battery in its top bar, a Quick Menu on View,
-// and Now Playing on Home when Home was pressed during a game. Off, or on a PC, all of it is absent:
-// every entry point here answers "not on" and tv.js draws what it always did.
+// project), so this asks it rather than keeping a copy. While it's on, Home lands in the phone's own
+// Big Picture mode (phone.js), or the full one on a tablet or handheld (tv.js), and both get an Apps
+// section for the device's other apps, Wi-Fi, battery and the time in the top bar, a Quick Menu on
+// View, and Now Playing on Home when Home was pressed during a game. Off, or on a PC, all of it is
+// absent: every entry point here answers "not on" and the pages draw what they always did.
 (() => {
   const HM = { st: null, apps: null, loading: null, stat: {}, opened: null, playing: null };
   const droid = () => S.os === 'android';
@@ -15,7 +16,10 @@
   const supported = () => droid() && !!(HM.st && HM.st.supported);
   const on = () => supported() && !!HM.st.on;
 
-  const redraw = () => { if (window.tvHomeRedraw) window.tvHomeRedraw(); };
+  const redraw = () => {
+    if (window.tvHomeRedraw) window.tvHomeRedraw();
+    if (window.phoneHomeRedraw) window.phoneHomeRedraw();
+  };
 
   async function refresh() {
     if (!droid()) return;
@@ -85,6 +89,7 @@
     HM.stat.offline = !navigator.onLine;
     const el = document.querySelector('#tv .tv-hm-st');
     if (el && window.tvHomeStatus) el.outerHTML = window.tvHomeStatus();
+    if (window.phoneHomeStatus) window.phoneHomeStatus();
   }
   const showStatus = () => on() && ui().home_status !== false;
   const panel = (kind, pkg) => ask('panel', { kind, pkg: pkg || '' }).catch(() => {});
@@ -137,12 +142,17 @@
     redraw();
   }
   const playing = () => (on() ? HM.playing : null);
+  // Resume: the game's own window again, where it was (Android brings its task to the front).
+  function resume(id) {
+    const pkg = pkgOf(id);
+    if (pkg) ask('open', { pkg }).catch((e) => toast(String(e && e.message || e)));
+  }
 
   window.homeMode = {
     supported, on, set, refresh,
     apps: appsView, loadApps, openApp, togglePin, toggleSort, sortBy, pins,
     stat: () => HM.stat, showStatus, status, panel, picker, bars, volume, brightness,
-    playing, closeGame,
+    playing, closeGame, resume,
   };
 
   if (!droid()) return;
