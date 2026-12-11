@@ -168,7 +168,11 @@
   const coverUrl = (a, css = 130) => (a && a.cover ? media(sharpOf(a.cover, css)) : '');
   // Art sized for how wide it shows, at this screen's sharpness (sharpOf). A backdrop fills the screen's long side when it's
   // cropped to fit, and a wide card is at most about 440 wide.
-  const screenW = () => Math.max(window.innerWidth || 0, window.innerHeight || 0, 360);
+  // Kept until the screen turns or changes size: asked once for every game on a page, reading the
+  // window's size made the phone lay the page out again each time (a long stall on every tab change).
+  let scrW = 0;
+  addEventListener('resize', () => { scrW = 0; });
+  const screenW = () => scrW || (scrW = Math.max(window.innerWidth || 0, window.innerHeight || 0, 360));
   const cardW = () => Math.min(window.innerWidth || 440, 440);
   // Wide art, else the cover.
   const heroUrl = (a, css = screenW()) => (!a ? '' : a.hero ? media(sharpOf(a.hero, css)) : a.cover ? media(sharpOf(a.cover, Math.min(css, 300))) : '');
