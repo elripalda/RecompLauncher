@@ -2776,8 +2776,9 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     let dev_start = prof.as_ref().map(|p| p.start.is_some() && !p.from_boot).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
     // and nothing of the profile, so the shortcut does too.
-    let picked = player_program(st, id, g);
-    let own_road = picked.is_some() || player_sets_up(st, id);
+    let road = own_road(st, id, g);
+    let own_road = road.is_some();
+    let picked = road.flatten();
     let own_start = own_road || !dev_start;
     if own_start {
         repick::look_again(st, id, g);
@@ -3557,15 +3558,16 @@ fn start_game_with_monitor_context(
     // Skip Easy Setup: the program the player picked (Game Executable), or else the release's own,
     // with its launch options. The setup file's command line is for its own program, so neither
     // gets it, and nothing of Easy Setup is asked for.
-    let picked = player_program(&st, id, &g);
+    let road = own_road(&st, id, &g);
+    let skipped = matches!(road, Some(None));
+    let own_road = road.is_some();
+    let picked = road.flatten();
     if let Some(mine) = picked.as_ref() {
         trail::note(format!("Play {id}: the program the player picked ({}), not its setup file's", mine.display()));
     }
-    let skipped = picked.is_none() && player_sets_up(&st, id);
     if skipped {
         trail::note(format!("Play {id}: Easy Setup skipped, it starts as its own setup leaves it"));
     }
-    let own_road = picked.is_some() || skipped;
     // A recomp the launcher knows how to set up: the player's copy goes where the game reads it,
     // and the game starts straight away instead of its own launcher.
     let whole = if own_road { None } else { profile_of(&st, id, &g) };
@@ -6542,9 +6544,9 @@ fn copy_ok(need: &profile::GameCopy, copy: &Path, install: &Path, fresh: bool) -
 /// naming it): set up, or why not. The page and Play read the same one; this one also says the
 /// player's own program and Skip Easy Setup.
 fn easy_status(st: &App, id: &str, g: &Installed, p: &profile::Profile, sub: Option<&str>) -> setup_state::Status {
-    let own_program = player_program(st, id, g).is_some();
-    let skipped = player_sets_up(st, id);
-    if own_program || skipped {
+    if let Some(picked) = own_road(st, id, g) {
+        let own_program = picked.is_some();
+        let skipped = player_sets_up(st, id);
         let rows: Vec<inputs::Row> = vec![];
         return setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: "", cut: false, own_program, skipped });
     }
@@ -7704,10 +7706,13 @@ fn clean_start_next(id: String) {
     CLEAN_START.lock().unwrap().push(id);
 }
 
-/// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
 /// The program that starts the game: the player's own pick, the profile's, or the one installed.
 fn started_exe(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
+    // Easy Setup off (Skip Easy Setup, or a program the player picked): Play starts their program
+    // or the release's own as it is (own_plan), not the setup file's, so these checks do too.
+    if let Some(picked) = own_road(st, id, g) {
+        return own_plan(g, picked.as_deref()).ok().flatten().map(|(e, _)| e).filter(|e| e.is_file());
+    }
     let prof = profile_of(st, id, g);
     prof.as_ref().and_then(|p| p.command_for(&g.path, inputs::main_path(p, g).as_deref(), &g.picks, is_windows_build(g)).map(|(e, _)| e))
         .or_else(|| g.exe.as_ref().map(|e| g.path.join(e)))
@@ -7816,6 +7821,8 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
     dllcheck::made_by_game(&missing_libraries(&e, &g.path), &g.files)
 }
 
+/// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
+/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
 #[tauri::command(async)]
 fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
     let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
@@ -7851,6 +7858,10 @@ fn set_up_again(g: &Installed, prof: Option<&profile::Profile>) -> Option<Check>
 /// player's copy, its setup, its folder, and what it printed last time.
 #[tauri::command(async)]
 fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Check>> {
+    troubleshoot_game(&st, id, code)
+}
+
+fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let mut out: Vec<Check> = vec![];
     // Its folder.
@@ -7872,9 +7883,7 @@ fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Ch
     // The program it starts.
     let prof = profile_of(&st, &id, &g);
     out.extend(set_up_again(&g, prof.as_ref()));
-    let exe = prof.as_ref().and_then(|p| p.command_for(&g.path, inputs::main_path(p, &g).as_deref(), &g.picks, is_windows_build(&g)).map(|(e, _)| e))
-        .or_else(|| g.exe.as_ref().map(|e| g.path.join(e)));
-    let Some(exe) = exe.filter(|e| e.is_file()) else {
+    let Some(exe) = started_exe(&st, &id, &g) else {
         out.push(check("bad", "The program it starts isn't there", "Antivirus may have taken it out, or the download was cut short.", "setexe"));
         return Ok(out);
     };
@@ -8191,6 +8200,15 @@ fn set_setup_mode(st: State<'_, App>, id: String, mode: library::SetupMode) -> R
     st.save();
     trail::note(format!("{rid}: set up by {}", match mode { library::SetupMode::Easy => "Easy Setup", library::SetupMode::Own => "the player" }));
     Ok(out)
+}
+
+/// The road Play takes: Some when it starts the player's program or the release's own as it is
+/// (own_plan: Skip Easy Setup, or a program the player picked), with the picked program if there
+/// is one; None when Easy Setup sets it up. Play, shortcuts, Easy Setup's answer and the crash
+/// window all ask this, so they can't disagree.
+fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
+    let picked = player_program(st, id, g);
+    (picked.is_some() || player_sets_up(st, id)).then_some(picked)
 }
 
 /// Skip Easy Setup: the program the player picked, or the release's own, as it is.
@@ -14326,6 +14344,61 @@ mod tests {
     #[test]
     fn long_work_off_the_runtime_just_runs() {
         assert_eq!(block_here(|| 7), 7);
+    }
+
+    /// A game whose setup file starts theirs.exe, with mine.exe beside it as its recorded program
+    /// (`picked`: the player chose it with Set Game Executable). `easy`: the setup file takes the
+    /// player's copy, so Easy Setup can do it.
+    fn started_exe_case(tag: &str, easy: bool, picked: bool, mode: library::SetupMode) -> (PathBuf, App, Installed) {
+        let d = std::env::temp_dir().join(format!("rl-started-exe-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        let inputs = if easy { r#","inputs":[{"id":"rom","label":"Your copy","role":"game"}]"# } else { "" };
+        std::fs::write(d.join("game/recomplauncher.json"), format!(r#"{{"format":1,"start":{{"program":["theirs.exe"]}}{inputs}}}"#)).unwrap();
+        std::fs::write(d.join("game/theirs.exe"), b"the setup file's program").unwrap();
+        std::fs::write(d.join("game/mine.exe"), b"the player's program").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), Installed {
+            id: "g".into(), path: d.join("game"), exe: Some(PathBuf::from("mine.exe")), exe_rules: if picked { u8::MAX } else { 0 }, mode,
+            ..Default::default()
+        });
+        let app = app_in(&d, lib);
+        let g = app.lib.lock().unwrap().installed["g"].clone();
+        (d, app, g)
+    }
+
+    #[test]
+    fn with_easy_setup_on_the_crash_checks_look_at_the_setup_files_program() {
+        // An older pick stays recorded, but Easy Setup is on: Play starts the setup file's program.
+        let (d, app, g) = started_exe_case("easy", true, true, library::SetupMode::Easy);
+        assert!(own_road(&app, "g", &g).is_none());
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/theirs.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn with_easy_setup_skipped_the_crash_checks_look_at_the_releases_own_program() {
+        // Nothing picked by the player: Play starts the release's own program, not the setup file's.
+        let (d, app, g) = started_exe_case("skipped", true, false, library::SetupMode::Own);
+        assert_eq!(own_road(&app, "g", &g), Some(None));
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_crash_checks_look_at_the_program_the_player_picked() {
+        let (d, app, g) = started_exe_case("picked", false, true, library::SetupMode::Own);
+        assert_eq!(own_road(&app, "g", &g), Some(Some(d.join("game/mine.exe"))));
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn check_whats_wrong_names_the_program_the_player_picked() {
+        let (d, app, _) = started_exe_case("troubleshoot", false, true, library::SetupMode::Own);
+        let checks = troubleshoot_game(&app, "g".into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checks.iter().any(|c| c.title == "It starts {name}" && c.v.get("name").map(String::as_str) == Some("mine.exe")), "{:?}", checks.iter().map(|c| c.title).collect::<Vec<_>>());
     }
 
     #[test]
