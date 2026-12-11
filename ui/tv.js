@@ -195,13 +195,20 @@
   }
   addEventListener('resize', () => { fit(); if (TV.on && !TV.booting && !$('.tv-boot', root)) draw(true); });
 
+  // A name is its element's own text. A verified developer's tick after it stays beside it, and the
+  // tick's spoken label ("Verified developer", inside the picture) is never read as part of the name.
+  const nameText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('');
+  const nameHtml = (el, text) => esc(text) + (el.dataset.tick || '');
   // Names never wrap or get cut off: smaller first, then the short name, then a glide when focused.
   // Back to its full name at its own size. Writes only, and only what changed: a page fits all its
   // names with every write first and one measuring after (a write then a read lays the whole page
   // out again, and Home has a hundred names on it).
   function fitReset(el) {
-    if (!el.dataset.full) el.dataset.full = el.textContent;
-    else if (el.firstElementChild || el.textContent !== el.dataset.full) el.textContent = el.dataset.full;
+    if (!el.dataset.full) {
+      el.dataset.full = nameText(el);
+      const tick = el.querySelector(':scope > .vtick');
+      if (tick) el.dataset.tick = tick.outerHTML;
+    } else if (nameText(el) !== el.dataset.full) el.innerHTML = nameHtml(el, el.dataset.full);
     if (el.style.fontSize) el.style.fontSize = '';
     if (el.classList.contains('long')) el.classList.remove('long');
   }
@@ -213,12 +220,12 @@
     const shrink = (f) => { let size = parseFloat(el.style.fontSize) || base; while (el.scrollWidth > w + 0.5 && size > f) { size -= 1; el.style.fontSize = size + 'px'; } };
     shrink(Math.max(floor, base * 0.72));
     const short = shortName(el.dataset.full);
-    if (el.scrollWidth > w + 0.5 && short !== el.dataset.full) { el.textContent = short; el.style.fontSize = ''; shrink(Math.max(floor, base * 0.72)); }
+    if (el.scrollWidth > w + 0.5 && short !== el.dataset.full) { el.innerHTML = nameHtml(el, short); el.style.fontSize = ''; shrink(Math.max(floor, base * 0.72)); }
     shrink(floor);
     const over = el.scrollWidth - w;
     if (over > 0.5) {
       el.classList.add('long');
-      el.innerHTML = `<span class="glide">${esc(el.textContent)}</span>`;
+      el.innerHTML = `<span class="glide">${nameHtml(el, nameText(el))}</span>`;
       el.style.setProperty('--shift', -Math.ceil(over + 8) + 'px');
       el.style.setProperty('--glide', Math.max(1.2, over / 60).toFixed(2) + 's');
     }
