@@ -3945,5 +3945,15 @@
  "No": "Hayır",
  "Cancel setup for {name}?": "{name} kurulumu iptal edilsin mi?",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Şimdiye kadar yapılan her şey kaybolur. Başlatıcıyı kullanırken devam etmesi için bunun yerine küçültün.",
- "Stable Only": "Sadece Kararlı"
+ "Stable Only": "Sadece Kararlı",
+ "Change Edition…": "Baskıyı değiştir…",
+ "Change Your Edition": "Baskını değiştir",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Birden fazla mı var? Birini seç. Daha sonra oyunun \"…\" menüsünden değiştirebilirsin.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Sahip olduğun baskıyı seç: Kolay kurulum sıradaki adımda onun dosyasını ister.",
+ "Play another edition of it": "Oyunun başka bir baskısını oyna",
+ "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "Değiştirmek {console} baskını {name} içinden kaldırır: Kolay kurulum yeni baskının dosyasını ister, geri dönmek için de {console} baskısını yeniden kurman gerekir. Kayıtların ve oyun süren kalır.",
+ "That isn't an edition of a game.": "Bu, bir oyunun baskısı değil.",
+ "Which Edition Do You Have?": "Hangi baskıya sahipsin?",
+ "Your edition": "Senin baskın",
+ "{list} or {last}": "{list} veya {last}"
 }

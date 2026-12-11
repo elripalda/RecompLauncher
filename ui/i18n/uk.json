@@ -3946,5 +3946,15 @@
  "No": "Ні",
  "Cancel setup for {name}?": "Скасувати налаштування {name}?",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Усе, що зроблено досі, буде втрачено. Щоб воно тривало, поки ви користуєтеся лаунчером, згорніть його.",
- "Stable Only": "Лише Стабільні"
+ "Stable Only": "Лише Стабільні",
+ "Change Edition…": "Змінити видання…",
+ "Change Your Edition": "Зміна видання",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Маєте кілька? Виберіть одне. Його можна змінити пізніше в меню «…» гри.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Виберіть видання, яке у вас є: далі Просте налаштування попросить його файл.",
+ "Play another edition of it": "Грати в інше видання",
+ "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "Під час зміни ваше видання для {console} видаляється з {name}: Просте налаштування попросить файл нового видання, а щоб повернутися, видання для {console} доведеться налаштувати знову. Ваші збереження та час гри залишаться.",
+ "That isn't an edition of a game.": "Це не видання гри.",
+ "Which Edition Do You Have?": "Яке у вас видання?",
+ "Your edition": "Ваше видання",
+ "{list} or {last}": "{list} або {last}"
 }

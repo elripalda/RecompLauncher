@@ -4066,5 +4066,15 @@
  "No": "Không",
  "Cancel setup for {name}?": "Hủy thiết lập {name}?",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Mọi thứ đã làm đến giờ sẽ mất. Để nó tiếp tục trong lúc bạn dùng launcher, hãy thu nhỏ thay vì hủy.",
- "Stable Only": "Chỉ Ổn Định"
+ "Stable Only": "Chỉ Ổn Định",
+ "Change Edition…": "Đổi ấn bản…",
+ "Change Your Edition": "Đổi ấn bản của bạn",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Bạn có nhiều hơn một? Hãy chọn một. Bạn có thể đổi lại sau trong menu \"…\" của trò chơi.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Chọn ấn bản bạn sở hữu: Thiết lập dễ dàng sẽ hỏi tệp của nó ở bước tiếp theo.",
+ "Play another edition of it": "Chơi một ấn bản khác",
+ "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "Khi đổi, ấn bản {console} của bạn sẽ bị gỡ khỏi {name}: Thiết lập dễ dàng sẽ hỏi tệp của ấn bản mới, và muốn quay lại thì phải thiết lập lại ấn bản {console}. Dữ liệu lưu và thời gian chơi của bạn vẫn được giữ.",
+ "That isn't an edition of a game.": "Đó không phải là một ấn bản của trò chơi.",
+ "Which Edition Do You Have?": "Bạn có ấn bản nào?",
+ "Your edition": "Ấn bản của bạn",
+ "{list} or {last}": "{list} hoặc {last}"
 }

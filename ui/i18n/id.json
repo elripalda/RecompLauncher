@@ -3945,5 +3945,15 @@
  "No": "Tidak",
  "Cancel setup for {name}?": "Batalkan penyiapan {name}?",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Semua yang sudah dikerjakan akan hilang. Agar tetap berjalan selagi kamu memakai launcher, minimalkan saja.",
- "Stable Only": "Hanya Stabil"
+ "Stable Only": "Hanya Stabil",
+ "Change Edition…": "Ganti edisi…",
+ "Change Your Edition": "Ganti edisimu",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Punya lebih dari satu? Pilih satu. Kamu bisa menggantinya nanti dari menu \"…\" game.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Pilih edisi yang kamu miliki: Penyiapan mudah akan meminta filenya berikutnya.",
+ "Play another edition of it": "Mainkan edisi lainnya",
+ "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "Mengganti akan menghapus edisi {console} milikmu dari {name}: Penyiapan mudah meminta file edisi yang baru, dan untuk kembali kamu harus menyiapkan edisi {console} lagi. Simpanan dan waktu bermainmu tetap ada.",
+ "That isn't an edition of a game.": "Itu bukan edisi dari sebuah game.",
+ "Which Edition Do You Have?": "Edisi mana yang kamu punya?",
+ "Your edition": "Edisimu",
+ "{list} or {last}": "{list} atau {last}"
 }

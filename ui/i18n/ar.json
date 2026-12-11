@@ -3946,5 +3946,15 @@
  "No": "لا",
  "Cancel setup for {name}?": "إلغاء إعداد {name}؟",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "سيضيع كل ما أُنجز حتى الآن. لمتابعته أثناء استخدام المشغّل، صغّره بدلاً من ذلك.",
- "Stable Only": "المستقرة فقط"
+ "Stable Only": "المستقرة فقط",
+ "Change Edition…": "تغيير الطبعة…",
+ "Change Your Edition": "غيّر طبعتك",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "لديك أكثر من واحدة؟ اختر واحدة. يمكنك تغييرها لاحقًا من قائمة \"…\" الخاصة باللعبة.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "اختر الطبعة التي تملكها: سيطلب الإعداد السهل ملفها بعد ذلك.",
+ "Play another edition of it": "العب طبعة أخرى منها",
+ "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "التبديل يزيل طبعة {console} الخاصة بك من {name}: سيطلب الإعداد السهل ملف الطبعة الجديدة، والعودة تعني إعداد طبعة {console} من جديد. تبقى حفظاتك ووقت لعبك.",
+ "That isn't an edition of a game.": "هذه ليست طبعة من لعبة.",
+ "Which Edition Do You Have?": "أي طبعة لديك؟",
+ "Your edition": "طبعتك",
+ "{list} or {last}": "{list} أو {last}"
 }
