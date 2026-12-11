@@ -1225,7 +1225,7 @@ picked as in [`start`](#start): the first one made for the player's system.
   its build counts as set up. If one goes missing, the player is asked to set up again. List one your build always
   leaves, like `["{install}/YourGame/game.pak"]`.
 - `"keeps_copy": true` (optional): your step keeps what it needs from the copy in your build folder
-  (the first `folders.game`) and can run again from there without it, like an update that rebuilds
+  (its `folders.game`: of a list, the first entry whose `if` exists) and can run again from there without it, like an update that rebuilds
   from what the first build unpacked. Then a player who deleted their copy to save space isn't
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
   the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked. The

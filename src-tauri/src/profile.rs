@@ -2059,17 +2059,19 @@ impl Profile {
     /// The game's own folder (the first `folders.game`) when it has a setup step and nothing says
     /// what it leaves, and that folder already holds files: a build made before, by this
     /// launcher or the developer's own.
-    /// The folder this game's setup builds it into (its first `folders.game`), filled in, when the
+    /// The folder this game's setup builds it into (its `folders.game`), filled in, when the
     /// game is built from the player's copy and that folder isn't the game's own: a build the player
-    /// has somewhere else can stand in for it.
+    /// has somewhere else can stand in for it. Of a list, the entry that applies, as for every
+    /// other list (and as Play reads it): the first whose `if` exists, else the one without `if`.
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let first = self.folders.get("game")?.first()?;
-        if first.path.contains("{game}") {
+        let list = self.folders.get("game")?;
+        let used = list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())?;
+        if used.path.contains("{game}") {
             return None;
         }
-        let dir = PathBuf::from(fill(&first.path, install, None));
+        let dir = PathBuf::from(fill(&used.path, install, None));
         // (A folder inside the game's own counts: a build from before the setup moved there can
         // still stand in for it.)
         (dir.is_absolute() && dir != install).then_some(dir)
@@ -3431,6 +3433,20 @@ mod tests {
         std::fs::create_dir_all(&install).unwrap();
         let p = builds_into_install(r#""--config","{install}/settings.ini""#);
         assert_eq!(p.built_folder_missing(&install), None);
+        let _ = std::fs::remove_dir_all(&install);
+    }
+
+    #[test]
+    fn the_build_folder_of_a_list_is_the_entry_whose_if_exists() {
+        let install = std::env::temp_dir().join(format!("rl-build-home-if-{}", std::process::id()));
+        std::fs::create_dir_all(&install).unwrap();
+        let mut p = builds_into_install(r#""--play","{install}/Game""#);
+        let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/use-other" }, { "path": "{install}/Game" }]);
+        p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
+        let filled = |s: &str| std::path::PathBuf::from(super::fill(s, &install, None));
+        assert_eq!(p.build_home(&install), Some(filled("{install}/Game")));
+        std::fs::write(install.join("use-other"), b"").unwrap();
+        assert_eq!(p.build_home(&install), Some(filled("{install}/Other")));
         let _ = std::fs::remove_dir_all(&install);
     }
 
