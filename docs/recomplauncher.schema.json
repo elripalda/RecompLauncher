@@ -530,7 +530,7 @@
     },
     "exit_codes": {
       "type": "object",
-      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash.",
+      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault).",
       "additionalProperties": {
         "type": "string"
       }

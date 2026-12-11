@@ -1098,7 +1098,8 @@ the launcher. For the rest, the player gets a link to the mod's page.
   from `{data}`: the folder next to the exe isn't the one it reads.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
-  normally, so it isn't shown as a crash.
+  normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has the code a
+  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault).
 
 ```json
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
