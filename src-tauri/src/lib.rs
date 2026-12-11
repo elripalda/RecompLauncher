@@ -13831,6 +13831,42 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    #[test]
+    fn a_3ds_copy_under_any_name_is_found_by_check_ids() {
+        let d = std::env::temp_dir().join(format!("rl-3ds-copies-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let write_3ds = |name: &str, id: u64| {
+            let mut b = vec![0u8; 8 * 1024];
+            b[0x100..0x104].copy_from_slice(b"NCSD");
+            b[0x108..0x110].copy_from_slice(&id.to_le_bytes());
+            let p = d.join(name);
+            std::fs::write(&p, &b).unwrap();
+            p
+        };
+        // A file with the game's name but a different title ID must be dropped.
+        let wrong = write_3ds("SkyRacer 3D (USA).3ds", 0x0004_0000_000D_EF00);
+        let right = write_3ds("baserom.3ds", 0x0004_0000_000A_BC00);
+        let found = roms::scan(&[d.clone()]);
+        let launcher = json!({
+            "format": 1,
+            "inputs": [{
+                "id": "game",
+                "role": "game",
+                "label": "Your 3DS ROM (.3ds, .cci, .cxi or .cia)",
+                "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
+                "check": { "ids": ["00040000000ABC00"] }
+            }],
+            "start": { "program": ["skyracer3d.exe"], "args": ["{input:game}"] }
+        });
+        let cat = json!({ "apps": [{ "id": "skyracer3d", "name": "SkyRacer 3D", "game": "SkyRacer 3D", "origin": "3ds", "repo": "a/sr3d", "tag": "v1", "launcher": launcher, "launcher_from": "release" }] });
+        let dirs = HashMap::new();
+        let only_wrong: Vec<_> = found.iter().filter(|r| r.path == wrong).cloned().collect();
+        assert!(copies_for(&cat, &only_wrong, &dirs).is_empty());
+        assert_eq!(copies_for(&cat, &found, &dirs).get("skyracer3d").map(|r| r.path.clone()), Some(right));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     /// A game in `<d>/game` whose logs folder holds `game.log` with `log` in it, and that printed
     /// `printed` while it ran. The app's own folder is `d`.
     fn game_with_logs(d: &Path, log: &str, printed: &str) -> App {
