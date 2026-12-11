@@ -138,7 +138,8 @@ accounts are turned off on the website, and are rate limited per IP.
 - `POST ?a=events {install, events: [{kind, at, game, version, secs, code, detail}]}`: `session`
   (30 s or more), `crash` (closed in under 15 s with an error code), `install`, `update`, `error`,
   `uninstall`. Kept on the PC in `cache/events.json` and sent together 10 to 15 minutes after the
-  first one (or with the next hello), 200 at most.
+  first one (or with the next hello), 200 at most. A send that doesn't get through is tried again 10
+  to 15 minutes later while the launcher is open.
 - `POST ?a=recomp-request {a, install, url, note, version}`: Request a Recomp, from the Coming Soon
   page. `url` is a project link the launcher has already tidied (https, no sign-in, no trailing
   slash or `.git`, 300 characters at most) on GitHub or GitLab only: the player picks one and types
@@ -220,6 +221,11 @@ Coming Soon ids are kept as `seen_soon` in the library file). It follows the Not
   saves before and after play.
 - Pushes: each launcher waits a random time of up to 15 minutes before acting on one, and acts on
   each kind at most every 30 minutes (the list, every hour).
+
+These times, and the rests below, count time the PC spends asleep (clock.rs): a check that came due
+while it slept goes half a minute to a minute and a half after waking, which gives the network time to
+come back (once, not once for every time it would have gone), and a rest that ran out while the PC
+slept is over when it wakes.
 
 When the server doesn't answer, times out, or answers 403, 408, 429 or 5xx, the launcher stops
 asking it for 30 seconds, then 1, 2, 4 minutes and so on up to an hour, each with a random part, and
