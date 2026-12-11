@@ -215,3 +215,35 @@ test('every page drawn with an entrance goes through it', () => {
   assert.match(app, /if \(S\.anim\) \{\n\s*playEntrance\(main, S\.anim\);/);
   assert.equal(app.match(/getComputedStyle\(main\)\.animationName/g).length, 1);
 });
+
+// An install or a loading page held to one round looked stuck while the player waited in another
+// app. What shows work going on keeps moving behind other windows, but not behind a game.
+const WORKING = 'animation-iteration-count:infinite!important}';
+
+test('behind other windows, what shows work going on keeps moving', () => {
+  const rules = selectorsFor(WORKING);
+  assert.equal(rules.length, 1);
+  assert.match(rules[0], /^body:is\(\.unfocused,\.idle\):not\(\.away,\.playing\) :is\(.+\)$/);
+});
+
+test('it outranks the one round, whatever it lists', () => {
+  // :is() counts as its most specific entry, so every entry gets the same weight, above
+  // the one-round rule's body.unfocused :not(...).
+  const rule = selectorsFor(WORKING)[0];
+  const classes = (s) => (s.match(/\./g) || []).length;
+  const working = rule.match(/ :is\((.*)\)$/)[1].split(',');
+  const backdrops = selectorsFor(ONE_ROUND)[0].match(/:not\((.*)\)$/)[1].split(',');
+  const mine = 2 + Math.max(...working.map(classes));
+  const theirs = 1 + Math.max(...backdrops.map(classes));
+  assert.ok(mine > theirs);
+});
+
+test('every working sign it keeps moving loops', () => {
+  const all = ['app.css', 'tv.css'].map(read).join('\n');
+  const working = selectorsFor(WORKING)[0].match(/ :is\((.*)\)$/)[1].split(',');
+  for (const sel of working) {
+    const esc = sel.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const loops = new RegExp(`${esc}[^{]*\\{[^}]*infinite`).test(all);
+    assert.ok(loops, `${sel} has a looping animation`);
+  }
+});
