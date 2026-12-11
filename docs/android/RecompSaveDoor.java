@@ -35,6 +35,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.ParcelFileDescriptor;
+import android.text.TextUtils;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 
@@ -69,6 +71,16 @@ public final class RecompSaveDoor extends ContentProvider {
     private static final String ANSWERS = "recomplauncher-savedoor.properties";
     // After "Don't Allow", the same launcher isn't asked again for a day, so it can't nag.
     private static final long QUIET_AFTER_NO = 24L * 60 * 60 * 1000;
+    // After any showing of the window (Back included), a minute before it shows again, so a
+    // launcher can't open it in a loop until a tap lands on Allow.
+    private static final long QUIET_AFTER_ASK = 60L * 1000;
+    // How long Allow stays off after the window shows, as on Android's own permission screens, so a
+    // tap or a held button meant for the launcher can't land on it.
+    private static final long ALLOW_WAIT = 1000;
+    // The app's own folders under its private folder that are never a save: settings, databases,
+    // caches, code. Writing there would change the game, not its saves, so the door never reaches
+    // them, even when a game names {data}.
+    private static final String[] NOT_SAVES = {"shared_prefs", "databases", "code_cache", "cache", "no_backup", "app_webview", "lib"};
     // A save folder is never this big; a list past it is refused rather than cut short, so a
     // backup is never missing files without anyone knowing.
     private static final int MOST_FILES = 4000;
@@ -109,8 +121,10 @@ public final class RecompSaveDoor extends ContentProvider {
         if (pkg.equals(c.getPackageName())) {
             return false;
         }
-        if (LAUNCHER.equals(pkg) && signedWith(c, pkg, LAUNCHER_CERT)) {
-            return true;
+        // RecompLauncher's name is only ever let in with RecompLauncher's key: a copy signed by
+        // someone else is never asked about and never allowed.
+        if (LAUNCHER.equals(pkg)) {
+            return signedWith(c, pkg, LAUNCHER_CERT);
         }
         String listed = alsoAllowed(c, pkg);
         if (listed != null && signedWith(c, pkg, listed)) {
@@ -134,8 +148,13 @@ public final class RecompSaveDoor extends ContentProvider {
         }
         for (String one : spec.split("[;\\n]")) {
             String[] kv = one.trim().split("=");
-            if (kv.length == 2 && kv[0].trim().equals(pkg) && kv[1].trim().length() == 64) {
-                return kv[1].trim().toLowerCase();
+            if (kv.length != 2 || !kv[0].trim().equals(pkg)) {
+                continue;
+            }
+            // keytool prints the certificate with colons (AB:CD:...); both forms are taken.
+            String cert = kv[1].trim().replace(":", "").toLowerCase();
+            if (cert.matches("[0-9a-f]{64}")) {
+                return cert;
             }
         }
         return null;
@@ -195,12 +214,24 @@ public final class RecompSaveDoor extends ContentProvider {
         return out;
     }
 
-    // Takes back the player's answer for a launcher, yes or no. It's asked again next time.
+    // Takes back the player's answer for a launcher, yes or no. It's asked again next time. For
+    // your game's settings; a launcher taking back its own access goes through dropAccess.
     public static void forget(Context c, String pkg) {
         synchronized (Answers.LOCK) {
             Properties p = Answers.read(c);
             p.remove("ok:" + pkg);
             p.remove("no:" + pkg);
+            p.remove("asked:" + pkg);
+            Answers.write(c, p);
+        }
+    }
+
+    // A launcher giving up its own access. Only its yes goes: a "Don't Allow" and the wait after a
+    // showing stay, so a turned-down launcher can't clear them and ask again at once.
+    static void dropAccess(Context c, String pkg) {
+        synchronized (Answers.LOCK) {
+            Properties p = Answers.read(c);
+            p.remove("ok:" + pkg);
             Answers.write(c, p);
         }
     }
@@ -231,26 +262,29 @@ public final class RecompSaveDoor extends ContentProvider {
 
         // Written whole to a temporary file, then moved over the old one, so a crash never leaves
         // half an answer.
-        static void write(Context c, Properties p) {
+        // Whether it was saved: a yes that wasn't kept is no yes.
+        static boolean write(Context c, Properties p) {
             File f = file(c);
             File tmp = new File(f.getPath() + PART);
             try (OutputStream out = new FileOutputStream(tmp)) {
                 p.store(out, null);
             } catch (IOException e) {
                 tmp.delete();
-                return;
+                return false;
             }
             if (!tmp.renameTo(f)) {
                 tmp.delete();
+                return false;
             }
+            return true;
         }
 
-        static void yes(Context c, String pkg, String cert) {
+        static boolean yes(Context c, String pkg, String cert) {
             synchronized (LOCK) {
                 Properties p = read(c);
                 p.setProperty("ok:" + pkg, cert);
                 p.remove("no:" + pkg);
-                write(c, p);
+                return write(c, p);
             }
         }
 
@@ -263,15 +297,31 @@ public final class RecompSaveDoor extends ContentProvider {
             }
         }
 
+        // Kept before the window shows, so even Back or a killed window counts.
+        static boolean asked(Context c, String pkg) {
+            synchronized (LOCK) {
+                Properties p = read(c);
+                p.setProperty("asked:" + pkg, String.valueOf(System.currentTimeMillis()));
+                return write(c, p);
+            }
+        }
+
         static boolean saidNoLately(Context c, String pkg) {
-            String at = read(c).getProperty("no:" + pkg);
+            return within(read(c).getProperty("no:" + pkg), QUIET_AFTER_NO);
+        }
+
+        static boolean askedLately(Context c, String pkg) {
+            return within(read(c).getProperty("asked:" + pkg), QUIET_AFTER_ASK);
+        }
+
+        private static boolean within(String at, long span) {
             if (at == null) {
                 return false;
             }
             try {
                 long when = Long.parseLong(at);
                 long now = System.currentTimeMillis();
-                return now >= when && now - when < QUIET_AFTER_NO;
+                return now >= when && now - when < span;
             } catch (NumberFormatException e) {
                 return false;
             }
@@ -283,6 +333,13 @@ public final class RecompSaveDoor extends ContentProvider {
     // A launcher that isn't allowed yet starts this with startActivityForResult (action
     // ACTION_ALLOW, your package). Android tells it who's asking (getCallingActivity), which no app
     // can fake. It answers RESULT_OK when the launcher may use the door, RESULT_CANCELED when not.
+    //
+    // The window's texts can be translated: add string resources with these names to your app and
+    // they're used instead of the English ones. recompsavedoor_title ("Let %1$s Use Your Saves?"),
+    // recompsavedoor_text ("%1$s (%2$s) wants to read, replace and delete your %3$s saves to back
+    // them up. Only allow it if you installed it and trust it."), recompsavedoor_allow ("Allow"),
+    // recompsavedoor_deny ("Don't Allow"). %1$s is the launcher's name, %2$s its package name,
+    // %3$s your game's name.
     public static final class Allow extends Activity {
         @Override
         protected void onCreate(Bundle state) {
@@ -301,7 +358,12 @@ public final class RecompSaveDoor extends ContentProvider {
                 done(true);
                 return;
             }
-            if (Answers.saidNoLately(this, pkg)) {
+            // RecompLauncher never asks: anything with its name that got here has another key.
+            if (LAUNCHER.equals(pkg)) {
+                done(false);
+                return;
+            }
+            if (Answers.saidNoLately(this, pkg) || Answers.askedLately(this, pkg)) {
                 done(false);
                 return;
             }
@@ -310,27 +372,30 @@ public final class RecompSaveDoor extends ContentProvider {
                 done(false);
                 return;
             }
+            if (!Answers.asked(this, pkg)) {
+                done(false);
+                return;
+            }
             // The manifest keeps this from restarting on a turn of the phone, so it asks once.
             ask(pkg, cert);
         }
 
         private void ask(final String pkg, final String cert) {
+            PackageManager pm = getPackageManager();
             String launcher = labelOf(pkg);
-            String game = String.valueOf(getApplicationInfo().loadLabel(getPackageManager()));
-            String text = launcher + " wants to back up and restore your " + game + " saves, so they're kept"
-                + " safe in its cloud and can go with you to other devices. Only allow a launcher you"
-                + " installed yourself and trust.";
-            final AlertDialog d = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Let " + launcher + " Use Your Saves?")
-                .setMessage(text)
-                .setPositiveButton("Allow", new DialogInterface.OnClickListener() {
+            String game = safe(getApplicationInfo().loadLabel(pm));
+            String title = text("recompsavedoor_title", "Let %1$s Use Your Saves?", launcher);
+            String body = text("recompsavedoor_text", "%1$s (%2$s) wants to read, replace and delete your %3$s saves to back them up. Only allow it if you installed it and trust it.", launcher, pkg, game);
+            AlertDialog.Builder b = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setMessage(body)
+                .setPositiveButton(text("recompsavedoor_allow", "Allow"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        Answers.yes(Allow.this, pkg, cert);
-                        done(true);
+                        done(Answers.yes(Allow.this, pkg, cert));
                     }
                 })
-                .setNegativeButton("Don't Allow", new DialogInterface.OnClickListener() {
+                .setNegativeButton(text("recompsavedoor_deny", "Don't Allow"), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         Answers.no(Allow.this, pkg);
@@ -340,32 +405,94 @@ public final class RecompSaveDoor extends ContentProvider {
                 .setOnCancelListener(new DialogInterface.OnCancelListener() {
                     @Override
                     public void onCancel(DialogInterface dialog) {
-                        // Back or a tap outside isn't an answer: nothing is kept, it can ask again.
+                        // Back isn't an answer, but the showing was kept (Answers.asked), so it
+                        // can't be opened again straight away.
                         done(false);
                     }
-                })
-                .create();
+                });
+            try {
+                b.setIcon(pm.getApplicationIcon(pkg));
+            } catch (PackageManager.NameNotFoundException e) {
+                // No icon; the name and package still show.
+            }
+            final AlertDialog d = b.create();
             d.setCanceledOnTouchOutside(false);
             d.show();
-            // Taps that come through another app's window drawn on top are ignored, so a launcher
-            // can't trick the player into pressing Allow under something else.
+            guard(d);
+        }
+
+        // Allow is the one button that matters, so it's the hard one to press by accident or by a
+        // trick: off for a moment, never the default, and deaf to taps that come through another
+        // app's window drawn over any part of it.
+        private void guard(AlertDialog d) {
             View top = d.getWindow() == null ? null : d.getWindow().getDecorView();
             if (top != null) {
                 top.setFilterTouchesWhenObscured(true);
             }
-            Button yes = d.getButton(DialogInterface.BUTTON_POSITIVE);
-            if (yes != null) {
-                yes.setFilterTouchesWhenObscured(true);
+            Button no = d.getButton(DialogInterface.BUTTON_NEGATIVE);
+            if (no != null) {
+                no.setFocusable(true);
+                no.requestFocus();
+            }
+            final Button yes = d.getButton(DialogInterface.BUTTON_POSITIVE);
+            if (yes == null) {
+                return;
+            }
+            yes.setFilterTouchesWhenObscured(true);
+            yes.setOnTouchListener(new View.OnTouchListener() {
+                @Override
+                public boolean onTouch(View v, MotionEvent ev) {
+                    return covered(ev);
+                }
+            });
+            yes.setEnabled(false);
+            yes.postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    yes.setEnabled(true);
+                }
+            }, ALLOW_WAIT);
+        }
+
+        private static boolean covered(MotionEvent ev) {
+            int flags = ev.getFlags();
+            if ((flags & MotionEvent.FLAG_WINDOW_IS_OBSCURED) != 0) {
+                return true;
+            }
+            return Build.VERSION.SDK_INT >= 29 && (flags & MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0;
+        }
+
+        // The game's own translation when it has one, else the English text.
+        private String text(String name, String english, Object... args) {
+            int id = getResources().getIdentifier(name, "string", getPackageName());
+            if (id == 0) {
+                return String.format(english, args);
+            }
+            try {
+                return getString(id, args);
+            } catch (RuntimeException e) {
+                return String.format(english, args);
             }
         }
 
         private String labelOf(String pkg) {
             try {
                 ApplicationInfo info = getPackageManager().getApplicationInfo(pkg, 0);
-                return String.valueOf(info.loadLabel(getPackageManager()));
+                return safe(info.loadLabel(getPackageManager()));
             } catch (PackageManager.NameNotFoundException e) {
                 return pkg;
             }
+        }
+
+        // An app's name is whatever its maker typed, so it's made one short line before it's shown:
+        // no line breaks or tricks that push the real text out of sight.
+        private String safe(CharSequence label) {
+            if (Build.VERSION.SDK_INT >= 29) {
+                int flags = TextUtils.SAFE_STRING_FLAG_TRIM | TextUtils.SAFE_STRING_FLAG_SINGLE_LINE | TextUtils.SAFE_STRING_FLAG_FIRST_LINE;
+                return String.valueOf(TextUtils.makeSafeForPresentation(String.valueOf(label), 500, 0, flags));
+            }
+            String one = String.valueOf(label).replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}]", " ").trim();
+            return one.length() > 50 ? one.substring(0, 50) + "…" : one;
         }
 
         private void done(boolean ok) {
@@ -469,16 +596,29 @@ public final class RecompSaveDoor extends ContentProvider {
             }
             // The player's answers are never a save, even under {data}: a launcher must not be able
             // to write itself (or anyone) in.
-            return isAnswers(here) ? null : f;
+            return offLimits(here) ? null : f;
         } catch (IOException e) {
             return null;
         }
     }
 
-    private boolean isAnswers(String canonical) {
+    // Whether a path is one the door never touches: the player's answers, or one of the app's own
+    // folders that aren't saves (NOT_SAVES).
+    private boolean offLimits(String canonical) {
+        Context c = getContext();
         try {
-            String answers = Answers.file(getContext()).getCanonicalPath();
-            return canonical.equals(answers) || canonical.startsWith(answers);
+            String answers = Answers.file(c).getCanonicalPath();
+            if (canonical.equals(answers) || canonical.startsWith(answers)) {
+                return true;
+            }
+            String data = new File(c.getApplicationInfo().dataDir).getCanonicalPath();
+            for (String name : NOT_SAVES) {
+                String off = new File(data, name).getCanonicalPath();
+                if (canonical.equals(off) || canonical.startsWith(off + File.separator)) {
+                    return true;
+                }
+            }
+            return false;
         } catch (IOException e) {
             return true;
         }
@@ -516,7 +656,7 @@ public final class RecompSaveDoor extends ContentProvider {
         if ("forget".equals(method)) {
             String pkg = caller();
             if (pkg != null) {
-                forget(getContext(), pkg);
+                dropAccess(getContext(), pkg);
             }
             out.putBoolean("ok", pkg != null);
             return out;
@@ -570,7 +710,7 @@ public final class RecompSaveDoor extends ContentProvider {
         }
         for (File f : kids) {
             String name = f.getName();
-            if (name.endsWith(PART) || isLink(f) || isAnswersFile(f)) {
+            if (name.endsWith(PART) || isLink(f) || offLimitsFile(f)) {
                 continue;
             }
             String path = prefix + "/" + name;
@@ -593,9 +733,9 @@ public final class RecompSaveDoor extends ContentProvider {
         return true;
     }
 
-    private boolean isAnswersFile(File f) {
+    private boolean offLimitsFile(File f) {
         try {
-            return isAnswers(f.getCanonicalPath());
+            return offLimits(f.getCanonicalPath());
         } catch (IOException e) {
             return true;
         }
