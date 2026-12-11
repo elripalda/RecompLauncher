@@ -24,3 +24,53 @@ test('a context that could not be made is still an OpenGL failure', () => {
 test('another X error is not an OpenGL failure', () => {
   assert.ok(!openGlFailed().test('X Error of failed request:  BadWindow (invalid Window parameter)'));
 });
+
+// The crash window for one exit on Linux, with the game's log, as crash-gpu-reset-window.test.cjs
+// runs it: what it says. setup is what game_setup gives for the game.
+const vm = require('node:vm');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const OPENGL = 'couldn\'t start OpenGL';
+const NO_FILES = 'couldn\'t find your game files';
+
+async function crashWindow(code, secs, log, setup = null) {
+  let html = '';
+  const c = vm.createContext({
+    S: { library: { g: { name: 'Game', tag: 'v1' } }, settings: { ui: {} }, setup: {}, os: 'linux', version: '1.0.0' },
+    OS_NAME: { linux: 'Linux' },
+    invoke: async (cmd) => (cmd === 'recent_log' ? ['game.log', log.join('\n')] : cmd === 'game_setup' ? setup : null),
+    modal: (h) => { html = h; return {}; },
+    troubleshootModal() {},
+    byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
+  });
+  const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
+  const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
+  vm.runInContext(`${lines}\n${code_}`, c);
+  await c.crashModal({ id: 'g', code, secs, started: 0 });
+  return html;
+}
+
+// #1067: X refused the OpenGL context right at start.
+const badFbConfig = [
+  'X Error of failed request:  GLXBadFBConfig',
+  '  Major opcode of failed request:  150 (GLX)',
+  '  Minor opcode of failed request:  34 ()',
+];
+
+test('the crash window reads GLXBadFBConfig as OpenGL, not missing game files', async () => {
+  const html = await crashWindow(1, 0, badFbConfig);
+  assert.ok(html.includes(OPENGL));
+  assert.ok(!html.includes(NO_FILES));
+});
+
+test('GLXBadFBConfig in a game that can draw another way offers its Game settings', async () => {
+  const setup = { settings: [{ label: 'Renderer', choices: [{ value: 'gl' }, { value: 'vk' }] }] };
+  const html = await crashWindow(1, 0, badFbConfig, setup);
+  assert.ok(html.includes(OPENGL));
+  assert.ok(html.includes('data-x="gset"'));
+});
+
+test('another X error in the crash window is not OpenGL', async () => {
+  const html = await crashWindow(1, 0, ['X Error of failed request:  BadWindow (invalid Window parameter)']);
+  assert.ok(!html.includes(OPENGL));
+});
