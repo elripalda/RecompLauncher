@@ -31,7 +31,7 @@ function updAutoRow(id, su) {
   if (!su.rebuilds) return '';
   const on = buildsAfterUpdate(id);
   const label = t('Build Again After Updates');
-  return `<div class="upd-opt"><div class="k"><b>${esc(label)}</b><span class="sub">${esc(t('Next time, it builds in the background right after the update downloads.'))}</span></div>`
+  return `<div class="upd-opt upd-auto"><div class="k"><b>${esc(label)}</b><span class="sub">${esc(t('Next time, it builds in the background right after the update downloads.'))}</span></div>`
     + `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-up="auto"></button></div>`;
 }
 
