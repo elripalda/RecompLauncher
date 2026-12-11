@@ -1195,7 +1195,10 @@
     const s = g.s || 1, al = Math.max(0, Math.min(1, g.al)), dim = g.dim, hide = al <= 0;
     const tf = `translate3d(${g.x.toFixed(1)}px,${(g.y || 0).toFixed(1)}px,${(g.z || 0).toFixed(1)}px) rotateY(${(g.ry || 0).toFixed(2)}deg)`
       + (g.rz ? ` rotateZ(${g.rz.toFixed(2)}deg)` : '') + (s !== 1 ? ` scale3d(${s.toFixed(3)},${s.toFixed(3)},${s.toFixed(3)})` : '');
-    return { css: `transform:${tf};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${hide ? ';visibility:hidden' : ''}`, tf, al, dim, hide };
+    // How high it stacks, nearer the one in front higher. Used on Linux only, where each case is
+    // drawn in a 3D space of its own (see tv.css) and this is what puts one over another.
+    const z = 1000 - Math.round(a * 100);
+    return { css: `transform:${tf};--z:${z};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${hide ? ';visibility:hidden' : ''}`, tf, z, al, dim, hide };
   }
   function flowPaint() {
     const row = FLOW.row;
@@ -1207,6 +1210,7 @@
       c.style.visibility = g.hide ? 'hidden' : '';
       if (g.hide) return;
       c.style.transform = g.tf;
+      c.style.setProperty('--z', g.z);
       // Faded one part at a time: fading the whole block would flatten it.
       c.style.setProperty('--al', g.al.toFixed(3));
       c.style.setProperty('--dim', g.dim.toFixed(3));
