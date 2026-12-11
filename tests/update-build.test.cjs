@@ -109,8 +109,58 @@ test('Big Picture: Play says it in the menu, and builds on its own setup screen'
   assert.match(tv, /\} else if \(TS\.stage === 'ready' && TS\.upd\) \{/);
 });
 
+// Build Again After Updates in the window: the game's own setting, read for the recomp a game is in.
+const autoRow = (S) => new Function('S', 't', 'esc', 'parentId', `${line(app, 'buildsAfterUpdate')} ${fn(upd, 'updAutoRow')} return updAutoRow;`)(S, (s) => s, esc, (id) => (id === 'pack:g2' ? 'pack' : id));
+
+test('the window\'s Build Again After Updates switch shows only for a game whose releases are built again', () => {
+  assert.equal(autoRow({ library: { g: { rebuild_after_update: true } } })('g', { rebuilds: false }), '');
+});
+
+test('the window\'s switch shows the setting of the recomp a game is in', () => {
+  const row = autoRow({ library: { pack: { rebuild_after_update: true } } })('pack:g2', { rebuilds: true });
+  assert.match(row, /aria-checked="true"/);
+  assert.match(row, /data-up="auto"/);
+  assert.match(autoRow({ library: { pack: {} } })('pack:g2', { rebuilds: true }), /aria-checked="false"/);
+});
+
+test('the window\'s switch flips the recomp\'s setting and draws the window again', () => {
+  assert.match(fn(upd, 'updAct'), /case 'auto': await toggleRebuildAfterUpdate\(parentId\(id\)\); return updDraw\(\);/);
+});
+
+// Big Picture's Finish the Update, run with the sheet's answers given in turn.
+async function tvFinish(answers) {
+  const src = tv.match(/^ {2}async function tvUpdateBuild\(id\) \{[^]*?^ {2}\}$/m)[0];
+  const S = { setup: { 'pack:g2': { rebuilds: true, kept: true } }, library: { pack: {} } };
+  const sheets = [], flips = [];
+  const win = { tvAsk: async (title, list) => { sheets.push(list); const v = answers.shift(); return list.findIndex((x) => x.v === v); } };
+  const deps = {
+    S, TS: {}, TV: {}, window: win, t: (s) => s, tf, esc, byId: () => ({ name: 'G' }), newPrepOpts: () => [], parentId: () => 'pack',
+    buildsAfterUpdate: () => !!S.library.pack.rebuild_after_update,
+    toggleRebuildAfterUpdate: async (id) => { flips.push(id); S.library.pack.rebuild_after_update = !S.library.pack.rebuild_after_update; },
+    prepBlocked: () => false, setupOpened: () => {}, closeSheet: () => {}, sfx: () => {}, tsBegin: () => {}, toast: () => {}, fail: () => {}, invoke: async () => null,
+  };
+  const run = new Function(...Object.keys(deps), `${src} return tvUpdateBuild;`)(...Object.values(deps));
+  await run('pack:g2');
+  return { sheets, flips };
+}
+
+test('Big Picture: the switch flips the recomp\'s setting once, and keeps the focus after it flips', async () => {
+  const { sheets, flips } = await tvFinish(['auto', 'build']);
+  assert.deepEqual(flips, ['pack']);
+  assert.equal(sheets.length, 2);
+  const auto = (list) => list.find((x) => x.v === 'auto');
+  assert.equal(auto(sheets[0]).tag, 'Off');
+  assert.ok(!sheets[0].some((x) => x.focus));
+  assert.equal(auto(sheets[1]).tag, 'On');
+  assert.equal(auto(sheets[1]).focus, true);
+});
+
+test('Big Picture: the sheet starts on the item marked focus', () => {
+  assert.match(tv, /const at = Math\.max\(0, items\.findIndex\(\(x\) => x\.focus\)\);\n {4}focus\(\$\(`\[data-sheet="\$\{at\}"\]`, el\), true\);/);
+});
+
 test('every new text is in every language', () => {
-  const texts = ['{name} {version} needs a new build of the game.', 'It\'s built again from your copy.', 'Building the game', 'The Update Didn\'t Finish',
+  const texts = ['Build Again After Updates', 'Next time, it builds in the background right after the update downloads.', 'On', 'Off','{name} {version} needs a new build of the game.', 'It\'s built again from your copy.', 'Building the game', 'The Update Didn\'t Finish',
     'Finish the Update', 'Your other choices stay as they were.', 'Your saves and settings stay as they are.', 'Ready to build.', 'Build Now',
     'The game starts when it\'s done.', 'Needs a new build after the update', '{name} keeps building in the background.'];
   const dir = path.join(__dirname, '../ui/i18n');
