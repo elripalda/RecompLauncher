@@ -82,4 +82,4 @@ Please don't open a public issue for a security problem. See [SECURITY.md](SECUR
 
 ## License
 
-By contributing, you agree your work is released under the [GPL v3](LICENSE), like the rest of the launcher.
+By contributing, you agree your work is released under the [GPL v3](LICENSE), like the rest of the launcher. The one exception is [`docs/android/RecompSaveDoor.java`](docs/android/RecompSaveDoor.java), the save door developers copy into their games: it is MIT licensed (the notice is at the top of the file), and changes to it are released under MIT too.
