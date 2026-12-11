@@ -31,6 +31,7 @@ const vm = require('node:vm');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const OPENGL = 'couldn\'t start OpenGL';
 const NO_FILES = 'couldn\'t find your game files';
+const NO_WRITE = 'can\'t write to its own folder';
 
 async function crashWindow(code, secs, log, setup = null) {
   let html = '';
@@ -68,6 +69,16 @@ test('GLXBadFBConfig in a game that can draw another way offers its Game setting
   const html = await crashWindow(1, 0, badFbConfig, setup);
   assert.ok(html.includes(OPENGL));
   assert.ok(html.includes('data-x="gset"'));
+});
+
+test('a graphics device it could not open is OpenGL, not a folder it could not write to', async () => {
+  const html = await crashWindow(1, 0, [
+    'libGL error: failed to open drm device: Permission denied',
+    'libGL error: failed to load driver: iris',
+    'X Error of failed request:  GLXBadFBConfig',
+  ]);
+  assert.ok(html.includes(OPENGL));
+  assert.ok(!html.includes(NO_WRITE));
 });
 
 test('another X error in the crash window is not OpenGL', async () => {

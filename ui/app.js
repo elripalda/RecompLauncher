@@ -9390,8 +9390,10 @@ async function crashModal(p) {
   const net = /(?:To install missing framework, download|Download the \.NET runtime):\s*(https:\/\/\S+)/i.exec(said);
   const dotnet = !!net || [-2147450730, -2147450749].includes(Number(p.code)) || /You must install(?: or update)? \.NET|Failed to resolve hostfxr|hostfxr\.dll \[not found\]|\.NET location: Not found|app-launch-failed/i.test(said);
   const dotnetUrl = net && /^https:\/\/(?:aka\.ms|dotnet\.microsoft\.com)\//i.test(net[1]) ? net[1] : 'https://dotnet.microsoft.com/download';
-  // It can't write to its own folder (installed somewhere protected, like Program Files).
-  const noWrite = /can't write to its folder|cannot write to (?:its|the game) folder|access (?:is|was) denied|permission denied|read-only file system/i.test(said);
+  // It can't write to its own folder (installed somewhere protected, like Program Files). A
+  // graphics device it couldn't open ("libGL error: failed to open drm device: Permission
+  // denied") is the driver, not its folder.
+  const noWrite = /can't write to its folder|cannot write to (?:its|the game) folder|access (?:is|was) denied|permission denied|read-only file system/i.test(said.split('\n').filter((l) => !/failed to open (?:drm device|\/dev\/dri)/i.test(l)).join('\n'));
   // It couldn't make a folder inside its own folder, which isn't somewhere protected: Windows
   // Security's Controlled folder access (ransomware protection) blocks programs it doesn't know.
   const blocked = !noWrite && S.os === 'windows' && /(?:cannot|can't|could not|couldn't|failed to|unable to) create (?:the )?(?:directory|folder)/i.test(said);
