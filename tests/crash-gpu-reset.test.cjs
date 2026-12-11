@@ -9,8 +9,15 @@ const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 function gpuReset() {
   const line = app.split('\n').find((l) => l.includes('const gpuReset = '));
   assert.ok(line);
-  const literal = line.match(/&& (\/.*\/[a-z]*)\.test\(said\)/)[1];
+  const literal = line.match(/(\/[^\n]*\/[a-z]*)\.test\(said\)/)[1];
   return new Function(`return ${literal};`)();
+}
+
+// The whole check, for a game that closed with `code` and left `said` in its log.
+function gpuResetFor(said, code) {
+  const line = app.split('\n').find((l) => l.includes('const gpuReset = '));
+  const check = line.trim().replace(/^const gpuReset = /, '').replace(/;$/, '');
+  return new Function('gpu', 'said', 'p', `return ${check};`)(false, said, { code });
 }
 
 test('Vulkan\'s own error name for a lost device is a driver reset', () => {
@@ -27,4 +34,16 @@ test('a Vulkan log line saying the device was lost is a driver reset', () => {
 
 test('a lost audio device is not a driver reset', () => {
   assert.ok(!gpuReset().test('audio: device lost, reopening'));
+});
+
+test('a log line saying the graphics device was lost is a driver reset', () => {
+  assert.ok(gpuReset().test('FATAL ERROR: Graphics device lost (probably due to an internal error)'));
+});
+
+test('a game that closed with DXGI\'s device removed code is a driver reset', () => {
+  assert.ok(gpuResetFor('', -2005270523));
+});
+
+test('a game that closed with another code and nothing in its log is not a driver reset', () => {
+  assert.ok(!gpuResetFor('', 1));
 });
