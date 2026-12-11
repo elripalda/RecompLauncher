@@ -27,10 +27,10 @@ pub struct RomFile {
 
 const N64: [&str; 3] = ["z64", "n64", "v64"];
 const DISC: [&str; 7] = ["iso", "gcm", "rvz", "wia", "wbfs", "ciso", "chd"];
-/// Cartridge ROMs and game files of the other consoles recomps come from (NES, Game Boy, DS, 3DS,
-/// Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a recomp by
-/// name; which console is left open, as their ids in the catalog vary.
-const CART: [&str; 28] = ["nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
+/// Cartridge ROMs and game files of the other consoles recomps come from (Atari 2600, NES, Game Boy,
+/// DS, 3DS, Switch, Virtual Boy, Genesis, 32X, Game Gear, Master System, SNES, Amiga). Matched to a
+/// recomp by name; which console is left open, as their ids in the catalog vary.
+const CART: [&str; 29] = ["a26", "nes", "fds", "unf", "gb", "gbc", "gba", "nds", "3ds", "cci", "cia", "cxi", "vb", "vboy", "md", "gen", "smd", "32x", "gg", "sms", "sfc", "smc", "adf", "hdf", "ipf", "lha", "xci", "nsp", "nup"];
 
 fn n64_header(p: &Path) -> Option<(String, String)> {
     let mut f = fs::File::open(p).ok()?;
@@ -68,6 +68,7 @@ fn system_for(ext: &str) -> &'static str {
         "wbfs" => "wii",
         "xex" => "x360",
         // Cartridges say by their file type which console they're for.
+        "a26" => "atari2600",
         "nes" | "fds" | "unf" => "nes",
         "gb" => "gb",
         "gbc" => "gbc",
@@ -232,10 +233,12 @@ pub fn id_key(s: &str) -> String {
 }
 
 /// The game's own ID, read off the player's copy: an N64 cartridge's game code ("NZSE"), a
-/// GameCube or Wii disc's ("GZLE01", also inside a WBFS, CISO, WIA or RVZ image), a DS or Game Boy
-/// Advance cartridge's game code ("ACVE", "BPEE"), a PlayStation or
-/// PS2 disc's serial from its SYSTEM.CNF ("SLUS20312"), a Switch game's title ID
-/// ("0100F2C0115B6000"), an extracted PS3, PS4 or PS5 game's title ID ("CUSA00242"). None when the file doesn't carry one this reads (a CHD, another console).
+/// GameCube or Wii disc's ("GZLE01", also inside a WBFS, CISO, WIA or RVZ image), a 3DS game's
+/// title ID ("0004000000030100", from a .3ds, .cci, .cxi or .cia), a DS or Game Boy Advance
+/// cartridge's game code ("ACVE", "BPEE"), a PlayStation or PS2 disc's serial from its SYSTEM.CNF
+/// ("SLUS20312"), a Switch game's title ID ("0100F2C0115B6000"), an extracted PS3, PS4 or PS5
+/// game's title ID ("CUSA00242"). None when the file doesn't carry one this reads (a CHD, another
+/// console).
 pub fn copy_id(p: &Path) -> Option<String> {
     // An extracted game: an Xbox 360 disc's default.xex says the title, a Switch game's main.npdm,
     // a PlayStation game's param.sfo (param.json on PS5).
@@ -253,6 +256,15 @@ pub fn copy_id(p: &Path) -> Option<String> {
     let mut f = fs::File::open(p).ok()?;
     let mut head = [0u8; 0x60];
     read_at(&mut f, 0, &mut head).ok()?;
+    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    // A 3DS dump: read by extension before offset-0 magic sniffers, since bytes 0x00..0x100 of an
+    // NCSD/NCCH file are a raw RSA-2048 signature that can start with arbitrary bytes.
+    match ext.as_str() {
+        "3ds" | "cci" => return ncsd_title_id(&mut f),
+        "cxi" => return ncch_title_id(&mut f),
+        "cia" => return cia_title_id(&mut f),
+        _ => {}
+    }
     // An Xbox 360 update or DLC package: the title ID of the game it's for.
     if let Some(h) = stfs_header(&mut f) {
         return stfs_title_id(&h);
@@ -260,11 +272,9 @@ pub fn copy_id(p: &Path) -> Option<String> {
     if let Some(id) = ps3_pkg_content_id(&head) {
         return Some(ps3_pkg_title_id(id));
     }
-    let is_wua = p.extension().is_some_and(|e| e.eq_ignore_ascii_case("wua"));
-    if is_wua {
+    if ext == "wua" {
         return wua_title_id(p);
     }
-    let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     // A Switch dump: its ticket's name, or else the title ID its own name carries. An XCI's header
     // has no plain title ID, and a Switch 2 .nup isn't read, so only their names can say.
     if ext == "nsp" {
@@ -483,6 +493,68 @@ fn cart_game_code(f: &mut fs::File, at: u64) -> Option<String> {
     game_code(&code)
 }
 
+/// A 3DS cartridge image's title ID (NCSD: .3ds, .cci). The header at 0x100 is always plain, even
+/// in encrypted dumps, with the media/title ID at 0x108 (little-endian).
+fn ncsd_title_id(f: &mut fs::File) -> Option<String> {
+    let mut h = [0u8; 0x10];
+    read_at(f, 0x100, &mut h).ok()?;
+    if &h[..4] != b"NCSD" {
+        return None;
+    }
+    let id = u64::from_le_bytes(h[0x08..0x10].try_into().ok()?);
+    (id != 0).then(|| format!("{id:016X}"))
+}
+
+/// A 3DS executable image's title ID (NCCH: .cxi). Program ID (0x118) identifies the title even
+/// in multi-partition dumps; Partition ID (0x108) is the fallback when Program ID is zero.
+fn ncch_title_id(f: &mut fs::File) -> Option<String> {
+    let mut h = [0u8; 0x20];
+    read_at(f, 0x100, &mut h).ok()?;
+    if &h[..4] != b"NCCH" {
+        return None;
+    }
+    let program_id = u64::from_le_bytes(h[0x18..0x20].try_into().ok()?);
+    let partition_id = u64::from_le_bytes(h[0x08..0x10].try_into().ok()?);
+    let id = if program_id != 0 { program_id } else { partition_id };
+    (id != 0).then(|| format!("{id:016X}"))
+}
+
+/// A 3DS installable archive's title ID (.cia), from its plain TMD header after the 64-byte
+/// aligned archive header, certificate chain and ticket.
+fn cia_title_id(f: &mut fs::File) -> Option<String> {
+    let mut h = [0u8; 0x20];
+    read_at(f, 0, &mut h).ok()?;
+    let le = |i: usize| u32::from_le_bytes(h[i..i + 4].try_into().unwrap());
+    let header_size = le(0x00);
+    let cert_size = le(0x08);
+    let ticket_size = le(0x0C);
+    let tmd_size = le(0x10);
+    if !(0x20..=0x10000).contains(&header_size) || tmd_size == 0 {
+        return None;
+    }
+    // Each CIA section starts on a 64-byte boundary.
+    let align64 = |n: u32| (u64::from(n) + 63) & !63;
+    let cert_end = align64(header_size).checked_add(align64(cert_size))?;
+    let tmd_offset = cert_end.checked_add(align64(ticket_size))?;
+    let mut sig = [0u8; 4];
+    read_at(f, tmd_offset, &mut sig).ok()?;
+    // Signature block size (4-byte type + signature + alignment padding) before the TMD header.
+    let sig_block: u64 = match u32::from_be_bytes(sig) {
+        0x0001_0000 | 0x0001_0003 => 4 + 0x200 + 0x3C, // RSA-4096
+        0x0001_0001 | 0x0001_0004 => 4 + 0x100 + 0x3C, // RSA-2048
+        0x0001_0002 | 0x0001_0005 => 4 + 0x3C + 0x40,  // ECDSA
+        _ => return None,
+    };
+    if u64::from(tmd_size) < sig_block + 0x54 {
+        return None;
+    }
+    let id_at = tmd_offset.checked_add(sig_block)?.checked_add(0x4C)?;
+    let mut raw = [0u8; 8];
+    read_at(f, id_at, &mut raw).ok()?;
+    let id = u64::from_be_bytes(raw);
+    (id != 0).then(|| format!("{id:016X}"))
+}
+
 /// Letters and digits only, or None.
 fn game_code(b: &[u8]) -> Option<String> {
     b.iter().all(u8::is_ascii_alphanumeric).then(|| String::from_utf8_lossy(b).to_ascii_uppercase())
@@ -532,23 +604,29 @@ const FOLDER_WORDS: [(&str, &str); 31] = [
     ("gamecube", "gc"), ("ngc", "gc"), ("gc", "gc"), ("wii u", "wiiu"), ("wiiu", "wiiu"), ("wii", "wii"), ("dreamcast", "dc"), ("saturn", "saturn"),
 ];
 
+/// Atari 2600 folder hints apply only to its generic .bin and .rom files, not disc images.
+const CART_FOLDER_WORDS: [(&str, &str); 5] = [
+    ("atari 2600", "atari2600"), ("atari2600", "atari2600"), ("atari vcs", "atari2600"), ("vcs", "atari2600"), ("2600", "atari2600"),
+];
+
 /// The folders an extracted Switch or Switch 2 game has to sit under, matched whole (any case).
 const SWITCH_FOLDERS: [(&str, &str); 3] = [("switch2", "switch2"), ("switch 2", "switch2"), ("switch", "switch")];
 
-/// Every folder name the scanner reads a console from, as (console, name): the disc words, then
-/// the Switch folders. "playstation" is the one name that fits two consoles (PS1 or PS2).
+/// Every folder name the scanner reads a console from, as (console, name): disc hints,
+/// cartridge-only hints, then Switch folders. "playstation" fits two consoles (PS1 or PS2).
 pub fn folder_names() -> Vec<(&'static str, &'static str)> {
     let words = FOLDER_WORDS.iter().map(|(name, console)| (*console, *name));
+    let cartridge = CART_FOLDER_WORDS.iter().map(|(name, console)| (*console, *name));
     let switch = SWITCH_FOLDERS.iter().map(|(name, console)| (*console, *name));
-    words.chain(switch).collect()
+    words.chain(cartridge).chain(switch).collect()
 }
 
 /// The folder Make Console Folders makes for each console, with the names ES-DE and EmuDeck use, so
 /// a player who has those already shares one tree. A disc console's name is one the scanner falls
 /// back on (tests hold it to that); a cartridge console's only helps sort, as its files say what
 /// they are.
-pub const CONSOLE_FOLDERS: [(&str, &str); 30] = [
-    ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
+pub const CONSOLE_FOLDERS: [(&str, &str); 31] = [
+    ("n64", "n64"), ("snes", "snes"), ("nes", "nes"), ("atari2600", "atari2600"), ("gb", "gb"), ("gbc", "gbc"), ("gba", "gba"),
     ("ds", "nds"), ("3ds", "n3ds"), ("vb", "virtualboy"), ("gc", "gc"), ("wii", "wii"), ("wiiu", "wiiu"),
     ("switch", "switch"), ("switch2", "switch2"), ("ps1", "psx"), ("ps2", "ps2"), ("ps3", "ps3"), ("ps4", "ps4"),
     ("ps5", "ps5"), ("psp", "psp"), ("xbox", "xbox"), ("x360", "xbox360"), ("genesis", "genesis"), ("s32x", "sega32x"),
@@ -630,7 +708,7 @@ pub fn rom_dirs_with(dirs: &[PathBuf], dir: &Path) -> Vec<PathBuf> {
 
 /// The console a folder the file sits in is named for ("PS2", "Sony - PlayStation 2", "xbox"): the
 /// nearest such folder. "" when none is.
-pub fn folder_kind(p: &Path) -> &'static str {
+fn folder_kind_from(p: &Path, words: &[(&str, &'static str)]) -> &'static str {
     let word = |text: &str, w: &str| {
         let b = text.as_bytes();
         text.match_indices(w).any(|(s, _)| {
@@ -641,11 +719,21 @@ pub fn folder_kind(p: &Path) -> &'static str {
     for dir in p.ancestors().skip(1) {
         let Some(n) = dir.file_name().and_then(|n| n.to_str()) else { continue };
         let n = n.to_lowercase().replace(['_', '-'], " ");
-        if let Some((_, k)) = FOLDER_WORDS.iter().find(|(w, _)| word(&n, w)) {
+        if let Some((_, k)) = words.iter().find(|(w, _)| word(&n, w)) {
             return *k;
         }
     }
     ""
+}
+
+/// The console a disc image is for, from its nearest disc-console folder.
+pub fn folder_kind(p: &Path) -> &'static str {
+    folder_kind_from(p, &FOLDER_WORDS)
+}
+
+/// Atari 2600's generic .bin and .rom files are recognized only inside an Atari folder.
+fn cartridge_folder_kind(p: &Path) -> &'static str {
+    folder_kind_from(p, &CART_FOLDER_WORDS)
 }
 
 /// A disc image's console: what's inside it says (`inside`, from `disc_kind`), and where it says
@@ -884,7 +972,7 @@ pub fn fold_sets(found: Vec<RomFile>) -> Vec<RomFile> {
 }
 
 /// Consoles whose games come on cartridges (or as cartridge files): a disc image is never one of theirs.
-const CART_ORIGINS: [&str; 14] = ["n64", "snes", "nes", "gb", "gbc", "gba", "ds", "3ds", "vb", "genesis", "s32x", "switch", "switch2", "amiga"];
+const CART_ORIGINS: [&str; 15] = ["n64", "snes", "nes", "atari2600", "gb", "gbc", "gba", "ds", "3ds", "vb", "genesis", "s32x", "switch", "switch2", "amiga"];
 
 /// Can this file be a game for that console? The same console, or one that plays its games
 /// (Game Boy and Game Boy Color), or a disc image of unknown kind for a console that uses discs.
@@ -949,14 +1037,17 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
     }
     let is_n64 = N64.contains(&ext.as_str());
     let is_disc = DISC.contains(&ext.as_str());
+    let atari_folder_rom = matches!(ext.as_str(), "bin" | "rom") && cartridge_folder_kind(p) == "atari2600";
     // .md is also Markdown, and READMEs and licenses sit in every recomp's folder: one only counts
-    // when it has a Mega Drive header.
-    let is_cart = CART.contains(&ext.as_str()) && (ext != "md" || mega_drive_file(p));
+    // when it has a Mega Drive header. Generic .bin and .rom files need an Atari 2600 folder.
+    let is_cart = (CART.contains(&ext.as_str()) || atari_folder_rom) && (ext != "md" || mega_drive_file(p));
     if !is_n64 && !is_disc && !is_cart && ext != "xex" {
         return None;
     }
     let size = size()?;
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    let cart_system = if atari_folder_rom { "atari2600" } else { system_for(&ext) };
+    let min_cart_size = if cart_system == "atari2600" { 2 * 1024 } else { 8 * 1024 };
     if is_n64 {
         let (title, region) = n64_header(p).unwrap_or((stem.clone(), String::new()));
         Some(RomFile { path: p.to_path_buf(), system: "n64".into(), title, region, size })
@@ -969,8 +1060,8 @@ fn identify_by_type(p: &Path, size: impl FnOnce() -> Option<u64>) -> Option<RomF
             s => s,
         };
         Some(RomFile { path: p.to_path_buf(), system: system.into(), title: stem, region: String::new(), size })
-    } else if is_cart && size >= 8 * 1024 {
-        Some(RomFile { path: p.to_path_buf(), system: system_for(&ext).into(), title: stem, region: String::new(), size })
+    } else if is_cart && size >= min_cart_size {
+        Some(RomFile { path: p.to_path_buf(), system: cart_system.into(), title: stem, region: String::new(), size })
     } else if ext == "xex" && stem.eq_ignore_ascii_case("default") {
         // An extracted Xbox 360 game: the folder's name is the game's.
         let folder = p.parent()?;
@@ -1123,9 +1214,9 @@ fn archive_entries(p: &Path, ext: &str) -> Option<Vec<(String, u64)>> {
 
 /// The console of a disc kept in an archive: a disc image (.iso, .chd) over the size a loose one
 /// needs, a .cue alongside a .bin, or a .gdi or .m3u sheet. What's inside isn't read, as that means
-/// unpacking it: the image's type says (.rvz, .wbfs), or else the folder it's kept in, as for a
-/// loose disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a
-/// console nothing says.
+/// unpacking it: the image's type says (.wbfs), or else the folder it's kept in, as for a loose
+/// disc whose contents can't be told. None when it holds no disc. Some("") is a disc of a console
+/// nothing says.
 fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     let ext = |n: &str| Path::new(n).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
     let image = entries.iter().map(|(n, size)| (ext(n), *size)).find(|(e, size)| DISC.contains(&e.as_str()) && *size > 50 * 1024 * 1024);
@@ -1135,14 +1226,18 @@ fn archived_disc(p: &Path, entries: &[(String, u64)]) -> Option<&'static str> {
     Some(match (system_for(&kind), folder_kind(p)) {
         ("", "") if kind == "gdi" => "dc",
         ("", folder) => folder,
+        // An .rvz or .gcm can hold a Wii game too, and only its header says so. A loose one's
+        // header is read (identify_with_size); an archived one's isn't, so a Wii folder says.
+        ("gc", "wii") => "wii",
         (s, _) => s,
     })
 }
 
 /// The file type of a name inside an archive, when it's a cartridge ROM's.
-fn rom_ext(name: &str) -> Option<String> {
+fn rom_ext(name: &str, atari_folder: bool) -> Option<String> {
     let ext = Path::new(name).extension()?.to_str()?.to_ascii_lowercase();
-    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str());
+    let is_atari_file = matches!(ext.as_str(), "bin" | "rom") && atari_folder;
+    let is_rom = N64.contains(&ext.as_str()) || CART.contains(&ext.as_str()) || is_atari_file;
     is_rom.then_some(ext)
 }
 
@@ -1202,9 +1297,11 @@ fn is_set_name(stem: &str) -> bool {
 fn identify_archive(p: &Path, ext: &str, size: impl FnOnce() -> Option<u64>) -> Option<RomFile> {
     let entries = archive_entries(p, ext)?;
     let names: Vec<&str> = entries.iter().map(|(n, _)| n.as_str()).collect();
-    let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n)).collect();
+    let atari_folder = cartridge_folder_kind(p) == "atari2600";
+    let roms: Vec<String> = names.iter().filter(|n| !markdown_in_archive(p, ext, n)).filter_map(|n| rom_ext(n, atari_folder)).collect();
     let stem = p.file_stem()?.to_str()?.to_string();
     let system = match roms.as_slice() {
+        [inner] if matches!(inner.as_str(), "bin" | "rom") => "atari2600",
         [inner] => system_for(inner),
         [] if !names.is_empty() && folder_kind(p) == "arcade" && is_set_name(&stem) => "arcade",
         [] => archived_disc(p, &entries)?,
@@ -2055,6 +2152,37 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn an_archived_rvz_in_a_wii_folder_is_a_wii_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Wii/Game.7z"), &entries), Some("wii"));
+    }
+
+    #[test]
+    fn an_archived_gcm_in_a_wii_folder_is_a_wii_disc() {
+        let entries = [("Game.gcm".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Wii/Game.zip"), &entries), Some("wii"));
+    }
+
+    #[test]
+    fn an_archived_rvz_in_a_gamecube_folder_is_a_gamecube_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/GameCube/Game.7z"), &entries), Some("gc"));
+    }
+
+    #[test]
+    fn an_archived_rvz_in_no_console_folder_stays_a_gamecube_disc() {
+        let entries = [("Game.rvz".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/Game.7z"), &entries), Some("gc"));
+    }
+
+    #[test]
+    fn an_archived_wbfs_stays_a_wii_disc_in_a_gamecube_folder() {
+        // A .wbfs only ever holds a Wii game, so its type wins over the folder.
+        let entries = [("Game.wbfs".to_string(), 60 << 20)];
+        assert_eq!(archived_disc(Path::new("/roms/GameCube/Game.7z"), &entries), Some("wii"));
+    }
+
+    #[test]
     fn a_7z_with_a_small_iso_is_ignored() {
         // A loose .iso this small isn't taken as a game's disc either.
         let d = tmp("7z-small-iso");
@@ -2551,6 +2679,333 @@ pub(crate) mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    /// A tiny NCSD header (.3ds / .cci): magic at 0x100 and little-endian title ID at 0x108.
+    fn ncsd(id: u64) -> Vec<u8> {
+        let mut b = vec![0u8; 0x200];
+        b[0x100..0x104].copy_from_slice(b"NCSD");
+        b[0x108..0x110].copy_from_slice(&id.to_le_bytes());
+        b
+    }
+
+    /// A tiny NCCH header (.cxi): magic at 0x100, partition ID at 0x108, program ID at 0x118.
+    fn ncch(partition_id: u64, program_id: u64) -> Vec<u8> {
+        let mut b = vec![0u8; 0x200];
+        b[0x100..0x104].copy_from_slice(b"NCCH");
+        b[0x108..0x110].copy_from_slice(&partition_id.to_le_bytes());
+        b[0x118..0x120].copy_from_slice(&program_id.to_le_bytes());
+        b
+    }
+
+    /// A tiny CIA archive: 32-byte header, cert/ticket sections, and a TMD carrying this
+    /// big-endian title ID after its signature block.
+    fn cia(header_size: u32, cert_size: u32, ticket_size: u32, sig_type: u32, id: u64) -> Vec<u8> {
+        let align64 = |n: u32| ((n as usize) + 63) & !63;
+        let sig_block: usize = match sig_type {
+            0x0001_0000 | 0x0001_0003 => 4 + 0x200 + 0x3C,
+            0x0001_0001 | 0x0001_0004 => 4 + 0x100 + 0x3C,
+            0x0001_0002 | 0x0001_0005 => 4 + 0x3C + 0x40,
+            _ => 0x140,
+        };
+        let tmd_size = (sig_block + 0xC4) as u32;
+        let tmd_offset = align64(header_size) + align64(cert_size) + align64(ticket_size);
+        let mut b = vec![0u8; tmd_offset + tmd_size as usize];
+        b[0x00..0x04].copy_from_slice(&header_size.to_le_bytes());
+        b[0x08..0x0C].copy_from_slice(&cert_size.to_le_bytes());
+        b[0x0C..0x10].copy_from_slice(&ticket_size.to_le_bytes());
+        b[0x10..0x14].copy_from_slice(&tmd_size.to_le_bytes());
+        b[tmd_offset..tmd_offset + 4].copy_from_slice(&sig_type.to_be_bytes());
+        b[tmd_offset + sig_block + 0x4C..tmd_offset + sig_block + 0x54].copy_from_slice(&id.to_be_bytes());
+        b
+    }
+
+    #[test]
+    fn a_3ds_and_cci_cartridge_has_its_title_id() {
+        let d = tmp("3ds-ncsd");
+        let dot_3ds = d.join("uprising.3ds");
+        let dot_cci = d.join("uprising.cci");
+        fs::write(&dot_3ds, ncsd(0x0004_0000_0003_0100)).unwrap();
+        fs::write(&dot_cci, ncsd(0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&dot_3ds).as_deref(), Some("0004000000030100"));
+        assert_eq!(copy_id(&dot_cci).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cxi_has_its_program_id() {
+        let d = tmp("3ds-cxi");
+        let p = d.join("game.cxi");
+        // Program ID wins over Partition ID when both are present.
+        fs::write(&p, ncch(0x0004_0000_0000_0001, 0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cxi_falls_back_to_its_partition_id_when_program_id_is_zero() {
+        let d = tmp("3ds-cxi-fallback");
+        let p = d.join("game.cxi");
+        fs::write(&p, ncch(0x0004_0000_0003_0100, 0)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_an_rsa2048_tmd_has_its_title_id() {
+        let d = tmp("3ds-cia-2048");
+        let p = d.join("game.cia");
+        // Non-aligned header, cert and ticket sizes test 64-byte section alignment.
+        fs::write(&p, cia(0x2020, 0xA01, 0x350, 0x0001_0004, 0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_an_rsa4096_tmd_has_its_title_id() {
+        let d = tmp("3ds-cia-4096");
+        let p = d.join("game.cia");
+        fs::write(&p, cia(0x20, 0x55, 0x77, 0x0001_0003, 0x0004_0000_0003_0200)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030200"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_an_ecdsa_tmd_has_its_title_id() {
+        let d = tmp("3ds-cia-ecdsa");
+        let p = d.join("game.cia");
+        fs::write(&p, cia(0x20, 0x13, 0x29, 0x0001_0005, 0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_file_with_bad_magic_has_no_id() {
+        let d = tmp("3ds-bad-magic");
+        let bad_3ds = d.join("bad.3ds");
+        let bad_cxi = d.join("bad.cxi");
+        let mut rom = ncsd(0x0004_0000_0003_0100);
+        rom[0x100..0x104].copy_from_slice(b"NOPE");
+        fs::write(&bad_3ds, &rom).unwrap();
+        fs::write(&bad_cxi, &rom).unwrap();
+        assert_eq!(copy_id(&bad_3ds), None);
+        assert_eq!(copy_id(&bad_cxi), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_truncated_3ds_file_has_no_id() {
+        let d = tmp("3ds-truncated");
+        let tiny_3ds = d.join("tiny.3ds");
+        let short_3ds = d.join("short.3ds");
+        let short_cxi = d.join("short.cxi");
+        let short_cia = d.join("short.cia");
+        let pre_tmd_cia = d.join("pre-tmd.cia");
+        fs::write(&tiny_3ds, [0u8; 0x20]).unwrap();
+        fs::write(&short_3ds, &ncsd(0x0004_0000_0003_0100)[..0x10C]).unwrap();
+        fs::write(&short_cxi, &ncch(0x0004_0000_0003_0100, 0x0004_0000_0003_0100)[..0x118]).unwrap();
+        let full_cia = cia(0x20, 0x40, 0x40, 0x0001_0004, 0x0004_0000_0003_0100);
+        fs::write(&short_cia, &full_cia[..0x100]).unwrap();
+        fs::write(&pre_tmd_cia, &full_cia[..0xB0]).unwrap();
+        assert_eq!(copy_id(&tiny_3ds), None);
+        assert_eq!(copy_id(&short_3ds), None);
+        assert_eq!(copy_id(&short_cxi), None);
+        assert_eq!(copy_id(&short_cia), None);
+        assert_eq!(copy_id(&pre_tmd_cia), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_an_unknown_signature_type_has_no_id() {
+        let d = tmp("3ds-cia-sig");
+        let p = d.join("bad-sig.cia");
+        fs::write(&p, cia(0x20, 0x40, 0x40, 0x0001_9999, 0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&p), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_zero_cert_and_ticket_has_its_title_id() {
+        let d = tmp("3ds-cia-zero-sections");
+        let p = d.join("unsigned.cia");
+        fs::write(&p, cia(0x20, 0, 0, 0x0001_0004, 0x0004_0000_0003_0100)).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_sha1_tmd_signatures_has_its_title_id() {
+        let d = tmp("3ds-cia-sha1");
+        for (name, sig) in [("rsa4096.cia", 0x0001_0000), ("rsa2048.cia", 0x0001_0001), ("ecdsa.cia", 0x0001_0002)] {
+            let p = d.join(name);
+            fs::write(&p, cia(0x20, 0x15, 0x25, sig, 0x0004_0000_0003_0100)).unwrap();
+            assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"), "{name}");
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_out_of_range_header_size_has_no_id() {
+        let d = tmp("3ds-cia-hdr-bounds");
+        let small_hdr = d.join("small-hdr.cia");
+        fs::write(&small_hdr, cia(0x10, 0x40, 0x40, 0x0001_0004, 0x0004_0000_0003_0100)).unwrap();
+        let huge_hdr = d.join("huge-hdr.cia");
+        let mut raw = cia(0x20, 0x40, 0x40, 0x0001_0004, 0x0004_0000_0003_0100);
+        raw[0x00..0x04].copy_from_slice(&0x20000u32.to_le_bytes());
+        fs::write(&huge_hdr, &raw).unwrap();
+        assert_eq!(copy_id(&small_hdr), None);
+        assert_eq!(copy_id(&huge_hdr), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_tmd_size_must_cover_its_title_id() {
+        let d = tmp("3ds-cia-tmd-bounds");
+        let base = cia(0x20, 0x40, 0x40, 0x0001_0004, 0x0004_0000_0003_0100);
+        // RSA-2048 signature block is 0x140 bytes, so Title ID ends at 0x140 + 0x54 = 0x194.
+        for (name, tmd_size, want) in [("zero.cia", 0u32, None), ("one-short.cia", 0x193, None), ("exact.cia", 0x194, Some("0004000000030100"))] {
+            let p = d.join(name);
+            let mut raw = base.clone();
+            raw[0x10..0x14].copy_from_slice(&tmd_size.to_le_bytes());
+            fs::write(&p, &raw).unwrap();
+            assert_eq!(copy_id(&p).as_deref(), want, "{name}");
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_cia_with_max_section_sizes_has_no_id() {
+        let d = tmp("3ds-cia-max");
+        let p = d.join("max.cia");
+        let mut raw = vec![0u8; 0x100];
+        raw[0x00..0x04].copy_from_slice(&0x20u32.to_le_bytes());
+        raw[0x08..0x0C].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[0x0C..0x10].copy_from_slice(&u32::MAX.to_le_bytes());
+        raw[0x10..0x14].copy_from_slice(&0x200u32.to_le_bytes());
+        fs::write(&p, &raw).unwrap();
+        assert_eq!(copy_id(&p), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_signature_starting_with_stfs_magic_still_reads_its_title_id() {
+        let d = tmp("3ds-stfs-collision");
+        let p = d.join("signed.3ds");
+        let mut rom = ncsd(0x0004_0000_0003_0100);
+        rom.resize(STFS_HEADER + 0x100, 0);
+        // Simulate an RSA-2048 signature whose leading bytes collide with Xbox 360 STFS magic.
+        rom[..4].copy_from_slice(b"LIVE");
+        rom[0x360..0x364].copy_from_slice(&0x4D53_07E6u32.to_be_bytes());
+        fs::write(&p, &rom).unwrap();
+        assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uppercase_3ds_extensions_read_their_title_ids() {
+        let d = tmp("3ds-upper");
+        let id = 0x0004_0000_0003_0100;
+        let files = [
+            ("GAME.3DS", ncsd(id)),
+            ("GAME.CCI", ncsd(id)),
+            ("GAME.CXI", ncch(id, id)),
+            ("GAME.CIA", cia(0x20, 0x40, 0x40, 0x0001_0004, id)),
+        ];
+        for (name, bytes) in files {
+            let p = d.join(name);
+            fs::write(&p, &bytes).unwrap();
+            assert_eq!(copy_id(&p).as_deref(), Some("0004000000030100"), "{name}");
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_zipped_3ds_rom_has_no_id() {
+        use std::io::Write;
+        let d = tmp("3ds-zip");
+        let p = d.join("game.zip");
+        let mut z = zip::ZipWriter::new(fs::File::create(&p).unwrap());
+        z.start_file("game.3ds", zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(&ncsd(0x0004_0000_0003_0100)).unwrap();
+        z.finish().unwrap();
+        let app = serde_json::json!({ "copy_ids": ["0004000000030200"] });
+        assert_eq!(copy_id(&p), None);
+        assert!(fits_copy_ids(&app, &p).is_ok());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_file_with_a_zero_title_id_has_no_id() {
+        let d = tmp("3ds-zero-id");
+        let z_3ds = d.join("zero.3ds");
+        let z_cxi = d.join("zero.cxi");
+        let z_cia = d.join("zero.cia");
+        fs::write(&z_3ds, ncsd(0)).unwrap();
+        fs::write(&z_cxi, ncch(0, 0)).unwrap();
+        fs::write(&z_cia, cia(0x20, 0x40, 0x40, 0x0001_0004, 0)).unwrap();
+        assert_eq!(copy_id(&z_3ds), None);
+        assert_eq!(copy_id(&z_cxi), None);
+        assert_eq!(copy_id(&z_cia), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_title_id_fits_only_its_listed_id() {
+        let d = tmp("3ds-fits");
+        let p = d.join("game.3ds");
+        fs::write(&p, ncsd(0x0004_0000_000A_BC00)).unwrap();
+        let listed = serde_json::json!({ "copy_ids": ["00040000000abc00"] });
+        let other = serde_json::json!({ "copy_ids": ["00040000000DEF00"] });
+        assert!(fits_copy_ids(&listed, &p).is_ok());
+        assert_eq!(fits_copy_ids(&other, &p), Err("00040000000ABC00".to_string()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_update_or_dlc_cia_is_refused_for_the_base_game() {
+        let d = tmp("3ds-update-dlc");
+        let update = d.join("update.cia");
+        let dlc = d.join("dlc.cia");
+        fs::write(&update, cia(0x20, 0x40, 0x40, 0x0001_0004, 0x0004_000E_0003_0100)).unwrap();
+        fs::write(&dlc, cia(0x20, 0x40, 0x40, 0x0001_0004, 0x0004_008C_0003_0100)).unwrap();
+        let base = serde_json::json!({ "copy_ids": ["0004000000030100"] });
+        assert_eq!(fits_copy_ids(&base, &update), Err("0004000E00030100".to_string()));
+        assert_eq!(fits_copy_ids(&base, &dlc), Err("0004008C00030100".to_string()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_scanned_3ds_copy_is_filtered_by_copy_ids() {
+        let d = tmp("3ds-scan");
+        let p = d.join("SkyRacer 3D (USA).3ds");
+        let mut rom = ncsd(0x0004_0000_000A_BC00);
+        rom.resize(8 * 1024, 0);
+        fs::write(&p, &rom).unwrap();
+        let found = scan(&[d.clone()]);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].system, "3ds");
+        let matching = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000ABC00"] }] });
+        let wrong = serde_json::json!({ "apps": [{ "id": "skyracer3d", "game": "SkyRacer 3D", "origin": "3ds", "copy_ids": ["00040000000DEF00"] }] });
+        assert_eq!(match_catalog(&matching, &found).get("skyracer3d").map(|r| r.path.clone()), Some(p.clone()));
+        assert!(known_dump(&matching["apps"][0], &p));
+        assert!(match_catalog(&wrong, &found).is_empty());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn check_copy_verifies_a_3ds_copy_against_check_ids() {
+        let d = tmp("3ds-check-copy");
+        let p = d.join("game.3ds");
+        fs::write(&p, ncsd(0x0004_0000_000A_BC00)).unwrap();
+        let copy_for = |id: &str| crate::profile::GameCopy {
+            kind: "iso".into(),
+            check: crate::profile::Check { ids: vec![id.into()], ..Default::default() },
+            ..Default::default()
+        };
+        assert!(crate::profile::check_copy(&copy_for("00040000000abc00"), &p).is_ok());
+        let err = crate::profile::check_copy(&copy_for("00040000000DEF00"), &p).unwrap_err();
+        assert!(err.contains("00040000000ABC00"), "{err}");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn an_nsp_that_says_nothing_has_no_id() {
         let d = tmp("switch-none");
@@ -2821,10 +3276,11 @@ pub(crate) mod tests {
     #[test]
     fn the_folder_names_listed_are_the_ones_the_scanner_reads() {
         let names = folder_names();
+        assert!(names.contains(&("atari2600", "atari 2600")));
         assert!(names.contains(&("saturn", "saturn")));
         assert!(names.contains(&("x360", "xbox 360")));
         assert!(names.contains(&("switch2", "switch 2")));
-        assert_eq!(names.len(), FOLDER_WORDS.len() + SWITCH_FOLDERS.len());
+        assert_eq!(names.len(), FOLDER_WORDS.len() + CART_FOLDER_WORDS.len() + SWITCH_FOLDERS.len());
     }
 
     #[test]
@@ -2957,6 +3413,55 @@ pub(crate) mod tests {
         let listed = vec![PathBuf::from("/mnt/other")];
         let with = rom_dirs_with(&listed, Path::new("/home/me/Games/ROMs"));
         assert_eq!(with, vec![PathBuf::from("/mnt/other"), PathBuf::from("/home/me/Games/ROMs")]);
+    }
+
+    #[test]
+    fn scans_atari_2600_cartridges_and_keeps_generic_bin_files_out() {
+        let root = tmp("cart-roms");
+        let atari = root.join("Atari 2600");
+        fs::create_dir_all(&atari).unwrap();
+        fs::write(root.join("Pitfall.a26"), vec![0; 2048]).unwrap();
+        fs::write(atari.join("Adventure.rom"), vec![0; 4096]).unwrap();
+        fs::write(atari.join("Asteroids.bin"), vec![0; 2048]).unwrap();
+        fs::write(root.join("Generic.rom"), vec![0; 4096]).unwrap();
+        fs::write(root.join("Too Small.a26"), vec![0; 2047]).unwrap();
+        fs::write(root.join("Unsorted.bin"), vec![0; 4096]).unwrap();
+
+        let found = scan(&[root.clone()]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert!(found.iter().all(|rom| rom.system == "atari2600"));
+        assert!(found.iter().all(|rom| fits(rom, "atari2600")));
+        assert!(found.iter().all(|rom| !fits(rom, "nes")));
+        assert!(!found.iter().any(|rom| matches!(rom.title.as_str(), "Too Small" | "Unsorted" | "Generic")));
+    }
+
+    #[test]
+    fn an_atari_2600_archive_uses_the_console_folder_for_bin_files() {
+        let root = tmp("cart-archive");
+        let roms = root.join("Atari 2600");
+        fs::create_dir_all(&roms).unwrap();
+        let atari_zip = roms.join("Asteroids.zip");
+        write_zip(&atari_zip, &["Asteroids.bin"]);
+        let generic = root.join("Generic.zip");
+        write_zip(&generic, &["Generic.bin"]);
+        let generic_rom = root.join("GenericRom.zip");
+        write_zip(&generic_rom, &["Generic.rom"]);
+        let found = scan(&[root.clone()]);
+        let _ = fs::remove_dir_all(&root);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].system, "atari2600");
+        assert_eq!(found[0].title, "Asteroids");
+    }
+
+    #[test]
+    fn atari_cart_folders_do_not_change_disc_detection() {
+        for folder in ["Atari 2600", "atari2600", "VCS", "Atari VCS", "2600"] {
+            let path = PathBuf::from(format!("/roms/{folder}/Game.bin"));
+            assert_eq!(cartridge_folder_kind(&path), "atari2600", "{folder}");
+            assert_eq!(folder_kind(&path), "", "{folder}");
+            assert_eq!(folder_kind(&path.with_extension("chd")), "", "{folder}");
+        }
     }
 
     #[test]

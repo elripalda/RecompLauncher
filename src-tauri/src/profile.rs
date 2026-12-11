@@ -119,6 +119,10 @@ pub struct Prepare {
     /// runs again from there without the copy: then the arguments with {game} are left out.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub keeps_copy: bool,
+    /// The installed build is the Windows one, as the profile's own `windows_build`, so the step
+    /// picks the same kind of program Play starts. Supplied by the launcher, never a manifest.
+    #[serde(skip)]
+    pub windows_build: Option<bool>,
 }
 
 /// A path or a list of them; anything else is nothing.
@@ -260,11 +264,12 @@ impl Prepare {
         !cfg!(windows) && self.program_in(install).is_some_and(|e| crate::proton::is_windows_program(&e))
     }
 
-    /// Its program in the game's folder: a name it gives, or on Linux and Mac the native build by
-    /// the same name (a release's Game-nightly-4-x86_64.AppImage for "Game.AppImage"), as Play
-    /// finds the game's own program.
+    /// Its program in the game's folder: a name it gives (one made for the installed build first,
+    /// as Play picks), or on Linux and Mac the native build by the same name (a release's
+    /// Game-nightly-4-x86_64.AppImage for "Game.AppImage"), as Play finds the game's own program.
     pub fn program_in(&self, install: &Path) -> Option<PathBuf> {
-        let named = self.program.iter().find_map(|p| named_program(install.join(p)));
+        let windows_build = self.windows_build.unwrap_or(cfg!(windows));
+        let named = listed_program(install, &self.program, windows_build).map(|(_, p)| p);
         if named.is_some() || cfg!(windows) {
             return named;
         }
@@ -490,8 +495,8 @@ pub struct Check {
     #[serde(default)]
     pub n64_rev: Option<u8>,
     /// The disc or cartridge IDs it reads (`GZ2E01`, or `GZ2` for every region): a GameCube or
-    /// Wii disc's, an N64, DS or Game Boy Advance cartridge's game code, a PlayStation disc's
-    /// serial (crate::roms::copy_id).
+    /// Wii disc's, an N64, DS or Game Boy Advance cartridge's game code, a 3DS game's title ID,
+    /// a PlayStation disc's serial (crate::roms::copy_id).
     #[serde(default)]
     pub ids: Vec<String>,
 }
@@ -1065,6 +1070,23 @@ pub fn named_program(path: PathBuf) -> Option<PathBuf> {
         return None;
     }
     crate::macos::bundle_executable(&path, crate::assets::arch_now())
+}
+
+/// Which of the programs a profile lists (`start.program`, `prepare.program`) runs, with its place
+/// in the list. A release for every system lists one per system (`["Setup.cmd", "setup.sh"]`), so
+/// of those in the folder the first made for the build here runs: a Windows one for a Windows
+/// build (on Windows, or through Proton), any other for a native one. With none of that kind, the
+/// first one there runs (a Windows program through Proton on Linux).
+pub fn listed_program(install: &Path, names: &[String], windows_build: bool) -> Option<(usize, PathBuf)> {
+    let found: Vec<(usize, PathBuf)> = names.iter().enumerate().filter_map(|(i, n)| named_program(install.join(n)).map(|p| (i, p))).collect();
+    made_for_build(found, windows_build)
+}
+
+/// Of the listed programs found in a folder, in list order, the first made for the build (see
+/// `listed_program`), else the first.
+pub fn made_for_build<T>(found: Vec<(T, PathBuf)>, windows_build: bool) -> Option<(T, PathBuf)> {
+    let made_for = found.iter().position(|(_, p)| crate::proton::is_windows_program(p) == windows_build).unwrap_or(0);
+    found.into_iter().nth(made_for)
 }
 
 /// The native twin of a program a profile names, looked for in the folder that name points into.
@@ -1883,7 +1905,7 @@ impl Profile {
         let s = self.start.as_ref()?;
         let twin = || if cfg!(windows) { None } else { s.program.iter().find_map(|p| twin_beside(install, p)) };
         let program = (if windows_build { None } else { twin() })
-            .or_else(|| s.program.iter().find_map(|p| named_program(install.join(p))))
+            .or_else(|| listed_program(install, &s.program, windows_build).map(|(_, p)| p))
             .or_else(twin)?;
         // A .NET app host on Linux needs the start script a release ships with it (see
         // `through_start_script`), whether the profile named the Windows program or the host itself.
@@ -5225,6 +5247,107 @@ mod proton_step_tests {
         let paths = BTreeMap::from([("disc".to_string(), PathBuf::from("/home/me/Games/disc.iso"))]);
         assert_eq!(step("Builder.exe").with_inputs(&paths, true).args, [r"--disc=Z:\home\me\Games\disc.iso"]);
         assert_eq!(step("builder.sh").with_inputs(&paths, false).args, ["--disc=/home/me/Games/disc.iso"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// One release for every system lists a program for each (Setup.cmd and setup.sh):
+/// the one made for the build here runs, on start and on the setup step alike.
+#[cfg(test)]
+mod listed_program_tests {
+    use super::*;
+
+    fn folder(n: &str, files: &[&str]) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-listed-{n}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for f in files {
+            std::fs::write(d.join(f), b"#!/bin/sh\n").unwrap();
+        }
+        d
+    }
+
+    fn names(list: &[&str]) -> Vec<String> {
+        list.iter().map(|n| n.to_string()).collect()
+    }
+
+    #[test]
+    fn a_windows_build_runs_the_windows_program_of_the_list() {
+        let d = folder("win", &["setup.sh", "Setup.cmd"]);
+        let got = listed_program(&d, &names(&["setup.sh", "Setup.cmd"]), true);
+        assert_eq!(got, Some((1, d.join("Setup.cmd"))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_native_build_runs_the_native_program_of_the_list() {
+        let d = folder("native", &["Setup.cmd", "setup.sh"]);
+        let got = listed_program(&d, &names(&["Setup.cmd", "setup.sh"]), false);
+        assert_eq!(got, Some((1, d.join("setup.sh"))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_native_build_with_only_a_windows_program_still_runs_it() {
+        let d = folder("only-win", &["Setup.cmd"]);
+        let got = listed_program(&d, &names(&["Setup.cmd", "setup.sh"]), false);
+        assert_eq!(got, Some((0, d.join("Setup.cmd"))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_native_programs_run_in_list_order() {
+        let d = folder("order", &["Setup.cmd", "first.sh", "second.sh"]);
+        let got = listed_program(&d, &names(&["Setup.cmd", "second.sh", "first.sh"]), false);
+        assert_eq!(got, Some((1, d.join("second.sh"))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_program_not_in_the_folder_is_passed_over() {
+        let d = folder("missing", &["setup.sh"]);
+        let got = listed_program(&d, &names(&["Setup.cmd", "setup.sh"]), true);
+        assert_eq!(got, Some((1, d.join("setup.sh"))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_setup_step_runs_the_program_made_for_this_system() {
+        let d = folder("prepare", &["Setup.cmd", "setup.sh"]);
+        let step = Prepare { program: names(&["Setup.cmd", "setup.sh"]), ..Default::default() };
+        let want = if cfg!(windows) { "Setup.cmd" } else { "setup.sh" };
+        assert_eq!(step.program_in(&d), Some(d.join(want)));
+        assert!(!step.through_proton(&d));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn play_starts_the_program_made_for_this_system() {
+        let d = folder("start", &["run.sh", "Game.exe"]);
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["run.sh","Game.exe"]}}"#).unwrap();
+        let native_build = !cfg!(windows);
+        let (exe, _) = p.command_for(&d, None, &BTreeMap::new(), !native_build).unwrap();
+        let want = if cfg!(windows) { "Game.exe" } else { "run.sh" };
+        assert_eq!(exe, d.join(want));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_windows_build_starts_the_windows_program_even_listed_second() {
+        let d = folder("start-win", &["run.sh", "Game.exe"]);
+        let p: Profile = serde_json::from_str(r#"{"format":1,"start":{"program":["run.sh","Game.exe"]}}"#).unwrap();
+        let (exe, _) = p.command_for(&d, None, &BTreeMap::new(), true).unwrap();
+        assert_eq!(exe, d.join("Game.exe"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_setup_step_picks_the_same_kind_as_the_installed_build() {
+        let d = folder("prepare-build", &["Setup.cmd", "setup.sh"]);
+        let step = |windows_build| Prepare { program: names(&["setup.sh", "Setup.cmd"]), windows_build: Some(windows_build), ..Default::default() };
+        assert_eq!(step(true).program_in(&d), Some(d.join("Setup.cmd")));
+        assert_eq!(step(true).through_proton(&d), !cfg!(windows));
+        assert_eq!(step(false).program_in(&d), Some(d.join("setup.sh")));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

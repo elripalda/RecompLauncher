@@ -131,7 +131,7 @@ async function updateBuildModal(id) {
   const job = S.setupJobs && S.setupJobs[id];
   if (job) {
     const step = job.step || 'setup';
-    Object.assign(SU, { stage: 'run', step, steps: { [step]: Object.assign({}, job) }, ev: job, at: Date.now(), extras: !!job.extras, path: job.text || '' });
+    Object.assign(SU, { stage: 'run', step, steps: jobSteps(Object.assign({}, job, { step })), ev: job, at: Date.now(), extras: !!job.extras, path: job.copy || '' });
   }
   const s = document.createElement('div');
   s.className = 'scrim';

@@ -547,6 +547,21 @@ mod tests {
     }
 
     #[test]
+    fn a_save_upload_that_cant_start_leaves_the_site_online() {
+        let _one = SITE.lock().unwrap_or_else(|e| e.into_inner());
+        // The address the cloud's launcher API calls are gated by, as cloud::post sends them.
+        let (start, list) = (crate::cloud::post_gate("save-start"), format!("{}/pc-catalog.json", base()));
+        went_well(&list);
+        for _ in 0..4 {
+            went_badly_as(&start, None, Instant::now(), true);
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!offline(), "an upload that can't start isn't the site being down");
+        assert!(!resting(&list, false), "the list, account and updates carry on");
+        went_well(&start);
+    }
+
+    #[test]
     fn the_site_rests_five_minutes_at_most() {
         let _one = SITE.lock().unwrap_or_else(|e| e.into_inner());
         let list = format!("{}/pc-catalog.json", base());

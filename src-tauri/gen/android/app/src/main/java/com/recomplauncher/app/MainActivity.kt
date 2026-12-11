@@ -11,6 +11,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 
 class MainActivity : TauriActivity() {
   // The phone layout draws under the clock bar and beside the camera hole itself, and fades what
@@ -26,6 +32,23 @@ class MainActivity : TauriActivity() {
   // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
   // it's made, and again whenever the window comes back to the front.
   private var web: WebView? = null
+  // A foldable's folds: how many the screen has open in front of the player (two on a TriFold opened
+  // all the way, one on an open Fold), and, while it stands half-open with the fold running across
+  // (Flex mode), where that fold is, in the window's pixels (top and bottom). The page asks with
+  // ScreenPlugin.insets and is told when they change, like the edges.
+  var folds = 0
+  var foldAt: IntArray? = null
+  private var foldWatch: WindowInfoTrackerCallbackAdapter? = null
+  private val foldSeen = Consumer<WindowLayoutInfo> { info ->
+    val all = info.displayFeatures.filterIsInstance<FoldingFeature>()
+    val half = all.firstOrNull { it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL }
+    val at = half?.let { intArrayOf(it.bounds.top, it.bounds.bottom) }
+    if (all.size != folds || !(at contentEquals foldAt)) {
+      folds = all.size
+      foldAt = at
+      onInsets?.invoke()
+    }
+  }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -68,6 +91,18 @@ class MainActivity : TauriActivity() {
       onInsets?.invoke()
       insets
     }
+  }
+
+  // Only while the window is on screen: a phone with no fold never hears anything.
+  override fun onStart() {
+    super.onStart()
+    val w = foldWatch ?: WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also { foldWatch = it }
+    w.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), foldSeen)
+  }
+
+  override fun onStop() {
+    foldWatch?.removeWindowLayoutInfoListener(foldSeen)
+    super.onStop()
   }
 
   override fun onWindowFocusChanged(hasFocus: Boolean) {
