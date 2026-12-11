@@ -1802,8 +1802,7 @@ fn tracker(app: &AppHandle, t: Option<Value>) {
         };
         if show {
             place_toast(&a, &w);
-            let _ = w.set_ignore_cursor_events(true);
-            let _ = w.show();
+            reveal_toast(&w);
         }
         let _ = a.emit_to("toast", "ach-tracker", t.unwrap_or(Value::Null));
         if !show && TOASTS.lock().unwrap().is_empty() {
@@ -2473,10 +2472,17 @@ pub fn toast(app: &AppHandle, mut card: Value) {
             },
         };
         place_toast(&a, &w);
-        let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
+        reveal_toast(&w);
         let _ = a.emit_to("toast", "ach-toast", json!({}));
     });
+}
+
+/// Puts the toast window on screen, letting clicks through it. Shown first: on Linux, letting
+/// clicks through takes the window's GDK window, which a window built hidden only has once it's
+/// shown, and asking before that aborted the launcher.
+fn reveal_toast(w: &tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.set_ignore_cursor_events(true);
 }
 
 fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
