@@ -86,3 +86,15 @@ test('a crash in the game itself offers no Send It to Ripalda', async () => {
   const w = await crashWindow(-1073741819, 120, ['fatal error'], { id: 'g', repo: 'dev/game' });
   assert.ok(!w.html.includes('data-x="send"'));
 });
+
+// #1253: a runtime prints its memory status line after every fatal error, here a missing font.
+const memoryStatus = '[host] fatal: memory commit: this process 944 MB, the system 2000 of 16000 MB';
+test('a runtime\'s memory status line after another fatal error is not running out of memory', async () => {
+  const w = await crashWindow(70, 5, ['FATAL: nn::pl::GetSharedFontSize(0) (from 0x1234): no shared font at fonts/0-standard.bfttf', memoryStatus]);
+  assert.ok(!w.html.includes('Your PC ran out of memory'));
+});
+
+test('the same runtime failing to commit its heap is running out of memory', async () => {
+  const w = await crashWindow(70, 5, ['FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
+  assert.ok(w.html.includes('Your PC ran out of memory'));
+});
