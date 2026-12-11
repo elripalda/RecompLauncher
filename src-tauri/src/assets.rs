@@ -400,19 +400,34 @@ pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
 }
 
-/// The build an update installs for a player who had `had`, or None for the usual pick (`usual`).
+/// How many kinds of build `all` has, 32-bit or not alike: a 32-bit copy alone isn't worth asking
+/// about (Change Build has it).
+pub fn forms(all: &[&Asset], os: &str) -> usize {
+    all.iter().map(|a| describe(&a.name, os).trim_start_matches("32-Bit ").to_lowercase()).collect::<std::collections::HashSet<_>>().len()
+}
+
+/// Whether the player chose `had` over the usual pick of the release it came from (`old`): a
+/// playtest or 32-bit build they picked by hand. A build the launcher chose itself (the only one
+/// there was) isn't theirs to keep. False when that release has no usual pick to compare with.
+pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>, had: &str) -> bool {
+    pick(old, os, arch, pattern).is_some_and(|a| a.name != had)
+}
+
+/// The build an update installs for a player who had `had`, or None for the usual pick.
 /// It follows what they had when there's a choice to follow: several builds fit equally
-/// (`choices`), they come in different forms (`forms`), or the build they had is here again and
-/// isn't the usual pick (a playtest or 32-bit build they chose by hand), which the usual pick
-/// would quietly trade for another. Of the same kind as theirs first, then the closest name.
-pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, usual: &str, had: &str, os: &str) -> Option<&'a Asset> {
+/// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
+/// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
+/// Their build again (the same name but the version) first; else of the same kind, the closest name.
+pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
     let had_bare = unversioned(had);
-    let theirs_again = all.iter().any(|a| a.name != usual && unversioned(&a.name) == had_bare);
-    if choices < 2 && forms < 2 && !theirs_again {
+    let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
+    if choices < 2 && forms < 2 && !(by_hand && again.is_some()) {
         return None;
     }
-    let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
-    most_like(if same.is_empty() { all } else { &same }, had)
+    again.or_else(|| {
+        let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
+        most_like(if same.is_empty() { all } else { &same }, had)
+    })
 }
 
 /// The files a list's name pattern means in this release. A name with no wildcards that isn't
@@ -672,26 +687,57 @@ mod tests {
     }
 
     /// A release with a plain and a playtest build of one kind (both portable).
-    fn plain_and_playtest() -> Vec<Asset> {
-        release(&["Game-v1.0.4-playtest-windows-x64.zip", "Game-v1.0.4-windows-x64.zip"])
+    fn plain_and_playtest(v: &str) -> Vec<Asset> {
+        release(&[&format!("Game-v{v}-playtest-windows-x64.zip"), &format!("Game-v{v}-windows-x64.zip")])
     }
 
-    /// The build an update to `rel` installs on Windows for a player who had `had`.
-    fn update_from(rel: &[Asset], had: &str) -> String {
-        let all = all_for(rel, "windows", "x64", None);
-        let choices = choices(rel, "windows", "x64", None).len();
-        let usual = pick(rel, "windows", "x64", None).unwrap();
-        for_update(&all, choices, 1, &usual.name, had, "windows").unwrap_or(usual).name.clone()
+    /// The build an update from `old` to `new` installs on Windows x64 for a player who had
+    /// `had`, as install decides it.
+    fn update_from(old: &[Asset], new: &[Asset], had: &str) -> String {
+        let (os, arch) = ("windows", "x64");
+        let all = all_for(new, os, arch, None);
+        let choices = choices(new, os, arch, None).len();
+        let by_hand = picked_by_hand(old, os, arch, None, had);
+        let usual = pick(new, os, arch, None).unwrap();
+        for_update(&all, choices, forms(&all, os), by_hand, had, os).unwrap_or(usual).name.clone()
     }
 
     #[test]
     fn an_update_keeps_the_playtest_build_the_player_had() {
-        assert_eq!(update_from(&plain_and_playtest(), "Game-v1.0.3-playtest-windows-x64.zip"), "Game-v1.0.4-playtest-windows-x64.zip");
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-playtest-windows-x64.zip");
     }
 
     #[test]
     fn an_update_keeps_the_plain_build_the_player_had() {
-        assert_eq!(update_from(&plain_and_playtest(), "Game-v1.0.3-windows-x64.zip"), "Game-v1.0.4-windows-x64.zip");
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn a_playtest_build_that_was_the_only_one_isnt_kept() {
+        // The launcher installed the playtest build itself, the only one; the next release has a plain one too.
+        let old = release(&["Game-v1.0.3-playtest-windows-x64.zip"]);
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&old, &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_a_32_bit_build_picked_by_hand() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-x64-windows.zip"), &format!("Game-v{v}-i686-windows.zip")]);
+        let had = "Game-v1.0.3-i686-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-i686-windows.zip");
+        let had = "Game-v1.0.3-x64-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-x64-windows.zip");
+    }
+
+    #[test]
+    fn an_update_takes_the_same_build_over_a_longer_variant() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-windows-x64-vulkan.zip"), &format!("Game-v{v}-windows-x64.zip")]);
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+        let had = "Game-v1.0.3-windows-x64-vulkan.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64-vulkan.zip");
     }
 
     fn a(n: &str) -> Asset {

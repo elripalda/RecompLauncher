@@ -567,16 +567,25 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // one most like what they had, or they're asked once, with the usual pick first.
     let choices = if os_new { assets::choices(&named, os, arch, None) } else { assets::choices(&rel.assets, os, arch, pattern) };
     let all = if os_new { assets::all_for(&named, os, arch, None) } else { assets::all_for(&rel.assets, os, arch, pattern) };
-    // Kinds of build, 32-bit or not alike: a 32-bit copy alone isn't worth asking about (Change Build has it).
-    let forms = all.iter().map(|a| assets::describe(&a.name, os).trim_start_matches("32-Bit ").to_lowercase()).collect::<std::collections::HashSet<_>>().len();
+    let forms = assets::forms(&all, os);
     let had = st.lib.lock().unwrap().installed.get(id).map(|g| g.asset.clone()).filter(|a| !a.is_empty());
     match (file.as_deref(), had) {
         (Some(f), _) => {
             asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
         }
         (None, Some(h)) => {
-            // Updates follow the build the player had: of the same kind first, then the closest name.
-            if let Some(a) = assets::for_update(&all, choices.len(), forms, &asset.name, &h, os) {
+            // Updates follow the build the player had: the same one again first, then of the same
+            // kind, the closest name. One the launcher picked itself (the usual pick of the release
+            // they had) isn't followed on its own; one they chose over it is. Their release gone
+            // from the list: not followed on its own.
+            let by_hand = release_on(&rels, &have).is_some_and(|r| {
+                if os_new {
+                    assets::picked_by_hand(&named_for(&r.assets, os), os, arch, None, &h)
+                } else {
+                    assets::picked_by_hand(&r.assets, os, arch, pattern, &h)
+                }
+            });
+            if let Some(a) = assets::for_update(&all, choices.len(), forms, by_hand, &h, os) {
                 asset = a.clone();
             }
         }
