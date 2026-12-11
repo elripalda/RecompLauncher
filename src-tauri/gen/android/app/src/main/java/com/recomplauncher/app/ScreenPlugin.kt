@@ -140,6 +140,11 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
       ret.put("right", (px[1] / density).toDouble())
       ret.put("bottom", (px[2] / density).toDouble())
       ret.put("left", (px[3] / density).toDouble())
+      // A foldable's folds, and where a half-open one folds (Flex mode), from the top of the window.
+      ret.put("folds", main?.folds ?: 0)
+      val fold = main?.foldAt
+      ret.put("foldTop", if (fold != null) (fold[0] / density).toDouble() else 0.0)
+      ret.put("foldBottom", if (fold != null) (fold[1] / density).toDouble() else 0.0)
       invoke.resolve(ret)
     }
   }

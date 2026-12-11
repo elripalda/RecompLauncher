@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 /// Consoles by the words people use for them: (id, name, words).
 pub const CONSOLES: &[(&str, &str, &[&str])] = &[
     ("n64", "Nintendo 64", &["nintendo 64", "n64"]),
+    ("atari2600", "Atari 2600", &["atari 2600", "atari2600", "atari vcs", "atari vcs 2600", "vcs", "2600"]),
     ("x360", "Xbox 360", &["xbox 360", "xbox360", "x360"]),
     // Before Xbox: at the same spot, the first in this list wins ("Xbox Series X" isn't the original Xbox).
     ("xseries", "Xbox Series X|S", &["xbox series x|s", "xbox series x/s", "xbox series x", "xbox series s", "xbox series", "series x|s"]),
@@ -385,6 +386,9 @@ mod tests {
         assert_eq!(console_of(&[], "A PC port of Doom. iOS version planned", ""), None);
         assert_eq!(console_of(&["ios-version".into()], "", ""), Some("mobile"));
         assert_eq!(console_of(&[], "a snes game", ""), Some("snes"));
+        assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
+        assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
     }
 
     #[test]

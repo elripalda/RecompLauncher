@@ -11,6 +11,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
+import androidx.window.java.layout.WindowInfoTrackerCallbackAdapter
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 
 class MainActivity : TauriActivity() {
   // The phone layout draws under the clock bar and beside the camera hole itself, and fades what
@@ -30,6 +36,23 @@ class MainActivity : TauriActivity() {
   // shows there while the launcher is in front (SecondScreen.kt). Made on first use, once the
   // activity can reach Android's services.
   val second: SecondScreen by lazy { SecondScreen(this) }
+  // A foldable's folds: how many the screen has open in front of the player (two on a TriFold opened
+  // all the way, one on an open Fold), and, while it stands half-open with the fold running across
+  // (Flex mode), where that fold is, in the window's pixels (top and bottom). The page asks with
+  // ScreenPlugin.insets and is told when they change, like the edges.
+  var folds = 0
+  var foldAt: IntArray? = null
+  private var foldWatch: WindowInfoTrackerCallbackAdapter? = null
+  private val foldSeen = Consumer<WindowLayoutInfo> { info ->
+    val all = info.displayFeatures.filterIsInstance<FoldingFeature>()
+    val half = all.firstOrNull { it.state == FoldingFeature.State.HALF_OPENED && it.orientation == FoldingFeature.Orientation.HORIZONTAL }
+    val at = half?.let { intArrayOf(it.bounds.top, it.bounds.bottom) }
+    if (all.size != folds || !(at contentEquals foldAt)) {
+      folds = all.size
+      foldAt = at
+      onInsets?.invoke()
+    }
+  }
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
@@ -74,13 +97,18 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  // Only while the window is on screen: a phone with no fold never hears anything. A handheld's second
+  // screen shows the launcher's page while the launcher is in front.
   override fun onStart() {
     super.onStart()
+    val w = foldWatch ?: WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also { foldWatch = it }
+    w.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), foldSeen)
     second.start()
   }
 
   // A game started (or the player left): the small screen is free for it.
   override fun onStop() {
+    foldWatch?.removeWindowLayoutInfoListener(foldSeen)
     second.stop()
     super.onStop()
   }
