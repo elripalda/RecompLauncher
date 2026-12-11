@@ -527,8 +527,41 @@ mod tests {
         let game = Game { id: "blue".into(), name: "Blue".into(), args: vec!["--data={data}/build".into(), "--root={install}".into()], ..Default::default() };
         let mut args = vec![];
         add_args(&mut args, &game, install, None, &BTreeMap::new(), false);
-        let data = crate::profile::data_dir(install).join("build");
-        assert_eq!(args, [format!("--data={}", data.display()), "--root=/games/blue".to_string()]);
+        // `/build` stays as written: only {data} itself is this system's path.
+        let data = crate::profile::data_dir(install);
+        assert_eq!(args, [format!("--data={}/build", data.display()), format!("--root={}", install.display())]);
+    }
+
+    #[test]
+    fn a_games_own_args_get_the_players_copy() {
+        let install = Path::new("/games/blue");
+        let copy = Path::new("/roms/blue.gb");
+        let game = Game { id: "blue".into(), name: "Blue".into(), args: vec!["{game}".into(), "--rom={game}".into()], ..Default::default() };
+        let mut args = vec![];
+        add_args(&mut args, &game, install, Some(copy), &BTreeMap::new(), false);
+        assert_eq!(args, [copy.display().to_string(), format!("--rom={}", copy.display())]);
+    }
+
+    #[test]
+    fn a_games_copy_and_files_are_windows_paths_under_proton_as_in_start_args() {
+        let install = Path::new("/games/blue");
+        let copy = Path::new("/roms/blue.gb");
+        let paths = BTreeMap::from([("save".to_string(), std::path::PathBuf::from("/saves/blue.sav"))]);
+        let written = ["{game}", "--save={input:save}", "--data={data}", "--root={install}"];
+        let game = Game { id: "blue".into(), name: "Blue".into(), args: written.iter().map(|a| a.to_string()).collect(), ..Default::default() };
+        let mut args = vec![];
+        add_args(&mut args, &game, install, Some(copy), &paths, true);
+        // {game} and {input:...} become Z:\ paths; {data} and {install} stay as they are.
+        let data = crate::profile::data_dir(install);
+        assert_eq!(args, [r"Z:\roms\blue.gb".to_string(), r"--save=Z:\saves\blue.sav".to_string(), format!("--data={}", data.display()), format!("--root={}", install.display())]);
+        // The same args written as start.args come out the same: filled under WineFill, then their files.
+        let start: Vec<String> = {
+            let _w = crate::profile::WineFill::new(true);
+            written.iter().map(|a| crate::profile::fill(a, install, Some(copy))).collect()
+        };
+        assert_eq!(args, crate::inputs::arguments(&start, &paths, true));
+        // Filling is back to native paths once the game's args are done.
+        assert_eq!(crate::profile::fill("{game}", install, Some(copy)), copy.display().to_string());
     }
 
     #[test]
