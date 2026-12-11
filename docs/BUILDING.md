@@ -402,7 +402,9 @@ the page in `ui/`, the Android project, dependencies and app settings), or when 
 made for Windows, Linux or Mac can break the Android app, so it's checked there too; files only the PC
 builds use (installers, Linux and Mac setup) don't start it. It keeps the APK for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
-the app's log into the job's log (`.github/scripts/android-smoke.sh`).
+the app's log into the job's log (`.github/scripts/android-smoke.sh`). The job fails when the app
+doesn't stay open: a Java crash, a Rust panic, Android closing it or finding it stuck. If the emulator
+itself stops answering, that's a warning, not a failure.
 
 ## Pull request builds
 
