@@ -56,21 +56,37 @@ fn has_word(text: &str, word: &str) -> bool {
 
 /// The console a repo's words point at: topics first, then its description, then its README.
 pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<&'static str> {
-    let topics = topics.iter().map(|t| t.replace('-', " ")).collect::<Vec<_>>().join(" , ").to_lowercase();
+    let topic_list = topics.iter().map(|t| t.replace('-', " ").to_lowercase()).collect::<Vec<_>>();
+    let topics = topic_list.join(" , ");
     let readme_top: String = readme.chars().take(3000).collect();
-    // Words that mean other things in a sentence count only as topics.
+    // Words that mean other things in a sentence count only as topics, and only as a whole topic
+    // ("gta-vcs" is a GTA game, "ryzen-2600" a processor).
     // "2600" is a number (a Ryzen 5 2600) and "vcs" a version control system until a topic says so.
     let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version", "vcs", "2600"];
+    // Where a whole topic equal to `w` starts in the joined topics.
+    let whole_topic_at = |w: &str| {
+        let mut at = 0;
+        for t in &topic_list {
+            if t == w {
+                return Some(at);
+            }
+            at += t.len() + " , ".len();
+        }
+        None
+    };
     for (n, text) in [topics, description.to_lowercase(), readme_top.to_lowercase()].into_iter().enumerate() {
         // The earliest mention wins ("a PS2 game, also on GameCube" is a PS2 recomp).
         let mut best: Option<(usize, &str)> = None;
         for (id, _, words) in CONSOLES {
             for w in *words {
-                if n > 0 && unsure.contains(w) {
-                    continue;
-                }
-                if has_word(&text, w) {
-                    let at = text.find(w).unwrap_or(usize::MAX);
+                let found = if !unsure.contains(w) {
+                    has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
+                } else if n == 0 {
+                    whole_topic_at(w)
+                } else {
+                    None
+                };
+                if let Some(at) = found {
                     if best.map(|(b, _)| at < b).unwrap_or(true) {
                         best = Some((at, id));
                     }
@@ -402,6 +418,14 @@ mod tests {
     fn a_2600_or_vcs_topic_is_an_atari_2600() {
         assert_eq!(console_of(&["2600".into()], "", ""), Some("atari2600"));
         assert_eq!(console_of(&["vcs".into()], "", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_2600_or_vcs_inside_a_longer_topic_is_not_an_atari_2600() {
+        let gta = ["gta-vcs".into(), "playstation-2".into(), "ps2".into()];
+        assert_eq!(console_of(&gta, "", ""), Some("ps2"));
+        assert_eq!(console_of(&["ryzen-2600".into()], "", ""), None);
+        assert_eq!(console_of(&["switch-homebrew".into()], "", ""), None);
     }
 
     #[test]
