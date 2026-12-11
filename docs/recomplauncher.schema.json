@@ -396,7 +396,7 @@
         "keeps_copy": {
           "type": "boolean",
           "default": false,
-          "description": "Your step keeps what it needs from the copy in your build folder (the first folders.game) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
+          "description": "Your step keeps what it needs from the copy in your build folder (its folders.game: of a list, the first entry whose if exists) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
         },
         "options": {
           "type": "array",
@@ -523,7 +523,7 @@
     },
     "folders": {
       "type": "object",
-      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the first entry is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
+      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the entry that applies is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
       "additionalProperties": {
         "$ref": "#/definitions/places"
       }

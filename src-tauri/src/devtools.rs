@@ -761,7 +761,7 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
     }
     if p.build_home(dir).is_none() {
-        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as the first \"folders.game\" (not the game's own folder). Without it, players are asked for their copy again."));
+        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as \"folders.game\" (in a list, the first entry whose \"if\" exists; not the game's own folder). Without it, players are asked for their copy again."));
     }
     if pr.done.is_empty() {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));

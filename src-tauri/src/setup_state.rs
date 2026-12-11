@@ -509,6 +509,24 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
     }
 
+    /// `folders.game` as a list: the first entry whose `if` exists is the build folder, as for
+    /// every other list, else the one without `if`.
+    fn keeps_copy_in_a_listed_folder() -> Profile {
+        let mut p = keeps_copy();
+        let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/Other/marker" }, { "path": "{install}/Hookshot" }]);
+        p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
+        p
+    }
+
+    #[test]
+    fn a_new_release_that_kept_the_copy_finds_it_in_the_listed_folder_that_applies() {
+        let d = dir("kept-listed");
+        let mut g = built_copy_gone(&d);
+        g.tag = "v3".into();
+        assert_eq!(status(&keeps_copy_in_a_listed_folder(), &g), needs_after_update("rebuild", "kept"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn without_keeps_copy_a_new_release_with_the_copy_gone_asks_for_it() {
         let d = dir("not-kept");
