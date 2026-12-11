@@ -112,7 +112,7 @@ const originsAZ = () => [...((S.cat && S.cat.origins) || [])].sort((x, y) => x.n
 // Each console's own colour (the website's), for its dot in lists.
 const CONSOLE_COLORS = { n64: '#e2453c', x360: '#5dc21e', xbox: '#2fa84f', xseries: '#107c10', xone: '#0b8f52', vita: '#5c8de6', pce: '#c25bd6', mobile: '#7dd3a8', ps1: '#9aa4b2', ps2: '#3d7dd8', ps3: '#7b8794', ps4: '#2f6fe0', gc: '#8a6cf0',
   wii: '#4fc3f7', wiiu: '#00a2c7', snes: '#b38cf2', gba: '#6c63ff', gb: '#9bbc0f', ds: '#aab4c2', dc: '#ff8a3d', saturn: '#4f7cff', psp: '#5b6b8c', switch: '#e60012', switch2: '#ff3b47',
-  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
+  nes: '#c8102e', gbc: '#f2c12e', '3ds': '#d6262d', vb: '#c4121b', atari2600: '#d36b2c', ps5: '#e8edf3', genesis: '#1f6fd1', s32x: '#d4a017', gg: '#3b82c4', arcade: '#ff5fa2', cdi: '#2bb3a3', amiga: '#e5762b', other: '#a7b3c4' };
 // An icon for a list's choice (drops.js asks for it by the option's data-ico): "c:ps2" a console's
 // dot, "os:linux" a system's icon.
 window.dropIcon = (k) => {
@@ -3192,14 +3192,14 @@ function repFixed(x) {
 // A note longer than this folds to a few lines until Show More opens it.
 const REP_LONG = 280;
 // One player's review: their answer, where and on which version, what they said, their PC in a
-// line, and the developer's answers.
+// line, and the developer's answers. One from a PC like this one says so (the core puts those first).
 function repItem(x) {
   const long = !!x.note && [...x.note].length > REP_LONG;
   const note = x.note ? `<p class="rep-note${long ? ' long' : ''}" dir="auto">${esc(x.note)}</p>` : '';
   const open = long ? `<button type="button" class="linkbtn rep-open" data-act="rep-open">${esc(t('Show more'))}</button>` : '';
   const pc = x.specs || (x.pc ? [x.pc.gpu, x.pc.cpu, x.pc.ram ? tf('{n} GB', { n: x.pc.ram }) : '', x.pc.os].filter(Boolean).join(' · ') : '');
   const when = x.when ? ago(Date.parse(x.when) / 1000 || x.when) : '';
-  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repFixed(x)}${repSys(x)}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
+  return `<div class="rep"><div class="rep-top"><span class="rverdict v-${esc(x.verdict)}"><i aria-hidden="true"></i>${esc(t(RUN_WORD[x.verdict] || ''))}</span>${repFixed(x)}${repSys(x)}${x.like_this_pc ? `<span class="rep-pxtag rep-like">${esc(t('PC Like Yours'))}</span>` : ''}${viaPx(x) ? `<span class="rep-pxtag">${esc(t('Through Proton'))}</span>` : ''}${x.version ? `<span class="rep-ver">${esc(x.version)}</span>` : ''}<small>${esc(when)}</small></div>
     ${note}${open}${pc ? `<p class="rep-pc" title="${esc(pc)}">${esc(pc)}</p>` : ''}${devReplies(x)}</div>`;
 }
 // In All Reviews, how the reviews split: a row for each answer with its share as a bar, which narrows
@@ -3266,14 +3266,15 @@ function runsCard(a) {
     : `<button type="button" class="btn" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(a.id))}">${esc(t('On recomplauncher.com'))}</button>`;
   const acts = `<div class="acts${say ? ' grid2' : ''}">${say}${rest}</div>`;
   if (!all.n) return `<div class="card runs">${head(rep.error ? t('Can\'t be reached right now') : t('No reviews yet'))}${myReviewBlock(a.id)}<p class="runs-empty">${esc(inst ? t('Be the first: after you play, say how it ran on your PC.') : t('Nobody has said how it runs yet. Players who try it can say so from the launcher.'))}</p>${say ? `<div class="acts">${say}</div>` : ''}</div>`;
-  // The three newest; the rest, and narrowing them down, are in All Reviews.
-  const newest = items.slice(0, 3).map(repItem).join('');
+  // The first three: those from PCs like this one, then the newest. The rest, and narrowing them
+  // down, are in All Reviews.
+  const first = items.slice(0, 3).map(repItem).join('');
   return `<div class="card runs">${head(tn(all.n, '1 review', '{n} reviews'))}
-    ${runsLine(rep)}${myReviewBlock(a.id)}${newest ? `<div class="reps">${newest}</div>` : ''}${acts}</div>`;
+    ${runsLine(rep)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
 }
 // All Reviews: every review the launcher gets for a project (the site sends the newest 60), in a
 // window over its page, with the rows and This Version to narrow them (the player's own review
-// stays on the card).
+// stays on the card). Those from PCs like this one come first, as on the card.
 // When the project has more, the rest are on its page on recomplauncher.com.
 function reviewsModal(id, verdict) {
   const rep = S.reports[id];
@@ -3895,11 +3896,11 @@ async function setupModal(id) {
       upd: false,
       stage: 'run',
       step: activeJob.step || 'read',
-      steps: { [activeJob.step || 'read']: Object.assign({}, activeJob) },
+      steps: jobSteps(activeJob),
       ev: activeJob,
       q: [],
       at: Date.now(),
-      path: activeJob.text || '',
+      path: activeJob.copy || '',
       extras: !!activeJob.extras,
       result: null,
       err: '',
@@ -4196,6 +4197,14 @@ function verifyLine(v, idle) {
   if (!v || !v.total) return idle;
   const far = tf('{done} of {total}', { done: fmtB(v.done), total: fmtB(v.total) });
   return v.part ? tf('{part} · {progress}', { part: v.part, progress: far }) : far;
+}
+// A setup that's running, its window opened again: the steps it finished with the last line each
+// said, and the one it's on as it is now. The copy it reads comes with every event (`copy`).
+function jobSteps(job) {
+  const steps = {};
+  for (const [k, text] of Object.entries(job.said || {})) steps[k] = { text, over: true };
+  steps[job.step || 'read'] = Object.assign({}, job);
+  return steps;
 }
 async function suBegin(path, anyway) {
   // A copy dropped or found while a required option is unticked waits on the pick screen.
@@ -6876,13 +6885,29 @@ function readyLine(ids) {
   return name ? tf('An update is ready for {name}.', { name }) : t('An update is ready for a game.');
 }
 let updateCheckRevision = 0;
+// The newest catalog update check, so an install link at start-up can wait for its answer. Pending
+// until the first one starts.
+let updFirst;
+let updLatest = new Promise((ok) => { updFirst = ok; });
 // The update check for the catalog that just came in: the saved one at startup, a fresh one later.
 // A fresh one can land while the startup check still waits on its answer. Moving the revision on
 // retires that older check, so its late answer (from the old list) can't undo this one.
 function afterCatalog() {
-  if (S.settings?.check_updates === false) return Promise.resolve();
+  if (S.settings?.check_updates === false) { updFirst(); return Promise.resolve(); }
   updateCheckRevision++;
-  return checkUpdates();
+  updLatest = checkUpdates();
+  updFirst(updLatest);
+  return updLatest;
+}
+// Resolves once the newest catalog update check has answered: one that a newer check took over
+// waits for that newer one too. Never longer than half a minute.
+async function updatesIn() {
+  const end = Date.now() + 30000;
+  let p;
+  while (p !== updLatest && Date.now() < end) {
+    p = updLatest;
+    await Promise.race([p.catch(() => {}), new Promise((ok) => setTimeout(ok, end - Date.now()))]);
+  }
 }
 // Whether a game is still the install an update check looked at (was: the game then, with the
 // download it had started), so that check's answer still applies to it.
@@ -7669,11 +7694,16 @@ async function askEasyOff(id) {
   return v === 'yes';
 }
 // Set Game Executable: the program Play starts, picked by the player. True when it's set.
+// What Set Game Executable offers on Windows: programs, and the scripts a release can start its
+// game with (PLAY.bat, Start.cmd), which Play runs the same way.
+function programFilters() {
+  return S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe', 'bat', 'cmd'] }] : [];
+}
 async function chooseProgram(id) {
   const g = S.library[id];
   const easyOn = S.easy.has(id);
   if (easyOn && !(await askEasyOff(id))) return false;
-  const p = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: g.path, directory: false, multiple: false, filters: S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe'] }] : [] });
+  const p = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: g.path, directory: false, multiple: false, filters: programFilters() });
   if (!p) return false;
   S.library[id] = await invoke('set_exe', { id, path: typeof p === 'string' ? p : p.path });
   if (easyOn) await setEasySkip(id, true);
@@ -7840,6 +7870,8 @@ function confirmUninstall(id) {
     if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
   });
   s.addEventListener('keydown', (e) => { if (e.key === 'Escape') s.remove(); });
+  // A link that opened it stays its only question while it's up (linkBusy).
+  return s;
 }
 
 
@@ -9211,7 +9243,7 @@ async function copiesModal(id) {
 }
 
 // What a program's exit code means, when it's one of the usual Windows ones.
-function codeMeaning(code, secs) {
+function codeMeaning(code, secs, english = false) {
   const c = Number(code);
   if (!Number.isFinite(c) || c === 0) return '';
   const u = c < 0 ? c + 4294967296 : c;
@@ -9242,7 +9274,7 @@ function codeMeaning(code, secs) {
     0x40000015: N_('it shut itself down after a fatal error'),
     9009: N_('a command it runs isn\'t installed'),
   };
-  return M[u] ? t(M[u]) : '';
+  return M[u] ? (english ? M[u] : t(M[u])) : '';
 }
 // Buttons in two even columns: an odd one out (the main one) goes on top across both.
 function evenActs(btns) {
@@ -9340,7 +9372,10 @@ async function crashModal(p) {
   if (p.secs > 20 && /destruct ResourceManager|shutting down|shutdown complete|clean exit|exiting\.\.\./i.test(tail)) return;
   const meaning = codeMeaning(p.code, p.secs);
   const codeShown = meaning ? `${p.code}: ${meaning}` : String(p.code);
-  const details = `${g.name} ${g.tag || ''} closed with code ${codeShown} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
+  // What's sent on (the details, the reports, Send) is in English, which the developers read.
+  const meaningSent = codeMeaning(p.code, p.secs, true);
+  const codeSent = meaningSent ? `${p.code}: ${meaningSent}` : String(p.code);
+  const details = `${g.name} ${g.tag || ''} closed with code ${codeSent} after ${p.secs} s on ${OS_NAME[S.os]} (RecompLauncher ${S.version}).` + (log ? `\n\n${log[0]}:\n${log[1]}` : '');
   // The game said it couldn't open one of its own files (the player's copy isn't where it looks).
   const EXT = '(?:xex|rpx|rpl|elf|dol|iso|wbfs|rvz|gcm|xci|nsp|nca|z64|n64|v64|bin|cue|chd|cso|pbp|xbe|self|sprx|szs|arc|pak|rarc|cpk|afs)';
   // ReXGlue recomps ask for the game's files with --game_data_root: the player picks the folder once.
@@ -9356,7 +9391,7 @@ async function crashModal(p) {
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
   // The graphics card or its driver can't run it.
-  const gpu = /no Vulkan [\d.]+ device|vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT/i.test(said);
+  const gpu = /no Vulkan [\d.]+ device|vkCreateDevice\b[^\n]{0,80}failed|renderer init failed|doesn't implement the VK_KHR_surface|unable to create a d3d12 device|volkInitialize failed|vkCreateInstance failed|VK_ERROR_INCOMPATIBLE_DRIVER|vulkan (?:is )?not (?:supported|available)|does not support vulkan|failed to (?:create|initiali[sz]e) (?:the )?(?:vulkan|d3d12|directx 12)|unable to initiali[sz]e direct3d 12|unable to find (?:any )?devices? that supports? vulkan|\bvk[A-Z]\w+(?: could)? not (?:be )?located|Vulkan [\d.]+ is required,? but only|Required (?:Vulkan )?extensions are missing|unable to create (?:a )?vulkan instance|FeatureNotPresent|ErrorFeatureNotPresent|VK_ERROR_FEATURE_NOT_PRESENT|no supported SDL_GPU backend/i.test(said);
   // OpenGL in particular: often a game that can draw another way, in its Game settings.
   const gl = /failed to initiali[sz]e opengl|opengl loader|(?:couldn't|could not|unable to|failed to) create (?:an? )?(?:opengl|gl) context|wglCreateContext failed/i.test(said);
   let su = S.setup[p.id] && S.setup[p.id] !== 'loading' ? S.setup[p.id] : null;
@@ -9444,8 +9479,9 @@ async function crashModal(p) {
   // getting in the way.
   const vkLoader = !gpu && /\[vulkan loader\] error|vkGetPhysicalDevice\w*: invalid physicalDevice|vkEnumeratePhysicalDevices\w*: invalid|Invalid physicalDevice/i.test(said);
   const wrongDisc = /no game archives|not the right disc|wrong disc/i.test(said);
-  // Windows itself stopped the program: Smart App Control, or an app control policy.
-  const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7/i.test(said);
+  // Windows itself stopped the program: Smart App Control, or an app control policy. Windows words
+  // its message in the player's language, so its error number (4551, 4556) counts on its own.
+  const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
   // The release has a program for each version of the game, and this one isn't for the player's.
   const otherBuild = /use the build that matches|recompiled from a different version of the game executable/i.test(said);
   const wrongCopy = !armProton && /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|validation failed|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|failed validation|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said);
@@ -9528,9 +9564,9 @@ async function crashModal(p) {
       const note = String(($('#c-note', m) || {}).value || '').trim();
       // The graphics card, if the PC answers quickly; the report goes without it otherwise.
       const pc = await Promise.race([invoke('pc_specs').catch(() => null), new Promise((r) => setTimeout(() => r(null), 3000))]);
-      const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeShown}`, note, version: S.version,
+      const url = ghCrashUrl({ reason: `${g.name} closed with code ${codeSent}`, note, version: S.version,
         os: `${OS_NAME[S.os] || S.os}${pc && pc.osver ? ` ${pc.osver}` : ''}${S.arch ? ` (${S.arch})` : ''}`, gpu: pc && pc.gpu,
-        game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeShown} after ${p.secs} s`,
+        game: `${g.name} ${g.tag || ''} (${p.id})`.replace(/\s+/g, ' '), exit: `Closed with code ${codeSent} after ${p.secs} s`,
         file: log && log[0], text: log && log[1], home: S.homeDirs });
       invoke('open_url', { url }).then(() => toast(t('The report is filled in. Attach the full log, then submit it on the page.'))).catch(fail);
     }
@@ -9538,8 +9574,8 @@ async function crashModal(p) {
       // A new issue on the game's own page, filled in: what happened, the versions and the end of its log.
       const note = String(($('#c-note', m) || {}).value || '').trim();
       const tail = log ? String(log[1]).split('\n').slice(-40).join('\n').slice(-1800) : '';
-      const title = `Crash: closed with code ${codeShown} after ${p.secs} s`;
-      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeShown} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
+      const title = `Crash: closed with code ${codeSent} after ${p.secs} s`;
+      const body = [note ? `**What happened:** ${note}` : '**What happened:** ', '', `- Game: ${g.name} ${g.tag || ''}`, `- System: ${OS_NAME[S.os]} (${S.arch || ''})`, `- Started from RecompLauncher ${S.version}`, `- Closed with code ${codeSent} after ${p.secs} s`, ...(tail ? ['', `From ${log[0]}:`, '```', tail, '```'] : [])].join('\n');
       // SourceForge, or a report link from the catalog: its page, with the details on the clipboard.
       if (isSF(a.repo) || /^https:\/\//i.test(String(a.report_url || ''))) {
         try { await navigator.clipboard.writeText(`${title}\n\n${body}`); } catch (e) { /* the window has the details anyway */ }
@@ -9556,7 +9592,7 @@ async function crashModal(p) {
       const note = ((box || {}).value || '').trim();
       if (note.replace(/\s/g, '').length < 12) { toast(t('Write a sentence about what happened first. It\'s how the developer finds it.'), true); if (box) { box.classList.add('need'); box.focus(); } return; }
       x.disabled = true; x.textContent = t('Sending…');
-      try { const r = await invoke('send_report', { id: p.id, message: `Closed with code ${codeShown} after ${p.secs} s.\n\n${note}`, log: log ? log[0] : null, kind: null }); close(); toast(r ? t(r) : t('Sent. Thanks for helping.')); }
+      try { const r = await invoke('send_report', { id: p.id, message: `Closed with code ${codeSent} after ${p.secs} s.\n\n${note}`, log: log ? log[0] : null, kind: null }); close(); toast(r ? t(r) : t('Sent. Thanks for helping.')); }
       catch (e) { x.disabled = false; x.textContent = t('Send it to Ripalda'); fail(e); }
     }
   }, t('The game closed'));
@@ -11298,7 +11334,7 @@ function confirmProgram(id, name, list) {
     }
     if (x.dataset.x === 'other') {
       const g = S.library[id] || {};
-      const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: S.os === 'windows' ? [{ name: t('Programs'), extensions: ['exe'] }] : [] }).catch(fail);
+      const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: programFilters() }).catch(fail);
       if (!f) return;
       try { S.library[id] = await invoke('set_exe', { id, path: typeof f === 'string' ? f : f.path }); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
     }
@@ -11311,14 +11347,77 @@ T.event.listen('goto', ({ payload: p }) => {
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
-// A game link from the website (recomplauncher://game/<id>): that game's page, once the catalog is
+// A link from the website: recomplauncher://game/<id> opens that game's page, once the catalog is
 // in and the first-time setup is done. A game the catalog doesn't have: Discover, with a word on why.
-// Only the page opens: installing and playing stay the player's own presses.
+// recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They
+// do nothing until the player says yes, so a link on a web page can't change their PC by itself.
 let linkWait = 0;
-function openLinkedGame(id) {
-  id = String(id || '');
+// What a link has open: its question while it's up, or the Uninstall window it opened. Another
+// link meanwhile is left alone, so a page can't stack questions over the one the player is reading.
+// A link that waited (for the catalog, or the update check) looks again before it goes on.
+let linkOpen = null;
+function linkBusy() {
+  return !!(linkOpen && linkOpen.isConnected);
+}
+async function linkQuestion(title, html, buttons) {
+  // Its own mark: closing it clears only that, never a question another link has up.
+  const mine = { isConnected: true };
+  linkOpen = mine;
+  try { return await ask(title, html, buttons); } finally {
+    mine.isConnected = false;
+    if (linkOpen === mine) linkOpen = null;
+  }
+}
+async function linkAsk(action, id, waited) {
+  const lib = S.library[parentId(id)];
+  const a = byId(id) || { name: (S.library[id] || lib || {}).name || id };
+  const name = a.name || id;
+  // Busy games are said about before any question: a yes to one would only fail or wait behind it.
+  const job = S.jobs[id] || S.jobs[parentId(id)];
+  if (action === 'uninstall') {
+    if (!lib) return toast(tf('{name} isn\'t installed.', { name }), true);
+    // Any of its games running holds its files open.
+    if ([...S.running].some((x) => parentId(x) === parentId(id))) return toast(t('Close the game first.'), true);
+    if (job || S.uninstalling.has(parentId(id))) return toast(tf('{name} is busy. Try again once it\'s done.', { name }), true);
+    linkOpen = confirmUninstall(id) || null;
+    return;
+  }
+  if (action === 'launch') {
+    if (!lib) return toast(tf('{name} isn\'t installed yet. Press Install on its page first.', { name }), true);
+    if (S.running.has(id)) return toast(tf('{name} is already running.', { name }), true);
+    const v = await linkQuestion(tf('Play {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to start this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Play'), v: 'play', main: true }]);
+    if (v === 'play') playGame(id);
+    return;
+  }
+  if (action === 'install') {
+    if (job) return toast(tf('{name} is already installing.', { name }), true);
+    const update = lib && S.updates[parentId(id)];
+    // At start-up the update check may not have answered yet: an update it finds is asked about.
+    if (lib && !update && !S.updLookedAt && !waited) {
+      await updatesIn();
+      if (linkBusy()) return console.info(`Link: install ${id} dropped, another link's question opened while it waited`);
+      return linkAsk(action, id, true);
+    }
+    if (lib && !update) return toast(tf('{name} is already installed.', { name }), true);
+    // The update the check found, by name (updateGame): a plain install goes to the store's version.
+    if (update) {
+      const u = await linkQuestion(tf('Update {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to update this game.'))}</p>`,
+        [{ label: t('Cancel'), v: null, focus: true }, { label: t('Update'), v: 'update', main: true }]);
+      if (u === 'update') updateGame(id);
+      return;
+    }
+    const v = await linkQuestion(tf('Install {name}?', { name }), `<p>${esc(t('A link asked RecompLauncher to install this game.'))}</p>`,
+      [{ label: t('Cancel'), v: null, focus: true }, { label: t('Install'), v: 'install', main: true }]);
+    if (v === 'install') startInstall(id);
+  }
+}
+function openLinkedGame(link) {
+  const action = link && typeof link === 'object' ? String(link.action || 'open') : 'open';
+  const id = String(link && typeof link === 'object' ? link.id : link || '');
   if (!/^[A-Za-z0-9-]{1,80}$/.test(id)) return;
   invoke('take_link').catch(() => {});
+  if (linkBusy()) return console.info(`Link: ${action} ${id} left alone, another link's question is open`);
   clearTimeout(linkWait);
   const started = Date.now();
   let asked = false;
@@ -11334,7 +11433,13 @@ function openLinkedGame(id) {
       render(true);
       if (window.tvRefresh) window.tvRefresh();
     }
-    if (known()) { if (tv) window.tvGoto('game', id); else go('game', id); return; }
+    // Another link's question went up while this one waited: that one stays alone.
+    if (linkBusy()) return console.info(`Link: ${action} ${id} dropped, another link's question opened while it waited`);
+    if (known()) {
+      if (tv) window.tvGoto('game', id); else go('game', id);
+      if (action !== 'open') linkAsk(action, id);
+      return;
+    }
     if (tv) window.tvGoto('discover'); else go('discover');
     toast(t('That game isn\'t in RecompLauncher yet'), true);
   };
@@ -11513,7 +11618,7 @@ function pageError(what, e) {
   setTimeout(ready, 150);
   confirmDrawing();
   // Started by a game link from the website: that game's page.
-  invoke('take_link').then((id) => { if (id) setTimeout(() => openLinkedGame(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
+  invoke('take_link').then((link) => { if (link) setTimeout(() => openLinkedGame(link), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});
   // A shortcut asked to play a recomp that still needs setting up: its Set Up window.
   // The same for a game with new setup options to answer before it plays.
   invoke('take_options_asked').then((id) => { if (id) setTimeout(() => newOptsFromShortcut(id), window.startTV && startsInTV() ? 1600 : 0); }).catch(() => {});

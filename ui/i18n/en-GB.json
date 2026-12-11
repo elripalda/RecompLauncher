@@ -391,5 +391,16 @@
  "System": "System",
  "All Systems": "All Systems",
  "Fixed in Next Release": "Fixed in Next Release",
- "Fixed in {v}": "Fixed in {v}"
+ "Fixed in {v}": "Fixed in {v}",
+ "A link asked RecompLauncher to start this game.": "A link asked RecompLauncher to start this game.",
+ "A link asked RecompLauncher to install this game.": "A link asked RecompLauncher to install this game.",
+ "Play {name}?": "Play {name}?",
+ "{name} is already installed.": "{name} is already installed.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} isn't installed yet. Press Install on its page first.",
+ "{name} isn't installed.": "{name} isn't installed.",
+ "Update {name}?": "Update {name}?",
+ "A link asked RecompLauncher to update this game.": "A link asked RecompLauncher to update this game.",
+ "{name} is already installing.": "{name} is already installing.",
+ "{name} is busy. Try again once it's done.": "{name} is busy. Try again once it's done.",
+ "{name} is already running.": "{name} is already running."
 }
