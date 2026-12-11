@@ -198,8 +198,9 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   many recomps need something the file can't say yet, open an issue.
 - **A step that works on one system only, without saying so.** A `.bat` setup step, say, with no
   Linux program listed while you ship a Linux build. List a program for every system you ship in
-  `start.program` and `prepare.program`; when something really works on one system only, say so
-  in your README.
+  `start.program` and `prepare.program` (`["Setup.cmd", "setup.sh"]`): each system runs the one
+  made for it, so one zip can carry them all. When something really works on one system only, say
+  so in your README.
 
 ## Where the file goes
 
@@ -625,7 +626,9 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 
 ### `start`
 
-- `program`: paths inside your release, tried in order. The first one that exists runs.
+- `program`: paths inside your release. Of those in it, the first made for the player's system runs:
+  a `.exe`, `.cmd` or `.bat` on Windows, any other (a `.sh`, an AppImage, a Mac app) on Linux and
+  Mac. With none for their system, the first one there runs (through Proton on Linux).
 - `args`: always passed. Players can add their own launch options after yours.
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
@@ -1117,7 +1120,8 @@ disc or building a cache, give the launcher a way to run it without a window:
 ```
 
 It runs on the setup screen as "Getting the extras", after the copy is checked and before the
-settings are written. It runs again whenever the player changes their copy.
+settings are written. It runs again whenever the player changes their copy. Its `program` is
+picked as in [`start`](#start): the first one made for the player's system.
 
 - The step runs with no window and never asks anything or waits for input: everything it needs
   comes from its arguments and environment.
