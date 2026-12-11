@@ -15,6 +15,9 @@
   --fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065);--fill3:rgba(244,248,252,.11);
   --switch-off:var(--fill3);--switch-knob:var(--ink);--switch-knob-shadow:none;
   --grad:#34F2E8;
+  /* What a window dims the page behind it with: the theme's deepest colour, as r,g,b so each
+     backdrop sets its own strength. */
+  --shade:3,6,12;
   /* A faint grain laid over big gradients and blurred art: it breaks up the colour steps an 8-bit
      screen shows in them (the webviews have no 10-bit or HDR output). One shared 256 px tile of
      blue noise (fine, without clumps), lifting and darkening by about the same amount on dark
@@ -23,7 +26,7 @@
   --r:12px;--r-xs:4px;--r-s:6px;--r-m:8px;--r-l:12px;--ease:cubic-bezier(.2,.8,.2,1);
   --side-w:248px;
 }
-body.oled{--bg:#000;--bg2:#000;--side:#000;--card:#0b0b0d;--card2:#131316;--card3:#1b1b1f}
+body.oled{--bg:#000;--bg2:#000;--side:#000;--card:#0b0b0d;--card2:#131316;--card3:#1b1b1f;--shade:0,0,0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden}
@@ -716,7 +719,7 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .menu .ck{margin-left:auto;color:var(--cyan)}
 .menu .m-dot{margin-left:auto;flex:none;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgba(52,242,232,.7)}
 .menu hr{border:0;height:1px;background:var(--line2);margin:5px 6px}
-.scrim{position:fixed;inset:0;z-index:200;background:rgba(3,6,12,.62);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
+.scrim{position:fixed;inset:0;z-index:200;background:rgba(var(--shade),.78);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
 .scrim .modal{animation:modalIn .3s var(--ease)}
 @keyframes fadeIn{from{opacity:0}}
 @keyframes modalIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
@@ -743,7 +746,7 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .about-thanks h3{margin:0 0 8px;font:700 12px/1.2 Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#FFC94A}
 .about-thanks p{margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-weight:600;color:#FFE3A3;max-height:132px;overflow:auto}
 body.light .about-thanks{background:rgba(154,107,0,.06);border-color:rgba(154,107,0,.25)}body.light .about-thanks h3{color:#9A6B00}body.light .about-thanks p{color:#6E4C00}
-.viewer{position:fixed;inset:0;z-index:220;background:rgba(3,6,12,.95);backdrop-filter:blur(8px);display:flex;flex-direction:column;animation:fadeIn .2s ease}
+.viewer{position:fixed;inset:0;z-index:220;background:rgba(var(--shade),.95);backdrop-filter:blur(8px);display:flex;flex-direction:column;animation:fadeIn .2s ease}
 .viewer.out{animation:fadeOut .18s ease forwards}
 @keyframes fadeOut{to{opacity:0}}
 .v-top{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px 0 24px;font-size:14px}
@@ -1195,7 +1198,6 @@ body.first-run #app{display:none}
 .sl-arrows button{background:rgba(6,11,21,.8)}
 .toast,.isl{background:var(--card2)}
 .menu{background:var(--card2);border-radius:14px}
-.scrim{background:rgba(3,6,12,.78)}
 .topbar.solid{background:rgba(11,18,32,.97)}
 .slider{border-radius:20px}
 .poster{border-radius:12px}
@@ -3024,7 +3026,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 /* The update window: over the dimmed app, never closed by a click outside. A banner with the
    version it goes from and to, the notes as they're written in the middle (they scroll), and one
    flat bar at the bottom whose Update Now becomes the download's progress. */
-.upd-start{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--noise),rgba(3,6,12,.78);backdrop-filter:blur(8px);animation:updIn .25s ease}
+.upd-start{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--noise),rgba(var(--shade),.78);backdrop-filter:blur(8px);animation:updIn .25s ease}
 @keyframes updIn{from{opacity:0}to{opacity:1}}
 /* Wider on big screens (half the window's width, up to 1100px), never narrower than it was
    (820px, or the screen less a margin). From 1440p up everything in it is a little bigger too;
