@@ -59,10 +59,11 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
     let topic_list = topics.iter().map(|t| t.replace('-', " ").to_lowercase()).collect::<Vec<_>>();
     let topics = topic_list.join(" , ");
     let readme_top: String = readme.chars().take(3000).collect();
-    // Words that mean other things in a sentence count only as topics, and only as a whole topic
-    // ("gta-vcs" is a GTA game, "ryzen-2600" a processor).
-    // "2600" is a number (a Ryzen 5 2600) and "vcs" a version control system until a topic says so.
-    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version", "vcs", "2600"];
+    // Words that mean other things in a sentence count only as topics.
+    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version"];
+    // A number (a Ryzen 5 2600) and an abbreviation (a version control system) count only as a
+    // whole topic: "gta-vcs" is a GTA game and "ryzen-2600" a processor.
+    let whole_topic_only = ["vcs", "2600"];
     // Where a whole topic equal to `w` starts in the joined topics.
     let whole_topic_at = |w: &str| {
         let mut at = 0;
@@ -79,12 +80,12 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
         let mut best: Option<(usize, &str)> = None;
         for (id, _, words) in CONSOLES {
             for w in *words {
-                let found = if !unsure.contains(w) {
-                    has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
-                } else if n == 0 {
-                    whole_topic_at(w)
-                } else {
+                let found = if whole_topic_only.contains(w) {
+                    if n == 0 { whole_topic_at(w) } else { None }
+                } else if n > 0 && unsure.contains(w) {
                     None
+                } else {
+                    has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
                 };
                 if let Some(at) = found {
                     if best.map(|(b, _)| at < b).unwrap_or(true) {
@@ -425,7 +426,12 @@ mod tests {
         let gta = ["gta-vcs".into(), "playstation-2".into(), "ps2".into()];
         assert_eq!(console_of(&gta, "", ""), Some("ps2"));
         assert_eq!(console_of(&["ryzen-2600".into()], "", ""), None);
-        assert_eq!(console_of(&["switch-homebrew".into()], "", ""), None);
+    }
+
+    #[test]
+    fn other_unsure_words_still_count_inside_a_longer_topic() {
+        assert_eq!(console_of(&["switch-homebrew".into()], "", ""), Some("switch"));
+        assert_eq!(console_of(&["sega-genesis".into()], "", ""), Some("genesis"));
     }
 
     #[test]
