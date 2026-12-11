@@ -706,6 +706,25 @@ const fail = (e) => toast(t(String(e && e.message ? e.message : e).replace(/^[A-
 // links opened in the browser. Tables come out as tables, and GitHub's note boxes ("> [!NOTE]") as
 // boxes. foldTables: a table longer than a few rows starts folded (release notes' file lists).
 const MD_ALERT = { note: N_('Note'), tip: N_('Tip'), important: N_('Important'), warning: N_('Warning'), caution: N_('Caution') };
+// Notes and READMEs as Markdown with no HTML left in them. HTML links stay links, and a link made of
+// a picture (a logo, a download button, even one laid over several lines) is named by the picture's
+// alt text, or goes if it has none (or, with pics false, always: a one-line summary has no use for
+// them). Every other tag goes, a tag cut short at the end too (the news keeps the first 1,200
+// letters of a release's notes).
+function mdText(src, pics = true) {
+  const alt = (_, d, s) => (pics ? ` ${d != null ? d : s} ` : ' ');
+  const words = (h) => h.replace(/<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')[^>]*>/gi, alt).replace(/<[^>]*>/g, ' ')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, (_, d) => alt(_, d)).replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+  const text = String(src || '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"'\s]+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_, url, inner) => { const w = words(inner); return w ? `[${w}](${url})` : ''; })
+    .replace(/\[((?:[^[\]]|!\[[^\]]*\])*)\]\((https?:\/\/[^)\s]+)\)/g, (m, inner, url) => {
+      if (!/[<\n]|!\[/.test(inner)) return m;
+      const w = words(inner);
+      return w ? `[${w}](${url})` : '';
+    })
+    .replace(/<[^>]+>/g, '').replace(/<[a-z/!][^>]*$/i, '');
+  return pics ? text : text.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+}
 function md(src, githubMentions = false, opts = {}) {
   const inline = (s) => s
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
@@ -718,7 +737,7 @@ function md(src, githubMentions = false, opts = {}) {
     .split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]*>)/g)
     .map((part, i) => !githubMentions || i % 2 ? part : part.replace(/(^|[\s([{,:;!?])@([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)(?![\w\/-])/gi,
       '$1<a href="#" class="md-mention" data-url="https://github.com/$2">@$2</a>')).join('');
-  const lines = esc(String(src || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\r/g, '')).split('\n');
+  const lines = esc(mdText(src)).split('\n');
   const out = []; let para = [], list = null, code = null;
   const flush = () => { if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; if (list) { out.push(`</${list}>`); list = null; } };
   // GitHub's tables: rows of cells split by |, the outer pipes optional, a line of dashes under the first.
@@ -1995,7 +2014,7 @@ async function loadNews() {
   try { S.news = (await invoke('news')) || []; } catch (e) { S.news = []; }
   if (S.view === 'home') render(true);
 }
-const notesLine = (txt) => String(txt || '').replace(/\r/g, '').split('\n').filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).filter((l) => l.length > 3).slice(0, 2).join(' ');
+const notesLine = (txt) => mdText(txt, false).split('\n').filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).filter((l) => l.length > 3).slice(0, 2).join(' ');
 function newsSection() {
   const n = S.news || [];
   if (!n.length) return '';
