@@ -3891,7 +3891,15 @@
   }, true);
 
   root.addEventListener('mousemove', () => root.classList.remove('mouse-off'));
+  // Where the last press began (see the dimmed page beside a pop-up, below).
+  root.addEventListener('pointerdown', (e) => { TV.pressedOn = e.target; }, true);
   root.addEventListener('click', (e) => {
+    // The dimmed page beside a pop-up (Options, Sort, a list of choices): a click or tap there closes
+    // it, just as B or Esc do, so a mouse or a finger alone can always get out of one, as on the
+    // desktop. Only when pressed there too: a press on a choice, dragged off to call it off, isn't one.
+    // And only beside a panel: the setup screen and the file browser fill the screen.
+    const beside = TV.sheet && e.target === topSheet() && TV.pressedOn === e.target;
+    if (beside && $(':scope > .tv-sheet-in', e.target)) { e.stopPropagation(); return press('b'); }
     const fk = e.target.closest('.tv-fake[data-hact]');
     if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
     const el = e.target.closest('[data-f]');
