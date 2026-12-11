@@ -18,6 +18,10 @@ reviews:
     enabled: true
     # Draft pull requests are reviewed too: most fixes here start as drafts and wait for a device test.
     drafts: true
+    # Each pull request is reviewed once, when it opens. A later push isn't reviewed on its own (every
+    # review counts toward the hourly limit, and fix pushes are many); comment "@coderabbitai review"
+    # to have it look at the new commits.
+    auto_incremental_review: false
   path_filters:
     # The Android app's own code (Kotlin, Gradle) lives in src-tauri/gen/android. CodeRabbit skips every
     # gen/ folder as generated code by default; this exact pattern turns that off so it gets reviewed.
