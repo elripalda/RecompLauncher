@@ -649,6 +649,19 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 }
 ```
 
+A Windows build that needs one of Microsoft's own DLLs where Proton's built-in copy falls short
+(like `d3dcompiler_47.dll`, whose built-in copy can't compile every shader) ships that DLL next to
+its program, if Microsoft lets it be passed on, and tells Proton to load it with
+`WINEDLLOVERRIDES`. Windows ignores the variable. The launcher doesn't install DLLs into the
+Proton prefix for a game.
+
+```json
+"start": {
+  "program": ["MyRecomp.exe"],
+  "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" }
+}
+```
+
 Every game the launcher starts also gets these, whether it has a `recomplauncher.json` or not:
 
 | | |
