@@ -18,8 +18,9 @@ const LISTS: [&str; 17] = [
 /// stops Python writing bytecode. A game uses the PC's own GTK and Python, so it gets the player's
 /// theme back; a theme the player set themselves (anything else) stays.
 const FORCED: [(&str, &[&str]); 2] = [("GTK_THEME", &["Adwaita:light", "Adwaita:dark"]), ("PYTHONDONTWRITEBYTECODE", &["1"])];
-/// Single paths an AppImage points into itself: gone when they do.
-const SINGLE: [&str; 5] = ["PYTHONHOME", "GTK_EXE_PREFIX", "GTK_DATA_PREFIX", "GST_PLUGIN_SCANNER", "GTK_IM_MODULE_FILE"];
+/// Single paths an AppImage points into itself: gone when they do. Its GStreamer hook points the
+/// plugin scanner and PTP helper at its own copies, which can't load a game's own GStreamer plugins.
+const SINGLE: [&str; 7] = ["PYTHONHOME", "GTK_EXE_PREFIX", "GTK_DATA_PREFIX", "GST_PLUGIN_SCANNER", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0", "GTK_IM_MODULE_FILE"];
 
 /// One change to make: a variable set to a value, or taken away.
 type Change = (&'static str, Option<OsString>);
@@ -380,10 +381,11 @@ fn draws_on_cpu_from(get: &dyn Fn(&str) -> Option<String>, hardware: bool) -> bo
     !hardware || on("WEBKIT_DISABLE_DMABUF_RENDERER") || on("WEBKIT_DISABLE_COMPOSITING_MODE")
 }
 
-/// Whether the web view can play a sound. It plays through GStreamer: an AppImage (run as one or
-/// unpacked) carries its own GStreamer core and none of the plugins, and the PC's newer plugins
-/// can't load into it, so the web view stops the moment a sound starts. A PC without the base
-/// plugins (appsink) is the same.
+/// Whether the web view can play a sound. It plays through GStreamer, and without its appsink
+/// plugin the web view stops the moment a sound starts. An AppImage (run as one or unpacked)
+/// carries its own GStreamer, and the PC's plugins, built for another version, can't load into
+/// it: it plays with the plugins it carries (bundleMediaFramework in tauri.conf.json) or not at
+/// all. Installed any other way, the launcher uses the PC's GStreamer and the PC's plugins.
 #[cfg(target_os = "linux")]
 pub fn sound_works() -> bool {
     static WORKS: OnceLock<bool> = OnceLock::new();
@@ -392,9 +394,11 @@ pub fn sound_works() -> bool {
 
 #[cfg(target_os = "linux")]
 fn sound_check() -> bool {
-    let bundled = std::env::var_os("APPIMAGE").is_some()
-        || std::env::var_os("APPDIR").is_some()
-        || std::env::current_exe().ok().is_some_and(|exe| bundled_gstreamer(&exe));
+    let appdir = std::env::var_os("APPDIR").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+    let unpacked = || std::env::current_exe().ok().and_then(|exe| appimage_root(&exe));
+    if let Some(root) = appdir.or_else(unpacked) {
+        return has_appsink(&[own_plugins(&root)]);
+    }
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let mut dirs: Vec<std::path::PathBuf> = ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH"]
         .iter()
@@ -403,19 +407,24 @@ fn sound_check() -> bool {
     for d in ["/usr/lib/gstreamer-1.0", "/usr/lib64/gstreamer-1.0", "/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/local/lib/gstreamer-1.0"] {
         dirs.push(d.into());
     }
-    !bundled && has_appsink(&dirs)
+    has_appsink(&dirs)
 }
 
-/// The launcher sits in an unpacked AppImage: <root>/usr/bin/<launcher> beside its own
-/// usr/lib/libgstreamer-1.0.so.0, or with an AppRun at <root>.
+/// Where the AppImage the launcher sits in was unpacked: <root>/usr/bin/<launcher> beside its own
+/// usr/lib/libgstreamer-1.0.so.0, or with an AppRun at <root>. None for an ordinary install.
 #[cfg(any(test, target_os = "linux"))]
-fn bundled_gstreamer(exe: &std::path::Path) -> bool {
-    let Some(root) = exe.parent().filter(|b| b.ends_with("usr/bin")).and_then(|b| b.parent()).and_then(|u| u.parent()) else { return false };
+fn appimage_root(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let root = exe.parent().filter(|b| b.ends_with("usr/bin")).and_then(|b| b.parent()).and_then(|u| u.parent())?;
     // /usr/bin itself is an ordinary install: on Arch and others the PC's own GStreamer is in /usr/lib.
-    if root.parent().is_none() {
-        return false;
-    }
-    root.join("AppRun").exists() || root.join("usr/lib/libgstreamer-1.0.so.0").exists()
+    root.parent()?;
+    let bundled = root.join("AppRun").exists() || root.join("usr/lib/libgstreamer-1.0.so.0").exists();
+    bundled.then(|| root.to_path_buf())
+}
+
+/// The plugins an AppImage carries for its own GStreamer, where its AppRun and GStreamer hook point.
+#[cfg(any(test, target_os = "linux"))]
+fn own_plugins(root: &std::path::Path) -> std::path::PathBuf {
+    root.join("usr/lib/gstreamer-1.0")
 }
 
 #[cfg(any(test, target_os = "linux"))]
@@ -736,19 +745,39 @@ mod tests {
     }
 
     #[test]
-    fn an_unpacked_appimage_plays_no_sound() {
-        let d = std::env::temp_dir().join(format!("rl-gst-{}", std::process::id()));
+    fn an_unpacked_appimage_is_found_by_where_the_launcher_sits() {
+        let d = std::env::temp_dir().join(format!("rl-gst-root-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let root = d.join("squashfs-root");
         std::fs::create_dir_all(root.join("usr/bin")).unwrap();
         std::fs::create_dir_all(root.join("usr/lib")).unwrap();
         let exe = root.join("usr/bin/recomp-launcher");
-        assert!(!bundled_gstreamer(&exe));
+        assert_eq!(appimage_root(&exe), None);
         std::fs::write(root.join("usr/lib/libgstreamer-1.0.so.0"), b"").unwrap();
-        assert!(bundled_gstreamer(&exe));
+        assert_eq!(appimage_root(&exe), Some(root.clone()));
         // An ordinary install in /usr/bin isn't one.
-        assert!(!bundled_gstreamer(std::path::Path::new("/usr/bin/recomp-launcher")));
-        // Sounds need GStreamer's appsink plugin somewhere.
+        assert_eq!(appimage_root(std::path::Path::new("/usr/bin/recomp-launcher")), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_appimage_plays_sound_with_the_plugins_it_carries() {
+        let d = std::env::temp_dir().join(format!("rl-gst-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let root = d.join("squashfs-root");
+        std::fs::create_dir_all(own_plugins(&root)).unwrap();
+        // Its plugins folder without appsink: no sound, whatever the PC has.
+        assert!(!has_appsink(&[own_plugins(&root)]));
+        std::fs::write(own_plugins(&root).join("libgstapp.so"), b"").unwrap();
+        assert!(has_appsink(&[own_plugins(&root)]));
+        assert_eq!(own_plugins(&root), root.join("usr/lib/gstreamer-1.0"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sounds_need_appsink_in_one_of_the_folders() {
+        let d = std::env::temp_dir().join(format!("rl-gst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         let plugins = d.join("gst");
         std::fs::create_dir_all(&plugins).unwrap();
         assert!(!has_appsink(&[plugins.clone()]));
@@ -829,6 +858,29 @@ mod tests {
         assert_eq!(get("XDG_DATA_DIRS"), None); // nothing of the AppImage's in it
         // Not an AppImage: nothing changes.
         assert!(changes_from(&|k| if k == "PATH" { Some("/usr/bin".into()) } else { None }).is_empty());
+    }
+
+    #[test]
+    fn a_game_never_gets_the_appimages_own_gstreamer_helpers() {
+        let env: HashMap<&str, &str> = HashMap::from([
+            ("APPDIR", "/tmp/.mount_RecompgbHmdl"),
+            ("APPIMAGE", "/home/a/RecompLauncher.AppImage"),
+            ("GST_PLUGIN_SYSTEM_PATH_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer-1.0:"),
+            ("GST_PLUGIN_PATH_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer-1.0"),
+            ("GST_PLUGIN_SCANNER_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"),
+            ("GST_PTP_HELPER_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer1.0/gstreamer-1.0/gst-ptp-helper"),
+        ]);
+        let c = changes_from(&|k| env.get(k).map(|s| s.to_string()));
+        for k in ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0"] {
+            assert!(c.contains(&(k, None)), "{k}");
+        }
+    }
+
+    #[test]
+    fn a_gstreamer_helper_the_player_set_reaches_a_game() {
+        let theirs: HashMap<&str, &str> = HashMap::from([("APPIMAGE", "/home/a/RecompLauncher.AppImage"), ("GST_PLUGIN_SCANNER_1_0", "/opt/gst/libexec/gst-plugin-scanner")]);
+        let c = changes_from(&|k| theirs.get(k).map(|s| s.to_string()));
+        assert!(!c.iter().any(|(k, _)| *k == "GST_PLUGIN_SCANNER_1_0"));
     }
 
     #[test]
