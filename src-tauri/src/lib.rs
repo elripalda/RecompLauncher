@@ -108,6 +108,7 @@ mod update_check_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
+mod wrong_info;
 pub mod win;
 pub mod autostart;
 #[cfg(windows)]
@@ -9994,7 +9995,11 @@ pub(crate) fn launcher_and_pc(st: &App, pc: &usage::PcInfo) -> String {
 /// going, the player's words and, if they tick it, a short file about this PC and their games.
 /// It lands in the admin's Inbox with the other logs, under the app "launcher".
 #[tauri::command]
-async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Option<String>, message: String, contact: Option<String>, attach: bool, game: Option<String>) -> Res<String> {
+async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Option<String>, message: String, contact: Option<String>, attach: bool, game: Option<String>, what: Option<String>) -> Res<String> {
+    if kind == "info" {
+        let form = wrong_info_form(&st, game.as_deref().unwrap_or(""), what.as_deref().unwrap_or(""), &message, contact.as_deref().unwrap_or(""))?;
+        return post_feedback(&st, &form).await;
+    }
     let message = message.trim().to_string();
     let least = if kind == "bug" { 12 } else { 3 };
     if message.chars().filter(|c| !c.is_whitespace()).count() < least {
@@ -10063,8 +10068,23 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
             }
         }
     }
+    post_feedback(&st, &form).await
+}
+
+/// A "Wrong game info" report (wrong_info.rs) for the game the player picked: one of the installed
+/// games, a pack's own game by its full id too, named as the player sees it.
+fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
+    let recomp = recomp_of(st, id);
+    let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
+    let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
+    wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
+}
+
+/// Sends Report a Problem's form to the admin's Inbox (api/logs.php).
+async fn post_feedback(st: &App, form: &[(String, String)]) -> Res<String> {
     let url = format!("{}/api/logs.php", catalog::base());
-    let r = net::send(st.http.post(&url).form(&form).timeout(net::TRANSFER), &url, true).await?;
+    let r = net::send(st.http.post(&url).form(form).timeout(net::TRANSFER), &url, true).await?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
     if let Some(e) = usage::sign_in_needed(code, &v) {
