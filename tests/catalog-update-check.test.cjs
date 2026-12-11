@@ -5,6 +5,9 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8').replace(/\r\n/g, '\n');
+// How the website stamps each list it builds (`updated`, gmdate('c')).
+const STAMP = '2026-12-09T08:00:00+00:00';
+const LATER = '2026-12-09T08:30:00+00:00';
 
 function catalogFreshSource() {
   const from = app.indexOf("T.event.listen('catalog-fresh'");
@@ -18,19 +21,37 @@ function afterCatalogSource() {
   return app.slice(from, app.indexOf('\n}', from) + 2);
 }
 
-function freshCatalog({ before, after }) {
+function anotherListSource() {
+  const from = app.indexOf('const anotherList = ');
+  assert.ok(from >= 0);
+  return app.slice(from, app.indexOf('\n', from) + 1);
+}
+
+// The handler with the rest of the window faked: `was` is the list showing before, `now` the one
+// loadCatalog leaves (the same object when the site couldn't send one). `bigPicture`: tv.js loaded.
+function freshCatalog({ before, after, was = { updated: STAMP }, now = { updated: STAMP }, bigPicture = true }) {
   let handler;
-  let checks = 0;
   let tag = before;
+  const seen = [];
   const ctx = vm.createContext({
     T: { event: { listen: (_name, fn) => { handler = fn; } } },
+    S: { cat: was },
+    window: bigPicture ? { tvRefresh: () => { seen.push('big picture'); } } : {},
     approvedReleases: () => tag,
-    loadCatalog: async () => { tag = after; },
-    render: () => {},
-    afterCatalog: async () => { checks++; },
+    loadCatalog: async () => { tag = after; ctx.S.cat = now; },
+    render: () => { seen.push('desktop'); },
+    afterCatalog: async () => { seen.push('update check'); },
   });
+  vm.runInContext(anotherListSource(), ctx);
   vm.runInContext(catalogFreshSource(), ctx);
-  return { run: () => handler(), get checks() { return checks; } };
+  const count = (what) => seen.filter((x) => x === what).length;
+  return {
+    run: () => handler(),
+    seen,
+    get checks() { return count('update check'); },
+    get redraws() { return count('big picture'); },
+    get draws() { return count('desktop'); },
+  };
 }
 
 function updateCheck({ checkUpdates = true }) {
@@ -56,6 +77,67 @@ test('a fresh catalog with the same releases asks nothing more', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v1' });
   await site.run();
   assert.equal(site.checks, 0);
+});
+
+// Big Picture draws its own pages, so the list that came in reaches it only through tvRefresh.
+test('Big Picture draws a list the site built anew', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER } });
+  await site.run();
+  assert.equal(site.redraws, 1);
+});
+
+// The half-hourly look brings the same list back when nothing changed: Big Picture would build
+// its whole page again for nothing.
+test('Big Picture is left as it is when the same list comes again', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', was: { updated: STAMP }, now: { updated: STAMP } });
+  await site.run();
+  assert.equal(site.redraws, 0);
+});
+
+test('Big Picture is left as it is when the site could not send the list', async () => {
+  const list = { updated: STAMP };
+  const site = freshCatalog({ before: 'v1', after: 'v1', was: list, now: list });
+  await site.run();
+  assert.equal(site.redraws, 0);
+});
+
+test('a list without a stamp counts as another one', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', was: {}, now: {} });
+  await site.run();
+  assert.equal(site.redraws, 1);
+});
+
+test('a stamped list after one without a stamp is drawn in Big Picture', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', was: { apps: [], origins: [] }, now: { updated: STAMP } });
+  await site.run();
+  assert.equal(site.redraws, 1);
+});
+
+test('the first list, after none at all, is drawn in Big Picture', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', was: null, now: { updated: STAMP } });
+  await site.run();
+  assert.equal(site.redraws, 1);
+});
+
+test('the desktop page is drawn for every list that comes, changed or not', async () => {
+  const same = freshCatalog({ before: 'v1', after: 'v1' });
+  await same.run();
+  const changed = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER } });
+  await changed.run();
+  assert.equal(same.draws, 1);
+  assert.equal(changed.draws, 1);
+});
+
+test('without Big Picture loaded, the desktop page still gets the new list', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER }, bigPicture: false });
+  await site.run();
+  assert.deepEqual(site.seen, ['desktop']);
+});
+
+test('Big Picture shows the new list before the update check is done', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v2', now: { updated: LATER } });
+  await site.run();
+  assert.deepEqual(site.seen, ['desktop', 'big picture', 'update check']);
 });
 
 test('the update check for a catalog retires any older check', async () => {
