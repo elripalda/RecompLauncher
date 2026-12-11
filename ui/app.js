@@ -7784,6 +7784,9 @@ function gameMenu(id) {
       { label: t('Troubleshoot'), icon: 'wrench', sub: [
         { act: 'troubleshoot', id, label: t('Check What\'s Wrong…'), icon: 'info' },
         { act: 'report', id, label: t('Report to RecompLauncher…'), icon: 'page' },
+        // About its listing (console, art, About, name): it goes to us, so a game whose developer takes
+        // no reports (no_reports) has it too.
+        { act: 'report-info', id, label: t('Report Wrong Game Info…'), icon: 'info' },
         ...devReportItem(x),
       ] },
       ...(hasOwnPlaytime(id) ? [{ act: 'play-reset', id, label: t('Reset Play Time…'), icon: 'history' }] : []),
@@ -10572,6 +10575,7 @@ async function act(el, e) {
     case 'star-hide': return starHide();
     case 'vcredist': return installVcredist();
     case 'report': S.reportGame = id; return setSection('report');
+    case 'report-info': S.reportGame = id; S.reportKind = 'info'; return setSection('report');
     case 'portable-open': return invoke('open_folder', { id: null, path: (S.portableInfo || {}).data }).catch(fail);
     case 'portable-make': {
       const f = await pickFile({ title: t('Where to put the portable copy'), directory: true }).catch(fail);
