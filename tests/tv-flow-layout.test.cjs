@@ -118,3 +118,38 @@ test('Cover Flow cuts what hangs below it instead of making the page scroll', ()
 test("Arc's cases are thin cards with no sides, so none stands inside the face of the one in front", () => {
   assert.ok(css.includes('.tv-flow.lay-arc .wl{display:none}'));
 });
+
+test('on Linux each case has a 3D space of its own, stacked nearest the one in front highest', () => {
+  // WebKitGTK leaves the top of Open's turned cases undrawn when they share one 3D space.
+  for (const v of ['', 'flat', 'arc']) {
+    const { at } = flow(v);
+    const z = (d) => +at(d).css.match(/--z:(\d+)/)[1];
+    for (let d = 0; d < 6; d += 0.25) {
+      assert.ok(z(d) > z(d + 0.25), `${v || 'open'}: ${d} over ${d + 0.25}`);
+      assert.equal(z(-d), z(d), 'both sides alike');
+    }
+  }
+  assert.ok(tv.includes("      c.style.setProperty('--z', g.z);\n"));
+  assert.ok(css.includes('body.linux .tv-flow,body.linux .tv-flow.lay-flat,body.linux .tv-flow.lay-arc{perspective:none}'));
+  assert.ok(css.includes('body.linux .tv-stage .tv-flow-row{transform-style:flat;perspective:calc(1200px / var(--fk,1));perspective-origin:0 calc(0.06 * (var(--H,1080px) - 216px) / var(--fk,1) + 369px)}'));
+  assert.ok(css.includes('body.linux .tv-stage .tv-flow.lay-flat .tv-flow-row,body.linux .tv-stage .tv-flow.lay-arc .tv-flow-row{perspective:calc(1500px / var(--fk,1))}'));
+  assert.ok(css.includes('body.linux .tv-stage .tv-flow-row .tv-fcase{z-index:var(--z,1)}'));
+  // Elsewhere the stacking is left to the shared 3D space: --z is used by the Linux rule alone.
+  assert.equal(css.match(/var\(--z\b/g).length, 1);
+  assert.doesNotMatch(tv, /zIndex/);
+});
+
+test("Linux's view of the row is the view .tv-flow gives elsewhere (worked out from where the row stands)", () => {
+  // The Linux rule's perspective point, 0.06 * (H - 216) / fk + 369px down the row, comes from these.
+  assert.match(css, /\.tv-flow\{height:calc\(var\(--H,1080px\) - 216px\);margin:0;perspective:1200px;perspective-origin:50% 56%\}/);
+  assert.ok(css.includes('top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2)}'));
+  assert.ok(css.includes('.tv-flow-row{transform-origin:50% 0;scale:var(--fk,1) var(--fk,1) var(--fk,1);'));
+  for (const [H, fk] of [[1080, 1], [1000, 0.93], [800, 0.68], [1440, 1]]) {
+    const hf = H - 216, rowTop = (hf - 738 * fk) / 2;
+    assert.ok(Math.abs((0.56 * hf - rowTop) / fk - (0.06 * hf / fk + 369)) < 1e-9);
+  }
+});
+
+test('on Linux Open draws its cases without sides, as Arc does; Flat keeps them', () => {
+  assert.ok(css.includes('body.linux .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}'));
+});

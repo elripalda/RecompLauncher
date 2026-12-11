@@ -596,6 +596,19 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 /* Arc's cases are cards fanned in a hand: thin, with no sides. They overlap the one in front, and
    a side standing inside its face is drawn over it by Chromium (as with the back panel in #1314). */
 .tv-flow.lay-arc .wl{display:none}
+/* Linux: WebKitGTK draws Open's turned cases wrong when they share one 3D space: it leaves the top
+   of each case undrawn, see-through, with only its sides showing, and does the same to the two cases
+   crossing the middle while the row moves. So on Linux each case has a 3D space of its own, and
+   Open's are drawn without sides, as Arc's are. The row is flat and gives the cases the view .tv-flow
+   gives elsewhere: from 56% down .tv-flow, which is 0.06 * (H - 216) / fk + 369px down the row (it
+   stands (H - 216 - 738 * fk) / 2 down .tv-flow, drawn at fk), and from 1/fk as far, as the row is
+   drawn at fk after its own perspective. They stack by how far each is from the one in front (--z,
+   from flowGeom). */
+body.linux .tv-flow,body.linux .tv-flow.lay-flat,body.linux .tv-flow.lay-arc{perspective:none}
+body.linux .tv-stage .tv-flow-row{transform-style:flat;perspective:calc(1200px / var(--fk,1));perspective-origin:0 calc(0.06 * (var(--H,1080px) - 216px) / var(--fk,1) + 369px)}
+body.linux .tv-stage .tv-flow.lay-flat .tv-flow-row,body.linux .tv-stage .tv-flow.lay-arc .tv-flow-row{perspective:calc(1500px / var(--fk,1))}
+body.linux .tv-stage .tv-flow-row .tv-fcase{z-index:var(--z,1)}
+body.linux .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}
 /* Cover Flow is exactly as tall as the page. Cases the curve of Arc carries low, and their
    reflections, are cut at its edge (where the page cuts them anyway) instead of making it scroll. */
 .tv-flow{overflow-x:visible;overflow-y:clip}
