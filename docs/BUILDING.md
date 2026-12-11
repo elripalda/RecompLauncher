@@ -396,8 +396,11 @@ remove it. The Library follows what's installed on the device: it's checked at s
 the launcher comes back to the front, so a game installed or removed outside the launcher shows
 right. The first install asks the player to let RecompLauncher install apps.
 
-The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub when the
-Android parts change, or when run by hand, and keeps it for a week (time to put it on a phone). It also opens the APK on an
+The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub for every
+pull request that changes code the Android app is built from (the shared Rust core in `src-tauri/src`,
+the page in `ui/`, the Android project, dependencies and app settings), or when run by hand. A change
+made for Windows, Linux or Mac can break the Android app, so it's checked there too; files only the PC
+builds use (installers, Linux and Mac setup) don't start it. It keeps the APK for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
 the app's log into the job's log (`.github/scripts/android-smoke.sh`).
 
