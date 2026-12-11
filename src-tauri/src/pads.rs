@@ -342,7 +342,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
             // tap between two checks would be missed.
             let playing = PLAYING.load(Ordering::Relaxed);
-            std::thread::sleep(std::time::Duration::from_millis(if idle() { 60 } else if playing && !FOCUSED.load(Ordering::Relaxed) { 25 } else { 10 }));
+            std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
         }
         READY.store(false, Ordering::Relaxed);
         reader.close();
@@ -361,8 +361,8 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 /// SDL started and is reading controllers.
 static READY: AtomicBool = AtomicBool::new(false);
 /// The right stick's last position (SDL's -32768..32767, Y positive downwards), for Big Picture's
-/// box tilt: on Windows the window can't ask for its own controllers without upsetting them
-/// (see `window_stays_off`).
+/// box tilt: on Windows the window can't ask for its own controllers without upsetting them, and
+/// on Linux it has none of its own (see `window_stays_off`).
 static RIGHT_STICK: [AtomicI16; 2] = [AtomicI16::new(0), AtomicI16::new(0)];
 
 fn keep_right_stick(axis: sdl::SDL_GamepadAxis, value: i16) {
@@ -382,11 +382,19 @@ pub fn right_stick() -> [f32; 2] {
 
 /// Whether the window must leave controllers to the launcher, waiting a moment if SDL is still
 /// starting. On Windows, while SDL reads them, the window must not ask for gamepads
-/// (navigator.getGamepads): that starts WebView2's own controller reading, raw input beside
-/// SDL's XInput, and that pair switches off a controller reconnecting through the Xbox Wireless
-/// Adapter (issue #496). Elsewhere the window's reading does no harm and stays as the fallback
-/// for a controller SDL doesn't open.
+/// (navigator.getGamepads) or listen for them (gamepadconnected, which the window does only on
+/// Android): either starts WebView2's own controller reading, Windows.Gaming.Input in its browser
+/// process. That keeps hold of an Xbox controller that turned off, and a controller reconnecting
+/// through the Xbox Wireless Adapter then switches itself off again (issues #496, #1036).
+/// Elsewhere the window's reading does no harm and stays as the fallback for a controller SDL
+/// doesn't open.
 pub fn window_stays_off() -> bool {
+    // Linux has no window reading to fall back on once WebKitGTK's own is off (see webkit_pads):
+    // everything comes from the launcher there, the right stick for Big Picture's box tilt too.
+    #[cfg(target_os = "linux")]
+    if crate::webkit_pads::off() {
+        return true;
+    }
     if !cfg!(windows) {
         return false;
     }
@@ -571,8 +579,21 @@ pub static STICK: AtomicBool = AtomicBool::new(true);
 /// The player wants the quick menu over games (Settings, While Playing).
 pub static QUICK_MENU: AtomicBool = AtomicBool::new(true);
 
-fn idle() -> bool {
-    !FOCUSED.load(Ordering::Relaxed) && !PLAYING.load(Ordering::Relaxed)
+/// How long SDL's thread rests between two checks (see `read_sdl`).
+fn pause(none_open: bool, focused: bool, playing: bool) -> std::time::Duration {
+    // With no controller connected there's nothing to read: SDL only has to notice one being
+    // plugged in, and four checks a second do that. Checking every 10 ms kept a core 1% busy for
+    // as long as the launcher was open, for every player without a controller.
+    if none_open {
+        return std::time::Duration::from_millis(250);
+    }
+    if !focused && !playing {
+        return std::time::Duration::from_millis(60);
+    }
+    if playing && !focused {
+        return std::time::Duration::from_millis(25);
+    }
+    std::time::Duration::from_millis(10)
 }
 
 pub fn connected() -> Vec<Pad> {
@@ -750,11 +771,32 @@ mod tests {
     }
 
     /// Only Windows has the Xbox Wireless Adapter trouble (#496): elsewhere the window keeps
-    /// its own controller reading as the fallback.
+    /// its own controller reading as the fallback, unless it has none (Linux, once the window is
+    /// made: see webkit_pads; no window is made here).
     #[test]
     #[cfg(not(windows))]
     fn the_window_reads_controllers_outside_windows() {
         assert!(!window_stays_off());
+    }
+
+    #[test]
+    fn with_no_controller_connected_sdl_only_looks_for_one_four_times_a_second() {
+        assert_eq!(pause(true, true, false), std::time::Duration::from_millis(250));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_10_ms_while_the_launcher_has_focus() {
+        assert_eq!(pause(false, true, false), std::time::Duration::from_millis(10));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_25_ms_while_a_game_has_focus() {
+        assert_eq!(pause(false, false, true), std::time::Duration::from_millis(25));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_60_ms_while_the_launcher_waits_in_the_background() {
+        assert_eq!(pause(false, false, false), std::time::Duration::from_millis(60));
     }
 
     #[test]

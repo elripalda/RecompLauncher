@@ -350,7 +350,10 @@ into place, so the game never finds half a save. No All files access is needed f
 `android_saves_shared` (the listing's or the developer's) lets a door game share the PC's copies.
 
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
-never shows at start-up, and `render()` builds nothing for it. The launcher tells the page which
+never shows at start-up, and `render()` builds nothing for it. It goes the other way too: only
+Android loads the phone layout. `droid.js` writes `phone.css` into the page on Android only (it isn't
+in `index.html`), and `phone.js` stops at its first line on Windows, Linux and Mac, so none of its
+styles, listeners or timers are there (`tests/desktop-no-phone.test.cjs`). The launcher tells the page which
 system it's on before any of the page's scripts run (`page_os` in `lib.rs` sets `window.__RL_OS__`).
 The web view's own name (its user agent) is never asked: WebKitGTK on a Linux handheld calls itself
 "Linux; like Android 4.4", which once hid the desktop view on a ROG Ally. Android also draws lighter by default
@@ -393,10 +396,15 @@ remove it. The Library follows what's installed on the device: it's checked at s
 the launcher comes back to the front, so a game installed or removed outside the launcher shows
 right. The first install asks the player to let RecompLauncher install apps.
 
-The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub when the
-Android parts change, or when run by hand, and keeps it for a week (time to put it on a phone). It also opens the APK on an
+The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub for every
+pull request that changes code the Android app is built from (the shared Rust core in `src-tauri/src`,
+the page in `ui/`, the Android project, dependencies and app settings), or when run by hand. A change
+made for Windows, Linux or Mac can break the Android app, so it's checked there too; files only the PC
+builds use (installers, Linux and Mac setup) don't start it. It keeps the APK for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
-the app's log into the job's log (`.github/scripts/android-smoke.sh`).
+the app's log into the job's log (`.github/scripts/android-smoke.sh`). The job fails when the app
+doesn't stay open: a Java crash, a Rust panic, Android closing it or finding it stuck. If the emulator
+itself stops answering, that's a warning, not a failure.
 
 ## Pull request builds
 
@@ -433,6 +441,8 @@ label, so moving a job to a newer runner does not change them. The workflow alon
   front. A `gamecontrollerdb.txt` in the launcher's data folder (`com.recomplauncher.app` in the
   system's app data folder, or `data` beside the program in portable mode) adds SDL mappings for
   controllers SDL doesn't know.
+- `src-tauri/src/webkit_pads.rs` turns WebKitGTK's own controller reading off in the Linux window, so
+  SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.
 - `src-tauri/src/ingame.rs` handles the quick menu, hotkeys and taking screenshots.
 - `src-tauri/src/mods.rs` installs mods from Thunderstore and `gamebanana.rs` from GameBanana;

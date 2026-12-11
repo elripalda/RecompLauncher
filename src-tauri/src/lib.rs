@@ -19,6 +19,7 @@ pub mod art;
 pub mod assets;
 pub mod boot;
 pub mod catalog;
+pub mod clock;
 pub mod cloud;
 pub mod devtools;
 pub mod display;
@@ -41,6 +42,7 @@ pub mod launch_options;
 pub mod launchbox;
 pub mod library;
 pub mod one_road;
+pub mod pc_like;
 pub mod library_convert;
 pub mod logs_zip;
 pub mod looks;
@@ -63,6 +65,8 @@ pub mod mobile;
 use mobile::*;
 #[cfg(target_os = "linux")]
 pub mod plain;
+#[cfg(target_os = "linux")]
+mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
@@ -103,6 +107,7 @@ mod update_rollback_tests;
 mod update_check_tests;
 pub mod usage;
 pub mod webview_crash;
+mod webview_end;
 pub mod win;
 pub mod autostart;
 #[cfg(windows)]
@@ -853,6 +858,10 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         _ => exe,
     };
 
+    // What was set up, and on which release, stays through an update: a new release is told apart
+    // from the one it was set up on, and builds again on the next Play.
+    let new_profile = profile::find(&target, &tag_got, &entry);
+    let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
     let mut rec = Installed {
         id: id.into(),
         name: str_of(&entry, "name").into(),
@@ -879,9 +888,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         runtime_off: prev.as_ref().map(|p| p.runtime_off.clone()).unwrap_or_default(),
         prepare_opts: prev.as_ref().map(|p| p.prepare_opts.clone()).unwrap_or_default(),
         from_backup,
-        // What was set up, and on which release, stays through an update: a new release is told
-        // apart from the one it was set up on, and builds again on the next Play.
-        set_up: prev.as_ref().map(|p| p.set_up.clone()).unwrap_or_default(),
+        set_up,
         // A build cut short before the update still has to be built again after it.
         build_cut: prev.as_ref().is_some_and(|p| p.build_cut),
         upgrade: prev.as_ref().and_then(|p| p.upgrade.clone()),
@@ -1122,11 +1129,14 @@ async fn scan_info(st: State<'_, App>, id: String, tag: String, force: Option<bo
     Ok(catalog::scan(&st.http, &st.dir, &id, &tag, force.unwrap_or(false)).await?.data)
 }
 
-/// One recomp's player reports, for its page.
+/// One recomp's player reports, for its page: those from PCs like this one first (pc_like).
 #[tauri::command]
 async fn play_reports(st: State<'_, App>, id: String, force: Option<bool>) -> Res<Value> {
     let f = catalog::reports(&st.http, &st.dir, &id, force.unwrap_or(false)).await?;
     let mut v = f.data;
+    let dir = st.dir.clone();
+    let pc = tokio::task::spawn_blocking(move || usage::pc_info(&dir)).await.unwrap_or_default();
+    pc_like::put_first(&mut v, &usage::specs_line(&pc), usage::sys_now());
     if let Some(o) = v.as_object_mut() {
         o.insert("offline".into(), Value::Bool(f.offline));
     }
@@ -1514,6 +1524,21 @@ fn android_device() -> Res<Value> {
     return android::device();
     #[cfg(not(target_os = "android"))]
     Ok(Value::Null)
+}
+
+/// Android: the page for a handheld's second, smaller screen (the AYN Thor's lower one), which
+/// ui/second.js builds. `html` is the page itself, sent once; `body` is what it shows now; `off` takes
+/// it down. Answers `{screen, shown}`: whether there is such a screen and whether the page is on it.
+/// Nothing on a PC.
+#[tauri::command]
+async fn android_second(html: Option<String>, body: Option<String>, off: Option<bool>) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::second(html, body, off.unwrap_or(false)).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (html, body, off);
+        Ok(Value::Null)
+    }
 }
 
 /// Android: a light tick under the finger ("tick" for scrolling past something, "tap", "ok").
@@ -3469,6 +3494,33 @@ fn spawn_game(cmd: &mut tokio::process::Command, host: Option<&play_host::Host>,
     cmd.spawn().map(play_host::Game::Own)
 }
 
+/// Whether the launcher's window steps aside for a game (minimized while it plays, brought back when
+/// it closes): in Big Picture mode, or when the player asks for it (While Playing). Never for a start
+/// from a shortcut with no window (headless): there's no window to step aside, and bringing one back
+/// would keep the launcher open after the game, when its job is done.
+fn steps_aside(big_picture: bool, minimize: bool, headless: bool) -> bool {
+    (big_picture || minimize) && !headless
+}
+
+#[cfg(test)]
+mod steps_aside_tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_start_with_no_window_leaves_the_launcher_closed_after_the_game() {
+        // Big Picture at start, or While Playing on: the launcher has no window to bring back.
+        assert!(!steps_aside(true, false, true));
+        assert!(!steps_aside(false, true, true));
+    }
+
+    #[test]
+    fn an_open_launcher_still_steps_aside_for_the_game() {
+        assert!(steps_aside(true, false, false));
+        assert!(steps_aside(false, true, false));
+        assert!(!steps_aside(false, false, false));
+    }
+}
+
 fn start_game_with_monitor_context(
     app: &AppHandle,
     id: &str,
@@ -4012,7 +4064,7 @@ fn start_game_with_monitor_context(
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
     // the game closes.
     // The player can ask for the same on the desktop (Settings, While Playing).
-    let from_bp = big_picture || minimize;
+    let from_bp = steps_aside(big_picture, minimize, st.headless.load(Ordering::Relaxed));
     if from_bp {
         let a = app.clone();
         tauri::async_runtime::spawn(async move {
@@ -4343,6 +4395,38 @@ struct SetupEv {
     part: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     file: String,
+    /// The player's copy it sets up with (the main file), on every event: a window opened again
+    /// while it runs names it, not the latest progress line. Empty: built from what it kept.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    copy: String,
+    /// Each step it has finished, with the last line that step said (StepLines).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    said: BTreeMap<String, String>,
+}
+
+/// A setup run's finished steps and the last line each said, so a window opened again while it
+/// runs shows them as they ended, not the step that's running now.
+#[derive(Default)]
+struct StepLines {
+    step: String,
+    last: String,
+    done: BTreeMap<String, String>,
+}
+
+impl StepLines {
+    /// One more event: when it starts another step, the one before is finished with its last line.
+    fn note(&mut self, ev: &SetupEv) -> BTreeMap<String, String> {
+        if self.step != ev.step {
+            if !self.last.is_empty() {
+                self.done.insert(self.step.clone(), std::mem::take(&mut self.last));
+            }
+            self.step.clone_from(&ev.step);
+        }
+        if !ev.text.is_empty() {
+            self.last.clone_from(&ev.text);
+        }
+        self.done.clone()
+    }
 }
 
 /// Easy Setup's one run, for every game: each file with known good dumps is read whole (the
@@ -4391,6 +4475,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
     let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
+    let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
         None => p.clone(),
@@ -4407,8 +4492,10 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     std::thread::spawn(move || {
         let stopped = || setup_stopped(&id, run);
         let extras = run_p.prepare.is_some() || run_p.inputs.iter().any(|i| !i.extract.is_empty());
+        let lines = Mutex::new(StepLines::default());
         let emit = |ev: SetupEv| {
-            let ev = SetupEv { id: id.clone(), extras, ..ev };
+            let said = lines.lock().unwrap().note(&ev);
+            let ev = SetupEv { id: id.clone(), extras, copy: copy.clone(), said, ..ev };
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         };
@@ -6372,6 +6459,9 @@ fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     profile::find_for(g, &entry).map(|mut p| {
         p.windows_build = Some(is_windows_build(g));
+        if let Some(pr) = p.prepare.as_mut() {
+            pr.windows_build = p.windows_build;
+        }
         // Optional inputs this launcher can't use (newer shared types, DLSS without an RTX card).
         inputs::prepare(&mut p, dlss::applies(&st.dir));
         p.input_paths = inputs::available(&p, g, &st.dir);
@@ -10530,6 +10620,11 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
         let made = tauri::WebviewWindowBuilder::from_config(&a, &config).and_then(|b| b.build());
+        // Here, before the main loop runs again and the page loads (see webkit_pads).
+        #[cfg(target_os = "linux")]
+        if let Ok(w) = &made {
+            webkit_pads::leave_to_sdl(w);
+        }
         let _ = tx.send(made);
     });
     let w = match rx.await {
@@ -10992,10 +11087,22 @@ fn show_main(app: &AppHandle) {
     }
 }
 
-/// A game link from the website: recomplauncher://game/<id>, with a plain catalog id (letters,
-/// numbers, dashes). Anything else in the link is ignored, and any other link is no link at all.
-/// It only ever opens the game's page: nothing is installed or started from a link.
-fn link_game(link: &str) -> Option<String> {
+/// What a recomplauncher:// link asked for, with a plain catalog id (letters, numbers, dashes):
+///   recomplauncher://game/<id>       open the game's page
+///   recomplauncher://launch/<id>     ask to start the game
+///   recomplauncher://install/<id>    ask to install the game
+///   recomplauncher://uninstall/<id>  ask to uninstall the game
+/// Only the page opens by itself. The other three are questions: the window asks the player first
+/// and does nothing unless they say yes, so a link on a web page can't change their PC alone.
+#[derive(Clone, PartialEq, serde::Serialize)]
+struct Link {
+    action: &'static str,
+    id: String,
+}
+
+/// The first two parts of a link's path: what it's for, and which game. Anything else in the link
+/// is ignored, and any other link is no link at all.
+fn link_parts(link: &str) -> Option<(String, String)> {
     let link = link.trim();
     let (scheme, rest) = link.split_once("://")?;
     if !scheme.eq_ignore_ascii_case("recomplauncher") {
@@ -11003,32 +11110,44 @@ fn link_game(link: &str) -> Option<String> {
     }
     let rest = rest.split(['?', '#']).next().unwrap_or("");
     let mut parts = rest.split('/').filter(|p| !p.is_empty());
-    if !parts.next()?.eq_ignore_ascii_case("game") {
-        return None;
-    }
+    let verb = parts.next()?.to_ascii_lowercase();
     let id = parts.next()?;
-    (id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| id.to_string())
+    (id.len() <= 80 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| (verb, id.to_string()))
 }
 
-/// The game a link asked for while the window was still starting: the page takes it once the
-/// catalog is in.
-static LINK_WAITING: Mutex<Option<String>> = Mutex::new(None);
-/// The last link handled, and when: the same link arriving twice at once (two ways in) opens once.
-static LINK_LAST: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+/// Any link the launcher understands: the page, or a question about starting, installing or
+/// uninstalling.
+fn link_target(link: &str) -> Option<Link> {
+    let (verb, id) = link_parts(link)?;
+    let action = match verb.as_str() {
+        "game" => "open",
+        "launch" => "launch",
+        "install" => "install",
+        "uninstall" => "uninstall",
+        _ => return None,
+    };
+    Some(Link { action, id })
+}
 
-/// A game link for the launcher that's running: its window to the front, on that game's page.
-fn open_link(app: &AppHandle, id: String) {
+/// The link that came while the window was still starting: the page takes it once the catalog is
+/// in.
+static LINK_WAITING: Mutex<Option<Link>> = Mutex::new(None);
+/// The last link handled, and when: the same link arriving twice at once (two ways in) acts once.
+static LINK_LAST: Mutex<Option<(Link, Instant)>> = Mutex::new(None);
+
+/// A link for the launcher that's running: its window to the front, and the page does the rest.
+fn open_link(app: &AppHandle, link: Link) {
     {
         let mut last = LINK_LAST.lock().unwrap();
-        if matches!(&*last, Some((l, at)) if *l == id && at.elapsed() < std::time::Duration::from_secs(3)) {
+        if matches!(&*last, Some((l, at)) if *l == link && at.elapsed() < std::time::Duration::from_secs(3)) {
             return;
         }
-        *last = Some((id.clone(), Instant::now()));
+        *last = Some((link.clone(), Instant::now()));
     }
-    trail::note(format!("Link: open game {id}"));
+    trail::note(format!("Link: {} game {}", link.action, link.id));
     show_main(app);
-    *LINK_WAITING.lock().unwrap() = Some(id.clone());
-    let _ = app.emit("open-game", id);
+    *LINK_WAITING.lock().unwrap() = Some(link.clone());
+    let _ = app.emit("open-game", link);
 }
 
 /// The game folders the player's emulators know about, that aren't among their game folders yet.
@@ -11088,9 +11207,9 @@ fn games_rom_folder() -> Res<String> {
     Ok(dir.to_string_lossy().to_string())
 }
 
-/// For the page as it starts: a game a link asked for before it was ready, once.
+/// For the page as it starts: what a link asked for before it was ready, once.
 #[tauri::command]
-fn take_link() -> Option<String> {
+fn take_link() -> Option<Link> {
     LINK_WAITING.lock().unwrap().take()
 }
 
@@ -11336,8 +11455,8 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
     match play_arg(&argv) {
         // A game link from the website, clicked while the launcher is open (or by the clock).
         _ if argv.iter().skip(1).any(|a| a.to_ascii_lowercase().starts_with("recomplauncher:")) => {
-            if let Some(id) = argv.iter().skip(1).find_map(|a| link_game(a)) {
-                open_link(app, id);
+            if let Some(link) = argv.iter().skip(1).find_map(|a| link_target(a)) {
+                open_link(app, link);
             } else {
                 show_main(app);
             }
@@ -11423,6 +11542,11 @@ pub fn run() {
     // Keep what the session's bursts leave in the allocator's arenas from staying (on Linux).
     sysenv::tune_allocator();
     let builder = tauri::Builder::default().plugin(page_os());
+    // Test control only: keep errors from the page's first scripts (test_control/early.js).
+    let builder = match test_control::early_plugin() {
+        Some(p) => builder.plugin(p),
+        None => builder,
+    };
     // Android: installing, opening and uninstalling the games through Android, and the window (android.rs).
     #[cfg(target_os = "android")]
     let builder = builder.plugin(android::plugin()).plugin(android::screen_plugin());
@@ -11541,6 +11665,12 @@ pub fn run() {
                 portable_remap(&dir);
             }
             trail::start(&dir);
+            // Linux: before anything gives the main loop a turn, so the window's page never sees
+            // WebKitGTK's own controller reading (see webkit_pads).
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") {
+                webkit_pads::leave_to_sdl(&w);
+            }
             #[cfg(target_os = "linux")]
             if let Some(note) = sysenv::graphics_note() {
                 trail::note(note);
@@ -11555,22 +11685,22 @@ pub fn run() {
                 let h = app.handle().clone();
                 install::playing_probe(move || h.try_state::<App>().map(|s| !s.running.lock().unwrap().is_empty()).unwrap_or(false));
             }
-            // Started by a game link: the page opens that game once it's ready.
+            // Started by a link: the page opens that game, and asks about the rest, once it's ready.
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 let first = app.deep_link().get_current().ok().flatten().into_iter().flatten().map(|u| u.to_string())
                     .chain(std::env::args().skip(1))
-                    .find_map(|a| link_game(&a));
-                if let Some(id) = first {
-                    trail::note(format!("Link: started for game {id}"));
-                    *LINK_WAITING.lock().unwrap() = Some(id.clone());
-                    *LINK_LAST.lock().unwrap() = Some((id, Instant::now()));
+                    .find_map(|a| link_target(&a));
+                if let Some(link) = first {
+                    trail::note(format!("Link: started to {} game {}", link.action, link.id));
+                    *LINK_WAITING.lock().unwrap() = Some(link.clone());
+                    *LINK_LAST.lock().unwrap() = Some((link, Instant::now()));
                 }
                 // A Mac hands links to the running launcher this way.
                 let h = app.handle().clone();
                 app.deep_link().on_open_url(move |ev| {
-                    if let Some(id) = ev.urls().iter().find_map(|u| link_game(u.as_str())) {
-                        open_link(&h, id);
+                    if let Some(link) = ev.urls().iter().find_map(|u| link_target(u.as_str())) {
+                        open_link(&h, link);
                     }
                 });
                 // Windows (a portable copy too) and Linux (an AppImage, the .deb, a build of its
@@ -11765,7 +11895,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     let mut told = String::new();
                     loop {
-                        tokio::time::sleep(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
+                        clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
                         let st = h.state::<App>();
                         if let Some(v) = newer_launcher(&st, 0, false).await {
                             let ver = str_of(&v, "version").to_string();
@@ -11789,7 +11919,7 @@ pub fn run() {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     loop {
-                        tokio::time::sleep(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
+                        clock::wait(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
                         if !h.state::<App>().lib.lock().unwrap().settings.check_updates {
                             continue;
                         }
@@ -11886,7 +12016,7 @@ pub fn run() {
                         launched_while_starting(&handle);
                         let Some(w) = handle.get_webview_window("main") else {
                             if let Some(s) = &splash {
-                                let _ = s.close();
+                                webview_end::close(s);
                             }
                             return;
                         };
@@ -11911,7 +12041,7 @@ pub fn run() {
                         }
                         if let Some(s) = splash {
                             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                            let _ = s.close();
+                            webview_end::close(&s);
                         }
                     });
                 }
@@ -11919,7 +12049,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
@@ -11987,6 +12117,8 @@ pub fn run() {
                     stop_setups();
                     pads::stop();
                     ping::close(app);
+                    // Last, so the window shows until the launcher is really going.
+                    webview_end::end_all(app);
                 }
                 _ => {}
             }
@@ -13146,16 +13278,58 @@ mod tests {
         assert_eq!(kept, super::WindowPlace { x: 2520, y: 270, w: 1360, h: 860, maximized: true });
     }
 
+    /// What link_target read from a link, as (action, id).
+    fn link(s: &str) -> Option<(&'static str, String)> {
+        super::link_target(s).map(|l| (l.action, l.id))
+    }
+
     #[test]
-    fn only_plain_game_links_open_anything() {
-        assert_eq!(super::link_game("recomplauncher://game/recompia").as_deref(), Some("recompia"));
-        assert_eq!(super::link_game("RecompLauncher://Game/zelda64-recomp/").as_deref(), Some("zelda64-recomp"));
-        assert_eq!(super::link_game("recomplauncher://game/recompia?play=1#x").as_deref(), Some("recompia"));
-        assert_eq!(super::link_game("recomplauncher://game/recompia/extra").as_deref(), Some("recompia"));
-        for bad in ["recomplauncher://game/", "recomplauncher://game/../x", "recomplauncher://game/a%20b", "recomplauncher://install/recompia", "https://recomplauncher.com/game/recompia", "recomplauncher:game/x", "recomplauncher://game/a.exe", "--play"] {
-            assert_eq!(super::link_game(bad), None, "{bad}");
+    fn a_game_link_opens_its_page() {
+        assert_eq!(link("recomplauncher://game/recompia"), Some(("open", "recompia".into())));
+        assert_eq!(link("RecompLauncher://Game/zelda64-recomp/"), Some(("open", "zelda64-recomp".into())));
+        assert_eq!(link("recomplauncher://game/recompia?play=1#x"), Some(("open", "recompia".into())));
+        assert_eq!(link("recomplauncher://game/recompia/extra"), Some(("open", "recompia".into())));
+    }
+
+    #[test]
+    fn a_launch_link_asks_to_launch() {
+        assert_eq!(link("recomplauncher://launch/recompia"), Some(("launch", "recompia".into())));
+        assert_eq!(link("RECOMPLAUNCHER://LAUNCH/recompia"), Some(("launch", "recompia".into())));
+    }
+
+    #[test]
+    fn an_install_link_asks_to_install() {
+        assert_eq!(link("recomplauncher://install/recompia"), Some(("install", "recompia".into())));
+        assert_eq!(link("recomplauncher://Install/recompia/"), Some(("install", "recompia".into())));
+    }
+
+    #[test]
+    fn an_uninstall_link_asks_to_uninstall() {
+        assert_eq!(link("recomplauncher://uninstall/recompia"), Some(("uninstall", "recompia".into())));
+        assert_eq!(link("recomplauncher://UnInstall/recompia?x=1"), Some(("uninstall", "recompia".into())));
+    }
+
+    #[test]
+    fn a_link_word_the_launcher_doesnt_know_is_no_link() {
+        for bad in ["recomplauncher://play/recompia", "recomplauncher://delete/recompia", "recomplauncher://update/recompia", "recomplauncher://recompia"] {
+            assert_eq!(link(bad), None, "{bad}");
         }
-        assert_eq!(super::link_game(&format!("recomplauncher://game/{}", "a".repeat(81))), None);
+    }
+
+    #[test]
+    fn a_link_with_a_bad_id_is_no_link() {
+        for bad in ["recomplauncher://game/", "recomplauncher://install/", "recomplauncher://game/../x", "recomplauncher://launch/a%20b", "recomplauncher://uninstall/a.exe", "https://recomplauncher.com/game/recompia", "recomplauncher:game/x", "--play"] {
+            assert_eq!(link(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_link_with_a_long_id_is_no_link() {
+        let long = "a".repeat(81);
+        for verb in ["game", "launch", "install", "uninstall"] {
+            assert_eq!(link(&format!("recomplauncher://{verb}/{long}")), None, "{verb}");
+        }
+        assert_eq!(link(&format!("recomplauncher://game/{}", "a".repeat(80))), Some(("open", "a".repeat(80))));
     }
 
     #[test]
@@ -13691,6 +13865,42 @@ mod tests {
         assert!(!common.identifies());
         let own: profile::GameCopy = serde_json::from_value(json!({ "kind": "folder", "label": "x", "check": { "file": "SLUS_203.12" } })).unwrap();
         assert!(own.identifies_by_contents());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_3ds_copy_under_any_name_is_found_by_check_ids() {
+        let d = std::env::temp_dir().join(format!("rl-3ds-copies-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let write_3ds = |name: &str, id: u64| {
+            let mut b = vec![0u8; 8 * 1024];
+            b[0x100..0x104].copy_from_slice(b"NCSD");
+            b[0x108..0x110].copy_from_slice(&id.to_le_bytes());
+            let p = d.join(name);
+            std::fs::write(&p, &b).unwrap();
+            p
+        };
+        // A file with the game's name but a different title ID must be dropped.
+        let wrong = write_3ds("SkyRacer 3D (USA).3ds", 0x0004_0000_000D_EF00);
+        let right = write_3ds("baserom.3ds", 0x0004_0000_000A_BC00);
+        let found = roms::scan(&[d.clone()]);
+        let launcher = json!({
+            "format": 1,
+            "inputs": [{
+                "id": "game",
+                "role": "game",
+                "label": "Your 3DS ROM (.3ds, .cci, .cxi or .cia)",
+                "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
+                "check": { "ids": ["00040000000ABC00"] }
+            }],
+            "start": { "program": ["skyracer3d.exe"], "args": ["{input:game}"] }
+        });
+        let cat = json!({ "apps": [{ "id": "skyracer3d", "name": "SkyRacer 3D", "game": "SkyRacer 3D", "origin": "3ds", "repo": "a/sr3d", "tag": "v1", "launcher": launcher, "launcher_from": "release" }] });
+        let dirs = HashMap::new();
+        let only_wrong: Vec<_> = found.iter().filter(|r| r.path == wrong).cloned().collect();
+        assert!(copies_for(&cat, &only_wrong, &dirs).is_empty());
+        assert_eq!(copies_for(&cat, &found, &dirs).get("skyracer3d").map(|r| r.path.clone()), Some(right));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -14616,6 +14826,7 @@ mod tests {
             done: vec![],
             env: BTreeMap::new(),
             keeps_copy: false,
+            windows_build: None,
         };
 
         let generated_file = dir.join("generated.txt");
@@ -14661,7 +14872,7 @@ mod prepare_env_tests {
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false }
+        profile::Prepare { program: vec![name.into()], args: vec![], label: "Step".into(), options: vec![], version: String::new(), done: vec![], env: BTreeMap::new(), keeps_copy: false, windows_build: None }
     }
 
     fn run_step(dir: &Path, pr: &profile::Prepare) -> Result<(), String> {

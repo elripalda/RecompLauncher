@@ -78,6 +78,14 @@ pub fn phone() -> Option<(i64, Vec<String>)> {
     Some(PHONE.get_or_init(|| (sdk, abis)).clone())
 }
 
+/// The page for a handheld's second, smaller screen: the page itself (once), what it shows now, or
+/// `off` to take it down. `{screen, shown}`. It's asked for every moment or so, so the wait for
+/// Android's answer holds none of the launcher's threads.
+pub async fn second(html: Option<String>, body: Option<String>, off: bool) -> Res<Value> {
+    let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
+    h.run_mobile_plugin_async::<Value>("second", json!({ "html": html, "body": body, "off": off })).await.map_err(|e| Error::Msg(e.to_string()))
+}
+
 /// A light tick under the finger.
 pub fn haptic(kind: &str) -> Res<()> {
     screen_call("haptic", json!({ "kind": kind }))

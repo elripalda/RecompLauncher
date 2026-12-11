@@ -466,7 +466,10 @@
     // Only Easy Setup and the versions count on a card (icons when both); Great on Deck and the
     // project's state are on the game's page.
     const easy = !rank && !j && !S.library[a.id] && easyTag(a) ? `<span class="tv-easyb${vers ? ' ico' : ''}" title="${esc(t('Easy Setup'))}" aria-label="${esc(t('Easy Setup'))}">${svg('disc', 16)}${vers ? '' : esc(t('Easy Setup'))}</span>` : '';
-    return `<div class="tv-cell">${a.cover ? `<span class="aura" style="background-image:url('${cssUrl(media(thumbOf(a.cover, 400)))}')"></span>` : ''}<button type="button" class="tv-poster${coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
+    // The cover's own colour glowing behind it when it's in focus: not on Android, where a blurred
+    // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
+    // than it gave (the focus ring and the backdrop already carry the game's colour there).
+    return `<div class="tv-cell">${a.cover && !android() ? `<span class="aura" style="background-image:url('${cssUrl(media(thumbOf(a.cover, 400)))}')"></span>` : ''}<button type="button" class="tv-poster${coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
       <span class="ph">${esc(a.name)}</span>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="" loading="lazy" decoding="async">` : ''}${coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(a.name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
@@ -1006,8 +1009,8 @@
     if (PRE.size > (android() ? 16 : 60)) PRE.delete(PRE.keys().next().value);
   }
   // Whether this window must leave controllers to the core; null until it answers. On Windows,
-  // while SDL reads them, asking for gamepads starts WebView2's own controller reading, and the two
-  // together switch off a controller reconnecting through the Xbox Wireless Adapter (#496).
+  // while SDL reads them, asking for gamepads starts WebView2's own controller reading, and that
+  // switches off a controller reconnecting through the Xbox Wireless Adapter (#496, #1036).
   let padsWindowOff = null;
   // Outside the launcher (a page opened on its own) there's no core to ask: the window reads them.
   const padsAnswer = Promise.resolve().then(() => invoke('pads_window_off')).catch(() => false).then((off) => { padsWindowOff = off; return off; });
@@ -1349,7 +1352,7 @@
       <div class="tv-ach-boxes">${box(esc(fmtN(p.points || 0)), t('Points'), rk(p.rank))}${box(esc(fmtN(p.score || 0)), t('Score'), rk(p.score_rank))}${box(esc(fmtN(p.beaten_count || (p.beaten || []).length || 0)), t('Beaten'))}${box(esc(fmtN(p.mastered_count || 0)), t('Mastered'))}</div>
       <p class="tv-ach-i"><i aria-hidden="true">i</i><span><b>${esc(t('Score'))}</b> · ${esc(t('Points weighted by how rare each achievement is.'))}</span></p></section>`;
     // The catalog's copy of the cover first, else the one the website sends with the game.
-    const cover = (g) => { const a = byId(g.id), c = (a && a.cover) || g.cover; return c ? `<img src="${esc(media(c))}" alt="" loading="lazy">` : ''; };
+    const cover = (g) => { const a = byId(g.id), c = (a && a.cover) || g.cover; return c ? `<img src="${esc(media(thumbOf(c, 400)))}" alt="" loading="lazy" ${origAttr(c)}>` : ''; };
     const nameOf = (g) => (byId(g.id) || {}).name || g.name || g.id;
     const sec = (h, inner) => `<section class="tv-block"><h3>${esc(h)}</h3>${inner}</section>`;
     const evs = p.events || [];
@@ -1390,7 +1393,7 @@
     const acts = `<div class="tv-acts">${btn('pv-report', 'pv-report', esc(t('Report This Profile')), { id: who })}</div>`;
     const prof = `<section class="tv-ach-prof has-card" data-f data-key="pv-prof"><div class="tv-pf">${window.pfHero(c, '', 132)}</div>
       <div class="tv-ach-boxes">${box(esc(fmtN(st.points || 0)), t('Points'), rk(st.rank))}${box(esc(fmtN(st.score || 0)), t('Score'), rk(st.score_rank))}${box(esc(fmtN(st.beaten || 0)), t('Beaten'))}${box(esc(fmtN(st.mastered || 0)), t('Mastered'))}</div></section>`;
-    const cover = (g) => { const a = byId(g.id), cv = (a && a.cover) || g.cover; return cv ? `<img src="${esc(media(cv))}" alt="" loading="lazy">` : ''; };
+    const cover = (g) => { const a = byId(g.id), cv = (a && a.cover) || g.cover; return cv ? `<img src="${esc(media(thumbOf(cv, 400)))}" alt="" loading="lazy" ${origAttr(cv)}>` : ''; };
     const nameOf = (g) => (byId(g.id) || {}).name || g.name || g.label || g.id;
     const sec = (h, inner) => `<section class="tv-block"><h3>${esc(h)}</h3>${inner}</section>`;
     const shown = (c.showcase || []).slice(0, 3);
@@ -1609,6 +1612,7 @@
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = (S.settings.ui || {}).tv_dock === 'wide' ? 'Wide' : 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:dock" data-tvact="dockview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Row'))}<small>${esc(t('Your games on Home as covers, or as wide pictures'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
           ${S.noSound ? '' : sw('sounds', t('Sounds'), t('The start-up sound and a soft click as you move around'), S.settings.sounds !== false)}
@@ -1658,7 +1662,7 @@
     const list = installed().map((x) => ({ a: x.a, g: x.g, size: z ? z.sizes[x.g.id] : null })).sort((p, q) => (q.size || 0) - (p.size || 0) || p.a.name.localeCompare(q.a.name));
     const max = Math.max(1, ...list.map((x) => x.size || 0)), total = list.reduce((n, x) => n + (x.size || 0), 0);
     const drives = z ? z.drives.map((d) => tf('{drive} has {free} free', { drive: d.drive, free: fmtB(d.free) })).join(' · ') : '';
-    const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(x.a.cover))}" alt="">` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
+    const items = list.map((x) => `<button type="button" class="tv-item tv-stor" data-f data-key="st:${esc(x.g.id)}" data-tvact="stor" data-id="${esc(x.g.id)}">${x.a.cover ? `<img src="${esc(media(thumbOf(x.a.cover, 400)))}" alt="" ${origAttr(x.a.cover)}>` : '<span class="ph"></span>'}<span class="k">${esc(x.a.name)}<small>${esc(x.g.path)}</small></span><span class="tv-stor-r"><b>${x.size == null ? esc(z ? '—' : t('Loading…')) : esc(fmtB(x.size))}</b><i><em style="width:${x.size ? Math.max(2, Math.round((x.size / max) * 100)) : 0}%"></em></i></span></button>`).join('');
     return `${backdrop(null)}${gameBar()}
       ${region(`${pageHead(t('Storage'), z ? [tf('Your games take {size}', { size: fmtB(total) || '0 KB' }), drives].filter(Boolean).join(' · ') : t('Loading…'))}
         <div class="tv-list">${items || `<p class="tv-empty">${esc(t('Nothing installed yet.'))}</p>`}</div>`)}
@@ -2548,10 +2552,10 @@
         upd: false,
         stage: 'run',
         step: activeJob.step || 'read',
-        steps: { [activeJob.step || 'read']: Object.assign({}, activeJob) },
+        steps: jobSteps(activeJob),
         q: [],
         at: Date.now(),
-        path: activeJob.text || '',
+        path: activeJob.copy || '',
         extras: !!activeJob.extras,
         result: null,
         err: '',
@@ -2935,10 +2939,12 @@
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
     // (The team's notes on top of Home are never where it starts.)
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', root) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', root);
+    // Looked for on the new page only: the one going away is still under it for a moment (a phone or
+    // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', fresh);
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && TV.flowId && pick('L:' + TV.flowId)) || first;
     TV.parked = false;
-    if (!want) { want = $('.tv-tab.on', root) || $('.tv-back', root) || $('[data-f]', root); TV.parked = true; }
+    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
     TV.focusKey = null;
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
@@ -3032,7 +3038,7 @@
     if (!p || !el) return;
     // Anything outside the list (the section's tab, as the page opens by a tap or a click) has
     // nothing to describe: the first setting shows, rather than an empty panel.
-    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', root) || el;
+    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', stage() || root) || el;
     const su = S.setup[TV.arg] || {}, k = el.dataset.gset;
     let html, preview = false;
     if (k === '__look' || k === '__amount') {
@@ -3627,6 +3633,8 @@
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
     else if (act === 'clock') await saveUi({ clock: roll(['', '12', '24'], ui.clock || '') });
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
+    // A handheld's second screen (second.js): on unless turned off.
+    else if (act === 'second') await saveUi({ second_screen: roll(['', 'off'], ui.second_screen || '') });
     else if (act === 'hidename') await saveSettings({ hide_name: roll(HIDE_NAME.map(([k]) => k), S.settings.hide_name || '') }, true);
     else if (act === 'theme') {
       const now = ui.theme === 'light' ? 2 : ui.oled ? 1 : 0, next = (now + dir + 3) % 3;
@@ -4020,16 +4028,24 @@
   window.hookAndroidBack = hookAndroidBack;
   // Android tells the page about a controller once a button on it is pressed: that press switches to
   // Big Picture mode. With the last controller gone, a phone goes back to the phone layout.
-  addEventListener('gamepadconnected', () => {
-    if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
-    if (window.phonePadHello) return window.phonePadHello();
-    if (phoneBp()) phoneBp().enter(true); else enter();
-  });
-  addEventListener('gamepaddisconnected', () => {
-    if (!android() || padHere()) return;
-    if (TV.on) leave();
-    else if (phoneBp()) phoneBp().padGone();
-  });
+  // Listened for only there (the launcher says which system this is before any script runs). On a
+  // PC the core reads controllers (pads.rs), and listening starts the web view's own reading: on
+  // Windows, WebView2's keeps hold of an Xbox controller that turned off, which then switches itself
+  // off again as it reconnects through the Xbox Wireless Adapter (#1036).
+  function listenForPads() {
+    if (window.__RL_OS__ !== 'android') return;
+    addEventListener('gamepadconnected', () => {
+      if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
+      if (window.phonePadHello) return window.phonePadHello();
+      if (phoneBp()) phoneBp().enter(true); else enter();
+    });
+    addEventListener('gamepaddisconnected', () => {
+      if (!android() || padHere()) return;
+      if (TV.on) leave();
+      else if (phoneBp()) phoneBp().padGone();
+    });
+  }
+  listenForPads();
 
   // Keep the pages current while things happen elsewhere.
   let redraw = 0;

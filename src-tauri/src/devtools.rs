@@ -138,11 +138,17 @@ fn read_raw(dir: &Path) -> Option<Value> {
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
 fn program_in(dir: &Path, p: Option<&profile::Profile>, name: &str) -> Option<PathBuf> {
     if let Some(start) = p.and_then(|p| p.start.as_ref()) {
-        if let Some(found) = start.program.iter().map(|x| PathBuf::from(profile::fill(x, dir, None))).find(|x| profile::named_program(dir.join(x)).is_some()) {
-            return Some(found);
+        if let Some((i, _)) = listed_here(dir, &start.program) {
+            return Some(PathBuf::from(profile::fill(&start.program[i], dir, None)));
         }
     }
     install::find_exe(dir, crate::assets::os_now(), &[name])
+}
+
+/// Which of a `program` list runs from this folder on this PC, and its place in the list.
+fn listed_here(dir: &Path, program: &[String]) -> Option<(usize, PathBuf)> {
+    let filled: Vec<String> = program.iter().map(|x| profile::fill(x, dir, None)).collect();
+    profile::listed_program(dir, &filled, cfg!(windows))
 }
 
 /// Add a build from a folder on this PC. It shows in the Library like any game, marked as a local
@@ -490,8 +496,9 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
-        Some(s) => match s.program.iter().find_map(|x| profile::named_program(dir.join(profile::fill(x, dir, None))).map(|path| (x, path))) {
-            Some((x, path)) => {
+        Some(s) => match listed_here(dir, &s.program) {
+            Some((i, path)) => {
+                let x = &s.program[i];
                 items.push(ok(format!("Play starts {x}{}", if s.args.is_empty() { String::new() } else { format!(" {}", s.args.join(" ")) })));
                 items.extend(inside_appimage_item("start.program", &path, dir));
                 level = 1;

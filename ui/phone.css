@@ -1173,3 +1173,56 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
 .ph-rk .num{margin-right:7px;min-width:0;letter-spacing:-.02em}
 /* The phone's Big Picture: the same 12px on its panels */
 .ph-bpside,.ph-bpgbody .ph-about,.ph-bpempty,.ph-bpnote,.ph-bprow{border-radius:12px}
+
+/* ---------- Side by side: an open Fold, a TriFold, a tablet ---------- */
+/* Two pages (an open Fold, a tablet): the tabs and the menu on the left, the game that was tapped
+   on the right. Three (a TriFold opened all the way): the player's corner first.
+   Nothing slides over anything: the page beside the list is always there. --pw is one page's width. */
+#phone.ph-two{--pw:50%;--pl:0%}
+#phone.ph-three{--pw:33.333%;--pl:33.333%}
+#phone.ph-panes .ph-base{left:var(--pl);right:auto;width:var(--pw)}
+#phone.ph-panes .ph-deep .ph-base,#phone.ph-panes .ph-side .ph-base{transform:none;opacity:1}
+#phone.ph-panes .ph-pager.covered .ph-view{content-visibility:visible}
+#phone.ph-panes .ph-gp{display:block;left:calc(var(--pl) + var(--pw));right:0;width:auto;border-left:1px solid var(--edge)}
+#phone.ph-panes .ph-sp,#phone.ph-panes .ph-so{left:var(--pl);right:auto;width:var(--pw)}
+#phone.ph-panes .ph-nav,#phone.ph-panes .ph-deep .ph-nav{left:calc(var(--pl) + var(--pw) / 2);transform:translateX(-50%);opacity:1;pointer-events:auto}
+#phone.ph-panes .ph-side .ph-nav{transform:translateX(-50%) translateY(170%);opacity:0;pointer-events:none}
+#phone.ph-panes .ph-mini{left:calc(var(--pl) + var(--pw) / 2)}
+#phone.ph-panes .ph-deep .ph-mini.on{transform:none;opacity:1;pointer-events:auto;visibility:visible}
+/* The game that's open beside the list, marked where it is in the list. */
+#phone.ph-panes [data-open].on-pick .ph-cover,#phone.ph-panes .ph-wide.on-pick{box-shadow:0 0 0 3px var(--acc),0 0 24px rgba(52,242,232,.45)}
+/* Its Back button has nothing to go back to there. */
+#phone.ph-panes .ph-gp [data-act="back"]{visibility:hidden}
+
+/* ---------- The player's corner ---------- */
+.ph-hub{display:none;position:absolute;left:0;top:0;bottom:0;width:33.333%;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:var(--bg);border-right:1px solid var(--edge);padding:calc(var(--pt) + 14px) 0 calc(var(--sb) + 20px);z-index:2}
+#phone.ph-hubon .ph-hub{display:block}
+.ph-hubtop{display:grid;gap:10px;margin:0 var(--or) 14px var(--ol)}
+.ph-hubpf,.ph-hub-c .ph-pf{display:block;width:100%;padding:0;text-align:left}
+.ph-hubme{display:flex;align-items:center;gap:12px;padding:14px;width:100%;text-align:left}
+.ph-hubme b{font-size:16px}
+.ph-hubst{display:grid;grid-template-columns:repeat(4,1fr);border-radius:14px;background:var(--p1);border:1px solid var(--edge);overflow:hidden}
+.ph-hubst div{padding:9px 4px;text-align:center;display:grid;gap:1px;min-width:0}
+.ph-hubst div+div{border-left:1px solid var(--edge)}
+.ph-hubst b{font:800 15px/18px Archivo,var(--ff);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-hubst span{font-size:10.5px;color:var(--mut)}
+.ph-hubdl{display:grid;gap:8px;margin:0 var(--or) 0 var(--ol)}
+.ph-hubdl>button{display:flex;align-items:center;gap:12px;padding:10px 12px;text-align:left}
+.ph-hubdl img{width:40px;height:56px;border-radius:8px;object-fit:cover;flex:none}
+.ph-hubdl small{font-size:11.5px;color:var(--mut)}
+.ph-hubdl .ph-bar{margin-top:6px}
+/* On a small cover screen, the top of Home. */
+.ph-hub-c{margin:calc(var(--pt) + 10px) var(--or) 6px var(--ol)}
+.ph-hub-c .pf-meta,.ph-hub-c .pf-prog-t{display:none}
+.ph-hub-c .pf-hero-in{padding:10px 12px !important}
+#phone.ph-short .ph-sec .ph-wide{width:min(330px,calc(100vw / var(--z) - 52px))}
+
+/* ---------- Stood half-open (Flex mode) ---------- */
+/* Above the fold, the tabs; below it, the player's corner and the menu, in reach of a thumb. */
+#phone.ph-flex .ph-base{bottom:auto;height:var(--fold)}
+#phone.ph-flex .ph-hub{top:auto;left:0;width:auto;right:0;height:var(--foldb);border-right:0;border-top:1px solid var(--edge);box-shadow:0 -14px 28px -12px var(--shadow);padding-top:12px;padding-bottom:calc(var(--pb) - 20px)}
+#phone.ph-flex .ph-view{padding-bottom:20px}
+#phone.ph-flex .ph-gp,#phone.ph-flex .ph-sp,#phone.ph-flex .ph-so{bottom:auto;height:var(--fold)}
+/* On a TriFold the corner is tall: the games they play run down it instead of across. */
+#phone.ph-three .ph-hub .ph-hs{flex-direction:column;overflow:visible;padding:4px var(--or) 6px var(--ol)}
+#phone.ph-three .ph-hub .ph-wide{width:100%;height:140px}

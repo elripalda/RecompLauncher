@@ -8,8 +8,10 @@ const app = read('app.js'), css = read('app.css'), tv = read('tv.js');
 // Big Picture left on its Home kept drawing every frame for its moving backdrop: about a core of
 // the PC while nobody was there. After a minute untouched, looping animations rest.
 test('an untouched window rests its animations like an unfocused one', () => {
-  assert.match(css, /body\.idle \*,body\.idle \*::before,body\.idle \*::after\{animation-play-state:paused!important\}/);
-  assert.match(app, /const stillNow = \(\) => [^\n]*classList\.contains\('idle'\)/, 'pages drawn while idle still finish their entrances');
+  for (const s of ['unfocused', 'idle']) {
+    assert.ok(css.includes(`body.${s} :not(.tv-ambient i,`), `${s}: animations end`);
+    assert.ok(css.includes(`body.${s} :is(.tv-ambient i,`), `${s}: backdrops are held`);
+  }
   assert.match(app, /const IDLE_AFTER = 60000;/);
 });
 
