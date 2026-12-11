@@ -820,8 +820,8 @@ body.light .pick .fmt,body.light .ready .set-row .k .fmt{background:rgba(20,120,
 .upd-opt .k{flex:1;min-width:0}
 .upd-opt b{font-size:14.5px}
 .upd-opt .sub{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
-/* Build Again After Updates: a setting, not a choice the update asks, so it takes less room than one. */
-.upd-auto{padding:6px 10px 6px 12px;border-radius:10px;gap:10px}
+/* Build Again After Updates: a setting, not a choice the update asks, so a plain row with no box. */
+.upd-auto{border:0;padding:2px 2px 0;border-radius:0;gap:10px}
 .upd-auto b{font-size:13px}
 .upd-auto .sub{font-size:11.5px;line-height:1.35;margin-top:0}
 .upd-new{font:700 10.5px Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);background:rgba(52,242,232,.12);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
