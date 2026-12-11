@@ -811,7 +811,8 @@
         ${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
         ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
         ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
-        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}</div>
+        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
+        ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}</div>
       <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
         ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
@@ -2296,8 +2297,12 @@
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
-  // The announcement bar's button, for a game the launcher has (announce.js).
-  window.phoneGame = (id) => { if (P.on) openGame(id); };
+  // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
+  // second screen (second.js): a sheet open over the page goes first.
+  window.phoneGame = (id) => { if (!P.on) return; if (P.sheet) closeSheet(); openGame(id); };
+  // The game whose page is open, here or in the phone's own Big Picture, for a handheld's second
+  // screen (second.js).
+  window.phoneTop = () => (!P.on ? '' : bp ? bp.game || '' : P.stack.length ? P.stack[P.stack.length - 1] : '');
   // A Fold opened or closed, or a window resized: the device is asked again what it is (a phone or a
   // tablet picks which Big Picture mode it gets, app.js droidPhone), and the layout follows.
   addEventListener('resize', () => {
@@ -2590,6 +2595,8 @@
     buzz(on ? 'on' : 'off');
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
+    // A handheld's second screen (second.js): on unless turned off.
+    if (key === 'second') return saveUi({ second_screen: on ? '' : 'off' }, true);
     if (key === 'padtv') return save('pad_tv', on);
     if (key === 'padkeep') { P.padKeep = on; b.setAttribute('aria-checked', String(on)); return; }
     if (key === 'padstick') return saveSettings({ pad_stick: on }, true);
@@ -3300,6 +3307,7 @@
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
+      ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
       ${head('covers', t('Covers and Names'))}
       ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', flowOn() ? t('Cover Flow') : t('Grid'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
@@ -3760,6 +3768,17 @@
     else bpLeave();
   }
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
+  // A game's page, from a handheld's second screen (second.js).
+  // A tap on the second screen. A sheet open goes first. Its own page with a menu or a profile over it:
+  // take those off, with no new step back.
+  window.phoneBp.game = (id) => {
+    if (!bp || bp.busy) return;
+    if (P.sheet) closeSheet();
+    if (bp.game !== id) { bp.player = ''; return bpGame(id); }
+    if (!bp.menu && !bp.player) return;
+    buzz('back');
+    bpTurn('back', () => { Object.assign(bp, { player: '', menu: '', f: '' }); bpDraw(); });
+  };
   // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
   addEventListener('keydown', (e) => {
     if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;

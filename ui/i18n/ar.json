@@ -3930,5 +3930,7 @@
  "A link asked RecompLauncher to update this game.": "طلب رابط من RecompLauncher تحديث هذه اللعبة.",
  "{name} is already installing.": "{name} قيد التثبيت بالفعل.",
  "{name} is busy. Try again once it's done.": "{name} مشغول الآن. حاول مرة أخرى بعد انتهائه.",
- "{name} is already running.": "{name} قيد التشغيل بالفعل."
+ "{name} is already running.": "{name} قيد التشغيل بالفعل.",
+ "Second Screen": "الشاشة الثانية",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "تعرض الشاشة الأصغر بطاقة اللاعب الخاصة بك وألعابك. اضغط على لعبة هناك لفتحها هنا."
 }

@@ -32,6 +32,10 @@ class MainActivity : TauriActivity() {
   // a phone in a grip) got nothing until they touched the screen. The page takes focus as soon as
   // it's made, and again whenever the window comes back to the front.
   private var web: WebView? = null
+  // A handheld's second, smaller screen (the AYN Thor's lower one): the page the launcher sends for it
+  // shows there while the launcher is in front (SecondScreen.kt). Made on first use, once the
+  // activity can reach Android's services.
+  val second: SecondScreen by lazy { SecondScreen(this) }
   // A foldable's folds: how many the screen has open in front of the player (two on a TriFold opened
   // all the way, one on an open Fold), and, while it stands half-open with the fold running across
   // (Flex mode), where that fold is, in the window's pixels (top and bottom). The page asks with
@@ -93,15 +97,19 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  // Only while the window is on screen: a phone with no fold never hears anything.
+  // Only while the window is on screen: a phone with no fold never hears anything. A handheld's second
+  // screen shows the launcher's page while the launcher is in front.
   override fun onStart() {
     super.onStart()
     val w = foldWatch ?: WindowInfoTrackerCallbackAdapter(WindowInfoTracker.getOrCreate(this)).also { foldWatch = it }
     w.addWindowLayoutInfoListener(this, ContextCompat.getMainExecutor(this), foldSeen)
+    second.start()
   }
 
+  // A game started (or the player left): the small screen is free for it.
   override fun onStop() {
     foldWatch?.removeWindowLayoutInfoListener(foldSeen)
+    second.stop()
     super.onStop()
   }
 

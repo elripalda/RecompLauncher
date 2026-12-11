@@ -3929,5 +3929,7 @@
  "A link asked RecompLauncher to update this game.": "Bir bağlantı, RecompLauncher'dan bu oyunu güncellemesini istedi.",
  "{name} is already installing.": "{name} zaten yükleniyor.",
  "{name} is busy. Try again once it's done.": "{name} meşgul. Bittiğinde tekrar deneyin.",
- "{name} is already running.": "{name} zaten çalışıyor."
+ "{name} is already running.": "{name} zaten çalışıyor.",
+ "Second Screen": "İkinci ekran",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Küçük ekran oyuncu kartını ve oyunlarını gösterir. Oradaki bir oyuna dokun, burada açılsın."
 }

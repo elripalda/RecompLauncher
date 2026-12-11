@@ -3930,5 +3930,7 @@
  "A link asked RecompLauncher to update this game.": "Ссылка попросила RecompLauncher обновить эту игру.",
  "{name} is already installing.": "{name} уже устанавливается.",
  "{name} is busy. Try again once it's done.": "{name} сейчас занят. Попробуйте снова, когда он закончит.",
- "{name} is already running.": "{name} уже запущена."
+ "{name} is already running.": "{name} уже запущена.",
+ "Second Screen": "Второй экран",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меньшем экране видны ваша карточка игрока и ваши игры. Нажмите там на игру, чтобы открыть её здесь."
 }

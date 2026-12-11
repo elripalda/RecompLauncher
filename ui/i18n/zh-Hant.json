@@ -3930,5 +3930,7 @@
  "A link asked RecompLauncher to update this game.": "有連結要求 RecompLauncher 更新這個遊戲。",
  "{name} is already installing.": "{name} 已在安裝中。",
  "{name} is busy. Try again once it's done.": "{name} 正在忙。完成後再試一次。",
- "{name} is already running.": "{name} 已在執行中。"
+ "{name} is already running.": "{name} 已在執行中。",
+ "Second Screen": "第二螢幕",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "較小的螢幕會顯示你的玩家卡片和遊戲。在那裡輕觸遊戲即可在這裡開啟。"
 }

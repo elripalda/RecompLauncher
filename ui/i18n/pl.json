@@ -3929,5 +3929,7 @@
  "A link asked RecompLauncher to update this game.": "Link poprosił RecompLauncher o zaktualizowanie tej gry.",
  "{name} is already installing.": "{name} już się instaluje.",
  "{name} is busy. Try again once it's done.": "{name} jest zajęty. Spróbuj ponownie, gdy skończy.",
- "{name} is already running.": "{name} już działa."
+ "{name} is already running.": "{name} już działa.",
+ "Second Screen": "Drugi ekran",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Mniejszy ekran pokazuje twoją kartę gracza i twoje gry. Dotknij tam gry, aby otworzyć ją tutaj."
 }

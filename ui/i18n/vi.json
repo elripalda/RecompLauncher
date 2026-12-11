@@ -4050,5 +4050,7 @@
  "A link asked RecompLauncher to update this game.": "Một liên kết đã yêu cầu RecompLauncher cập nhật trò chơi này.",
  "{name} is already installing.": "{name} đang được cài đặt.",
  "{name} is busy. Try again once it's done.": "{name} đang bận. Hãy thử lại khi xong.",
- "{name} is already running.": "{name} đang chạy rồi."
+ "{name} is already running.": "{name} đang chạy rồi.",
+ "Second Screen": "Màn hình thứ hai",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Màn hình nhỏ hơn hiển thị thẻ người chơi và các trò chơi của bạn. Chạm vào một trò chơi ở đó để mở nó ở đây."
 }

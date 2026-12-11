@@ -3929,5 +3929,7 @@
  "A link asked RecompLauncher to update this game.": "Sebuah tautan meminta RecompLauncher untuk memperbarui game ini.",
  "{name} is already installing.": "{name} sedang dipasang.",
  "{name} is busy. Try again once it's done.": "{name} sedang sibuk. Coba lagi setelah selesai.",
- "{name} is already running.": "{name} sudah berjalan."
+ "{name} is already running.": "{name} sudah berjalan.",
+ "Second Screen": "Layar kedua",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Layar yang lebih kecil menampilkan kartu pemainmu dan game-mu. Ketuk game di sana untuk membukanya di sini."
 }
