@@ -26,8 +26,8 @@
     : kind === 'idea' ? t('What would you add or change, and why?')
     : kind === 'info' ? t('What it shows, and what it should be. Optional.')
     : t('What you like, what feels off, anything at all.'));
-  // Wrong game info is always about a game: the one picked, else the first.
-  const toInfo = (f) => { f.kind = 'info'; if (!f.game) f.game = (games()[0] || {}).id || ''; };
+  // Wrong game info is about the game the player picks: none is chosen for them (Pick a game until then).
+  const toInfo = (f) => { f.kind = 'info'; };
 
   function form() {
     const f = fb();
@@ -38,7 +38,7 @@
     // Wrong game info is about a game's listing, not about the launcher or the PC: what's wrong
     // instead of where and how the beta feels, and nothing about the PC goes along.
     const info = f.kind === 'info';
-    const none = info ? '' : `<option value="">${esc(t('None, the launcher itself'))}</option>`;
+    const none = info ? (f.game ? '' : `<option value="" selected>${esc(t('Pick a game'))}</option>`) : `<option value="">${esc(t('None, the launcher itself'))}</option>`;
     const asks = info
       ? `<div class="bt-row"><span class="bt-l">${esc(t('What\'s wrong?'))}</span>${seg('what', WRONG, f.what, t('What\'s wrong?'))}</div>`
       : `<div class="bt-row"><span class="bt-l">${esc(t('Where in the launcher?'))}</span><select class="sel" data-b="area" aria-label="${esc(t('Where in the launcher?'))}">${AREAS.map(([k, n]) => `<option value="${esc(k)}"${f.area === k ? ' selected' : ''}>${esc(t(n))}</option>`).join('')}</select></div>
@@ -113,7 +113,7 @@
       await window.sendWrongInfo({ game: f.game, what: f.what, note: f.text, contact: f.contact });
       Object.assign(f, { text: '', what: '', game: '', kind: 'bug', sent: true, busy: false });
       redraw();
-      toast(t('Sent. Thanks, we\'ll fix the listing.'));
+      toast(t('Sent. Thanks, we\'ll check the listing.'));
     } catch (e) {
       f.busy = false; redraw();
       say(t(String(e && e.message ? e.message : e)), true);

@@ -3938,9 +3938,10 @@
  "What it shows, and what it should be. Optional.": "Wat er staat en wat het zou moeten zijn. Optioneel.",
  "Pick the game it's about.": "Kies het spel waar het om gaat.",
  "Pick what's wrong with it.": "Kies wat er niet klopt.",
- "Sent. Thanks, we'll fix the listing.": "Verzonden. Bedankt, we passen de vermelding aan.",
+ "Sent. Thanks, we'll check the listing.": "Verzonden. Bedankt, we bekijken de vermelding.",
  "Report Wrong Game Info": "Verkeerde spelinfo melden",
  "Report Wrong Game Info…": "Verkeerde spelinfo melden…",
  "Its console, art, About or name is wrong": "Console, afbeeldingen, Over of naam klopt niet",
- "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Dit gaat naar het RecompLauncher-team, dat de vermelding van het spel aanpast. Er gaan geen logs mee."
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Dit gaat naar het RecompLauncher-team, dat de vermelding van het spel aanpast. Er gaan geen logs mee.",
+ "Pick a game": "Kies een spel"
 }

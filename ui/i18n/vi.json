@@ -4059,9 +4059,10 @@
  "What it shows, and what it should be. Optional.": "Nó đang hiển thị gì và đúng ra phải là gì. Không bắt buộc.",
  "Pick the game it's about.": "Chọn trò chơi liên quan.",
  "Pick what's wrong with it.": "Chọn mục bị sai.",
- "Sent. Thanks, we'll fix the listing.": "Đã gửi. Cảm ơn, chúng tôi sẽ sửa thông tin.",
+ "Sent. Thanks, we'll check the listing.": "Đã gửi. Cảm ơn, chúng tôi sẽ kiểm tra thông tin.",
  "Report Wrong Game Info": "Báo thông tin trò chơi sai",
  "Report Wrong Game Info…": "Báo thông tin trò chơi sai…",
  "Its console, art, About or name is wrong": "Máy chơi, hình ảnh, phần Giới thiệu hoặc tên bị sai",
- "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Báo cáo được gửi đến đội RecompLauncher để sửa thông tin của trò chơi. Không gửi kèm nhật ký nào."
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Báo cáo được gửi đến đội RecompLauncher để sửa thông tin của trò chơi. Không gửi kèm nhật ký nào.",
+ "Pick a game": "Chọn một trò chơi"
 }

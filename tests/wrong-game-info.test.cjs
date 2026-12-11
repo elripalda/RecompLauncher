@@ -86,6 +86,18 @@ test('nothing is sent until what is wrong is picked', async () => {
   assert.equal(sent.length, 0);
 });
 
+test('chosen in Settings with no game picked, no game is picked for the player', async () => {
+  const { c, sent, box, click } = page();
+  c.reportSection(group);
+  click('kind', 'info');
+  assert.equal(c.S.betaFb.game, '');
+  assert.match(box.innerHTML, /<option value="" selected>Pick a game<\/option>/);
+  click('what', 'console');
+  click('send');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(sent.length, 0, 'nothing is sent until a game is picked');
+});
+
 test('the note is optional', async () => {
   const { c, sent, click } = page();
   openFromTroubleshoot(c, 'esr');

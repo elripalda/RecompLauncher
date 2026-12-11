@@ -2273,7 +2273,7 @@
     if (i == null || i < 0 || i >= list.length) return;
     const note = await window.tvType({ title: t('Report Wrong Game Info'), hint: t('What it shows, and what it should be. Optional.'), max: 1800 });
     if (note == null) return;
-    try { await window.sendWrongInfo({ game: id, what: list[i][0], note }); toast(t('Sent. Thanks, we\'ll fix the listing.')); } catch (e) { fail(e); }
+    try { await window.sendWrongInfo({ game: id, what: list[i][0], note }); toast(t('Sent. Thanks, we\'ll check the listing.')); } catch (e) { fail(e); }
   }
   async function togglePin(id) {
     const now = pins(), on = now.includes(id);

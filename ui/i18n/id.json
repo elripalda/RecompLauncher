@@ -3938,9 +3938,10 @@
  "What it shows, and what it should be. Optional.": "Apa yang ditampilkan, dan seharusnya apa. Opsional.",
  "Pick the game it's about.": "Pilih game yang dimaksud.",
  "Pick what's wrong with it.": "Pilih apa yang salah.",
- "Sent. Thanks, we'll fix the listing.": "Terkirim. Terima kasih, kami akan memperbaiki daftarnya.",
+ "Sent. Thanks, we'll check the listing.": "Terkirim. Terima kasih, kami akan memeriksa daftarnya.",
  "Report Wrong Game Info": "Laporkan info game salah",
  "Report Wrong Game Info…": "Laporkan info game salah…",
  "Its console, art, About or name is wrong": "Konsol, gambar, Tentang, atau namanya salah",
- "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Ini dikirim ke tim RecompLauncher, yang memperbaiki daftar game-nya. Tidak ada log yang ikut dikirim."
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Ini dikirim ke tim RecompLauncher, yang memperbaiki daftar game-nya. Tidak ada log yang ikut dikirim.",
+ "Pick a game": "Pilih game"
 }
