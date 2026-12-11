@@ -3917,5 +3917,17 @@
  "Report This Profile": "이 프로필 신고",
  "Top Games": "많이 한 게임",
  "Unlocked an achievement in {game}": "{game}에서 업적 잠금 해제",
- "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다"
+ "PC Like Yours": "내 PC와 비슷함",
+ "A link asked RecompLauncher to start this game.": "링크가 RecompLauncher에 이 게임을 시작하도록 요청했습니다.",
+ "A link asked RecompLauncher to install this game.": "링크가 RecompLauncher에 이 게임을 설치하도록 요청했습니다.",
+ "Play {name}?": "{name}을(를) 플레이할까요?",
+ "{name} is already installed.": "{name}은(는) 이미 설치되어 있습니다.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name}은(는) 아직 설치되지 않았습니다. 먼저 해당 게임 페이지에서 설치를 누르세요.",
+ "{name} isn't installed.": "{name}은(는) 설치되어 있지 않습니다.",
+ "Thank You, Ultra Supporters": "Ultra 후원자 여러분, 감사합니다",
+ "Update {name}?": "{name}을(를) 업데이트할까요?",
+ "A link asked RecompLauncher to update this game.": "링크가 RecompLauncher에 이 게임을 업데이트하도록 요청했습니다.",
+ "{name} is already installing.": "{name}은(는) 이미 설치 중입니다.",
+ "{name} is busy. Try again once it's done.": "{name}이(가) 작업 중입니다. 끝난 뒤 다시 시도하세요.",
+ "{name} is already running.": "{name}은(는) 이미 실행 중입니다."
 }
