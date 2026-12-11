@@ -441,6 +441,8 @@ label, so moving a job to a newer runner does not change them. The workflow alon
   front. A `gamecontrollerdb.txt` in the launcher's data folder (`com.recomplauncher.app` in the
   system's app data folder, or `data` beside the program in portable mode) adds SDL mappings for
   controllers SDL doesn't know.
+- `src-tauri/src/webkit_pads.rs` turns WebKitGTK's own controller reading off in the Linux window, so
+  SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.
 - `src-tauri/src/ingame.rs` handles the quick menu, hotkeys and taking screenshots.
 - `src-tauri/src/mods.rs` installs mods from Thunderstore and `gamebanana.rs` from GameBanana;

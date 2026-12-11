@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} กำลังติดตั้งอยู่แล้ว",
  "{name} is busy. Try again once it's done.": "{name} กำลังทำงานอยู่ ลองอีกครั้งเมื่อเสร็จแล้ว",
  "{name} is already running.": "{name} กำลังทำงานอยู่แล้ว",
+ "Second Screen": "หน้าจอที่สอง",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "หน้าจอที่เล็กกว่าจะแสดงการ์ดผู้เล่นและเกมของคุณ แตะเกมที่นั่นเพื่อเปิดที่นี่",
  "Cover Flow Layout": "รูปแบบ Cover Flow",
  "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
  "Open|layout": "แบบเปิด",

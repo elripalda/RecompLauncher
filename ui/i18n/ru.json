@@ -3931,6 +3931,8 @@
  "{name} is already installing.": "{name} уже устанавливается.",
  "{name} is busy. Try again once it's done.": "{name} сейчас занят. Попробуйте снова, когда он закончит.",
  "{name} is already running.": "{name} уже запущена.",
+ "Second Screen": "Второй экран",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меньшем экране видны ваша карточка игрока и ваши игры. Нажмите там на игру, чтобы открыть её здесь.",
  "Cover Flow Layout": "Расположение Cover Flow",
  "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
  "Open|layout": "Открытый",

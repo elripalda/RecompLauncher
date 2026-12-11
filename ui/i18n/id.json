@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} sedang dipasang.",
  "{name} is busy. Try again once it's done.": "{name} sedang sibuk. Coba lagi setelah selesai.",
  "{name} is already running.": "{name} sudah berjalan.",
+ "Second Screen": "Layar kedua",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Layar yang lebih kecil menampilkan kartu pemainmu dan game-mu. Ketuk game di sana untuk membukanya di sini.",
  "Cover Flow Layout": "Tata Letak Cover Flow",
  "How the games either side of the one in front are laid out": "Bagaimana game di kedua sisi game paling depan disusun",
  "Open|layout": "Terbuka",

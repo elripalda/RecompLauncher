@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} はすでにインストール中です。",
  "{name} is busy. Try again once it's done.": "{name} は処理中です。終わってからもう一度お試しください。",
  "{name} is already running.": "{name} はすでに起動しています。",
+ "Second Screen": "セカンドスクリーン",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "小さいほうの画面にプレイヤーカードとゲームが表示されます。そこでゲームをタップすると、こちらで開きます。",
  "Cover Flow Layout": "Cover Flow のレイアウト",
  "How the games either side of the one in front are laid out": "手前のゲームの両側に並ぶゲームの配置",
  "Open|layout": "オープン",

@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} już się instaluje.",
  "{name} is busy. Try again once it's done.": "{name} jest zajęty. Spróbuj ponownie, gdy skończy.",
  "{name} is already running.": "{name} już działa.",
+ "Second Screen": "Drugi ekran",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Mniejszy ekran pokazuje twoją kartę gracza i twoje gry. Dotknij tam gry, aby otworzyć ją tutaj.",
  "Cover Flow Layout": "Układ Cover Flow",
  "How the games either side of the one in front are laid out": "Jak ułożone są gry po obu stronach tej z przodu",
  "Open|layout": "Otwarty",

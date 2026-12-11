@@ -187,6 +187,10 @@ const bootNote = (a) => String(listingFact(a, 'player_note') || '');
 const LOADED = new Set();
 // A picture through the disk cache; one that has loaded before shows at once instead of fading in again.
 const pic = (u, cls = '', more = '') => { const s = media(u); if (!s) return ''; const c = [cls, LOADED.has(s) ? 'ld' : ''].filter(Boolean).join(' '); return `<img src="${esc(s)}" alt=""${c ? ` class="${c}"` : ''}${more ? ' ' + more : ''} decoding="${LOADED.has(s) ? 'sync' : 'async'}">`; };
+// The full picture behind a small copy, as data-orig: if the copy can't be had (offline with only
+// the full one kept, or the site's small copies not answering), the picture error handler swaps the
+// full one in, once.
+const origAttr = (u) => { const s = media(u); return s ? `data-orig="${esc(s)}"` : ''; };
 const cssUrl = (s) => String(s).replace(/['"()\\\s]/g, (c) => encodeURIComponent(c));
 const baseName = (p) => String(p || '').split(/[\\/]/).filter(Boolean).pop() || String(p || '');
 const pins = () => ((S.settings.ui && S.settings.ui.pins) || []).filter((id) => byId(id) || S.library[id]);
@@ -2324,23 +2328,9 @@ function showSlide(i) {
 // only gets focus with the first touch: going by focus there kept every animation paused until a
 // finger came down, so the start-up wall stood still and pages that slide or fade in just appeared.
 const windowInFront = () => !document.hidden && (document.documentElement.classList.contains('droid') || document.hasFocus());
-// While nothing moves (app.css pauses every animation), one that would end is put at its end: a
-// page drawn now (a download finishing, Home's list coming in) would otherwise stay on its first
-// frame, invisible, until the window is clicked. Looping ones (spinners, the hero) stay paused.
-const stillNow = () => document.body.classList.contains('unfocused') || document.body.classList.contains('away') || document.body.classList.contains('idle');
-function settleAnims() {
-  if (!stillNow() || !document.getAnimations) return;
-  for (const a of document.getAnimations()) {
-    const end = a.effect && a.effect.getComputedTiming().endTime;
-    if (Number.isFinite(end) && a.playState !== 'finished') try { a.finish(); } catch (e) { /* can't finish: leave it */ }
-  }
-}
-let settleSoon = 0;
-const settleWatch = new MutationObserver(() => { if (!settleSoon) settleSoon = setTimeout(() => { settleSoon = 0; settleAnims(); }, 0); });
-function markStill() {
-  if (stillNow()) { settleWatch.observe(document.body, { childList: true, subtree: true }); settleAnims(); } else settleWatch.disconnect();
-}
-const markWindowFocus = () => { document.body.classList.toggle('unfocused', !windowInFront()); markStill(); };
+// The classes are all it takes: while one of them is on, app.css stops the loops and holds the big
+// backdrops, and the script never touches an animation for it (see "Out of sight" there for why).
+const markWindowFocus = () => document.body.classList.toggle('unfocused', !windowInFront());
 addEventListener('focus', markWindowFocus);
 addEventListener('blur', markWindowFocus);
 document.addEventListener('visibilitychange', markWindowFocus);
@@ -2355,13 +2345,13 @@ let lastStir = Date.now();
 const busyNow = () => Object.keys(S.jobs || {}).length > 0 || Object.keys(S.setupJobs || {}).length > 0;
 function stirred() {
   lastStir = Date.now();
-  if (document.body.classList.contains('idle')) { document.body.classList.remove('idle'); markStill(); }
+  if (document.body.classList.contains('idle')) document.body.classList.remove('idle');
 }
 window.stirred = stirred;
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
 setInterval(() => {
   const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();
-  if (idle !== document.body.classList.contains('idle')) { document.body.classList.toggle('idle', idle); markStill(); }
+  document.body.classList.toggle('idle', idle);
 }, 5000);
 setInterval(() => {
   const s = $('#slider');
@@ -3944,7 +3934,9 @@ function ssDraw() {
   const su = S.setup[id] || {};
   const was = document.activeElement && SU.el.contains(document.activeElement) ? ssFocusKey(document.activeElement) : '';
   const scroll = $('.ss-scroll', box)?.scrollTop || 0;
-  const cov = a.cover ? media(a.cover) : '';
+  // The glow is the cover blurred 80 px: its smallest copy looks the same, and it's the copy the game
+  // page's own glow already shows.
+  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
   box.dataset.stage = 'steps';
   box.dataset.step = '';
   box.classList.add('ss-modal');
@@ -4533,7 +4525,8 @@ function suDraw() {
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id }, su = S.setup[id] || {};
   const box = $('.modal', SU.el);
   box.classList.remove('ss-modal');
-  const cov = a.cover ? media(a.cover) : '';
+  // The glow's small copy, as on the steps page.
+  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
   const mdState = SU.stage === 'convert' ? 'is-busy' : SU.stage === 'run' ? (SU.step === 'read' && Date.now() - SU.at < 900 ? 'is-in' : 'is-busy') : SU.stage === 'ready' || SU.stage === 'update' ? 'is-done' : '';
   let right = '';
   if (SU.stage === 'run') {
@@ -6107,6 +6100,22 @@ function scrollAnchor(main) {
   }
   return first;
 }
+// Going to a page plays its entrance, but not while the window is minimized or hidden: WebKit holds
+// an animation until the window can be seen again and plays it then, so the page came in late, as
+// the window came back. It's simply there instead.
+function playEntrance(main, anim) {
+  main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
+  if (S.away || document.hidden) return enterStill(main);
+  // Flush styles (not layout) so the entrance animation restarts.
+  getComputedStyle(main).animationName;
+  main.classList.add(anim);
+}
+// A page that comes in without its entrance. A game page's columns and play time bars also come in
+// by themselves (app.css paneIn and growUp), so they're held still in their own style, which a
+// redraw of the page keeps. A tab opened after that comes in as usual.
+function enterStill(main) {
+  for (const el of $$('.g-body > .stack, .g-body .bars i', main)) el.style.animation = 'none';
+}
 function render(keepScroll) {
   // Records set from an answer about one of a recomp's games go back on the recomp, and its games' records follow.
   expandLib();
@@ -6134,10 +6143,7 @@ function render(keepScroll) {
   else morph(main, html);
   main.dataset.v = v;
   if (S.anim) {
-    main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
-    // Flush styles (not layout) so the entrance animation restarts.
-    getComputedStyle(main).animationName;
-    main.classList.add(S.anim);
+    playEntrance(main, S.anim);
     let i = 0;
     for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
     S.anim = null;
@@ -6707,15 +6713,24 @@ function androidRedraw() {
   if (window.tvRefresh) window.tvRefresh();
   if (window.phoneRefresh) window.phoneRefresh();
 }
-// A newer list came in the background (it was more than six hours old, or the site said it changed).
+// The list was asked for again in the background: the copy on disk was over an hour old as the window
+// opened, the half-hourly look, a push from the site, or the site answering again after Offline. It
+// comes each time the site answers, changed or not.
 const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map((id) => {
   const a = byId(id) || {};
   return [id, a.tag, a.linux_tag, a.macos_tag, a.version, a.repo];
 }));
+// Whether a list is another one than the list before it. The website stamps each list it builds
+// (`updated`), so the same list asked for again keeps its stamp. A list without one counts as another.
+const anotherList = (was, now) => !was || !now || !was.updated || was.updated !== now.updated;
 T.event.listen('catalog-fresh', async () => {
-  const before = approvedReleases();
+  const before = approvedReleases(), was = S.cat;
   try { await loadCatalog(false); } catch (e) { return; }
   render(true);
+  // render() draws the desktop's pages (and the phone layout on Android); Big Picture draws its own.
+  // It builds its whole page again, so it's asked only for a list that changed, and it does nothing
+  // while Big Picture is off.
+  if (window.tvRefresh && anotherList(was, S.cat)) window.tvRefresh();
   if (approvedReleases() === before) return;
   await afterCatalog();
 });
@@ -11483,7 +11498,7 @@ T.event.listen('tray', ({ payload: p }) => {
   go(view);
 });
 // Out of sight (minimized, or closed to the clock): animations and timers rest until it's back.
-T.event.listen('away', ({ payload: away }) => { S.away = !!away; document.body.classList.toggle('away', S.away); markStill(); });
+T.event.listen('away', ({ payload: away }) => { S.away = !!away; document.body.classList.toggle('away', S.away); });
 T.event.listen('new-recomp', () => loadOwned().then(() => render(true)));
 T.event.listen('screenshot', ({ payload: p }) => { delete S.shots[p.id]; forgetLooks(p.id); if (S.view === 'game' && S.arg === p.id) loadShots(p.id); });
 

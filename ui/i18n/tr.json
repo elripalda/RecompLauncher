@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} zaten yükleniyor.",
  "{name} is busy. Try again once it's done.": "{name} meşgul. Bittiğinde tekrar deneyin.",
  "{name} is already running.": "{name} zaten çalışıyor.",
+ "Second Screen": "İkinci ekran",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Küçük ekran oyuncu kartını ve oyunlarını gösterir. Oradaki bir oyuna dokun, burada açılsın.",
  "Cover Flow Layout": "Cover Flow Düzeni",
  "How the games either side of the one in front are laid out": "Öndeki oyunun iki yanındaki oyunların nasıl dizildiği",
  "Open|layout": "Açık",

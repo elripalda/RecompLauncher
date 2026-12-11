@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name}은(는) 이미 설치 중입니다.",
  "{name} is busy. Try again once it's done.": "{name}이(가) 작업 중입니다. 끝난 뒤 다시 시도하세요.",
  "{name} is already running.": "{name}은(는) 이미 실행 중입니다.",
+ "Second Screen": "보조 화면",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "작은 화면에 플레이어 카드와 게임이 표시됩니다. 거기서 게임을 탭하면 여기서 열립니다.",
  "Cover Flow Layout": "Cover Flow 배치",
  "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
  "Open|layout": "펼침",

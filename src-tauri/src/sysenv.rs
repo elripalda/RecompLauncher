@@ -26,6 +26,9 @@ type Change = (&'static str, Option<OsString>);
 
 // Marks the NVIDIA setting added by this launcher, so games keep the player's own sync policy.
 const OWN_NV_SYNC: &str = "RL_WEBKIT_NV_SYNC";
+// Marks the allocator setting added by this launcher for WebKit's processes (`tune_allocator`), so
+// the programs it starts don't get it.
+const OWN_TUNABLES: &str = "RL_WEBKIT_TUNABLES";
 
 fn inside(entry: &str, appdir: &str) -> bool {
     (!appdir.is_empty() && entry.starts_with(appdir)) || entry.contains("/.mount_") || entry.contains("/tmp/appimage")
@@ -36,6 +39,9 @@ pub fn changes_from(get: &dyn Fn(&str) -> Option<String>) -> Vec<Change> {
     let mut out = Vec::new();
     if get(OWN_NV_SYNC).as_deref() == Some("1") {
         out.extend([(OWN_NV_SYNC, None), ("__NV_DISABLE_EXPLICIT_SYNC", None)]);
+    }
+    if get(OWN_TUNABLES).as_deref() == Some("1") {
+        out.extend([(OWN_TUNABLES, None), ("GLIBC_TUNABLES", None)]);
     }
     let appdir = get("APPDIR").unwrap_or_default();
     if appdir.is_empty() && get("APPIMAGE").is_none() {
@@ -196,8 +202,14 @@ pub fn prepare_start(data: Option<std::path::PathBuf>) {
 /// opened a few game pages held tens of MB per worker thread for nothing. Cap the arenas (the
 /// launcher is not allocation-bound, so a couple are plenty) and give the freed parts back to
 /// the system now and then.
+///
+/// WebKit's processes, which draw the window, can't be reached that way: they start from this
+/// environment instead (`web_allocator`), before any of them does.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn tune_allocator() {
+    for (k, v) in web_allocator(std::env::var_os("GLIBC_TUNABLES").is_some()) {
+        std::env::set_var(k, v);
+    }
     // glibc's own names, from <malloc.h>: M_ARENA_MAX is -8.
     extern "C" {
         fn mallopt(param: i32, value: i32) -> i32;
@@ -216,6 +228,21 @@ pub fn tune_allocator() {
 /// Windows and macOS give memory back on their own; glibc is the one that keeps it.
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn tune_allocator() {}
+
+/// The allocator setting WebKit's processes start with. glibc hands a big block (a painted tile, a
+/// decoded picture) straight back to the system when it's freed, until a block that size has been
+/// freed once: from then on blocks that size come from its arenas, and stay there when they're
+/// freed. After Big Picture's Storage list the page kept over 150 MB it no longer used, until the
+/// system ran short. With the threshold fixed at glibc's own starting point (128 KB), such blocks
+/// keep going back. None when the player set GLIBC_TUNABLES: theirs wins. The programs the
+/// launcher starts get neither (`changes_from`).
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+fn web_allocator(theirs: bool) -> &'static [(&'static str, &'static str)] {
+    if theirs {
+        return &[];
+    }
+    &[("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072"), (OWN_TUNABLES, "1")]
+}
 
 /// Settings → Appearance → Graphics Mode, read from library.json before the window opens.
 #[cfg(target_os = "linux")]
@@ -643,6 +670,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn webkits_processes_start_with_the_allocator_threshold_fixed() {
+        assert!(web_allocator(false).contains(&("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072")));
+    }
+
+    #[test]
+    fn the_players_own_allocator_settings_win() {
+        assert!(web_allocator(true).is_empty());
+    }
+
+    #[test]
+    fn games_do_not_inherit_the_launchers_allocator_setting() {
+        let env: HashMap<&str, &str> = web_allocator(false).iter().copied().collect();
+        let changes = changes_from(&|k| env.get(k).map(|s| s.to_string()));
+        assert!(changes.contains(&(OWN_TUNABLES, None)));
+        assert!(changes.contains(&("GLIBC_TUNABLES", None)));
+    }
+
+    #[test]
+    fn games_keep_the_players_own_allocator_settings() {
+        assert!(changes_from(&|k| (k == "GLIBC_TUNABLES").then(|| "glibc.malloc.arena_max=1".to_string())).is_empty());
     }
 
     #[test]

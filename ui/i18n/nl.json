@@ -3930,6 +3930,8 @@
  "{name} is already installing.": "{name} wordt al geïnstalleerd.",
  "{name} is busy. Try again once it's done.": "{name} is bezig. Probeer het opnieuw als het klaar is.",
  "{name} is already running.": "{name} draait al.",
+ "Second Screen": "Tweede scherm",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Het kleinere scherm toont je spelerskaart en je games. Tik daar op een game om hem hier te openen.",
  "Cover Flow Layout": "Cover Flow-indeling",
  "How the games either side of the one in front are laid out": "Hoe de games aan weerszijden van de voorste worden neergezet",
  "Open|layout": "Open",

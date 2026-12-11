@@ -337,16 +337,20 @@ fn pending_file(st: &App) -> std::path::PathBuf {
 static FLUSH_PLANNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What's waiting goes in one go, ten to fifteen minutes after the first of it (or with the next
-/// launch's hello, whichever is first).
+/// launch's hello, whichever is first). The wait counts time the PC slept, so the send can come
+/// soon after it wakes, before its connection is back: one that didn't get through is tried again
+/// after another wait. While the website rests (see `net`), a try doesn't reach it.
 fn plan_flush(app: &AppHandle) {
     if FLUSH_PLANNED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(crate::net::spread(600, 0.5)).await;
+        crate::clock::wait(crate::net::spread(600, 0.5)).await;
         FLUSH_PLANNED.store(false, std::sync::atomic::Ordering::SeqCst);
-        let _ = send_pending(&app.state::<App>()).await;
+        if send_pending(&app.state::<App>()).await.is_err() {
+            plan_flush(&app);
+        }
     });
 }
 

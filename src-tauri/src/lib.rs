@@ -19,6 +19,7 @@ pub mod art;
 pub mod assets;
 pub mod boot;
 pub mod catalog;
+pub mod clock;
 pub mod cloud;
 pub mod devtools;
 pub mod display;
@@ -64,6 +65,8 @@ pub mod mobile;
 use mobile::*;
 #[cfg(target_os = "linux")]
 pub mod plain;
+#[cfg(target_os = "linux")]
+mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
@@ -104,6 +107,7 @@ mod update_rollback_tests;
 mod update_check_tests;
 pub mod usage;
 pub mod webview_crash;
+mod webview_end;
 pub mod win;
 pub mod autostart;
 #[cfg(windows)]
@@ -1520,6 +1524,21 @@ fn android_device() -> Res<Value> {
     return android::device();
     #[cfg(not(target_os = "android"))]
     Ok(Value::Null)
+}
+
+/// Android: the page for a handheld's second, smaller screen (the AYN Thor's lower one), which
+/// ui/second.js builds. `html` is the page itself, sent once; `body` is what it shows now; `off` takes
+/// it down. Answers `{screen, shown}`: whether there is such a screen and whether the page is on it.
+/// Nothing on a PC.
+#[tauri::command]
+async fn android_second(html: Option<String>, body: Option<String>, off: Option<bool>) -> Res<Value> {
+    #[cfg(target_os = "android")]
+    return android::second(html, body, off.unwrap_or(false)).await;
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (html, body, off);
+        Ok(Value::Null)
+    }
 }
 
 /// Android: a light tick under the finger ("tick" for scrolling past something, "tap", "ok").
@@ -10601,6 +10620,11 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
         let made = tauri::WebviewWindowBuilder::from_config(&a, &config).and_then(|b| b.build());
+        // Here, before the main loop runs again and the page loads (see webkit_pads).
+        #[cfg(target_os = "linux")]
+        if let Ok(w) = &made {
+            webkit_pads::leave_to_sdl(w);
+        }
         let _ = tx.send(made);
     });
     let w = match rx.await {
@@ -11641,6 +11665,12 @@ pub fn run() {
                 portable_remap(&dir);
             }
             trail::start(&dir);
+            // Linux: before anything gives the main loop a turn, so the window's page never sees
+            // WebKitGTK's own controller reading (see webkit_pads).
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") {
+                webkit_pads::leave_to_sdl(&w);
+            }
             #[cfg(target_os = "linux")]
             if let Some(note) = sysenv::graphics_note() {
                 trail::note(note);
@@ -11865,7 +11895,7 @@ pub fn run() {
                 tauri::async_runtime::spawn(async move {
                     let mut told = String::new();
                     loop {
-                        tokio::time::sleep(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
+                        clock::wait(net::spread(LAUNCHER_CHECK_EVERY, 0.1)).await;
                         let st = h.state::<App>();
                         if let Some(v) = newer_launcher(&st, 0, false).await {
                             let ver = str_of(&v, "version").to_string();
@@ -11889,7 +11919,7 @@ pub fn run() {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     loop {
-                        tokio::time::sleep(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
+                        clock::wait(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
                         if !h.state::<App>().lib.lock().unwrap().settings.check_updates {
                             continue;
                         }
@@ -11986,7 +12016,7 @@ pub fn run() {
                         launched_while_starting(&handle);
                         let Some(w) = handle.get_webview_window("main") else {
                             if let Some(s) = &splash {
-                                let _ = s.close();
+                                webview_end::close(s);
                             }
                             return;
                         };
@@ -12011,7 +12041,7 @@ pub fn run() {
                         }
                         if let Some(s) = splash {
                             tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-                            let _ = s.close();
+                            webview_end::close(&s);
                         }
                     });
                 }
@@ -12019,7 +12049,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
+            take_link, ui_ready, ui_drew, ui_note, pause, android_sync, android_files_access, android_ask_files_access, android_back, android_orientation, android_edges, android_insets, android_device, android_second, android_haptic, android_to_back, android_played, android_apps, android_add_app, android_install_allowed, download_limits,
             emulator_folders,
             games_rom_folder,
             console_folders_make,
@@ -12087,6 +12117,8 @@ pub fn run() {
                     stop_setups();
                     pads::stop();
                     ping::close(app);
+                    // Last, so the window shows until the launcher is really going.
+                    webview_end::end_all(app);
                 }
                 _ => {}
             }

@@ -16,6 +16,7 @@ import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSObject
 import app.tauri.plugin.Plugin
+import org.json.JSONObject
 
 @InvokeArg
 class OrientationArgs {
@@ -26,6 +27,13 @@ class OrientationArgs {
 class EdgesArgs {
   var phone: Boolean = false
   var light: Boolean = false
+}
+
+@InvokeArg
+class SecondArgs {
+  var html: String? = null
+  var body: String? = null
+  var off: Boolean = false
 }
 
 @InvokeArg
@@ -46,6 +54,13 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     page = webView
     main?.onInsets = {
       webView.post { webView.evaluateJavascript("window.phoneInsets&&window.phoneInsets();window.tvInsets&&window.tvInsets()", null) }
+    }
+    // A handheld's second screen (SecondScreen.kt): a tap on a game there, and the screen coming or going.
+    main?.second?.onTap = { what ->
+      webView.post { webView.evaluateJavascript("window.secondTap&&window.secondTap(" + JSONObject.quote(what) + ")", null) }
+    }
+    main?.second?.onScreen = { has ->
+      webView.post { webView.evaluateJavascript("window.secondScreen&&window.secondScreen(" + has + ")", null) }
     }
   }
 
@@ -160,6 +175,24 @@ class ScreenPlugin(private val activity: Activity) : Plugin(activity) {
     }
     ret.put("pad", pad)
     invoke.resolve(ret)
+  }
+
+  // The page for a handheld's second, smaller screen (ui/second.js builds it): sent once, then what it
+  // shows whenever that changes, or off to take it down. Answers whether there is such a screen,
+  // whether the page is on it, and whether Android still has the page (not after the window was made
+  // again: then it's sent again).
+  @Command
+  fun second(invoke: Invoke) {
+    val args = invoke.parseArgs(SecondArgs::class.java)
+    activity.runOnUiThread {
+      val s = main?.second
+      s?.set(args.html, args.body, args.off)
+      val ret = JSObject()
+      ret.put("screen", s?.hasScreen() == true)
+      ret.put("shown", s?.shown() == true)
+      ret.put("page", s?.hasPage() == true)
+      invoke.resolve(ret)
+    }
   }
 
   // A tick under the finger (or in the hand, with a controller). Each kind has its own feel where the

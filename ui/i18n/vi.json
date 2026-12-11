@@ -4051,6 +4051,8 @@
  "{name} is already installing.": "{name} đang được cài đặt.",
  "{name} is busy. Try again once it's done.": "{name} đang bận. Hãy thử lại khi xong.",
  "{name} is already running.": "{name} đang chạy rồi.",
+ "Second Screen": "Màn hình thứ hai",
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Màn hình nhỏ hơn hiển thị thẻ người chơi và các trò chơi của bạn. Chạm vào một trò chơi ở đó để mở nó ở đây.",
  "Cover Flow Layout": "Bố cục Cover Flow",
  "How the games either side of the one in front are laid out": "Cách xếp các trò chơi ở hai bên trò chơi phía trước",
  "Open|layout": "Mở rộng",
