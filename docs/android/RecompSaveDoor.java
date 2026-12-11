@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Ripalda. This one file is MIT licensed, so you can copy it into any game,
+// open source or not, whatever the rest of this repository's license says.
 /*
  * RecompLauncher save door, version 1.
  *
