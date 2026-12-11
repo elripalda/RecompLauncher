@@ -90,6 +90,7 @@ pub mod setup_temp;
 pub mod shortcuts;
 pub mod steam_sync;
 pub mod swap;
+pub mod tester;
 pub mod trail;
 #[cfg(desktop)]
 pub mod tray;
@@ -2467,7 +2468,8 @@ pub(crate) fn merge_mine(st: &App, cat: &Value) -> Vec<(String, String, String)>
     if list.is_empty() {
         return vec![];
     }
-    let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false)).collect()).unwrap_or_default();
+    // A tester listing (tester.rs) isn't public yet and leaves with tester mode: never one to move to.
+    let apps: Vec<&Value> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false) && x.get("tester").is_none()).collect()).unwrap_or_default();
     let (mut keep, mut out) = (vec![], vec![]);
     for e in list {
         let old = str_of(&e, "id").to_string();
@@ -2610,8 +2612,8 @@ pub(crate) async fn catalog_in_background(app: &AppHandle) {
 
 /// After a fresh catalog: tell the player about new recomps for games they own.
 pub(crate) fn note_new_apps(app: &AppHandle, st: &App, cat: &Value) {
-    // The player's own (added by link) aren't news.
-    let ids: Vec<String> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false)).filter_map(|x| x.get("id")?.as_str().map(str::to_string)).collect()).unwrap_or_default();
+    // The player's own (added by link) aren't news, and neither is a tester's build sent for testing.
+    let ids: Vec<String> = cat.get("apps").and_then(Value::as_array).map(|a| a.iter().filter(|x| !x.get("custom").and_then(Value::as_bool).unwrap_or(false) && x.get("tester").is_none()).filter_map(|x| x.get("id")?.as_str().map(str::to_string)).collect()).unwrap_or_default();
     if ids.is_empty() {
         return;
     }
@@ -2662,10 +2664,12 @@ fn owned_news(fresh: &[&Value]) -> Option<(String, String)> {
     }
 }
 
-/// The catalog's Coming Soon recomps (not the player's own, added by link).
+/// The catalog's Coming Soon recomps (not the player's own, added by link). A tester's build sent for
+/// testing isn't out for players yet, so it counts as Coming Soon: its release is told about once it's
+/// published, not when it reaches the tester.
 fn soon_ids(cat: &Value) -> Vec<String> {
     let apps = cat.get("apps").and_then(Value::as_array).into_iter().flatten();
-    let soon = apps.filter(|a| a.get("soon").and_then(Value::as_bool).unwrap_or(false) && !a.get("custom").and_then(Value::as_bool).unwrap_or(false));
+    let soon = apps.filter(|a| (a.get("soon").and_then(Value::as_bool).unwrap_or(false) || a.get("tester").is_some()) && !a.get("custom").and_then(Value::as_bool).unwrap_or(false));
     soon.filter_map(|a| a.get("id")?.as_str().map(str::to_string)).collect()
 }
 
@@ -2688,6 +2692,10 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
     let devs: HashMap<String, String> = cat.get("developers").and_then(Value::as_array).map(|a| a.iter().filter_map(|d| Some((d.get("slug")?.as_str()?.to_string(), d.get("name").and_then(Value::as_str).unwrap_or("").to_string()))).collect()).unwrap_or_default();
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let (Some(id), Some(dev)) = (a.get("id").and_then(Value::as_str), a.get("dev").and_then(Value::as_str)) else { continue };
+        // A tester's build isn't out yet: it's told about once it's published.
+        if a.get("tester").is_some() {
+            continue;
+        }
         if !follow.iter().any(|f| f == dev) {
             continue;
         }
@@ -6047,7 +6055,7 @@ async fn github_lookup(st: State<'_, App>, link: String, sgdb_key: Option<String
     let repo = repo_of_link(&st, &link).await?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
     let apps = cat.get("apps").and_then(Value::as_array).cloned().unwrap_or_default();
-    if let Some(a) = apps.iter().find(|a| str_of(a, "repo").eq_ignore_ascii_case(&repo)) {
+    if let Some(a) = apps.iter().find(|a| a.get("tester").is_none() && str_of(a, "repo").eq_ignore_ascii_case(&repo)) {
         return Ok(json!({"repo": repo, "known": {"id": str_of(a, "id"), "name": str_of(a, "name")}}));
     }
     let os = github_os(&st, &repo).await?;
@@ -6182,7 +6190,7 @@ const MINE_FIELDS: &[&str] = &["name", "game", "origin", "blurb", "cover", "hero
 async fn add_github(_app: AppHandle, st: State<'_, App>, link: String, info: Option<Value>) -> Res<Value> {
     let repo = repo_of_link(&st, &link).await?;
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let same = |a: &Value| str_of(a, "repo").eq_ignore_ascii_case(&repo);
+    let same = |a: &Value| a.get("tester").is_none() && str_of(a, "repo").eq_ignore_ascii_case(&repo);
     if let Some(a) = cat.get("apps").and_then(Value::as_array).and_then(|l| l.iter().find(|a| same(a))) {
         return Ok(json!({"id": str_of(a, "id"), "known": true, "name": str_of(a, "name")}));
     }
@@ -12061,7 +12069,7 @@ pub fn run() {
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
-            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
+            reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout, tester::tester_refresh,
             cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
@@ -15559,6 +15567,17 @@ mod saved_soon_tests {
     fn a_saved_game_that_left_the_catalog_is_not_out() {
         let c = cat(json!([{ "id": "b", "soon": true }]));
         assert!(saved_out_now(&c, &["a".to_string()], &["a".to_string()]).is_empty());
+    }
+
+    #[test]
+    fn a_tester_build_is_not_a_release() {
+        // A saved Coming Soon game whose tester build took its place is still coming.
+        let c = cat(json!([{ "id": "a", "tester": true, "version": "1.0" }]));
+        assert_eq!(soon_ids(&c), vec!["a".to_string()]);
+        assert!(saved_out_now(&c, &["a".to_string()], &["a".to_string()]).is_empty());
+        // Once published, it's out and told about.
+        let out = cat(json!([{ "id": "a", "version": "1.0" }]));
+        assert_eq!(saved_out_now(&out, &["a".to_string()], &soon_ids(&c)), vec!["a".to_string()]);
     }
 
     #[test]

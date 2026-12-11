@@ -22,15 +22,18 @@ function freshCatalog({ before, after }) {
   let handler;
   let checks = 0;
   let tag = before;
+  const order = [];
   const ctx = vm.createContext({
     T: { event: { listen: (_name, fn) => { handler = fn; } } },
     approvedReleases: () => tag,
+    updateCheckRevision: 0,
     loadCatalog: async () => { tag = after; },
-    render: () => {},
-    afterCatalog: async () => { checks++; },
+    loadEasy: async () => { const at = ctx.updateCheckRevision; await Promise.resolve(); order.push('easy@' + at); },
+    render: () => { order.push('render'); },
+    afterCatalog: () => { checks++; ctx.updateCheckRevision++; return Promise.resolve(); },
   });
   vm.runInContext(catalogFreshSource(), ctx);
-  return { run: () => handler(), get checks() { return checks; } };
+  return { run: () => handler(), get checks() { return checks; }, order };
 }
 
 function updateCheck({ checkUpdates = true }) {
@@ -50,6 +53,18 @@ test('a newly approved release is checked when the fresh catalog arrives', async
   const site = freshCatalog({ before: 'v1', after: 'v2' });
   await site.run();
   assert.equal(site.checks, 1);
+});
+
+test('a fresh catalog reads Easy Setup again before it redraws', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1' });
+  await site.run();
+  assert.deepEqual(site.order, ['easy@0', 'render']);
+});
+
+test('new releases retire older update checks before Easy Setup is read again', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v2' });
+  await site.run();
+  assert.deepEqual(site.order, ['easy@1', 'render']);
 });
 
 test('a fresh catalog with the same releases asks nothing more', async () => {
@@ -72,7 +87,7 @@ test('the update check for a catalog respects update checks being turned off', a
 });
 
 test('startup checks the saved catalog through the same function', () => {
-  const catalogIn = app.indexOf('  await loadCatalog(false, catAsk);');
+  const catalogIn = app.indexOf('await loadCatalog(false, catAsk);');
   const startupCheck = app.indexOf('  const upd = afterCatalog();');
   assert.ok(catalogIn >= 0);
   assert.ok(startupCheck > catalogIn);

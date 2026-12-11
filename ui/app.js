@@ -1040,14 +1040,15 @@ function leadOf(g, among = g.list) {
   return inst[0] || among.find((x) => x.id === g.pick) || among[0];
 }
 // Each game once in a list, where its first version comes. keep: show that first one itself
-// (Newest, Recently updated), instead of the one you'd play.
+// (Newest, Recently updated), instead of the one you'd play. A tester's build sent for testing keeps
+// its own tile beside the game's other versions, so it's never hidden behind the one installed.
 function oneEach(list, keep) {
   const groups = new Map();
-  for (const a of list) { const g = verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
+  for (const a of list) { const g = !a.tester && verGroup(a); if (g) { if (!groups.has(g.id)) groups.set(g.id, []); groups.get(g.id).push(a); } }
   if (!groups.size) return list;
   const out = [];
   for (const a of list) {
-    const g = verGroup(a);
+    const g = !a.tester && verGroup(a);
     if (!g) { out.push(a); continue; }
     const here = groups.get(g.id);
     if (!here) continue;
@@ -1317,17 +1318,20 @@ function stateNote(a) {
   return ps && ps.kind !== 'quiet' && ps.kind !== 'complete' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
+const TESTER_ICON = (n) => `<svg width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.5 3h5M10 3v6.2L4.8 18.1A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.9L14 9.2V3"/><path d="M7.2 14h9.6"/></svg>`;
 function poster(a, mine, inst, wide, w, rank, move) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
-  const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
+  // Tester mode (tester.js): a listing sent to testers, not live yet, says so until it's installed.
+  const testerTag = a.tester && !S.library[a.id] ? `<span class="badge tl tester">${TESTER_ICON(12)}${esc(t('Tester'))}</span>` : '';
+  const badge = testerTag || (S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
     : st === 'update' ? `<span class="badge tr">${esc(t('Update'))}</span>`
     : st === 'running' ? `<span class="badge tr">${esc(t('Playing'))}</span>`
     : st === 'uninstalling' ? `<span class="badge tr">${esc(t('Uninstalling…'))}</span>`
       : st === 'soon' ? `<span class="badge tr soon"${savedSoon(a) ? ` title="${esc(soonNoteText(a))}"` : ''}>${savedSoon(a) ? SAVE_ICON(12, true) : ''}${esc(t('Soon'))}</span>`
         : st === 'installed' && !mine ? `<span class="badge tl">${esc(t('Installed'))}</span>`
           : !S.library[a.id] && isSaved(a.id) && !mine ? `<span class="badge tl lib">${esc(t('In Library'))}</span>`
-            : own ? `<span class="badge tl">${esc(t('You have it'))}</span>` : '';
+            : own ? `<span class="badge tl">${esc(t('You have it'))}</span>` : '');
   const lb = S.library[a.id] && S.library[a.id].local ? `<span class="badge tl dev">${esc(S.library[a.id].tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '';
   // Easy Setup on turnkey recomps. Setup Required only on a game in the player's Library, as a to-do.
   const prog = job ? `<span class="bar-p"><i data-prog-bar="${esc(a.id)}" style="width:${pct(job)}%"></i></span>` : '';
@@ -2462,6 +2466,8 @@ function discoverList(ended = false, leftOut = false) {
   }
   // Discover's own order (Popular, not picked by the player): turnkey recomps first.
   if (f.sort === 'popular' && !f.picked) out = turnkeyFirst(out);
+  // A tester's games sent for testing come first, whatever the order, so they're easy to find.
+  if (out.some((a) => a.tester)) out = out.filter((a) => a.tester).concat(out.filter((a) => !a.tester));
   return out;
 }
 
@@ -5661,6 +5667,7 @@ function devTab(a) {
 
 // Settings: a list of sections down the side, one section at a time beside it.
 const SET_ICONS = {
+  tester: '<path d="M9.5 3h5M10 3v6.2L4.8 18.1A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.9L14 9.2V3"/><path d="M7.2 14h9.6"/>',
   playing: '<circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z"/>',
   report: '<path d="M5 21V4.5"/><path d="M5 4.5h11l-2 4 2 4H5"/>',
   account: '<circle cx="12" cy="8.5" r="3.6"/><path d="M4.8 20a7.2 7.2 0 0 1 14.4 0"/>',
@@ -5730,7 +5737,7 @@ async function saveProxy(mode) {
     if (S.view === 'settings') setSection('network', false);
   } catch (e) { fail(e); }
 }
-const SET_SECTIONS = [['general', N_('General')], ['report', N_('Report a Problem')], ['beta', N_('Beta')], ['account', N_('Account')], ['reviews', N_('Reviews')], ['library', N_('Games and folders')], ['bring', N_('Bring Your Games')], ['updates', N_('Updates and downloads')], ['network', N_('Networking')], ['playing', N_('While Playing')], ['look', N_('Appearance')], ['bigpicture', N_('Big Picture mode')], ['plugins', N_('Plugins')], ['pads', N_('Controllers')], ['pc', N_('Your PC')], ['dev', N_('Developers')], ['changelog', N_('Changelog')], ['about', N_('About')]];
+const SET_SECTIONS = [['general', N_('General')], ['report', N_('Report a Problem')], ['beta', N_('Beta')], ['tester', N_('Tester')], ['account', N_('Account')], ['reviews', N_('Reviews')], ['library', N_('Games and folders')], ['bring', N_('Bring Your Games')], ['updates', N_('Updates and downloads')], ['network', N_('Networking')], ['playing', N_('While Playing')], ['look', N_('Appearance')], ['bigpicture', N_('Big Picture mode')], ['plugins', N_('Plugins')], ['pads', N_('Controllers')], ['pc', N_('Your PC')], ['dev', N_('Developers')], ['changelog', N_('Changelog')], ['about', N_('About')]];
 // Microsoft's Visual C++ runtime, installed by the launcher (its installer's own small window
 // shows the progress, and Windows may ask for permission).
 let vcBusy = false;
@@ -5822,7 +5829,7 @@ function pageSettings() {
   const keptFolder = keptIn(libDir);
   const keptOpen = `<button type="button" class="btn sm" data-act="folder" data-path="${esc(keptFolder)}">${esc(t('Open'))}</button>`;
   const keepCtl = st.keep_downloads && libDir ? `<span class="set-ctl2">${keptOpen}${keepToggle}</span>` : keepToggle;
-  const shown = (k) => (k !== 'pc' || S.pc) && (k !== 'dev' || devAllowed());
+  const shown = (k) => (k !== 'pc' || S.pc) && (k !== 'dev' || devAllowed()) && (k !== 'tester' || (window.isTester && window.isTester()));
   const sec = SET_SECTIONS.some(([k]) => k === S.setTab && shown(k)) ? S.setTab : 'general';
   let body = '';
   switch (sec) {
@@ -5850,6 +5857,9 @@ function pageSettings() {
       break;
     case 'beta':
       body = window.betaSection ? window.betaSection(group, row) : '';
+      break;
+    case 'tester':
+      body = window.testerSection ? window.testerSection(group, row) : '';
       break;
     case 'account':
       body = accountSection(group, row);
@@ -6639,6 +6649,8 @@ async function refreshState() {
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();
+  // The saved settings are known now: a tester's list follows the saved switch, even if sign-in came first.
+  if (typeof testerSync === 'function') testerSync();
   document.body.classList.toggle('linux', S.os === 'linux');
   document.body.classList.toggle('mac', S.os === 'macos');
   document.body.classList.toggle('cpu-draw', !!st.cpuDraw);
@@ -6663,10 +6675,13 @@ async function refreshState() {
 }
 const ENDED = {};
 
+// How many lists the window has taken, so one asked for earlier never replaces one taken since.
+let catGen = 0;
 async function loadCatalog(force, asked) {
   try {
     const r = await (asked || invoke('get_catalog', { force: !!force }));
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
+    catGen++;
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);
@@ -6715,9 +6730,13 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases();
   try { await loadCatalog(false); } catch (e) { return; }
+  // New releases: the update check for them starts now, which retires any older one before it can
+  // act on the older releases.
+  const checking = approvedReleases() !== before ? afterCatalog() : null;
+  // A listing that just arrived (a tester's build, a new release) shows its Easy Setup in the same redraw.
+  await loadEasy(true);
   render(true);
-  if (approvedReleases() === before) return;
-  await afterCatalog();
+  if (checking) await checking;
 });
 // A Forgejo project's own setup file came in: Easy Setup can show for it now.
 T.event.listen('profiles-fresh', () => loadCatalog(false).then(() => loadEasy(true)).then(() => render(true)).catch(() => {}));
@@ -11518,6 +11537,7 @@ function pageError(what, e) {
   // The list on disk is asked for alongside the state, not after it: the first screen needs both.
   const catAsk = invoke('get_catalog', { force: false });
   catAsk.catch(() => {});
+  const catGenAsked = catGen;
   // The window is opened before the core has finished starting, so the first look can come too
   // early (a slow phone or emulator): asked again for a few seconds before it counts as failed.
   for (let i = 0; ; i++) {
@@ -11551,7 +11571,8 @@ function pageError(what, e) {
     if (open) open();
   }
   trayWords();
-  await loadCatalog(false, catAsk);
+  // A newer list may have come in while the window opened (a tester's list, the site's): it stays.
+  if (catGen === catGenAsked) await loadCatalog(false, catAsk);
   if (droid) await androidSync();
   if (droid) androidRedraw();
   // The weekly chart comes in on its own: Discover is drawn without waiting for it.
