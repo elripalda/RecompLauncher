@@ -2939,10 +2939,12 @@
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
     // (The team's notes on top of Home are never where it starts.)
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', root) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', root);
+    // Looked for on the new page only: the one going away is still under it for a moment (a phone or
+    // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', fresh);
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && TV.flowId && pick('L:' + TV.flowId)) || first;
     TV.parked = false;
-    if (!want) { want = $('.tv-tab.on', root) || $('.tv-back', root) || $('[data-f]', root); TV.parked = true; }
+    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
     TV.focusKey = null;
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
@@ -3036,7 +3038,7 @@
     if (!p || !el) return;
     // Anything outside the list (the section's tab, as the page opens by a tap or a click) has
     // nothing to describe: the first setting shows, rather than an empty panel.
-    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', root) || el;
+    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', stage() || root) || el;
     const su = S.setup[TV.arg] || {}, k = el.dataset.gset;
     let html, preview = false;
     if (k === '__look' || k === '__amount') {
