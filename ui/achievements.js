@@ -985,7 +985,7 @@ Your account's Terms and Privacy still apply.`;
         <div class="full achp-lbl">${esc(t('Recomps You Play'))}<div class="achp-picks">${mine.map((n) => `<button type="button" class="${f.picks.has(n) ? 'on' : ''}" data-ach="pick" data-n="${esc(n)}" aria-pressed="${f.picks.has(n)}">${esc(n)}</button>`).join('')}</div><input class="field" data-af="other" maxlength="300" value="${esc(f.other)}" placeholder="${esc(mine.length ? t('Others, separated by commas') : t('The recomps you play, separated by commas'))}"></div>
         <label class="full">${esc(t('Why You Want to Test (Optional)'))}<textarea class="field" data-af="why" maxlength="600" rows="3" placeholder="${esc(t('Anything you\'d like us to know'))}">${esc(f.why)}</textarea></label>
         <details class="full achp-terms"${f.terms ? ' open' : ''}><summary>${esc(t('Tester Terms'))}</summary><div>${TERMS.split('\n').map((l) => `<p>${esc(l)}</p>`).join('')}</div></details>
-        <label class="full achp-check"><input type="checkbox" data-af="agree"${f.agree ? ' checked' : ''}><span>${esc(t('I\'ve read the tester terms and agree to them.'))}</span></label>
+        <label class="full achp-check sw-row"><span>${esc(t('I\'ve read the tester terms and agree to them.'))}</span><input type="checkbox" class="sw" role="switch" data-af="agree"${f.agree ? ' checked' : ''}></label>
         <div class="full achp-send"><button type="button" class="btn main" data-ach="apply"${f.agree && !f.busy ? '' : ' disabled'}>${esc(f.busy ? t('Sending…') : t('Apply'))}</button>${f.error ? `<span class="achp-err" role="alert">${esc(f.error)}</span>` : ''}</div>
       </div></section>`;
   }
