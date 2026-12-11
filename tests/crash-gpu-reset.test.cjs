@@ -40,8 +40,9 @@ test('a log line saying the graphics device was lost is a driver reset', () => {
   assert.ok(gpuReset().test('FATAL ERROR: Graphics device lost (probably due to an internal error)'));
 });
 
-test('a game that closed with DXGI\'s device removed code is a driver reset', () => {
-  assert.ok(gpuResetFor('', -2005270523));
+// The games that close with it caused the removal themselves, so a driver update isn't the fix.
+test('a game that closed with DXGI\'s device removed code and nothing in its log is not a driver reset', () => {
+  assert.ok(!gpuResetFor('', -2005270523));
 });
 
 test('a game that closed with another code and nothing in its log is not a driver reset', () => {

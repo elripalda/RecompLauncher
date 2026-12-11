@@ -66,6 +66,18 @@ test('0xC000001D at start with nothing in the log still means the processor', as
   assert.equal(w.shown, `-1073741795: ${PROCESSOR}`);
 });
 
+// rexglue games print this when their graphics device is lost.
+test('a log saying the graphics device was lost is a driver reset', async () => {
+  const w = await crashWindow(-1073740791, 164, ['FATAL ERROR: Graphics device lost (probably due to an internal error)']);
+  assert.ok(w.html.includes(DRIVER));
+});
+
+// The game itself caused the removal (#1011, #835, #841), so a driver update isn't the fix.
+test('DXGI\'s device removed code with nothing in the log is not a driver reset', async () => {
+  const w = await crashWindow(-2005270523, 120, []);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
 test('a lost audio device is not a driver reset', async () => {
   const w = await crashWindow(1, 40, ['audio: device lost, reopening']);
   assert.ok(!w.html.includes(DRIVER));
