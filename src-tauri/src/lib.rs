@@ -7794,7 +7794,7 @@ fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Ch
 }
 
 fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>> {
-    let g =st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let mut out: Vec<Check> = vec![];
     // Its folder.
     if !g.path.is_dir() {
