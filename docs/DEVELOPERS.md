@@ -1490,6 +1490,9 @@ Accept `.nup` first, then a Switch NSP or XCI with the player's keys where you c
 - **[Recomp Achievements](https://github.com/elripalda/RecompAchievements)**: achievements, Beaten and Mastered, leaderboards. It can also sign players in to RetroAchievements (casual) for console recomps.
 - **A "Get it on RecompLauncher" badge** in your README, from the [press kit](https://recomplauncher.com/press).
 - **A short "How to play" at the top of the README**: what copy of the game you need, and where to put it.
+  The launcher shows your README on the game's page much as GitHub does: pictures, links to your own
+  files (`docs/setup.md`), a contents list that jumps to its headings, centered parts, `<details>`
+  folds and tables. Scripts, styles and embedded frames are left out.
 
 ## Get listed
 

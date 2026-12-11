@@ -620,6 +620,13 @@ const starsText = (a) => (a.stars && !isSF(a.repo) ? fmtN(a.stars) : '');
 const repoHome = (repo) => isSF(repo) ? `https://sourceforge.net/projects/${sfName(repo)}/` : isLab(repo) ? `https://gitlab.com/${String(repo).slice(7)}` : isFJ(repo) ? `https://${fjPath(repo)}` : `https://github.com/${repo}`;
 const repoIssues = (repo) => isSF(repo) ? `https://sourceforge.net/projects/${sfName(repo)}/support` : isLab(repo) ? `${repoHome(repo)}/-/issues/new` : isFJ(repo) ? `${repoHome(repo)}/issues` : `https://github.com/${repo}/issues`;
 const repoReadme = (repo) => isSF(repo) || isLab(repo) || isFJ(repo) ? repoHome(repo) : `https://github.com/${repo}#readme`;
+// Where a README's own files are, for its links ("docs/setup.md") and pictures ("images/logo.png"):
+// on GitHub, its page and the file itself on the default branch; on a Forgejo server, the file (as
+// the README itself is read). Links on a Forgejo server stay text: its pages need the branch's name.
+const readmeBase = (repo) => {
+  if (isFJ(repo)) { const [host, ...rest] = fjPath(repo).split('/'); return { link: '', raw: `https://${host}/api/v1/repos/${rest.join('/')}/raw` }; }
+  return /^[\w.-]+\/[\w.-]+$/.test(String(repo || '')) ? { link: `https://github.com/${repo}/blob/HEAD`, raw: `https://raw.githubusercontent.com/${repo}/HEAD` } : null;
+};
 const repoFiles = (repo) => isSF(repo) ? `https://sourceforge.net/projects/${sfName(repo)}/files/` : isLab(repo) ? `${repoHome(repo)}/-/releases` : isFJ(repo) ? `${repoHome(repo)}/releases` : `https://github.com/${repo}/releases`;
 // "View on GitHub", or on whichever site the project is on (a Forgejo project's server by name).
 const viewOn = (repo) => (isSF(repo) ? t('View on SourceForge') : isFJ(repo) ? tf('View on {host}', { host: fjServer(repo) }) : hostName(repo));
@@ -643,6 +650,7 @@ window.followLabel = followLabel;
 const BRANCH_S = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 7.2v9.6M18 10.2c0 4-6 3.4-11 6.6"/></svg>';
 window.repoHome = repoHome;
 window.repoReadme = repoReadme;
+window.readmeBase = readmeBase;
 const DISC_S = '<svg class="disc" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>';
 const DISC_L = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 6a6 6 0 0 1 6 6" opacity=".5"/></svg>';
 const CHEV_L = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
@@ -694,36 +702,269 @@ async function checkLauncher(btn) {
 }
 const fail = (e) => toast(t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
 
-// Markdown from README sections and release notes, made safe: HTML tags dropped, everything escaped,
-// links opened in the browser. Tables come out as tables, and GitHub's note boxes ("> [!NOTE]") as
-// boxes. foldTables: a table longer than a few rows starts folded (release notes' file lists).
+// Markdown from READMEs and release notes, made safe: everything is escaped, and links open in the
+// browser. A README's own HTML is read for what it means for the text (links, pictures, headings,
+// line breaks, bold, centered parts, folded parts, tables) and then dropped, before anything is
+// escaped, so none of it reaches the page as HTML. Tables come out as tables, and GitHub's note
+// boxes ("> [!NOTE]") as boxes. Options: foldTables, a table longer than a few rows starts folded
+// (release notes' file lists); base, where the project's own files are ({ link, raw }), so a
+// README's "docs/setup.md" and "images/logo.png" lead to them.
 const MD_ALERT = { note: N_('Note'), tip: N_('Tip'), important: N_('Important'), warning: N_('Warning'), caution: N_('Caution') };
+// The named characters READMEs use most (&nbsp; between badges, &copy; in credits). Numbered ones
+// (&#9733;) are read too; anything else stays as written.
+const MD_ENT = { nbsp: '\u00A0', amp: '&', lt: '<', gt: '>', quot: '"', apos: '\'', copy: '©', reg: '®', trade: '™', mdash: '—', ndash: '–', hellip: '…', middot: '·', bull: '•', laquo: '«', raquo: '»', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', rarr: '→', larr: '←', uarr: '↑', darr: '↓', harr: '↔', times: '×', deg: '°', plusmn: '±', ensp: '\u2002', emsp: '\u2003', thinsp: '\u2009', zwj: '\u200D', zwnj: '\u200C', shy: '' };
+const mdEnt = (s) => s.replace(/&(#[xX][\da-fA-F]{1,6}|#\d{1,7}|[a-zA-Z]{2,8});/g, (m, e) => {
+  if (e[0] !== '#') return MD_ENT[e] ?? MD_ENT[e.toLowerCase()] ?? m;
+  const n = /x/i.test(e[1]) ? parseInt(e.slice(2), 16) : +e.slice(1);
+  return n > 31 && n < 0x110000 && !(n >= 0xD800 && n <= 0xF8FF) ? String.fromCodePoint(n) : m;
+});
+// GitHub's :name: emoji that READMEs use most.
+const MD_EMOJI = { warning: '⚠️', information_source: 'ℹ️', exclamation: '❗', heavy_exclamation_mark: '❗', question: '❓', x: '❌', white_check_mark: '✅', heavy_check_mark: '✔️', star: '⭐', star2: '🌟', sparkles: '✨', fire: '🔥', rocket: '🚀', tada: '🎉', heart: '❤️', video_game: '🎮', joystick: '🕹️', computer: '💻', floppy_disk: '💾', cd: '💿', package: '📦', wrench: '🔧', hammer_and_wrench: '🛠️', gear: '⚙️', bulb: '💡', memo: '📝', pencil: '📝', book: '📖', books: '📚', link: '🔗', lock: '🔒', construction: '🚧', bug: '🐛', zap: '⚡', eyes: '👀', point_right: '👉', arrow_right: '➡️', arrow_down: '⬇️', inbox_tray: '📥', mag: '🔍', clipboard: '📋', trophy: '🏆', coffee: '☕', penguin: '🐧', apple: '🍎', iphone: '📱', no_entry: '⛔', no_entry_sign: '🚫', stop_sign: '🛑', '+1': '👍', thumbsup: '👍', heart_eyes: '😍', pray: '🙏', wave: '👋', new: '🆕', red_circle: '🔴', green_circle: '🟢', yellow_circle: '🟡', large_blue_circle: '🔵', white_circle: '⚪', black_circle: '⚫', small_blue_diamond: '🔹', small_orange_diamond: '🔸', heavy_plus_sign: '➕', heavy_minus_sign: '➖' };
+// Marks that stand for what a README's HTML said until md() writes the tags itself. They're in
+// Unicode's private range, which is taken out of the text first, so a README can't write them:
+// \uE000 a line break; \uE001 a box mark on its own line (c/e a centered part's start and end, d/D
+// a folded part, closed or open, s its title, f its end; t/T a table's start and end, r a row);
+// \uE002 a table cell (h/d); \uE003-\uE008 italic, bold and struck out, \uE00B-\uE00C code, each
+// open and close; \uE010 a picture's width; \uE100-\uE17F a character written with a backslash
+// before it (\* \# \|), so it reads as itself.
+const MD_MARK = { '\uE003': '<i>', '\uE004': '</i>', '\uE005': '<b>', '\uE006': '</b>', '\uE007': '<s>', '\uE008': '</s>', '\uE00B': '<code>', '\uE00C': '</code>' };
+const MD_PAIR = { '\uE003': '\uE004', '\uE005': '\uE006', '\uE007': '\uE008', '\uE00B': '\uE00C' };
+// Those marks kept only in pairs: one left open, or closed without being opened, is dropped,
+// instead of running on to the end of the text.
+function mdBalance(s) {
+  const open = [], drop = new Set(), closes = Object.values(MD_PAIR);
+  for (let i = 0; i < s.length; i++) {
+    if (MD_PAIR[s[i]]) open.push(i);
+    else if (closes.includes(s[i])) { if (open.length && MD_PAIR[s[open[open.length - 1]]] === s[i]) open.pop(); else drop.add(i); }
+  }
+  open.forEach((i) => drop.add(i));
+  return drop.size ? s.split('').filter((c, i) => !drop.has(i)).join('') : s;
+}
+// A code fence's opening (``` or ~~~, at least three; a ``` line with more ` in it is code in a
+// line, not a fence), and the line that closes it.
+const mdFence = (l) => { const m = /^\s*(`{3,}|~{3,})(.*)$/.exec(l); return m && !(m[1][0] === '`' && m[2].includes('`')) ? m[1] : ''; };
+const mdFenceEnd = (l, f) => { const m = /^\s*(`{3,}|~{3,})\s*$/.exec(l); return !!m && m[1][0] === f[0] && m[1].length >= f.length; };
+const mdAttr = (attrs, k) => { const m = new RegExp(`\\s${k}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>\`]+))`, 'i').exec(attrs || ''); return m ? mdEnt(m[1] ?? m[2] ?? m[3]).trim() : ''; };
+const mdHref = (u) => u.replace(/\s/g, '%20').replace(/\(/g, '%28').replace(/\)/g, '%29');
+// What one of a README's tags means for the text, as Markdown or a mark. st follows what's open:
+// links, boxes (centered and folded parts, with the mark each one ends with), lists, the parts
+// whose lines run together (a heading, a list item, a folded part's title, a table) and <pre>.
+function mdTag(close, n, attrs, st) {
+  const B = '\n\n', flat = st.flat.length > 0 || st.table > 0;
+  const shut = (name) => { const i = st.boxes.map((b) => b[0]).lastIndexOf(name); return i < 0 ? '' : st.boxes.splice(i).reverse().map((b) => (b[1] ? B + '\uE001' + b[1] + B : '')).join(''); };
+  const unflat = (name) => { const i = st.flat.lastIndexOf(name); if (i >= 0) st.flat.splice(i); };
+  if (st.pre) { if (n === 'pre' && close) { st.pre = false; return '\n```' + B; } return ''; }
+  switch (n) {
+    case 'a': {
+      if (!close) { const h = mdAttr(attrs, 'href'); st.links.push(h); return h ? '[' : ''; }
+      const h = st.links.pop();
+      return h ? `](${mdHref(h)})` : '';
+    }
+    case 'img': {
+      const src = mdAttr(attrs, 'src') || mdAttr(attrs, 'data-canonical-src');
+      if (close || !src) return '';
+      const w = /^(\d{1,4})(%?)(?:px)?$/.exec(mdAttr(attrs, 'width'));
+      return `![${mdAttr(attrs, 'alt').replace(/[[\]\n]/g, ' ')}](${mdHref(src)}${w && +w[1] ? '\uE010' + Math.min(+w[1], w[2] ? 100 : 2000) + w[2] : ''})`;
+    }
+    case 'br': return '\uE000';
+    case 'hr': return flat ? '\uE000' : B + '---' + B;
+    case 'h1': case 'h2': case 'h3': case 'h4': case 'h5': case 'h6': {
+      if (close) { if (!st.flat.includes(n)) return flat ? '\uE006' : ''; unflat(n); return B + shut(n); }
+      if (flat) return '\uE005';
+      const c = /center/i.test(mdAttr(attrs, 'align'));
+      st.boxes.push([n, c ? 'e' : '']);
+      st.flat.push(n);
+      return B + (c ? '\uE001c' + B : '') + '#'.repeat(+n[1]) + ' ';
+    }
+    case 'p': case 'div': case 'center': case 'section': case 'article': case 'header': case 'footer': case 'figure': case 'figcaption': case 'blockquote': case 'dl': case 'dt': case 'dd': case 'nav': case 'aside': {
+      if (flat) return '\uE000';
+      if (close) return B + shut(n);
+      const c = n === 'center' || /center/i.test(mdAttr(attrs, 'align'));
+      st.boxes.push([n, c ? 'e' : '']);
+      return B + (c ? '\uE001c' + B : '');
+    }
+    case 'details':
+      if (flat) return '\uE000';
+      if (close) { unflat('summary'); return B + shut('details'); }
+      st.boxes.push(['details', 'f']);
+      return B + (/\sopen(?=[\s=]|$)/i.test(attrs || '') ? '\uE001D' : '\uE001d') + B;
+    case 'summary':
+      if (close) { if (!st.flat.includes('summary')) return ''; unflat('summary'); return B; }
+      if (flat) return '\uE000';
+      st.flat.push('summary');
+      return B + '\uE001s';
+    case 'ul': case 'ol':
+      if (flat && !st.flat.includes('li')) return '\uE000';
+      unflat('li');
+      if (close) st.lists.pop(); else st.lists.push(n);
+      return B;
+    case 'li':
+      if (st.table) return '\uE000';
+      unflat('li');
+      if (close) return '\n';
+      st.flat.push('li');
+      return '\n' + (st.lists[st.lists.length - 1] === 'ol' ? '1. ' : '- ');
+    case 'table':
+      if (close) return st.table && !--st.table ? '\uE001T' + B : '';
+      return st.table++ ? '' : B + '\uE001t';
+    case 'tr': return st.table === 1 && !close ? '\uE001r' : '';
+    case 'td': case 'th': return st.table === 1 && !close ? '\uE002' + n[1] : '';
+    case 'b': case 'strong': return close ? '\uE006' : '\uE005';
+    case 'i': case 'em': case 'cite': return close ? '\uE004' : '\uE003';
+    case 's': case 'del': case 'strike': return close ? '\uE008' : '\uE007';
+    case 'code': case 'kbd': case 'samp': case 'tt': return close ? '\uE00C' : '\uE00B';
+    case 'pre':
+      if (close || flat) return '';
+      st.pre = true;
+      return B + '```\n';
+    default: return '';
+  }
+}
+// A README's HTML in a stretch of text with no code fence in it, turned into Markdown and marks.
+// `Code` stays exactly as written; link definitions ("[1]: https://…") are taken out into defs.
+function mdHtml(s, st, defs) {
+  const keep = [];
+  s = s.replace(/(^|[^`])(`+)(?!`)((?:(?!\n[ \t]*\n)[\s\S])*?[^`])\2(?!`)/g, (m, pre) => `${pre}\uE0F0${keep.push(m.slice(pre.length)) - 1}\uE0F1`)
+    .replace(/^ {0,3}\[([^\]\n]+)\]:[ \t]*<?([^\s>]+)>?(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$/gm, (m, k, u) => { defs[k.trim().toLowerCase()] = mdEnt(u); return ''; })
+    // What a page would run or style, with what's in it.
+    .replace(/<[!?][^>]*>/g, '')
+    .replace(/<(script|style|iframe|object|embed|noscript|textarea|select|svg|math|template|video|audio)\b[\s\S]*?<\/\1\s*>/gi, '')
+    // <https://…> is a link to itself; <name@mail.com> is just the address.
+    .replace(/<((?:https?|ftp):\/\/[^\s<>]+)>/gi, (m, u) => `[${u}](${mdHref(u)})`)
+    .replace(/<([^\s<>@"]+@[^\s<>@"]+\.[a-z]{2,})>/gi, '$1');
+  const TAG = /<(\/?)([a-zA-Z][a-zA-Z0-9-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*\/?>/g;
+  const text = (x) => {
+    if (st.pre) return mdEnt(x);
+    x = mdEnt(x.replace(/\\([!-/:-@[-`{-~])/g, (q, c) => String.fromCharCode(0xE100 + c.charCodeAt(0))));
+    return st.flat.length || st.table ? x.replace(/[ \t]*\n[ \t]*/g, ' ') : x;
+  };
+  let o = '', at = 0, m;
+  while ((m = TAG.exec(s))) { o += text(s.slice(at, m.index)) + mdTag(!!m[1], m[2].toLowerCase(), m[3], st); at = TAG.lastIndex; }
+  return (o + text(s.slice(at))).replace(/\uE0F0(\d+)\uE0F1/g, (q, i) => keep[+i]);
+}
+// The whole text through mdHtml, a stretch at a time: a code fence's lines stay as written.
+function mdPrep(src, defs) {
+  const lines = String(src || '').replace(/\r\n?/g, '\n').replace(/[\uE000-\uF8FF]/g, '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n');
+  const st = { links: [], boxes: [], lists: [], flat: [], table: 0, pre: false };
+  const out = [];
+  let chunk = [], fence = '';
+  const take = () => { if (chunk.length) out.push(mdHtml(chunk.join('\n'), st, defs)); chunk = []; };
+  for (const l of lines) {
+    if (fence) { out.push(l); if (mdFenceEnd(l, fence)) fence = ''; continue; }
+    if ((fence = mdFence(l))) { take(); out.push(l); continue; }
+    chunk.push(l);
+  }
+  take();
+  return out.join('\n');
+}
 function md(src, githubMentions = false, opts = {}) {
-  const inline = (s) => s
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/`([^`]+)`/g, '<code>$1</code>')
-    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/__([^_]+)__/g, '<b>$1</b>')
-    .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/(^|[\s(])_([^_\s][^_]*)_(?=[\s.,)!?]|$)/g, '$1<i>$2</i>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="#" data-url="$2">$1</a>')
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+[^\s<).,;:!?])/g, '$1<a href="#" data-url="$2">$2</a>')
+  const defs = {}, refs = {}, base = opts.base || null;
+  const lines = esc(mdPrep(src, defs)).split('\n');
+  for (const k of Object.keys(defs)) refs[esc(k)] = esc(defs[k]);
+  // Where a link or a picture leads: the web as it is; the project's own files from its base; a
+  // heading in the same text ("#install"). Anything else (mail, files on the PC) isn't followed.
+  const where = (u, pic) => {
+    u = u.replace(/^&lt;(.*)&gt;$/, '$1');
+    if (/^https?:\/\//i.test(u)) return u;
+    if (u.startsWith('//')) return 'https:' + u;
+    if (u[0] === '#') return pic ? '' : u;
+    if (/^[a-z][a-z\d+.-]*:/i.test(u) || !base) return '';
+    const path = u.replace(/^(\.\/)+/, '').replace(/^\/+/, ''), root = pic ? base.raw : base.link;
+    return path && root && !/(^|\/)\.\.(\/|$)/.test(path) ? `${root}/${path}` : '';
+  };
+  // A heading's name for links to it, as GitHub makes it: "What's in it" is #whats-in-it.
+  const seen = {};
+  const slug = (html) => {
+    const s = html.replace(/<[^>]*>/g, '').replace(/&[#\w]+;/g, '').trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc} -]/gu, '').replace(/ /g, '-');
+    const n = seen[s] = (seen[s] ?? -1) + 1;
+    return n ? `${s}-${n}` : s;
+  };
+  const anchor = (x) => { try { x = decodeURIComponent(x); } catch (e) { /* kept as written */ } return x.toLowerCase().replace(/["'<>&]/g, ''); };
+  const inline = (s) => {
+    const keep = [], put = (h) => `\uE0F2${keep.push(h) - 1}\uE0F3`;
+    const link = (txt, url) => !url ? txt : put(url[0] === '#' ? `<a href="#" data-md-go="${anchor(url.slice(1))}">` : `<a href="#" data-url="${url}">`) + txt + put('</a>');
+    // One break at most between two lines, none at either end, no space around one.
+    s = mdBalance(s.replace(/\s*\uE000[\s\uE000]*/g, '\uE000').replace(/^\uE000|\uE000$/g, '').trim())
+      // Code first: what's in it stays as written.
+      .replace(/(^|[^`])(`+)(?!`)([\s\S]*?[^`])\2(?!`)/g, (m, pre, q, c) => pre + put(`<code>${c.replace(/^ ([\s\S]*) $/, '$1')}</code>`))
+      // Pictures, then links: a picture can be what a link shows.
+      .replace(/!\[([^\]]*)\]\(\s*((?:[^\s()]|\([^\s()]*\))+)(?:\s+(?:&quot;[\s\S]*?&quot;|&#39;[\s\S]*?&#39;))?\s*\)/g, (m, alt, u) => {
+        const k = u.indexOf('\uE010'), w = k < 0 ? '' : u.slice(k + 1), url = where(k < 0 ? u : u.slice(0, k), true);
+        return url ? put(`<img src="${url}" alt="${alt}" loading="lazy" decoding="async"${w ? ` style="width:${w.endsWith('%') ? w : w + 'px'}"` : ''}>`) : alt;
+      })
+      .replace(/\[((?:[^[\]]|\[[^[\]]*\])*)\]\(\s*((?:[^\s()]|\([^\s()]*\))*)(?:\s+(?:&quot;[\s\S]*?&quot;|&#39;[\s\S]*?&#39;))?\s*\)/g, (m, txt, u) => (txt.trim() ? link(txt, where(u)) : ''))
+      // [text][name] and [name], from the text's link definitions.
+      .replace(/\[([^[\]]+)\]\[([^[\]]*)\]/g, (m, txt, k) => { const u = refs[(k || txt).toLowerCase()]; return u ? link(txt, where(u)) : m; })
+      .replace(/\[([^[\]]+)\](?![([:])/g, (m, txt) => { const u = refs[txt.toLowerCase()]; return u ? link(txt, where(u)) : m; })
+      .replace(/(^|[\s(\uE000-\uE00C])(https?:\/\/[^\s<)\uE000-\uE0FF]+[^\s<).,;:!?\uE000-\uE0FF])/g, (m, pre, u) => {
+        const tail = (/(?:&quot;|&#39;|&gt;|&lt;)+$/.exec(u) || [''])[0];
+        u = u.slice(0, u.length - tail.length);
+        return pre + put(`<a href="#" data-url="${u}">${u}</a>`) + tail;
+      })
+      .replace(/\*\*\*([^*]+)\*\*\*/g, '<b><i>$1</i></b>')
+      .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/__([^_]+)__/g, '<b>$1</b>')
+      .replace(/(^|[\s(\uE000-\uE00C\uE0F3])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/(^|[\s(\uE000-\uE00C\uE0F3])_([^_\s][^_]*)_(?=[\s.,)!?\uE000-\uE00C\uE0F2]|$)/g, '$1<i>$2</i>')
+      .replace(/~~([^~]+)~~/g, '<s>$1</s>')
+      .replace(/:([a-z\d_+-]{1,32}):/g, (m, k) => MD_EMOJI[k] || m)
+      .replace(/[\uE003-\uE008\uE00B\uE00C]/g, (c) => MD_MARK[c]).replace(/\uE000/g, '<br>')
+      .replace(/\uE0F2(\d+)\uE0F3/g, (m, i) => keep[+i])
+      .replace(/[\uE100-\uE17F]/g, (c) => esc(String.fromCharCode(c.charCodeAt(0) - 0xE100)))
+      .replace(/[\uE001\uE002][a-zA-Z]?|[\uE000-\uF8FF]/g, '');
     // Link GitHub handles only in text, never inside an existing link, code or HTML attribute.
-    .split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]*>)/g)
-    .map((part, i) => !githubMentions || i % 2 ? part : part.replace(/(^|[\s([{,:;!?])@([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)(?![\w\/-])/gi,
-      '$1<a href="#" class="md-mention" data-url="https://github.com/$2">@$2</a>')).join('');
-  const lines = esc(String(src || '').replace(/<!--[\s\S]*?-->/g, '').replace(/<[^>]+>/g, '').replace(/\r/g, '')).split('\n');
-  const out = []; let para = [], list = null, code = null;
-  const flush = () => { if (para.length) out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; if (list) { out.push(`</${list}>`); list = null; } };
+    return !githubMentions ? s : s.split(/(<a\b[^>]*>[\s\S]*?<\/a>|<code>[\s\S]*?<\/code>|<[^>]*>)/g)
+      .map((part, i) => (i % 2 ? part : part.replace(/(^|[\s([{,:;!?])@([a-z\d](?:[a-z\d-]{0,37}[a-z\d])?)(?![\w/-])/gi,
+        '$1<a href="#" class="md-mention" data-url="https://github.com/$2">@$2</a>'))).join('');
+  };
+  const out = [], boxes = [];
+  let para = [], list = null, code = null, fence = '', indent = /^/;
+  const flush = () => { if (para.length) { const h = inline(para.join(' ')); if (h) out.push('<p>' + h + '</p>'); } para = []; if (list) { out.push(`</${list}>`); list = null; } };
+  // Centered and folded parts of a README, closed in order; a folded part with no title of its
+  // own is called Details, as on GitHub.
+  const shut = (b) => { if (b.k === 'd') { if (!b.named) out[b.at] = `<summary>${esc(t('Details'))}</summary>`; out.push('</details>'); } else out.push('</div>'); };
+  const close = (k) => { if (!boxes.some((b) => b.k === k)) return; let b; do { b = boxes.pop(); shut(b); } while (b.k !== k); };
+  const heading = (h, html) => { if (html) out.push(`<h${h} data-md-h="${slug(html)}">${html}</h${h}>`); };
+  // A table from a README's HTML: rows of cells, a first row of headers as its head.
+  const htmlTable = (body) => {
+    const rows = body.split('\uE001r').map((r) => r.split('\uE002').slice(1).map((c) => ({ h: c[0] === 'h', v: inline(c.slice(1)) }))).filter((r) => r.length);
+    if (!rows.length) return '';
+    const head = rows.length > 1 && rows[0].every((c) => c.h) ? rows.shift() : null;
+    const tr = (r, tag) => `<tr>${r.map((c) => `<${tag}>${c.v}</${tag}>`).join('')}</tr>`;
+    return `<div class="md-table md-grid"><table>${head ? `<thead>${tr(head, 'th')}</thead>` : ''}<tbody>${rows.map((r) => tr(r, 'td')).join('')}</tbody></table></div>`;
+  };
   // GitHub's tables: rows of cells split by |, the outer pipes optional, a line of dashes under the first.
   const isRow = (l) => l.includes('|');
   const isRule = (l) => l.includes('|') && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(l);
   const cells = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => inline(c.trim()));
   for (let n = 0; n < lines.length; n++) {
     const raw = lines[n];
-    if (code !== null) { if (/^\s*```/.test(raw)) { out.push('<pre><code>' + code.join('\n') + '</code></pre>'); code = null; } else code.push(raw); continue; }
-    if (/^\s*```/.test(raw)) { flush(); code = []; continue; }
-    const l = raw.trimEnd();
+    if (code !== null) { if (mdFenceEnd(raw, fence)) { out.push('<pre><code>' + code.join('\n') + '</code></pre>'); code = null; } else code.push(raw.replace(indent, '')); continue; }
+    // A fence indented under a list item: its lines lose that much indent, as GitHub shows them.
+    if ((fence = mdFence(raw))) { flush(); code = []; indent = new RegExp(`^ {0,${raw.length - raw.trimStart().length}}`); continue; }
+    const l = raw.trimEnd(), tl = l.trim();
     let m;
-    if (!l.trim()) { flush(); continue; }
+    if (!tl) { flush(); continue; }
+    // The marks a README's HTML left: centered and folded parts, a folded part's title, a table.
+    if (tl[0] === '\uE001') {
+      flush();
+      const k = tl[1];
+      if (k === 'c') { out.push('<div class="md-c">'); boxes.push({ k: 'c' }); continue; }
+      if (k === 'd' || k === 'D') { out.push(`<details class="md-fold md-part"${k === 'D' ? ' open' : ''}>`, ''); boxes.push({ k: 'd', at: out.length - 1, named: false }); continue; }
+      if (k === 'e' || k === 'f') { close(k === 'e' ? 'c' : 'd'); continue; }
+      if (k === 's') {
+        const b = boxes[boxes.length - 1], h = inline(tl.slice(2));
+        if (b && b.k === 'd' && !b.named) { b.named = true; out[b.at] = `<summary>${h || esc(t('Details'))}</summary>`; } else if (h) out.push(`<p><b>${h}</b></p>`);
+        continue;
+      }
+      if (k === 't') {
+        let all = tl;
+        while (!all.includes('\uE001T') && n + 1 < lines.length) all += ' ' + lines[++n].trim();
+        const end = all.indexOf('\uE001T');
+        out.push(htmlTable(all.slice(2, end < 0 ? undefined : end)));
+        const rest = end < 0 ? '' : all.slice(end + 2).trim();
+        if (rest) para.push(rest);
+        continue;
+      }
+    }
     // A table: a row of cells, the line of dashes under it, then rows until the pipes stop.
     if (isRow(l) && n + 1 < lines.length && isRule(lines[n + 1])) {
       flush();
@@ -735,12 +976,15 @@ function md(src, githubMentions = false, opts = {}) {
       out.push(opts.foldTables && rows.length > 3 ? `<details class="md-fold"><summary>${esc(tn(rows.length, 'A table of 1 row', 'A table of {n} rows'))}</summary>${table}</details>` : table);
       continue;
     }
-    if ((m = l.match(/^\s{0,3}(#{1,6})\s+(.*)$/))) { flush(); const h = Math.min(4, m[1].length + 1); out.push(`<h${h}>${inline(m[2].replace(/#+$/, ''))}</h${h}>`); continue; }
-    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); continue; }
+    if ((m = l.match(/^\s{0,3}(#{1,6})(?:\s+(.*))?$/))) { flush(); heading(Math.min(4, m[1].length + 1), inline((m[2] || '').replace(/(^|\s+)#+$/, ''))); continue; }
+    // A title underlined with === or ---, under the line it names.
+    if (para.length && (m = l.match(/^\s{0,3}(=+|-+)$/))) { const h = inline(para.join(' ')); para = []; heading(m[1][0] === '=' ? 2 : 3, h); continue; }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(l)) { flush(); out.push('<hr>'); continue; }
     if ((m = l.match(/^\s*(?:[-*+]|(\d+)[.)])\s+(.*)$/))) {
-      if (para.length) { out.push('<p>' + inline(para.join(' ')) + '</p>'); para = []; }
+      if (para.length) { const h = inline(para.join(' ')); if (h) out.push('<p>' + h + '</p>'); para = []; }
       const kind = m[1] ? 'ol' : 'ul';
-      if (list !== kind) { if (list) out.push(`</${list}>`); out.push(`<${kind}>`); list = kind; }
+      // Numbered steps keep their numbers when something comes between them (a code block).
+      if (list !== kind) { if (list) out.push(`</${list}>`); out.push(kind === 'ol' && +m[1] > 1 ? `<ol start="${+m[1]}">` : `<${kind}>`); list = kind; }
       out.push('<li>' + inline(m[2].replace(/^\[[ xX]\]\s*/, '')) + '</li>');
       continue;
     }
@@ -757,10 +1001,12 @@ function md(src, githubMentions = false, opts = {}) {
     }
     if (list && /^\s{2,}/.test(raw)) { out[out.length - 1] = out[out.length - 1].replace(/<\/li>$/, ' ' + inline(l.trim()) + '</li>'); continue; }
     if (list) { out.push(`</${list}>`); list = null; }
-    para.push(l.trim());
+    // A line ending in two spaces or a backslash breaks there.
+    para.push(/\\$/.test(l) ? l.slice(0, -1).trim() + '\uE000' : / {2,}$/.test(raw) ? tl + '\uE000' : tl);
   }
   if (code !== null) out.push('<pre><code>' + code.join('\n') + '</code></pre>');
   flush();
+  while (boxes.length) shut(boxes.pop());
   return out.join('');
 }
 
@@ -3346,7 +3592,10 @@ function readmeCard(a) {
   }
   if (!r || r === 'loading') return '';
   const open = !!S.readmeOpen;
-  return `<div class="card rdm${open ? ' open' : ''}"><button type="button" class="rdm-h" data-act="readme" aria-expanded="${open}"><h3>${esc(t('README'))}</h3><span>${esc(isLab(a.repo) ? t('From its GitLab') : isFJ(a.repo) ? tf('From {host}', { host: fjServer(a.repo) }) : t('From its GitHub'))}</span>${CHEV_R}</button><div class="rdm-b md">${md(r)}</div></div>`;
+  // The page is drawn again often (a download's progress, a review coming in); the README only
+  // when it's a different one.
+  if (!S.readmeHtml || S.readmeHtml.src !== r || S.readmeHtml.repo !== a.repo) S.readmeHtml = { src: r, repo: a.repo, html: md(r, false, { base: readmeBase(a.repo) }) };
+  return `<div class="card rdm${open ? ' open' : ''}"><button type="button" class="rdm-h" data-act="readme" aria-expanded="${open}"><h3>${esc(t('README'))}</h3><span>${esc(isLab(a.repo) ? t('From its GitLab') : isFJ(a.repo) ? tf('From {host}', { host: fjServer(a.repo) }) : t('From its GitHub'))}</span>${CHEV_R}</button><div class="rdm-b md">${S.readmeHtml.html}</div></div>`;
 }
 // (Beta 67) The stats strip at the top of a game's Overview: one card, thin lines between its boxes.
 // Version (with the release's scan pill right after it), players and achievements stay in the same
@@ -10573,12 +10822,22 @@ async function act(el, e) {
   }
 }
 
+// A README's links to its own headings (its contents): to that heading, in the same README.
+function mdJump(el) {
+  const box = el.closest('.md'), to = el.dataset.mdGo;
+  const h = box && [...box.querySelectorAll('[data-md-h]')].find((x) => x.dataset.mdH === to);
+  if (h) h.scrollIntoView({ block: 'start', behavior: calm() ? 'auto' : 'smooth' });
+}
+window.mdJump = mdJump;
+
 document.addEventListener('click', (e) => {
   // The phone layout answers its own taps (phone.js). Its buttons share names with these (play,
   // install, back), so a tap there would also run the desktop's action.
   if (e.target.closest && e.target.closest('#phone')) return;
   if (!e.target.closest('.menu')) closeMenu();
   if (!e.target.closest('.ds-more-w') && !e.target.closest('.dropmenu') && $('#dstick .ds-panel:not([hidden])')) stickPanel(false);
+  const jump = e.target.closest('[data-md-go]');
+  if (jump) { e.preventDefault(); mdJump(jump); return; }
   const link = e.target.closest('[data-url]:not([data-act])');
   if (link) { e.preventDefault(); invoke('open_url', { url: link.dataset.url }).catch(fail); return; }
   const g = e.target.closest('[data-go]');
