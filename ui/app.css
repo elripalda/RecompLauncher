@@ -183,6 +183,17 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--switch-knob);box-shadow:var(--switch-knob-shadow);transition:transform .25s var(--ease),background .2s}
 .switch[aria-checked=true]{background:var(--cyan);box-shadow:none}
 .switch[aria-checked=true]::after{transform:translateX(20px);background:var(--bg)}
+/* A real checkbox drawn as a switch, for forms that read .checked: it looks like .switch and keeps the
+   keys, label clicks and change events a checkbox has. */
+input.sw{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:26px;margin:0;flex:none;border-radius:99px;background:var(--switch-off);box-shadow:inset 0 0 0 1px var(--line3);cursor:pointer;transition:background .2s}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--switch-knob);box-shadow:var(--switch-knob-shadow);transition:transform .25s var(--ease),background .2s}
+input.sw:checked{background:var(--cyan);box-shadow:none}
+input.sw:checked::after{transform:translateX(20px);background:var(--bg)}
+input.sw:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+input.sw:disabled{opacity:.45;cursor:default}
+/* The words first and the switch at the end of the row, like the settings rows. */
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
+.sw-row>span{flex:1;min-width:0}
 .toggle{height:42px;padding:0 8px 0 16px;border-radius:21px;display:inline-flex;align-items:center;gap:10px;font:600 13.5px Figtree,sans-serif;background:var(--card);border:1px solid var(--line2);white-space:nowrap;color:var(--muted);transition:color .2s,border-color .2s}
 .toggle:hover{color:var(--ink);border-color:var(--line3)}
 .toggle[aria-checked=true]{color:var(--ink)}
@@ -1553,8 +1564,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .rv-foot-r{display:flex;gap:8px;margin-left:auto}
 .rv-foot-r .btn.main{min-width:130px}
 @media (max-width:560px){.rv-picks{grid-template-columns:1fr}.rv-pick{flex-direction:row;align-items:center}.rv-ic{margin:0}}
-.ask-log{display:flex;gap:10px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:2px}
-.ask-log input{width:17px;height:17px;flex:none;margin-top:1px;accent-color:var(--cyan)}
+.ask-log{font-size:13px;margin-top:2px}
 .ask-log span{display:flex;flex-direction:column;gap:1px}
 .ask-log small{color:var(--dim);font-size:12px}
 .ask-specs{font-size:12px;color:var(--dim);line-height:1.4;overflow-wrap:anywhere}
@@ -1580,7 +1590,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .wn-card li.more{color:var(--dim)}.wn-card li.more::before{background:var(--dim)}
 .wn-bot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 12px 18px;border-top:1px solid var(--line);background:var(--bg2)}
 .wn-chk{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
-.wn-chk input{width:16px;height:16px;margin:0;accent-color:var(--cyan)}
+.wn-chk input.sw{width:34px;height:20px}.wn-chk input.sw::after{width:14px;height:14px}.wn-chk input.sw:checked::after{transform:translateX(14px)}
 @media (prefers-reduced-motion:reduce){.wn-card{animation:none;transition:none}}
 .upd .prog{margin:14px 0 6px;min-width:0}
 /* 0.9.2: recomps you already have */
@@ -1590,7 +1600,6 @@ body.light .acc-lv i::before{background:#D9A21B}
 .adopt-l{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;flex:1;min-width:0;cursor:pointer}
 .adopt-row:hover{border-color:var(--line2)}
 .adopt-row.have{opacity:.6}.adopt-row.have .adopt-l{cursor:default}
-.adopt-row input{width:18px;height:18px;accent-color:var(--cyan)}
 .adopt-row img,.adopt-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}
 .adopt-k{display:flex;flex-direction:column;gap:2px;min-width:0}
 .adopt-k b{font-size:14.5px}
@@ -1608,7 +1617,6 @@ body.light .acc-lv i::before{background:#D9A21B}
 .mig-list{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;margin:10px 0 6px;padding-right:4px}
 .mig-row{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line);cursor:pointer}
 .mig-row:hover{border-color:var(--line2)}
-.mig-row input{width:18px;height:18px;accent-color:var(--cyan)}
 .mig-row img,.mig-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}
 .mig-wait{margin:12px 0}
 .mig-what{display:flex;flex-direction:column;gap:2px}
@@ -2459,8 +2467,7 @@ body.playing *,body.playing *::before,body.playing *::after{animation-duration:0
 .cz-tabs button{text-align:center}
 .cz-body{min-height:440px;transition:opacity .15s}
 .cz-body.busy{opacity:.55;pointer-events:none}
-.cz-every{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:14px;color:var(--dim);cursor:pointer}
-.cz-every input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--cyan)}
+.cz-every{margin:14px 0 0;font-size:14px;color:var(--dim)}
 .cz-art{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px}
 .cz-stage{position:relative;height:360px;border-radius:16px;background:var(--bg2);border:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none;outline:none}
 .cz-stage:active{cursor:grabbing}
@@ -3011,8 +3018,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 .achp-terms summary{cursor:pointer;font-weight:700}
 .achp-terms div{margin-top:8px;color:var(--muted)}
 .achp-terms p{margin:0 0 6px}
-.achp-check{flex-direction:row!important;align-items:center;gap:10px!important;font-weight:600!important;cursor:pointer}
-.achp-check input{width:18px;height:18px;accent-color:var(--cyan)}
+.achp-check{flex-direction:row!important;align-items:center;gap:14px!important;font-weight:600!important;cursor:pointer}
 .achp-send{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .achp-err{color:var(--bad);font-weight:600;font-size:13.5px}
 .achp-wait{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:22px 24px}
@@ -3166,7 +3172,7 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 .runs .rep-filter{display:flex;gap:6px;margin:12px 0 0}
 .runs .rep-filter .chip{height:30px;padding:0 12px;font-size:12.5px}
 .runs .rep-filter .chip.on{color:var(--ink);background:var(--fill2,rgba(255,255,255,.08));border-color:var(--line3)}
-.loc-ask{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--muted);cursor:pointer}
+.loc-ask{margin:12px 0 0;font-size:13px;color:var(--muted)}
 
 /* Console Labels on Covers: the console's strip across the top of a cover (the site's PNG), over
    the art, or pushing it down when the site says so. */
@@ -3393,7 +3399,7 @@ body.light .gp-name .kick{text-shadow:none}
 /* ---- Pop-ups: one shape, one ring ---- */
 .modal{border-radius:var(--r-l);border-color:var(--line)}
 .modal .field,.modal input[type=text],.modal input[type=url],.modal input[type=email],.modal textarea,.modal .acts .btn{border-radius:var(--r-m)}
-.modal .field:focus-visible,.modal input:focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
+.modal .field:focus-visible,.modal input:not(.sw):focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
 
 /* ---- Achievements page: flat panels, no glow, no icon tiles ---- */
 .achp-demo{border-radius:var(--r-m)}

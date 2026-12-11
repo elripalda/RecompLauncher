@@ -18,9 +18,9 @@ function fn(src, name) {
   return src.slice(start, i + 1);
 }
 
-test('the desktop uninstall keeps a copy of the saves unless the tick is taken off', () => {
+test('the desktop uninstall keeps a copy of the saves unless its switch is turned off', () => {
   const u = fn(app, 'confirmUninstall');
-  assert.match(u, /<input type="checkbox" id="u-keep" checked>/);
+  assert.match(u, /<input type="checkbox" class="sw" role="switch" id="u-keep" checked>/);
   assert.match(u, /keep = !!\(\$\('#u-keep', s\) \|\| \{\}\)\.checked/);
   assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
 });
