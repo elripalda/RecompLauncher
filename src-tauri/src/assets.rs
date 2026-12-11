@@ -400,6 +400,21 @@ pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
 }
 
+/// The build an update installs for a player who had `had`, or None for the usual pick (`usual`).
+/// It follows what they had when there's a choice to follow: several builds fit equally
+/// (`choices`), they come in different forms (`forms`), or the build they had is here again and
+/// isn't the usual pick (a playtest or 32-bit build they chose by hand), which the usual pick
+/// would quietly trade for another. Of the same kind as theirs first, then the closest name.
+pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, usual: &str, had: &str, os: &str) -> Option<&'a Asset> {
+    let had_bare = unversioned(had);
+    let theirs_again = all.iter().any(|a| a.name != usual && unversioned(&a.name) == had_bare);
+    if choices < 2 && forms < 2 && !theirs_again {
+        return None;
+    }
+    let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
+    most_like(if same.is_empty() { all } else { &same }, had)
+}
+
 /// The files a list's name pattern means in this release. A name with no wildcards that isn't
 /// here also matches the same name with other numbers in it: a list pointing at last week's
 /// "Folklore-20261107-1109.zip" finds "Folklore-20261108-1524.zip", but not "..._eu.zip".
@@ -654,6 +669,29 @@ mod tests {
         assert_eq!(names(&all_for(&rel, "windows", "x64", None)), windows);
         let linux = ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage", "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage"];
         assert_eq!(names(&all_for(&rel, "linux", "x64", None)), linux);
+    }
+
+    /// A release with a plain and a playtest build of one kind (both portable).
+    fn plain_and_playtest() -> Vec<Asset> {
+        release(&["Game-v1.0.4-playtest-windows-x64.zip", "Game-v1.0.4-windows-x64.zip"])
+    }
+
+    /// The build an update to `rel` installs on Windows for a player who had `had`.
+    fn update_from(rel: &[Asset], had: &str) -> String {
+        let all = all_for(rel, "windows", "x64", None);
+        let choices = choices(rel, "windows", "x64", None).len();
+        let usual = pick(rel, "windows", "x64", None).unwrap();
+        for_update(&all, choices, 1, &usual.name, had, "windows").unwrap_or(usual).name.clone()
+    }
+
+    #[test]
+    fn an_update_keeps_the_playtest_build_the_player_had() {
+        assert_eq!(update_from(&plain_and_playtest(), "Game-v1.0.3-playtest-windows-x64.zip"), "Game-v1.0.4-playtest-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_the_plain_build_the_player_had() {
+        assert_eq!(update_from(&plain_and_playtest(), "Game-v1.0.3-windows-x64.zip"), "Game-v1.0.4-windows-x64.zip");
     }
 
     fn a(n: &str) -> Asset {

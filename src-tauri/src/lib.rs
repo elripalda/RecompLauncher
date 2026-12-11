@@ -574,10 +574,9 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         (Some(f), _) => {
             asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
         }
-        (None, Some(h)) if choices.len() > 1 || forms > 1 => {
-            // Updates follow the form the player picked: of the same kind first, then the closest name.
-            let same: Vec<&assets::Asset> = all.iter().copied().filter(|a| assets::describe(&a.name, os) == assets::describe(&h, os)).collect();
-            if let Some(a) = assets::most_like(if same.is_empty() { &all } else { &same }, &h) {
+        (None, Some(h)) => {
+            // Updates follow the build the player had: of the same kind first, then the closest name.
+            if let Some(a) = assets::for_update(&all, choices.len(), forms, &asset.name, &h, os) {
                 asset = a.clone();
             }
         }
