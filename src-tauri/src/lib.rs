@@ -7474,11 +7474,16 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let text = log_end(&p);
+    let tail = last_lines(&p);
+    Some((p.to_string_lossy().into(), tail))
+}
+
+/// A log's last 60 lines, as the crash screen shows them.
+fn last_lines(p: &Path) -> String {
+    let text = log_end(p);
     let text = String::from_utf8_lossy(&text);
     let lines: Vec<&str> = text.lines().collect();
-    let tail = lines[lines.len().saturating_sub(60)..].join("\n");
-    Some((p.to_string_lossy().into(), tail))
+    lines[lines.len().saturating_sub(60)..].join("\n")
 }
 
 /// How much later than the game's own newest log what it printed must have been written to be the
@@ -7502,6 +7507,21 @@ pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf>
     // Neither: ReShade's, when it ran with a look.
     let best = best.or_else(|| fresh_log(st.dir.join("looks").join(id).join("ReShade.log"), since));
     best.map(|(_, p)| p)
+}
+
+/// The log of a game's last session a report sends besides the one the crash screen shows
+/// (`shown`), so the developer gets both: the game's own when it showed what the game printed, and
+/// what it printed when it showed the game's own. None besides ReShade's.
+pub(crate) fn other_log(st: &App, id: &str, shown: &Path) -> Option<PathBuf> {
+    let since = session_start(st, id, 0)?;
+    let printed = game_output_path(&st.dir, id);
+    if shown == printed {
+        return own_log(st, id, since).map(|(_, p)| p);
+    }
+    if shown == st.dir.join("looks").join(id).join("ReShade.log") {
+        return None;
+    }
+    fresh_log(printed, since).map(|(_, p)| p)
 }
 
 /// When a game's last session started, unless told (`since`): an old log is never "the crash".
@@ -9751,6 +9771,15 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
         let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(380_000)..]).to_string();
         form.push(("name[]".into(), p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into())));
         form.push(("text[]".into(), text));
+        // The session's other log goes too: the game's own when this is what it printed, and what
+        // it printed when this is its own.
+        if let Some(o) = other_log(&st, &id, &p) {
+            if let Ok(b) = std::fs::read(&o) {
+                let name = if o == printed { "game-output.txt".to_string() } else { o.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into()) };
+                form.push(("name[]".into(), name));
+                form.push(("text[]".into(), String::from_utf8_lossy(&b[b.len().saturating_sub(200_000)..]).to_string()));
+            }
+        }
         // ReShade's log alone says little about the game: what the game printed goes too.
         if p == reshade && printed.is_file() {
             let fresh = std::fs::metadata(&printed).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() < 3600).unwrap_or(false);
@@ -9978,10 +10007,13 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
             form.push(("name[]".into(), "launcher-details.txt".into()));
             form.push(("text[]".into(), run));
         }
-        if let Some((path, tail)) = recent_log_of(&st, &g.id, 0) {
-            let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
-            form.push(("name[]".into(), name));
-            form.push(("text[]".into(), tail));
+        if let Some(p) = recent_log_path(&st, &g.id, 0) {
+            // And the session's other log, so the developer gets both.
+            for p in std::iter::once(p.clone()).chain(other_log(&st, &g.id, &p)) {
+                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
+                form.push(("name[]".into(), name));
+                form.push(("text[]".into(), last_lines(&p)));
+            }
         }
     }
     let url = format!("{}/api/logs.php", catalog::base());
@@ -14002,6 +14034,24 @@ mod tests {
         let got = recent_log_path(&st, "g", a_minute_ago() - 60);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(got, Some(game_output_path(&d, "g")));
+    }
+
+    #[test]
+    fn a_report_sends_the_log_the_crash_screen_didnt_show_too() {
+        let d = std::env::temp_dir().join(format!("rl-other-log-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, 50);
+        let mut g = st.lib.lock().unwrap().installed.get("g").cloned().unwrap();
+        g.sessions.push([a_minute_ago() - 60, 100]);
+        st.lib.lock().unwrap().installed.insert("g".into(), g);
+        let own = d.join("game/logs/game.log");
+        let printed = game_output_path(&d, "g");
+        let for_printed = other_log(&st, "g", &printed);
+        let for_own = other_log(&st, "g", &own);
+        let for_reshade = other_log(&st, "g", &d.join("looks/g/ReShade.log"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(for_printed, Some(own));
+        assert_eq!(for_own, Some(printed));
+        assert_eq!(for_reshade, None);
     }
 
     pub(crate) fn app_in(dir: &Path, lib: Library) -> App {

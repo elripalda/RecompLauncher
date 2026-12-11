@@ -585,12 +585,30 @@ pub fn multipart(form: &ReportForm, boundary: &str) -> Vec<u8> {
     out
 }
 
-/// The game's newest log, for a report: its file name and last 2 MB.
+/// The game's newest log, for a report: its file name and last 2 MB. The site takes one file, so
+/// the session's other log (see `other_log`) goes in it too, after it.
 fn report_log(st: &App, id: &str) -> Option<(String, String)> {
     let p = crate::recent_log_path(st, id, 0)?;
     let bytes = std::fs::read(&p).ok()?;
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "game.log".into());
-    Some((name, log_tail(&bytes, LOG_MAX)))
+    let printed = crate::game_output_path(&st.dir, id);
+    let label = |q: &Path| if q == printed { "game-output.txt".to_string() } else { q.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into()) };
+    let other = crate::other_log(st, id, &p).and_then(|o| Some((label(&o), std::fs::read(&o).ok()?)));
+    let text = match other {
+        Some((other_name, other_bytes)) => two_logs((&label(&p), &bytes), (&other_name, &other_bytes)),
+        None => log_tail(&bytes, LOG_MAX),
+    };
+    Some((name, text))
+}
+
+/// Two logs in one file of at most `LOG_MAX`, each under a line naming it: the shown one first,
+/// then the other one's last quarter of that at most, and the shown one's tail in the rest.
+pub fn two_logs(shown: (&str, &[u8]), other: (&str, &[u8])) -> String {
+    let head = |name: &str| format!("=== {name} ===\n");
+    let other_text = log_tail(other.1, LOG_MAX / 4);
+    let fixed = head(shown.0).len() + 2 + head(other.0).len() + other_text.len();
+    let shown_text = log_tail(shown.1, LOG_MAX.saturating_sub(fixed));
+    format!("{}{shown_text}\n\n{}{other_text}", head(shown.0), head(other.0))
 }
 
 /// What goes with a report, shown to the player before they send it: their PC in a line, the
@@ -601,10 +619,8 @@ pub async fn report_preview(app: AppHandle, id: String) -> Res<Value> {
     let version = st.lib.lock().unwrap().installed.get(&id).map(|g| g.tag.clone()).unwrap_or_default();
     let dir = st.dir.clone();
     let pc = tokio::task::spawn_blocking(move || pc_info(&dir)).await.unwrap_or_default();
-    let log = crate::recent_log_path(&st, &id, 0).and_then(|p| {
-        let size = std::fs::metadata(&p).ok()?.len();
-        Some(json!({"name": p.file_name()?.to_string_lossy(), "size": size.min(LOG_MAX as u64)}))
-    });
+    // What report_log would send, both logs in it, so the size is the file's.
+    let log = report_log(&st, &id).map(|(name, text)| json!({"name": name, "size": text.len()}));
     let device = crate::shortcuts::handheld_name(&pc.cpu);
     Ok(json!({"specs": specs_line(&pc), "version": version, "sys": sys_now(), "log": log, "device": device}))
 }
@@ -898,6 +914,21 @@ mod tests {
         assert!(tail.ends_with(&format!("line {} of the game's log\n", n - 1)));
         // A short one goes whole; nothing that isn't text gets through.
         assert_eq!(log_tail(b"ok\0fine\n", LOG_MAX), "ok fine\n");
+    }
+
+    #[test]
+    fn both_logs_go_in_the_one_file_under_the_limit() {
+        let lines = |what: &str| (0..120_000).map(|n| format!("{what} line {n}\n")).collect::<String>().into_bytes();
+        let (own, printed) = (lines("own"), lines("printed"));
+        let text = two_logs(("game.log", &own), ("game-output.txt", &printed));
+        assert!(text.len() <= LOG_MAX, "{}", text.len());
+        let (a, b) = (text.find("=== game.log ===\n").unwrap(), text.find("=== game-output.txt ===\n").unwrap());
+        assert_eq!(a, 0);
+        assert!(b > a);
+        assert!(text[..b].ends_with("own line 119999\n\n\n"));
+        assert!(text.ends_with("printed line 119999\n"));
+        // Short ones go whole.
+        assert_eq!(two_logs(("a.log", b"one\n"), ("b.log", b"two\n")), "=== a.log ===\none\n\n\n=== b.log ===\ntwo\n");
     }
 
     #[test]
