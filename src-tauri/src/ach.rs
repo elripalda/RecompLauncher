@@ -2493,16 +2493,25 @@ fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
         .focusable(false)
         .inner_size(TOAST_W, TOAST_H)
         .build()?;
+    #[cfg(target_os = "linux")]
+    TOAST_PINNED.store(crate::layer_shell::pin_top_right(&w, TOAST_W, TOAST_H), Ordering::Relaxed);
     crate::rest(&w, true);
     crate::webview_crash::watch(&w);
     Ok(w)
 }
+
+/// The toast window is a layer surface in the top right corner (Wayland, layer_shell.rs): the
+/// compositor places it, and it keeps the size it was built with.
+static TOAST_PINNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 const TOAST_W: f64 = 540.0;
 const TOAST_H: f64 = 250.0;
 
 /// Top right of the screen the game is on (the one with the mouse, else the main one).
 fn place_toast(app: &AppHandle, w: &tauri::WebviewWindow) {
+    if TOAST_PINNED.load(Ordering::Relaxed) {
+        return;
+    }
     let mons = app.available_monitors().unwrap_or_default();
     let cursor = app.get_webview_window("main").and_then(|m| m.cursor_position().ok());
     let mon = cursor

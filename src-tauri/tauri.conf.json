@@ -72,6 +72,9 @@
           "libwebkit2gtk-4.1-0",
           "libgtk-3-0"
         ],
+        "recommends": [
+          "libgtk-layer-shell0"
+        ],
         "desktopTemplate": "linux/recomplauncher.desktop"
       },
       "appimage": {

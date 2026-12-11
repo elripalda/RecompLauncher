@@ -95,6 +95,11 @@ webkit2gtk = "=2.0.2"
 # The Flatpak asks the Background portal to start it at sign-in (autostart.rs). Already in the
 # build for the single-instance and notification plugins.
 zbus = "5"
+# gtk-layer-shell, opened only if it's installed: the achievements toast in the top right corner
+# on Wayland (layer_shell.rs).
+libloading = "0.8"
+# The toast window's size request on Wayland (layer_shell.rs). Already in the build, through Tauri.
+gtk = "0.18"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Login Items for Settings → Start with your PC (autostart.rs).
