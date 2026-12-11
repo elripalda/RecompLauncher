@@ -59,7 +59,8 @@ pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<
     let topics = topics.iter().map(|t| t.replace('-', " ")).collect::<Vec<_>>().join(" , ").to_lowercase();
     let readme_top: String = readme.chars().take(3000).collect();
     // Words that mean other things in a sentence count only as topics.
-    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version"];
+    // "2600" is a number (a Ryzen 5 2600) and "vcs" a version control system until a topic says so.
+    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version", "vcs", "2600"];
     for (n, text) in [topics, description.to_lowercase(), readme_top.to_lowercase()].into_iter().enumerate() {
         // The earliest mention wins ("a PS2 game, also on GameCube" is a PS2 recomp).
         let mut best: Option<(usize, &str)> = None;
@@ -389,6 +390,18 @@ mod tests {
         assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
         assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
         assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_number_or_vcs_in_a_sentence_is_not_an_atari_2600() {
+        assert_eq!(console_of(&[], "A PC port. Tested on a Ryzen 5 2600", ""), None);
+        assert_eq!(console_of(&[], "", "Clone it with your VCS of choice"), None);
+    }
+
+    #[test]
+    fn a_2600_or_vcs_topic_is_an_atari_2600() {
+        assert_eq!(console_of(&["2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&["vcs".into()], "", ""), Some("atari2600"));
     }
 
     #[test]
