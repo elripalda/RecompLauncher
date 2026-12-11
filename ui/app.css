@@ -3399,7 +3399,7 @@ body.light .gp-name .kick{text-shadow:none}
 /* ---- Pop-ups: one shape, one ring ---- */
 .modal{border-radius:var(--r-l);border-color:var(--line)}
 .modal .field,.modal input[type=text],.modal input[type=url],.modal input[type=email],.modal textarea,.modal .acts .btn{border-radius:var(--r-m)}
-.modal .field:focus-visible,.modal input:focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
+.modal .field:focus-visible,.modal input:not(.sw):focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
 
 /* ---- Achievements page: flat panels, no glow, no icon tiles ---- */
 .achp-demo{border-radius:var(--r-m)}
