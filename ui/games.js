@@ -36,7 +36,7 @@ function settleEditions(list) {
     return ok ? g : Object.assign({}, g, { edition_of: '' });
   });
 }
-const leadOf = (g) => (g && g.edition_of) || (g && g.id);
+const editionLead = (g) => (g && g.edition_of) || (g && g.id);
 
 // A recomp's whole list, each edition an entry: the core's (installed), else the catalog entry's,
 // grouped as its developer's list (launcher.games) groups it.
@@ -61,7 +61,7 @@ function groupGames(rid, all) {
   const out = [];
   for (const g of all) {
     if (g.edition_of) continue;
-    const eds = all.filter((x) => leadOf(x) === g.id);
+    const eds = all.filter((x) => editionLead(x) === g.id);
     if (eds.length < 2) { out.push(g); continue; }
     const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
     out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
