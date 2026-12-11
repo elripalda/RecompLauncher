@@ -37,6 +37,8 @@ function savesPage(games, dpr = 1) {
     ago: () => 'just now',
     whenText: () => 'today',
     loadSavesAll: () => {},
+    // The page's title block, when account.js has one of its own (Saves page look): not what's tested here.
+    savesHead: () => '',
     CARD_ICON: '<svg width="20" height="20"></svg>',
     CLOUD_ICON: '<svg></svg>',
   };
