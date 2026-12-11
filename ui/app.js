@@ -781,8 +781,10 @@ function mdTag(close, n, attrs, st) {
   if (st.pre) { if (n === 'pre' && close) { st.pre = false; return '\n```' + B; } return ''; }
   switch (n) {
     case 'a': {
-      if (!close) { const h = mdAttr(attrs, 'href'); st.links.push(h); return h ? '[' : ''; }
+      // What a link shows runs together on one line, a picture laid over several lines too.
+      if (!close) { const h = mdAttr(attrs, 'href'); st.links.push(h); if (h) st.flat.push('a'); return h ? '[' : ''; }
       const h = st.links.pop();
+      if (h) unflat('a');
       return h ? `](${mdHref(h)})` : '';
     }
     case 'img': {
@@ -867,13 +869,17 @@ function mdHtml(s, st, defs) {
   while ((m = TAG.exec(s))) { o += text(s.slice(at, m.index)) + mdTag(!!m[1], m[2].toLowerCase(), m[3], st); at = TAG.lastIndex; }
   return (o + text(s.slice(at))).replace(/\uE0F0(\d+)\uE0F1/g, (q, i) => keep[+i]);
 }
+// A Markdown link around a picture laid over several lines ("[\n  <picture>…</picture>\n](https://…)",
+// as release notes' download buttons often are), put on one line, so it stays one link instead of
+// leaving "[" and "](…)" on lines of their own.
+const mdFold = (s) => s.replace(/\[((?:[^[\]]|!\[[^\]]*\])*)\]\((https?:\/\/[^)\s]+)\)/g, (m, inner, url) => (/\n/.test(inner) && /<|!\[/.test(inner) ? `[${inner.replace(/\s*\n\s*/g, ' ').trim()}](${url})` : m));
 // The whole text through mdHtml, a stretch at a time: a code fence's lines stay as written.
 function mdPrep(src, defs) {
   const lines = String(src || '').replace(/\r\n?/g, '\n').replace(/[\uE000-\uF8FF]/g, '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').split('\n');
   const st = { links: [], boxes: [], lists: [], flat: [], table: 0, pre: false };
   const out = [];
   let chunk = [], fence = '';
-  const take = () => { if (chunk.length) out.push(mdHtml(chunk.join('\n'), st, defs)); chunk = []; };
+  const take = () => { if (chunk.length) out.push(mdHtml(mdFold(chunk.join('\n')), st, defs)); chunk = []; };
   for (const l of lines) {
     if (fence) { out.push(l); if (mdFenceEnd(l, fence)) fence = ''; continue; }
     if ((fence = mdFence(l))) { take(); out.push(l); continue; }
@@ -2298,7 +2304,21 @@ async function loadNews() {
   try { S.news = (await invoke('news')) || []; } catch (e) { S.news = []; }
   if (S.view === 'home') render(true);
 }
-const notesLine = (txt) => String(txt || '').replace(/\r/g, '').split('\n').filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).filter((l) => l.length > 3).slice(0, 2).join(' ');
+// Notes as words only, for a one-line summary: HTML links become their words, pictures go, every
+// other tag goes, a tag cut short at the end too (the news keeps the first 1,200 letters of a
+// release's notes).
+function mdText(src) {
+  const words = (h) => h.replace(/<[^>]*>/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, ' ').replace(/[[\]]/g, '').replace(/\s+/g, ' ').trim();
+  return String(src || '').replace(/\r/g, '').replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<a\b[^>]*?\bhref\s*=\s*["'](https?:\/\/[^"'\s]+)["'][^>]*>([\s\S]*?)<\/a\s*>/gi, (_, url, inner) => { const w = words(inner); return w ? `[${w}](${url})` : ''; })
+    .replace(/\[((?:[^[\]]|!\[[^\]]*\])*)\]\((https?:\/\/[^)\s]+)\)/g, (m, inner, url) => {
+      if (!/[<\n]|!\[/.test(inner)) return m;
+      const w = words(inner);
+      return w ? `[${w}](${url})` : '';
+    })
+    .replace(/<[^>]+>/g, '').replace(/<[a-z/!][^>]*$/i, '').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+}
+const notesLine = (txt) => mdText(txt).split('\n').filter((l) => !/^\s*#/.test(l)).map((l) => l.replace(/^[#>*\-\s]+/, '').replace(/[*_`]/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').trim()).filter((l) => l.length > 3).slice(0, 2).join(' ');
 function newsSection() {
   const n = S.news || [];
   if (!n.length) return '';
