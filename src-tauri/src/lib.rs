@@ -7640,6 +7640,12 @@ fn clean_start_next(id: String) {
 /// libraries it links to on Linux): for the crash window, when Windows said one was missing.
 /// The program that starts the game: the player's own pick, the profile's, or the one installed.
 fn started_exe(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
+    // Easy Setup off (Skip Easy Setup, or a program the player picked): Play starts their program
+    // or the release's own as it is (own_plan), not the setup file's, so these checks do too.
+    let picked = player_program(st, id, g);
+    if picked.is_some() || player_sets_up(st, id) {
+        return own_plan(g, picked.as_deref()).ok().flatten().map(|(e, _)| e).filter(|e| e.is_file());
+    }
     let prof = profile_of(st, id, g);
     prof.as_ref().and_then(|p| p.command_for(&g.path, inputs::main_path(p, g).as_deref(), &g.picks, is_windows_build(g)).map(|(e, _)| e))
         .or_else(|| g.exe.as_ref().map(|e| g.path.join(e)))
@@ -14120,6 +14126,25 @@ mod tests {
     #[test]
     fn long_work_off_the_runtime_just_runs() {
         assert_eq!(block_here(|| 7), 7);
+    }
+
+    #[test]
+    fn the_crash_checks_look_at_the_program_the_player_picked() {
+        let d = std::env::temp_dir().join(format!("rl-started-exe-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        std::fs::write(d.join("game/recomplauncher.json"), r#"{"format":1,"start":{"program":["theirs.exe"]}}"#).unwrap();
+        std::fs::write(d.join("game/theirs.exe"), b"the setup file's program").unwrap();
+        std::fs::write(d.join("game/mine.exe"), b"the player's program").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("picked".into(), Installed {
+            id: "picked".into(), path: d.join("game"), exe: Some(PathBuf::from("mine.exe")), exe_rules: u8::MAX, mode: library::SetupMode::Own,
+            ..Default::default()
+        });
+        let app = app_in(&d, lib);
+        let g = app.lib.lock().unwrap().installed["picked"].clone();
+        assert_eq!(started_exe(&app, "picked", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
