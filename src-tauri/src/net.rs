@@ -796,7 +796,7 @@ mod tests {
         let (start, list) = (crate::cloud::post_gate("save-start"), format!("{}/pc-catalog.json", base()));
         went_well(&list);
         for _ in 0..4 {
-            went_badly_as(&start, None, Instant::now(), true, "");
+            went_badly_as(&start, None, Instant::now(), Failed::Busy, "");
             std::thread::sleep(Duration::from_millis(2));
         }
         assert!(!offline(), "an upload that can't start isn't the site being down");
