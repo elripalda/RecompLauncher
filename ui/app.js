@@ -9436,8 +9436,9 @@ async function crashModal(p) {
   // USB drive that dropped out for a moment).
   const inPage = [-1073741818, 3221225478].includes(Number(p.code));
   const vram = /OUT_OF_DEVICE_MEMORY|vmaCreate\w+\(.*failed: -2\b|out of (?:video|device|gpu) memory/i.test(said);
-  // Windows ran out of memory for it (RAM and the page file together).
-  const oom = !vram && ([-2147024882, 2147942414, -1073741801, 3221225495].includes(Number(p.code)) || /memory commit|commit limit|out of memory|std::bad_alloc|failed to allocate \d+ bytes/i.test(said));
+  // Windows ran out of memory for it (RAM and the page file together). Not a runtime's "memory
+  // commit: this process N MB" status line: some print it after every fatal error, whatever it was.
+  const oom = !vram && ([-2147024882, 2147942414, -1073741801, 3221225495].includes(Number(p.code)) || /commit limit|out of memory|std::bad_alloc|failed to allocate \d+ bytes/i.test(said));
   // Linux: the Proton it ran through lacks a part of Windows this game calls.
   const protonGap = /wine: Call from [0-9A-Fa-f]+ to unimplemented function/i.test(said);
   // It crashed inside a mod (its crash report names a file in a mods folder), not the game.
