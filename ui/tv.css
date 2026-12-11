@@ -311,6 +311,8 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 .tv-cell{position:relative}
 .tv-cell .aura{position:absolute;z-index:0;left:6%;right:6%;top:4%;aspect-ratio:2/3;border-radius:30px;background-size:cover;background-position:center;filter:blur(34px) saturate(1.7);opacity:0;transform:scale(.9);transition:opacity .35s cubic-bezier(.2,.8,.2,1),transform .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .tv-cell:has(.tv-poster.f) .aura{opacity:.75;transform:scale(1.04)}
+/* A wide tile's glow is wide too: shaped like a cover, it hung far below the tile, a blurred copy of its picture. */
+.tv-cell .aura.wide{aspect-ratio:920/430}
 .tv-cell .tv-poster{position:relative;z-index:1}
 .tv-stage .tv-poster.f{box-shadow:0 0 0 4px var(--tvink,#F4F8FC),0 24px 50px rgba(0,0,0,.6)!important}
 .tv-based{display:flex;align-items:center;gap:10px;color:var(--tvsoft,#c9d3e0);font-size:23px}

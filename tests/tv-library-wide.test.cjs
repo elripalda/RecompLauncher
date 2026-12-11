@@ -53,3 +53,11 @@ test('The Library\'s Covers view is unchanged', () => {
   assert.match(html, /\[label\]/);
   assert.doesNotMatch(html, /z-grid/);
 });
+
+test("A wide tile's glow is wide like the tile, not a tall cover's glow hanging below it", () => {
+  const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
+  assert.match(library('wide', [zelda]), /<span class="aura wide" style="background-image:url\('z-grid'\)">/);
+  assert.match(library('', [zelda]), /<span class="aura" style=/);
+  assert.ok(css.includes('.tv-cell .aura.wide{aspect-ratio:920/430}'));
+  assert.ok(css.includes('.tv-poster.wide{aspect-ratio:920/430;'), 'the same shape as the tile');
+});
