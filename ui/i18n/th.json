@@ -3943,5 +3943,6 @@
  "Report Wrong Game Info…": "รายงานข้อมูลเกมที่ไม่ถูกต้อง…",
  "Its console, art, About or name is wrong": "เครื่องเล่น ภาพ ข้อมูลเกม หรือชื่อไม่ถูกต้อง",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "รายงานนี้จะส่งถึงทีม RecompLauncher ซึ่งจะแก้ไขข้อมูลของเกม ไม่มีการส่งบันทึกไปด้วย",
- "Pick a game": "เลือกเกม"
+ "Pick a game": "เลือกเกม",
+ "Stable Only": "เฉพาะเวอร์ชันเสถียร"
 }

@@ -3944,5 +3944,6 @@
  "Report Wrong Game Info…": "报告游戏信息有误…",
  "Its console, art, About or name is wrong": "主机、图片、简介或名称有误",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "这会发送给 RecompLauncher 团队，由他们修正游戏条目。不会附带日志。",
- "Pick a game": "选择游戏"
+ "Pick a game": "选择游戏",
+ "Stable Only": "仅稳定版"
 }

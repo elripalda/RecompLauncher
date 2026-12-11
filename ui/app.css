@@ -608,6 +608,10 @@ body.light .known-fix b{color:#127a45}
 .about-game p{margin:0 0 12px;color:#d3d9e2;line-height:1.65}
 .about-game p.src{margin:6px 0 0;font-size:13px;color:var(--dim)}
 .card.rels{padding:6px}
+/* The channel chips sit on top of the drawers, aligned with a drawer title's left edge. */
+.rels .rep-filter{display:flex;gap:6px;padding:8px 10px 4px}
+.rels .rep-filter .chip{height:30px;padding:0 12px;font-size:12.5px}
+.rels .rep-filter+.rel{border-top:0}
 .rel{border-top:1px solid var(--line)}
 .rel:first-child{border-top:0}
 .rel-h{display:flex;align-items:center;gap:10px;padding-right:10px;border-radius:14px;transition:background-color .15s}

@@ -3943,5 +3943,6 @@
  "Report Wrong Game Info…": "ゲーム情報の誤りを報告…",
  "Its console, art, About or name is wrong": "機種、画像、紹介、名前のいずれかが間違っている",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher チームに届き、ゲームの掲載情報を修正します。ログは送られません。",
- "Pick a game": "ゲームを選択"
+ "Pick a game": "ゲームを選択",
+ "Stable Only": "安定版のみ"
 }

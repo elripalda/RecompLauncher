@@ -3943,5 +3943,6 @@
  "Report Wrong Game Info…": "잘못된 게임 정보 신고…",
  "Its console, art, About or name is wrong": "콘솔, 이미지, 소개 또는 이름이 잘못됨",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher 팀에 전달되며, 팀이 게임 정보를 고칩니다. 로그는 함께 보내지 않습니다.",
- "Pick a game": "게임 선택"
+ "Pick a game": "게임 선택",
+ "Stable Only": "안정판만"
 }
