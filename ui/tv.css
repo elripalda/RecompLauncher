@@ -212,6 +212,7 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tv-sheet-in{overflow-y:auto;scrollbar-width:none}
 .tv-sheet-in>*{flex:none}
 .tv-sheet-in .tv-sh-p{margin:-4px 0 18px;font-size:20px;line-height:1.45;color:var(--tvsoft,#a9c1d4);white-space:normal}
+.tv-sheet-in .tv-sh-p.ed-warn{margin-top:0;padding:12px 16px;border-radius:12px;border:2px solid rgba(245,197,24,.45);background:rgba(245,197,24,.1);color:inherit}
 .tv-sheet-in h3{margin:0 0 12px;font:700 semi-expanded 30px Archivo,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-sheet.kept:not(.out) .tv-sheet-in,.tv-viewer.kept{animation:none}
 .tv-sheet.out{animation:tv-fade .2s ease reverse both}
