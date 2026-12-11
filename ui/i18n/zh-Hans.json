@@ -3932,5 +3932,16 @@
  "{name} is busy. Try again once it's done.": "{name} 正忙。完成后再试一次。",
  "{name} is already running.": "{name} 已在运行。",
  "Second Screen": "第二屏幕",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。"
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。",
+ "Wrong game info": "游戏信息有误",
+ "Cover or art": "封面或图片",
+ "About the game or platforms": "关于游戏或平台",
+ "What's wrong?": "哪里有误？",
+ "What it shows, and what it should be. Optional.": "现在显示的内容，以及应该是什么。可选。",
+ "Pick the game it's about.": "请选择相关的游戏。",
+ "Pick what's wrong with it.": "请选择哪里有误。",
+ "Sent. Thanks, we'll fix the listing.": "已发送。谢谢，我们会修正这个条目。",
+ "Report Wrong Game Info": "报告游戏信息有误",
+ "Report Wrong Game Info…": "报告游戏信息有误…",
+ "Its console, art, About or name is wrong": "主机、图片、简介或名称有误"
 }

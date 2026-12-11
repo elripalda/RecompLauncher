@@ -3932,5 +3932,16 @@
  "{name} is busy. Try again once it's done.": "{name} зараз зайнята. Спробуй ще раз, коли вона закінчить.",
  "{name} is already running.": "{name} уже запущена.",
  "Second Screen": "Другий екран",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меншому екрані видно вашу картку гравця та ваші ігри. Торкніться там гри, щоб відкрити її тут."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меншому екрані видно вашу картку гравця та ваші ігри. Торкніться там гри, щоб відкрити її тут.",
+ "Wrong game info": "Неправильні відомості про гру",
+ "Cover or art": "Обкладинка або зображення",
+ "About the game or platforms": "Про гру або платформи",
+ "What's wrong?": "Що не так?",
+ "What it shows, and what it should be. Optional.": "Що показано і як має бути. Необов'язково.",
+ "Pick the game it's about.": "Виберіть гру, про яку йдеться.",
+ "Pick what's wrong with it.": "Виберіть, що не так.",
+ "Sent. Thanks, we'll fix the listing.": "Надіслано. Дякуємо, ми виправимо картку.",
+ "Report Wrong Game Info": "Повідомити про неправильні відомості",
+ "Report Wrong Game Info…": "Повідомити про неправильні відомості…",
+ "Its console, art, About or name is wrong": "Неправильні консоль, зображення, опис або назва"
 }

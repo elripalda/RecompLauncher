@@ -3932,5 +3932,16 @@
  "{name} is busy. Try again once it's done.": "{name} сейчас занят. Попробуйте снова, когда он закончит.",
  "{name} is already running.": "{name} уже запущена.",
  "Second Screen": "Второй экран",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меньшем экране видны ваша карточка игрока и ваши игры. Нажмите там на игру, чтобы открыть её здесь."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "На меньшем экране видны ваша карточка игрока и ваши игры. Нажмите там на игру, чтобы открыть её здесь.",
+ "Wrong game info": "Неверные сведения об игре",
+ "Cover or art": "Обложка или изображения",
+ "About the game or platforms": "Об игре или платформы",
+ "What's wrong?": "Что не так?",
+ "What it shows, and what it should be. Optional.": "Что показано и как должно быть. Необязательно.",
+ "Pick the game it's about.": "Выберите игру, о которой речь.",
+ "Pick what's wrong with it.": "Выберите, что не так.",
+ "Sent. Thanks, we'll fix the listing.": "Отправлено. Спасибо, мы исправим карточку.",
+ "Report Wrong Game Info": "Сообщить о неверных сведениях",
+ "Report Wrong Game Info…": "Сообщить о неверных сведениях…",
+ "Its console, art, About or name is wrong": "Неверны консоль, изображения, описание или название"
 }

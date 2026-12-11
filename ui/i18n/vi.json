@@ -4052,5 +4052,16 @@
  "{name} is busy. Try again once it's done.": "{name} đang bận. Hãy thử lại khi xong.",
  "{name} is already running.": "{name} đang chạy rồi.",
  "Second Screen": "Màn hình thứ hai",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Màn hình nhỏ hơn hiển thị thẻ người chơi và các trò chơi của bạn. Chạm vào một trò chơi ở đó để mở nó ở đây."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Màn hình nhỏ hơn hiển thị thẻ người chơi và các trò chơi của bạn. Chạm vào một trò chơi ở đó để mở nó ở đây.",
+ "Wrong game info": "Thông tin trò chơi sai",
+ "Cover or art": "Ảnh bìa hoặc hình ảnh",
+ "About the game or platforms": "Giới thiệu trò chơi hoặc nền tảng",
+ "What's wrong?": "Sai ở đâu?",
+ "What it shows, and what it should be. Optional.": "Nó đang hiển thị gì và đúng ra phải là gì. Không bắt buộc.",
+ "Pick the game it's about.": "Chọn trò chơi liên quan.",
+ "Pick what's wrong with it.": "Chọn mục bị sai.",
+ "Sent. Thanks, we'll fix the listing.": "Đã gửi. Cảm ơn, chúng tôi sẽ sửa thông tin.",
+ "Report Wrong Game Info": "Báo thông tin trò chơi sai",
+ "Report Wrong Game Info…": "Báo thông tin trò chơi sai…",
+ "Its console, art, About or name is wrong": "Máy chơi, hình ảnh, phần Giới thiệu hoặc tên bị sai"
 }

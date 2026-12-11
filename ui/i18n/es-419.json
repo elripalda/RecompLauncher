@@ -3920,5 +3920,16 @@
  "{name} is busy. Try again once it's done.": "{name} está ocupado. Vuelve a intentarlo cuando termine.",
  "{name} is already running.": "{name} ya se está ejecutando.",
  "Second Screen": "Segunda pantalla",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "La pantalla más pequeña muestra tu tarjeta de jugador y tus juegos. Toca un juego ahí para abrirlo aquí."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "La pantalla más pequeña muestra tu tarjeta de jugador y tus juegos. Toca un juego ahí para abrirlo aquí.",
+ "Wrong game info": "Info del juego incorrecta",
+ "Cover or art": "Portada o imágenes",
+ "About the game or platforms": "Sobre el juego o plataformas",
+ "What's wrong?": "¿Qué está mal?",
+ "What it shows, and what it should be. Optional.": "Lo que muestra y lo que debería ser. Opcional.",
+ "Pick the game it's about.": "Elige el juego del que se trata.",
+ "Pick what's wrong with it.": "Elige qué está mal.",
+ "Sent. Thanks, we'll fix the listing.": "Enviado. Gracias, corregiremos la ficha.",
+ "Report Wrong Game Info": "Reportar info del juego incorrecta",
+ "Report Wrong Game Info…": "Reportar info del juego incorrecta…",
+ "Its console, art, About or name is wrong": "Su consola, imágenes, Sobre el juego o nombre están mal"
 }

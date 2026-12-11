@@ -3932,5 +3932,16 @@
  "{name} is busy. Try again once it's done.": "{name} مشغول الآن. حاول مرة أخرى بعد انتهائه.",
  "{name} is already running.": "{name} قيد التشغيل بالفعل.",
  "Second Screen": "الشاشة الثانية",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "تعرض الشاشة الأصغر بطاقة اللاعب الخاصة بك وألعابك. اضغط على لعبة هناك لفتحها هنا."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "تعرض الشاشة الأصغر بطاقة اللاعب الخاصة بك وألعابك. اضغط على لعبة هناك لفتحها هنا.",
+ "Wrong game info": "معلومات اللعبة خاطئة",
+ "Cover or art": "الغلاف أو الصور",
+ "About the game or platforms": "حول اللعبة أو المنصات",
+ "What's wrong?": "ما الخطأ؟",
+ "What it shows, and what it should be. Optional.": "ما يظهر، وما يجب أن يكون. اختياري.",
+ "Pick the game it's about.": "اختر اللعبة المعنية.",
+ "Pick what's wrong with it.": "اختر ما هو الخطأ.",
+ "Sent. Thanks, we'll fix the listing.": "تم الإرسال. شكرًا، سنصلح الصفحة.",
+ "Report Wrong Game Info": "الإبلاغ عن معلومات لعبة خاطئة",
+ "Report Wrong Game Info…": "الإبلاغ عن معلومات لعبة خاطئة…",
+ "Its console, art, About or name is wrong": "المنصة أو الصور أو النبذة أو الاسم خاطئ"
 }
