@@ -10,9 +10,10 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
-// The click handler on Big Picture's root, as it is in tv.js.
-const clickAt = tv.indexOf("  root.addEventListener('click', (e) => {");
-const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  });\n'.length);
+// Where a press began and the click handler on Big Picture's root, as they are in tv.js.
+const downAt = tv.indexOf("  root.addEventListener('pointerdown', (e) => { TV.pressedOn");
+const clickAt = tv.indexOf("  root.addEventListener('click', (e) => {", downAt);
+const handlers = tv.slice(downAt, tv.indexOf('\n  });\n', clickAt) + '\n  });\n'.length);
 
 // A pop-up: the dimmed layer over the page, with its panel inside (or none, for the full-screen ones).
 function sheetEl({ panel = true } = {}) {
@@ -24,11 +25,11 @@ function sheetEl({ panel = true } = {}) {
 
 function bigPicture({ sheet = null, open = true } = {}) {
   const pressed = [], activated = [];
-  let onClick;
+  const on = {};
   const c = vm.createContext({
     TV: { sheet: open ? { items: [] } : null },
     window: {},
-    root: { addEventListener: (type, fn) => { if (type === 'click') onClick = fn; } },
+    root: { addEventListener: (type, fn) => { on[type] = fn; } },
     $: (s, r) => r.querySelector(s),
     $$: () => [],
     topSheet: () => sheet,
@@ -37,10 +38,12 @@ function bigPicture({ sheet = null, open = true } = {}) {
     focus: () => {},
     sfx: () => {},
   });
-  vm.runInContext(clickHandler, c);
-  const click = (target) => {
+  vm.runInContext(handlers, c);
+  // Pressed on one thing and let go on another: the browser sends the click to what both are in.
+  const click = (target, pressed = target) => {
     let stopped = false;
-    onClick({ target, stopPropagation: () => { stopped = true; } });
+    on.pointerdown({ target: pressed });
+    on.click({ target, stopPropagation: () => { stopped = true; } });
     return stopped;
   };
   return { click, pressed, activated };
@@ -69,6 +72,14 @@ test('a click on one of the pop-up\'s choices still picks it', () => {
   bp.click(item);
   assert.deepEqual(bp.pressed, []);
   assert.deepEqual(bp.activated, [item]);
+});
+
+test('a press on a choice, dragged off the panel and let go beside it, leaves the pop-up open', () => {
+  const sheet = sheetEl();
+  const choice = { closest: () => null };
+  const bp = bigPicture({ sheet });
+  bp.click(sheet, choice);
+  assert.deepEqual(bp.pressed, []);
 });
 
 test('a full-screen one with no panel (setup, the file browser) is not closed by a click', () => {
