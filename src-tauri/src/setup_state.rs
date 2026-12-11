@@ -51,6 +51,8 @@ pub struct Facts<'a> {
     pub own_program: bool,
     /// Easy Setup is skipped for this game.
     pub skipped: bool,
+    /// One game of several (its id in the release's list), when it's that game's answer.
+    pub sub: Option<&'a str>,
 }
 
 fn ready(reason: &'static str) -> Status {
@@ -149,7 +151,7 @@ pub fn of(f: &Facts) -> Status {
         }
         let is_main = Some(r.id.as_str()) == main;
         // The copy's gone, and its setup step kept what it needs: built again from that.
-        if is_main && (changed || !finished) && builds_from_kept(p, g) {
+        if is_main && (changed || !finished) && builds_from_kept(p, g, f.sub) {
             return if changed { needs_after_update("rebuild", "kept") } else { needs("rebuild", "kept") };
         }
         return needs(if is_main { "copy" } else { "files" }, r.label.clone());
@@ -177,9 +179,12 @@ pub fn of(f: &Facts) -> Status {
 }
 
 /// Its setup step can run again without the copy (`prepare.keeps_copy`): what the step kept is
-/// still there, and starting it doesn't take the copy either.
-pub fn builds_from_kept(p: &Profile, g: &Installed) -> bool {
-    !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
+/// still there, and starting it doesn't take the copy either. One game of several only once it was
+/// set up itself: the step keeps one folder for the whole release, so for a game never set up it
+/// holds another game's files.
+pub fn builds_from_kept(p: &Profile, g: &Installed, sub: Option<&str>) -> bool {
+    let own = sub.map_or(true, |s| g.games.get(s).is_some_and(|x| !x.set_up.is_empty()));
+    own && !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
 }
 
 #[cfg(test)]
@@ -204,7 +209,7 @@ mod tests {
     /// The answer for a game as Play and the page get it: its rows read from what's picked.
     fn answer(p: &Profile, g: &Installed, own_program: bool, skipped: bool) -> Status {
         let rows = crate::inputs::rows(p, g, &g.path).unwrap();
-        of(&Facts { profile: p, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program, skipped })
+        of(&Facts { profile: p, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program, skipped, sub: None })
     }
 
     fn status(p: &Profile, g: &Installed) -> Status {
@@ -506,6 +511,32 @@ mod tests {
         g.tag = "v3".into();
         fs::remove_dir_all(d.join("Hookshot")).unwrap();
         assert_eq!(status(&keeps_copy(), &g), needs("copy", "Your copy"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A release of separate games whose step keeps the copy, and keeps it in one folder for all of
+    /// them: game A was set up (its copy deleted since), game B never was. B asks for its own copy;
+    /// built from what A's setup kept, it would be A.
+    #[test]
+    fn a_game_of_several_never_set_up_asks_for_its_copy_not_what_anothers_setup_kept() {
+        let d = dir("kept-several");
+        let mut g = built_copy_gone(&d);
+        g.games.entry("ga".into()).or_default().set_up = "v2".into();
+        let p = keeps_copy();
+        let answer = |g: &Installed, sub: &str| {
+            let rows = crate::inputs::rows(&p, g, &g.path).unwrap();
+            of(&Facts { profile: &p, game: g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false, sub: Some(sub) })
+        };
+        // Its build half gone: A builds again from what it kept, B asks for its copy.
+        fs::remove_file(d.join("Hookshot").join("hookshot")).unwrap();
+        fs::write(d.join("Hookshot").join(".hookshot_exefs"), b"kept").unwrap();
+        assert_eq!(answer(&g, "ga"), needs("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("copy", "Your copy"));
+        // A new release: the same.
+        g.tag = "v3".into();
+        assert_eq!(answer(&g, "ga"), needs_after_update("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("copy", "Your copy"));
+        assert!(builds_from_kept(&p, &g, Some("ga")) && !builds_from_kept(&p, &g, Some("gb")) && builds_from_kept(&p, &g, None));
         let _ = fs::remove_dir_all(&d);
     }
 
