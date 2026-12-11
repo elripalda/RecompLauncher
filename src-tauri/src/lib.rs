@@ -3545,6 +3545,14 @@ fn start_game_with_monitor_context(
     // An edition that isn't the one the player plays (a shortcut made before Change Edition): the
     // one they play.
     let mut full_id = id.to_string();
+    // A release that is one game in several editions, by its own id (a shortcut or link made before
+    // it had editions): the edition played, else its first, as the window's Play does.
+    if pick.is_none() {
+        if let Some(now) = release_edition(&st, id) {
+            pick = game_of(&st, &now);
+            full_id = now;
+        }
+    }
     if let Some(shown) = pick.as_ref().filter(|p| games::is_edition(&p.all, &p.game.id)).and_then(|p| edition_shown(&p.g, &p.all, games::lead(&p.game))) {
         let now = games::full(&pick.as_ref().unwrap().recomp, &shown);
         if now != full_id {
@@ -6495,6 +6503,17 @@ fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSe
 /// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.
 pub(crate) fn edition_shown(g: &Installed, all: &[games::Game], lead: &str) -> Option<String> {
     games::shown_edition(all, lead, g.editions.get(lead).map(String::as_str), &g.games)
+}
+
+/// An installed release that is one game in several editions, by its own id: the full id of the
+/// edition played, else of its first. None for anything else.
+fn release_edition(st: &App, id: &str) -> Option<String> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    edition_to_play(id, &g, &games_of(st, id, &g))
+}
+fn edition_to_play(id: &str, g: &Installed, all: &[games::Game]) -> Option<String> {
+    let lead = games::one_game(all)?;
+    Some(games::full(id, &edition_shown(g, all, lead).unwrap_or_else(|| lead.to_string())))
 }
 
 /// The edition of a game the player plays from now on (Easy Setup's first page, Change Edition),
@@ -15745,6 +15764,20 @@ mod set_up_marks_tests {
         // A game of several that isn't an edition still goes by the release's mark.
         assert_eq!(marks_of(&g, Some("switch"), false).0, "v1");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// Play by the release's own id (a shortcut or link from before it had editions): the edition
+    /// played, else the first. A pack's own id stays the pack's.
+    #[test]
+    fn a_release_that_is_one_game_plays_its_edition_by_its_own_id() {
+        let (_, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), ..Default::default() };
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--switch"));
+        g.editions.insert("switch".into(), "ps4".into());
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--ps4"));
+        let mut pack = all.clone();
+        pack.push(games::Game { id: "two".into(), name: "Two".into(), ..Default::default() });
+        assert_eq!(edition_to_play("nsd3", &g, &pack), None);
+        assert_eq!(edition_to_play("nsd3", &g, &[]), None);
     }
     #[test]
     fn a_game_of_several_without_its_own_mark_goes_by_the_recomps() {

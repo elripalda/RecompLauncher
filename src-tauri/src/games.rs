@@ -192,6 +192,13 @@ pub fn group<'a>(all: &'a [Game], lead_id: &str) -> Vec<&'a Game> {
     all.iter().filter(|g| lead(g) == lead_id).collect()
 }
 
+/// A list that is one game in several editions (every entry in one group): that game's lead. None
+/// for a pack, and for a list of one game or none.
+pub fn one_game(all: &[Game]) -> Option<&str> {
+    let first = lead(all.first()?);
+    (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
+}
+
 /// Whether a game is one of several editions (its group has more than one entry).
 pub fn is_edition(all: &[Game], id: &str) -> bool {
     all.iter().find(|g| g.id == id).is_some_and(|g| group(all, lead(g)).len() > 1)
@@ -745,5 +752,26 @@ mod tests {
         // A game in one edition has none to pick.
         let single = of(Some(&json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }])), &Value::Null);
         assert_eq!(shown_edition(&single, "a", Some("a"), &played), None);
+    }
+
+    /// The four shapes a list takes: one game, a pack, one game in editions, a pack with a game in
+    /// editions. Only the third is one game.
+    #[test]
+    fn a_list_is_one_game_only_when_every_entry_is_an_edition_of_it() {
+        let list = |v: Value| of(Some(&v), &Value::Null);
+        assert_eq!(one_game(&list(json!([{ "id": "a", "name": "A" }]))), None);
+        let pack = list(json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }]));
+        assert_eq!(one_game(&pack), None);
+        assert!(!is_edition(&pack, "a"));
+        let eds = list(two_editions());
+        assert_eq!(one_game(&eds), Some("switch"));
+        let mixed = list(json!([
+            { "id": "one", "name": "One", "console": "switch" },
+            { "id": "oneps4", "name": "One (PS4)", "console": "ps4", "edition_of": "one" },
+            { "id": "two", "name": "Two" },
+        ]));
+        assert_eq!(one_game(&mixed), None);
+        assert!(is_edition(&mixed, "oneps4") && is_edition(&mixed, "one") && !is_edition(&mixed, "two"));
+        assert_eq!(group(&mixed, "one").len(), 2);
     }
 }
