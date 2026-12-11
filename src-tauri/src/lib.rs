@@ -7484,10 +7484,39 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
 /// The newest log the launcher knows for a game from its last session (or since `since`): the
 /// game's own, what it printed, or ReShade's.
 pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf> {
+    let since = session_start(st, id, since)?;
+    let own = own_log(st, id, since);
+    let printed = fresh_log(game_output_path(&st.dir, id), since);
+    // What it printed, when that went on well after its own log stopped: a log it wrote while
+    // getting ready (setup, preparing shaders) says nothing of what ended it.
+    let best = match (own, printed) {
+        (Some(o), Some(p)) if p.0.duration_since(o.0).is_ok_and(|d| d.as_secs() > 30) => Some(p),
+        (o, p) => o.or(p),
+    };
+    // Neither: ReShade's, when it ran with a look.
+    let best = best.or_else(|| fresh_log(st.dir.join("looks").join(id).join("ReShade.log"), since));
+    best.map(|(_, p)| p)
+}
+
+/// When a game's last session started, unless told (`since`): an old log is never "the crash".
+pub(crate) fn session_start(st: &App, id: &str, since: u64) -> Option<u64> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    Some(if since > 0 { since } else { g.sessions.last().map(|s| s[0]).unwrap_or(g.last_played) })
+}
+
+/// A log of the launcher's for a game (what it printed, ReShade's), when it was written since
+/// `since` and has something in it, with when it was written.
+fn fresh_log(p: PathBuf, since: u64) -> Option<(std::time::SystemTime, PathBuf)> {
+    let t = std::fs::metadata(&p).ok()?.modified().ok()?;
+    let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
+}
+
+/// The newest log a game wrote itself since `since` (in its folder, or where its profile keeps
+/// logs), with when it was written.
+pub(crate) fn own_log(st: &App, id: &str, since: u64) -> Option<(std::time::SystemTime, PathBuf)> {
     let id = id.to_string();
     let g = st.lib.lock().unwrap().installed.get(&id).cloned()?;
-    // Not told when it started: the start of its last session (an old log is never "the crash").
-    let since = if since > 0 { since } else { g.sessions.last().map(|s| s[0]).unwrap_or(g.last_played) };
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
     let mut stack = vec![(g.path.clone(), 0)];
     // And where its launcher profile says it keeps logs, when that's outside its folder.
@@ -7516,23 +7545,7 @@ pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf>
             }
         }
     }
-    // No log of the game's own: what it printed, if it printed anything.
-    let best = best.or_else(|| {
-        let p = game_output_path(&st.dir, &id);
-        let m = std::fs::metadata(&p).ok()?;
-        let t = m.modified().ok()?;
-        let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
-    });
-    // Nor that: ReShade's, when it ran with a look.
-    let best = best.or_else(|| {
-        let p = st.dir.join("looks").join(&id).join("ReShade.log");
-        let m = std::fs::metadata(&p).ok()?;
-        let t = m.modified().ok()?;
-        let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
-    });
-    best.map(|(_, p)| p)
+    best
 }
 
 /// A log with nothing in it to read: empty, or only blank lines, NULs and byte order marks, as a
@@ -13924,6 +13937,32 @@ mod tests {
     fn a_game_log_with_lines_in_it_is_still_the_crash_log() {
         let d = std::env::temp_dir().join(format!("rl-full-log-{}", std::process::id()));
         let st = game_with_logs(&d, "loading level 3\nerror: out of memory\n", "fatal: missing rom\n");
+        let got = recent_log_path(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(d.join("game/logs/game.log")));
+    }
+
+    /// Dates a file back, as a log the game stopped writing a while ago.
+    pub(crate) fn written_ago(p: &Path, secs: u64) {
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+        std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    }
+
+    #[test]
+    fn what_the_game_printed_long_after_its_own_log_stopped_is_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-stale-log-{}", std::process::id()));
+        let st = game_with_logs(&d, "preparing shaders\ndone\n", "fatal: no function at guest pc\n");
+        written_ago(&d.join("game/logs/game.log"), 50);
+        let got = recent_log_path(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(game_output_path(&d, "g")));
+    }
+
+    #[test]
+    fn a_game_log_a_little_older_than_what_it_printed_is_still_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-recent-log-{}", std::process::id()));
+        let st = game_with_logs(&d, "loading level 3\nerror: out of memory\n", "fatal: missing rom\n");
+        written_ago(&d.join("game/logs/game.log"), 10);
         let got = recent_log_path(&st, "g", a_minute_ago());
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(got, Some(d.join("game/logs/game.log")));

@@ -58,8 +58,8 @@ fn game_files(st: &App, id: &str) -> Vec<(String, Vec<u8>)> {
     }
     let printed = crate::game_output_path(&st.dir, id);
     let reshade = st.dir.join("looks").join(id).join("ReShade.log");
-    // The game's own log, unless the newest one is what it printed or ReShade's (already in).
-    let own = crate::recent_log_path(st, id, 0).filter(|p| p != &printed && p != &reshade);
+    // The game's own log, even when what it printed is the newer one (that's in already).
+    let own = crate::session_start(st, id, 0).and_then(|since| crate::own_log(st, id, since)).map(|(_, p)| p);
     let setup = crate::setup_output_path(&st.dir, id);
     let mut files = vec![(printed, "game-output.log".to_string()), (setup, "setup-output.log".to_string()), (reshade, "ReShade.log".to_string())];
     if let Some(p) = own {
@@ -124,6 +124,24 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[test]
+    fn the_games_own_log_goes_in_even_when_what_it_printed_is_newer() {
+        let d = tmp("own-log");
+        std::fs::create_dir_all(d.join("game/logs")).unwrap();
+        std::fs::write(d.join("game/logs/game.log"), "preparing shaders\ndone\n").unwrap();
+        crate::tests::written_ago(&d.join("game/logs/game.log"), 50);
+        let printed = crate::game_output_path(&d, "g");
+        std::fs::create_dir_all(printed.parent().unwrap()).unwrap();
+        std::fs::write(&printed, "fatal: no function at guest pc\n").unwrap();
+        let mut lib = crate::library::Library::default();
+        lib.installed.insert("g".into(), crate::library::Installed { id: "g".into(), path: d.join("game"), local: true, ..Default::default() });
+        let st = crate::tests::app_in(&d, lib);
+        let names: Vec<String> = game_files(&st, "g").into_iter().map(|(n, _)| n).collect();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(names.contains(&"games/g/game.log".to_string()), "{names:?}");
+        assert!(names.contains(&"games/g/game-output.log".to_string()), "{names:?}");
     }
 
     #[test]
