@@ -6,7 +6,7 @@
 pub const WHAT: [(&str, &str); 5] = [
     ("console", "Console"),
     ("art", "Cover or art"),
-    ("about", "About the game or platforms"),
+    ("about", "About the game"),
     ("name", "Name"),
     ("other", "Something else"),
 ];

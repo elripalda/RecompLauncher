@@ -4,7 +4,7 @@
 (() => {
   const KINDS = [['bug', N_('Something broke')], ['idea', N_('An idea')], ['thoughts', N_('Thoughts')], ['info', N_('Wrong game info')]];
   // What a "Wrong game info" report says is wrong (the same keys as wrong_info.rs).
-  const WRONG = [['console', N_('Console')], ['art', N_('Cover or art')], ['about', N_('About the game or platforms')], ['name', N_('Name')], ['other', N_('Something else')]];
+  const WRONG = [['console', N_('Console')], ['art', N_('Cover or art')], ['about', N_('About the game')], ['name', N_('Name')], ['other', N_('Something else')]];
   window.WRONG_INFO = WRONG;
   const MOODS = [['great', N_('Great')], ['good', N_('Good')], ['rough', N_('Rough')], ['broken', N_('Broken')]];
   const AREAS = [['Home and Discover', N_('Home and Catalog')], ['Installing and updates', N_('Installing and updates')], ['Playing a game', N_('Playing a game')],
@@ -44,7 +44,9 @@
       : `<div class="bt-row"><span class="bt-l">${esc(t('Where in the launcher?'))}</span><select class="sel" data-b="area" aria-label="${esc(t('Where in the launcher?'))}">${AREAS.map(([k, n]) => `<option value="${esc(k)}"${f.area === k ? ' selected' : ''}>${esc(t(n))}</option>`).join('')}</select></div>
       <div class="bt-row"><span class="bt-l">${esc(t('How\'s the beta going?'))} <small>${esc(t('optional'))}</small></span>${seg('mood', MOODS, f.mood, t('How\'s the beta going?'))}</div>`;
     const attach = info ? '' : `<label class="bt-attach"><button type="button" class="switch" role="switch" aria-checked="${!!f.attach}" data-b="attach" aria-label="${esc(t('Include my PC and launcher info'))}"></button><span>${esc(t('Include my PC and launcher info'))}<small>${esc(t('Your PC\'s parts, your installed games and recent downloads. No files, no names.'))}</small></span></label>`;
-    return `<div class="bt-form">
+    // Wrong game info goes to us, about the listing, and nothing from the PC goes along.
+    const intro = info ? t('It goes to the RecompLauncher team, who fix the game\'s listing. No logs go along.') : t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.');
+    return `<p class="muted" style="margin:0 0 12px">${esc(intro)}</p><div class="bt-form">
       <div class="bt-row"><span class="bt-l">${esc(t('What is it?'))}</span>${seg('kind', KINDS, f.kind, t('What is it?'))}</div>
       <div class="bt-row"><span class="bt-l">${esc(t('Which game?'))}</span><select class="sel" data-b="game" aria-label="${esc(t('Which game?'))}">${none}${games().map((x) => `<option value="${esc(x.id)}"${f.game === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>
       ${asks}
@@ -64,7 +66,7 @@
     if (S.reportGame && S.reportKind === 'info') { Object.assign(f, { game: S.reportGame, what: '', sent: false }); toInfo(f); }
     else if (S.reportGame) Object.assign(f, { game: S.reportGame, kind: 'bug', area: 'Playing a game', sent: false });
     S.reportGame = ''; S.reportKind = '';
-    return group(t('Report a Problem'), `<p class="muted" style="margin:0 0 12px">${esc(t('It goes straight to the developer. Pick the game if it\'s about one: its last log and how the launcher started it go along.'))}</p><div data-fb>${form()}</div>`);
+    return group(t('Report a Problem'), `<div data-fb>${form()}</div>`);
   };
 
   window.betaSection = (group, row) => {

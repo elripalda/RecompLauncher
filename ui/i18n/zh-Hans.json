@@ -3935,7 +3935,6 @@
  "The smaller screen shows your player card and your games. Tap a game there to open it here.": "较小的屏幕会显示你的玩家卡片和游戏。在那里点按游戏即可在这里打开。",
  "Wrong game info": "游戏信息有误",
  "Cover or art": "封面或图片",
- "About the game or platforms": "关于游戏或平台",
  "What's wrong?": "哪里有误？",
  "What it shows, and what it should be. Optional.": "现在显示的内容，以及应该是什么。可选。",
  "Pick the game it's about.": "请选择相关的游戏。",
@@ -3943,5 +3942,6 @@
  "Sent. Thanks, we'll fix the listing.": "已发送。谢谢，我们会修正这个条目。",
  "Report Wrong Game Info": "报告游戏信息有误",
  "Report Wrong Game Info…": "报告游戏信息有误…",
- "Its console, art, About or name is wrong": "主机、图片、简介或名称有误"
+ "Its console, art, About or name is wrong": "主机、图片、简介或名称有误",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "这会发送给 RecompLauncher 团队，由他们修正游戏条目。不会附带日志。"
 }

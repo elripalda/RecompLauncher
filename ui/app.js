@@ -7786,7 +7786,7 @@ function gameMenu(id) {
         { act: 'report', id, label: t('Report to RecompLauncher…'), icon: 'page' },
         // About its listing (console, art, About, name): it goes to us, so a game whose developer takes
         // no reports (no_reports) has it too.
-        { act: 'report-info', id, label: t('Report Wrong Game Info…'), icon: 'info' },
+        { act: 'report-info', id, label: t('Report Wrong Game Info…'), icon: 'page' },
         ...devReportItem(x),
       ] },
       ...(hasOwnPlaytime(id) ? [{ act: 'play-reset', id, label: t('Reset Play Time…'), icon: 'history' }] : []),

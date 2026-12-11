@@ -3934,7 +3934,6 @@
  "The smaller screen shows your player card and your games. Tap a game there to open it here.": "O ecrã mais pequeno mostra o teu cartão de jogador e os teus jogos. Toca num jogo lá para o abrir aqui.",
  "Wrong game info": "Informações do jogo erradas",
  "Cover or art": "Capa ou imagens",
- "About the game or platforms": "Sobre o jogo ou plataformas",
  "What's wrong?": "O que está errado?",
  "What it shows, and what it should be. Optional.": "O que mostra e o que devia ser. Opcional.",
  "Pick the game it's about.": "Escolhe o jogo em causa.",
@@ -3942,5 +3941,6 @@
  "Sent. Thanks, we'll fix the listing.": "Enviado. Obrigado, vamos corrigir a ficha.",
  "Report Wrong Game Info": "Reportar informações erradas",
  "Report Wrong Game Info…": "Reportar informações erradas…",
- "Its console, art, About or name is wrong": "A consola, as imagens, o Sobre ou o nome estão errados"
+ "Its console, art, About or name is wrong": "A consola, as imagens, o Sobre ou o nome estão errados",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Vai para a equipa do RecompLauncher, que corrige a ficha do jogo. Não segue nenhum registo."
 }

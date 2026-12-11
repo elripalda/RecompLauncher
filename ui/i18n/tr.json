@@ -3934,7 +3934,6 @@
  "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Küçük ekran oyuncu kartını ve oyunlarını gösterir. Oradaki bir oyuna dokun, burada açılsın.",
  "Wrong game info": "Yanlış oyun bilgisi",
  "Cover or art": "Kapak veya görseller",
- "About the game or platforms": "Oyun hakkında veya platformlar",
  "What's wrong?": "Yanlış olan ne?",
  "What it shows, and what it should be. Optional.": "Ne gösterdiği ve ne olması gerektiği. İsteğe bağlı.",
  "Pick the game it's about.": "İlgili oyunu seç.",
@@ -3942,5 +3941,6 @@
  "Sent. Thanks, we'll fix the listing.": "Gönderildi. Teşekkürler, kaydı düzelteceğiz.",
  "Report Wrong Game Info": "Yanlış oyun bilgisini bildir",
  "Report Wrong Game Info…": "Yanlış oyun bilgisini bildir…",
- "Its console, art, About or name is wrong": "Konsolu, görselleri, Hakkında bölümü veya adı yanlış"
+ "Its console, art, About or name is wrong": "Konsolu, görselleri, Hakkında bölümü veya adı yanlış",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher ekibine gider; oyunun kaydını onlar düzeltir. Hiçbir günlük gönderilmez."
 }

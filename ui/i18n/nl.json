@@ -3934,7 +3934,6 @@
  "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Het kleinere scherm toont je spelerskaart en je games. Tik daar op een game om hem hier te openen.",
  "Wrong game info": "Verkeerde spelinfo",
  "Cover or art": "Hoes of afbeeldingen",
- "About the game or platforms": "Over de game of platforms",
  "What's wrong?": "Wat klopt er niet?",
  "What it shows, and what it should be. Optional.": "Wat er staat en wat het zou moeten zijn. Optioneel.",
  "Pick the game it's about.": "Kies het spel waar het om gaat.",
@@ -3942,5 +3941,6 @@
  "Sent. Thanks, we'll fix the listing.": "Verzonden. Bedankt, we passen de vermelding aan.",
  "Report Wrong Game Info": "Verkeerde spelinfo melden",
  "Report Wrong Game Info…": "Verkeerde spelinfo melden…",
- "Its console, art, About or name is wrong": "Console, afbeeldingen, Over of naam klopt niet"
+ "Its console, art, About or name is wrong": "Console, afbeeldingen, Over of naam klopt niet",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Dit gaat naar het RecompLauncher-team, dat de vermelding van het spel aanpast. Er gaan geen logs mee."
 }
