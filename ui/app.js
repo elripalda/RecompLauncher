@@ -10255,7 +10255,8 @@ async function act(el, e) {
     // A release's page: its games, below the buttons, are where each one is set up and played.
     case 'pick-game': {
       const box = document.getElementById('gp-includes');
-      if (!box) return;
+      // Away from the release's page (Home's banner): its page, where its games are listed.
+      if (!box) return go('game', id);
       box.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
       box.classList.remove('inc-flash'); void box.offsetWidth; box.classList.add('inc-flash');
       const first = box.querySelector('[data-act="open"], a, button');
