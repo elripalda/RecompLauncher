@@ -1398,6 +1398,12 @@ pub fn system_program(p: &Path) -> bool {
     places.iter().any(|d| full.contains(d)) || names.iter().any(|n| name.starts_with(n))
 }
 
+/// A tool's word, or a word that ends in one (hactool, gt3tool, GameModTool): a program or a
+/// release's file named so is one of the game's tools, not the game.
+pub fn tool_word(t: &str) -> bool {
+    TOOL_WORDS.contains(&t) || t == "tool" || t == "tools" || t.ends_with("bktr") || (t.len() > 4 && (t.ends_with("tool") || t.ends_with("tools")))
+}
+
 pub fn looks_like_tool(rel: &Path, names: &[&str]) -> bool {
     let low = rel.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
     if RUNTIME_INSTALLERS.iter().any(|r| low.starts_with(r)) || downloaded_copy(&low) {
@@ -1419,7 +1425,7 @@ pub fn looks_like_tool(rel: &Path, names: &[&str]) -> bool {
         return true;
     }
     // A tool word, or a name that ends in one (hactool, gt3tool), that isn't part of the game's name.
-    if tokens(stem).iter().any(|t| !want.contains(t) && (TOOL_WORDS.contains(&t.as_str()) || t == "tool" || t == "tools" || t.ends_with("bktr") || (t.len() > 4 && (t.ends_with("tool") || t.ends_with("tools"))))) {
+    if tokens(stem).iter().any(|t| !want.contains(t) && tool_word(t)) {
         return true;
     }
     // In a tools folder, a dedicated server's, or a hidden one (.tools, .sdk): leftovers from

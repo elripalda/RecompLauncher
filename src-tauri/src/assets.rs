@@ -130,13 +130,13 @@ fn not_a_build(name: &str) -> bool {
 }
 
 /// A release's file named for one of the game's tools (Game-shader-translator-linux.tar.gz,
-/// Game-server-linux.zip): never the game's build, by the same words as a tool program
-/// (install::TOOL_WORDS). A word every build of the release has is the game's own name, so a game
-/// called Shader Quest still installs.
+/// Game-server-linux.zip, GameModTool-windows.zip): never the game's build, by the same words as a
+/// tool program (install::tool_word). A word every build of the release has is the game's own name,
+/// so a game called Shader Quest, or Hactool, still installs.
 fn tool_build(name: &str, assets: &[Asset]) -> bool {
     let builds: Vec<Vec<String>> = assets.iter().filter(|a| kind(&a.name).is_some() && !not_a_build(&a.name)).map(|a| words(&a.name)).collect();
     let shared = |w: &String| builds.iter().all(|b| b.contains(w));
-    words(name).iter().any(|w| crate::install::TOOL_WORDS.contains(&w.as_str()) && !shared(w))
+    words(name).iter().any(|w| crate::install::tool_word(w) && !shared(w))
 }
 
 /// The files a build is guessed from when no list pattern names one: every file but the tools'.
@@ -499,6 +499,20 @@ mod tests {
     fn a_tool_archive_isnt_the_games_build() {
         let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
         assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn a_mod_tool_beside_the_game_isnt_its_build() {
+        let rel = release(&["Harbor-1.0-windows-x64.zip", "HarborModTool-1.0-windows-x64.zip"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-1.0-windows-x64.zip"));
+    }
+
+    #[test]
+    fn a_game_named_like_a_tool_still_installs() {
+        let rel = release(&["Hactool-1.0-windows-x64.zip", "Hactool-1.0-linux-x64.tar.gz"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Hactool-1.0-windows-x64.zip"));
     }
 
     #[test]
