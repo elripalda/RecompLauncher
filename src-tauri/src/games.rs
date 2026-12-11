@@ -210,10 +210,13 @@ pub fn scope(p: &mut crate::profile::Profile, game: &Game, all: &[Game]) {
 }
 
 /// What a game adds to the command line: its own options after the recomp's (its `start.args`
-/// and settings). The player's own launch options still come last. Its {input:...} placeholders
-/// are filled from the player's files as in `start.args`; one with no file is left out.
-pub fn add_args(args: &mut Vec<String>, game: &Game, paths: &BTreeMap<String, std::path::PathBuf>, wine: bool) {
-    args.extend(crate::inputs::arguments(&game.args, paths, wine));
+/// and settings). The player's own launch options still come last. Filled in as `start.args` are:
+/// its paths ({install}, {data} and the rest, {game} from the player's `copy`), and its
+/// {input:...} placeholders from the player's files; one with no file is left out.
+pub fn add_args(args: &mut Vec<String>, game: &Game, install: &std::path::Path, copy: Option<&std::path::Path>, paths: &BTreeMap<String, std::path::PathBuf>, wine: bool) {
+    let _w = crate::profile::WineFill::new(wine);
+    let filled: Vec<String> = game.args.iter().map(|a| crate::profile::fill(a, install, copy)).collect();
+    args.extend(crate::inputs::arguments(&filled, paths, wine));
 }
 
 /// Play time and the last session of one game in a recomp, kept on its install.
@@ -265,6 +268,7 @@ impl Played {
 mod tests {
     use super::*;
     use serde_json::json;
+    use std::path::Path;
 
     fn two() -> Value {
         json!([
@@ -482,11 +486,11 @@ mod tests {
         })).unwrap();
         let all = of(p.games.as_ref(), &Value::Null);
         let mut args = p.start.as_ref().unwrap().args.clone();
-        add_args(&mut args, &all[1], &BTreeMap::new(), false);
+        add_args(&mut args, &all[1], Path::new("/games/cogbox"), None, &BTreeMap::new(), false);
         assert_eq!(args, ["--fullscreen", "--game=gow3"]);
         // No options of its own: Play opens the recomp's menu, as it starts.
         let mut plain = p.start.as_ref().unwrap().args.clone();
-        add_args(&mut plain, &Game { id: "gowj".into(), name: "Judgment".into(), ..Default::default() }, &BTreeMap::new(), false);
+        add_args(&mut plain, &Game { id: "gowj".into(), name: "Judgment".into(), ..Default::default() }, Path::new("/games/cogbox"), None, &BTreeMap::new(), false);
         assert_eq!(plain, ["--fullscreen"]);
     }
 
@@ -498,14 +502,14 @@ mod tests {
     fn a_games_own_args_get_its_files() {
         let paths = BTreeMap::from([("rom-blue".to_string(), std::path::PathBuf::from("/roms/blue.gb"))]);
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), &paths, false);
+        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &paths, false);
         assert_eq!(args, ["--game=blue", "--rom=/roms/blue.gb"]);
     }
 
     #[test]
     fn a_games_arg_without_its_file_is_left_out() {
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), &BTreeMap::new(), false);
+        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &BTreeMap::new(), false);
         assert_eq!(args, ["--game=blue"]);
     }
 
@@ -513,8 +517,18 @@ mod tests {
     fn a_games_file_is_given_as_a_windows_path_under_proton() {
         let paths = BTreeMap::from([("rom-blue".to_string(), std::path::PathBuf::from("/roms/blue.gb"))]);
         let mut args = vec![];
-        add_args(&mut args, &with_rom_arg(), &paths, true);
+        add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &paths, true);
         assert_eq!(args[1], "--rom=Z:\\roms\\blue.gb");
+    }
+
+    #[test]
+    fn a_games_own_args_get_the_path_names_filled_in() {
+        let install = Path::new("/games/blue");
+        let game = Game { id: "blue".into(), name: "Blue".into(), args: vec!["--data={data}/build".into(), "--root={install}".into()], ..Default::default() };
+        let mut args = vec![];
+        add_args(&mut args, &game, install, None, &BTreeMap::new(), false);
+        let data = crate::profile::data_dir(install).join("build");
+        assert_eq!(args, [format!("--data={}", data.display()), "--root=/games/blue".to_string()]);
     }
 
     #[test]

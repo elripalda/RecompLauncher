@@ -3702,7 +3702,9 @@ fn start_game_with_monitor_context(
         let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
         // A Windows program under Proton is given its files as Windows paths, as start.args are.
         let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
-        games::add_args(&mut args, &pk.game, paths, wine);
+        // {game} in its options is the player's copy, as in start.args.
+        let copy = prof.as_ref().and_then(|p| p.handed(inputs::main_path(p, &g).as_deref()));
+        games::add_args(&mut args, &pk.game, &g.path, copy.as_deref(), paths, wine);
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
     // else's below, so what they typed wins.
