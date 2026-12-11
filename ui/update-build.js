@@ -25,6 +25,16 @@ function updOptRows(id, su) {
   }).join('');
 }
 
+// Build Again After Updates, the same switch as the game's settings: on, the next update builds
+// right after it downloads, so Play doesn't stop here again.
+function updAutoRow(id, su) {
+  if (!su.rebuilds) return '';
+  const on = buildsAfterUpdate(id);
+  const label = t('Build Again After Updates');
+  return `<div class="upd-opt"><div class="k"><b>${esc(label)}</b><span class="sub">${esc(t('Next time, it builds in the background right after the update downloads.'))}</span></div>`
+    + `<button type="button" class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-up="auto"></button></div>`;
+}
+
 // The run, as Easy Setup counts it (the same steps and weights), with only the steps it has.
 function updRun(a, su) {
   const order = (SU.kept ? [] : ['read', 'verify']).concat(SU.extras ? ['extras'] : [], ['setup']);
@@ -74,7 +84,8 @@ function updDraw() {
     const opts = updOptRows(id, su);
     const blocked = prepBlocked(su);
     body = `<p>${esc(updLead(a, su, g))}${opts ? ` ${esc(t('Your other choices stay as they were.'))}` : ''}</p>`
-      + (opts || `<div class="upd-note">${esc(t('Your saves and settings stay as they are.'))}</div>`);
+      + (opts || `<div class="upd-note">${esc(t('Your saves and settings stay as they are.'))}</div>`)
+      + updAutoRow(id, su);
     foot = `<div class="upd-foot"><span class="why">${blocked ? esc(prepReq()) : `${CHECK}${esc(t('Ready to build.'))}`}</span>`
       + `<button type="button" class="btn main big" data-up="build"${blocked ? ' disabled' : ''}>${esc(t('Build Now'))}</button></div>`;
   } else if (busy) {
@@ -92,6 +103,7 @@ async function updAct(b) {
   switch (b.dataset.up) {
     case 'close': return closeSetup();
     case 'again': SU.stage = 'confirm'; SU.err = ''; return updDraw();
+    case 'auto': await toggleRebuildAfterUpdate(parentId(id)); return updDraw();
     case 'opt': {
       const o = (su.prepare_options || []).find((x) => x.id === b.dataset.opt);
       if (!o) return;

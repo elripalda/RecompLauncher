@@ -159,6 +159,7 @@
  "Back up now": "지금 백업",
  "Back up saves before updates": "업데이트 전에 저장 데이터 백업",
  "Build Again After Updates": "업데이트 후 다시 빌드",
+ "Next time, it builds in the background right after the update downloads.": "다음부터는 업데이트를 다운로드한 직후 백그라운드에서 빌드합니다.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "새 릴리스는 플레이하기 전에 다시 빌드해야 합니다. 켜면: 파일이 아직 있으면 업데이트를 내려받자마자 백그라운드에서 빌드합니다. 끄면: 플레이를 누를 때 빌드합니다.",
  "Couldn't find the launcher's Proton prefix.": "런처의 Proton 접두사를 찾을 수 없습니다.",
  "In Today's Format": "현재 형식",

@@ -159,6 +159,7 @@
  "Back up now": "Şimdi yedekle",
  "Back up saves before updates": "Güncellemelerden önce kayıtları yedekle",
  "Build Again After Updates": "Güncellemelerden Sonra Yeniden Derle",
+ "Next time, it builds in the background right after the update downloads.": "Bir dahaki sefere, güncelleme indirildikten hemen sonra arka planda derlenir.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Yeni bir sürümün oynamadan önce yeniden derlenmesi gerekir. Açık: dosyaları hâlâ yerindeyse güncelleme indirilir indirilmez arka planda derlenir. Kapalı: Oyna'ya bastığında derlenir.",
  "Couldn't find the launcher's Proton prefix.": "Başlatıcının Proton ön eki bulunamadı.",
  "In Today's Format": "Bugünkü Biçimde",

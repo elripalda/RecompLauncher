@@ -159,6 +159,7 @@
  "Back up now": "Sao lưu ngay",
  "Back up saves before updates": "Sao lưu dữ liệu lưu trước khi cập nhật",
  "Build Again After Updates": "Dựng lại sau khi cập nhật",
+ "Next time, it builds in the background right after the update downloads.": "Lần sau, trò chơi sẽ được dựng trong nền ngay sau khi tải bản cập nhật xong.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Bản phát hành mới cần được dựng lại trước khi chơi. Bật: nó được dựng trong nền ngay sau khi bản cập nhật tải xong, khi tệp của nó vẫn còn. Tắt: nó được dựng khi bạn nhấn Chơi.",
  "Couldn't find the launcher's Proton prefix.": "Không tìm thấy prefix Proton của launcher.",
  "In Today's Format": "Theo định dạng hiện nay",

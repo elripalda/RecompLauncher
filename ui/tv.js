@@ -2610,8 +2610,15 @@
       if (v === null) return;
       answers[o.id] = v === 'on';
     }
-    const go = await ask(t('Finish the Update'), `<p>${esc(updLead(a, su, S.library[id] || {}))}</p><p>${esc(t('Your saves and settings stay as they are.'))}</p>`,
-      [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build', main: true, focus: true }, { label: t('Not now'), v: null }]);
+    // Build Again After Updates, as on the desktop: the same switch as the game's settings. Its
+    // choice flips it and asks again, so the sheet shows the new state.
+    let go = 'auto';
+    while (go === 'auto') {
+      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto' }] : [];
+      go = await ask(t('Finish the Update'), `<p>${esc(updLead(a, su, S.library[id] || {}))}</p><p>${esc(t('Your saves and settings stay as they are.'))}</p>`,
+        [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build', main: true, focus: true }, ...auto, { label: t('Not now'), v: null }]);
+      if (go === 'auto') await toggleRebuildAfterUpdate(parentId(id));
+    }
     if (go !== 'build') return;
     if (Object.keys(answers).length) {
       TS.optsSaving = invoke('set_prepare_opts', { id, opts: answers }).catch(fail);
