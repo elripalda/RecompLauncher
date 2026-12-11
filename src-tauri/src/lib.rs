@@ -64,6 +64,8 @@ pub mod mobile;
 use mobile::*;
 #[cfg(target_os = "linux")]
 pub mod plain;
+#[cfg(target_os = "linux")]
+mod webkit_pads;
 mod repick;
 pub mod ghinfo;
 pub mod ping;
@@ -10617,6 +10619,11 @@ pub(crate) async fn remake_main(app: &AppHandle, shown: Shown) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
         let made = tauri::WebviewWindowBuilder::from_config(&a, &config).and_then(|b| b.build());
+        // Here, before the main loop runs again and the page loads (see webkit_pads).
+        #[cfg(target_os = "linux")]
+        if let Ok(w) = &made {
+            webkit_pads::leave_to_sdl(w);
+        }
         let _ = tx.send(made);
     });
     let w = match rx.await {
@@ -11657,6 +11664,12 @@ pub fn run() {
                 portable_remap(&dir);
             }
             trail::start(&dir);
+            // Linux: before anything gives the main loop a turn, so the window's page never sees
+            // WebKitGTK's own controller reading (see webkit_pads).
+            #[cfg(target_os = "linux")]
+            if let Some(w) = app.get_webview_window("main") {
+                webkit_pads::leave_to_sdl(&w);
+            }
             #[cfg(target_os = "linux")]
             if let Some(note) = sysenv::graphics_note() {
                 trail::note(note);
