@@ -3931,5 +3931,17 @@
  "{name} is busy. Try again once it's done.": "{name} กำลังทำงานอยู่ ลองอีกครั้งเมื่อเสร็จแล้ว",
  "{name} is already running.": "{name} กำลังทำงานอยู่แล้ว",
  "Second Screen": "หน้าจอที่สอง",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "หน้าจอที่เล็กกว่าจะแสดงการ์ดผู้เล่นและเกมของคุณ แตะเกมที่นั่นเพื่อเปิดที่นี่"
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "หน้าจอที่เล็กกว่าจะแสดงการ์ดผู้เล่นและเกมของคุณ แตะเกมที่นั่นเพื่อเปิดที่นี่",
+ "Wrong game info": "ข้อมูลเกมไม่ถูกต้อง",
+ "Cover or art": "ปกหรือภาพประกอบ",
+ "What's wrong?": "อะไรไม่ถูกต้อง?",
+ "What it shows, and what it should be. Optional.": "สิ่งที่แสดงอยู่ และสิ่งที่ควรเป็น ไม่บังคับ",
+ "Pick the game it's about.": "เลือกเกมที่เกี่ยวข้อง",
+ "Pick what's wrong with it.": "เลือกสิ่งที่ไม่ถูกต้อง",
+ "Sent. Thanks, we'll check the listing.": "ส่งแล้ว ขอบคุณ เราจะตรวจสอบข้อมูลให้",
+ "Report Wrong Game Info": "รายงานข้อมูลเกมที่ไม่ถูกต้อง",
+ "Report Wrong Game Info…": "รายงานข้อมูลเกมที่ไม่ถูกต้อง…",
+ "Its console, art, About or name is wrong": "เครื่องเล่น ภาพ ข้อมูลเกม หรือชื่อไม่ถูกต้อง",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "รายงานนี้จะส่งถึงทีม RecompLauncher ซึ่งจะแก้ไขข้อมูลของเกม ไม่มีการส่งบันทึกไปด้วย",
+ "Pick a game": "เลือกเกม"
 }

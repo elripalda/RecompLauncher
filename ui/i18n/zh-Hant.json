@@ -3932,5 +3932,17 @@
  "{name} is busy. Try again once it's done.": "{name} 正在忙。完成後再試一次。",
  "{name} is already running.": "{name} 已在執行中。",
  "Second Screen": "第二螢幕",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "較小的螢幕會顯示你的玩家卡片和遊戲。在那裡輕觸遊戲即可在這裡開啟。"
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "較小的螢幕會顯示你的玩家卡片和遊戲。在那裡輕觸遊戲即可在這裡開啟。",
+ "Wrong game info": "遊戲資訊有誤",
+ "Cover or art": "封面或圖片",
+ "What's wrong?": "哪裡有誤？",
+ "What it shows, and what it should be. Optional.": "目前顯示的內容，以及應該是什麼。選填。",
+ "Pick the game it's about.": "請選擇相關的遊戲。",
+ "Pick what's wrong with it.": "請選擇哪裡有誤。",
+ "Sent. Thanks, we'll check the listing.": "已傳送。謝謝，我們會核查這個條目。",
+ "Report Wrong Game Info": "回報遊戲資訊有誤",
+ "Report Wrong Game Info…": "回報遊戲資訊有誤…",
+ "Its console, art, About or name is wrong": "主機、圖片、簡介或名稱有誤",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "這會傳送給 RecompLauncher 團隊，由他們修正遊戲條目。不會附帶記錄檔。",
+ "Pick a game": "選擇遊戲"
 }

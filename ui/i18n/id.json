@@ -3931,5 +3931,17 @@
  "{name} is busy. Try again once it's done.": "{name} sedang sibuk. Coba lagi setelah selesai.",
  "{name} is already running.": "{name} sudah berjalan.",
  "Second Screen": "Layar kedua",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Layar yang lebih kecil menampilkan kartu pemainmu dan game-mu. Ketuk game di sana untuk membukanya di sini."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Layar yang lebih kecil menampilkan kartu pemainmu dan game-mu. Ketuk game di sana untuk membukanya di sini.",
+ "Wrong game info": "Info game salah",
+ "Cover or art": "Sampul atau gambar",
+ "What's wrong?": "Apa yang salah?",
+ "What it shows, and what it should be. Optional.": "Apa yang ditampilkan, dan seharusnya apa. Opsional.",
+ "Pick the game it's about.": "Pilih game yang dimaksud.",
+ "Pick what's wrong with it.": "Pilih apa yang salah.",
+ "Sent. Thanks, we'll check the listing.": "Terkirim. Terima kasih, kami akan memeriksa daftarnya.",
+ "Report Wrong Game Info": "Laporkan info game salah",
+ "Report Wrong Game Info…": "Laporkan info game salah…",
+ "Its console, art, About or name is wrong": "Konsol, gambar, Tentang, atau namanya salah",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Ini dikirim ke tim RecompLauncher, yang memperbaiki daftar game-nya. Tidak ada log yang ikut dikirim.",
+ "Pick a game": "Pilih game"
 }

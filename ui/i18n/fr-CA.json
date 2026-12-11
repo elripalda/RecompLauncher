@@ -1640,5 +1640,17 @@
  "{name} is busy. Try again once it's done.": "{name} est occupé. Réessayez une fois que c'est terminé.",
  "{name} is already running.": "{name} est déjà lancé.",
  "Second Screen": "Deuxième écran",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Le plus petit écran affiche votre carte de joueur et vos jeux. Touchez un jeu dessus pour l'ouvrir ici."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "Le plus petit écran affiche votre carte de joueur et vos jeux. Touchez un jeu dessus pour l'ouvrir ici.",
+ "Wrong game info": "Infos du jeu erronées",
+ "Cover or art": "Pochette ou visuels",
+ "What's wrong?": "Qu'est-ce qui ne va pas?",
+ "What it shows, and what it should be. Optional.": "Ce qui est affiché, et ce que ça devrait être. Facultatif.",
+ "Pick the game it's about.": "Choisissez le jeu concerné.",
+ "Pick what's wrong with it.": "Choisissez ce qui ne va pas.",
+ "Sent. Thanks, we'll check the listing.": "Envoyé. Merci, nous allons vérifier la fiche.",
+ "Report Wrong Game Info": "Signaler des infos erronées",
+ "Report Wrong Game Info…": "Signaler des infos erronées…",
+ "Its console, art, About or name is wrong": "Sa console, ses visuels, sa section À propos ou son nom sont faux",
+ "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Il est envoyé à l'équipe RecompLauncher, qui corrige la fiche du jeu. Aucun journal n'est joint.",
+ "Pick a game": "Choisissez un jeu"
 }
