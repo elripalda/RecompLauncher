@@ -1607,7 +1607,6 @@ pub fn fill(t: &str, install: &Path, game: Option<&Path>) -> String {
         .replace("{game}", &game.map(|g| { let s = g.to_string_lossy().to_string(); if WINE.with(|w| w.get()) { wine_path(&s) } else { s } }).unwrap_or_default())
 }
 
-/// The first place that applies.
 /// A settings file that isn't where the profile says, found beside it: the same name in other
 /// letter case (Linux tells them apart), or the one `*.cfg.json` a new version of the game writes
 /// under another name.
@@ -1650,8 +1649,14 @@ fn copy_checked(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::copy(from, to).map(|_| ())
 }
 
+/// The first place that applies: the first whose `if` exists, else the one without `if`. The entry
+/// as written, its path not filled in.
+fn applying<'a>(list: &'a [Place], install: &Path) -> Option<&'a Place> {
+    list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())
+}
+
 pub fn place(list: &[Place], install: &Path) -> Option<PathBuf> {
-    list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists()).map(|p| PathBuf::from(fill(&p.path, install, None)))
+    applying(list, install).map(|p| PathBuf::from(fill(&p.path, install, None)))
 }
 
 // ---------- settings files ----------
@@ -2056,9 +2061,6 @@ impl Profile {
         self.start.as_ref().is_some_and(|s| s.args.iter().chain(s.env.values()).any(names))
     }
 
-    /// The game's own folder (the first `folders.game`) when it has a setup step and nothing says
-    /// what it leaves, and that folder already holds files: a build made before, by this
-    /// launcher or the developer's own.
     /// The folder this game's setup builds it into (its `folders.game`), filled in, when the
     /// game is built from the player's copy and that folder isn't the game's own: a build the player
     /// has somewhere else can stand in for it. Of a list, the entry that applies, as for every
@@ -2066,8 +2068,7 @@ impl Profile {
     pub fn build_home(&self, install: &Path) -> Option<PathBuf> {
         self.prepare.as_ref()?;
         self.start.as_ref()?;
-        let list = self.folders.get("game")?;
-        let used = list.iter().find(|p| p.when.is_empty() || Path::new(&fill(&p.when, install, None)).exists())?;
+        let used = applying(self.folders.get("game")?, install)?;
         if used.path.contains("{game}") {
             return None;
         }
@@ -3447,6 +3448,20 @@ mod tests {
         assert_eq!(p.build_home(&install), Some(filled("{install}/Game")));
         std::fs::write(install.join("use-other"), b"").unwrap();
         assert_eq!(p.build_home(&install), Some(filled("{install}/Other")));
+        let _ = std::fs::remove_dir_all(&install);
+    }
+
+    #[test]
+    fn place_and_build_home_take_the_same_entry_of_a_list() {
+        let install = std::env::temp_dir().join(format!("rl-build-home-place-{}", std::process::id()));
+        std::fs::create_dir_all(&install).unwrap();
+        let mut p = builds_into_install(r#""--play","{install}/Game""#);
+        let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/use-other" }, { "path": "{install}/Game" }]);
+        p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
+        let agree = |p: &Profile| assert_eq!(p.build_home(&install), super::place(&p.folders["game"], &install));
+        agree(&p);
+        std::fs::write(install.join("use-other"), b"").unwrap();
+        agree(&p);
         let _ = std::fs::remove_dir_all(&install);
     }
 
