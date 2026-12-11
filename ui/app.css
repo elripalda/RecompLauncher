@@ -1653,6 +1653,20 @@ body.light .acc-lv i::before{background:#D9A21B}
 .slot-main.mini .slot-art{width:40px;height:40px;border-radius:10px;opacity:.75}
 .slot-main.mini b{font-size:14px}
 @media (max-width:900px){.mcs{grid-template-columns:1fr}.slot .tag{display:none}}
+/* The Saves page while its list is read (account.js savesWait): bars the size of what goes there. */
+.waiting .bar{display:block;height:12px;width:40%;border-radius:6px;background:var(--fill2);animation:ghostPulse 1.4s ease-in-out infinite}
+.waiting .mc-top>div>.bar{width:55%;height:14px;margin-top:6px}
+.waiting .mc-top>.bar{flex:none;width:72px;height:24px;border-radius:8px}
+.waiting .mc>.bar{width:46%;height:10px;margin:5px 0 4px}
+.waiting .set-row .k{flex:1}
+.waiting .set-row .k .bar{width:min(380px,60%);height:10px;margin-top:5px}
+.waiting .set-row .k .bar+.bar{width:min(620px,92%)}
+.waiting .set-row .k .bar+.bar+.bar{width:min(480px,70%)}
+.waiting .shelf-h .bar{width:90px;height:18px;margin:3px 0}
+.waiting .slot{pointer-events:none}
+.waiting .slot-txt .bar{width:min(260px,40%);height:13px;margin:2px 0}
+.waiting .slot-txt .bar+.bar{width:min(170px,26%);height:11px}
+@media (prefers-reduced-motion:reduce){.waiting .bar{animation:none}}
 
 /* ---------- Downloads page ---------- */
 /* The Downloads page's numbers: boxes side by side (the game page has its own strip, .gstrip). */
