@@ -877,11 +877,37 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
 - `console`: this game's console, only when it isn't the release's, like a Switch copy and a PS4
   copy in one release: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
   recomplauncher.com uses. Shown on its tile and page. Without it the game shows the release's.
+- `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
+  another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
 With one game or none, the release shows as one game, as before. When your release has no list,
 the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
 that list to go on: ask for your games to be listed there (with their art), or the release shows
 as one game until it's installed. Launchers older than 0.90 Beta 36 skip it and show one tile.
+
+#### Editions: one game for several consoles
+
+When your release plays the same game from more than one console's copy, list each copy as an
+entry, give each its own `console`, and name the first one in the others' `edition_of`:
+
+```json
+"games": [
+  { "id": "switch", "name": "My Game", "console": "switch", "args": ["--game={input:switch}"], "inputs": ["switch"] },
+  { "id": "ps4", "name": "My Game: Complete Edition", "console": "ps4", "args": ["--game={input:ps4}"], "inputs": ["ps4"], "edition_of": "switch" }
+]
+```
+
+Players see one game, not two. Easy Setup's first page asks which edition they have, with each
+one's art, and sets that one up. They play one edition at a time and can change it from the game's
+menu: the other edition's setup goes, its saves and play time stay. Each edition keeps its own
+name, art, console and saves. A release whose entries are all editions of one game shows as that
+game, not as a release of several; a release of several games can have one in several editions.
+
+The first entry has no `edition_of`, and an edition can't name another edition. An `edition_of`
+that doesn't fit (an id that isn't in your list, no `console`, or two editions for the same
+console) is left out, and its entry shows as a game of its own; the developer tools say why. Only
+your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
+show each edition as a game of its own.
 
 ### `system`: what your game needs from the PC
 
