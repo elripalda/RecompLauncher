@@ -30,7 +30,7 @@ test('another launcher gets in only once the player allowed it, still signed wit
   const allowed = door.match(/static boolean allowed\(Context c, String pkg\) \{([^]*?)\n    \}/)[1];
   assert.match(allowed, /Answers\.read\(c\)\.getProperty\("ok:" \+ pkg\);\s*return answered != null && signedWith\(c, pkg, answered\);/);
   // Who is asking comes from Android (getCallingActivity), never from the intent.
-  const ask = door.match(/public static final class Allow extends Activity \{([^]*?)\n    \}\n/)[1];
+  const ask = door.match(/public static final class Allow extends Activity \{([^]*?)\n    \}\r?\n/)[1];
   assert.match(ask, /ComponentName from = getCallingActivity\(\);/);
   assert.doesNotMatch(ask, /getIntent\(\)/);
   assert.match(ask, /Answers\.yes\(Allow\.this, pkg, cert\);/);
