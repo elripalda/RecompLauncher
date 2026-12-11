@@ -131,17 +131,17 @@ test('the window\'s switch flips the recomp\'s setting and draws the window agai
 async function tvFinish(answers) {
   const src = tv.match(/^ {2}async function tvUpdateBuild\(id\) \{[^]*?^ {2}\}$/m)[0];
   const S = { setup: { 'pack:g2': { rebuilds: true, kept: true } }, library: { pack: {} } };
-  const sheets = [], flips = [];
-  const win = { tvAsk: async (title, list) => { sheets.push(list); const v = answers.shift(); return list.findIndex((x) => x.v === v); } };
+  const sheets = [], flips = [], heads = [];
+  const win = { tvAsk: async (title, list, head) => { sheets.push(list); heads.push(head); const v = answers.shift(); return list.findIndex((x) => x.v === v); } };
   const deps = {
-    S, TS: {}, TV: {}, window: win, t: (s) => s, tf, esc, byId: () => ({ name: 'G' }), newPrepOpts: () => [], parentId: () => 'pack',
+    S, TS: {}, TV: {}, window: win, t: (s) => s, tf, esc, byId: () => ({ name: 'G' }), updLead: () => 'G needs a new build.', newPrepOpts: () => [], parentId: () => 'pack',
     buildsAfterUpdate: () => !!S.library.pack.rebuild_after_update,
     toggleRebuildAfterUpdate: async (id) => { flips.push(id); S.library.pack.rebuild_after_update = !S.library.pack.rebuild_after_update; },
     prepBlocked: () => false, setupOpened: () => {}, closeSheet: () => {}, sfx: () => {}, tsBegin: () => {}, toast: () => {}, fail: () => {}, invoke: async () => null,
   };
   const run = new Function(...Object.keys(deps), `${src} return tvUpdateBuild;`)(...Object.values(deps));
   await run('pack:g2');
-  return { sheets, flips };
+  return { sheets, flips, heads };
 }
 
 test('Big Picture: the switch flips the recomp\'s setting once, and keeps the focus after it flips', async () => {
@@ -169,4 +169,9 @@ test('every new text is in every language', () => {
     const d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
     for (const s of texts) assert.ok(d[s], `${f}: ${s}`);
   }
+});
+
+test('Big Picture: the sheet says what the desktop window says', async () => {
+  const { heads } = await tvFinish([null]);
+  assert.match(heads[0], /<h3>Finish the Update<\/h3><p class="tv-sreq-p">G needs a new build\.<\/p><p class="tv-sreq-p">Your saves and settings stay as they are\.<\/p>/);
 });

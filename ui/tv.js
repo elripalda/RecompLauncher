@@ -2616,10 +2616,12 @@
     // choice flips it and asks again, so the sheet shows the new state. After a flip the focus stays
     // on it, so a second A flips it back instead of starting the build.
     let go = 'auto', flipped = false;
+    // What the desktop window says, over the choices.
+    const head = `<h3>${esc(t('Finish the Update'))}</h3><p class="tv-sreq-p">${esc(updLead(a, su, S.library[id] || {}))}</p><p class="tv-sreq-p">${esc(t('Your saves and settings stay as they are.'))}</p>`;
     while (go === 'auto') {
       const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto', focus: flipped }] : [];
       const list = [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build' }, ...auto, { label: t('Not now'), v: null }];
-      const i = await window.tvAsk(t('Finish the Update'), list);
+      const i = await window.tvAsk(t('Finish the Update'), list, head);
       go = i == null || i < 0 ? null : list[i].v;
       if (go === 'auto') { await toggleRebuildAfterUpdate(parentId(id)); flipped = true; }
     }
