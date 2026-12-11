@@ -501,7 +501,7 @@
     // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
     // than it gave (the focus ring and the backdrop already carry the game's colour there).
     const pic = wide ? gridArt(a) || wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
-    return `<div class="tv-cell">${pic && !android() ? `<span class="aura" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
+    return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
       <span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(a.name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
