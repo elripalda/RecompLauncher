@@ -2192,7 +2192,9 @@
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
     el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
     stage().append(el);
-    focus($('[data-sheet="0"]', el), true);
+    // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
+    const at = Math.max(0, items.findIndex((x) => x.focus));
+    focus($(`[data-sheet="${at}"]`, el), true);
     sfx('open');
   }
   // Settings > About > Star on GitHub: the desktop's window as a sheet, with the same two steps.
@@ -2611,13 +2613,15 @@
       answers[o.id] = v === 'on';
     }
     // Build Again After Updates, as on the desktop: the same switch as the game's settings. Its
-    // choice flips it and asks again, so the sheet shows the new state.
-    let go = 'auto';
+    // choice flips it and asks again, so the sheet shows the new state. After a flip the focus stays
+    // on it, so a second A flips it back instead of starting the build.
+    let go = 'auto', flipped = false;
     while (go === 'auto') {
-      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto' }] : [];
-      go = await ask(t('Finish the Update'), `<p>${esc(updLead(a, su, S.library[id] || {}))}</p><p>${esc(t('Your saves and settings stay as they are.'))}</p>`,
-        [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build', main: true, focus: true }, ...auto, { label: t('Not now'), v: null }]);
-      if (go === 'auto') await toggleRebuildAfterUpdate(parentId(id));
+      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto', focus: flipped }] : [];
+      const list = [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build' }, ...auto, { label: t('Not now'), v: null }];
+      const i = await window.tvAsk(t('Finish the Update'), list);
+      go = i == null || i < 0 ? null : list[i].v;
+      if (go === 'auto') { await toggleRebuildAfterUpdate(parentId(id)); flipped = true; }
     }
     if (go !== 'build') return;
     if (Object.keys(answers).length) {
