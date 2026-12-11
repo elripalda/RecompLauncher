@@ -7481,6 +7481,12 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     Some((p.to_string_lossy().into(), tail))
 }
 
+/// How much later than the game's own newest log what it printed must have been written to be the
+/// crash log instead. A game's own log can lag its console by a few seconds (written in blocks,
+/// closed at exit), so a small gap keeps it; half a minute or more means its own log stopped while
+/// it was getting ready (setup, preparing shaders) and what it printed went on to the end.
+const OWN_LOG_STOPPED_SECS: u64 = 30;
+
 /// The newest log the launcher knows for a game from its last session (or since `since`): the
 /// game's own, what it printed, or ReShade's.
 pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf> {
@@ -7490,7 +7496,7 @@ pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf>
     // What it printed, when that went on well after its own log stopped: a log it wrote while
     // getting ready (setup, preparing shaders) says nothing of what ended it.
     let best = match (own, printed) {
-        (Some(o), Some(p)) if p.0.duration_since(o.0).is_ok_and(|d| d.as_secs() > 30) => Some(p),
+        (Some(o), Some(p)) if p.0.duration_since(o.0).is_ok_and(|d| d.as_secs() > OWN_LOG_STOPPED_SECS) => Some(p),
         (o, p) => o.or(p),
     };
     // Neither: ReShade's, when it ran with a look.
@@ -7537,7 +7543,9 @@ pub(crate) fn own_log(st: &App, id: &str, since: u64) -> Option<(std::time::Syst
             if !(n.ends_with(".log") || n.ends_with("log.txt")) {
                 continue;
             }
-            let Ok(t) = m.modified() else { continue };
+            // Timed as what it printed is: the folder listing's time can be stale on Windows for a
+            // log the game still has open.
+            let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
             let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             // A log that says nothing would hide what the game printed.
             if secs + 5 >= since && best.as_ref().map(|b| t > b.0).unwrap_or(true) && !old_inside(&p, since) && !says_nothing(&p) {
@@ -13966,6 +13974,34 @@ mod tests {
         let got = recent_log_path(&st, "g", a_minute_ago());
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(got, Some(d.join("game/logs/game.log")));
+    }
+
+    /// A game whose own log was last written `gap` seconds before what it printed was.
+    fn game_with_logs_apart(d: &Path, gap: u64) -> App {
+        let st = game_with_logs(d, "preparing shaders\ndone\n", "fatal: no function at guest pc\n");
+        let printed_at = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        let set = |p: &Path, t| std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+        set(&game_output_path(d, "g"), printed_at);
+        set(&d.join("game/logs/game.log"), printed_at - std::time::Duration::from_secs(gap));
+        st
+    }
+
+    #[test]
+    fn a_game_log_29_seconds_older_than_what_it_printed_is_still_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-log-29-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, OWN_LOG_STOPPED_SECS - 1);
+        let got = recent_log_path(&st, "g", a_minute_ago() - 60);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(d.join("game/logs/game.log")));
+    }
+
+    #[test]
+    fn what_the_game_printed_31_seconds_after_its_own_log_is_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-log-31-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, OWN_LOG_STOPPED_SECS + 1);
+        let got = recent_log_path(&st, "g", a_minute_ago() - 60);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(game_output_path(&d, "g")));
     }
 
     pub(crate) fn app_in(dir: &Path, lib: Library) -> App {
