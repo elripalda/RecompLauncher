@@ -15,20 +15,52 @@ const cloud = read('src-tauri/src/cloud.rs');
 const saves = read('src-tauri/src/saves.rs');
 const guide = read('docs/DEVELOPERS.md');
 
-test('the door opens only for the launcher, by its package name and certificate', () => {
+test('the door opens for the launcher by its package name and certificate, with no prompt', () => {
   assert.match(door, /private static final String LAUNCHER = "com\.recomplauncher\.app";/);
   assert.match(door, /LAUNCHER_CERT = "[0-9a-f]{64}";/);
   assert.match(gradle, /applicationId = "com\.recomplauncher\.app"/);
+  assert.match(door, /if \(LAUNCHER\.equals\(pkg\) && signedWith\(c, pkg, LAUNCHER_CERT\)\) \{\s*return true;/);
   for (const m of ['call', 'openFile', 'query', 'insert', 'update']) {
     const body = door.match(new RegExp(`public [^\\n]* ${m}\\([^)]*\\)[^{]*\\{([^]*?)\\n    \\}`))[1];
-    assert.match(body, /mustBeLauncher\(\);/, m);
+    assert.match(body, /mustBeAllowed\(\);/, m);
   }
+});
+
+test('another launcher gets in only once the player allowed it, still signed with the same key', () => {
+  const allowed = door.match(/static boolean allowed\(Context c, String pkg\) \{([^]*?)\n    \}/)[1];
+  assert.match(allowed, /Answers\.read\(c\)\.getProperty\("ok:" \+ pkg\);\s*return answered != null && signedWith\(c, pkg, answered\);/);
+  // Who is asking comes from Android (getCallingActivity), never from the intent.
+  const ask = door.match(/public static final class Allow extends Activity \{([^]*?)\n    \}\n/)[1];
+  assert.match(ask, /ComponentName from = getCallingActivity\(\);/);
+  assert.doesNotMatch(ask, /getIntent\(\)/);
+  assert.match(ask, /Answers\.yes\(Allow\.this, pkg, cert\);/);
+  assert.match(ask, /setFilterTouchesWhenObscured\(true\)/);
+  assert.match(guide, /android:name="com\.recomplauncher\.savedoor\.RecompSaveDoor\$Allow"/);
+  assert.match(guide, /<action android:name="com\.recomplauncher\.savedoor\.ALLOW" \/>/);
+  assert.match(door, /ACTION_ALLOW = "com\.recomplauncher\.savedoor\.ALLOW";/);
+});
+
+test('the player\'s answers can never be read or written through the door', () => {
+  assert.match(door, /new File\(c\.getNoBackupFilesDir\(\), ANSWERS\)/);
+  const fileOf = door.match(/private File fileOf\(List<String> parts\) \{([^]*?)\n    \}/)[1];
+  assert.match(fileOf, /return isAnswers\(here\) \? null : f;/);
+  assert.match(door, /name\.endsWith\(PART\) \|\| isLink\(f\) \|\| isAnswersFile\(f\)/);
+});
+
+test('anyone may ask whether it is allowed, but only an allowed launcher learns the save folders', () => {
+  const info = door.match(/if \("info"\.equals\(method\)\) \{([^]*?)\n        \}/)[1];
+  assert.match(info, /if \(ok\) \{\s*out\.putInt\("places", places\(\)\.size\(\)\);/);
+  // The launcher reads places from info; an unofficial build that isn't allowed finds no door.
+  assert.match(doors, /val n = ask\(c, pkg, "info"\)\.getInt\("places", 0\)/);
+  assert.match(doors, /if \(n in 1\.\.MOST_PLACES\) out\[pkg\] = n/);
 });
 
 test('both sides use the same address and commands', () => {
   assert.match(doors, /private const val SUFFIX = "\.recompsaves"/);
   assert.match(guide, /android:authorities="\$\{applicationId\}\.recompsaves"/);
-  for (const m of ['info', 'list', 'move', 'delete']) {
+  assert.match(door, /"info"\.equals\(method\)/);
+  assert.match(doors, /"info"/);
+  for (const m of ['list', 'move', 'delete']) {
     assert.match(door, new RegExp(`case "${m}":`), m);
     assert.match(doors, new RegExp(`"${m}"`), m);
   }
