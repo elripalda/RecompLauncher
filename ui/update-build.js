@@ -82,7 +82,7 @@ function updDraw() {
       + `<button type="button" class="btn main big" data-up="build"${blocked ? ' disabled' : ''}>${esc(t('Build Now'))}</button></div>`;
   } else if (busy) {
     body = updRun(a, su);
-    foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span><button type="button" class="btn" data-up="hide">${esc(t('Hide'))}</button></div>`;
+    foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
     body = `<p class="su-err" role="alert">${esc(t(SU.err || 'Setup didn\'t finish.'))}</p>`;
     foot = `<div class="upd-foot"><span class="why"></span><button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button></div>`;

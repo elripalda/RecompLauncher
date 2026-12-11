@@ -142,11 +142,11 @@ function desktop() {
 const send = (c, q, ev) => { c[q].q.push(Object.assign({ step: 'extras', extras: true, text: 'Compiling' }, ev)); };
 const extrasLine = (c) => c.SU.el.box.lines[2].textContent;
 
-test('the desktop run pane has Run in Background and the time left on the running step', () => {
+test('the desktop run pane has the time left on the running step, and no button under it', () => {
   const c = desktop();
   send(c, 'SU', { pct: 0 }); c.suPump();
   const html = c.SU.el.box.html;
-  assert.match(html, /<button type="button" class="btn big" data-su="bg">Run in Background<\/button>/);
+  assert.doesNotMatch(html, /Run in Background|data-su="bg"/);
   assert.equal(extrasLine(c), 'Compiling');
   c.clock = MIN; send(c, 'SU', { pct: 0.25 }); c.suPump();
   assert.equal(extrasLine(c), 'Compiling · 3 min left');
@@ -165,10 +165,10 @@ test('desktop: a quiet step says it is taking longer, without an event, and the 
   assert.equal(extrasLine(c), 'Compiling · 4 min left');
 });
 
-test('Run in Background keeps setup going: the window closes, setup is not cancelled', async () => {
+test('Minimize keeps setup going: the window closes, setup is not cancelled', async () => {
   const c = desktop();
   send(c, 'SU', { pct: 0.1 }); c.suPump();
-  await c.suAct({ dataset: { su: 'bg' } });
+  await c.suAct({ dataset: { su: 'min' } });
   assert.deepEqual(c.closed, ['g']);
   assert.ok(!c.invoked.includes('setup_cancel'));
   assert.equal(c.SU.el, null);
@@ -185,14 +185,6 @@ test('desktop: while it runs, Minimize sits beside the X, and the X says it canc
   assert.match(html, /<button type="button" class="su-x su-min" data-su="min" aria-label="Minimize"/);
   assert.match(html, /<button type="button" class="su-x" data-su="close" aria-label="Cancel Setup"/);
   assert.ok(html.indexOf('data-su="min"') < html.indexOf('data-su="close"'));
-});
-
-test('desktop: Minimize keeps setup going, as Run in Background does', async () => {
-  const c = desktop();
-  await c.suAct({ dataset: { su: 'min' } });
-  assert.equal(c.SU.el, null);
-  assert.ok(!c.invoked.includes('setup_cancel'));
-  assert.deepEqual(c.toasts, ['Setup for Test Game will continue in the background.']);
 });
 
 test('desktop: a click beside the window or Escape while it runs minimizes it, not cancels', async () => {
