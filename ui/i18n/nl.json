@@ -3915,5 +3915,17 @@
  "Report This Profile": "Dit Profiel Melden",
  "Top Games": "Topgames",
  "Unlocked an achievement in {game}": "Heeft een prestatie ontgrendeld in {game}",
- "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters"
+ "PC Like Yours": "Pc zoals de jouwe",
+ "A link asked RecompLauncher to start this game.": "Een link vroeg RecompLauncher om deze game te starten.",
+ "A link asked RecompLauncher to install this game.": "Een link vroeg RecompLauncher om deze game te installeren.",
+ "Play {name}?": "{name} spelen?",
+ "{name} is already installed.": "{name} is al geïnstalleerd.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} is nog niet geïnstalleerd. Druk eerst op Installeren op de pagina van de game.",
+ "{name} isn't installed.": "{name} is niet geïnstalleerd.",
+ "Thank You, Ultra Supporters": "Bedankt, Ultra-supporters",
+ "Update {name}?": "{name} bijwerken?",
+ "A link asked RecompLauncher to update this game.": "Een link vroeg RecompLauncher om deze game bij te werken.",
+ "{name} is already installing.": "{name} wordt al geïnstalleerd.",
+ "{name} is busy. Try again once it's done.": "{name} is bezig. Probeer het opnieuw als het klaar is.",
+ "{name} is already running.": "{name} draait al."
 }

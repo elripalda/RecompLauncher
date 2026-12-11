@@ -3915,5 +3915,17 @@
  "Report This Profile": "このプロフィールを報告",
  "Top Games": "よく遊ぶゲーム",
  "Unlocked an achievement in {game}": "{game}で実績を解除",
- "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう"
+ "PC Like Yours": "あなたと似たPC",
+ "A link asked RecompLauncher to start this game.": "リンクから RecompLauncher にこのゲームの起動が求められました。",
+ "A link asked RecompLauncher to install this game.": "リンクから RecompLauncher にこのゲームのインストールが求められました。",
+ "Play {name}?": "{name} をプレイしますか？",
+ "{name} is already installed.": "{name} はすでにインストールされています。",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} はまだインストールされていません。先にそのページで「インストール」を押してください。",
+ "{name} isn't installed.": "{name} はインストールされていません。",
+ "Thank You, Ultra Supporters": "Ultra サポーターの皆さん、ありがとう",
+ "Update {name}?": "{name} をアップデートしますか？",
+ "A link asked RecompLauncher to update this game.": "リンクから RecompLauncher にこのゲームのアップデートが求められました。",
+ "{name} is already installing.": "{name} はすでにインストール中です。",
+ "{name} is busy. Try again once it's done.": "{name} は処理中です。終わってからもう一度お試しください。",
+ "{name} is already running.": "{name} はすでに起動しています。"
 }

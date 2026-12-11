@@ -709,9 +709,13 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
             continue;
         }
         if let Some(start) = crate::profile::find(root, "", entry).and_then(|p| p.start) {
+            // The one Play starts: of a release for every system (Game.exe and game.sh), the one
+            // for this system, so a native build isn't taken for a Windows one through Proton.
             // On a Mac the program can be an app (start.program names "Game.app").
-            let present = |p: &String| root.join(p).is_file() || is_app(&root.join(p));
-            if let Some(prog) = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string()).find(present) {
+            let present = |p: &PathBuf| p.is_file() || is_app(p);
+            let listed = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string());
+            let found: Vec<(String, PathBuf)> = listed.map(|p| (p.clone(), root.join(p))).filter(|(_, path)| present(path)).collect();
+            if let Some((prog, _)) = crate::profile::made_for_build(found, os == "windows") {
                 return (root.clone(), Some(PathBuf::from(prog)), true);
             }
             // A profile written for Windows and Linux names no Mac program: the Mac build is
@@ -1225,6 +1229,21 @@ mod tests {
             let (_, exe, fits) = check_folder(&prof, &entry2, &["Other".to_string()], os);
             assert!(fits && exe == Some(PathBuf::from("bin/game.exe")));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_release_for_every_system_is_brought_in_by_its_program_for_this_one() {
+        let d = std::env::temp_dir().join(format!("rl-adopt-every-system-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"start":{"program":["Game.exe","game.sh"]}}"#).unwrap();
+        std::fs::write(d.join("Game.exe"), b"MZ").unwrap();
+        std::fs::write(d.join("game.sh"), b"#!/bin/sh\n").unwrap();
+        let entry = json!({ "id": "x" });
+        let names = ["Game".to_string()];
+        assert_eq!(check_folder(&d, &entry, &names, "linux").1, Some(PathBuf::from("game.sh")));
+        assert_eq!(check_folder(&d, &entry, &names, "windows").1, Some(PathBuf::from("Game.exe")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

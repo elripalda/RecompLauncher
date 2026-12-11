@@ -3904,5 +3904,17 @@
  "Report This Profile": "Reportar Este Perfil",
  "Top Games": "Juegos Principales",
  "Unlocked an achievement in {game}": "Desbloqueó un logro en {game}",
- "Thank You, Ultra Supporters": "Gracias, patrocinadores Ultra"
+ "PC Like Yours": "PC como la tuya",
+ "A link asked RecompLauncher to start this game.": "Un enlace le pidió a RecompLauncher que inicie este juego.",
+ "A link asked RecompLauncher to install this game.": "Un enlace le pidió a RecompLauncher que instale este juego.",
+ "Play {name}?": "¿Jugar {name}?",
+ "{name} is already installed.": "{name} ya está instalado.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} aún no está instalado. Presiona Instalar en su página primero.",
+ "{name} isn't installed.": "{name} no está instalado.",
+ "Thank You, Ultra Supporters": "Gracias, patrocinadores Ultra",
+ "Update {name}?": "¿Actualizar {name}?",
+ "A link asked RecompLauncher to update this game.": "Un enlace le pidió a RecompLauncher que actualice este juego.",
+ "{name} is already installing.": "{name} ya se está instalando.",
+ "{name} is busy. Try again once it's done.": "{name} está ocupado. Vuelve a intentarlo cuando termine.",
+ "{name} is already running.": "{name} ya se está ejecutando."
 }
