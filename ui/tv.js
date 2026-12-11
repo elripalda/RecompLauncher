@@ -484,7 +484,7 @@
   const btn = (key, act, label, { cls = '', icon = '', id = '', g = '' } = {}) => `<button type="button" class="tv-btn ${cls}" data-f data-key="${key}" data-tvact="${act}" data-id="${esc(id)}">${g ? glyph(g, 'tv-keyg') : icon ? svg(icon) : ''}<span>${label}</span></button>`;
 
   // The main button: Play, Install, Update, a download's progress, or Back to the game.
-  // Setup Required: a yellow badge on the cover until the player says it's set up.
+  // Setup Required: a yellow badge on the cover until it's set up (setupDone: its Easy Setup finished, or it plays already).
   // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
   const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
   // What a Setup Required recomp needs on the PC, as a sheet to read: its developer's steps, the
@@ -1923,7 +1923,8 @@
     const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : '';
     const acts = [
       mainButton(a, 'g-main', true),
-      needsSetup(a) ? btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' }) : '',
+      // Once it's set up, its steps stay a press away without calling it a to-do (the desktop's How to Set Up card).
+      needsSetup(a) ? (g && setupDone(id) ? btn('g-sreq', 'setupreq', esc(t('How to Set Up')), { id, icon: 'wrench' }) : btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' })) : '',
       !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
