@@ -3879,6 +3879,10 @@
   root.addEventListener('click', (e) => {
     const fk = e.target.closest('.tv-fake[data-hact]');
     if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
+    // The dimmed page beside a pop-up (Options, Sort, a list of choices): a click or tap there closes it,
+    // just as B or Esc do, so a mouse or a finger alone can always get out of one. Only for a pop-up
+    // with a panel; the setup screen and the file browser fill the screen and have nothing beside them.
+    if (TV.sheet && e.target === topSheet() && $(':scope > .tv-sheet-in', e.target)) { e.stopPropagation(); return press('b'); }
     const el = e.target.closest('[data-f]');
     if (!el) return;
     if (el.matches('.tv-fcase') && !el.classList.contains('f')) { e.stopPropagation(); return focus(el); }
