@@ -505,7 +505,7 @@ pub fn specs_line(pc: &PcInfo) -> String {
 }
 
 /// What it's played on, as the site names it.
-fn sys_now() -> &'static str {
+pub fn sys_now() -> &'static str {
     if crate::shortcuts::is_steam_deck() {
         "deck"
     } else {

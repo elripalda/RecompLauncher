@@ -236,6 +236,12 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     if w.iter().any(|x| matches!(x.as_str(), "setup" | "installer" | "install")) {
         s -= 15;
     }
+    // Some releases ship a playtest build beside the public one for the same system: the public
+    // one is the build, and the playtest one stays below it in the list for a player who wants it.
+    // A release with only a playtest build still installs it.
+    if w.iter().any(|x| x == "playtest") {
+        s -= 5;
+    }
     s += match (os, k) {
         ("windows", "zip") => 12,
         ("windows", "7z") => 10,
@@ -597,6 +603,57 @@ mod tests {
         assert_eq!(pick(&[a("Game-macOS.rar"), a("Game-macOS.zip")], "macos", "arm64", None).unwrap().name, "Game-macOS.zip");
         // Still not a Mac build: Windows and Linux files.
         assert!(pick(&[a("Game-windows.rar"), a("Game-linux.tar.gz")], "macos", "arm64", None).is_none());
+    }
+
+    // Mega Man X5 Recompiled v1.0.4's files: a public and a playtest build for each system.
+    fn x5_1_0_4() -> Vec<Asset> {
+        release(&[
+            "MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip",
+            "MegaManX5Recomp-v1.0.4-windows-x64.zip",
+        ])
+    }
+
+    fn names<'a>(list: &[&'a Asset]) -> Vec<&'a str> {
+        list.iter().map(|a| a.name.as_str()).collect()
+    }
+
+    #[test]
+    fn playtest_is_a_word_of_its_own_in_a_file_name() {
+        for n in ["Game-v1.0-playtest-windows-x64.zip", "Game_playtest_windows.zip", "Game.playtest.windows.zip"] {
+            assert!(words(n).iter().any(|w| w == "playtest"), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_plain_windows_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["MegaManX5Recomp-v1.0.4-windows-x64.zip"]);
+    }
+
+    #[test]
+    fn the_plain_linux_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage"]);
+    }
+
+    #[test]
+    fn a_lone_playtest_build_is_still_picked() {
+        let rel = release(&["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        let rel = release(&["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).map(|a| a.name.as_str()), Some("OpenRA-playtest-20261026-x64.exe"));
+    }
+
+    #[test]
+    fn every_build_lists_the_playtest_one_after_the_plain_one() {
+        let rel = x5_1_0_4();
+        let windows = ["MegaManX5Recomp-v1.0.4-windows-x64.zip", "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip"];
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), windows);
+        let linux = ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage", "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage"];
+        assert_eq!(names(&all_for(&rel, "linux", "x64", None)), linux);
     }
 
     fn a(n: &str) -> Asset {

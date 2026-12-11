@@ -1626,5 +1626,17 @@
  "Pick a game, team up with other makers and build its achievements together.": "Choisissez un jeu, faites équipe avec d'autres créateurs et créez ses succès ensemble.",
  "No Reports for This Game": "Aucun rapport pour ce jeu",
  "Its developer doesn't take reports for games run from a launcher.": "Son développeur n'accepte pas les rapports pour les jeux lancés depuis un lanceur.",
- "Thank You, Ultra Supporters": "Merci à nos partisans Ultra"
+ "PC Like Yours": "PC comme le vôtre",
+ "A link asked RecompLauncher to start this game.": "Un lien a demandé à RecompLauncher de lancer ce jeu.",
+ "A link asked RecompLauncher to install this game.": "Un lien a demandé à RecompLauncher d'installer ce jeu.",
+ "Play {name}?": "Jouer à {name}?",
+ "{name} is already installed.": "{name} est déjà installé.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} n'est pas encore installé. Appuyez d'abord sur Installer sur sa page.",
+ "{name} isn't installed.": "{name} n'est pas installé.",
+ "Thank You, Ultra Supporters": "Merci à nos partisans Ultra",
+ "Update {name}?": "Mettre à jour {name}?",
+ "A link asked RecompLauncher to update this game.": "Un lien a demandé à RecompLauncher de mettre à jour ce jeu.",
+ "{name} is already installing.": "{name} est déjà en cours d'installation.",
+ "{name} is busy. Try again once it's done.": "{name} est occupé. Réessayez une fois que c'est terminé.",
+ "{name} is already running.": "{name} est déjà lancé."
 }

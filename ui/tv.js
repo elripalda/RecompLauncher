@@ -1006,8 +1006,8 @@
     if (PRE.size > (android() ? 16 : 60)) PRE.delete(PRE.keys().next().value);
   }
   // Whether this window must leave controllers to the core; null until it answers. On Windows,
-  // while SDL reads them, asking for gamepads starts WebView2's own controller reading, and the two
-  // together switch off a controller reconnecting through the Xbox Wireless Adapter (#496).
+  // while SDL reads them, asking for gamepads starts WebView2's own controller reading, and that
+  // switches off a controller reconnecting through the Xbox Wireless Adapter (#496, #1036).
   let padsWindowOff = null;
   // Outside the launcher (a page opened on its own) there's no core to ask: the window reads them.
   const padsAnswer = Promise.resolve().then(() => invoke('pads_window_off')).catch(() => false).then((off) => { padsWindowOff = off; return off; });
@@ -2548,10 +2548,10 @@
         upd: false,
         stage: 'run',
         step: activeJob.step || 'read',
-        steps: { [activeJob.step || 'read']: Object.assign({}, activeJob) },
+        steps: jobSteps(activeJob),
         q: [],
         at: Date.now(),
-        path: activeJob.text || '',
+        path: activeJob.copy || '',
         extras: !!activeJob.extras,
         result: null,
         err: '',
@@ -4020,16 +4020,24 @@
   window.hookAndroidBack = hookAndroidBack;
   // Android tells the page about a controller once a button on it is pressed: that press switches to
   // Big Picture mode. With the last controller gone, a phone goes back to the phone layout.
-  addEventListener('gamepadconnected', () => {
-    if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
-    if (window.phonePadHello) return window.phonePadHello();
-    if (phoneBp()) phoneBp().enter(true); else enter();
-  });
-  addEventListener('gamepaddisconnected', () => {
-    if (!android() || padHere()) return;
-    if (TV.on) leave();
-    else if (phoneBp()) phoneBp().padGone();
-  });
+  // Listened for only there (the launcher says which system this is before any script runs). On a
+  // PC the core reads controllers (pads.rs), and listening starts the web view's own reading: on
+  // Windows, WebView2's keeps hold of an Xbox controller that turned off, which then switches itself
+  // off again as it reconnects through the Xbox Wireless Adapter (#1036).
+  function listenForPads() {
+    if (window.__RL_OS__ !== 'android') return;
+    addEventListener('gamepadconnected', () => {
+      if (!android() || TV.on || !window.phoneOn || !window.phoneOn()) return;
+      if (window.phonePadHello) return window.phonePadHello();
+      if (phoneBp()) phoneBp().enter(true); else enter();
+    });
+    addEventListener('gamepaddisconnected', () => {
+      if (!android() || padHere()) return;
+      if (TV.on) leave();
+      else if (phoneBp()) phoneBp().padGone();
+    });
+  }
+  listenForPads();
 
   // Keep the pages current while things happen elsewhere.
   let redraw = 0;

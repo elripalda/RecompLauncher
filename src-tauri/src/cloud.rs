@@ -185,7 +185,7 @@ const MAX_UPLOAD: usize = 95 * 1024 * 1024;
 /// The address a save going up or coming down is gated by (net.rs rests it on its own, so one
 /// cut-off upload never marks the whole site Offline).
 fn save_url(action: &str) -> String {
-    format!("{}?a={action}", api())
+    post_gate(action)
 }
 
 /// The account's cloud saves are full (the site answered 413): no copies go up on their own until
@@ -318,6 +318,12 @@ async fn get(app: &AppHandle, q: &[(&str, &str)]) -> Res<Value> {
     answer(app, r).await
 }
 
+/// The address a call to the launcher API is gated by: with its action, so net.rs rests cloud saves,
+/// usage and playtime on their own (net::key), and only the site's own trouble marks it Offline.
+pub(crate) fn post_gate(action: &str) -> String {
+    format!("{}?a={action}", api())
+}
+
 async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value> {
     let st = app.state::<App>();
     let url = api();
@@ -326,7 +332,7 @@ async fn post(app: &AppHandle, a_: &str, body: Value, token: bool) -> Res<Value>
         let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
         req = req.bearer_auth(&a.token).header("X-RL-Token", a.token.as_str());
     }
-    answer(app, crate::net::send(req, &url, true).await?).await
+    answer(app, crate::net::send(req, &post_gate(a_), true).await?).await
 }
 
 // ---------- the saved list, kept with the account ----------
