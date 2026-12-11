@@ -16,7 +16,7 @@ const LINUX_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, l
 const LINUX_HANDHELD_UA = 'Mozilla/5.0 (Linux; like Android 4.4) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile Safari/605.1.15';
 function marked(os, userAgent) {
   const cls = new Set();
-  const c = vm.createContext({ navigator: { userAgent }, document: { documentElement: { classList: { add: (x) => cls.add(x) } } } });
+  const c = vm.createContext({ navigator: { userAgent }, document: { documentElement: { classList: { add: (x) => cls.add(x) } }, write: () => {} } });
   c.window = c;
   if (os) vm.runInContext(`Object.defineProperty(window, '__RL_OS__', { value: '${os}' });`, c);
   vm.runInContext(read('droid.js'), c);

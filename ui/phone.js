@@ -8,6 +8,9 @@
 // morph(), so covers stay, nothing blinks and nothing jumps under the finger. Everything is laid
 // out at one design size and scaled to the screen (see fit()).
 (function () {
+  // Android only. On Windows, Linux and Mac nothing here runs: no listener, timer or event of the
+  // phone layout is there to empty the desktop's Saves list or ask for achievements twice (droid.js).
+  if (window.__RL_OS__ !== 'android') return;
   const root = document.getElementById('phone');
   if (!root) return;
 
