@@ -389,5 +389,16 @@
  "Its developer doesn't take reports for games run from a launcher.": "Its developer doesn't take reports for games run from a launcher.",
  "Thank You, Ultra Supporters": "Thank You, Ultra Supporters",
  "Games the team sends to testers show here and in your Catalog.": "Games the team sends to testers show here and in your Catalogue.",
- "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Games the team sends you to test show in your Catalogue with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game."
+ "Games the team sends you to test show in your Catalog with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.": "Games the team sends you to test show in your Catalogue with a Tester tag, before anyone else can see them. Install, play and try Easy Setup like any game.",
+ "A link asked RecompLauncher to start this game.": "A link asked RecompLauncher to start this game.",
+ "A link asked RecompLauncher to install this game.": "A link asked RecompLauncher to install this game.",
+ "Play {name}?": "Play {name}?",
+ "{name} is already installed.": "{name} is already installed.",
+ "{name} isn't installed yet. Press Install on its page first.": "{name} isn't installed yet. Press Install on its page first.",
+ "{name} isn't installed.": "{name} isn't installed.",
+ "Update {name}?": "Update {name}?",
+ "A link asked RecompLauncher to update this game.": "A link asked RecompLauncher to update this game.",
+ "{name} is already installing.": "{name} is already installing.",
+ "{name} is busy. Try again once it's done.": "{name} is busy. Try again once it's done.",
+ "{name} is already running.": "{name} is already running."
 }

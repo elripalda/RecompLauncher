@@ -41,6 +41,8 @@ function updateCheck({ checkUpdates = true }) {
     S: { settings: { check_updates: checkUpdates } },
     checks: 0,
     updateCheckRevision: 0,
+    updFirst: () => {},
+    updLatest: null,
   });
   vm.runInContext('function checkUpdates() { checks++; return Promise.resolve(true); }', ctx);
   vm.runInContext(afterCatalogSource(), ctx);

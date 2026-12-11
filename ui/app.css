@@ -1879,6 +1879,7 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rep-none{margin:14px 0 0}
 @media (max-width:760px){.rv-sum{grid-template-columns:1fr;gap:14px}}
 .rep-pxtag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--fill2);border:1px solid var(--line2)}
+.rep-pxtag.rep-like{color:var(--cyan);background:rgba(52,242,232,.1);border-color:rgba(52,242,232,.32)}
 .rep-px{margin:2px 0 0;font-size:13px;color:var(--muted)}
 .rverdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
 .rverdict i{width:8px;height:8px;border-radius:50%}
@@ -2099,6 +2100,7 @@ body.light .slide, body.light .gp-hero, body.light .sl-in, body.light .gp-amb, b
 body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.sup-ok,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set){color:var(--ok)}
 body.light :is(.vtick,.vpill,.follow-btn.on){color:var(--cyan)}
 body.light .vpill{background:rgba(7,117,112,.08);box-shadow:inset 0 0 0 1px rgba(7,117,112,.3)}
+body.light .rep-pxtag.rep-like{background:rgba(7,117,112,.08);border-color:rgba(7,117,112,.3)}
 body.light .follow-btn.on{border-color:rgba(7,117,112,.35);background:rgba(7,117,112,.08)}
 /* Fills in the darker warning and error colours take paper-coloured words and icons. */
 body.light :is(.btn.main.bad,.dev-item.warn svg,.dev-item.err svg,.scan-pill.bad i){color:var(--paper)}

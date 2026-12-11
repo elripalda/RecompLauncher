@@ -1060,7 +1060,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Paths inside your release, tried in order. An .AppImage entry finds the AppImage installed under any name, and on Linux, where the launcher unpacks every AppImage into a plain folder, starts its AppRun; on a Mac a .app runs the program its Info.plist names."
+      "description": "Paths inside your release. Of those in it, the first made for the player's system runs: a .exe, .cmd or .bat on Windows, any other (a .sh, an AppImage, a Mac app) on Linux and Mac. With none for their system, the first one there runs (through Proton on Linux). An .AppImage entry finds the AppImage installed under any name, and on Linux, where the launcher unpacks every AppImage into a plain folder, starts its AppRun; on a Mac a .app runs the program its Info.plist names."
     },
     "args": {
       "type": "array",
