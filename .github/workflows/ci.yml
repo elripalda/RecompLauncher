@@ -112,6 +112,31 @@ jobs:
           dpkg -L "$pkg" | grep -qx /usr/bin/recomplauncher
           dpkg -L "$pkg" | grep -q '^/usr/share/applications/.*\.desktop$'
 
+      # Start the launcher that was just built and check its window shows the desktop view. Tests
+      # read the code; this runs the real program, so a page that hides itself on a PC (#708) fails
+      # here. Linux also starts as a handheld (a ROG Ally says it's a tablet), where WebKitGTK calls
+      # itself "like Android".
+      - name: Start check (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y xvfb
+          xvfb-run -a -s "-screen 0 1280x800x24" python3 .github/scripts/start-check.py /usr/bin/recomplauncher linux
+          echo CHASSIS=handset | sudo tee /etc/machine-info
+          sudo systemctl restart systemd-hostnamed || true
+          xvfb-run -a -s "-screen 0 1280x800x24" python3 .github/scripts/start-check.py /usr/bin/recomplauncher linux "Linux handheld" "like Android"
+
+      - name: Start check (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: python .github/scripts/start-check.py src-tauri/target/release/recomplauncher.exe windows
+
+      - name: Start check (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app=src-tauri/target/release/bundle/macos/RecompLauncher.app
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+          python3 .github/scripts/start-check.py "$app/Contents/MacOS/$exe" macos
+
       - name: Package Mac app without losing permissions or links
         if: runner.os == 'macOS'
         run: |
