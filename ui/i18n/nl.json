@@ -3250,15 +3250,12 @@
  "Cancel Setup": "Instellen Annuleren",
  "Checking": "Controleren",
  "Extras": "Extra’s",
- "Keep Watching": "Blijven Kijken",
  "Reading": "Lezen",
  "Run in Background": "Op de Achtergrond Doorgaan",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "Instellen kan even duren. Laat het op de achtergrond afmaken terwijl je de launcher gebruikt, of annuleer het.",
  "Setting up {pct}%": "Instellen {pct}%",
  "Setup didn't finish.": "Het instellen is niet afgerond.",
  "Setup for {name} was cancelled.": "Het instellen van {name} is geannuleerd.",
  "Setup for {name} will continue in the background.": "Het instellen van {name} gaat op de achtergrond door.",
- "Setup is still running for {name}": "{name} wordt nog ingesteld",
  "Show its setup": "Instellen tonen",
  "{name} is ready to play!": "{name} is klaar om te spelen!",
  "Found it, with {count} unlocks so far.": "Gevonden, met tot nu toe {count} ontgrendelingen.",
@@ -3943,5 +3940,8 @@
  "Report Wrong Game Info…": "Verkeerde spelinfo melden…",
  "Its console, art, About or name is wrong": "Console, afbeeldingen, Over of naam klopt niet",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Dit gaat naar het RecompLauncher-team, dat de vermelding van het spel aanpast. Er gaan geen logs mee.",
- "Pick a game": "Kies een spel"
+ "Pick a game": "Kies een spel",
+ "No": "Nee",
+ "Cancel setup for {name}?": "Het instellen van {name} annuleren?",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Alles wat tot nu toe is gedaan gaat verloren. Minimaliseer het in plaats daarvan om het door te laten gaan terwijl je de launcher gebruikt."
 }

@@ -3250,15 +3250,12 @@
  "Cancel Setup": "설정 취소",
  "Checking": "확인 중",
  "Extras": "추가 항목",
- "Keep Watching": "계속 보기",
  "Reading": "읽는 중",
  "Run in Background": "백그라운드에서 계속",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "설정은 시간이 걸릴 수 있습니다. 런처를 쓰는 동안 백그라운드에서 끝나게 두거나 취소하세요.",
  "Setting up {pct}%": "설정 중 {pct}%",
  "Setup didn't finish.": "설정이 끝나지 않았습니다.",
  "Setup for {name} was cancelled.": "{name} 설정을 취소했습니다.",
  "Setup for {name} will continue in the background.": "{name} 설정이 백그라운드에서 계속됩니다.",
- "Setup is still running for {name}": "{name} 설정이 아직 진행 중입니다",
  "Show its setup": "설정 보기",
  "{name} is ready to play!": "{name} 플레이 준비 완료!",
  "Found it, with {count} unlocks so far.": "찾았습니다. 지금까지 달성 {count}개.",
@@ -3943,5 +3940,8 @@
  "Report Wrong Game Info…": "잘못된 게임 정보 신고…",
  "Its console, art, About or name is wrong": "콘솔, 이미지, 소개 또는 이름이 잘못됨",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher 팀에 전달되며, 팀이 게임 정보를 고칩니다. 로그는 함께 보내지 않습니다.",
- "Pick a game": "게임 선택"
+ "Pick a game": "게임 선택",
+ "No": "아니요",
+ "Cancel setup for {name}?": "{name} 설정을 취소할까요?",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "지금까지 진행된 작업이 모두 사라집니다. 런처를 사용하는 동안 계속 진행하려면 대신 최소화하세요."
 }

@@ -3250,15 +3250,12 @@
  "Cancel Setup": "إلغاء الإعداد",
  "Checking": "جارٍ التحقق",
  "Extras": "إضافات",
- "Keep Watching": "متابعة المشاهدة",
  "Reading": "جارٍ القراءة",
  "Run in Background": "التشغيل في الخلفية",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "قد يستغرق الإعداد بعض الوقت. دعه ينتهي في الخلفية بينما تستخدم المشغّل، أو ألغِه.",
  "Setting up {pct}%": "جارٍ الإعداد {pct}%",
  "Setup didn't finish.": "لم يكتمل الإعداد.",
  "Setup for {name} was cancelled.": "أُلغي إعداد {name}.",
  "Setup for {name} will continue in the background.": "سيستمر إعداد {name} في الخلفية.",
- "Setup is still running for {name}": "لا يزال {name} قيد الإعداد",
  "Show its setup": "عرض الإعداد",
  "{name} is ready to play!": "{name} جاهزة للعب!",
  "Found it, with {count} unlocks so far.": "تم العثور عليه، مع {count} من الإنجازات المفتوحة حتى الآن.",
@@ -3944,5 +3941,8 @@
  "Report Wrong Game Info…": "الإبلاغ عن معلومات لعبة خاطئة…",
  "Its console, art, About or name is wrong": "المنصة أو الصور أو النبذة أو الاسم خاطئ",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "يصل إلى فريق RecompLauncher الذي يصلح صفحة اللعبة. لا تُرسل أي سجلات معه.",
- "Pick a game": "اختر لعبة"
+ "Pick a game": "اختر لعبة",
+ "No": "لا",
+ "Cancel setup for {name}?": "إلغاء إعداد {name}؟",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "سيضيع كل ما أُنجز حتى الآن. لمتابعته أثناء استخدام المشغّل، صغّره بدلاً من ذلك."
 }

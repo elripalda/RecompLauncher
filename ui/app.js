@@ -664,6 +664,7 @@ const SEARCH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // An open folder: Locate Installed, a recomp the player already has in a folder.
 const FOLDER_OPEN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5V7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h7.5A1.5 1.5 0 0 1 20 9.5V11"/><path d="M3 17.5 5.4 12a1.5 1.5 0 0 1 1.4-1H21a1 1 0 0 1 .9 1.4l-2.3 5.7a1.5 1.5 0 0 1-1.4.9H4.5A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 const XMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+const MINMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
 const CHECK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const aiUses = (a) => { const w = ((a.ai && a.ai.uses) || ['code']).map((u) => (AI_USE[u] ? t(AI_USE[u]) : u)); try { return new Intl.ListFormat(curLocale(), { type: 'conjunction' }).format(w); } catch (e) { return w.join(', '); } };
 
@@ -3918,12 +3919,12 @@ async function setupModal(id) {
     SU.el = s;
     setupOpened(id);
     s.addEventListener('click', (e) => {
-      if (e.target === s && SU.stage !== 'run') return closeSetup();
+      if (e.target === s) return suDismiss();
       const b = e.target.closest('[data-su]');
       if (b) suAct(b);
     });
     s.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); closeSetup(); }
+      if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
     });
     suDraw();
     return;
@@ -3944,14 +3945,14 @@ async function setupModal(id) {
   SU.el = s;
   setupOpened(id);
   s.addEventListener('click', (e) => {
-    if (e.target === s && SU.stage !== 'run') return closeSetup();
+    if (e.target === s) return suDismiss();
     const b = e.target.closest('[data-su]');
     if (b) return suAct(b);
     const step = e.target.closest('[data-ss]');
     if (step) ssAct(step);
   });
   s.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeSetup(); }
+    if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
   });
   suDraw();
 }
@@ -4005,46 +4006,35 @@ async function ssAct(b) {
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { SU.stage = 'error'; SU.err = String(e && e.message ? e.message : e); suDraw(); } }
 }
 async function closeSetup(quiet) {
-  suDrive.stop(); suTickStop();
-  if (!SU.el) return;
-  // The update window's build hidden (Hide, the X, Escape): it goes on, and says when it's ready.
-  if (SU.upd && SU.stage === 'run' && SU.id && !quiet) {
-    const id = SU.id;
-    const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    setupClosed(id);
-    SU.el.remove(); SU.el = null; SU.upd = false;
-    render(true);
-    if (S.view === 'game') refreshGame();
-    toast(tf('{name} keeps building in the background.', { name: a.name }));
-    return;
-  }
+  if (!SU.el) { suDrive.stop(); suTickStop(); return; }
+  // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
+  // Keeping it going out of sight is the minimize button's job (suBackground).
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
     const pick = await ask(
-      tf('Setup is still running for {name}', { name: a.name }),
-      `<p>${esc(t('Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.'))}</p>`,
+      tf('Cancel setup for {name}?', { name: a.name }),
+      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
       [
-        { label: t('Run in Background'), v: 'bg', main: true, focus: true },
-        { label: t('Cancel Setup'), v: 'cancel' },
-        { label: t('Keep Watching'), v: 'watch' }
+        { label: t('No'), v: 'no', focus: true },
+        { label: t('Yes'), v: 'yes', bad: true }
       ]
     );
-    if (pick === 'watch' || pick == null) return;
-    if (pick === 'cancel') {
-      invoke('setup_cancel', { id }).catch(() => {});
-      setupClosed(id);
-      if (S.setupJobs) delete S.setupJobs[id];
-      if (SU.el) { SU.el.remove(); SU.el = null; }
-      delete S.setup[id];
-      loadSetup(id);
-      render(true);
-      if (S.view === 'game') refreshGame();
-      toast(tf('Setup for {name} was cancelled.', { name: a.name }));
-      return;
-    }
-    return suBackground();
+    // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
+    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    suDrive.stop(); suTickStop();
+    invoke('setup_cancel', { id }).catch(() => {});
+    setupClosed(id);
+    if (S.setupJobs) delete S.setupJobs[id];
+    SU.el.remove(); SU.el = null; SU.upd = false;
+    delete S.setup[id];
+    loadSetup(id);
+    render(true);
+    if (S.view === 'game') refreshGame();
+    toast(tf('Setup for {name} was cancelled.', { name: a.name }));
+    return;
   }
+  suDrive.stop(); suTickStop();
   if (SU.stage === 'convert') invoke('convert_cancel').catch(() => {});
   const closingId = SU.id;
   const closingStage = SU.stage;
@@ -4054,20 +4044,55 @@ async function closeSetup(quiet) {
   SU.upd = false;
   if (!quiet && closingStage !== 'steps' && closingId) { delete S.setup[closingId]; loadSetup(closingId); }
 }
-// Run in Background, from its button or the X's question: the window goes, the setup goes on.
+// A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
+function suDismiss() {
+  if (!SU.el) return;
+  if (SU.stage === 'run') return suBackground();
+  return closeSetup();
+}
+// Minimized (its button, Run in Background, the update window's Hide, a click beside it): the window
+// goes, the setup goes on. The update window's build says it keeps building; Easy Setup's, that it
+// continues.
 function suBackground() {
   suDrive.stop(); suTickStop();
+  if (!SU.el) return;
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const upd = SU.upd;
   setupClosed(id);
-  if (SU.el) { SU.el.remove(); SU.el = null; }
+  suFly(SU.el);
+  SU.el = null; SU.upd = false;
   render(true);
   if (S.view === 'game') refreshGame();
+  if (upd) return toast(tf('{name} keeps building in the background.', { name: a.name }));
   toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
+}
+// The minimized window shrinks into Downloads, where the build goes on: the island when it shows,
+// else the sidebar's Downloads. SU.el is already let go of, so the window behind takes clicks at once.
+function suFly(scrim) {
+  const box = scrim.querySelector ? scrim.querySelector('.modal') : null;
+  if (!box || !box.animate) return scrim.remove();
+  const calm = document.body.classList.contains('still') || document.body.classList.contains('lighter');
+  if (calm) return scrim.remove();
+  scrim.style.pointerEvents = 'none';
+  const spots = [document.getElementById('isl'), document.querySelector('.nav[data-go="downloads"]')];
+  const to = spots.find((el) => el && !el.hidden && el.offsetParent !== null);
+  const from = box.getBoundingClientRect();
+  // Nowhere to go (Downloads hidden): it drops out of sight below.
+  const end = to ? to.getBoundingClientRect() : { left: from.left + from.width / 2, top: innerHeight, width: 0, height: 0 };
+  const dx = end.left + end.width / 2 - (from.left + from.width / 2);
+  const dy = end.top + end.height / 2 - (from.top + from.height / 2);
+  const shrink = [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.05)`, opacity: 0 }];
+  box.animate(shrink, { duration: 420, easing: 'cubic-bezier(.55,0,.8,.2)', fill: 'forwards' });
+  const fade = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
+  fade.finished.then(() => scrim.remove(), () => scrim.remove());
+  // Downloads gives a small bump as the window lands in it.
+  if (to) to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 300, delay: 360, easing: 'ease-out' });
 }
 async function suAct(b) {
   const id = SU.id, su = S.setup[id] || {};
   switch (b.dataset.su) {
     case 'close': return closeSetup();
+    case 'min':
     case 'bg': return suBackground();
     // A failed setup step's Copy and Open Full Log.
     case 'fail-copy': return setupFailAct('copy', SU.id, SU.err);
@@ -4612,7 +4637,11 @@ function suDraw() {
   if (!box.firstChild || box.dataset.stage !== SU.stage) {
     if (SU.stage !== 'run') box.dataset.step = '';
     box.dataset.stage = SU.stage;
-    box.innerHTML = `${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}<button type="button" class="su-x" data-su="close" aria-label="${esc(t('Close'))}">${XMARK}</button>
+    // While it runs: Minimize beside the X, and the X asks to cancel.
+    const run = SU.stage === 'run';
+    const min = run ? `<button type="button" class="su-x su-min" data-su="min" aria-label="${esc(t('Minimize'))}" title="${esc(t('Minimize'))}">${MINMARK}</button>` : '';
+    const xLabel = run ? t('Cancel Setup') : t('Close');
+    box.innerHTML = `${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}${min}<button type="button" class="su-x" data-su="close" aria-label="${esc(xLabel)}" title="${esc(xLabel)}">${XMARK}</button>
       <div class="su-in"><div class="su-stage">${stageHtml}<div class="drive" aria-hidden="true"><i></i></div></div><div class="su-r">${right}</div></div>`;
     // A failed setup: Try Another Copy, not the log's Copy above it.
     const retry = SU.stage === 'error' ? $('.su-r .btn.main', box) : null;
@@ -10670,8 +10699,10 @@ function focusSearch() {
 }
 document.addEventListener('keydown', (e) => {
   // The setup dialog: Escape closes it, and Tab stays inside it.
-  if (SU.el) {
-    if (e.key === 'Escape') { e.preventDefault(); return closeSetup(); }
+  // A question over it (the X's Cancel Setup?) is handled as any dialog is, below.
+  if (SU.el && [...document.querySelectorAll('.scrim')].pop() === SU.el) {
+    // Its own Escape (the window's listener) already ran: once is enough.
+    if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); suDismiss(); } return; }
     if (e.key === 'Tab') {
       const items = $$('button:not([disabled])', SU.el);
       const i = items.indexOf(document.activeElement);
