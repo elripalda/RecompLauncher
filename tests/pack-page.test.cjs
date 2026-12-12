@@ -89,6 +89,14 @@ test('Big Picture: the same button text, and no Installed label in the pack\'s I
   assert.match(tv, /poster\(x, 'inc:' \+ x\.id\)/, 'the Includes row\'s keys start with inc:');
 });
 
+test('Big Picture names a pack in text, never with a logo; its games and single games keep their logos', () => {
+  const src = tv.match(/^ {2}const titleOf = .*$/m)[0];
+  const titleOf = new Function('isPackPage', 'esc', 'media', `${src.trim()} return titleOf;`)((a) => !!a.pack, same, same);
+  assert.equal(titleOf({ name: 'COGBox', logo: 'gow2.png', pack: true }), '<h1 class="tv-h1">COGBox</h1>');
+  assert.match(titleOf({ name: 'Gears of War', logo: 'gow1.png' }), /^<img class="tv-logo" src="gow1\.png"/);
+  assert.equal(titleOf({ name: 'COGBox', pack: true }, 'tv-hero-t'), '<h1 class="tv-hero-t">COGBox</h1>');
+});
+
 // The real applyCover() and isPackPage(), Show Game Names on, with `names` the player's own.
 function named(a, names = {}, packs = { p: 2 }) {
   const env = {

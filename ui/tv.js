@@ -437,8 +437,9 @@
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
-  // A game's name as its logo when it has one, else as text.
-  const titleOf = (a, cls = 'tv-h1') => (a.logo ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
+  // of its games' (its games keep theirs).
+  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ?`<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
