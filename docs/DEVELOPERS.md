@@ -863,6 +863,12 @@ Catalog, search and Home, with its own page (a "Part of" pill leads to the relea
 own tile in the Library and Big Picture, with its own play time, achievements, pins and shortcuts.
 Installing, updating and removing stay one thing for the whole release.
 
+The release's own page lists its games under **Includes**. Its main button reads **Install** until
+the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
+with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
+text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
+or as project art) shows its games' covers instead.
+
 ```json
 "games": [
   { "id": "gow2", "name": "Gears of War 2", "args": ["--game=gow2"], "title_id": "4D53082D", "inputs": ["disc2"] },
