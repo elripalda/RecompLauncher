@@ -22,7 +22,7 @@ function updatesPage(settings, setTab = 'updates', libs = []) {
     SET_SECTIONS: [['updates', 'Updates'], ['library', 'Games and folders']], SET_ICONS: {}, DL_LIMITS: [0],
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
     autoInstall: () => false, autoUpdateAll: () => false,
     // What the Games and folders tab draws besides its libraries.
