@@ -125,6 +125,46 @@ test('a name the player gave wins, on a pack and on its games', () => {
   assert.equal(named({ id: 'p--g1', parent: 'p', name: 'Gears of War', game: 'Gears of War' }, { 'p--g1': 'Gears 1' }), 'Gears 1');
 });
 
+// The real packWall(), on packs whose games (n of them) have covers c0, c1, … (`covers`).
+function wallOf(a, n = 4, covers = (i) => `c${i}.jpg`) {
+  const games = Array.from({ length: n }, (_, i) => ({ id: 'g' + i }));
+  const env = {
+    gamesOf: (id) => (id === a.id && n >= 2 ? games : []),
+    byId: (id) => { const i = Number(id.split('--g')[1]); return { id, cover: covers(i) }; },
+    GAME_SEP: '--',
+  };
+  const src = `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${app.match(/^const WALL_MAX = .*$/m)[0]} ${fn('packWall')} return packWall;`;
+  return new Function(...Object.keys(env), src)(...Object.values(env))(a);
+}
+
+test('a pack with no picture of its own shows its games\' covers, each once, at most eight', () => {
+  assert.deepEqual(wallOf({ id: 'p' }), ['c0.jpg', 'c1.jpg', 'c2.jpg', 'c3.jpg']);
+  assert.deepEqual(wallOf({ id: 'p' }, 11), ['c0.jpg', 'c1.jpg', 'c2.jpg', 'c3.jpg', 'c4.jpg', 'c5.jpg', 'c6.jpg', 'c7.jpg'], 'eleven games: eight covers loaded');
+  assert.deepEqual(wallOf({ id: 'p' }, 4, (i) => (i < 2 ? 'same.jpg' : `c${i}.jpg`)), ['same.jpg', 'c2.jpg', 'c3.jpg']);
+  assert.deepEqual(wallOf({ id: 'p' }, 3, (i) => (i ? '' : 'c0.jpg')), [], 'fewer than two covers: no wall');
+});
+
+test('a pack\'s own picture beats the wall: its cover or hero, one the player set, or its project art', () => {
+  for (const own of [{ cover: 'x.jpg' }, { hero: 'x.jpg' }, { cover: 'local:mine.png' }, { project_cover: 'x.jpg' }, { project_hero: 'x.jpg' }]) {
+    assert.deepEqual(wallOf(Object.assign({ id: 'p' }, own)), [], JSON.stringify(own));
+  }
+});
+
+test('only a pack gets a wall: not a game in editions, a single game or one of a pack\'s games', () => {
+  assert.deepEqual(wallOf({ id: 'p' }, 0), [], 'a game in editions has no games list of its own (gamesOf gives none)');
+  assert.deepEqual(wallOf({ id: 'p', parent: 'q' }), []);
+  assert.deepEqual(wallOf({ id: 'p', soon: true }), []);
+});
+
+test('the wall is drawn from small copies and hidden from screen readers, on the desktop and in Big Picture', () => {
+  assert.match(app, /^const wallTiles = \(covers, n, w\) => Array\.from\(\{ length: n \}, \(_, i\) => `<i style="background-image:url\('\$\{cssUrl\(media\(thumbOf\(covers\[i % covers\.length\], w\)\)\)\}'\)"><\/i>`\)\.join\(''\);$/m);
+  const page = fn('pageGame');
+  assert.match(page, /<div class="gp-wall" aria-hidden="true">\$\{wallTiles\(wall, 32, 160\)\}<\/div>/);
+  assert.match(page, /<div class="gp-four" aria-hidden="true">\$\{wallTiles\(wall, 4, tileThumb\(\)\)\}<\/div>/);
+  assert.match(tv, /const w = a && cls === 'game' \? packWall\(a\) : \[\]; return w\.length \? `<div class="tv-wall" aria-hidden="true">\$\{wallTiles\(w, 40, 160\)\}<\/div>` : '';/);
+  assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8').match(/^\.tv-wall\{.*$/m)[0], /filter|transition|animation/, 'nothing on it to redraw while the focus moves');
+});
+
 test('the new button text is one fixed text, in every language file', () => {
   const dir = path.join(__dirname, '../ui/i18n');
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && x !== 'en-GB.json')) {

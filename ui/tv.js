@@ -646,7 +646,10 @@
   // player picked the game's art; other pages always show the launcher's, game pages the game's.
   const backdrop = (a, cls = '') => ((cls === 'home' || cls === 'flowbg') && bgMode() !== 'art') || (!a && cls !== 'flowbg')
     ? `<div class="tv-full amb ${cls}" id="tv-bg"></div>`
-    : `<div class="tv-full ${cls}" id="tv-bg">${a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : '<div class="tv-glow"></div>'}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
+    : `<div class="tv-full ${cls}" id="tv-bg">${a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : wallOf(a, cls) || '<div class="tv-glow"></div>'}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
+  // A pack's page with no picture of its own: its games' covers, as on the desktop (packWall). Plain
+  // tiles, drawn once with the page: nothing on them moves with the focus.
+  const wallOf = (a, cls) => { const w = a && cls === 'game' ? packWall(a) : []; return w.length ? `<div class="tv-wall" aria-hidden="true">${wallTiles(w, 40, 160)}</div>` : ''; };
   // `raw`: the title is HTML already (with a tag after it).
   const pageHead = (title, sub, raw) => `<div class="tv-head"><h2>${raw ? title : esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
   const row = (name, title, items) => `<section class="tv-sec" data-sec="${name}"><h3>${esc(title)}</h3><div class="tv-rowview"><div class="tv-row" data-row="${name}">${items}</div></div></section>`;

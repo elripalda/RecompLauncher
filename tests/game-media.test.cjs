@@ -20,8 +20,9 @@ function load(ui, arts = {}, library = {}) {
   const S = { settings: { ui }, arts, library };
   const verGroup = (a) => (a && a.title === 'race' ? group : null);
   const index = () => ({ ids });
-  const f = new Function('S', 'verGroup', 'index', `${app.slice(start, end)} return { applyCover, catalogArt, pickArt };`);
-  return Object.assign(f(S, verGroup, index), { rec, neo, zel, S });
+  const isPackPage = () => false;
+  const f = new Function('S', 'verGroup', 'index', 'isPackPage', `${app.slice(start, end)} return { applyCover, catalogArt, pickArt };`);
+  return Object.assign(f(S, verGroup, index, isPackPage), { rec, neo, zel, S });
 }
 
 test('a version shows its own store pictures when Show Game Media is off', () => {
