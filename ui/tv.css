@@ -669,8 +669,8 @@ body.linux .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}
 .tv-flow{overflow-x:visible;overflow-y:clip}
 /* Case Color (Settings): the cases are black, or blue (Cover Flow's first look) for players who pick it.
    Each side's two colours run from its outer edge in. */
-.tv-flow{--cs-plate:#141518;--cs-rim:#3b3f46;--cs-front:#0b0c0e;--cs-wall:#191a1d;--cs-side:#3a3d43,#16171a;--cs-top:#4a4e55,#24262a;--cs-bottom:#121315,#0c0d0f;--cs-back:#0c0d0f}
-.tv-flow.blue{--cs-plate:#1E57A8;--cs-rim:#4C9BE6;--cs-front:#16328F;--cs-wall:#1F57A6;--cs-side:#3A86D8,#1C4E96;--cs-top:#4B97E6,#2563B4;--cs-bottom:#173F7C,#123264;--cs-back:#123264}
+.tv-flow{--cs-plate:#141518;--cs-rim:#3b3f46;--cs-front:#0b0c0e;--cs-wall:#191a1d;--cs-side:#3a3d43,#16171a;--cs-top:#4a4e55,#24262a;--cs-bottom:#121315,#0c0d0f}
+.tv-flow.blue{--cs-plate:#1E57A8;--cs-rim:#4C9BE6;--cs-front:#16328F;--cs-wall:#1F57A6;--cs-side:#3A86D8,#1C4E96;--cs-top:#4B97E6,#2563B4;--cs-bottom:#173F7C,#123264}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2)}
 .tv-stage .tv-flow-row .tv-fcase{left:-173px;top:0;width:346px;height:474px;padding:0;border:0;background:none;border-radius:0}
 .tv-stage .tv-flow-row .tv-fcase[data-f],body .tv-stage .tv-flow-row .tv-fcase[data-f]{transition:none!important;filter:none!important;box-shadow:none!important;transform-style:preserve-3d;will-change:transform}
@@ -841,7 +841,6 @@ body.light .tv-flow-det.pill i{background:rgba(11,18,32,.18)}
 .tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,var(--cs-side))}
 .tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,var(--cs-top))}
 .tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,var(--cs-bottom))}
-.tv-fcase .wl.k{inset:0;border-radius:12px;transform:translateZ(calc(var(--dp) * -1));background:var(--cs-back)}
 .tv-fcase .refl{left:7px;right:7px}
 body.light .tv-flow.blue .tv-fcase .wl{background:#c9dcec}
 .tv-stage .tv-flow-row .tv-fcase{--dp:36px}

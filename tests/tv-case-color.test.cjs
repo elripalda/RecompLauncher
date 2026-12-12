@@ -39,7 +39,7 @@ test('Blue marks the row blue', () => {
 test('both looks give every part of a case a colour', () => {
   const black = vars('.tv-flow'), blue = vars('.tv-flow.blue');
   const used = new Set([...css.matchAll(/var\((--cs-[\w-]+)\)/g)].map((m) => m[1]));
-  assert.ok(used.size >= 8);
+  assert.ok(used.size >= 7);
   for (const v of used) {
     assert.ok(black[v], `black has no ${v}`);
     assert.ok(blue[v], `blue has no ${v}`);
