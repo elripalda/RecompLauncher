@@ -137,9 +137,18 @@ jobs:
         shell: bash
         # Packaging downloads Tauri's tools from GitHub, which sometimes answers 504: tried again
         # (the compiled launcher is kept, so only the packaging runs again).
+        # A Mac release is signed with RecompLauncher's Developer ID and notarized by Apple when the APPLE_
+        # secrets are set: the certificate's own identity replaces tauri.macos.conf.json's "-" (the ad-hoc
+        # signature that test builds and forks keep). Tauri reads the app-specific password as APPLE_PASSWORD.
         run: |
+          mac=()
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$APPLE_CERTIFICATE" ]; then
+            mac=(--config '{"bundle":{"macOS":{"signingIdentity":null}}}')
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           for i in 1 2 3 4; do
-            npm run build -- --bundles ${{ matrix.bundles }} -- --locked 2>&1 | tee build.log && exit 0
+            npm run build -- --bundles ${{ matrix.bundles }} "${mac[@]}" -- --locked 2>&1 | tee build.log && exit 0
             grep -q "http status: 50" build.log || exit 1
             echo "GitHub download failed, trying again in $((i * 30))s"
             sleep $((i * 30))
@@ -149,6 +158,11 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           # The launcher must start on a PC without the Visual C++ runtime.
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
 
       # The AppImage carries GStreamer's plugins (bundleMediaFramework): without them it plays no sound.
       - name: Check the AppImage carries its sound plugins
@@ -164,6 +178,8 @@ jobs:
 
       - name: Collect files
         shell: bash
+        env:
+          SIGNED: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' && 'yes' || '' }}
         run: |
           mkdir -p out
           b=src-tauri/target/release/bundle
@@ -171,7 +187,15 @@ jobs:
             Windows) cp "$b"/nsis/*-setup.exe out/ ;;
             Linux) cp "$b"/deb/*.deb "$b"/appimage/*.AppImage out/ ;;
             macOS)
-              codesign --verify --deep --strict "$b/macos/RecompLauncher.app"
+              app="$b/macos/RecompLauncher.app"
+              codesign --verify --deep --strict "$app"
+              # With the APPLE_ secrets, the app must carry the Developer ID signature and Apple's
+              # notarization, so macOS opens it without the "unidentified developer" warning.
+              if [ -n "$SIGNED" ]; then
+                codesign -dv --verbose=2 "$app" 2>&1 | grep "Authority=Developer ID Application"
+                spctl --assess --type execute -vv "$app"
+                xcrun stapler validate "$app"
+              fi
               cp "$b"/dmg/*.dmg out/ ;;
           esac
           ls -l out

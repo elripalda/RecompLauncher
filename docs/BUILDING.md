@@ -67,7 +67,10 @@ The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runne
 Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
 14 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
-`ditto` to preserve the application's links and permissions.
+`ditto` to preserve the application's links and permissions. The **Release builds** workflow
+signs the release's app with the Developer ID certificate and notarizes it when the repository's
+`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+`APPLE_TEAM_ID` secrets are set; without them it stays ad-hoc signed.
 
 For game installation, Mac releases may be a ZIP, a DMG, a RAR or a 7z containing an `.app` or
 a native executable. A DMG is mounted read-only, its apps and folders copied out, and unmounted
