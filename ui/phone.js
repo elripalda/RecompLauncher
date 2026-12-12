@@ -1764,7 +1764,7 @@
     const r = S.rels[a.repo];
     if (!r) loadRels(a.repo).then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
     const lib = S.library[id], droid = S.os === 'android';
-    const on = stableOnly(id);
+    const on = relPickOn(id, r && r.list);
     const list = r && !r.loading ? shownRels(r.list, 15, lib && lib.tag, on) : null;
     const row = (x, n) => {
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;

@@ -3482,7 +3482,7 @@ function gameBody(a) {
     else if (!r.list.length) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t('No releases yet.'))}</p></div></div>`;
     else {
       const latest = latestRel(a, r.list, inst);
-      const on = stableOnly(id);
+      const on = relPickOn(id, r.list);
       body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
       <div class="card rels">${relChips(id, r.list, on)}${shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
     }
@@ -3659,6 +3659,11 @@ async function setStableOnly(id, on) {
 function relChipsNeeded(list) {
   const rels = (list || []).filter((x) => !x.draft);
   return rels.some((x) => x.prerelease) && rels.some((x) => !x.prerelease);
+}
+// The pick the list uses: a saved Stable Only counts only while the chips show, or a list that
+// came in with nothing to hide (all nightlies) would draw empty, with no chip to undo it.
+function relPickOn(id, list) {
+  return stableOnly(id) && relChipsNeeded(list);
 }
 // The two chips on top of the release drawers, the same pair as the reviews filter, so a player
 // who has used one knows the other at once.

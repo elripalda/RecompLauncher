@@ -62,3 +62,26 @@ test('the phone and the desktop pass the pick the same way', () => {
   assert.match(app, /case 'rel-channel': await setStableOnly\(id, !!el\.dataset\.on\); return showTab\(S\.tab\);/);
   assert.match(phone, /case 'rel-channel': buzz\(\); await setStableOnly\(id, !!b\.dataset\.on\); return relsSheet\(id\);/);
 });
+
+// relPickOn out of app.js with the two it calls (stableOnly, relChipsNeeded), on a saved pick.
+function grabPick(S) {
+  const start = app.indexOf('function stableOnly(');
+  const stop = app.indexOf('// The two chips on top of the release drawers', start);
+  assert.ok(start >= 0 && stop > start);
+  return new Function('S', 'saveUi', `${app.slice(start, stop)} return relPickOn;`)(S, () => Promise.resolve());
+}
+
+test('a saved Stable Only pick never empties a list of only nightlies', () => {
+  const relPickOn = grabPick({ settings: { ui: { stable_only: { longshot: true } } } });
+  const nightlies = Array.from({ length: 12 }, (_, i) => nightly(1077 - i));
+  assert.equal(relPickOn('longshot', nightlies), false);
+  assert.deepEqual(tags(shownRels(nightlies, 10, undefined, relPickOn('longshot', nightlies))), tags(nightlies.slice(0, 10)));
+  // With both kinds in the list, the saved pick still holds.
+  assert.equal(relPickOn('longshot', longshot), true);
+  assert.equal(relPickOn('hopper', longshot), false);
+});
+
+test('the phone and the desktop take the pick through relPickOn', () => {
+  assert.match(app, /const on = relPickOn\(id, r\.list\);/);
+  assert.match(phone, /const on = relPickOn\(id, r && r\.list\);/);
+});
