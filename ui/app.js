@@ -1570,7 +1570,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   // since they're the whole release's. Home's banner (lone) has no list, so there it stays Choose a
   // Game, which opens the page.
   const pack = size === 'big' && typeof isPackPage === 'function' && isPackPage(a);
-  if (pack && !lone && st === 'get') return b('main', 'install', esc(t('Install')), DOWN) + more;
+  if (pack && !lone && st === 'get') return b('main', 'install', esc(t('Install')), DOWN) + `<button type="button" class="${sq}" data-act="have-it" data-id="${id}" aria-label="${esc(t('Locate Installed'))}" title="${esc(t('Locate Installed'))}">${FOLDER_OPEN}</button>` + more;
   const has = pack && !lone && !!S.library[a.id];
   const pick = pack ? b('main', 'pick-game', esc(has ? t('Installed · Choose a Game') : t('Choose a Game')), has ? CHECK : PICK_ICON) : '';
   if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {

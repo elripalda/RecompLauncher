@@ -47,7 +47,8 @@ test('a pack that isn\'t installed: Install is its only main button, saved or no
   for (const isSaved of [() => false, () => true]) {
     const html = actionsFor('get', { isSaved })({ id: 'p' });
     assert.deepEqual(main(html), ['install', '[down]Install']);
-    assert.doesNotMatch(html, /pick-game|addlib|have-it|setupreq/, 'no Choose a Game, Add to Library or Locate Installed beside it');
+    assert.doesNotMatch(html, /pick-game|addlib|setupreq/, 'no Choose a Game or Add to Library beside it');
+    assert.match(html, /data-act="have-it"/, 'Locate Installed stays, as in Big Picture');
   }
 });
 
