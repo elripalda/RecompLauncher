@@ -88,14 +88,29 @@
 
   // ---------- sounds ----------
   // Start-up, moving, going back and changing section are RecompStore's. Picking something and
-  // opening a game are soft, short tones made here.
+  // opening a game are soft, short tones made here. Both play through Web Audio: Linux's WebKitGTK
+  // and the Mac's WebKit won't play an <audio> from the app's own tauri:// address (it reports a
+  // format error), but fetch() reads the file fine everywhere. A WebKit that can't decode the WebM
+  // (Opus) file gets the same sound as AAC (.m4a).
   const SFX = {};
+  const SFX_VOL = { boot: 0.7, move: 0.3 };
+  const playing = {};
   let ctx = null;
+  const audio = () => {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+  };
+  const sfxFile = (n, ext) => fetch(`sfx/${n}.${ext}`)
+    .then((r) => { if (!r.ok) throw new Error(`sfx ${r.status}`); return r.arrayBuffer(); })
+    .then((b) => new Promise((ok, no) => audio().decodeAudioData(b, ok, no)));
+  // One decode per sound; a sound that can't load at all stays quiet instead of retrying each press.
+  const sfxBuf = (n) => SFX[n] || (SFX[n] = sfxFile(n, 'webm').catch(() => sfxFile(n, 'm4a')).catch(() => null));
+  let warmed = false;
   function tone(kind) {
     if (S.noSound) return;
     try {
-      ctx = ctx || new (window.AudioContext || window.webkitAudioContext)();
-      if (ctx.state === 'suspended') ctx.resume();
+      audio();
       const t0 = ctx.currentTime, out = ctx.createGain(), lp = ctx.createBiquadFilter();
       lp.type = 'lowpass'; lp.frequency.value = 2600;
       out.gain.value = 0.9;
@@ -119,10 +134,21 @@
     if (S.settings.sounds === false || S.noSound) return;
     if (n === 'select' || n === 'open') return tone(n);
     try {
-      const a = SFX[n] || (SFX[n] = new Audio(`sfx/${n}.webm`));
-      a.volume = n === 'boot' ? 0.7 : n === 'move' ? 0.3 : 0.4;
-      a.currentTime = 0;
-      a.play().catch(() => {});
+      // The first sound (start-up) also gets the others ready, so the first move isn't silent.
+      if (!warmed) { warmed = true; setTimeout(() => ['move', 'back', 'tab'].forEach(sfxBuf), 0); }
+      const asked = Date.now();
+      sfxBuf(n).then((buf) => {
+        // A sound still loading after a moment would land late, out of step with what was pressed.
+        if (!buf || Date.now() - asked > 400 && n !== 'boot') return;
+        const c = audio(), src = c.createBufferSource(), g = c.createGain();
+        g.gain.value = SFX_VOL[n] || 0.4;
+        src.buffer = buf; src.connect(g); g.connect(c.destination);
+        // Like the old <audio>: pressing again restarts the sound instead of stacking copies.
+        try { if (playing[n]) playing[n].stop(); } catch (e) { /* already ended */ }
+        playing[n] = src;
+        src.onended = () => { if (playing[n] === src) playing[n] = null; };
+        src.start();
+      }).catch(() => {});
     } catch (e) { /* no sound is fine */ }
   };
 
