@@ -149,6 +149,14 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           # The launcher must start on a PC without the Visual C++ runtime.
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+          # The Mac app is signed with RecompLauncher's Developer ID certificate and notarized by
+          # Apple, so macOS opens it without the "can't be checked" warning. Tauri reads these
+          # names; the app-specific password is kept in APPLE_APP_SPECIFIC_PASSWORD.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
 
       # The AppImage carries GStreamer's plugins (bundleMediaFramework): without them it plays no sound.
       - name: Check the AppImage carries its sound plugins
@@ -171,7 +179,14 @@ jobs:
             Windows) cp "$b"/nsis/*-setup.exe out/ ;;
             Linux) cp "$b"/deb/*.deb "$b"/appimage/*.AppImage out/ ;;
             macOS)
-              codesign --verify --deep --strict "$b/macos/RecompLauncher.app"
+              app="$b/macos/RecompLauncher.app"
+              codesign --verify --deep --strict "$app"
+              # Signed with the Developer ID, not ad hoc, and notarized: Gatekeeper accepts it.
+              codesign -dv "$app" 2>&1 | grep -q "Authority=Developer ID Application" \
+                || { echo "::error::The Mac app isn't signed with the Developer ID certificate."; exit 1; }
+              xcrun stapler validate "$app" \
+                || { echo "::error::The Mac app isn't notarized."; exit 1; }
+              spctl --assess --type execute --verbose "$app"
               cp "$b"/dmg/*.dmg out/ ;;
           esac
           ls -l out
