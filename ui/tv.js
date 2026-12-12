@@ -3552,8 +3552,9 @@
     if (instant) sc.style.transition = 'none';
     sc.style.transform = `translateY(${-y}px)`;
     rail(y);
-    // The settings panel beside a long list stays in view as the list moves.
-    const sp = $('#tv-setpanel', sc);
+    // The panel beside a long list (Settings', the Library's List) stays in view as the list moves:
+    // the page is moved by a transform, where position:sticky does nothing.
+    const sp = $('#tv-setpanel, #tv-lpane', sc);
     if (sp) {
       const wrap = sp.parentElement;
       let wt = 0, n2 = wrap;

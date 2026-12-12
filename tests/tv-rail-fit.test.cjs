@@ -11,15 +11,16 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (name) => tv.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 const line = (start) => tv.split('\n').find((l) => l.trimStart().startsWith(start)) + '\n';
 
-// The page: a region of a given height holding the scrolling page (#tv-scroll) of another.
-function page(regionH, pageH, view = 'library') {
+// The page: a region of a given height holding the scrolling page (#tv-scroll) of another, with
+// the panel beside its list when there is one.
+function page(regionH, pageH, view = 'library', panel = null) {
   const rail = { hidden: false, clientHeight: regionH - 60, firstChild: { style: {} } };
   let railMade = null;
   const reg = { clientHeight: regionH, append: (el) => { railMade = el; } };
   const sc = { scrollHeight: pageH, parentElement: reg, style: {} };
   const c = vm.createContext({
     TV: { view }, heldMax: null, root: {},
-    $: (sel) => (sel.includes('#tv-scroll') ? sc : sel === ':scope > .tv-rail' ? railMade : null),
+    $: (sel) => (sel.includes('#tv-scroll') ? sc : sel === ':scope > .tv-rail' ? railMade : panel && sel.split(', ').includes('#' + panel.id) ? panel : null),
     document: { createElement: () => Object.assign(rail, { setAttribute() {}, set innerHTML(v) {} }) },
     requestAnimationFrame: () => {},
   });
@@ -60,3 +61,20 @@ test('a page one pixel too tall still scrolls, and Home never shows the rail', (
   h.c.setScroll(100, true);
   assert.equal(h.rail(), null);
 });
+
+// A 2,000 px list, 36 px down its page, with a 650 px panel beside it.
+for (const [id, what] of [['tv-lpane', "the Library's List"], ['tv-setpanel', 'Settings']]) {
+  test(`the panel beside a long list moves with it, and stops at its end: ${what}`, () => {
+    const panel = { id, offsetHeight: 650, style: {}, parentElement: { offsetTop: 36, offsetHeight: 2000, offsetParent: null } };
+    const p = page(864, 2126, 'library', panel);
+    p.c.setScroll(0, true);
+    assert.equal(panel.style.transform, 'translateY(0px)');
+    p.c.setScroll(900, true);
+    assert.equal(panel.style.transform, 'translateY(888px)', 'still at the top of what shows');
+    p.c.setScroll(10000, true);
+    assert.equal(panel.style.transform, `translateY(${p.c.TV.scrollY - 36 + 24}px)`);
+    panel.offsetHeight = 1200;
+    p.c.setScroll(10000, true);
+    assert.equal(panel.style.transform, 'translateY(800px)', 'never past the end of the list');
+  });
+}
