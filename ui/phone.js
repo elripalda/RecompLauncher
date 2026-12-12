@@ -1077,6 +1077,18 @@
   function depth() {
     el.ui.classList.toggle('ph-deep', P.stack.length > 0);
     el.ui.classList.toggle('ph-side', P.subs.length > 0 && !P.stack.length);
+    hideUnder();
+  }
+  // Only what's on screen can be reached: the tabs beside the one showing, and whatever lies under
+  // the page on top (a game's page, the search, a page inside a tab), are inert. TalkBack listed
+  // Home's buttons, at their places on screen, while Catalog or a game's page was showing, and a
+  // swipe could land on them. Big Picture makes the whole phone layout inert on its own (under).
+  function hideUnder() {
+    if (!el || !el.pager || bp) return;
+    const top = topPage(), layers = [el.sp, el.so, el.gp], at = layers.indexOf(top);
+    for (const v of el.pager.children) v.inert = !!top || v.id.slice(5) !== P.tab;
+    // Side by side, the game's page is beside the list, not over the others.
+    layers.forEach((x, i) => { if (x) x.inert = i < at && !(P.panes > 1 && x === el.gp); });
   }
   // A cover flies from where it was tapped to its place on the game's page (and back).
   function fly(src, a, b, rad, done) {
@@ -1493,6 +1505,7 @@
     so.innerHTML = `<div class="ph-sobar"><label class="ph-sfield live ph-grow">${ic('search')}<input id="ph-q" type="search" placeholder="${esc(t('Search games, consoles, developers'))}" autocomplete="off" enterkeyhint="search"></label><button type="button" data-act="search-close">${esc(t('Cancel'))}</button></div><div class="ph-sores" id="ph-sores">${searchResults('')}</div>`;
     so.classList.add('on');
     so.scrollTop = 0;
+    hideUnder();
     setTimeout(() => { const q = $('#ph-q', so); if (q && P.search) q.focus({ preventScroll: true }); }, 260);
     buzz();
   }
@@ -1500,6 +1513,7 @@
     const q = $('#ph-q', el.so);
     P.search = false;
     el.so.classList.remove('on');
+    hideUnder();
     if (q) q.blur();
     // Once it has faded out, the old results go, so they never flash up the next time search opens.
     setTimeout(() => { if (!P.search) el.so.innerHTML = ''; }, 300);
@@ -2257,6 +2271,7 @@
     el.pager.classList.toggle('anim', !!anim);
     el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
+    hideUnder();
   }
   function drawNav() {
     el.nav.classList.toggle('nolab', !pref.labels());
@@ -3969,6 +3984,8 @@
   // screen readers don't list its menu and pages as if they were on screen.
   function under(on) {
     for (const x of [$('.ph-base', el.ui), el.mini, el.nav, el.sp, el.so, el.gp, el.edge]) if (x) x.inert = on;
+    // Back from Big Picture: what's under the page on top stays out of reach.
+    if (!on) hideUnder();
   }
   async function bpEnter(byPad) {
     if (bp) return;
