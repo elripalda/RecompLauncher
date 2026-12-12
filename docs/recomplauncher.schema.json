@@ -762,7 +762,7 @@
     "games": {
       "type": "array",
       "minItems": 2,
-      "maxItems": 32,
+      "maxItems": 512,
       "description": "Several games in one release (a whole series). Each gets its own tile, play time, achievements and shortcuts; the install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
       "items": {
         "type": "object",
