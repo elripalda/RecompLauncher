@@ -51,6 +51,9 @@ pub struct Game {
     pub hero: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub logo: String,
+    /// The website's wide picture (920x430, the game's title in it): Steam's wide one.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub grid: String,
     /// The project's own pictures for this game (set on the developer's website page, only ever
     /// from the catalog): shown before the game's, see catalog::art_url.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -61,16 +64,19 @@ pub struct Game {
     pub project_hero: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub project_logo: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub project_grid: String,
 }
 
 impl Game {
-    /// This game's (game, project) picture of a kind: cover, hero, logo or icon.
+    /// This game's (game, project) picture of a kind: cover, hero, logo, icon or grid.
     pub fn art(&self, kind: &str) -> (&str, &str) {
         match kind {
             "cover" => (&self.cover, &self.project_cover),
             "hero" => (&self.hero, &self.project_hero),
             "logo" => (&self.logo, &self.project_logo),
             "icon" => (&self.icon, &self.project_icon),
+            "grid" => (&self.grid, &self.project_grid),
             _ => ("", ""),
         }
     }
@@ -90,7 +96,7 @@ fn full_url(pic: &str) -> String {
 /// one project cover would make every game of a series look the same (as ui/games.js childArt).
 pub fn with_game_art(entry: &Value, game: &Game) -> Value {
     let mut a = if entry.is_object() { entry.clone() } else { serde_json::json!({}) };
-    for kind in ["cover", "hero", "logo", "icon"] {
+    for kind in ["cover", "hero", "logo", "icon", "grid"] {
         let (pic, project) = game.art(kind);
         let pk = format!("project_{kind}");
         if !project.is_empty() {
@@ -251,7 +257,7 @@ pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
     mine.into_iter()
         .map(|mut g| {
             if let Some(c) = art.get(g.id.as_str()) {
-                for (mine, theirs) in [(&mut g.icon, &c.icon), (&mut g.cover, &c.cover), (&mut g.hero, &c.hero), (&mut g.logo, &c.logo)] {
+                for (mine, theirs) in [(&mut g.icon, &c.icon), (&mut g.cover, &c.cover), (&mut g.hero, &c.hero), (&mut g.logo, &c.logo), (&mut g.grid, &c.grid)] {
                     if mine.is_empty() {
                         *mine = theirs.clone();
                     }
@@ -267,6 +273,7 @@ pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
             g.project_cover = theirs.map(|c| c.project_cover.clone()).unwrap_or_default();
             g.project_hero = theirs.map(|c| c.project_hero.clone()).unwrap_or_default();
             g.project_logo = theirs.map(|c| c.project_logo.clone()).unwrap_or_default();
+            g.project_grid = theirs.map(|c| c.project_grid.clone()).unwrap_or_default();
             g
         })
         .collect()
@@ -468,6 +475,26 @@ mod tests {
         let a = with_game_art(&json!({}), &game);
         assert_eq!(a["cover"], format!("{}/media/x.png", crate::catalog::base()));
         assert_eq!(a["project_hero"], format!("{}/media/p.png", crate::catalog::base()));
+    }
+
+    #[test]
+    fn a_games_own_grid_picture_wins_over_the_recomps() {
+        let recomp = json!({ "grid": "/series-grid.jpg", "project_grid": "/series-pgrid.jpg" });
+        let game = Game { id: "gow2".into(), name: "Gears of War 2".into(), grid: "https://cdn.example/g2-grid.jpg".into(), ..Default::default() };
+        let a = with_game_art(&recomp, &game);
+        assert_eq!(a["grid"], "https://cdn.example/g2-grid.jpg");
+        assert_eq!(a["project_grid"], "", "the recomp's project grid would make every game look the same");
+    }
+
+    #[test]
+    fn the_developers_list_keeps_the_catalogs_grid_pictures() {
+        let entry = json!({ "games": [
+            { "id": "gow2", "name": "Catalog 2", "grid": "/g2.jpg", "project_grid": "/g2p.jpg" },
+            { "id": "gow3", "name": "Catalog 3" }
+        ]});
+        let mine = of(Some(&two()), &entry);
+        assert_eq!(mine[0].grid, "/g2.jpg");
+        assert_eq!(mine[0].project_grid, "/g2p.jpg");
     }
 
     #[test]
