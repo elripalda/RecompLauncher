@@ -300,6 +300,7 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 /* A long grid's covers out of view aren't drawn until they scroll in. */
 .ph-grid.long .ph-gcard{content-visibility:auto;contain-intrinsic-size:auto 200px}
 .ph-gridmore{display:flex;justify-content:center;padding:6px 0 26px}
+.ph-gridmore:not(.near) .ph-spin{animation-play-state:paused}
 
 /* ---------- Library ---------- */
 .ph-lpw{overflow:hidden}

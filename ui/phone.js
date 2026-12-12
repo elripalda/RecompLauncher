@@ -2184,6 +2184,21 @@
   function paint(node, html) {
     if (!node) return;
     if (node.childNodes.length) morph(node, html); else node.innerHTML = html;
+    watchMore(node);
+  }
+  // The spinner at the end of a long list (more rows coming) turns only while it's on screen. It sits
+  // below the fold of Catalog's All games, and the tabs either side of the one showing are kept drawn,
+  // so on Home, Catalog and Library it turned out of sight all the time: a quarter of a core with the
+  // phone untouched, until the launcher went idle a minute later.
+  // (Kept on the element too: a redraw puts its class back as the page's HTML has it.)
+  const moreIO = typeof IntersectionObserver === 'function' ? new IntersectionObserver((ents) => { for (const e of ents) { e.target.phNear = e.isIntersecting; e.target.classList.toggle('near', e.isIntersecting); } }) : null;
+  const moreSeen = new Set();
+  function watchMore(node) {
+    for (const x of moreSeen) if (!x.isConnected) { moreSeen.delete(x); if (moreIO) moreIO.unobserve(x); }
+    for (const x of node.querySelectorAll('.ph-gridmore')) {
+      if (!moreSeen.has(x)) { moreSeen.add(x); if (moreIO) moreIO.observe(x); else x.phNear = true; }
+      x.classList.toggle('near', !!x.phNear);
+    }
   }
   // Tabs off screen aren't drawn again on every change: they're marked, and drawn when they're about to
   // show (the tab's neighbours too, so a swipe never uncovers an old page), or when the phone is idle.
