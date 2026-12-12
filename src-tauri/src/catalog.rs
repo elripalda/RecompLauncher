@@ -243,21 +243,38 @@ fn list_url() -> String {
     }
 }
 
-/// The Android list as the launcher reads it: each game's release and version are its Android
-/// app's (`android_tag`, `android_version`), which can differ from its PC release. Installed games
-/// are then up to date or not by the same rules as on PC.
+/// The Android list as the launcher reads it: each game's release, version and size are its Android
+/// app's (`android_tag`, `android_version`, `android_size`), which can differ from its PC release.
+/// Installed games are then up to date or not by the same rules as on PC.
 fn android_view(mut v: Value) -> Value {
     for key in ["apps", "apps_min"] {
         let Some(list) = v.get_mut(key).and_then(Value::as_array_mut) else { continue };
         for e in list.iter_mut().filter_map(Value::as_object_mut) {
-            for (from, to) in [("android_tag", "tag"), ("android_version", "version")] {
+            for (from, to) in [("android_tag", "tag"), ("android_version", "version"), ("android_size", "size")] {
                 if let Some(x) = e.get(from).and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) {
                     e.insert(to.into(), Value::String(x));
                 }
             }
+            let text = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+            if let Some(x) = release_version(&text("android_tag"), &text("android_version")) {
+                e.insert("version".into(), Value::String(x));
+            }
         }
     }
     v
+}
+
+/// `android_version` is the version name inside the APK, which a developer can forget to bump: one
+/// game's v1.6 release held an APK still named "0.1.0-spike", so its Big Picture page (the installed
+/// release) and its phone page (the APK's name) told two different versions. When the name isn't part
+/// of the release's tag, the release's tag is the version (its number, as the list gives versions).
+fn release_version(tag: &str, ver: &str) -> Option<String> {
+    let key = |s: &str| s.trim().trim_start_matches(['v', 'V']).to_lowercase();
+    let (t, v) = (key(tag), key(ver));
+    if v.is_empty() || !t.chars().any(|c| c.is_ascii_digit()) || t.contains(&v) {
+        return None;
+    }
+    Some(tag.trim().trim_start_matches(['v', 'V']).to_string())
 }
 
 /// The game's APK in its release: the file the list's pattern names.
@@ -2077,6 +2094,16 @@ mod tests {
         assert_eq!((v["apps"][0]["tag"].as_str(), v["apps"][0]["version"].as_str()), (Some("v1.9-android"), Some("1.9")));
         assert_eq!((v["apps"][1]["tag"].as_str(), v["apps"][1]["version"].as_str()), (Some("v1"), Some("1")));
         assert_eq!(v["apps_min"][0]["tag"], "c1");
+        // The APK's size, and the release's number when the APK's own version name is out of step.
+        let v = android_view(serde_json::json!({ "apps": [
+            { "id": "s", "tag": "v1.6", "version": "1.6", "size": "8 MB", "android_tag": "v1.6", "android_version": "0.1.0-spike", "android_size": "124 MB" },
+            { "id": "r", "tag": "nightly", "version": "2.1", "android_tag": "nightly", "android_version": "2.1" },
+            { "id": "n", "tag": "v3.0", "version": "3.0", "android_tag": "v3.0", "android_version": "" },
+            { "id": "p", "tag": "v3.0", "version": "3.0", "size": "40 MB" } ] }));
+        assert_eq!((v["apps"][0]["version"].as_str(), v["apps"][0]["size"].as_str()), (Some("1.6"), Some("124 MB")));
+        assert_eq!(v["apps"][1]["version"], "2.1");
+        assert_eq!(v["apps"][2]["version"], "3.0");
+        assert_eq!((v["apps"][3]["version"].as_str(), v["apps"][3]["size"].as_str()), (Some("3.0"), Some("40 MB")));
         // The APK the pattern names, never another file.
         let a = |n: &str| Asset { name: n.into(), size: 1, digest: None, browser_download_url: format!("https://x/{n}"), url: None };
         let files = [a("Game-1.9-windows.zip"), a("Game-1.9-arm64.apk"), a("Game-1.9-x86.apk")];
