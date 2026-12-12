@@ -76,9 +76,8 @@ test('reviews: written in the phone\'s own sheet, read on the page, and asked ab
 });
 
 test('Settings: Accessibility between Storage and About, Optimization mode, Refresh Catalog and Check for Game Updates', () => {
-  const set = slice(phone, '  function viewSettings()', '  const VIEW = {');
-  const at = (k) => set.indexOf(`data-key="${k}"`);
-  assert.ok(at('stor') < at('ease') && at('ease') < at('about'));
+  const set = slice(phone, '  const SET_GROUPS = [', '  const VIEW = {');
+  assert.match(set, /SET_SPLIT = \[\['look', 'covers', 'bp'\], \['cat', 'stor'\], \['ease', 'help', 'about'\]\]/);
   assert.match(set, /t\('Optimization Mode'\)/);
   assert.doesNotMatch(phone, /t\('Performance mode'\)/);
   assert.match(set, /t\('Hide AI-assisted Recomps'\)/);
