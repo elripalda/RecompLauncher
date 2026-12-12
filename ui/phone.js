@@ -683,7 +683,7 @@
     const rest = known.filter((x) => !x.copies);
     const copies = withSaves.reduce((n, x) => n + x.copies, 0), size = withSaves.reduce((n, x) => n + x.size, 0);
     const inCloud = known.filter((x) => x.cloudOn === true).length;
-    const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024;
+    const used = acc.used || 0, quota = acc.quota;
     const meter = (frac, cls) => { const on = frac > 0 ? Math.max(1, Math.round(Math.min(1, frac) * 16)) : 0; return `<div class="ph-meter ${cls}">${Array.from({ length: 16 }, (_, i) => `<i${i < on ? ' class="on"' : ''} style="animation-delay:${i * 25}ms"></i>`).join('')}</div>`; };
     const access = known.length && P.files === false
       ? `<div class="ph-panel ph-svacc" data-key="acc"><span class="ph-svi">${ic('key', 's')}</span><div class="ph-col ph-grow"><b>${esc(t('Allow All Files Access'))}</b><span class="ph-mut">${esc(t('Android asks first. Allow it once and the launcher can copy your games\' saves.'))}</span><button type="button" class="ph-btn pri sm ph-press" data-act="files">${esc(t('Open Settings'))}</button></div></div>` : '';
@@ -1263,7 +1263,7 @@
     const mr = S.myReports, reviews = mr && Array.isArray(mr.list) ? mr.list.length : Array.isArray(mr) ? mr.length : 0;
     // Each number opens what it counts.
     const stats = [[Object.keys(S.library).length, t('games'), 'data-tab="library"'], [savedHere().length, t('saved'), 'data-tab="library"'], [reviews, t('reviews'), 'data-act="my-revs"']];
-    const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024, pct = Math.min(100, Math.round((used / quota) * 100));
+    const used = acc.used || 0, quota = acc.quota, pct = Math.min(100, Math.round((used / quota) * 100));
     const all = ui().cloud_all === true;
     const link = (icon, title, sub, attr) => `<button type="button" class="ph-srow ph-press" ${attr}>${ic(icon, 's')}<div class="t"><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
     // With a gamer profile: their card on top, and their name and picture changed right here.
@@ -3159,7 +3159,7 @@
     const known = (o.games || []).map((x) => ({ ...x, a: appOf(x.id) })).filter((x) => x.a && x.known !== false);
     const withSaves = known.filter((x) => x.copies).sort((x, y) => ((y.newest || {}).when || 0) - ((x.newest || {}).when || 0));
     const rest = known.filter((x) => !x.copies);
-    const used = acc.used || 0, quota = acc.quota || 150 * 1024 * 1024;
+    const used = acc.used || 0, quota = acc.quota;
     const access = known.length && P.files === false ? `<button type="button" class="ph-bprow ph-press" data-act="files" data-key="sv-acc">${ic('key', 's')}<span class="ph-col ph-grow"><span>${esc(t('Allow All Files Access'))}</span><small>${esc(t('Android asks first. Allow it once and the launcher can copy your games\' saves.'))}</small></span></button>` : '';
     const cloud = acc.signedIn
       ? `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(t('Back Up to the Cloud'))}</span><small>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</small></span>${sw('cloudall', ui().cloud_all === true)}</div>`

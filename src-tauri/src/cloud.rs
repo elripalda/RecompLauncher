@@ -52,6 +52,43 @@ struct Account {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     sealed: String,
     user: User,
+    /// The cloud space the website last gave for this account: shown before the site answers and
+    /// while it can't be reached. None until it has said.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    space: Option<Space>,
+}
+
+/// An account's cloud space in bytes, as the website gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+struct Space {
+    used: u64,
+    quota: u64,
+}
+
+/// The free cloud space, shown until the website has given this account's own (a supporter's is
+/// bigger).
+const FREE_SPACE: u64 = 300 * 1024 * 1024;
+
+/// The cloud space in the website's answer about the account, when it gives both figures.
+fn space_in(v: &Value) -> Option<Space> {
+    let used = v.pointer("/saves/used").and_then(Value::as_u64)?;
+    let quota = v.pointer("/saves/quota").and_then(Value::as_u64)?;
+    Some(Space { used, quota })
+}
+
+/// What account_state says for a signed-in account: who it is, and its cloud space as the website
+/// last gave it (or the free space before it has), so the window never guesses a size.
+fn account_answer(a: &Account) -> Value {
+    let s = a.space.unwrap_or(Space { used: 0, quota: FREE_SPACE });
+    json!({"signedIn": true, "user": a.user, "used": s.used, "quota": s.quota})
+}
+
+/// The same when the website couldn't be asked: marked offline, with why.
+fn offline_answer(a: &Account, why: &str) -> Value {
+    let mut v = account_answer(a);
+    v["offline"] = json!(true);
+    v["why"] = json!(why);
+    v
 }
 
 fn file(dir: &Path) -> PathBuf {
@@ -637,7 +674,7 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
     let st = app.state::<App>();
     let Some(a) = load(&st.dir) else { return Ok(json!({"signedIn": false})) };
     if !fresh {
-        return Ok(json!({"signedIn": true, "user": a.user}));
+        return Ok(account_answer(&a));
     }
     // No answer: the account shows as offline, and the site is asked again later (see net.rs).
     let r = get(&app, &[("a", "me")]).await;
@@ -653,12 +690,14 @@ pub async fn account_state(app: AppHandle, fresh: bool) -> Res<Value> {
             if user.uid.is_empty() {
                 user.uid = a.user.uid.clone();
             }
-            store(&st.dir, Some(&Account { token: a.token, user: user.clone(), ..Default::default() }));
-            Ok(json!({"signedIn": true, "user": user, "used": v.pointer("/saves/used"), "quota": v.pointer("/saves/quota")}))
+            // An answer without the figures keeps the last ones.
+            let kept = Account { token: a.token, user, space: space_in(&v).or(a.space), ..Default::default() };
+            store(&st.dir, Some(&kept));
+            Ok(account_answer(&kept))
         }
-        Err(Error::Net(_)) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
+        Err(Error::Net(_)) => Ok(offline_answer(&a, &why)),
         Err(e) if !signed_in(&st.dir) => Err(e),
-        Err(_) => Ok(json!({"signedIn": true, "user": a.user, "offline": true, "why": why})),
+        Err(_) => Ok(offline_answer(&a, &why)),
     }
 }
 
@@ -2597,6 +2636,52 @@ mod account_tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    const MIB: u64 = 1024 * 1024;
+
+    #[test]
+    fn an_account_the_website_has_not_measured_yet_shows_the_free_space() {
+        let v = account_answer(&Account { token: "t".into(), ..Default::default() });
+        assert_eq!((v["used"].as_u64(), v["quota"].as_u64()), (Some(0), Some(300 * MIB)));
+    }
+
+    #[test]
+    fn an_account_shows_the_space_the_website_last_gave_it() {
+        let a = Account { token: "t".into(), space: Some(Space { used: 5 * MIB, quota: 1200 * MIB }), ..Default::default() };
+        let v = account_answer(&a);
+        assert_eq!((v["used"].as_u64(), v["quota"].as_u64()), (Some(5 * MIB), Some(1200 * MIB)));
+    }
+
+    #[test]
+    fn offline_an_account_still_shows_its_last_space() {
+        let a = Account { token: "t".into(), space: Some(Space { used: 7 * MIB, quota: 600 * MIB }), ..Default::default() };
+        let v = offline_answer(&a, "recomplauncher.com was slow or busy");
+        assert_eq!(v["offline"], json!(true));
+        assert_eq!((v["used"].as_u64(), v["quota"].as_u64()), (Some(7 * MIB), Some(600 * MIB)));
+    }
+
+    #[test]
+    fn the_websites_space_is_read_only_when_it_gives_both_figures() {
+        assert_eq!(space_in(&json!({"saves": {"used": 5, "quota": 9}})), Some(Space { used: 5, quota: 9 }));
+        assert_eq!(space_in(&json!({"saves": {"used": 5}})), None);
+        assert_eq!(space_in(&json!({"account": {"uid": "1"}})), None);
+    }
+
+    #[test]
+    fn the_space_is_kept_with_the_sign_in() {
+        let dir = AccountDir::new();
+        let a = Account { token: "t".into(), space: Some(Space { used: MIB, quota: 300 * MIB }), ..Default::default() };
+        store(&dir.0, Some(&a));
+        assert_eq!(load(&dir.0).and_then(|a| a.space), Some(Space { used: MIB, quota: 300 * MIB }));
+    }
+
+    #[test]
+    fn a_sign_in_saved_by_an_older_version_shows_the_free_space() {
+        let dir = AccountDir::new();
+        std::fs::write(file(&dir.0), r#"{"token":"old-token","user":{"uid":"1","username":"Player"}}"#).unwrap();
+        let a = load(&dir.0).expect("still signed in");
+        assert_eq!(account_answer(&a)["quota"].as_u64(), Some(300 * MIB));
     }
 
     /// What the badge above Play gets for this game, for whoever is signed in now (nothing synced).
