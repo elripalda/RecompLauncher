@@ -167,7 +167,15 @@
   // Android and the web engine drawing this (Android System WebView), for telling what a phone has.
   const engine = () => { const u = navigator.userAgent, a = /Android ([\d.]+)/.exec(u), c = /Chrome\/(\d+)/.exec(u); return [a ? 'Android ' + a[1] : '', c ? tf('web engine {n}', { n: c[1] }) : ''].filter(Boolean).join(' · '); };
   // A light tick under the finger, when the player wants them.
-  const buzz = (kind = 'tap') => { if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind }).catch(() => {}); };
+  // In Big Picture each buzz in the hand comes with the sound the TV-style Big Picture makes for it
+  // (tv.js sfx, under the same Sounds switch): a move, a section, opening something, going back,
+  // picking. The phone's Big Picture made none.
+  const BP_SFX = { tick: 'move', tab: 'tab', open: 'open', back: 'back', tap: 'select' };
+  const bpSound = (n) => { if (bp && n && window.tvSfx) window.tvSfx(n); };
+  const buzz = (kind = 'tap') => {
+    bpSound(BP_SFX[kind]);
+    if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind }).catch(() => {});
+  };
 
   // A picture that has loaded before shows at once instead of fading in again.
   const SEEN = new Set();
@@ -2691,6 +2699,7 @@
     buzz(on ? 'on' : 'off');
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
+    if (key === 'sounds') return saveSettings({ sounds: on }, true);
     // A handheld's second screen (second.js): on unless turned off.
     if (key === 'second') return saveUi({ second_screen: on ? '' : 'off' }, true);
     if (key === 'padtv') return save('pad_tv', on);
@@ -3546,6 +3555,7 @@
       ${go('pad', t('Controller Test'), t('The last buttons you pressed, and any press that came in twice'), 'data-bp="padtest" data-key="s-padtest"')}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
+      ${S.noSound ? '' : row(t('Sounds'), t('The start-up sound and a soft click as you move around'), 'sounds', S.settings.sounds !== false)}
       ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
       ${head('cat', t('Catalog and Updates'))}
       ${row(t('Hide AI-assisted Recomps'), t('They won\'t show in the Catalog'), 'hideai', !!S.settings.hide_ai)}
@@ -3985,7 +3995,9 @@
     // Under the start-up screen, when it's still up.
     el.ui.insertBefore(box, el.boot);
     Object.assign(el, { bp: box, bpbg: box.firstChild, bpin: box.lastChild });
-    buzz();
+    // Coming in plays the start-up sound, as the TV-style Big Picture does, not a pick.
+    bpSound('boot');
+    if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind: 'tap' }).catch(() => {});
     if (!still()) await wait(200);
     if (!bp || el.bp !== box) return;
     root.classList.add('ph-bpon');
