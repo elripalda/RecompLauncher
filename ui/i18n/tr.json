@@ -2024,6 +2024,8 @@
  "How big the covers are in the Library grid": "Kitaplık ızgarasında kapakların ne kadar büyük olduğu",
  "Your Picture|backdrop": "Kendi Resmin",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Ana sayfa ve Kitaplığın arkasında: başlatıcının renklerinde hareketli bir arka plan, üzerinde olduğun oyunun resmi ya da kendi resmin",
+ "Choose a Game": "Oyun Seç",
+ "Installed · Choose a Game": "Yüklü · Oyun Seç",
  "That setting isn't a slider.": "Bu ayar bir kaydırıcı değil.",
  "That isn't a number.": "Bu bir sayı değil.",
  "This goes with your review": "Değerlendirmenizle birlikte gönderilir",
@@ -4002,6 +4004,9 @@
  "Which Edition Do You Have?": "Hangi baskıya sahipsin?",
  "Your edition": "Senin baskın",
  "{list} or {last}": "{list} veya {last}",
- "Choose a Game": "Oyun Seç",
- "Installed · Choose a Game": "Yüklü · Oyun Seç"
+ "Cover Flow Layout": "Cover Flow Düzeni",
+ "How the games either side of the one in front are laid out": "Öndeki oyunun iki yanındaki oyunların nasıl dizildiği",
+ "Open|layout": "Açık",
+ "Flat|layout": "Düz",
+ "Arc|layout": "Yay"
 }

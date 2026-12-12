@@ -2024,6 +2024,8 @@
  "How big the covers are in the Library grid": "라이브러리 그리드에서 커버의 크기",
  "Your Picture|backdrop": "내 이미지",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "홈과 라이브러리 뒤: 런처 색상으로 움직이는 배경, 선택한 게임의 이미지, 또는 내 이미지",
+ "Choose a Game": "게임 선택",
+ "Installed · Choose a Game": "설치됨 · 게임 선택",
  "That setting isn't a slider.": "그 설정은 슬라이더가 아닙니다.",
  "That isn't a number.": "숫자가 아닙니다.",
  "This goes with your review": "리뷰와 함께 보내는 정보",
@@ -4002,6 +4004,9 @@
  "Which Edition Do You Have?": "어떤 에디션을 가지고 있나요?",
  "Your edition": "내 에디션",
  "{list} or {last}": "{list} 또는 {last}",
- "Choose a Game": "게임 선택",
- "Installed · Choose a Game": "설치됨 · 게임 선택"
+ "Cover Flow Layout": "Cover Flow 배치",
+ "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
+ "Open|layout": "펼침",
+ "Flat|layout": "평면",
+ "Arc|layout": "아치"
 }

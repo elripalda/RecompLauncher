@@ -2025,6 +2025,8 @@
  "How big the covers are in the Library grid": "Насколько крупные обложки в сетке библиотеки",
  "Your Picture|backdrop": "Своё изображение",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "За Главной и библиотекой: движущийся фон в цветах лаунчера, картинка выбранной игры или своё изображение",
+ "Choose a Game": "Выберите игру",
+ "Installed · Choose a Game": "Установлено · Выберите игру",
  "That isn't a number.": "Это не число.",
  "This goes with your review": "К отзыву прикрепится",
  "The game's log goes too. Only the game's developer sees it.": "Лог игры тоже прикрепится. Его видит только разработчик игры.",
@@ -4003,6 +4005,9 @@
  "Which Edition Do You Have?": "Какое у вас издание?",
  "Your edition": "Ваше издание",
  "{list} or {last}": "{list} или {last}",
- "Choose a Game": "Выберите игру",
- "Installed · Choose a Game": "Установлено · Выберите игру"
+ "Cover Flow Layout": "Расположение Cover Flow",
+ "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
+ "Open|layout": "Открытый",
+ "Flat|layout": "Плоский",
+ "Arc|layout": "Дуга"
 }

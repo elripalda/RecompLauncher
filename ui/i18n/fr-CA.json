@@ -877,6 +877,8 @@
  "How big the covers are in the Library grid": "La taille des jaquettes dans la grille de la bibliothèque",
  "Your Picture|backdrop": "Votre image",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Derrière l'Accueil et la bibliothèque : un arrière-plan animé aux couleurs du lanceur, l'image du jeu sélectionné ou une image à vous",
+ "Choose a Game": "Choisir un jeu",
+ "Installed · Choose a Game": "Installé · Choisir un jeu",
  "No Ranked points yet": "Pas encore de points compétitifs",
  "Last unlock: {title}, {when}": "Dernier déblocage : {title}, {when}",
  "Tester": "Testeur",
@@ -1707,6 +1709,9 @@
  "Which Edition Do You Have?": "Quelle édition avez-vous?",
  "Your edition": "Votre édition",
  "{list} or {last}": "{list} ou {last}",
- "Choose a Game": "Choisir un jeu",
- "Installed · Choose a Game": "Installé · Choisir un jeu"
+ "Cover Flow Layout": "Disposition de Cover Flow",
+ "How the games either side of the one in front are laid out": "Comment les jeux de chaque côté de celui à l'avant sont disposés",
+ "Open|layout": "Ouvert",
+ "Flat|layout": "À plat",
+ "Arc|layout": "Arc"
 }

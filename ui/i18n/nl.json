@@ -2024,6 +2024,8 @@
  "How big the covers are in the Library grid": "Hoe groot de covers in het bibliotheekraster zijn",
  "Your Picture|backdrop": "Je eigen afbeelding",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Achter Start en de bibliotheek: een bewegende achtergrond in de kleuren van de launcher, de afbeelding van de game waar je op staat, of een eigen afbeelding",
+ "Choose a Game": "Kies een game",
+ "Installed · Choose a Game": "Geïnstalleerd · Kies een game",
  "That setting isn't a slider.": "Die instelling is geen schuifregelaar.",
  "That isn't a number.": "Dat is geen getal.",
  "This goes with your review": "Dit gaat mee met je beoordeling",
@@ -4002,6 +4004,9 @@
  "Which Edition Do You Have?": "Welke editie heb je?",
  "Your edition": "Jouw editie",
  "{list} or {last}": "{list} of {last}",
- "Choose a Game": "Kies een game",
- "Installed · Choose a Game": "Geïnstalleerd · Kies een game"
+ "Cover Flow Layout": "Cover Flow-indeling",
+ "How the games either side of the one in front are laid out": "Hoe de games aan weerszijden van de voorste worden neergezet",
+ "Open|layout": "Open",
+ "Flat|layout": "Plat",
+ "Arc|layout": "Boog"
 }

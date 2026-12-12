@@ -2024,6 +2024,8 @@
  "How big the covers are in the Library grid": "ขนาดของหน้าปกในตารางคลัง",
  "Your Picture|backdrop": "รูปภาพของคุณ",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "ด้านหลังหน้าแรกและคลัง: พื้นหลังเคลื่อนไหวในสีของตัวเปิดเกม ภาพของเกมที่คุณเลือกอยู่ หรือรูปภาพของคุณเอง",
+ "Choose a Game": "เลือกเกม",
+ "Installed · Choose a Game": "ติดตั้งแล้ว · เลือกเกม",
  "That setting isn't a slider.": "การตั้งค่านี้ไม่ใช่แถบเลื่อน",
  "That isn't a number.": "นั่นไม่ใช่ตัวเลข",
  "This goes with your review": "แนบไปกับรีวิวของคุณ",
@@ -4002,6 +4004,9 @@
  "Which Edition Do You Have?": "คุณมีฉบับไหน?",
  "Your edition": "ฉบับของคุณ",
  "{list} or {last}": "{list} หรือ {last}",
- "Choose a Game": "เลือกเกม",
- "Installed · Choose a Game": "ติดตั้งแล้ว · เลือกเกม"
+ "Cover Flow Layout": "รูปแบบ Cover Flow",
+ "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
+ "Open|layout": "แบบเปิด",
+ "Flat|layout": "แบบแบน",
+ "Arc|layout": "แบบโค้ง"
 }

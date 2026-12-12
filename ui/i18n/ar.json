@@ -2025,6 +2025,8 @@
  "How big the covers are in the Library grid": "حجم الأغلفة في شبكة المكتبة",
  "Your Picture|backdrop": "صورتك",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "خلف الرئيسية والمكتبة: خلفية متحركة بألوان المشغل، أو صورة اللعبة التي تقف عليها، أو صورة من اختيارك",
+ "Choose a Game": "اختر لعبة",
+ "Installed · Choose a Game": "مثبتة · اختر لعبة",
  "That isn't a number.": "هذا ليس رقمًا.",
  "This goes with your review": "يُرسل مع مراجعتك",
  "The game's log goes too. Only the game's developer sees it.": "يُرسل سجل اللعبة أيضًا. لا يراه إلا مطور اللعبة.",
@@ -4003,6 +4005,9 @@
  "Which Edition Do You Have?": "أي طبعة لديك؟",
  "Your edition": "طبعتك",
  "{list} or {last}": "{list} أو {last}",
- "Choose a Game": "اختر لعبة",
- "Installed · Choose a Game": "مثبتة · اختر لعبة"
+ "Cover Flow Layout": "تخطيط Cover Flow",
+ "How the games either side of the one in front are laid out": "كيف تُرتَّب الألعاب على جانبي اللعبة التي في المقدمة",
+ "Open|layout": "مفتوح",
+ "Flat|layout": "مسطّح",
+ "Arc|layout": "قوس"
 }

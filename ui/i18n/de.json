@@ -2024,6 +2024,8 @@
  "How big the covers are in the Library grid": "Wie groß die Cover im Bibliotheksraster sind",
  "Your Picture|backdrop": "Dein Bild",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Hinter Startseite und Bibliothek: ein bewegter Hintergrund in den Farben des Launchers, das Bild des Spiels, auf dem du gerade bist, oder ein eigenes Bild",
+ "Choose a Game": "Spiel auswählen",
+ "Installed · Choose a Game": "Installiert · Spiel auswählen",
  "That setting isn't a slider.": "Diese Einstellung ist kein Regler.",
  "That isn't a number.": "Das ist keine Zahl.",
  "This goes with your review": "Das wird mit deiner Bewertung gesendet",
@@ -4002,6 +4004,9 @@
  "Which Edition Do You Have?": "Welche Edition hast du?",
  "Your edition": "Deine Edition",
  "{list} or {last}": "{list} oder {last}",
- "Choose a Game": "Spiel auswählen",
- "Installed · Choose a Game": "Installiert · Spiel auswählen"
+ "Cover Flow Layout": "Cover-Flow-Anordnung",
+ "How the games either side of the one in front are laid out": "Wie die Spiele links und rechts vom vorderen angeordnet sind",
+ "Open|layout": "Offen",
+ "Flat|layout": "Flach",
+ "Arc|layout": "Bogen"
 }

@@ -2085,6 +2085,8 @@
  "How big the covers are in the Library grid": "Ảnh bìa lớn cỡ nào trong lưới Thư viện",
  "Your Picture|backdrop": "Hình của bạn",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "Phía sau Trang chủ và Thư viện: nền chuyển động theo màu của trình khởi chạy, ảnh của trò chơi bạn đang chọn, hoặc hình của riêng bạn",
+ "Choose a Game": "Chọn trò chơi",
+ "Installed · Choose a Game": "Đã cài đặt · Chọn trò chơi",
  "Also used by {action}": "Cũng được dùng cho {action}",
  "Reset to Default": "Đặt lại về mặc định",
  "On GitLab": "Trên GitLab",
@@ -4123,6 +4125,9 @@
  "Which Edition Do You Have?": "Bạn có ấn bản nào?",
  "Your edition": "Ấn bản của bạn",
  "{list} or {last}": "{list} hoặc {last}",
- "Choose a Game": "Chọn trò chơi",
- "Installed · Choose a Game": "Đã cài đặt · Chọn trò chơi"
+ "Cover Flow Layout": "Bố cục Cover Flow",
+ "How the games either side of the one in front are laid out": "Cách xếp các trò chơi ở hai bên trò chơi phía trước",
+ "Open|layout": "Mở rộng",
+ "Flat|layout": "Phẳng",
+ "Arc|layout": "Hình cung"
 }

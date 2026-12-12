@@ -2025,6 +2025,8 @@
  "How big the covers are in the Library grid": "游戏库网格中封面的大小",
  "Your Picture|backdrop": "自己的图片",
  "Behind Home and the Library: a moving backdrop in the launcher's colors, the art of the game you're on, or a picture of your own": "主页和游戏库的背景：使用启动器配色的动态背景、当前所选游戏的图片，或你自己的图片",
+ "Choose a Game": "选择游戏",
+ "Installed · Choose a Game": "已安装 · 选择游戏",
  "That isn't a number.": "这不是数字。",
  "This goes with your review": "随评价一起发送",
  "The game's log goes too. Only the game's developer sees it.": "游戏日志也会一起发送。只有该游戏的开发者能看到。",
@@ -4003,6 +4005,9 @@
  "Which Edition Do You Have?": "你拥有哪个版本？",
  "Your edition": "你的版本",
  "{list} or {last}": "{list}或{last}",
- "Choose a Game": "选择游戏",
- "Installed · Choose a Game": "已安装 · 选择游戏"
+ "Cover Flow Layout": "Cover Flow 布局",
+ "How the games either side of the one in front are laid out": "最前面那款游戏两侧的游戏如何排列",
+ "Open|layout": "展开",
+ "Flat|layout": "平铺",
+ "Arc|layout": "弧形"
 }
