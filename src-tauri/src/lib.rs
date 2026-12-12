@@ -7436,6 +7436,13 @@ fn resume_game(app: AppHandle) {
 
 #[tauri::command(async)]
 fn stop(st: State<'_, App>, id: String) {
+    stop_game(&st, &id);
+}
+
+/// Closes a running game. One game of a recomp that carries several runs as its recomp (Play starts
+/// the recomp), so that's whose stop it takes, whichever id the window gives.
+fn stop_game(st: &App, id: &str) {
+    let id = recomp_of(st, id);
     if let Some(tx) = st.running.lock().unwrap().remove(&id) {
         let _ = tx.send(());
     }
@@ -12284,6 +12291,30 @@ mod second_launch_tests {
         assert!(kept_for_later(false, &launch("b")));
         assert_eq!(handled(), vec![launch("b")]);
         assert!(handled().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod stop_tests {
+    use super::*;
+
+    #[test]
+    fn closing_one_game_of_several_stops_the_recomp_it_runs_in() {
+        let dir = std::env::temp_dir().join(format!("rl-stop-one-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack = dir.join("pack");
+        std::fs::create_dir_all(&pack).unwrap();
+        let file = r#"{ "format": 1, "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }] }"#;
+        std::fs::write(pack.join("recomplauncher.json"), file).unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("pack".into(), Installed { id: "pack".into(), path: pack, tag: "v1".into(), ..Default::default() });
+        let st = tests::app_in(&dir, lib);
+        // Play runs one game of several as its recomp, so that's whose stop it keeps.
+        let (tx, mut rx) = tokio::sync::oneshot::channel();
+        st.running.lock().unwrap().insert("pack".into(), tx);
+        stop_game(&st, "pack--one");
+        assert!(rx.try_recv().is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
 
