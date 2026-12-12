@@ -346,7 +346,17 @@ pub static MINE_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The recomps the player added themselves, as catalog entries.
 pub fn mine(dir: &Path) -> Vec<Value> {
-    std::fs::read(mine_file(dir)).ok().and_then(|b| serde_json::from_slice::<Vec<Value>>(&b).ok()).unwrap_or_default()
+    mine_whole(dir).unwrap_or_default()
+}
+
+/// The player's own recomps, or None when the file is there but couldn't be read (or read whole):
+/// unlike no file at all, that answer mustn't be kept as if the player had none (cached_catalog).
+pub fn mine_whole(dir: &Path) -> Option<Vec<Value>> {
+    match std::fs::read(mine_file(dir)) {
+        Ok(b) => serde_json::from_slice::<Vec<Value>>(&b).ok(),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 /// Written to a new file that then takes the old one's place, so a launcher closed (or updated)
@@ -356,17 +366,52 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
     let f = mine_file(dir);
     let tmp = f.with_extension(format!("json.{}-{}.tmp", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
     std::fs::write(&tmp, serde_json::to_vec_pretty(list).unwrap_or_default())?;
-    std::fs::rename(&tmp, &f)
+    std::fs::rename(&tmp, &f)?;
+    merged_changed(dir);
+    Ok(())
+}
+
+/// Counts the launcher's own changes to what `with_mine` reads besides the list file, by data
+/// folder: the player's own recomps and a project's archived state. Two writes within the file
+/// system's clock step (a few milliseconds on Linux) can leave a file with the same time and size,
+/// so this is what tells the shared list (ListStamp) that they changed.
+static MERGED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, u64>>> = std::sync::LazyLock::new(Default::default);
+
+fn merged_changed(dir: &Path) {
+    *MERGED.lock().unwrap_or_else(|e| e.into_inner()).entry(dir.to_path_buf()).or_default() += 1;
+}
+
+/// What the merged list (`with_mine` over the list on disk) is made from, as it stands: the list
+/// file and the player's own recomps' file (each by its time and size, which also catches a file
+/// written from outside), and the launcher's own changes (MERGED). The same stamp, the same list.
+#[derive(PartialEq, Debug)]
+pub struct ListStamp {
+    list: Option<(SystemTime, u64)>,
+    mine: Option<(SystemTime, u64)>,
+    changes: u64,
+}
+
+impl ListStamp {
+    pub fn of(dir: &Path) -> ListStamp {
+        let at = |f: PathBuf| std::fs::metadata(f).ok().and_then(|m| Some((m.modified().ok()?, m.len())));
+        // Read first: a change counted while the files are looked at builds the list again next time.
+        let changes = MERGED.lock().unwrap_or_else(|e| e.into_inner()).get(dir).copied().unwrap_or(0);
+        ListStamp { list: at(list_file(dir)), mine: at(mine_file(dir)), changes }
+    }
 }
 
 /// The catalog with the player's own recomps added after it. One the catalog lists under the same
 /// id is the catalog's; one whose repo it lists under another id stays too, so a copy the player
 /// has keeps its page and updates until it moves over to the catalog's (merge_mine in lib.rs).
-pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
+pub fn with_mine(dir: &Path, cat: Value) -> Value {
+    with_these(dir, cat, mine(dir))
+}
+
+/// with_mine, with the player's own recomps already read (`list`).
+pub fn with_these(dir: &Path, mut cat: Value, list: Vec<Value>) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     crate::boot::from_catalog(&mut cat);
-    let list = mine(dir);
     if list.is_empty() {
         return with_known_project_status(dir, cat);
     }
@@ -1236,7 +1281,10 @@ async fn github_archived(http: &reqwest::Client, dir: &Path, repo: &str, api: &s
         let archived = v.get("archived")?.as_bool()?;
         let file = github_status_file(dir, repo);
         save(&file, &serde_json::json!({"archived": archived}));
-        ARCHIVED_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(file, Some(archived));
+        let was = ARCHIVED_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(file, Some(archived));
+        if was != Some(Some(archived)) {
+            merged_changed(dir);
+        }
         Some(archived)
     };
     read.await.or_else(|| github_archived_on_disk(dir, repo))

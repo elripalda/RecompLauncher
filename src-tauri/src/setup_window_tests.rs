@@ -31,6 +31,7 @@ impl Fixture {
             overlay_open: AtomicBool::new(false),
             looked: Mutex::default(),
             headless: AtomicBool::new(false),
+            list: Mutex::default(),
         })
     }
 
