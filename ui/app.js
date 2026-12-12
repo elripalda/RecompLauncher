@@ -4044,7 +4044,14 @@ async function keepEdition(id, ed, gid) {
   delete S.setup[full];
   await loadGameSets();
   S.gameSetsV = (S.gameSetsV || 0) + 1;
-  return subOf(id) ? full : id;
+  if (subOf(id)) return full;
+  // A recomp that is only this game keeps its id, so what was read for the edition before goes:
+  // its saves were still listed, beside buttons that act on this one's.
+  savesChanged(id);
+  delete S.saveNext[id];
+  loadSaveStatus(id);
+  if (window.achAgain) window.achAgain(id);
+  return id;
 }
 // What switching away from the edition played drops (once the new one is set up), said before the player picks.
 function editionWarn(id, ed) {
