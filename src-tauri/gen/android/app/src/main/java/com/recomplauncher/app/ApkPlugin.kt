@@ -75,20 +75,33 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   private fun sha256(bytes: ByteArray): String =
     MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
+  // The certificates an app is signed with, as SHA-256 hex. Android 9 and later give them in
+  // signingInfo (every key the app has rotated through, or all of its signers); the older
+  // signatures list is read when signingInfo is empty.
   @Suppress("DEPRECATION")
   private fun signers(info: PackageInfo?): List<String> {
     if (info == null) return emptyList()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-      val s = info.signingInfo ?: return emptyList()
-      val list = if (s.hasMultipleSigners()) s.apkContentsSigners else s.signingCertificateHistory
-      return list?.map { sha256(it.toByteArray()) } ?: emptyList()
+      val s = info.signingInfo
+      val list = if (s == null) null else if (s.hasMultipleSigners()) s.apkContentsSigners else s.signingCertificateHistory
+      if (!list.isNullOrEmpty()) return list.map { sha256(it.toByteArray()) }
     }
     return info.signatures?.map { sha256(it.toByteArray()) } ?: emptyList()
   }
 
+  // For an installed app: Android 9 and later fill signingInfo with GET_SIGNING_CERTIFICATES.
   private fun flags(): Int =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES
     else @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
+
+  // For a downloaded APK file: Android 9 and 10 only read a file's certificates when GET_SIGNATURES
+  // is asked for, so GET_SIGNING_CERTIFICATES alone came back with no signer and every checked game
+  // was turned down as "signed by someone else" on those phones. Asking for both reads them on
+  // every version (and fills signingInfo too).
+  @Suppress("DEPRECATION")
+  private fun archiveFlags(): Int =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+    else PackageManager.GET_SIGNATURES
 
   private fun versionCode(info: PackageInfo): Long =
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode
@@ -104,7 +117,7 @@ class ApkPlugin(private val activity: Activity) : Plugin(activity) {
   fun read(invoke: Invoke) {
     val args = invoke.parseArgs(ApkFileArgs::class.java)
     offScreen(invoke) {
-      val info = pm.getPackageArchiveInfo(args.path, flags())
+      val info = pm.getPackageArchiveInfo(args.path, archiveFlags())
       if (info == null) {
         invoke.reject("That file isn't an Android app.")
         return@offScreen

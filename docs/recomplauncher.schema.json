@@ -396,7 +396,7 @@
         "keeps_copy": {
           "type": "boolean",
           "default": false,
-          "description": "Your step keeps what it needs from the copy in your build folder (the first folders.game) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
+          "description": "Your step keeps what it needs from the copy in your build folder (its folders.game: of a list, the first entry whose if exists) and can run again from there without it. With the copy gone, the launcher runs it again leaving out every argument (and prepare.env value) with {input:game} in it, so write the copy as one argument (--game={input:game}). List done too."
         },
         "options": {
           "type": "array",
@@ -523,14 +523,14 @@
     },
     "folders": {
       "type": "object",
-      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the first entry is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
+      "description": "Named places, under {install} or {data}, that actions open or clear. The launcher itself uses game (the entry that applies is the keeps_copy build folder), logs (the newest .log there goes with a crash report) and mods (opened by an Open Mods Folder action). Saves to back up go in the top-level saves, not here.",
       "additionalProperties": {
         "$ref": "#/definitions/places"
       }
     },
     "exit_codes": {
       "type": "object",
-      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash.",
+      "description": "Exit code (as a string) to the message shown to the player. \"ok\" instead of a message: the game closes with that code when it's quit normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has 128 plus the signal's number (\"139\" for a segmentation fault).",
       "additionalProperties": {
         "type": "string"
       }
@@ -763,7 +763,7 @@
       "type": "array",
       "minItems": 2,
       "maxItems": 32,
-      "description": "Several games in one release (a whole series). Each gets its own tile, play time, achievements and shortcuts; the install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
+      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
       "items": {
         "type": "object",
         "required": [
@@ -787,7 +787,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Added after start.args when this game is played. {input:id} is filled with this game's file; an argument whose file isn't chosen is left out. None: Play opens your own menu, and the tile says to pick the game there."
+            "description": "Added after start.args when this game is played. Filled in as start.args are: the paths ({data}, {install} and the rest) and {input:id} with this game's file; an argument whose file isn't chosen is left out. None: Play opens your own menu, and the tile says to pick the game there."
           },
           "title_id": {
             "type": "string",
@@ -804,7 +804,12 @@
           "console": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,12}$",
-            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page."
+            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
+          },
+          "edition_of": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,16}$",
+            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
           },
           "saves": {
             "type": "array",

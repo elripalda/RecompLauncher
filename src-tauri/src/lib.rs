@@ -108,6 +108,7 @@ mod update_check_tests;
 pub mod usage;
 pub mod webview_crash;
 mod webview_end;
+mod wrong_info;
 pub mod win;
 pub mod autostart;
 #[cfg(windows)]
@@ -571,17 +572,25 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     // one most like what they had, or they're asked once, with the usual pick first.
     let choices = if os_new { assets::choices(&named, os, arch, None) } else { assets::choices(&rel.assets, os, arch, pattern) };
     let all = if os_new { assets::all_for(&named, os, arch, None) } else { assets::all_for(&rel.assets, os, arch, pattern) };
-    // Kinds of build, 32-bit or not alike: a 32-bit copy alone isn't worth asking about (Change Build has it).
-    let forms = all.iter().map(|a| assets::describe(&a.name, os).trim_start_matches("32-Bit ").to_lowercase()).collect::<std::collections::HashSet<_>>().len();
+    let forms = assets::forms(&all, os);
     let had = st.lib.lock().unwrap().installed.get(id).map(|g| g.asset.clone()).filter(|a| !a.is_empty());
     match (file.as_deref(), had) {
         (Some(f), _) => {
             asset = all.iter().find(|a| a.name == f).map(|a| (*a).clone()).ok_or_else(|| Error::Msg(format!("{f} isn't in this release.")))?;
         }
-        (None, Some(h)) if choices.len() > 1 || forms > 1 => {
-            // Updates follow the form the player picked: of the same kind first, then the closest name.
-            let same: Vec<&assets::Asset> = all.iter().copied().filter(|a| assets::describe(&a.name, os) == assets::describe(&h, os)).collect();
-            if let Some(a) = assets::most_like(if same.is_empty() { &all } else { &same }, &h) {
+        (None, Some(h)) => {
+            // Updates follow the build the player had: the same one again first, then of the same
+            // kind, the closest name. One the launcher picked itself (the usual pick of the release
+            // they had) isn't followed on its own; one they chose over it is. Their release gone
+            // from the list: not followed on its own.
+            let by_hand = release_on(&rels, &have).is_some_and(|r| {
+                if os_new {
+                    assets::picked_by_hand(&named_for(&r.assets, os), os, arch, None, &h)
+                } else {
+                    assets::picked_by_hand(&r.assets, os, arch, pattern, &h)
+                }
+            });
+            if let Some(a) = assets::for_update(&all, choices.len(), forms, by_hand, &h, os) {
                 asset = a.clone();
             }
         }
@@ -885,6 +894,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         // Each of its games' own time and setup (a recomp that carries several) stays through updates.
         games: prev.as_ref().map(|p| p.games.clone()).unwrap_or_default(),
+        editions: prev.as_ref().map(|p| p.editions.clone()).unwrap_or_default(),
         runtime_off: prev.as_ref().map(|p| p.runtime_off.clone()).unwrap_or_default(),
         prepare_opts: prev.as_ref().map(|p| p.prepare_opts.clone()).unwrap_or_default(),
         from_backup,
@@ -2768,8 +2778,9 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     let dev_start = prof.as_ref().map(|p| p.start.is_some() && !p.from_boot).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)
     // and nothing of the profile, so the shortcut does too.
-    let picked = player_program(st, id, g);
-    let own_road = picked.is_some() || player_sets_up(st, id);
+    let road = own_road(st, id, g);
+    let own_road = road.is_some();
+    let picked = road.flatten();
     let own_start = own_road || !dev_start;
     if own_start {
         repick::look_again(st, id, g);
@@ -3530,8 +3541,25 @@ fn start_game_with_monitor_context(
 ) -> Res<()> {
     let st = app.state::<App>();
     // One game of a recomp that carries several: the recomp starts, with that game's options.
-    let pick = game_of(&st, id);
-    let full_id = id.to_string();
+    let mut pick = game_of(&st, id);
+    // An edition that isn't the one the player plays (a shortcut made before Change Edition): the
+    // one they play.
+    let mut full_id = id.to_string();
+    // A release that is one game in several editions, by its own id (a shortcut or link made before
+    // it had editions): the edition played, else its first, as the window's Play does.
+    if pick.is_none() {
+        if let Some(now) = release_edition(&st, id) {
+            pick = game_of(&st, &now);
+            full_id = now;
+        }
+    }
+    if let Some(shown) = pick.as_ref().filter(|p| games::is_edition(&p.all, &p.game.id)).and_then(|p| edition_shown(&p.g, &p.all, games::lead(&p.game))) {
+        let now = games::full(&pick.as_ref().unwrap().recomp, &shown);
+        if now != full_id {
+            pick = game_of(&st, &now);
+            full_id = now;
+        }
+    }
     let id: &str = pick.as_ref().map(|p| p.recomp.as_str()).unwrap_or(id);
     read_screen(app);
     if let Some(why) = files_busy(&st, id) {
@@ -3549,15 +3577,16 @@ fn start_game_with_monitor_context(
     // Skip Easy Setup: the program the player picked (Game Executable), or else the release's own,
     // with its launch options. The setup file's command line is for its own program, so neither
     // gets it, and nothing of Easy Setup is asked for.
-    let picked = player_program(&st, id, &g);
+    let road = own_road(&st, id, &g);
+    let skipped = matches!(road, Some(None));
+    let own_road = road.is_some();
+    let picked = road.flatten();
     if let Some(mine) = picked.as_ref() {
         trail::note(format!("Play {id}: the program the player picked ({}), not its setup file's", mine.display()));
     }
-    let skipped = picked.is_none() && player_sets_up(&st, id);
     if skipped {
         trail::note(format!("Play {id}: Easy Setup skipped, it starts as its own setup leaves it"));
     }
-    let own_road = picked.is_some() || skipped;
     // A recomp the launcher knows how to set up: the player's copy goes where the game reads it,
     // and the game starts straight away instead of its own launcher.
     let whole = if own_road { None } else { profile_of(&st, id, &g) };
@@ -3721,7 +3750,9 @@ fn start_game_with_monitor_context(
         let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
         // A Windows program under Proton is given its files as Windows paths, as start.args are.
         let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
-        games::add_args(&mut args, &pk.game, paths, wine);
+        // {game} in its options is the player's copy, as in start.args.
+        let copy = prof.as_ref().and_then(|p| p.handed(inputs::main_path(p, &g).as_deref()));
+        games::add_args(&mut args, &pk.game, &g.path, copy.as_deref(), paths, wine);
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
     // else's below, so what they typed wins.
@@ -4474,7 +4505,9 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // No main file now: built again from what its setup step kept, without it (the arguments
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
-    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
+    // As Play reads its mark: an edition its own only, a game of several its own else the release's.
+    let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
+    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), edition).0);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
@@ -4607,6 +4640,9 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "setup".into(), ..Default::default() });
     note_pad();
     p.prepare(&g.path, copy.as_deref()).map_err(|e| format!("Couldn't write its settings: {e}"))?;
+    // An edition set up: the player plays it from now on, so its game's other editions give up
+    // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
+    let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
     x.setup_inputs = g.setup_inputs.clone();
@@ -4618,6 +4654,12 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             let own = x.games.entry(s.to_string()).or_default();
             own.set_up = tag;
             own.build_cut = false;
+            if games::is_edition(&all, s) {
+                x.editions.insert(games::lead(all.iter().find(|e| e.id == s).unwrap()).to_string(), s.to_string());
+                for to in drop_editions(x, &all, s) {
+                    trail::note(format!("Edition of {}: kept the player's file in {}", job.rid, to.display()));
+                }
+            }
         }
         None => {
             x.set_up = tag;
@@ -6347,6 +6389,15 @@ fn cut_of(g: &Installed, sub: Option<&str>) -> bool {
     own.map_or(g.build_cut, |x| x.build_cut)
 }
 
+/// A game's setup mark and whether its build was cut short (mark_of, cut_of). An edition goes by
+/// its own only: the release's whole setup says nothing about which edition it set up.
+fn marks_of<'a>(g: &'a Installed, sub: Option<&str>, edition: bool) -> (&'a str, bool) {
+    match sub.filter(|_| edition) {
+        Some(s) => g.games.get(s).map_or(("", false), |x| (x.set_up.as_str(), x.build_cut)),
+        None => (mark_of(g, sub), cut_of(g, sub)),
+    }
+}
+
 /// Set up, or why not, as Play gives it (`p` scoped to one game of several when it's that game's,
 /// `sub` naming it): from what the library has picked. A setup from an older launcher is read
 /// first, so the answer never comes before it.
@@ -6360,7 +6411,9 @@ fn game_status(st: &App, g: &Installed, p: &profile::Profile, sub: Option<&str>)
         g
     };
     let rows = inputs::rows(p, g, &st.dir).unwrap_or_default();
-    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up: mark_of(g, sub), cut: cut_of(g, sub), own_program: false, skipped: false };
+    let edition = sub.is_some_and(|s| games::is_edition(&games_of(st, &g.id, g), s));
+    let (set_up, cut) = marks_of(g, sub, edition);
+    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false };
     setup_state::of(&facts)
 }
 
@@ -6423,6 +6476,9 @@ struct GameSet {
     games: Vec<games::Game>,
     /// By game id: its inputs are set up (or it has none to set up).
     ready: std::collections::BTreeMap<String, bool>,
+    /// A game in several editions, by its first entry's id: the edition the player plays (none
+    /// picked or set up yet: no entry).
+    editions: std::collections::BTreeMap<String, String>,
 }
 
 #[tauri::command(async)]
@@ -6449,9 +6505,76 @@ fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSe
                 (game.id.clone(), ok)
             })
             .collect();
-        out.insert(id, GameSet { games: all, ready });
+        let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(&g, &all, &x.id)?))).collect();
+        out.insert(id, GameSet { games: all, ready, editions });
     }
     out
+}
+
+/// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.
+pub(crate) fn edition_shown(g: &Installed, all: &[games::Game], lead: &str) -> Option<String> {
+    games::shown_edition(all, lead, g.editions.get(lead).map(String::as_str), &g.games)
+}
+
+/// An installed release that is one game in several editions, by its own id: the full id of the
+/// edition played, else of its first. None for anything else.
+fn release_edition(st: &App, id: &str) -> Option<String> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    edition_to_play(id, &g, &games_of(st, id, &g))
+}
+fn edition_to_play(id: &str, g: &Installed, all: &[games::Game]) -> Option<String> {
+    let lead = games::one_game(all)?;
+    Some(games::full(id, &edition_shown(g, all, lead).unwrap_or_else(|| lead.to_string())))
+}
+
+/// The edition of a game the player plays from now on (Easy Setup's first page, Change Edition),
+/// by its full id. Only the pick is kept here. One edition at a time: once the picked one is set
+/// up, the others give up their setup (drop_editions: their mark, a build cut short, and the files
+/// only they ask for), so going back to one is a new Easy Setup. Until then nothing is lost: picking
+/// the old one again plays it as before. Saves, play time, achievements and built files stay, and
+/// the player's own files are kept (a copy inside the game folder is moved out to Game Copies).
+#[tauri::command(async)]
+fn edition_pick(st: State<'_, App>, id: String) -> Res<()> {
+    let pick = game_of(&st, &id).filter(|p| games::is_edition(&p.all, &p.game.id)).ok_or_else(|| Error::Msg("That isn't an edition of a game.".into()))?;
+    let rid = pick.recomp.clone();
+    if setup_busy(&rid) || pick.all.iter().any(|x| setup_busy(&games::full(&rid, &x.id))) || st.running.lock().unwrap().contains_key(&rid) {
+        return Err(Error::Msg("Close the game or stop setup first.".into()));
+    }
+    let lead = games::lead(&pick.game).to_string();
+    let mut l = st.lib.lock().unwrap();
+    let g = l.installed.get_mut(&rid).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    g.editions.insert(lead, pick.game.id.clone());
+    drop(l);
+    st.save();
+    Ok(())
+}
+
+/// Every other edition of `keep`'s game gives up its setup, once `keep` is set up (setup_work).
+/// The files they alone asked for lose their link; one inside the game folder is the player's own
+/// copy, which nothing would know of any more (uninstall finds them through the links), so it's
+/// moved out to Game Copies first, as uninstall does; if it can't be, its link stays. Gives where
+/// each one went.
+fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
+    let mut moved = vec![];
+    let Some(game) = all.iter().find(|x| x.id == keep) else { return moved };
+    for other in games::group(all, games::lead(game)).into_iter().filter(|x| x.id != keep) {
+        if let Some(own) = g.games.get_mut(&other.id) {
+            own.set_up.clear();
+            own.build_cut = false;
+        }
+        // Only the files no other game asks for: a shared one (an update both read) stays.
+        for input in other.inputs.iter().filter(|i| !all.iter().any(|x| x.id != other.id && x.inputs.contains(i))) {
+            if let Some(c) = g.setup_inputs.get(input).filter(|c| library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+                match save_copy_out(&g.path, &g.id, c) {
+                    Some(to) => moved.push(to),
+                    None => continue,
+                }
+            }
+            g.setup_inputs.remove(input);
+            g.freed_inputs.remove(input);
+        }
+    }
+    moved
 }
 
 fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
@@ -6534,9 +6657,9 @@ fn copy_ok(need: &profile::GameCopy, copy: &Path, install: &Path, fresh: bool) -
 /// naming it): set up, or why not. The page and Play read the same one; this one also says the
 /// player's own program and Skip Easy Setup.
 fn easy_status(st: &App, id: &str, g: &Installed, p: &profile::Profile, sub: Option<&str>) -> setup_state::Status {
-    let own_program = player_program(st, id, g).is_some();
-    let skipped = player_sets_up(st, id);
-    if own_program || skipped {
+    if let Some(picked) = own_road(st, id, g) {
+        let own_program = picked.is_some();
+        let skipped = player_sets_up(st, id);
         let rows: Vec<inputs::Row> = vec![];
         return setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: "", cut: false, own_program, skipped });
     }
@@ -6800,7 +6923,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
         inputs_ready: status.ready,
-        kept: setup_state::builds_from_kept(&p, &g),
+        kept: setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id))).0),
         build_where: if status.ready { None } else { whole.build_home(&g.path).filter(|h| !h.starts_with(&g.path)) },
         own_program: player_program(&st, &id, &g),
         needs: main.as_ref().map(|m| m.label.clone()).or_else(|| (!p.inputs.is_empty()).then(|| "Choose the files this game needs.".into())),
@@ -7493,20 +7616,75 @@ fn recent_log(st: State<'_, App>, id: String, since: u64) -> Option<(String, Str
 
 fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     let p = recent_log_path(st, id, since)?;
-    let text = log_end(&p);
-    let text = String::from_utf8_lossy(&text);
-    let lines: Vec<&str> = text.lines().collect();
-    let tail = lines[lines.len().saturating_sub(60)..].join("\n");
+    let tail = last_lines(&p);
     Some((p.to_string_lossy().into(), tail))
 }
+
+/// A log's last 60 lines, as the crash screen shows them.
+fn last_lines(p: &Path) -> String {
+    let text = log_end(p);
+    let text = String::from_utf8_lossy(&text);
+    let lines: Vec<&str> = text.lines().collect();
+    lines[lines.len().saturating_sub(60)..].join("\n")
+}
+
+/// How much later than the game's own newest log what it printed must have been written to be the
+/// crash log instead. A game's own log can lag its console by a few seconds (written in blocks,
+/// closed at exit), so a small gap keeps it; half a minute or more means its own log stopped while
+/// it was getting ready (setup, preparing shaders) and what it printed went on to the end.
+const OWN_LOG_STOPPED_SECS: u64 = 30;
 
 /// The newest log the launcher knows for a game from its last session (or since `since`): the
 /// game's own, what it printed, or ReShade's.
 pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf> {
+    let since = session_start(st, id, since)?;
+    let own = own_log(st, id, since);
+    let printed = fresh_log(game_output_path(&st.dir, id), since);
+    // What it printed, when that went on well after its own log stopped: a log it wrote while
+    // getting ready (setup, preparing shaders) says nothing of what ended it.
+    let best = match (own, printed) {
+        (Some(o), Some(p)) if p.0.duration_since(o.0).is_ok_and(|d| d.as_secs() > OWN_LOG_STOPPED_SECS) => Some(p),
+        (o, p) => o.or(p),
+    };
+    // Neither: ReShade's, when it ran with a look.
+    let best = best.or_else(|| fresh_log(st.dir.join("looks").join(id).join("ReShade.log"), since));
+    best.map(|(_, p)| p)
+}
+
+/// The log of a game's last session a report sends besides the one the crash screen shows
+/// (`shown`), so the developer gets both: the game's own when it showed what the game printed, and
+/// what it printed when it showed the game's own. None besides ReShade's.
+pub(crate) fn other_log(st: &App, id: &str, shown: &Path) -> Option<PathBuf> {
+    let since = session_start(st, id, 0)?;
+    let printed = game_output_path(&st.dir, id);
+    if shown == printed {
+        return own_log(st, id, since).map(|(_, p)| p);
+    }
+    if shown == st.dir.join("looks").join(id).join("ReShade.log") {
+        return None;
+    }
+    fresh_log(printed, since).map(|(_, p)| p)
+}
+
+/// When a game's last session started, unless told (`since`): an old log is never "the crash".
+pub(crate) fn session_start(st: &App, id: &str, since: u64) -> Option<u64> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    Some(if since > 0 { since } else { g.sessions.last().map(|s| s[0]).unwrap_or(g.last_played) })
+}
+
+/// A log of the launcher's for a game (what it printed, ReShade's), when it was written since
+/// `since` and has something in it, with when it was written.
+fn fresh_log(p: PathBuf, since: u64) -> Option<(std::time::SystemTime, PathBuf)> {
+    let t = std::fs::metadata(&p).ok()?.modified().ok()?;
+    let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
+}
+
+/// The newest log a game wrote itself since `since` (in its folder, or where its profile keeps
+/// logs), with when it was written.
+pub(crate) fn own_log(st: &App, id: &str, since: u64) -> Option<(std::time::SystemTime, PathBuf)> {
     let id = id.to_string();
     let g = st.lib.lock().unwrap().installed.get(&id).cloned()?;
-    // Not told when it started: the start of its last session (an old log is never "the crash").
-    let since = if since > 0 { since } else { g.sessions.last().map(|s| s[0]).unwrap_or(g.last_played) };
     let mut best: Option<(std::time::SystemTime, PathBuf)> = None;
     let mut stack = vec![(g.path.clone(), 0)];
     // And where its launcher profile says it keeps logs, when that's outside its folder.
@@ -7527,7 +7705,9 @@ pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf>
             if !(n.ends_with(".log") || n.ends_with("log.txt")) {
                 continue;
             }
-            let Ok(t) = m.modified() else { continue };
+            // Timed as what it printed is: the folder listing's time can be stale on Windows for a
+            // log the game still has open.
+            let Ok(t) = std::fs::metadata(&p).and_then(|m| m.modified()) else { continue };
             let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
             // A log that says nothing would hide what the game printed.
             if secs + 5 >= since && best.as_ref().map(|b| t > b.0).unwrap_or(true) && !old_inside(&p, since) && !says_nothing(&p) {
@@ -7535,23 +7715,7 @@ pub(crate) fn recent_log_path(st: &App, id: &str, since: u64) -> Option<PathBuf>
             }
         }
     }
-    // No log of the game's own: what it printed, if it printed anything.
-    let best = best.or_else(|| {
-        let p = game_output_path(&st.dir, &id);
-        let m = std::fs::metadata(&p).ok()?;
-        let t = m.modified().ok()?;
-        let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
-    });
-    // Nor that: ReShade's, when it ran with a look.
-    let best = best.or_else(|| {
-        let p = st.dir.join("looks").join(&id).join("ReShade.log");
-        let m = std::fs::metadata(&p).ok()?;
-        let t = m.modified().ok()?;
-        let secs = t.duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        (secs + 5 >= since && !says_nothing(&p)).then_some((t, p))
-    });
-    best.map(|(_, p)| p)
+    best
 }
 
 /// A log with nothing in it to read: empty, or only blank lines, NULs and byte order marks, as a
@@ -7655,10 +7819,13 @@ fn clean_start_next(id: String) {
     CLEAN_START.lock().unwrap().push(id);
 }
 
-/// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
-/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
 /// The program that starts the game: the player's own pick, the profile's, or the one installed.
 fn started_exe(st: &App, id: &str, g: &Installed) -> Option<PathBuf> {
+    // Easy Setup off (Skip Easy Setup, or a program the player picked): Play starts their program
+    // or the release's own as it is (own_plan), not the setup file's, so these checks do too.
+    if let Some(picked) = own_road(st, id, g) {
+        return own_plan(g, picked.as_deref()).ok().flatten().map(|(e, _)| e).filter(|e| e.is_file());
+    }
     let prof = profile_of(st, id, g);
     prof.as_ref().and_then(|p| p.command_for(&g.path, inputs::main_path(p, g).as_deref(), &g.picks, is_windows_build(g)).map(|(e, _)| e))
         .or_else(|| g.exe.as_ref().map(|e| g.path.join(e)))
@@ -7767,6 +7934,8 @@ fn missing_made(st: State<'_, App>, id: String) -> Vec<String> {
     dllcheck::made_by_game(&missing_libraries(&e, &g.path), &g.files)
 }
 
+/// The files a game's program loads that aren't on this PC (the DLLs it needs on Windows, the
+/// libraries it links to on Linux): for the crash window, when Windows said one was missing.
 #[tauri::command(async)]
 fn missing_files(st: State<'_, App>, id: String) -> Vec<String> {
     let Some(g) = st.lib.lock().unwrap().installed.get(&id).cloned() else { return vec![] };
@@ -7802,6 +7971,10 @@ fn set_up_again(g: &Installed, prof: Option<&profile::Profile>) -> Option<Check>
 /// player's copy, its setup, its folder, and what it printed last time.
 #[tauri::command(async)]
 fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Check>> {
+    troubleshoot_game(&st, id, code)
+}
+
+fn troubleshoot_game(st: &App, id: String, code: Option<i64>) -> Res<Vec<Check>> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let mut out: Vec<Check> = vec![];
     // Its folder.
@@ -7823,9 +7996,7 @@ fn troubleshoot(st: State<'_, App>, id: String, code: Option<i64>) -> Res<Vec<Ch
     // The program it starts.
     let prof = profile_of(&st, &id, &g);
     out.extend(set_up_again(&g, prof.as_ref()));
-    let exe = prof.as_ref().and_then(|p| p.command_for(&g.path, inputs::main_path(p, &g).as_deref(), &g.picks, is_windows_build(&g)).map(|(e, _)| e))
-        .or_else(|| g.exe.as_ref().map(|e| g.path.join(e)));
-    let Some(exe) = exe.filter(|e| e.is_file()) else {
+    let Some(exe) = started_exe(&st, &id, &g) else {
         out.push(check("bad", "The program it starts isn't there", "Antivirus may have taken it out, or the download was cut short.", "setexe"));
         return Ok(out);
     };
@@ -8142,6 +8313,15 @@ fn set_setup_mode(st: State<'_, App>, id: String, mode: library::SetupMode) -> R
     st.save();
     trail::note(format!("{rid}: set up by {}", match mode { library::SetupMode::Easy => "Easy Setup", library::SetupMode::Own => "the player" }));
     Ok(out)
+}
+
+/// The road Play takes: Some when it starts the player's program or the release's own as it is
+/// (own_plan: Skip Easy Setup, or a program the player picked), with the picked program if there
+/// is one; None when Easy Setup sets it up. Play, shortcuts, Easy Setup's answer and the crash
+/// window all ask this, so they can't disagree.
+fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
+    let picked = player_program(st, id, g);
+    (picked.is_some() || player_sets_up(st, id)).then_some(picked)
 }
 
 /// Skip Easy Setup: the program the player picked, or the release's own, as it is.
@@ -9749,6 +9929,15 @@ async fn send_report(st: State<'_, App>, id: String, message: String, log: Optio
         let text = String::from_utf8_lossy(&bytes[bytes.len().saturating_sub(380_000)..]).to_string();
         form.push(("name[]".into(), p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into())));
         form.push(("text[]".into(), text));
+        // The session's other log goes too: the game's own when this is what it printed, and what
+        // it printed when this is its own.
+        if let Some(o) = other_log(&st, &id, &p) {
+            if let Ok(b) = std::fs::read(&o) {
+                let name = if o == printed { "game-output.txt".to_string() } else { o.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into()) };
+                form.push(("name[]".into(), name));
+                form.push(("text[]".into(), String::from_utf8_lossy(&b[b.len().saturating_sub(200_000)..]).to_string()));
+            }
+        }
         // ReShade's log alone says little about the game: what the game printed goes too.
         if p == reshade && printed.is_file() {
             let fresh = std::fs::metadata(&printed).ok().and_then(|m| m.modified().ok()).and_then(|t| t.elapsed().ok()).map(|e| e.as_secs() < 3600).unwrap_or(false);
@@ -9916,7 +10105,11 @@ pub(crate) fn launcher_and_pc(st: &App, pc: &usage::PcInfo) -> String {
 /// going, the player's words and, if they tick it, a short file about this PC and their games.
 /// It lands in the admin's Inbox with the other logs, under the app "launcher".
 #[tauri::command]
-async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Option<String>, message: String, contact: Option<String>, attach: bool, game: Option<String>) -> Res<String> {
+async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Option<String>, message: String, contact: Option<String>, attach: bool, game: Option<String>, what: Option<String>) -> Res<String> {
+    if kind == "info" {
+        let form = wrong_info_form(&st, game.as_deref().unwrap_or(""), what.as_deref().unwrap_or(""), &message, contact.as_deref().unwrap_or(""))?;
+        return post_feedback(&st, &form).await;
+    }
     let message = message.trim().to_string();
     let least = if kind == "bug" { 12 } else { 3 };
     if message.chars().filter(|c| !c.is_whitespace()).count() < least {
@@ -9976,14 +10169,32 @@ async fn beta_feedback(st: State<'_, App>, kind: String, area: String, mood: Opt
             form.push(("name[]".into(), "launcher-details.txt".into()));
             form.push(("text[]".into(), run));
         }
-        if let Some((path, tail)) = recent_log_of(&st, &g.id, 0) {
-            let name = Path::new(&path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
-            form.push(("name[]".into(), name));
-            form.push(("text[]".into(), tail));
+        if let Some(p) = recent_log_path(&st, &g.id, 0) {
+            // And the session's other log, so the developer gets both.
+            for p in std::iter::once(p.clone()).chain(other_log(&st, &g.id, &p)) {
+                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into());
+                form.push(("name[]".into(), name));
+                form.push(("text[]".into(), last_lines(&p)));
+            }
         }
     }
+    post_feedback(&st, &form).await
+}
+
+/// A "Wrong game info" report (wrong_info.rs) for the game the player picked: one of the installed
+/// games, a pack's own game by its full id too, named as the player sees it.
+fn wrong_info_form(st: &App, id: &str, what: &str, note: &str, contact: &str) -> Res<Vec<(String, String)>> {
+    let recomp = recomp_of(st, id);
+    let g = st.lib.lock().unwrap().installed.get(&recomp).cloned().ok_or_else(|| Error::Msg("Pick the game it's about.".into()))?;
+    let name = game_of(st, id).map(|p| p.game.name).unwrap_or_else(|| g.name.clone());
+    let about = wrong_info::About { id, recomp: &recomp, name: &name, tag: &g.tag };
+    wrong_info::form(&about, what, note, contact, env!("CARGO_PKG_VERSION")).map_err(Error::Msg)
+}
+
+/// Sends Report a Problem's form to the admin's Inbox (api/logs.php).
+async fn post_feedback(st: &App, form: &[(String, String)]) -> Res<String> {
     let url = format!("{}/api/logs.php", catalog::base());
-    let r = net::send(st.http.post(&url).form(&form).timeout(net::TRANSFER), &url, true).await?;
+    let r = net::send(st.http.post(&url).form(form).timeout(net::TRANSFER), &url, true).await?;
     let code = r.status().as_u16();
     let v: Value = r.json().await.unwrap_or(Value::Null);
     if let Some(e) = usage::sign_in_needed(code, &v) {
@@ -12093,6 +12304,7 @@ pub fn run() {
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
+            edition_pick,
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
@@ -14002,6 +14214,78 @@ mod tests {
         assert_eq!(got, Some(d.join("game/logs/game.log")));
     }
 
+    /// Dates a file back, as a log the game stopped writing a while ago.
+    pub(crate) fn written_ago(p: &Path, secs: u64) {
+        let t = std::time::SystemTime::now() - std::time::Duration::from_secs(secs);
+        std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+    }
+
+    #[test]
+    fn what_the_game_printed_long_after_its_own_log_stopped_is_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-stale-log-{}", std::process::id()));
+        let st = game_with_logs(&d, "preparing shaders\ndone\n", "fatal: no function at guest pc\n");
+        written_ago(&d.join("game/logs/game.log"), 50);
+        let got = recent_log_path(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(game_output_path(&d, "g")));
+    }
+
+    #[test]
+    fn a_game_log_a_little_older_than_what_it_printed_is_still_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-recent-log-{}", std::process::id()));
+        let st = game_with_logs(&d, "loading level 3\nerror: out of memory\n", "fatal: missing rom\n");
+        written_ago(&d.join("game/logs/game.log"), 10);
+        let got = recent_log_path(&st, "g", a_minute_ago());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(d.join("game/logs/game.log")));
+    }
+
+    /// A game whose own log was last written `gap` seconds before what it printed was.
+    fn game_with_logs_apart(d: &Path, gap: u64) -> App {
+        let st = game_with_logs(d, "preparing shaders\ndone\n", "fatal: no function at guest pc\n");
+        let printed_at = std::time::SystemTime::now() - std::time::Duration::from_secs(5);
+        let set = |p: &Path, t| std::fs::File::options().write(true).open(p).unwrap().set_modified(t).unwrap();
+        set(&game_output_path(d, "g"), printed_at);
+        set(&d.join("game/logs/game.log"), printed_at - std::time::Duration::from_secs(gap));
+        st
+    }
+
+    #[test]
+    fn a_game_log_29_seconds_older_than_what_it_printed_is_still_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-log-29-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, OWN_LOG_STOPPED_SECS - 1);
+        let got = recent_log_path(&st, "g", a_minute_ago() - 60);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(d.join("game/logs/game.log")));
+    }
+
+    #[test]
+    fn what_the_game_printed_31_seconds_after_its_own_log_is_the_crash_log() {
+        let d = std::env::temp_dir().join(format!("rl-log-31-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, OWN_LOG_STOPPED_SECS + 1);
+        let got = recent_log_path(&st, "g", a_minute_ago() - 60);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(got, Some(game_output_path(&d, "g")));
+    }
+
+    #[test]
+    fn a_report_sends_the_log_the_crash_screen_didnt_show_too() {
+        let d = std::env::temp_dir().join(format!("rl-other-log-{}", std::process::id()));
+        let st = game_with_logs_apart(&d, 50);
+        let mut g = st.lib.lock().unwrap().installed.get("g").cloned().unwrap();
+        g.sessions.push([a_minute_ago() - 60, 100]);
+        st.lib.lock().unwrap().installed.insert("g".into(), g);
+        let own = d.join("game/logs/game.log");
+        let printed = game_output_path(&d, "g");
+        let for_printed = other_log(&st, "g", &printed);
+        let for_own = other_log(&st, "g", &own);
+        let for_reshade = other_log(&st, "g", &d.join("looks/g/ReShade.log"));
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(for_printed, Some(own));
+        assert_eq!(for_own, Some(printed));
+        assert_eq!(for_reshade, None);
+    }
+
     pub(crate) fn app_in(dir: &Path, lib: Library) -> App {
         App {
             dir: dir.to_path_buf(),
@@ -14193,6 +14477,61 @@ mod tests {
     #[test]
     fn long_work_off_the_runtime_just_runs() {
         assert_eq!(block_here(|| 7), 7);
+    }
+
+    /// A game whose setup file starts theirs.exe, with mine.exe beside it as its recorded program
+    /// (`picked`: the player chose it with Set Game Executable). `easy`: the setup file takes the
+    /// player's copy, so Easy Setup can do it.
+    fn started_exe_case(tag: &str, easy: bool, picked: bool, mode: library::SetupMode) -> (PathBuf, App, Installed) {
+        let d = std::env::temp_dir().join(format!("rl-started-exe-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        let inputs = if easy { r#","inputs":[{"id":"rom","label":"Your copy","role":"game"}]"# } else { "" };
+        std::fs::write(d.join("game/recomplauncher.json"), format!(r#"{{"format":1,"start":{{"program":["theirs.exe"]}}{inputs}}}"#)).unwrap();
+        std::fs::write(d.join("game/theirs.exe"), b"the setup file's program").unwrap();
+        std::fs::write(d.join("game/mine.exe"), b"the player's program").unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), Installed {
+            id: "g".into(), path: d.join("game"), exe: Some(PathBuf::from("mine.exe")), exe_rules: if picked { u8::MAX } else { 0 }, mode,
+            ..Default::default()
+        });
+        let app = app_in(&d, lib);
+        let g = app.lib.lock().unwrap().installed["g"].clone();
+        (d, app, g)
+    }
+
+    #[test]
+    fn with_easy_setup_on_the_crash_checks_look_at_the_setup_files_program() {
+        // An older pick stays recorded, but Easy Setup is on: Play starts the setup file's program.
+        let (d, app, g) = started_exe_case("easy", true, true, library::SetupMode::Easy);
+        assert!(own_road(&app, "g", &g).is_none());
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/theirs.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn with_easy_setup_skipped_the_crash_checks_look_at_the_releases_own_program() {
+        // Nothing picked by the player: Play starts the release's own program, not the setup file's.
+        let (d, app, g) = started_exe_case("skipped", true, false, library::SetupMode::Own);
+        assert_eq!(own_road(&app, "g", &g), Some(None));
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_crash_checks_look_at_the_program_the_player_picked() {
+        let (d, app, g) = started_exe_case("picked", false, true, library::SetupMode::Own);
+        assert_eq!(own_road(&app, "g", &g), Some(Some(d.join("game/mine.exe"))));
+        assert_eq!(started_exe(&app, "g", &g), Some(d.join("game/mine.exe")));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn check_whats_wrong_names_the_program_the_player_picked() {
+        let (d, app, _) = started_exe_case("troubleshoot", false, true, library::SetupMode::Own);
+        let checks = troubleshoot_game(&app, "g".into(), None).unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(checks.iter().any(|c| c.title == "It starts {name}" && c.v.get("name").map(String::as_str) == Some("mine.exe")), "{:?}", checks.iter().map(|c| c.title).collect::<Vec<_>>());
     }
 
     #[test]
@@ -15385,6 +15724,106 @@ mod set_up_marks_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+
+    /// A game in two editions, each built from its own copy, both reading one shared file.
+    fn two_editions() -> (profile::Profile, Vec<games::Game>) {
+        let whole: profile::Profile = serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["Builder.exe"], "done": ["{install}/built"] },
+            "start": { "program": ["Game.exe"] },
+            "inputs": [
+                { "id": "sw", "label": "Switch copy", "role": "game", "formats": [{ "type": "file" }] },
+                { "id": "ps", "label": "PS4 copy", "role": "game", "formats": [{ "type": "file" }] },
+                { "id": "key", "label": "Shared key", "role": "other", "formats": [{ "type": "file" }] }
+            ]
+        })).unwrap();
+        let all = games::of(Some(&serde_json::json!([
+            { "id": "switch", "name": "Switch", "console": "switch", "inputs": ["sw", "key"] },
+            { "id": "ps4", "name": "PS4", "console": "ps4", "inputs": ["ps", "key"], "edition_of": "switch" }
+        ])), &Value::Null);
+        (whole, all)
+    }
+
+    fn edition_status(p: &profile::Profile, g: &Installed, sub: &str, dir: &Path) -> setup_state::Status {
+        let rows = inputs::rows(p, g, dir).unwrap();
+        let (set_up, cut) = marks_of(g, Some(sub), true);
+        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false })
+    }
+
+    /// Change Edition: the Switch edition was set up (and the release's whole setup mark is there
+    /// too, and its build's done file), then the player switched to PS4. Switch isn't set up any
+    /// more, and PS4 isn't either until its own setup: neither goes by the release's mark.
+    #[test]
+    fn an_edition_switched_away_from_is_not_set_up_and_the_new_one_needs_its_own_setup() {
+        let dir = std::env::temp_dir().join(format!("recomp-editions-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (whole, all) = two_editions();
+        let (sw, key) = (dir.join("switch.bin"), dir.join("key.bin"));
+        std::fs::write(&sw, b"s").unwrap();
+        std::fs::write(&key, b"k").unwrap();
+        std::fs::write(dir.join("built"), b"done").unwrap();
+        let mut g = Installed { id: "nsd3".into(), path: dir.clone(), tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+        g.setup_inputs.insert("sw".into(), sw.clone());
+        g.setup_inputs.insert("key".into(), key.clone());
+        g.games.entry("switch".into()).or_default().set_up = "v1".into();
+        let scoped = |i: usize| {
+            let mut p = whole.clone();
+            games::scope(&mut p, &all[i], &all);
+            p
+        };
+        assert!(edition_status(&scoped(0), &g, "switch", &dir).ready);
+        assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("switch"));
+        // PS4 never set up: the release's mark doesn't make it so.
+        assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
+        let moved = drop_editions(&mut g, &all, "ps4");
+        g.editions.insert("switch".into(), "ps4".into());
+        assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("ps4"));
+        let s = edition_status(&scoped(0), &g, "switch", &dir);
+        assert!(!s.ready);
+        assert_eq!(s.reason, "copy");
+        assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
+        // The link to the Switch copy went, the shared key's stays. The Switch copy sat inside the
+        // game folder, where nothing would find it any more and an uninstall would delete it: it's
+        // out in Game Copies, as an uninstall would have put it.
+        assert!(g.setup_inputs.get("sw").is_none() && g.setup_inputs.get("key") == Some(&key));
+        assert!(!sw.exists() && key.exists());
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].is_file() && !library::inside(&moved[0], &dir));
+        assert_eq!(moved[0].file_name(), sw.file_name());
+        let _ = std::fs::remove_dir_all(moved[0].parent().unwrap());
+        // A game of several that isn't an edition still goes by the release's mark.
+        assert_eq!(marks_of(&g, Some("switch"), false).0, "v1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// A dropped edition's copy outside the game folder: only the link goes, the file stays put.
+    #[test]
+    fn a_dropped_editions_copy_outside_the_game_folder_stays_where_it_is() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-out-{}", std::process::id()));
+        let (game, mine) = (base.join("game"), base.join("mine"));
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(&mine).unwrap();
+        let sw = mine.join("switch.bin");
+        std::fs::write(&sw, b"s").unwrap();
+        let (_, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: game.clone(), ..Default::default() };
+        g.setup_inputs.insert("sw".into(), sw.clone());
+        assert!(drop_editions(&mut g, &all, "ps4").is_empty());
+        assert!(g.setup_inputs.get("sw").is_none() && sw.is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// Play by the release's own id (a shortcut or link from before it had editions): the edition
+    /// played, else the first. A pack's own id stays the pack's.
+    #[test]
+    fn a_release_that_is_one_game_plays_its_edition_by_its_own_id() {
+        let (_, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), ..Default::default() };
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--switch"));
+        g.editions.insert("switch".into(), "ps4".into());
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--ps4"));
+        let mut pack = all.clone();
+        pack.push(games::Game { id: "two".into(), name: "Two".into(), ..Default::default() });
+        assert_eq!(edition_to_play("nsd3", &g, &pack), None);
+        assert_eq!(edition_to_play("nsd3", &g, &[]), None);
+    }
     #[test]
     fn a_game_of_several_without_its_own_mark_goes_by_the_recomps() {
         let g = Installed { set_up: "v1".into(), ..Default::default() };

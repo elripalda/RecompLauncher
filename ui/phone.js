@@ -168,7 +168,11 @@
   const coverUrl = (a, css = 130) => (a && a.cover ? media(sharpOf(a.cover, css)) : '');
   // Art sized for how wide it shows, at this screen's sharpness (sharpOf). A backdrop fills the screen's long side when it's
   // cropped to fit, and a wide card is at most about 440 wide.
-  const screenW = () => Math.max(window.innerWidth || 0, window.innerHeight || 0, 360);
+  // Kept until the screen turns or changes size: asked once for every game on a page, reading the
+  // window's size made the phone lay the page out again each time (a long stall on every tab change).
+  let scrW = 0;
+  addEventListener('resize', () => { scrW = 0; });
+  const screenW = () => scrW || (scrW = Math.max(window.innerWidth || 0, window.innerHeight || 0, 360));
   const cardW = () => Math.min(window.innerWidth || 440, 440);
   // Wide art, else the cover.
   const heroUrl = (a, css = screenW()) => (!a ? '' : a.hero ? media(sharpOf(a.hero, css)) : a.cover ? media(sharpOf(a.cover, Math.min(css, 300))) : '');
@@ -1760,7 +1764,8 @@
     const r = S.rels[a.repo];
     if (!r) loadRels(a.repo).then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
     const lib = S.library[id], droid = S.os === 'android';
-    const list = r && !r.loading ? shownRels(r.list, 15, lib && lib.tag) : null;
+    const on = relPickOn(id, r && r.list);
+    const list = r && !r.loading ? shownRels(r.list, 15, lib && lib.tag, on) : null;
     const row = (x, n) => {
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);
@@ -1773,7 +1778,11 @@
     const body = !list ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading the releases…'))}</span></div>`
       : !list.length ? `<p class="ph-mut">${esc(r.error ? t(r.error) : t('No releases yet.'))}</p>`
       : `<div class="ph-rels">${list.map(row).join('')}</div>`;
-    sheet(`<p class="ph-eyebrow">${esc(t('Updates'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}`);
+    // The same pick as the desktop's Updates tab, as phone chips.
+    const chips = relChipsNeeded(r && r.list) ? `<div class="ph-row" style="gap:8px;margin:2px 0 14px">
+      <button type="button" class="ph-chip ph-press${on ? '' : ' on'}" data-act="rel-channel" data-id="${esc(id)}" data-on="">${esc(t('All Versions'))}</button>
+      <button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="rel-channel" data-id="${esc(id)}" data-on="1">${esc(t('Stable Only'))}</button></div>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Updates'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${chips}${body}`);
   }
   // A release picked from Updates. Newer than the one installed (or nothing installed): installed
   // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.
@@ -2517,6 +2526,7 @@
       case 'reset-go': return resetGo(b.dataset.k === 'setup');
       case 'perm-ask': buzz(); return invoke('android_install_allowed', { ask: true }).catch(fail);
       case 'rel-t': { const box = b.closest('.ph-relx'); if (box) { box.classList.toggle('open'); b.setAttribute('aria-expanded', String(box.classList.contains('open'))); } return buzz(); }
+      case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);

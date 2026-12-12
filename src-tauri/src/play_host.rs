@@ -252,7 +252,7 @@ impl Game {
     /// Its exit code once it closes.
     pub async fn wait(&mut self) -> Option<i32> {
         match self {
-            Game::Own(c) => c.wait().await.ok().and_then(|s| s.code()),
+            Game::Own(c) => c.wait().await.ok().and_then(exit_code),
             #[cfg(windows)]
             Game::Hosted(h) => h.wait().await,
         }
@@ -267,6 +267,23 @@ impl Game {
             Game::Hosted(h) => h.kill(),
         }
     }
+}
+
+/// A game a signal ended (on Linux or a Mac) has no exit code of its own, which is what a Stop
+/// gives too, so its crash was taken for the player closing it. It gets the code a shell or wrapper
+/// would pass on: 128 and the signal's number (139 for a segmentation fault, 137 when the system
+/// killed it for memory). Being asked to quit (logging out, closing its terminal) isn't a crash.
+fn exit_code(s: std::process::ExitStatus) -> Option<i32> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        // SIGHUP, SIGINT and SIGTERM: the same numbers on Linux and macOS.
+        const ASKED_TO_QUIT: [i32; 3] = [1, 2, 15];
+        if let Some(sig) = s.signal() {
+            return if ASKED_TO_QUIT.contains(&sig) { None } else { Some(128 + sig) };
+        }
+    }
+    s.code()
 }
 
 /// Asks the copy Steam started to start the game. `Err(None)`: it can't be reached (it gave up
@@ -336,6 +353,30 @@ pub mod hosted {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    async fn code_of(script: &str) -> Option<i32> {
+        let child = tokio::process::Command::new("sh").arg("-c").arg(script).spawn().unwrap();
+        Game::Own(child).wait().await
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_game_a_signal_ends_has_the_shells_code() {
+        assert_eq!(code_of("kill -KILL $$").await, Some(137));
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_game_asked_to_quit_by_a_signal_has_no_code() {
+        assert_eq!(code_of("kill -TERM $$").await, None);
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_game_that_exits_has_its_own_code() {
+        assert_eq!(code_of("exit 3").await, Some(3));
+    }
 
     #[test]
     fn the_copy_steam_started_starts_the_game_only_on_windows() {

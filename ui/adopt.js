@@ -27,7 +27,7 @@ function adoptRow(f, i) {
     ? `<button type="button" class="btn sm" data-x="project" data-i="${i}">${esc(t(f.id || f.any ? 'Change…' : 'Choose project…'))}</button>`
     : '';
   return `<div class="adopt-row${f.have ? ' have' : ''}"><label class="adopt-l">
-    <input type="checkbox" data-i="${i}"${f.on ? ' checked' : ''}${f.have || !(f.id || f.any) ? ' disabled' : ''}>
+    <input type="checkbox" class="sw" role="switch" data-i="${i}"${f.on ? ' checked' : ''}${f.have || !(f.id || f.any) ? ' disabled' : ''}>
     ${(a && a.cover && pic(sharpOf(a.cover, 44), '', origAttr(a.cover))) || '<span class="ph"></span>'}
     <span class="adopt-k"><b>${esc(adoptName(f))}</b><small class="path">${esc(f.path)}</small>
       <small>${esc(t(FROM_WORD[f.from] || FROM_WORD.folder))} · ${esc(f.have ? t('Already in your Library') : f.any ? t('Untracked · no updates') : ver)}${a && a.repo ? ' · ' + esc(a.repo) : ''}</small></span></label>
@@ -311,7 +311,7 @@ function migratePage(group) {
       if (MIG.note) body += `<p class="muted mig-wait">${esc(MIG.note)}</p>`;
       if (g.ready.length) {
         body += `<div class="mig-list">${g.ready.map((f) => { const a = byId(f.id); const k = adoptRowKey(f); return `<label class="mig-row">
-          <input type="checkbox" data-act="mig-tick" data-k="${esc(k)}"${MIG.off.has(k) ? '' : ' checked'}${busy ? ' disabled' : ''}>
+          <input type="checkbox" class="sw" role="switch" data-act="mig-tick" data-k="${esc(k)}"${MIG.off.has(k) ? '' : ' checked'}${busy ? ' disabled' : ''}>
           ${(a && a.cover && pic(sharpOf(a.cover, 44), '', origAttr(a.cover))) || '<span class="ph"></span>'}
           <span class="adopt-k"><b>${esc(a ? a.name : f.name)}</b><small class="path">${esc(f.path)}</small><small>${esc(t(FROM_WORD[f.from] || FROM_WORD.folder))}${f.tag ? ' · ' + esc(f.tag) : ''}${f.hidden ? ' · ' + esc(t('Hidden there, hidden here too')) : ''}</small></span></label>`; }).join('')}</div>`;
       }

@@ -42,6 +42,7 @@
     steam: '<path d="M12 5v14M5 12h14"/>',
     desk: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    swap: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
     grid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     history: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4.5h4.5"/><path d="M12 8v4.5l3 2"/>',
     pause: '<rect x="6.5" y="5" width="3.5" height="14" rx="1"/><rect x="14" y="5" width="3.5" height="14" rx="1"/>',
@@ -195,13 +196,20 @@
   }
   addEventListener('resize', () => { fit(); if (TV.on && !TV.booting && !$('.tv-boot', root)) draw(true); });
 
+  // A name is its element's own text. A verified developer's tick after it stays beside it, and the
+  // tick's spoken label ("Verified developer", inside the picture) is never read as part of the name.
+  const nameText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join('');
+  const nameHtml = (el, text) => esc(text) + (el.dataset.tick || '');
   // Names never wrap or get cut off: smaller first, then the short name, then a glide when focused.
   // Back to its full name at its own size. Writes only, and only what changed: a page fits all its
   // names with every write first and one measuring after (a write then a read lays the whole page
   // out again, and Home has a hundred names on it).
   function fitReset(el) {
-    if (!el.dataset.full) el.dataset.full = el.textContent;
-    else if (el.firstElementChild || el.textContent !== el.dataset.full) el.textContent = el.dataset.full;
+    if (!el.dataset.full) {
+      el.dataset.full = nameText(el);
+      const tick = el.querySelector(':scope > .vtick');
+      if (tick) el.dataset.tick = tick.outerHTML;
+    } else if (nameText(el) !== el.dataset.full) el.innerHTML = nameHtml(el, el.dataset.full);
     if (el.style.fontSize) el.style.fontSize = '';
     if (el.classList.contains('long')) el.classList.remove('long');
   }
@@ -213,12 +221,12 @@
     const shrink = (f) => { let size = parseFloat(el.style.fontSize) || base; while (el.scrollWidth > w + 0.5 && size > f) { size -= 1; el.style.fontSize = size + 'px'; } };
     shrink(Math.max(floor, base * 0.72));
     const short = shortName(el.dataset.full);
-    if (el.scrollWidth > w + 0.5 && short !== el.dataset.full) { el.textContent = short; el.style.fontSize = ''; shrink(Math.max(floor, base * 0.72)); }
+    if (el.scrollWidth > w + 0.5 && short !== el.dataset.full) { el.innerHTML = nameHtml(el, short); el.style.fontSize = ''; shrink(Math.max(floor, base * 0.72)); }
     shrink(floor);
     const over = el.scrollWidth - w;
     if (over > 0.5) {
       el.classList.add('long');
-      el.innerHTML = `<span class="glide">${esc(el.textContent)}</span>`;
+      el.innerHTML = `<span class="glide">${nameHtml(el, nameText(el))}</span>`;
       el.style.setProperty('--shift', -Math.ceil(over + 8) + 'px');
       el.style.setProperty('--glide', Math.max(1.2, over / 60).toFixed(2) + 's');
     }
@@ -466,7 +474,10 @@
     // Only Easy Setup and the versions count on a card (icons when both); Great on Deck and the
     // project's state are on the game's page.
     const easy = !rank && !j && !S.library[a.id] && easyTag(a) ? `<span class="tv-easyb${vers ? ' ico' : ''}" title="${esc(t('Easy Setup'))}" aria-label="${esc(t('Easy Setup'))}">${svg('disc', 16)}${vers ? '' : esc(t('Easy Setup'))}</span>` : '';
-    return `<div class="tv-cell">${a.cover ? `<span class="aura" style="background-image:url('${cssUrl(media(thumbOf(a.cover, 400)))}')"></span>` : ''}<button type="button" class="tv-poster${coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
+    // The cover's own colour glowing behind it when it's in focus: not on Android, where a blurred
+    // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
+    // than it gave (the focus ring and the backdrop already carry the game's colour there).
+    return `<div class="tv-cell">${a.cover && !android() ? `<span class="aura" style="background-image:url('${cssUrl(media(thumbOf(a.cover, 400)))}')"></span>` : ''}<button type="button" class="tv-poster${coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
       <span class="ph">${esc(a.name)}</span>${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="" loading="lazy" decoding="async">` : ''}${coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
       <span class="tv-name">${esc(a.name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
@@ -474,7 +485,7 @@
   const btn = (key, act, label, { cls = '', icon = '', id = '', g = '' } = {}) => `<button type="button" class="tv-btn ${cls}" data-f data-key="${key}" data-tvact="${act}" data-id="${esc(id)}">${g ? glyph(g, 'tv-keyg') : icon ? svg(icon) : ''}<span>${label}</span></button>`;
 
   // The main button: Play, Install, Update, a download's progress, or Back to the game.
-  // Setup Required: a yellow badge on the cover until the player says it's set up.
+  // Setup Required: a yellow badge on the cover until it's set up (setupDone: its Easy Setup finished, or it plays already).
   // Only on a game in the player's Library, as a to-do: nothing that reads as a warning on the rest.
   const sreqBadge = (a) => S.library[a.id] && needsSetup(a) && !a.soon && !setupDone(a.id) ? `<span class="tv-badge sreq">${svg('wrench', 16)}${esc(t('Setup Required'))}</span>` : '';
   // What a Setup Required recomp needs on the PC, as a sheet to read: its developer's steps, the
@@ -1241,7 +1252,7 @@
     const runsName = t((runsList().find(([k]) => k === runsNow()) || runsList()[0])[1]);
     const SORTS = [['popular', t('Popular')], ['new', t('Newest')], ['updated', t('Recently updated')], ['stars', t('Most stars')], ['az', t('A to Z')]];
     const pickShow = () => sheet(t('Show'), showsNow(TV.dshow || '').map(([k, n]) => ({ label: t(n), icon: (TV.dshow || '') === k ? 'check' : '', run: () => { TV.dshow = k; TV.focusKey = 'g:@filter'; discoverRedraw(); } })));
-    const origins = originsAZ().map((o) => [o, apps.filter((a) => a.origin === o.id).length]).filter(([, n]) => n);
+    const origins = originsAZ().map((o) => [o, apps.filter((a) => onConsole(a, o.id)).length]).filter(([, n]) => n);
     const pickSort = () => sheet(t('Sort'), SORTS.map(([k, n]) => ({ label: n, icon: k === srt ? 'check' : '', run: () => { TV.dsort = k; TV.focusKey = 'g:@filter'; discoverRedraw(); } })));
     const pickConsole = () => sheet(t('Console'), [{ label: t('Any'), icon: org ? '' : 'check', run: () => { TV.dorigin = ''; TV.focusKey = 'g:@filter'; discoverRedraw(); } }].concat(origins.map(([o, n]) => ({ label: o.name, sub: tn(n, '1 recomp', '{n} recomps'), icon: o.id === org ? 'check' : '', run: () => { TV.dorigin = o.id; TV.focusKey = 'g:@filter'; discoverRedraw(); } }))));
     const tagN = {};
@@ -1466,7 +1477,7 @@
     const order = srt === 'new' ? byNew : srt === 'updated' ? byUpdated : srt === 'az' ? (x, y) => x.name.localeCompare(y.name) : srt === 'stars' ? (x, y) => (y.stars || 0) - (x.stars || 0) : byDlConsolesFirst;
     // `ended`: the ended projects those filters would show (what "Hide ended" takes out of the list).
     const chain = (ended) => apps.filter((a) => (g === 'easy' ? easyTag(a) : g === 'mp' ? isMulti(a) : g === 'hh' ? window.greatHandheld(a) : !g || a.genre === g))
-      .filter((a) => !org || a.origin === org)
+      .filter((a) => !org || onConsole(a, org))
       .filter((a) => !TV.dtag || tagsOf(a).includes(TV.dtag))
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
       .filter((a) => !q || window.sMatch(`${a.name} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
@@ -1887,7 +1898,7 @@
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.
-    const conName = originName(a.origin);
+    const conName = consolesOf(a).map(originName).filter(Boolean).join(' · ');
     const chips = [conName ? `<span class="k k1" style="--c:${CONSOLE_COLORS[a.origin] || CONSOLE_COLORS.other}">${esc(conName)}</span>` : '', GENRES[a.genre] ? `<span class="k">${esc(t(GENRES[a.genre]))}</span>` : ''].join('');
     // Who made it, under "Based on" as on the desktop page: their picture, their name, Verified.
     const who = (dv && dv.name) || a.author;
@@ -1919,7 +1930,8 @@
     const sbLine = sb ? `<p class="tv-sbadge sb-${sb.tone}" role="status" aria-label="${esc(t('Cloud saves'))}">${window.saveBadgeIcon(sb.mark, 26)}<b>${esc(sb.label)}</b>${sbNote}</p>` : '';
     const acts = [
       mainButton(a, 'g-main', true),
-      needsSetup(a) ? btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' }) : '',
+      // Once it's set up, its steps stay a press away without calling it a to-do (the desktop's How to Set Up card).
+      needsSetup(a) ? (g && setupDone(id) ? btn('g-sreq', 'setupreq', esc(t('How to Set Up')), { id, icon: 'wrench' }) : btn('g-sreq', 'setupreq', esc(t('Setup Required')), { cls: 'warn-o', id, icon: 'wrench' })) : '',
       !g && !a.custom && !a.soon ? btn('g-have', 'haveit', esc(t('Locate Installed')), { id, icon: 'openfolder' }) : '',
       window.followLink(a) ? btn('g-xfollow', 'xfollow', esc(window.followLabel(window.followLink(a))), { id, icon: 'page' }) : '',
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
@@ -1950,7 +1962,7 @@
           ${titleOf(a)}
           ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: to.name }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
           ${a.parent ? `<p class="tv-partof"><button type="button" class="tv-tag" data-f data-key="g-parent" data-go-game="${esc(a.parent)}">${esc(tf('Part of {name}', { name: a.parentName || (byId(a.parent) || {}).name || '' }))}${gamesOf(a.parent, byId(a.parent)).length ? ` · ${esc(tn(gamesOf(a.parent, byId(a.parent)).length, '1 game', '{n} games'))}` : ''}</button>${a.menuPick ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : ''}</p>` : ''}
-          ${a.game && !a.parent ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}</span>${needsSetup(a) && !setupDone(id) ? `<span class="tv-easy sreq">${svg('wrench', 20)}${esc(t('Setup Required'))}</span>` : S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
+          ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${needsSetup(a) && !setupDone(id) ? `<span class="tv-easy sreq">${svg('wrench', 20)}${esc(t('Setup Required'))}</span>` : S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}
           ${sbLine}
@@ -2187,7 +2199,9 @@
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
     el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
     stage().append(el);
-    focus($('[data-sheet="0"]', el), true);
+    // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
+    const at = Math.max(0, items.findIndex((x) => x.focus));
+    focus($(`[data-sheet="${at}"]`, el), true);
     sfx('open');
   }
   // Settings > About > Star on GitHub: the desktop's window as a sheet, with the same two steps.
@@ -2228,6 +2242,7 @@
       // Start With at the top, as in the desktop's "…" menu (a game with Setup Options never has it):
       // only with two or more programs to pick.
       ...(startWithList(id).length ? [{ label: t('Start With'), sub: t('Pick which of its programs starts this time'), icon: 'play', run: () => { closeSheet(); setTimeout(() => window.startWith(id), 250); } }] : []),
+      ...(g && changeEditionOk(id) ? [{ label: t('Change Edition…'), sub: t('Play another edition of it'), icon: 'swap', run: () => { closeSheet(); setTimeout(() => { const ed = editionsFor(id); if (ed) tvEdition(id, ed, true); }, 250); } }] : []),
       ...(TV.view !== 'game' || !onPage ? [{ label: t('Game page'), sub: a.game ? tf('Based on {game}', { game: a.game }) : '', icon: 'page', run: () => go('game', id) }] : []),
       { label: pinned ? t('Unpin from Home') : t('Pin to Home'), sub: pinned ? t('It comes off your Home row') : t('Keep it on Home, in the order you like'), icon: 'pin', run: () => togglePin(id) },
       ...(pinned && TV.view === 'home' && homePinned() && $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()) ? [{ label: t('Move'), sub: t('Change where it sits on Home'), icon: 'move', run: () => startSort(id) }] : []),
@@ -2250,6 +2265,8 @@
         { label: t('Older releases'), sub: t('Go back to an older one, or forward again'), icon: 'history', run: () => versionsSheet(id) },
         { label: t('Open its folder'), sub: g.path, icon: 'folder', run: () => invoke('open_folder', { id }).catch(fail) },
         ...(!S.running.has(id) && window.hasOwnPlaytime(id) ? [{ label: t('Reset Play Time'), sub: t('Its play time on this PC starts again from zero'), icon: 'history', run: () => { closeSheet(); setTimeout(() => window.resetPlaytime(id), 250); } }] : []),
+        // As the desktop's Troubleshoot menu: about its listing, so it goes to us (no_reports too).
+        ...(window.sendWrongInfo ? [{ label: t('Report Wrong Game Info'), sub: t('Its console, art, About or name is wrong'), icon: 'wrench', run: () => { closeSheet(); setTimeout(() => wrongInfoTV(id), 250); } }] : []),
         ...(!S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(id) ? [{ gap: true, label: t('Uninstall'), sub: t('Take it off this PC'), icon: 'bin', cls: 'danger', run: () => tvUninstall(id) }] : []),
       ] : []),
     ];
@@ -2257,6 +2274,16 @@
     const head = `<div class="tv-sh-head">${a.cover ? `<img src="${esc(media(thumbOf(a.cover, 400)))}" alt="">` : ''}<div><b>${esc(a.name)}</b>${st ? `<span>${esc(st)}</span>` : ''}</div></div>`;
     sheet(a.name, items, 'tv-gsheet', head);
     TV.sheet.game = id;
+  }
+  // Report Wrong Game Info with the controller: what's wrong as a sheet, then a note to type if the
+  // player wants one. The same report as the desktop form (beta.js sendWrongInfo).
+  async function wrongInfoTV(id) {
+    const list = window.WRONG_INFO || [];
+    const i = await window.tvAsk(t('What\'s wrong?'), list.map(([, n]) => ({ label: t(n) })).concat([{ label: t('Cancel'), icon: 'close', gap: true }]));
+    if (i == null || i < 0 || i >= list.length) return;
+    const note = await window.tvType({ title: t('Report Wrong Game Info'), hint: t('What it shows, and what it should be. Optional.'), max: 1800 });
+    if (note == null) return;
+    try { await window.sendWrongInfo({ game: id, what: list[i][0], note }); toast(t('Sent. Thanks, we\'ll check the listing.')); } catch (e) { fail(e); }
   }
   async function togglePin(id) {
     const now = pins(), on = now.includes(id);
@@ -2567,6 +2594,9 @@
       sfx('open');
       return;
     }
+    // A game in several editions asks which one the player has first, as the desktop's window does.
+    const ed = editionsFor(id);
+    if (ed && !shownEditionId(ed.rid, ed.lead)) return tvEdition(id, ed, false);
     if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
     const su = S.setup[id];
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
@@ -2575,6 +2605,29 @@
     Object.assign(TS, { id, stage: 'steps', named: { at: 0 }, step: '', steps: {}, q: [], at: 0, path: '', extras: false, result: null, err: '', uerr: '', upd: false });
     tsDraw();
     sfx('open');
+  }
+  // Which edition the player has (or, from Change Edition, plays from now on) as a sheet: each with
+  // its console and name, and what switching drops said above them. Picking one goes on to its setup.
+  function tvEdition(id, ed, changing) {
+    if (TV.sheet) closeSheet();
+    const cur = changing ? shownEditionId(ed.rid, ed.lead) : '', warn = changing ? editionWarn(id, ed) : '';
+    const head = `<h3>${esc(changing ? t('Change Your Edition') : t('Which Edition Do You Have?'))}</h3><p class="tv-sh-p">${esc(t('Pick the edition you own: Easy Setup asks for its file next.'))}</p>${warn ? `<p class="tv-sh-p ed-warn">${esc(warn)}</p>` : ''}`;
+    sheet('', ed.list.map((g) => ({
+      label: originName(g.console || g.origin) || g.name,
+      sub: [g.name, g.id === cur ? t('Your edition') : ''].filter(Boolean).join(' · '),
+      icon: g.id === cur ? 'check' : 'disc',
+      run: async () => {
+        if (g.id === cur) return;
+        const next = await keepEdition(id, ed, g.id);
+        if (!next) return;
+        if (next !== id && TV.arg === id) TV.arg = next;
+        draw(true);
+        tvSetup(next);
+      },
+    })), 'tv-ask tv-edsheet', head);
+    const at = ed.list.findIndex((g) => g.id !== cur);
+    const el = $(`.tv-sheet:not(.out) [data-sheet="${Math.max(0, at)}"]`, root);
+    if (el) focus(el, true);
   }
   // An update that needs a new build (update-build.js on the desktop): the options it added and
   // Build Now asked first, then the build on this screen, and the game starts when it's done.
@@ -2593,8 +2646,19 @@
       if (v === null) return;
       answers[o.id] = v === 'on';
     }
-    const go = await ask(t('Finish the Update'), `<p>${esc(updLead(a, su, S.library[id] || {}))}</p><p>${esc(t('Your saves and settings stay as they are.'))}</p>`,
-      [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build', main: true, focus: true }, { label: t('Not now'), v: null }]);
+    // Build Again After Updates, as on the desktop: the same switch as the game's settings. Its
+    // choice flips it and asks again, so the sheet shows the new state. After a flip the focus stays
+    // on it, so a second A flips it back instead of starting the build.
+    let go = 'auto', flipped = false;
+    // What the desktop window says, over the choices.
+    const head = `<h3>${esc(t('Finish the Update'))}</h3><p class="tv-sreq-p">${esc(updLead(a, su, S.library[id] || {}))}</p><p class="tv-sreq-p">${esc(t('Your saves and settings stay as they are.'))}</p>`;
+    while (go === 'auto') {
+      const auto = su.rebuilds ? [{ label: t('Build Again After Updates'), sub: t('Next time, it builds in the background right after the update downloads.'), tag: buildsAfterUpdate(id) ? t('On') : t('Off'), v: 'auto', focus: flipped }] : [];
+      const list = [{ label: t('Build Now'), sub: t('The game starts when it\'s done.'), icon: 'check', v: 'build' }, ...auto, { label: t('Not now'), v: null }];
+      const i = await window.tvAsk(t('Finish the Update'), list, head);
+      go = i == null || i < 0 ? null : list[i].v;
+      if (go === 'auto') { await toggleRebuildAfterUpdate(parentId(id)); flipped = true; }
+    }
     if (go !== 'build') return;
     if (Object.keys(answers).length) {
       TS.optsSaving = invoke('set_prepare_opts', { id, opts: answers }).catch(fail);
@@ -2942,10 +3006,12 @@
     // Where focus goes: back where it was, else the page's main button, its first item, or the
     // section's tab. If the page was still loading when it got the tab, its first item once it's there.
     // (The team's notes on top of Home are never where it starts.)
-    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', root) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', root);
+    // Looked for on the new page only: the one going away is still under it for a moment (a phone or
+    // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
+    const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', fresh);
     let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && TV.flowId && pick('L:' + TV.flowId)) || first;
     TV.parked = false;
-    if (!want) { want = $('.tv-tab.on', root) || $('.tv-back', root) || $('[data-f]', root); TV.parked = true; }
+    if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
     TV.focusKey = null;
     if (want) focus(want, true);
     // A banner from the website's list counts its view once it's on screen.
@@ -3039,7 +3105,7 @@
     if (!p || !el) return;
     // Anything outside the list (the section's tab, as the page opens by a tap or a click) has
     // nothing to describe: the first setting shows, rather than an empty panel.
-    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', root) || el;
+    if (!el.closest('.tv-setwrap .tv-list')) el = $('.tv-setwrap .tv-list [data-f]', stage() || root) || el;
     const su = S.setup[TV.arg] || {}, k = el.dataset.gset;
     let html, preview = false;
     if (k === '__look' || k === '__amount') {
@@ -3107,17 +3173,21 @@
   }
 
   // The region scrolls up and down; rows slide sideways.
+  // How far the page scrolls: to its end and 40 px past it, so its last row clears the bottom edge.
+  // A page that fits doesn't scroll at all: Cover Flow is exactly as tall as the region, and the
+  // 40 px added to it gave it a scroll and a rail with nothing to scroll to.
+  const scrollMax = (sc, reg) => (sc.scrollHeight <= reg.clientHeight ? 0 : sc.scrollHeight - reg.clientHeight + 40);
   // A slim rail at the page's right edge: where you are in a long page (a controller can't drag
   // it, so it only shows the place). Not on Home, which moves row by row, nor on a page that fits.
   function rail(y) {
     const sc = $('.tv-stage:not(.leaving) #tv-scroll', root) || $('#tv-scroll', root);
     if (!sc) return;
-    const reg = sc.parentElement, H = reg.clientHeight, total = sc.scrollHeight + 40;
+    const reg = sc.parentElement, H = reg.clientHeight, max = scrollMax(sc, reg), total = H + max;
     let r = $(':scope > .tv-rail', reg);
-    if (TV.view === 'home' || total <= H + 4) { if (r) r.hidden = true; return; }
+    if (TV.view === 'home' || !max) { if (r) r.hidden = true; return; }
     if (!r) { r = document.createElement('div'); r.className = 'tv-rail'; r.setAttribute('aria-hidden', 'true'); r.innerHTML = '<i></i>'; reg.append(r); }
     r.hidden = false;
-    const track = r.clientHeight || H - 40, th = Math.max(48, Math.round(track * (H / total))), max = Math.max(1, total - H);
+    const track = r.clientHeight || H - 40, th = Math.max(48, Math.round(track * (H / total)));
     if (r.firstChild.style.height !== th + 'px') r.firstChild.style.height = th + 'px';
     r.firstChild.style.transform = `translateY(${Math.round((track - th) * Math.min(1, Math.max(0, y) / max))}px)`;
   }
@@ -3143,7 +3213,7 @@
     const sc = $('#tv-scroll', root);
     if (!sc) return;
     const reg = sc.parentElement;
-    const max = heldMax != null ? heldMax : Math.max(0, sc.scrollHeight - reg.clientHeight + 40);
+    const max = heldMax != null ? heldMax : scrollMax(sc, reg);
     y = Math.max(0, Math.min(max, y));
     TV.scrollY = y;
     if (heldMax != null) instant = false;
@@ -3886,7 +3956,15 @@
   }, true);
 
   root.addEventListener('mousemove', () => root.classList.remove('mouse-off'));
+  // Where the last press began (see the dimmed page beside a pop-up, below).
+  root.addEventListener('pointerdown', (e) => { TV.pressedOn = e.target; }, true);
   root.addEventListener('click', (e) => {
+    // The dimmed page beside a pop-up (Options, Sort, a list of choices): a click or tap there closes
+    // it, just as B or Esc do, so a mouse or a finger alone can always get out of one, as on the
+    // desktop. Only when pressed there too: a press on a choice, dragged off to call it off, isn't one.
+    // And only beside a panel: the setup screen and the file browser fill the screen.
+    const beside = TV.sheet && e.target === topSheet() && TV.pressedOn === e.target;
+    if (beside && $(':scope > .tv-sheet-in', e.target)) { e.stopPropagation(); return press('b'); }
     const fk = e.target.closest('.tv-fake[data-hact]');
     if (fk) { e.stopPropagation(); const id = fk.dataset.id; if (fk.dataset.hact === 'page') { const d = $(`.tv-dk[data-dock="${CSS.escape(id)}"]`, stage()); return d ? fly(d, id) : go('game', id); } const m = mainItem(libAppOf(id)); return m ? m.run() : go('game', id); }
     const el = e.target.closest('[data-f]');
@@ -3956,7 +4034,7 @@
         if (!at.sc) { touch.at = null; return; }
         const reg = at.sc.parentElement;
         at.y0 = TV.scrollY || 0;
-        at.max = heldMax = Math.max(0, at.sc.scrollHeight - reg.clientHeight + 40);
+        at.max = heldMax = scrollMax(at.sc, reg);
         at.room = reg.clientHeight;
         at.sc.style.transition = 'none';
       } else if (at.row.classList.contains('tv-flow-row')) {

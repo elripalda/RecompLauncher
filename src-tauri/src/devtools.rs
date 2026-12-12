@@ -384,10 +384,19 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                         if let Some(list) = o.get("games") {
                             match crate::games::check(list) {
                                 Err(why) => items.push(err("\"games\" can't be used as it is", why)),
-                                Ok(()) => match list.as_array().map(Vec::len).unwrap_or(0) {
-                                    0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
-                                    n => items.push(ok(format!("Carries {n} games, each with its own tile"))),
-                                },
+                                Ok(()) => {
+                                    let all: Vec<crate::games::Game> = serde_json::from_value(list.clone()).unwrap_or_default();
+                                    // An edition_of that doesn't fit: left out, the rest is used.
+                                    for why in crate::games::edition_problems(&all) {
+                                        items.push(warn("An edition_of is left out", why));
+                                    }
+                                    let groups = crate::games::of(Some(list), &serde_json::Value::Null).iter().filter(|g| g.edition_of.is_empty()).count();
+                                    match all.len() {
+                                        0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
+                                        n if groups == 1 => items.push(ok(format!("One game in {n} editions: players pick theirs in Easy Setup"))),
+                                        _ => items.push(ok(format!("Carries {groups} games, each with its own tile"))),
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -761,7 +770,7 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
     }
     if p.build_home(dir).is_none() {
-        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as the first \"folders.game\" (not the game's own folder). Without it, players are asked for their copy again."));
+        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as \"folders.game\" (in a list, the first entry whose \"if\" exists; not the game's own folder). Without it, players are asked for their copy again."));
     }
     if pr.done.is_empty() {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
@@ -1175,7 +1184,7 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
     }

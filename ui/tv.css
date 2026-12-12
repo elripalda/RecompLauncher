@@ -45,7 +45,10 @@ html.droid .tv-rail{right:calc(18px + var(--cut,0px))}
    a mask over the whole moving page, redrawn on every frame of a drag, and a phone's graphics chip
    (or an emulator's) feels it. The focused game's glow is blurred less, as on Linux. */
 html.droid .tv-region{-webkit-mask-image:none;mask-image:none}
-html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
+/* Android: a page coming in slides as one piece, and only the first tiles of each row and grid come
+   in one after another. Every tile animating on its own was dozens of layers for a phone's graphics
+   chip to draw each frame, most of them off screen. */
+html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[class*=tvx-] :is(.tv-grid,.tv-list)>:nth-child(n+13){animation:none}
 .tv-padico{display:grid;place-items:center;color:var(--tvmuted,#a7b3c4)}
 .tv-back{height:58px;padding:0 26px 0 12px;border-radius:999px;display:flex;align-items:center;gap:12px;font-weight:600;font-size:21px;background:rgba(var(--tvrgb),.55);border:1px solid rgba(var(--tvinkrgb,244,248,252),.16);justify-self:start;backdrop-filter:blur(16px)}
 
@@ -209,6 +212,7 @@ html.droid .tv-cell .aura{filter:blur(18px) saturate(1.5)}
 .tv-sheet-in{overflow-y:auto;scrollbar-width:none}
 .tv-sheet-in>*{flex:none}
 .tv-sheet-in .tv-sh-p{margin:-4px 0 18px;font-size:20px;line-height:1.45;color:var(--tvsoft,#a9c1d4);white-space:normal}
+.tv-sheet-in .tv-sh-p.ed-warn{margin-top:0;padding:12px 16px;border-radius:12px;border:2px solid rgba(245,197,24,.45);background:rgba(245,197,24,.1);color:inherit}
 .tv-sheet-in h3{margin:0 0 12px;font:700 semi-expanded 30px Archivo,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-sheet.kept:not(.out) .tv-sheet-in,.tv-viewer.kept{animation:none}
 .tv-sheet.out{animation:tv-fade .2s ease reverse both}
