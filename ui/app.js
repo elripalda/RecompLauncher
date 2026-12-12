@@ -984,8 +984,9 @@ function applyCover(a, id) {
   const ui = S.settings.ui || {};
   const names = ui.names || {}, gk = gameKey(a);
   // Show Game Names: the game's own name instead of the recomp's ("Tears of the Kingdom", not
-  // "TotK Recomp"), unless the player named it themselves.
-  const nm = names[id] || (gk && names[gk]) || (ui.game_names && a.game ? a.game : '');
+  // "TotK Recomp"), unless the player named it themselves. A pack keeps its own name: its games
+  // each show theirs.
+  const nm = names[id] || (gk && names[gk]) || (ui.game_names && a.game && !isPackPage(a) ? a.game : '');
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
@@ -1524,7 +1525,7 @@ const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
   ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
-const isPackPage = (a) => !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2;
+function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
 const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 
 // The main button for a game, whatever state it's in.

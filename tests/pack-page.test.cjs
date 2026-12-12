@@ -89,6 +89,34 @@ test('Big Picture: the same button text, and no Installed label in the pack\'s I
   assert.match(tv, /poster\(x, 'inc:' \+ x\.id\)/, 'the Includes row\'s keys start with inc:');
 });
 
+// The real applyCover() and isPackPage(), Show Game Names on, with `names` the player's own.
+function named(a, names = {}, packs = { p: 2 }) {
+  const env = {
+    S: { settings: { ui: { game_names: true, names } }, library: {}, arts: {} },
+    gameKey: (x) => x.gk || '', ART_KINDS: [], gameArt: () => '', usualArt: () => '',
+    gamesOf: (id) => Array(packs[id] || 0).fill({}),
+  };
+  const run = new Function(...Object.keys(env), `${app.match(/^function isPackPage\(a\) .*$/m)[0]} ${fn('applyCover')} return applyCover;`);
+  return run(...Object.values(env))(Object.assign({}, a), a.id).name;
+}
+
+test('Show Game Names never renames a pack: it keeps its own name', () => {
+  assert.equal(named({ id: 'p', name: 'COGBox', game: 'Gears of War collection' }), 'COGBox');
+  // So "Install <name>?" names the pack, as the page does.
+  assert.match(app.match(/^(?:async )?function confirmPack\([^]*?^}/m)[0], /const name = \(byId\(id\) \|\| \{\}\)\.name \|\| id;\n\s+const title = tf\('Install \{name\}\?', \{ name \}\);/);
+});
+
+test('Show Game Names still names each of a pack\'s games, and a single game, after their game', () => {
+  assert.equal(named({ id: 'p--g1', parent: 'p', name: 'Gears of War', game: 'Gears of War' }), 'Gears of War');
+  assert.equal(named({ id: 'solo', name: 'TotK Recomp', game: 'Tears of the Kingdom' }), 'Tears of the Kingdom');
+  assert.equal(named({ id: 'eds', name: 'NSD3Recomp', game: 'Diablo III' }, {}, { eds: 0 }), 'Diablo III', 'a game in editions is one game, not a pack');
+});
+
+test('a name the player gave wins, on a pack and on its games', () => {
+  assert.equal(named({ id: 'p', name: 'COGBox', game: 'Gears of War collection' }, { p: 'My Gears' }), 'My Gears');
+  assert.equal(named({ id: 'p--g1', parent: 'p', name: 'Gears of War', game: 'Gears of War' }, { 'p--g1': 'Gears 1' }), 'Gears 1');
+});
+
 test('the new button text is one fixed text, in every language file', () => {
   const dir = path.join(__dirname, '../ui/i18n');
   for (const f of fs.readdirSync(dir).filter((x) => x.endsWith('.json') && x !== 'en-GB.json')) {

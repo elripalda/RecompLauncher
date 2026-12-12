@@ -417,7 +417,7 @@ test('the install dialog shows a game\'s own cover, never its recomp\'s repeated
 test('a release that carries several games: its page\'s main button chooses one of them', () => {
   const app2 = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
   const c = ctx();
-  vm.runInContext(`${app2.match(/^const isPackPage = .*$/m)[0]}`, c);
+  vm.runInContext(`${app2.match(/^function isPackPage\(a\) .*$/m)[0]}`, c);
   c.cog = COG;
   assert.equal(vm.runInContext('isPackPage(cog)', c), true);
   assert.equal(vm.runInContext("isPackPage(Object.assign({}, cog, { parent: 'x' }))", c), false, 'a game\'s own page keeps its buttons');
