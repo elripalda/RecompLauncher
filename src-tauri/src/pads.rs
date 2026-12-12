@@ -175,6 +175,43 @@ impl HeldOver {
     }
 }
 
+/// Holding Menu (Options) for a second and letting go, on the launcher's own window, switches
+/// between the desktop view and Big Picture mode (`menu-hold`). A tap does nothing, so a controller
+/// can't flip the view by accident. It's decided as Menu is let go, not while it's held: some
+/// controllers turn off when Start is held for 3 seconds (8BitDo's, issue #1177), so a longer hold
+/// isn't a switch, and a controller turning off lets go of its buttons as it goes.
+#[derive(Default)]
+struct MenuHold(Option<(std::time::Instant, &'static str)>);
+
+impl MenuHold {
+    /// Shorter is a tap.
+    const SHORTEST: std::time::Duration = std::time::Duration::from_millis(900);
+    /// This long or longer is something else, such as turning the controller off.
+    const LONGEST: std::time::Duration = std::time::Duration::from_millis(2500);
+
+    /// Menu went down, on a controller of this kind. A press the launcher's window doesn't get (a
+    /// game has the controller) isn't a hold, even let go of once the game has closed.
+    fn down(&mut self, at: std::time::Instant, kind: &'static str, window_gets_it: bool) {
+        self.0 = window_gets_it.then_some((at, kind));
+    }
+
+    /// The press no longer counts as a hold (View pressed with it, or it went stale).
+    fn cancel(&mut self) {
+        self.0 = None;
+    }
+
+    fn held(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Menu was let go: the controller's kind, if that was a hold that switches the view.
+    fn up(&mut self, at: std::time::Instant) -> Option<&'static str> {
+        let (since, kind) = self.0.take()?;
+        let held = at.saturating_duration_since(since);
+        (held > Self::SHORTEST && held < Self::LONGEST).then_some(kind)
+    }
+}
+
 struct Open {
     pad: *mut sdl::SDL_Gamepad,
     name: String,
@@ -428,9 +465,7 @@ pub fn start(app: AppHandle) {
         // Xbox Game Bar keep the Guide button and View + Menu for themselves.
         let mut view_since: Option<Instant> = None;
         let mut view_used = false;
-        // Holding Menu (Options) for a second, on the launcher's own window, switches to TV mode.
-        // A tap does nothing, so a controller can't flip the launcher into TV mode by accident.
-        let mut menu_since: Option<(Instant, &'static str)> = None;
+        let mut menu = MenuHold::default();
         let mut last_dir = Instant::now();
         let mut last_name = "";
         // A direction held down repeats, like a keyboard: after 0.4 s, then every 0.12 s.
@@ -439,15 +474,13 @@ pub fn start(app: AppHandle) {
         loop {
             let got = rx.recv_timeout(Duration::from_millis(30));
             held_over.focus(FOCUSED.load(Ordering::Relaxed));
+            // Menu held as the window got focus back (from a game) isn't a hold here.
+            if menu.held() && waits_for_release(&app, &held_over, "menu") {
+                menu.cancel();
+            }
             let ev = match got {
                 Ok(ev) => ev,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some((t, k)) = menu_since {
-                        if t.elapsed() > Duration::from_millis(900) && !waits_for_release(&app, &held_over, "menu") {
-                            menu_since = None;
-                            send(&app, "menu-hold", k);
-                        }
-                    }
                     if let Some(t) = view_since {
                         if !view_used && t.elapsed() > Duration::from_millis(700) {
                             view_used = true;
@@ -480,7 +513,9 @@ pub fn start(app: AppHandle) {
                 }
                 Ev::Up(n) => {
                     if n == "menu" {
-                        menu_since = None;
+                        if let Some(k) = menu.up(Instant::now()) {
+                            send(&app, "menu-hold", k);
+                        }
                     }
                     if held.map(|h| h.0 == n).unwrap_or(false) {
                         held = None;
@@ -491,10 +526,10 @@ pub fn start(app: AppHandle) {
             };
             // Menu with View held is a chord other programs use, not a hold.
             if name == "menu" && !view_held {
-                menu_since = Some((Instant::now(), kind));
+                menu.down(Instant::now(), kind, window_gets(&app));
             }
             if name == "view" {
-                menu_since = None;
+                menu.cancel();
                 view_held = true;
                 view_since = Some(Instant::now());
                 view_used = false;
@@ -531,6 +566,11 @@ pub fn start(app: AppHandle) {
 /// menu isn't that window: it takes every press as it always has.
 fn waits_for_release(app: &AppHandle, held_over: &HeldOver, name: &str) -> bool {
     held_over.stale(name) && !app.state::<App>().overlay_open.load(Ordering::Relaxed)
+}
+
+/// Whether a press now goes to the launcher's own window (see `send`).
+fn window_gets(app: &AppHandle) -> bool {
+    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
 }
 
 /// The quick menu gets the controller while it's up, focused or not (Windows may not let it take
@@ -846,5 +886,43 @@ mod tests {
         assert!(a.moved(A::RIGHT_TRIGGER, 0).is_empty());
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 32767), vec![(true, "rt")]);
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 0), vec![(false, "rt")]);
+    }
+
+    /// Issue #1177: holding Start for 3 seconds turns an 8BitDo controller off; it mustn't switch
+    /// the view on the way.
+    #[test]
+    fn menu_switches_the_view_when_let_go_after_a_second_or_two() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let after = |ms| t + Duration::from_millis(ms);
+        let mut m = MenuHold::default();
+        // Held a second and let go: a switch, for the controller it came from.
+        m.down(t, "ps", true);
+        assert!(m.held());
+        assert_eq!(m.up(after(1000)), Some("ps"));
+        assert!(!m.held());
+        // A tap.
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(300)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(900)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(2499)), Some("xbox"));
+        // Held to turn the controller off: it lets go of Start as it goes, 3 seconds in.
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(3000)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(2500)), None);
+        // View pressed with it, or the window got focus back during it.
+        m.down(t, "xbox", true);
+        m.cancel();
+        assert!(!m.held());
+        assert_eq!(m.up(after(1200)), None);
+        // A release with no press before it.
+        assert_eq!(m.up(after(1200)), None);
+        // Pressed while a game had the controller, let go of once it closed.
+        m.down(t, "xbox", false);
+        assert!(!m.held());
+        assert_eq!(m.up(after(1500)), None);
     }
 }
