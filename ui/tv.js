@@ -376,6 +376,9 @@
   // A wide card's picture (420 wide on the stage). On a phone or tablet it's sized for the screen
   // as the stage is scaled (sharpOf), which is often a smaller copy that decodes far quicker.
   const wideArt = (a) => (!a || !(a.hero || a.cover) ? '' : media(android() ? sharpOf(a.hero || a.cover, 460 * (TV.k || 1)) : thumbOf(a.hero || a.cover, 960)));
+  // A game's Grid picture (the website's wide picture, made with the game's title in it), sized the
+  // same way: on a wide tile it shows whole, with no name written over it.
+  const gridArt = (a) => (!a || !a.grid ? '' : media(android() ? sharpOf(a.grid, 460 * (TV.k || 1)) : thumbOf(a.grid, 960)));
   // ---------- colour from the cover ----------
   // Each game's cover gives the page its colours: a light accent (buttons, the line over the
   // title, the glow) and a deep shade that tints the backdrop. Worked out once per cover from a
@@ -823,8 +826,10 @@
     const dock = list.map((a) => {
       const st = status(a), j = S.jobs[a.id];
       const badge = st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : '';
-      const pic = wide ? wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
-      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
+      // Wide: the game's Grid picture, else its background with its name over it.
+      const grid = wide ? gridArt(a) : '';
+      const pic = grid || (wide ? wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '');
+      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide && !grid ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
     }).join('');
     const label = d.kind === 'pinned' ? t('Pinned') : d.kind === 'mine' ? t('Continue playing') : d.kind === 'banner' ? t('Featured') : t('Most played recomps');
     const hintList = TV.sort ? [['dpad', t('Move')], ['A', t('Done')], ['B', t('Cancel')]] : [['A', t('Select')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]];
