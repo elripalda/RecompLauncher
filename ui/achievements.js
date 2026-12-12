@@ -686,11 +686,11 @@ Your account's Terms and Privacy still apply.`;
       const spot = SPOT[Math.max(0, Math.min(SPOT.length, Number(r.rank) || 1) - 1)];
       return `<button type="button" class="card achp-pod-card${isMe(r) ? ' you' : ''}" ${open(r)}>
         <span class="achp-pod-art" style="background-color:${bdgColour(tone[1], '#141f33')}${art ? `;background-image:url('${esc(art)}')` : ''}"><b style="color:${spot[1]}">${esc(spot[0])}</b>${r.country && r.country.name ? `<em>${esc(r.country.name)}</em>` : ''}</span>
-        <span class="achp-pod-body">${av(r, 64)}<span class="achp-pod-id"><span><strong>${esc(r.username)}</strong><strong class="achp-pod-val">${val(r)}</strong></span><span><span class="achp-pod-under">${[ttl(r.title), `<span>${esc(lvl(r))}</span>`].filter(Boolean).join('<i></i>')}</span><small>${esc(score ? t('score') : t('points'))}</small></span></span></span></button>`;
+        <span class="achp-pod-body">${av(r, 64)}<span class="achp-pod-id"><span><strong${pfNameCls(r.nameColor)}>${esc(r.username)}</strong><strong class="achp-pod-val">${val(r)}</strong></span><span><span class="achp-pod-under">${[ttl(r.title), `<span>${esc(lvl(r))}</span>`].filter(Boolean).join('<i></i>')}</span><small>${esc(score ? t('score') : t('points'))}</small></span></span></span></button>`;
     };
     const line = (r, rank) => `<button type="button" class="achp-pl-row${isMe(r) ? ' you' : ''}" ${open(r)}>
         <span class="achp-pl-rank">${fmtNum(rank)}</span>
-        <span class="achp-pl-who">${av(r, 36)}<span class="achp-pl-name"><span><strong>${esc(r.username)}</strong>${isMe(r) ? `<em>${esc(t('You'))}</em>` : ''}</span>${r.country && r.country.name ? `<small>${esc(r.country.name)}</small>` : ''}</span></span>
+        <span class="achp-pl-who">${av(r, 36)}<span class="achp-pl-name"><span><strong${pfNameCls(r.nameColor)}>${esc(r.username)}</strong>${isMe(r) ? `<em>${esc(t('You'))}</em>` : ''}</span>${r.country && r.country.name ? `<small>${esc(r.country.name)}</small>` : ''}</span></span>
         <span class="achp-pl-t">${ttl(r.title)}</span>
         <span class="achp-pl-n">${Number(r.level) || 1}</span>
         <span class="achp-pl-n">${fmtNum(r.mastered || 0)}</span>

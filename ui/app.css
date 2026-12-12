@@ -3610,3 +3610,5 @@ body.anb-fixed #tv,body.anb-fixed #phone{top:var(--anh,0px)}
 body.anb-fixed #anbar.anb-phone{padding-right:46px}
 #anbar.anb-phone .anb-msg{white-space:normal;flex:1 1 70%;font-size:13.5px;line-height:1.35}
 #anbar.anb-phone .anb-x{position:absolute;right:8px;top:calc(var(--anb-pt,0px) + 6px)}
+/* Overdrive and Ultra supporters' names (pfNameCls), as on the website. The calling card hero keeps the bright colours in the light theme, since its art stays dark. */
+.nc.nc-overdrive{color:#FF8A3D}.nc.nc-ultra{color:#FFC94A}body.light .nc.nc-overdrive{color:#C2560F}body.light .nc.nc-ultra{color:#9A6B00}body.light .pf-hero .nc.nc-overdrive{color:#FF8A3D}body.light .pf-hero .nc.nc-ultra{color:#FFC94A}

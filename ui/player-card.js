@@ -61,6 +61,9 @@
   // The top of a player's card: who they are at a glance, on their calling card. acts is a page's
   // own buttons for it (already HTML), shown at its end. size is how large their picture is (Big
   // Picture draws it larger).
+  // Overdrive and Ultra supporters' names in their tier's colour, as on the website (the website
+  // gives nameColor on cards and leaderboard rows: '', 'overdrive' or 'ultra').
+  function pfNameCls(x) { return x === 'overdrive' || x === 'ultra' ? ` class="nc nc-${x}"` : ''; }
   function pfHero(c, acts, size) {
     const u = c.user || {}, lv = c.level || {}, st = c.stats || {};
     const art = c.card ? pic(c.card.art) : '';
@@ -79,7 +82,7 @@
         <div class="pf-hero-in">
           ${pfAvatar(u, c.ring, lv, Number(size) || 84)}
           <div class="pf-id">
-            <div class="pf-name"><b>${esc(u.username || '')}</b><span class="pf-lvl">${esc(tf('Level {n}', { n: Number(lv.level) || 1 }))}</span></div>
+            <div class="pf-name"><b${pfNameCls(c.nameColor)}>${esc(u.username || '')}</b><span class="pf-lvl">${esc(tf('Level {n}', { n: Number(lv.level) || 1 }))}</span></div>
             ${meta ? `<div class="pf-meta">${meta}</div>` : ''}
             <div class="pf-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${esc(tf('Level {n}', { n: Number(lv.level) || 1 }))}"><i style="width:${pct}%"></i></div>
             <div class="pf-prog-t"><span>${esc(lv.max ? t('Top level reached') : tf('{n} points to Level {level}', { n: left, level: (Number(lv.level) || 1) + 1 }))}</span>${next ? `<span>${esc(next)}</span>` : ''}</div>
@@ -259,5 +262,5 @@
     }
   }
 
-  Object.assign(window, { pfAvatar, pfRingsRefresh, pfPic: pic, pfHero, pfCard, myCard, loadMyCard, pfSettings, pfAct, pfPicNo: picNo, pfMine, pfRename: rename });
+  Object.assign(window, { pfNameCls, pfAvatar, pfRingsRefresh, pfPic: pic, pfHero, pfCard, myCard, loadMyCard, pfSettings, pfAct, pfPicNo: picNo, pfMine, pfRename: rename });
 })();
