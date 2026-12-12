@@ -373,7 +373,7 @@ test('In the phone\'s own Big Picture a tap takes off a profile or menu, and onl
 
 test('The phone\'s own Big Picture Settings has the Second Screen switch, only with a second screen', () => {
   const src = ui('phone.js');
-  const start = src.indexOf('  function bpSettings() {');
+  const start = src.indexOf('  function bpSettings(');
   const set = src.slice(start, src.indexOf('\n  }\n', start) + 4);
   const swLine = src.match(/^ {2}const sw = .*$/m)[0];
   const pref = new Proxy({}, { get: () => () => '' });

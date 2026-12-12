@@ -84,7 +84,7 @@ function bigPicture() {
   });
   vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
   vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };'), c);
-  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
+  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'pageCustom', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');
   return {
@@ -93,8 +93,9 @@ function bigPicture() {
     row(act, i) {
       c.S.settings = { ui: {} };
       ROWS[act].set(c.S.settings, ROWS[act].vals[i]);
-      const el = rowElements(c.pageSettings())[act];
-      assert.ok(el, `${act} row is on the Settings page`);
+      // Settings, or its Customization page (the look rows).
+      const el = rowElements(c.pageSettings() + c.pageCustom())[act];
+      assert.ok(el, `${act} row is on the Settings or Customization page`);
       saves.length = 0; sounds.length = 0;
       return el;
     },
@@ -126,7 +127,7 @@ test('a tap on a choice saves that choice, from any choice', async () => {
         assert.equal(bp.saves.length, 1, what);
         assert.equal(bp.now(act), vals[j], what);
         // Drawn again, the tapped choice is the lit one.
-        const lit = vm.runInContext('pageSettings()', bp.c);
+        const lit = vm.runInContext('pageSettings() + pageCustom()', bp.c);
         assert.equal(rowElements(lit)[act].segs.findIndex((s) => s.classList.contains('on')), j, what);
       }
     }
