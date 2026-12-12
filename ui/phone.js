@@ -4404,7 +4404,7 @@
   T.event.listen('game', () => soon());
   // New unlocks or a new list for a game whose achievements are showing.
   T.event.listen('ach-changed', ({ payload }) => {
-    const id = payload && payload.game, AT = achAT();
+    const id = payload && idOnPage(payload.game), AT = achAT();
     if (!id || !AT || AT.A.games[id] === undefined) return;
     invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
   });

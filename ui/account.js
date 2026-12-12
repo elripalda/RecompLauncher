@@ -1287,11 +1287,18 @@ window.accountAct = async (act, el) => {
 };
 
 T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
-T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(); if (payload && payload.id) { delete S.saves[payload.id]; loadSaveStatus(payload.id); if (S.view === 'game' && S.arg === payload.id && S.tab === 'saves') loadSaves(payload.id); } });
+T.event.listen('saves', ({ payload }) => {
+  if (S.view === 'saves') loadSavesAll();
+  const sid = payload && idOnPage(payload.id);
+  if (!sid) return;
+  delete S.saves[sid];
+  loadSaveStatus(sid);
+  if (S.view === 'game' && S.arg === sid && S.tab === 'saves') loadSaves(sid);
+});
 // A check, upload or download for a game started or ended: the badge says so, and asks for the
 // outcome once it's over.
 T.event.listen('save-sync', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   if (!sid) return;
   if (payload.phase === 'up') upProgress[sid] = { at: Date.now(), pct: null };
   if (payload.phase !== 'idle') {
@@ -1306,7 +1313,7 @@ T.event.listen('save-sync', ({ payload }) => {
 // How far a save going up has got, a few times a second. Only the status text is redrawn, not the
 // whole Saves tab, so the page doesn't rebuild under the player while it goes up.
 T.event.listen('save-progress', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   const p = sid && upProgress[sid];
   if (!p) return;
   p.pct = payload.pct;

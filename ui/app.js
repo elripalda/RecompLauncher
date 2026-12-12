@@ -4692,7 +4692,8 @@ function suPump() {
   }
   suDraw();
 }
-T.event.listen('setup', ({ payload: p }) => {
+T.event.listen('setup', ({ payload }) => {
+  const p = Object.assign({}, payload, { id: idOnPage(payload.id) });
   if (!S.setupJobs) S.setupJobs = {};
   if (p.step === 'done') {
     // A build after an update: building in the background, or one that was due (its setup isn't
@@ -6897,7 +6898,7 @@ async function refreshState() {
   for (const id of Object.keys(S.jobs)) if (!live.has(id) && !S.jobs[id].held && now - (S.jobs[id].at || 0) > 5000) delete S.jobs[id];
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
-  S.setupJobs = st.setupJobs || {};
+  S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), ev]));
 }
 const ENDED = {};
 

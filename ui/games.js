@@ -362,10 +362,22 @@ function gameArgs(cmd, args) {
   return Object.assign({}, args, { id: s.rid });
 }
 
+// The id the page knows a game by, from the one the core uses: gameArgs sends a recomp that is one
+// game in several editions as the edition played, so the core's events and lists about it name that
+// edition ("duo--ps"), an id no page, window or Library record goes by.
+function idOnPage(id) {
+  if (typeof id !== 'string' || (S.library || {})[id] || subOf(id)) return id;
+  const at = id.lastIndexOf(GAME_SEP);
+  if (at < 1) return id;
+  const rid = id.slice(0, at), sub = id.slice(at + GAME_SEP.length);
+  const eds = editionsOf(rid, typeof byId === 'function' ? byId(rid) : null);
+  return eds.some((g) => g.id === sub) ? rid : id;
+}
+
 // The core's list of installed recomps' games.
 async function loadGameSets() {
   try { S.gameSets = (await invoke('recomp_games')) || {}; } catch (e) { S.gameSets = S.gameSets || {}; }
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
