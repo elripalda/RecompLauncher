@@ -2440,7 +2440,10 @@ setInterval(() => {
 setInterval(() => {
   const s = $('#slider');
   if (!s || !windowInFront() || S.away || s.matches(':hover') || document.body.classList.contains('tv-on') || $('.scrim')) return;
-  if (document.body.classList.contains('lighter') || S.running.size) return;
+  // Nobody has touched the launcher for a minute (body.idle): the banner rests on its slide too.
+  // Each new slide eases its picture in for 8 seconds, so turning on its own it kept a Linux PC at
+  // about a fifth of a core on Home with nobody there (the other pages sit near 2%).
+  if (document.body.classList.contains('lighter') || document.body.classList.contains('idle') || S.running.size) return;
   showSlide((S.slide || 0) + 1);
 }, 8000);
 // Where each Home shelf's See all leads: your games to the Library, the rest to Discover, sorted
