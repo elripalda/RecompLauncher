@@ -785,7 +785,14 @@ function md(src, githubMentions = false, opts = {}) {
       while (n < lines.length && /^\s*&gt;/.test(lines[n])) { body.push(lines[n].replace(/^\s*&gt;\s?/, '').trimEnd()); n++; }
       n--;
       const kind = (body[0] || '').match(/^\[!(note|tip|important|warning|caution)\]\s*$/i);
-      const text = (kind ? body.slice(1) : body).reduce((acc, x) => { if (!x.trim()) acc.push([]); else acc[acc.length - 1].push(x.trim()); return acc; }, [[]]).filter((x) => x.length).map((x) => '<p>' + inline(x.join(' ')) + '</p>').join('');
+      // A heading inside it ("> ## Please read") is a bold line of its own, not "##" in the text.
+      const text = (kind ? body.slice(1) : body).reduce((acc, x) => {
+        const h = x.match(/^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$/);
+        if (h) acc.push(Object.assign([h[1]], { head: true }), []);
+        else if (!x.trim()) acc.push([]);
+        else acc[acc.length - 1].push(x.trim());
+        return acc;
+      }, [[]]).filter((x) => x.length).map((x) => (x.head ? `<p><b>${inline(x[0])}</b></p>` : '<p>' + inline(x.join(' ')) + '</p>')).join('');
       out.push(kind ? `<div class="md-alert ${kind[1].toLowerCase()}"><b>${esc(t(MD_ALERT[kind[1].toLowerCase()]))}</b>${text}</div>` : `<blockquote>${text}</blockquote>`);
       continue;
     }
