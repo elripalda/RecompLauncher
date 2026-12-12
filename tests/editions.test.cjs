@@ -133,5 +133,5 @@ test('Easy Setup asks which edition first, and Change Edition is in both menus o
   assert.match(tv, /if \(ed && !shownEditionId\(ed\.rid, ed\.lead\)\) return tvEdition\(id, ed, false\);/);
   assert.match(tv, /changeEditionOk\(id\) \? \[\{ label: t\('Change Edition…'\)/);
   // The switch says what it drops, on the page itself: no confirm.
-  assert.match(fn(app, 'editionWarn'), /Switching removes your \{console\} edition from \{name\}/);
+  assert.match(fn(app, 'editionWarn'), /Once the new edition is set up, your \{console\} edition of \{name\} is removed/);
 });

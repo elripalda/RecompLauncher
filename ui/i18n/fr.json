@@ -3951,7 +3951,7 @@
  "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Vous en avez plusieurs ? Choisissez-en une. Vous pourrez la changer plus tard depuis le menu « … » du jeu.",
  "Pick the edition you own: Easy Setup asks for its file next.": "Choisissez l'édition que vous possédez : la Configuration facile vous demandera ensuite son fichier.",
  "Play another edition of it": "Jouer à une autre édition",
- "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "Changer retire votre édition {console} de {name} : la Configuration facile demandera le fichier de la nouvelle édition, et revenir en arrière implique de configurer à nouveau l'édition {console}. Vos sauvegardes et votre temps de jeu sont conservés.",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "Une fois la nouvelle édition configurée, votre édition {console} est retirée de {name}, et revenir en arrière implique de configurer à nouveau l'édition {console}. Vos sauvegardes et votre temps de jeu sont conservés.",
  "That isn't an edition of a game.": "Ce n'est pas une édition d'un jeu.",
  "Which Edition Do You Have?": "Quelle édition avez-vous ?",
  "Your edition": "Votre édition",

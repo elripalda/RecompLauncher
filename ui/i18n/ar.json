@@ -3952,7 +3952,7 @@
  "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "لديك أكثر من واحدة؟ اختر واحدة. يمكنك تغييرها لاحقًا من قائمة \"…\" الخاصة باللعبة.",
  "Pick the edition you own: Easy Setup asks for its file next.": "اختر الطبعة التي تملكها: سيطلب الإعداد السهل ملفها بعد ذلك.",
  "Play another edition of it": "العب طبعة أخرى منها",
- "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "التبديل يزيل طبعة {console} الخاصة بك من {name}: سيطلب الإعداد السهل ملف الطبعة الجديدة، والعودة تعني إعداد طبعة {console} من جديد. تبقى حفظاتك ووقت لعبك.",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "بمجرد إعداد الطبعة الجديدة، تُزال طبعة {console} الخاصة بك من {name}، والعودة تعني إعداد طبعة {console} من جديد. تبقى حفظاتك ووقت لعبك.",
  "That isn't an edition of a game.": "هذه ليست طبعة من لعبة.",
  "Which Edition Do You Have?": "أي طبعة لديك؟",
  "Your edition": "طبعتك",

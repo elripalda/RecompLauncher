@@ -3951,7 +3951,7 @@
  "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "มีมากกว่าหนึ่งฉบับใช่ไหม เลือกมาหนึ่งฉบับ คุณเปลี่ยนได้ภายหลังจากเมนู \"…\" ของเกม",
  "Pick the edition you own: Easy Setup asks for its file next.": "เลือกฉบับที่คุณมี: ตั้งค่าง่ายจะขอไฟล์ของฉบับนั้นในขั้นถัดไป",
  "Play another edition of it": "เล่นฉบับอื่นของเกมนี้",
- "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "การเปลี่ยนจะลบฉบับ {console} ของคุณออกจาก {name}: ตั้งค่าง่ายจะขอไฟล์ของฉบับใหม่ และหากจะกลับมาต้องตั้งค่าฉบับ {console} ใหม่อีกครั้ง เซฟและเวลาเล่นของคุณยังอยู่",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "เมื่อตั้งค่าฉบับใหม่เสร็จแล้ว ฉบับ {console} ของคุณจะถูกลบออกจาก {name} และหากจะกลับมาต้องตั้งค่าฉบับ {console} ใหม่อีกครั้ง เซฟและเวลาเล่นของคุณยังอยู่",
  "That isn't an edition of a game.": "นั่นไม่ใช่ฉบับหนึ่งของเกม",
  "Which Edition Do You Have?": "คุณมีฉบับไหน?",
  "Your edition": "ฉบับของคุณ",

@@ -3983,10 +3983,10 @@ async function keepEdition(id, ed, gid) {
   S.gameSetsV = (S.gameSetsV || 0) + 1;
   return subOf(id) ? full : id;
 }
-// What switching away from the edition played drops, said before the player picks.
+// What switching away from the edition played drops (once the new one is set up), said before the player picks.
 function editionWarn(id, ed) {
   const cur = shownEditionId(ed.rid, ed.lead), was = ed.list.find((g) => g.id === cur), a = byId(id) || { name: id };
-  return was ? tf('Switching removes your {console} edition from {name}: Easy Setup asks for the new edition\'s file, and going back means setting the {console} one up again. Your saves and play time stay.', { console: originName(was.console || was.origin) || was.name, name: a.name }) : '';
+  return was ? tf('Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.', { console: originName(was.console || was.origin) || was.name, name: a.name }) : '';
 }
 async function pickEdition(id, ed, gid) {
   const next = await keepEdition(id, ed, gid);

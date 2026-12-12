@@ -3952,7 +3952,7 @@
  "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Есть несколько? Выберите одно. Его можно сменить позже в меню «…» игры.",
  "Pick the edition you own: Easy Setup asks for its file next.": "Выберите издание, которое у вас есть: затем Простая настройка попросит его файл.",
  "Play another edition of it": "Играть в другое издание",
- "Switching removes your {console} edition from {name}: Easy Setup asks for the new edition's file, and going back means setting the {console} one up again. Your saves and play time stay.": "При смене ваше издание для {console} удаляется из {name}: Простая настройка попросит файл нового издания, а чтобы вернуться, издание для {console} придётся настроить заново. Ваши сохранения и время игры останутся.",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "Как только новое издание будет настроено, ваше издание для {console} будет удалено из {name}, а чтобы вернуться, издание для {console} придётся настроить заново. Ваши сохранения и время игры останутся.",
  "That isn't an edition of a game.": "Это не издание игры.",
  "Which Edition Do You Have?": "Какое у вас издание?",
  "Your edition": "Ваше издание",
