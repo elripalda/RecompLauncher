@@ -174,3 +174,40 @@ test('the new button text is one fixed text, in every language file', () => {
     assert.ok(d['Choose a Game'], `${f} has Choose a Game`);
   }
 });
+
+// A pack's Wikipedia article would be one of its games' (COGBox's lands on Gears of War 2): a pack shows
+// only the About set for it on the site, which is left empty when none fits the whole pack.
+function aboutOn(a, pack) {
+  const asked = [];
+  const vm = require('node:vm');
+  const c = vm.createContext({ S: { info: { [a.id]: { title: 'One Game', kind: 'Video game', text: 'About one game.', url: 'u' } } }, isPackPage: () => pack, aboutFacts: () => [], igdbCard: (ab) => 'IGDB ' + ab.summary, loadInfo: (id) => asked.push(id), esc: same, t: same, tf: same });
+  vm.runInContext(fn('aboutCard'), c);
+  return { html: c.aboutCard(a), asked };
+}
+test('a pack with an About set on the site shows it', () => {
+  assert.deepEqual(aboutOn({ id: 'p', about: { summary: 'The whole collection.' } }, true), { html: 'IGDB The whole collection.', asked: [] });
+});
+test('a pack with none shows no About, and never asks Wikipedia', () => {
+  assert.deepEqual(aboutOn({ id: 'p' }, true), { html: '', asked: [] });
+  assert.deepEqual(aboutOn({ id: 'p', about: { summary: '' } }, true), { html: '', asked: [] });
+});
+test('its games, a game in editions and a single game keep their About, Wikipedia\'s too', () => {
+  assert.equal(aboutOn({ id: 'g', about: { summary: 'The game.' } }, false).html, 'IGDB The game.');
+  assert.match(aboutOn({ id: 'g' }, false).html, /About one game\./);
+});
+test('Big Picture and the phone do the same', () => {
+  assert.match(tv, /const pack = isPackPage\(a\);\r?\n {4}if \(!pack && S\.info\[id\] === undefined\) loadInfo\(id\);/);
+  assert.match(tv, /const info = !pack && S\.info\[id\]/);
+  assert.match(tv, /const ab = a\.about && /);
+  const vm = require('node:vm');
+  const phone = fs.readFileSync(path.join(__dirname, '../ui/phone.js'), 'utf8');
+  const src = phone.match(/^ {2}function gameAbout\(a, full\) \{[^]*?^ {2}\}/m)[0];
+  const asked = [];
+  const c = vm.createContext({ S: { info: { p: { title: 'One Game', text: 'Wiki on one game.' } } }, isPackPage: () => true, asked: () => true, loadInfo: (id) => { asked.push(id); return Promise.resolve(); }, soon: () => {}, notesLine: same, aboutFacts: () => [], aboutSource: () => null, isAI: () => false, esc: same, t: same, tf: same });
+  vm.runInContext(src, c);
+  const none = c.gameAbout({ id: 'p', blurb: 'Four games in one.' });
+  assert.match(none, /Four games in one\./);
+  assert.doesNotMatch(none, /Wiki on one game/);
+  assert.deepEqual(asked, []);
+  assert.match(c.gameAbout({ id: 'p', about: { summary: 'The whole collection.' } }), /The whole collection\./);
+});

@@ -439,7 +439,7 @@
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
   // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
   // of its games' (its games keep theirs).
-  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ?`<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
@@ -1892,10 +1892,12 @@
     const shots = g ? S.shots[id] : null;
     if (g && !shots) loadShots(id).then(() => TV.on && TV.view === 'game' && draw(true));
     if (S.mods[id] === undefined) loadMods(id);
-    if (S.info[id] === undefined) loadInfo(id);
+    // A pack's Wikipedia article would be one of its games': a pack shows only the About set for it on the site.
+    const pack = isPackPage(a);
+    if (!pack && S.info[id] === undefined) loadInfo(id);
     if (g && S.setup[id] === undefined) loadSetup(id);
     const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : null;
-    const info = S.info[id] && S.info[id] !== 'loading' ? S.info[id] : null;
+    const info = !pack && S.info[id] && S.info[id] !== 'loading' ? S.info[id] : null;
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.

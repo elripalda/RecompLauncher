@@ -2019,6 +2019,9 @@ function ownAboutCard(id) {
 }
 function aboutCard(a) {
   if (a.about && (a.about.summary || aboutFacts(a.about).length)) return igdbCard(a.about);
+  // A pack's Wikipedia article would be one of its games' (each game has its own About on its page): a
+  // pack shows only the About set for it on the site, left empty when none fits the whole pack.
+  if (isPackPage(a)) return '';
   const i = S.info[a.id];
   if (i === undefined) loadInfo(a.id);
   if (!i || i === 'loading') return '';
