@@ -4505,7 +4505,9 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // No main file now: built again from what its setup step kept, without it (the arguments
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
-    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, sub.as_deref());
+    // As Play reads its mark: an edition its own only, a game of several its own else the release's.
+    let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
+    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), edition).0);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
@@ -6402,7 +6404,7 @@ fn game_status(st: &App, g: &Installed, p: &profile::Profile, sub: Option<&str>)
     let rows = inputs::rows(p, g, &st.dir).unwrap_or_default();
     let edition = sub.is_some_and(|s| games::is_edition(&games_of(st, &g.id, g), s));
     let (set_up, cut) = marks_of(g, sub, edition);
-    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false, sub };
+    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false };
     setup_state::of(&facts)
 }
 
@@ -6638,7 +6640,7 @@ fn easy_status(st: &App, id: &str, g: &Installed, p: &profile::Profile, sub: Opt
         let own_program = picked.is_some();
         let skipped = player_sets_up(st, id);
         let rows: Vec<inputs::Row> = vec![];
-        return setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: "", cut: false, own_program, skipped, sub: None });
+        return setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: "", cut: false, own_program, skipped });
     }
     game_status(st, g, p, sub)
 }
@@ -6900,7 +6902,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
         inputs_ready: status.ready,
-        kept: setup_state::builds_from_kept(&p, &g, sub.as_deref()),
+        kept: setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id))).0),
         build_where: if status.ready { None } else { whole.build_home(&g.path).filter(|h| !h.starts_with(&g.path)) },
         own_program: player_program(&st, &id, &g),
         needs: main.as_ref().map(|m| m.label.clone()).or_else(|| (!p.inputs.is_empty()).then(|| "Choose the files this game needs.".into())),
@@ -13173,7 +13175,7 @@ mod tests {
         let saved = st.lib.lock().unwrap().installed["combo"].clone();
         assert_eq!((saved.tag.as_str(), saved.set_up.as_str()), ("v1.0.0", "v1.0.0"));
         let rows = crate::inputs::rows(&p, &saved, &d).unwrap();
-        let facts = crate::setup_state::Facts { profile: &p, game: &saved, rows: &rows, set_up: &saved.set_up, cut: false, own_program: false, skipped: false, sub: None };
+        let facts = crate::setup_state::Facts { profile: &p, game: &saved, rows: &rows, set_up: &saved.set_up, cut: false, own_program: false, skipped: false };
         let status = crate::setup_state::of(&facts);
         assert!(status.ready, "{status:?}");
         let _ = std::fs::remove_dir_all(&d);
@@ -13824,7 +13826,7 @@ mod tests {
         let mut g = Installed { id: "combo".into(), path: game, tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
         g.setup_inputs.insert("game".into(), copy);
         let rows = crate::inputs::rows(&p, &g, &d).unwrap();
-        let facts = crate::setup_state::Facts { profile: &p, game: &g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false, sub: None };
+        let facts = crate::setup_state::Facts { profile: &p, game: &g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false };
         let status = crate::setup_state::of(&facts);
         assert!(status.ready, "{status:?}");
         let _ = std::fs::remove_dir_all(&d);
@@ -15674,7 +15676,7 @@ mod set_up_marks_tests {
 
     fn status(p: &profile::Profile, g: &Installed, sub: &str, dir: &Path) -> setup_state::Status {
         let rows = inputs::rows(p, g, dir).unwrap();
-        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: mark_of(g, Some(sub)), cut: cut_of(g, Some(sub)), own_program: false, skipped: false, sub: Some(sub) })
+        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up: mark_of(g, Some(sub)), cut: cut_of(g, Some(sub)), own_program: false, skipped: false })
     }
 
     #[test]
@@ -15723,7 +15725,7 @@ mod set_up_marks_tests {
     fn edition_status(p: &profile::Profile, g: &Installed, sub: &str, dir: &Path) -> setup_state::Status {
         let rows = inputs::rows(p, g, dir).unwrap();
         let (set_up, cut) = marks_of(g, Some(sub), true);
-        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false, sub: Some(sub) })
+        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false })
     }
 
     /// Change Edition: the Switch edition was set up (and the release's whole setup mark is there

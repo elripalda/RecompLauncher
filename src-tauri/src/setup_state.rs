@@ -51,8 +51,6 @@ pub struct Facts<'a> {
     pub own_program: bool,
     /// Easy Setup is skipped for this game.
     pub skipped: bool,
-    /// One game of several (its id in the release's list), when it's that game's answer.
-    pub sub: Option<&'a str>,
 }
 
 fn ready(reason: &'static str) -> Status {
@@ -151,7 +149,7 @@ pub fn of(f: &Facts) -> Status {
         }
         let is_main = Some(r.id.as_str()) == main;
         // The copy's gone, and its setup step kept what it needs: built again from that.
-        if is_main && (changed || !finished) && builds_from_kept(p, g, f.sub) {
+        if is_main && (changed || !finished) && builds_from_kept(p, g, f.set_up) {
             return if changed { needs_after_update("rebuild", "kept") } else { needs("rebuild", "kept") };
         }
         return needs(if is_main { "copy" } else { "files" }, r.label.clone());
@@ -179,12 +177,12 @@ pub fn of(f: &Facts) -> Status {
 }
 
 /// Its setup step can run again without the copy (`prepare.keeps_copy`): what the step kept is
-/// still there, and starting it doesn't take the copy either. One game of several only once it was
-/// set up itself: the step keeps one folder for the whole release, so for a game never set up it
-/// holds another game's files.
-pub fn builds_from_kept(p: &Profile, g: &Installed, sub: Option<&str>) -> bool {
-    let own = sub.map_or(true, |s| g.games.get(s).is_some_and(|x| !x.set_up.is_empty()));
-    own && !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
+/// still there, and starting it doesn't take the copy either. Only for a game with a setup mark
+/// (`mark`, as Play reads it: a game of several its own, else the release's; an edition its own
+/// only): the step keeps one folder for the whole release, so for a game never set up it holds
+/// another game's files. A release set up as a whole marks every game, so each builds again.
+pub fn builds_from_kept(p: &Profile, g: &Installed, mark: &str) -> bool {
+    !mark.is_empty() && !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
 }
 
 #[cfg(test)]
@@ -209,7 +207,7 @@ mod tests {
     /// The answer for a game as Play and the page get it: its rows read from what's picked.
     fn answer(p: &Profile, g: &Installed, own_program: bool, skipped: bool) -> Status {
         let rows = crate::inputs::rows(p, g, &g.path).unwrap();
-        of(&Facts { profile: p, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program, skipped, sub: None })
+        of(&Facts { profile: p, game: g, rows: &rows, set_up: &g.set_up, cut: g.build_cut, own_program, skipped })
     }
 
     fn status(p: &Profile, g: &Installed) -> Status {
@@ -521,11 +519,14 @@ mod tests {
     fn a_game_of_several_never_set_up_asks_for_its_copy_not_what_anothers_setup_kept() {
         let d = dir("kept-several");
         let mut g = built_copy_gone(&d);
+        // A's own setup marks A only (setup_run for one game), not the release.
+        g.set_up.clear();
         g.games.entry("ga".into()).or_default().set_up = "v2".into();
         let p = keeps_copy();
+        // Its mark as Play reads it: its own, else the release's.
         let answer = |g: &Installed, sub: &str| {
             let rows = crate::inputs::rows(&p, g, &g.path).unwrap();
-            of(&Facts { profile: &p, game: g, rows: &rows, set_up: &g.set_up, cut: false, own_program: false, skipped: false, sub: Some(sub) })
+            of(&Facts { profile: &p, game: g, rows: &rows, set_up: crate::mark_of(g, Some(sub)), cut: false, own_program: false, skipped: false })
         };
         // Its build half gone: A builds again from what it kept, B asks for its copy.
         fs::remove_file(d.join("Hookshot").join("hookshot")).unwrap();
@@ -536,7 +537,30 @@ mod tests {
         g.tag = "v3".into();
         assert_eq!(answer(&g, "ga"), needs_after_update("rebuild", "kept"));
         assert_eq!(answer(&g, "gb"), needs("copy", "Your copy"));
-        assert!(builds_from_kept(&p, &g, Some("ga")) && !builds_from_kept(&p, &g, Some("gb")) && builds_from_kept(&p, &g, None));
+        assert!(builds_from_kept(&p, &g, crate::mark_of(&g, Some("ga"))) && !builds_from_kept(&p, &g, crate::mark_of(&g, Some("gb"))));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The same release set up as a whole (one setup for every game, or from before games had
+    /// marks of their own): only the release's mark. Every game builds again from what it kept.
+    #[test]
+    fn a_release_of_several_set_up_as_a_whole_builds_every_game_again_from_what_it_kept() {
+        let d = dir("kept-whole");
+        let mut g = built_copy_gone(&d);
+        g.set_up = "v2".into();
+        g.games.clear();
+        let p = keeps_copy();
+        let answer = |g: &Installed, sub: &str| {
+            let rows = crate::inputs::rows(&p, g, &g.path).unwrap();
+            of(&Facts { profile: &p, game: g, rows: &rows, set_up: crate::mark_of(g, Some(sub)), cut: false, own_program: false, skipped: false })
+        };
+        fs::remove_file(d.join("Hookshot").join("hookshot")).unwrap();
+        fs::write(d.join("Hookshot").join(".hookshot_exefs"), b"kept").unwrap();
+        assert_eq!(answer(&g, "ga"), needs("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("rebuild", "kept"));
+        g.tag = "v3".into();
+        assert_eq!(answer(&g, "ga"), needs_after_update("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs_after_update("rebuild", "kept"));
         let _ = fs::remove_dir_all(&d);
     }
 
