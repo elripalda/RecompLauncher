@@ -3955,5 +3955,7 @@
  "That isn't an edition of a game.": "To nie jest edycja gry.",
  "Which Edition Do You Have?": "Którą edycję masz?",
  "Your edition": "Twoja edycja",
- "{list} or {last}": "{list} lub {last}"
+ "{list} or {last}": "{list} lub {last}",
+ "Choose a Game": "Wybierz grę",
+ "Installed · Choose a Game": "Zainstalowano · Wybierz grę"
 }

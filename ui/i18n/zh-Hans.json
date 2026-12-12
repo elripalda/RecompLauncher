@@ -3956,5 +3956,7 @@
  "That isn't an edition of a game.": "这不是某款游戏的版本。",
  "Which Edition Do You Have?": "你拥有哪个版本？",
  "Your edition": "你的版本",
- "{list} or {last}": "{list}或{last}"
+ "{list} or {last}": "{list}或{last}",
+ "Choose a Game": "选择游戏",
+ "Installed · Choose a Game": "已安装 · 选择游戏"
 }

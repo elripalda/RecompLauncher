@@ -3955,5 +3955,7 @@
  "That isn't an edition of a game.": "Bu, bir oyunun baskısı değil.",
  "Which Edition Do You Have?": "Hangi baskıya sahipsin?",
  "Your edition": "Senin baskın",
- "{list} or {last}": "{list} veya {last}"
+ "{list} or {last}": "{list} veya {last}",
+ "Choose a Game": "Oyun Seç",
+ "Installed · Choose a Game": "Yüklü · Oyun Seç"
 }

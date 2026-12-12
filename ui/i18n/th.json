@@ -3955,5 +3955,7 @@
  "That isn't an edition of a game.": "นั่นไม่ใช่ฉบับหนึ่งของเกม",
  "Which Edition Do You Have?": "คุณมีฉบับไหน?",
  "Your edition": "ฉบับของคุณ",
- "{list} or {last}": "{list} หรือ {last}"
+ "{list} or {last}": "{list} หรือ {last}",
+ "Choose a Game": "เลือกเกม",
+ "Installed · Choose a Game": "ติดตั้งแล้ว · เลือกเกม"
 }

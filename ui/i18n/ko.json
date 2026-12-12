@@ -3955,5 +3955,7 @@
  "That isn't an edition of a game.": "게임의 에디션이 아닙니다.",
  "Which Edition Do You Have?": "어떤 에디션을 가지고 있나요?",
  "Your edition": "내 에디션",
- "{list} or {last}": "{list} 또는 {last}"
+ "{list} or {last}": "{list} 또는 {last}",
+ "Choose a Game": "게임 선택",
+ "Installed · Choose a Game": "설치됨 · 게임 선택"
 }

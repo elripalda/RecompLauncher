@@ -417,14 +417,14 @@ test('the install dialog shows a game\'s own cover, never its recomp\'s repeated
 test('a release that carries several games: its page\'s main button chooses one of them', () => {
   const app2 = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
   const c = ctx();
-  vm.runInContext(`${app2.match(/^const isPackPage = .*$/m)[0]}`, c);
+  vm.runInContext(`${app2.match(/^function isPackPage\(a\) .*$/m)[0]}`, c);
   c.cog = COG;
   assert.equal(vm.runInContext('isPackPage(cog)', c), true);
   assert.equal(vm.runInContext("isPackPage(Object.assign({}, cog, { parent: 'x' }))", c), false, 'a game\'s own page keeps its buttons');
   assert.equal(vm.runInContext("isPackPage({ id: 'solo', name: 'Solo' })", c), false);
   // The button, and where it goes: the games below it.
-  assert.match(app2, /b\('main', 'pick-game', esc\(t\('Choose a Game'\)\)/);
+  assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
   assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
-  assert.match(tv, /btn\(key, 'pickgame', esc\(t\('Choose a Game'\)\)/);
+  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 

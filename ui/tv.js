@@ -441,8 +441,9 @@
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
   }
   const libAppOf = (id) => byId(id) || (S.library[id] ? libApp(S.library[id]) : { id, name: id });
-  // A game's name as its logo when it has one, else as text.
-  const titleOf = (a, cls = 'tv-h1') => (a.logo ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
+  // A game's name as its logo when it has one, else as text. A pack's always as text: its logo is one
+  // of its games' (its games keep theirs).
+  const titleOf = (a, cls = 'tv-h1') => (a.logo && !isPackPage(a) ? `<img class="tv-logo" src="${esc(media(a.logo))}" alt="${esc(a.name)}" data-fallback="${cls}">` : `<h1 class="${cls}">${esc(a.name)}</h1>`);
   // Pinned games (Settings: Home Shows Pinned Games).
   const pins = () => ((S.settings.ui || {}).tv_pins || []).filter((id) => byId(id) || S.library[id]);
   const homePinned = () => (S.settings.ui || {}).tv_home === 'pinned';
@@ -471,7 +472,7 @@
     const st = status(a), j = S.jobs[a.id];
     const vers = TV.view !== 'library' && !j && verGroup(a);
     // One label: with a versions count on the poster, Setup Required stays on the game's page.
-    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : (vers ? '' : sreqBadge(a)) || (st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
+    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : (vers ? '' : sreqBadge(a)) || (st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
     // A chart's rank: a plain number in a square, gold for the top three, like the website.
     const rk = rank ? `<span class="tv-rank${rank <= 3 ? ' top' : ''}">${fmtNum(rank)}</span>` : '';
     // Like the site, the chart's covers show only the rank and its change: no other tags.
@@ -599,10 +600,13 @@
   function mainButton(a, key, want = false) {
     const st = status(a), id = a.id;
     const wants = () => (want && !a.custom ? wantTag(wantCount(id)) : '');
-    // A release that carries several games: each is set up and played from its own page, so the
-    // release's main button goes to them (the row below). An update stays the release's own.
+    // A release that carries several games (a pack): each is set up and played from its own page, so
+    // the release's main button goes to them (the row below), and says the pack is installed (its
+    // games in that row then carry no Installed label). An update stays the release's own. One that
+    // isn't installed yet only installs: its games are in that row.
+    if (key === 'g-main' && isPackPage(a) && st === 'get') return btn(key, 'install', esc(t('Install')), { cls: 'main', id, g: 'a' });
     if (key === 'g-main' && isPackPage(a) && !['running', 'uninstalling', 'settingup', 'busy', 'paused', 'update'].includes(st)) {
-      return btn(key, 'pickgame', esc(t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
+      return btn(key, 'pickgame', esc(S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
     }
     switch (st) {
       case 'running': return btn(key, 'resume', esc(t('Back to the game')), { cls: 'main', id, g: 'a' });
@@ -646,7 +650,10 @@
   // player picked the game's art; other pages always show the launcher's, game pages the game's.
   const backdrop = (a, cls = '') => ((cls === 'home' || cls === 'flowbg') && bgMode() !== 'art') || (!a && cls !== 'flowbg')
     ? `<div class="tv-full amb ${cls}" id="tv-bg"></div>`
-    : `<div class="tv-full ${cls}" id="tv-bg">${a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : '<div class="tv-glow"></div>'}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
+    : `<div class="tv-full ${cls}" id="tv-bg">${a && (a.hero || a.cover) ? `<img src="${esc(heroOf(a))}" alt="">` : wallOf(a, cls) || '<div class="tv-glow"></div>'}<i class="tv-bokeh" aria-hidden="true"></i></div>`;
+  // A pack's page with no picture of its own: its games' covers, as on the desktop (packWall). Plain
+  // tiles, drawn once with the page: nothing on them moves with the focus.
+  const wallOf = (a, cls) => { const w = a && cls === 'game' ? packWall(a) : []; return w.length ? `<div class="tv-wall" aria-hidden="true">${wallTiles(w, 40, 160)}</div>` : ''; };
   // `raw`: the title is HTML already (with a tag after it).
   const pageHead = (title, sub, raw) => `<div class="tv-head"><h2>${raw ? title : esc(title)}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>`;
   const row = (name, title, items) => `<section class="tv-sec" data-sec="${name}"><h3>${esc(title)}</h3><div class="tv-rowview"><div class="tv-row" data-row="${name}">${items}</div></div></section>`;
@@ -1929,10 +1936,12 @@
     const shots = g ? S.shots[id] : null;
     if (g && !shots) loadShots(id).then(() => TV.on && TV.view === 'game' && draw(true));
     if (S.mods[id] === undefined) loadMods(id);
-    if (S.info[id] === undefined) loadInfo(id);
+    // A pack's Wikipedia article would be one of its games': a pack shows only the About set for it on the site.
+    const pack = isPackPage(a);
+    if (!pack && S.info[id] === undefined) loadInfo(id);
     if (g && S.setup[id] === undefined) loadSetup(id);
     const su = S.setup[id] && S.setup[id] !== 'loading' ? S.setup[id] : null;
-    const info = S.info[id] && S.info[id] !== 'loading' ? S.info[id] : null;
+    const info = !pack && S.info[id] && S.info[id] !== 'loading' ? S.info[id] : null;
     const modsOk = !!(S.mods[id] && S.mods[id] !== 'loading');
     const dv = devOf(a);
     // Console (with its colour dot) and genre: one quiet line, as on the desktop page and the website.

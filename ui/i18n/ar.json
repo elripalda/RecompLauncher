@@ -3956,5 +3956,7 @@
  "That isn't an edition of a game.": "هذه ليست طبعة من لعبة.",
  "Which Edition Do You Have?": "أي طبعة لديك؟",
  "Your edition": "طبعتك",
- "{list} or {last}": "{list} أو {last}"
+ "{list} or {last}": "{list} أو {last}",
+ "Choose a Game": "اختر لعبة",
+ "Installed · Choose a Game": "مثبتة · اختر لعبة"
 }

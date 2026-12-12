@@ -2092,7 +2092,8 @@
     const ab = a.about && (a.about.summary || aboutFacts(a.about).length) ? a.about : null;
     const own = [a.blurb || notesLine(a.description)].filter(Boolean);
     let wiki = null;
-    if (!ab && !a.local && !a.custom) {
+    // A pack's Wikipedia article would be one of its games': a pack shows only the About set for it on the site.
+    if (!ab && !isPackPage(a) && !a.local && !a.custom) {
       if (S.info[a.id] === undefined && asked(a)) loadInfo(a.id).then(soon);
       wiki = S.info[a.id] && S.info[a.id] !== 'loading' && S.info[a.id].text ? S.info[a.id] : null;
     }
