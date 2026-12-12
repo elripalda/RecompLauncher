@@ -9313,8 +9313,12 @@ pub(crate) async fn version_json(st: &App, max_age: u64, player: bool) -> Option
                 let _ = std::fs::write(&file, serde_json::to_vec(&v).unwrap_or_default());
                 Some(v)
             }
-            _ => {
-                net::bad_answer(&url);
+            Ok(_) => {
+                net::bad_answer(&url, net::NOT_ASKED);
+                disk()
+            }
+            Err(e) => {
+                net::bad_answer(&url, &net::why_failed(&e));
                 disk()
             }
         },

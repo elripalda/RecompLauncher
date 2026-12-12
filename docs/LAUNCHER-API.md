@@ -237,7 +237,11 @@ is respected. Requests have short timeouts (10 seconds). The list and the other 
 keeps a copy of (release info, counts, scores) only have to begin within 10 seconds (20 for the list):
 then they're read for as long as they keep coming, up to 3 minutes, so a slow connection still gets
 the whole list. One that goes quiet for as long as it had to begin is given up. Only one download
-of the list runs at a time: anything else that wants it meanwhile waits for that one.
+of the list runs at a time: anything else that wants it meanwhile waits for that one. Each time, the
+launcher's log (`launcher-trail.log`) says what was asked (the path and its `a=`, nothing else of the
+address), why it failed (took too long, couldn't connect, the secure connection failed, an answer cut
+off or stopped coming, or the status it answered, with Cloudflare's check page said as such) and
+after how long, and the "Offline" line names the failure that started it.
 
 ## Project maintenance status
 
