@@ -30,6 +30,7 @@ const ROWS = {
   // Only on the page while the Library is in Cover Flow.
   flowlay: { vals: ['', 'flat', 'arc'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_flow = v; }, get: (s) => s.ui.tv_flow || '' },
   flowmot: { vals: ['', 'snap', 'ease'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_motion = v; }, get: (s) => s.ui.tv_motion || '' },
+  flowdet: { vals: ['', 'pill'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_details = v; }, get: (s) => s.ui.tv_details || '' },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },
@@ -92,7 +93,7 @@ function bigPicture() {
     root: { addEventListener: (type, f) => { if (type === 'click') onClick = f; } },
   });
   vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
-  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + line(tv, 'const ownBg =') + line(tv, 'const bgModes =') + upTo(tv, 'const langName =', '\n  };') + upTo(tv, 'const FLOW_LAY =', '\n  };') + line(tv, 'const flowLayKey =') + line(tv, 'const flowMotion ='), c);
+  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + line(tv, 'const ownBg =') + line(tv, 'const bgModes =') + upTo(tv, 'const langName =', '\n  };') + upTo(tv, 'const FLOW_LAY =', '\n  };') + line(tv, 'const flowLayKey =') + line(tv, 'const flowMotion =') + line(tv, 'const flowDet ='), c);
   vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'pageCustom', 'pickBackdrop', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');

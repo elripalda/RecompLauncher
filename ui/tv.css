@@ -803,6 +803,17 @@ body.cpu-draw .tv-down{animation:none}
 /* Cover Flow: the name big under the row, and the game's colours glowing behind it. */
 .tv-flow-cap b{font:800 semi-expanded 46px/1.1 Archivo,sans-serif;letter-spacing:-.01em}
 .tv-flow-cap span{font-size:26px;color:var(--tvsoft,#c9d3e0)}
+/* Cover Flow Details: each fact after its icon, the icons in the game's colour; Pill holds them in
+   one soft strip. */
+.tv-flow-det{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 34px;margin-top:6px;font-size:26px;color:var(--tvsoft,#c9d3e0)}
+.tv-flow-cap .tv-flow-det span{display:inline-flex;align-items:center;gap:10px;font-size:inherit;color:inherit;white-space:nowrap}
+.tv-flow-det svg{width:30px;height:30px;flex:none;color:var(--acc,#34F2E8)}
+.tv-flow-det.pill{align-self:center;gap:0;padding:10px 28px;border-radius:999px;background:rgba(8,12,20,.38);box-shadow:inset 0 0 0 1px rgba(244,248,252,.14)}
+.tv-flow-det.pill i{flex:none;width:2px;height:24px;margin:0 22px;border-radius:1px;background:rgba(244,248,252,.2)}
+.tv-flow-det.pill svg{color:inherit;opacity:.8}
+.tv-flow-det:empty{display:none}
+body.light .tv-flow-det.pill{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(11,18,32,.12)}
+body.light .tv-flow-det.pill i{background:rgba(11,18,32,.18)}
 .tv-flow::before{content:"";position:absolute;left:50%;top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 237px);width:1500px;height:900px;transform:translate(-50%,-50%);pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 34%,transparent),color-mix(in srgb,var(--acc) 12%,transparent) 55%,transparent);transition:opacity .4s}
 /* The game you're on lights Home and the Library more strongly. */
 .tv-full.amb::after{background:var(--noise),radial-gradient(60% 65% at 85% 20%,color-mix(in srgb,var(--acc) 34%,transparent),transparent 72%),radial-gradient(55% 60% at 10% 95%,color-mix(in srgb,var(--acc) 24%,transparent),transparent 72%),radial-gradient(40% 40% at 50% 60%,color-mix(in srgb,var(--acc) 10%,transparent),transparent 75%),linear-gradient(180deg,transparent 62%,color-mix(in srgb,var(--tvbg) 50%,transparent))}
