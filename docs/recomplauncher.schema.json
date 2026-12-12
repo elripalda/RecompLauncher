@@ -763,7 +763,7 @@
       "type": "array",
       "minItems": 2,
       "maxItems": 512,
-      "description": "Several games in one release (a whole series). Each gets its own tile, play time, achievements and shortcuts; the install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
+      "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
       "items": {
         "type": "object",
         "required": [
@@ -804,7 +804,12 @@
           "console": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,12}$",
-            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page."
+            "description": "This game's console, only when it isn't the release's (a Switch copy and a PS4 copy in one release): switch, ps4, n64, x360 and so on, as recomplauncher.com names them. Shown on its tile and page. Each edition of a game (edition_of) needs its own, a different one each."
+          },
+          "edition_of": {
+            "type": "string",
+            "pattern": "^[a-z0-9]{1,16}$",
+            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
           },
           "saves": {
             "type": "array",

@@ -5,6 +5,11 @@
 //!
 //! A game's full id is `<recomp id>--<game id>` (cogbox--gow2). One game, or none, is exactly the
 //! recomp as before.
+//!
+//! Editions: entries that are the same game for different consoles (a Switch copy and a PS4 copy)
+//! name the first of them in `edition_of`. They're one game, and the player plays one edition of it
+//! at a time (`Installed::editions`). A release whose entries are all one game's editions is that
+//! game, not a release of several.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -33,6 +38,10 @@ pub struct Game {
     /// "console" in the developer's file, "origin" in the catalog. Empty: the release's.
     #[serde(default, alias = "origin", skip_serializing_if = "String::is_empty")]
     pub console: String,
+    /// The id of the entry this one is another edition of (the same game for another console): the
+    /// first entry of the group, which has none itself. Only from the developer's file.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub edition_of: String,
     /// Art from the catalog (never the developer's file): falls back to the recomp's.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub icon: String,
@@ -130,6 +139,84 @@ pub fn check(list: &Value) -> Result<(), String> {
     Ok(())
 }
 
+/// What's wrong with the list's editions, one line each, for the developer tools: an `edition_of` the
+/// launcher leaves out (the entry is then a game of its own; the rest of the list is used).
+pub fn edition_problems(list: &[Game]) -> Vec<String> {
+    let mut out = vec![];
+    let mut keep = list.to_vec();
+    settle_editions(&mut keep);
+    for (g, k) in list.iter().zip(&keep) {
+        if g.edition_of.is_empty() || !k.edition_of.is_empty() {
+            continue;
+        }
+        let lead = list.iter().find(|x| x.id == g.edition_of);
+        out.push(match lead {
+            None => format!("Game \"{}\": its edition_of names \"{}\", which isn't in the list.", g.id, g.edition_of),
+            Some(_) if g.edition_of == g.id => format!("Game \"{}\": edition_of names itself.", g.id),
+            Some(l) if !l.edition_of.is_empty() => format!("Game \"{}\": edition_of names \"{}\", which is itself an edition of another. Name the first one, \"{}\".", g.id, l.id, l.edition_of),
+            Some(l) if l.console.is_empty() || g.console.is_empty() => format!("Game \"{}\" and \"{}\": each edition needs its own console.", l.id, g.id),
+            Some(l) => format!("Game \"{}\": another edition of \"{}\" is for the same console (\"{}\").", g.id, l.id, g.console),
+        });
+    }
+    out
+}
+
+/// The list's editions as the launcher plays them: an `edition_of` that doesn't fit is left out, and
+/// its entry is a game of its own. It has to name an entry of the list that is no edition itself;
+/// that entry and each of its editions have a console of their own, a different one each.
+pub fn settle_editions(list: &mut [Game]) {
+    let ids: BTreeMap<String, (String, String)> = list.iter().map(|g| (g.id.clone(), (g.edition_of.clone(), g.console.clone()))).collect();
+    let mut taken: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for g in list.iter_mut() {
+        if g.edition_of.is_empty() {
+            continue;
+        }
+        let fits = match ids.get(&g.edition_of) {
+            Some((lead_of, lead_console)) => g.edition_of != g.id && lead_of.is_empty() && !lead_console.is_empty() && !g.console.is_empty() && *lead_console != g.console,
+            None => false,
+        };
+        let fits = fits && taken.entry(g.edition_of.clone()).or_default().insert(g.console.clone());
+        if !fits {
+            g.edition_of.clear();
+        }
+    }
+}
+
+/// The first entry of a game's group: the game itself, or the one it's an edition of.
+pub fn lead(g: &Game) -> &str {
+    if g.edition_of.is_empty() { &g.id } else { &g.edition_of }
+}
+
+/// The entries of one game's group, in the list's order: the lead, then its editions.
+pub fn group<'a>(all: &'a [Game], lead_id: &str) -> Vec<&'a Game> {
+    all.iter().filter(|g| lead(g) == lead_id).collect()
+}
+
+/// A list that is one game in several editions (every entry in one group): that game's lead. None
+/// for a pack, and for a list of one game or none.
+pub fn one_game(all: &[Game]) -> Option<&str> {
+    let first = lead(all.first()?);
+    (all.len() > 1 && all.iter().all(|g| lead(g) == first)).then_some(first)
+}
+
+/// Whether a game is one of several editions (its group has more than one entry).
+pub fn is_edition(all: &[Game], id: &str) -> bool {
+    all.iter().find(|g| g.id == id).is_some_and(|g| group(all, lead(g)).len() > 1)
+}
+
+/// The edition of a game the player plays: the one picked, else the first one set up by itself
+/// (its own mark: a release's whole setup says nothing about which edition), else none yet.
+pub fn shown_edition(all: &[Game], lead_id: &str, picked: Option<&str>, played: &BTreeMap<String, Played>) -> Option<String> {
+    let editions = group(all, lead_id);
+    if editions.len() < 2 {
+        return None;
+    }
+    if let Some(p) = picked.filter(|p| editions.iter().any(|g| g.id == *p)) {
+        return Some(p.to_string());
+    }
+    editions.iter().find(|g| played.get(&g.id).is_some_and(|x| !x.set_up.is_empty())).map(|g| g.id.clone())
+}
+
 /// The games in a list, as the launcher uses them: one that doesn't fit (a bad or repeated id, no
 /// name) is left out rather than failing the rest. Fewer than two: none (the recomp as before).
 pub fn parse(list: &Value) -> Vec<Game> {
@@ -151,11 +238,15 @@ pub fn parse(list: &Value) -> Vec<Game> {
 /// A recomp's games: its developer's list wins over the catalog's. Art always comes from the
 /// catalog (matched by id), since that's where it lives.
 pub fn of(own: Option<&Value>, entry: &Value) -> Vec<Game> {
-    let cat = entry.get("games").map(parse).unwrap_or_default();
-    let mine = own.map(parse).unwrap_or_default();
+    let mut cat = entry.get("games").map(parse).unwrap_or_default();
+    let mut mine = own.map(parse).unwrap_or_default();
     if mine.is_empty() {
+        // Editions come only from the developer's file.
+        cat.iter_mut().for_each(|g| g.edition_of.clear());
         return cat;
     }
+    // (Before the catalog's consoles come in: an edition's console is the developer's.)
+    settle_editions(&mut mine);
     let art: BTreeMap<&str, &Game> = cat.iter().map(|g| (g.id.as_str(), g)).collect();
     mine.into_iter()
         .map(|mut g| {
@@ -581,5 +672,106 @@ mod tests {
         assert_eq!(p.played_secs, 65);
         assert_eq!(p.last_played, 260);
         assert_eq!(p.sessions, vec![[200, 60]]);
+    }
+
+    /// A Switch copy and a PS4 copy of one game, as its developer lists them.
+    fn two_editions() -> Value {
+        json!([
+            { "id": "switch", "name": "Diablo III: Eternal Collection", "console": "switch", "inputs": ["switch"] },
+            { "id": "ps4", "name": "Diablo III: Reaper of Souls", "console": "ps4", "inputs": ["ps4"], "edition_of": "switch" }
+        ])
+    }
+
+    #[test]
+    fn editions_of_one_game_are_one_group_and_a_game_on_its_own_is_its_own() {
+        let mut list = two_editions();
+        list.as_array_mut().unwrap().push(json!({ "id": "other", "name": "Another game" }));
+        let all = of(Some(&list), &Value::Null);
+        assert_eq!(group(&all, "switch").iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["switch", "ps4"]);
+        assert!(is_edition(&all, "switch") && is_edition(&all, "ps4") && !is_edition(&all, "other"));
+        assert_eq!((lead(&all[1]), lead(&all[2])), ("switch", "other"));
+    }
+
+    #[test]
+    fn an_edition_of_that_does_not_fit_is_left_out_and_the_rest_of_the_list_stays() {
+        let game = |id: &str, console: &str, of: &str| Game { id: id.into(), name: id.into(), console: console.into(), edition_of: of.into(), ..Default::default() };
+        let mut list = vec![
+            game("a", "switch", ""),
+            game("b", "ps4", "a"),
+            // The same console as another edition of "a".
+            game("c", "ps4", "a"),
+            // No console of its own.
+            game("d", "", "a"),
+            // Names an edition, not the first entry.
+            game("e", "xbox", "b"),
+            // Names nothing in the list, and itself.
+            game("f", "pc", "zz"),
+            game("g", "pc", "g"),
+            // Its first entry has no console.
+            game("h", "", ""),
+            game("i", "ps4", "h"),
+        ];
+        let problems = edition_problems(&list);
+        settle_editions(&mut list);
+        let kept: Vec<(&str, &str)> = list.iter().map(|g| (g.id.as_str(), g.edition_of.as_str())).collect();
+        assert_eq!(kept, [("a", ""), ("b", "a"), ("c", ""), ("d", ""), ("e", ""), ("f", ""), ("g", ""), ("h", ""), ("i", "")]);
+        assert_eq!(problems.len(), 6);
+        assert!(edition_problems(&list).is_empty());
+        let no_console = of(Some(&json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B", "edition_of": "a" }])), &Value::Null);
+        assert!(edition_problems(&serde_json::from_value::<Vec<Game>>(json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B", "edition_of": "a" }])).unwrap())[0].contains("its own console"));
+        assert_eq!(no_console.len(), 2);
+        assert!(!is_edition(&no_console, "b"));
+    }
+
+    #[test]
+    fn editions_come_only_from_the_developers_file() {
+        // The catalog's list (used when the developer's file has none) never groups games.
+        let entry = json!({ "games": two_editions() });
+        assert!(of(None, &entry).iter().all(|g| g.edition_of.is_empty()));
+        // An edition's console is the developer's: the catalog's doesn't make a group fit.
+        let mine = json!([{ "id": "switch", "name": "S" }, { "id": "ps4", "name": "P", "console": "ps4", "edition_of": "switch" }]);
+        let cat = json!({ "games": [{ "id": "switch", "name": "S", "origin": "switch" }, { "id": "ps4", "name": "P" }] });
+        let all = of(Some(&mine), &cat);
+        assert_eq!(all[0].console, "switch");
+        assert!(!is_edition(&all, "ps4"));
+    }
+
+    #[test]
+    fn the_edition_played_is_the_one_picked_else_the_first_set_up_on_its_own() {
+        let all = of(Some(&two_editions()), &Value::Null);
+        let mut played = BTreeMap::new();
+        assert_eq!(shown_edition(&all, "switch", None, &played), None);
+        played.insert("ps4".to_string(), Played { set_up: "v1".into(), ..Default::default() });
+        assert_eq!(shown_edition(&all, "switch", None, &played).as_deref(), Some("ps4"));
+        // Set up both (before editions): the first in the list's order.
+        played.insert("switch".to_string(), Played { set_up: "v1".into(), ..Default::default() });
+        assert_eq!(shown_edition(&all, "switch", None, &played).as_deref(), Some("switch"));
+        // The pick wins; a pick that isn't an edition of it doesn't count.
+        assert_eq!(shown_edition(&all, "switch", Some("ps4"), &played).as_deref(), Some("ps4"));
+        assert_eq!(shown_edition(&all, "switch", Some("gone"), &played).as_deref(), Some("switch"));
+        // A game in one edition has none to pick.
+        let single = of(Some(&json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }])), &Value::Null);
+        assert_eq!(shown_edition(&single, "a", Some("a"), &played), None);
+    }
+
+    /// The four shapes a list takes: one game, a pack, one game in editions, a pack with a game in
+    /// editions. Only the third is one game.
+    #[test]
+    fn a_list_is_one_game_only_when_every_entry_is_an_edition_of_it() {
+        let list = |v: Value| of(Some(&v), &Value::Null);
+        assert_eq!(one_game(&list(json!([{ "id": "a", "name": "A" }]))), None);
+        let pack = list(json!([{ "id": "a", "name": "A" }, { "id": "b", "name": "B" }]));
+        assert_eq!(one_game(&pack), None);
+        assert!(!is_edition(&pack, "a"));
+        let eds = list(two_editions());
+        assert_eq!(one_game(&eds), Some("switch"));
+        let mixed = list(json!([
+            { "id": "one", "name": "One", "console": "switch" },
+            { "id": "oneps4", "name": "One (PS4)", "console": "ps4", "edition_of": "one" },
+            { "id": "two", "name": "Two" },
+        ]));
+        assert_eq!(one_game(&mixed), None);
+        assert!(is_edition(&mixed, "oneps4") && is_edition(&mixed, "one") && !is_edition(&mixed, "two"));
+        assert_eq!(group(&mixed, "one").len(), 2);
     }
 }

@@ -160,7 +160,7 @@ test('Opened in the phone\'s own Big Picture, the game shown by itself asks agai
 });
 test('Nor what Wikipedia says about the original game', () => {
   const asked = [];
-  const c = quiet('a', { S: { info: {} }, notesLine: () => '', soon: () => {}, loadInfo: (id) => { asked.push(id); return Promise.resolve(); } });
+  const c = quiet('a', { S: { info: {} }, isPackPage: () => false, notesLine: () => '', soon: () => {}, loadInfo: (id) => { asked.push(id); return Promise.resolve(); } });
   vm.runInContext(fn('gameAbout'), c);
   assert.equal(c.gameAbout({ id: 'a' }), '');
   assert.deepEqual(asked, []);

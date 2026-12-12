@@ -252,7 +252,8 @@ function sideOnce() {
   }
   saveUi({ side_v26: true, side_order: order }, true);
 }
-function based(a) { return a.game && !a.parent ? `<div class="based">${DISC_S}<span>${htmlFill(t('Based on {game}'), { game: `<b>${esc(a.game)}</b>` })}</span></div>` : ''; }
+// (A game in several editions: the edition played's game, else each edition's, games.js basedGame.)
+function based(a) { const game = basedGame(a); return game ? `<div class="based">${DISC_S}<span>${htmlFill(t('Based on {game}'), { game })}</span></div>` : ''; }
 // A recomp that needs things on the PC first (Python, build tools, a long build): it says so, and
 // its main button is a yellow Set Up with its developer's steps until the player says it's done.
 const WRENCH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/></svg>';
@@ -912,6 +913,8 @@ function index() {
   const apps = all();
   const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0);
   if (IDX.cat !== S.cat || IDX.key !== key) {
+    // A recomp that is one game in several editions wears the edition played (games.js).
+    for (const a of apps) wearEdition(a);
     const ids = new Map(apps.map((a) => [a.id, a]));
     // Each game of a recomp that carries several, by its full id (not in Discover's list).
     addGameApps(ids);
@@ -981,8 +984,9 @@ function applyCover(a, id) {
   const ui = S.settings.ui || {};
   const names = ui.names || {}, gk = gameKey(a);
   // Show Game Names: the game's own name instead of the recomp's ("Tears of the Kingdom", not
-  // "TotK Recomp"), unless the player named it themselves.
-  const nm = names[id] || (gk && names[gk]) || (ui.game_names && a.game ? a.game : '');
+  // "TotK Recomp"), unless the player named it themselves. A pack keeps its own name: its games
+  // each show theirs.
+  const nm = names[id] || (gk && names[gk]) || (ui.game_names && a.game && !isPackPage(a) ? a.game : '');
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
@@ -1350,7 +1354,9 @@ function stateNote(a) {
   return ps && ps.kind !== 'quiet' && ps.kind !== 'complete' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
-function poster(a, mine, inst, wide, w, rank, move) {
+// inPack: one of the games on its pack's page, whose button says the pack is installed: no Installed
+// label on it (its other labels stay).
+function poster(a, mine, inst, wide, w, rank, move, inPack) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
   const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
@@ -1358,7 +1364,7 @@ function poster(a, mine, inst, wide, w, rank, move) {
     : st === 'running' ? `<span class="badge tr">${esc(t('Playing'))}</span>`
     : st === 'uninstalling' ? `<span class="badge tr">${esc(t('Uninstalling…'))}</span>`
       : st === 'soon' ? `<span class="badge tr soon"${savedSoon(a) ? ` title="${esc(soonNoteText(a))}"` : ''}>${savedSoon(a) ? SAVE_ICON(12, true) : ''}${esc(t('Soon'))}</span>`
-        : st === 'installed' && !mine ? `<span class="badge tl">${esc(t('Installed'))}</span>`
+        : st === 'installed' && !mine && !inPack ? `<span class="badge tl">${esc(t('Installed'))}</span>`
           : !S.library[a.id] && isSaved(a.id) && !mine ? `<span class="badge tl lib">${esc(t('In Library'))}</span>`
             : own ? `<span class="badge tl">${esc(t('You have it'))}</span>` : '';
   const lb = S.library[a.id] && S.library[a.id].local ? `<span class="badge tl dev">${esc(S.library[a.id].tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '';
@@ -1416,7 +1422,7 @@ function includesBox(a) {
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
   const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
-  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
+  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
 function tile(a, opts = {}) {
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
@@ -1431,7 +1437,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name: a.name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name: a.name }) : tf('Add {name} to your Library', { name: a.name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
@@ -1519,7 +1525,23 @@ const withBuildLine = (a, size, html) => (size === 'big' && updateBuildDue(a.id)
   ? `<span class="play-wrap">${html}<span class="play-line">${esc(t('Needs a new build after the update'))}</span></span>` : html);
 
 // A release's own page when it carries several games: its games stand in for it (see actions()).
-const isPackPage = (a) => !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2;
+function isPackPage(a) { return !!a && !a.parent && !a.custom && !a.soon && gamesOf(a.id, a).length >= 2; }
+// A pack with no picture of its own (no cover or hero: its own, its developer's project art or one the
+// player set) shows its games' covers instead: a dim wall behind its page, and four as its cover.
+// At most WALL_MAX different ones, in small copies. [] for any other page.
+const WALL_MAX = 8;
+function packWall(a) {
+  if (!isPackPage(a) || a.cover || a.hero || a.project_cover || a.project_hero) return [];
+  const covers = [];
+  for (const g of gamesOf(a.id, a)) {
+    const c = byId(a.id + GAME_SEP + g.id);
+    if (c && c.cover && !covers.includes(c.cover)) covers.push(c.cover);
+    if (covers.length === WALL_MAX) break;
+  }
+  return covers.length >= 2 ? covers : [];
+}
+// The wall's tiles: `n` of them, the covers over and over.
+const wallTiles = (covers, n, w) => Array.from({ length: n }, (_, i) => `<i style="background-image:url('${cssUrl(media(thumbOf(covers[i % covers.length], w)))}')"></i>`).join('');
 const PICK_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 
 // The main button for a game, whatever state it's in.
@@ -1541,10 +1563,16 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
-  // A release that carries several games (NSD3Recomp's Switch and PS4 copies): each game installs, sets
-  // up and plays from its own page, so on the release's page the main button picks one of them.
-  // Installing, an update and uninstalling still show here, since they're the whole release's.
-  const pick = size === 'big' && typeof isPackPage === 'function' && isPackPage(a) ? b('main', 'pick-game', esc(t('Choose a Game')), PICK_ICON) : '';
+  // A release that carries several games (a pack): each game sets up and plays from its own page, so
+  // on the release's page the main button picks one of them, and says the pack is installed (its
+  // games listed below then carry no Installed label). One that isn't installed yet only installs:
+  // its games are listed under the button. Its download, an update and uninstalling still show here,
+  // since they're the whole release's. Home's banner (lone) has no list, so there it stays Choose a
+  // Game, which opens the page.
+  const pack = size === 'big' && typeof isPackPage === 'function' && isPackPage(a);
+  if (pack && !lone && st === 'get') return b('main', 'install', esc(t('Install')), DOWN) + `<button type="button" class="${sq}" data-act="have-it" data-id="${id}" aria-label="${esc(t('Locate Installed'))}" title="${esc(t('Locate Installed'))}">${FOLDER_OPEN}</button>` + more;
+  const has = pack && !lone && !!S.library[a.id];
+  const pick = pack ? b('main', 'pick-game', esc(has ? t('Installed · Choose a Game') : t('Choose a Game')), has ? CHECK : PICK_ICON) : '';
   if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {
     const update = st === 'update' ? b(lone ? 'main' : '', 'install', esc(t('Update')), DOWN) : '';
     return lone && update ? update : update + pick + more;
@@ -1991,6 +2019,9 @@ function ownAboutCard(id) {
 }
 function aboutCard(a) {
   if (a.about && (a.about.summary || aboutFacts(a.about).length)) return igdbCard(a.about);
+  // A pack's Wikipedia article would be one of its games' (each game has its own About on its page): a
+  // pack shows only the About set for it on the site, left empty when none fits the whole pack.
+  if (isPackPage(a)) return '';
   const i = S.info[a.id];
   if (i === undefined) loadInfo(a.id);
   if (!i || i === 'loading') return '';
@@ -2468,7 +2499,7 @@ function discoverList(ended = false, leftOut = false) {
   const f = S.find, q = S.q.trim();
   const games = byGame();
   const onThisPC = leftOut ? hiddenByProton : forOS;
-  let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || a.origin === f.origin) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
+  let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || onConsole(a, f.origin)) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
     && (!q || sMatch((games ? [a.game, (verGroup(a) || {}).name, a.parentName] : [a.name, a.game, a.parentName, a.author, originName(a.origin), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)]).filter(Boolean).join(' '), q)));
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
   if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name)); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
@@ -2701,7 +2732,7 @@ function libList() {
   // Installed games still waiting for the player's copy (as its count says); saved ones are under Not Installed.
   if (S.lib.filter === 'setup') list = list.filter((x) => !x.saved && needsCopySetup(x.g));
   if (S.lib.filter === 'fav') list = list.filter((x) => favs().includes(x.g.id));
-  if (S.lib.origin) list = list.filter((x) => x.a.origin === S.lib.origin);
+  if (S.lib.origin) list = list.filter((x) => onConsole(x.a, S.lib.origin));
   if (q) list = list.filter((x) => sMatch([x.a.name, x.a.game].join(' '), q));
   if (S.lib.sort === 'az') list.sort((x, y) => x.a.name.localeCompare(y.a.name));
   // By the game each recomp is of (a recomp with its own name sorts under its game), then by the recomp's own name.
@@ -2737,7 +2768,7 @@ function pageLibrary() {
   const setup = libRecs().filter(needsCopySetup).length;
   const nf = favs().length;
   // Consoles the player's games are from: a filter once there's more than one.
-  const origins = [...new Set(Object.values(S.library).map((g) => (byId(g.id) || {}).origin).filter(Boolean))].sort((x, y) => originName(x).localeCompare(originName(y)));
+  const origins = [...new Set(Object.values(S.library).flatMap((g) => { const a = byId(g.id) || {}; return [a.origin, ...(a._consoles || [])]; }).filter(Boolean))].sort((x, y) => originName(x).localeCompare(originName(y)));
   const consoleSel = origins.length > 1 ? `<label class="pill-sel">${esc(t('Console'))}<select class="sel" data-act="liborigin">${[['', t('Any')], ...origins.map((o) => [o, originName(o)])].map(([k, nm]) => `<option value="${esc(k)}"${k ? ` data-ico="c:${esc(k)}"` : ''}${(S.lib.origin || '') === k ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>` : '';
   // The chip row is always there, even with only All in it, so the games don't jump up and down
   // as a filter such as Update ready comes and goes.
@@ -2804,11 +2835,12 @@ function pageGame(id) {
   if (S.mods[id] === undefined) loadMods(id);
   if (inst && S.setup[id] === undefined) loadSetup(id);
   // Console first, with its colour dot, then the genre: the same line the website and Big Picture show.
-  const con = originName(a.origin), kick = [con, GENRES[a.genre] ? t(GENRES[a.genre]) : ''].filter(Boolean).join(' · ');
-  return `<div class="gp${a.hero || a.cover ? '' : ' noart'}" data-gp="${esc(id)}">
-    <div class="gp-amb">${pic(thumbOf(a.cover, 160))}</div>
-    <div class="gp-hero">${pic(a.hero || a.cover)}<button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
-    <div class="gp-top"><div class="gp-cover">${pic(thumbOf(a.cover))}</div>
+  const con = consolesOf(a).map(originName).filter(Boolean).join(' · '), kick = [con, GENRES[a.genre] ? t(GENRES[a.genre]) : ''].filter(Boolean).join(' · ');
+  const wall = packWall(a);
+  return `<div class="gp${a.hero || a.cover || wall.length ? '' : ' noart'}" data-gp="${esc(id)}">
+    <div class="gp-amb">${pic(thumbOf(a.cover || wall[0], 160))}</div>
+    <div class="gp-hero">${wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160)}</div>` : pic(a.hero || a.cover)}<button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
+    <div class="gp-top"><div class="gp-cover">${wall.length ? `<div class="gp-four" aria-hidden="true">${wallTiles(wall, 4, tileThumb())}</div>` : pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + a.origin) : ''}${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
       <div class="gp-side">${window.saveBadge ? window.saveBadge(a) : ''}<div class="gp-acts" data-acts="${esc(id)}">${actions(a, 'big', { want: true })}</div>${soonNote(a)}${replacedNote(a) || betterNote(a) || badNote(a) || stateNote(a)}${S.library[id] && S.library[id].from_backup ? `<p class="bk-note">${esc(t('Downloaded from the RecompLauncher backup'))}</p>` : ''}</div></div>
@@ -3919,6 +3951,80 @@ const suDrive = createSetupDriveLight();
 let setupClosing = Promise.resolve();
 const setupOpened = (id) => { if (id) setupClosing = setupClosing.then(() => invoke('setup_begin', { id })).catch(() => {}); };
 const setupClosed = (id) => { if (id) setupClosing = setupClosing.then(() => invoke('setup_end', { id })).catch(() => {}); };
+// ---------- a game in several editions (games.js): which one the player has ----------
+// The game's editions when `id` is a game in several: the recomp that is one, or one of a release's
+// games that is. { rid, lead, list }, else null.
+function editionsFor(id) {
+  const s = subOf(id);
+  if (s) return Array.isArray(s.game.editions) ? { rid: s.rid, lead: s.game.lead, list: s.game.editions } : null;
+  const list = editionsOf(id, byId(id));
+  return list.length ? { rid: id, lead: list[0].id, list } : null;
+}
+// Easy Setup's first page for a game in several editions, in Easy Setup's window: which one the
+// player has, each with its own art, console and name. From Change Edition: which one they play from
+// now on, with what switching drops said under them. Picking one keeps it and goes on to its setup.
+let ED_WIN = null;
+const closeEditionPage = () => { if (ED_WIN) { ED_WIN.remove(); ED_WIN = null; } };
+function editionPage(id, ed, changing) {
+  closeEditionPage();
+  closeSetup(true);
+  const a = byId(id) || { id, name: id };
+  const cur = changing ? shownEditionId(ed.rid, ed.lead) : '';
+  // Each edition's art: the catalog's for it (matched by id), else the game's.
+  const artOf = (g) => Object.assign({}, g, ((byId(ed.rid) || {}).games || []).find((x) => x && x.id === g.id) || {});
+  const card = (g) => {
+    const cover = artOf(g).cover || a.cover, mine = g.id === cur;
+    return `<button type="button" class="ed-card${mine ? ' cur' : ''}" data-ed="${esc(g.id)}"${mine ? ' aria-current="true"' : ''}>${cover ? `<img src="${esc(media(thumbOf(cover, 240)))}" alt="">` : ''}<span><b>${esc(originName(g.console || g.origin) || g.name)}</b><small>${esc(g.name)}</small>${mine ? `<em>${esc(t('Your edition'))}</em>` : ''}</span></button>`;
+  };
+  const warn = changing ? editionWarn(id, ed) : '';
+  const note = warn
+    ? `<p class="ed-warn">${esc(warn)}</p>`
+    : `<p class="muted ed-note">${esc(t('Have more than one? Pick one. You can change it later from the game\'s "…" menu.'))}</p>`;
+  const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
+  const s = document.createElement('div');
+  s.className = 'scrim';
+  s.innerHTML = `<div class="modal su ed-modal" role="dialog" aria-modal="true" aria-label="${esc(t('Set up a game'))}">${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}<button type="button" class="su-x" data-ed-x aria-label="${esc(t('Close'))}">${XMARK}</button>
+    <div class="su-in"><div class="su-stage"><div class="su-media">${gameMediaHtml(a, '')}</div></div><div class="su-r"><span class="kick">${esc(t('Easy Setup'))} · ${esc(a.name)}</span><h2>${esc(changing ? t('Change Your Edition') : t('Which Edition Do You Have?'))}</h2>
+    <p>${esc(t('Pick the edition you own: Easy Setup asks for its file next.'))}</p><div class="ed-cards">${ed.list.map(card).join('')}</div>${note}</div></div></div>`;
+  s.addEventListener('click', (e) => {
+    if (e.target === s || e.target.closest('[data-ed-x]')) return closeEditionPage();
+    const b = e.target.closest('[data-ed]');
+    if (!b) return;
+    if (b.dataset.ed === cur) return closeEditionPage();
+    pickEdition(id, ed, b.dataset.ed);
+  });
+  s.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); closeEditionPage(); } });
+  document.body.append(s);
+  ED_WIN = s;
+  const f = $('.ed-card:not(.cur)', s);
+  if (f) f.focus({ preventScroll: true });
+}
+// The edition picked: the core keeps it (and drops the other's setup), the game wears it, and its
+// Easy Setup goes on. A game of several's page is that edition's from now on.
+// Big Picture's sheet does the same with keepEdition: it gives the id to set up next, or '' when the
+// core said no (and the player was told why).
+async function keepEdition(id, ed, gid) {
+  const full = ed.rid + GAME_SEP + gid;
+  try { await invoke('edition_pick', { id: full }); } catch (e) { toast(t(String((e && e.message) || e))); return ''; }
+  delete S.setup[id];
+  delete S.setup[full];
+  await loadGameSets();
+  S.gameSetsV = (S.gameSetsV || 0) + 1;
+  return subOf(id) ? full : id;
+}
+// What switching away from the edition played drops (once the new one is set up), said before the player picks.
+function editionWarn(id, ed) {
+  const cur = shownEditionId(ed.rid, ed.lead), was = ed.list.find((g) => g.id === cur), a = byId(id) || { name: id };
+  return was ? tf('Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.', { console: originName(was.console || was.origin) || was.name, name: a.name }) : '';
+}
+async function pickEdition(id, ed, gid) {
+  const next = await keepEdition(id, ed, gid);
+  if (!next) return;
+  closeEditionPage();
+  if (next !== id && S.view === 'game' && S.arg === id) S.arg = next;
+  render();
+  setupModal(next);
+}
 async function setupModal(id) {
   if (document.body.classList.contains('tv-on') && window.tvSetup) { S.setupNote = null; return window.tvSetup(id); }
   if (SU.el && SU.id === id) {
@@ -3962,6 +4068,10 @@ async function setupModal(id) {
     suDraw();
     return;
   }
+  // A game in several editions: which one the player has comes first.
+  const ed = editionsFor(id);
+  if (ed && !shownEditionId(ed.rid, ed.lead)) return editionPage(id, ed, false);
+  closeEditionPage();
   if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
   const su = S.setup[id];
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
@@ -7583,6 +7693,8 @@ const MI = {
   layers: '<path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="m3 13 9 5 9-5"/>',
   apps: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
   wrench: '<path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/>',
+  // Change Edition: one edition for another.
+  swap: '<path d="M8 3 4 7l4 4"/><path d="M4 7h16"/><path d="m16 21 4-4-4-4"/><path d="M20 17H4"/>',
   // The sites' own logos (Simple Icons, CC0), filled rather than drawn in lines.
   github: '<path fill="currentColor" stroke="none" d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/>',
   gitlab: '<path fill="currentColor" stroke="none" d="m23.6004 9.5927-.0337-.0862L20.3.9814a.851.851 0 0 0-.3362-.405.8748.8748 0 0 0-.9997.0539.8748.8748 0 0 0-.29.4399l-2.2055 6.748H7.5375l-2.2057-6.748a.8573.8573 0 0 0-.29-.4412.8748.8748 0 0 0-.9997-.0537.8585.8585 0 0 0-.3362.4049L.4332 9.5015l-.0325.0862a6.0657 6.0657 0 0 0 2.0119 7.0105l.0113.0087.03.0213 4.976 3.7264 2.462 1.8633 1.4995 1.1321a1.0085 1.0085 0 0 0 1.2197 0l1.4995-1.1321 2.4619-1.8633 5.006-3.7489.0125-.01a6.0682 6.0682 0 0 0 2.0094-7.003z"/>',
@@ -7808,6 +7920,8 @@ async function chooseProgram(id) {
 // tab of the game's page has: settings live in its Manage tab, saves in Saves, releases in Updates.
 // Uninstall is the one exception: players expect it on a right-click in their Library. Play isn't
 // here: it's the big button on the page and on the tile.
+// Change Edition: a game in several editions, once one is played.
+const changeEditionOk = (id) => { const ed = editionsFor(id); return !!ed && !!shownEditionId(ed.rid, ed.lead); };
 function gameMenu(id) {
   const g = S.library[id], x = byId(id), st = x ? status(x) : g ? 'installed' : 'get';
   const first = st === 'running' ? { act: 'stop', id, label: t('Close game'), icon: 'stop' }
@@ -7836,6 +7950,7 @@ function gameMenu(id) {
       { act: 'customize', id, label: t('Edit Name and Artwork…'), icon: 'shot' },
       ...(x && x.custom ? [{ act: 'edit-info', id, label: t('Edit Game Info…'), icon: 'page' }] : []),
       ...(canSetUpAgain(id) ? [{ act: 'setup', id, label: t('Setup Options…'), icon: 'disc', dot: newOpts }] : []),
+      ...(changeEditionOk(id) ? [{ act: 'edition', id, label: t('Change Edition…'), icon: 'swap' }] : []),
       { label: t('Add To'), icon: 'plus', sub: [
         // Not on a Mac: the shortcut the launcher makes is Linux's .desktop file, which a Mac ignores.
         ...(S.os !== 'macos' ? [{ act: 'desktop', id, label: t('Add to desktop'), icon: 'desk' }] : []),
@@ -7931,7 +8046,7 @@ function confirmUninstall(id) {
   // Already on its way out: a second press would only fail once the first one is done.
   if (!g || S.uninstalling.has(id)) return;
   // A recomp with several games: they all go with it.
-  const many = hasGames(id) ? S.gameSets[id].games : null;
+  const many = hasGames(id) ? gamesOf(id, null) : null;
   const stays = staysInLibrary(id);
   const s = document.createElement('div');
   s.className = 'scrim';
@@ -8136,7 +8251,7 @@ async function startInstall(id, dir, tag, anyway) {
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
-  if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: S.gameSets[id].games.length }));
+  if (updating && hasGames(id)) toast(tf('Updating {name} updates all {n} of its games.', { name: S.library[id].name, n: gamesOf(id, null).length }));
   // Asked where it goes: the first time, with more than one library, or always when the player
   // turned on Ask Where to Install (Easy Setup games too).
   if (dir === undefined && !S.library[id] && (!S.settings.asked_location || (S.settings.library_dirs || []).length || (S.settings.ui || {}).ask_where)) {
@@ -10539,6 +10654,7 @@ async function act(el, e) {
       return;
     }
     case 'menu': return openGameMenu(el, id);
+    case 'edition': { const ed = editionsFor(id); if (ed) editionPage(id, ed, true); return; }
     case 'folder': try { await invoke('open_folder', { id: id || null, path: el.dataset.path || null }); } catch (err) { fail(err); } return;
     case 'app-menu': try { await invoke('desktop_shortcut', { id, menu: true }); toast(tf(S.os === 'windows' ? '{name} is in your Start menu.' : '{name} is in your app menu.', { name: S.library[id].name })); } catch (err) { fail(err); } return;
     case 'desktop': try { await invoke('desktop_shortcut', { id }); toast(tf('{name} is on your desktop.', { name: S.library[id].name })); } catch (err) { fail(err); } return;
@@ -11289,7 +11405,7 @@ onInstall(({ payload: p }) => {
       // A first install of a recomp of several games (the catalog may not list them; its own file
       // does): told where its games went, and set up per game. Anything else as before.
       if (wasInstalled) after();
-      else invoke('recomp_games').then((sets) => { const list = gameList(((sets || {})[id] || {}).games); if (list.length) packInstalled(id, name, list, auto && !busy); else after(); }).catch(after);
+      else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy); else after(); }).catch(after);
     }
     else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, buildList(p.msg)); }
     else if (p.phase === 'error') { if (!blocked(id, p.msg)) toast(tf('{name}: {msg}', { name, msg: cleanMsg(p.msg) }), true); p.msg = cleanMsg(p.msg); }

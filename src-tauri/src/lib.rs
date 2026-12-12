@@ -894,6 +894,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         sessions: prev.as_ref().map(|p| p.sessions.clone()).unwrap_or_default(),
         // Each of its games' own time and setup (a recomp that carries several) stays through updates.
         games: prev.as_ref().map(|p| p.games.clone()).unwrap_or_default(),
+        editions: prev.as_ref().map(|p| p.editions.clone()).unwrap_or_default(),
         runtime_off: prev.as_ref().map(|p| p.runtime_off.clone()).unwrap_or_default(),
         prepare_opts: prev.as_ref().map(|p| p.prepare_opts.clone()).unwrap_or_default(),
         from_backup,
@@ -3540,8 +3541,25 @@ fn start_game_with_monitor_context(
 ) -> Res<()> {
     let st = app.state::<App>();
     // One game of a recomp that carries several: the recomp starts, with that game's options.
-    let pick = game_of(&st, id);
-    let full_id = id.to_string();
+    let mut pick = game_of(&st, id);
+    // An edition that isn't the one the player plays (a shortcut made before Change Edition): the
+    // one they play.
+    let mut full_id = id.to_string();
+    // A release that is one game in several editions, by its own id (a shortcut or link made before
+    // it had editions): the edition played, else its first, as the window's Play does.
+    if pick.is_none() {
+        if let Some(now) = release_edition(&st, id) {
+            pick = game_of(&st, &now);
+            full_id = now;
+        }
+    }
+    if let Some(shown) = pick.as_ref().filter(|p| games::is_edition(&p.all, &p.game.id)).and_then(|p| edition_shown(&p.g, &p.all, games::lead(&p.game))) {
+        let now = games::full(&pick.as_ref().unwrap().recomp, &shown);
+        if now != full_id {
+            pick = game_of(&st, &now);
+            full_id = now;
+        }
+    }
     let id: &str = pick.as_ref().map(|p| p.recomp.as_str()).unwrap_or(id);
     read_screen(app);
     if let Some(why) = files_busy(&st, id) {
@@ -4487,7 +4505,9 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     // No main file now: built again from what its setup step kept, without it (the arguments
     // naming it are left out, which is why it has to be one argument: --game={game}).
     let main_gone = main.as_ref().is_some_and(|m| inputs::picked(&g, &m.id).is_none() && m.in_place(&g.path).is_none());
-    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g);
+    // As Play reads its mark: an edition its own only, a game of several its own else the release's.
+    let edition = pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id));
+    let from_kept = main_gone && setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), edition).0);
     let copy = inputs::main_path(&p, &g).map(|x| x.to_string_lossy().into_owned()).unwrap_or_default();
     let run_p = match main.as_ref().filter(|_| from_kept) {
         Some(m) => from_kept_run(&p, &g, &inputs::rows(&p, &g, &st.dir).map_err(Error::Msg)?, &m.id),
@@ -4620,6 +4640,9 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     emit(SetupEv { step: "setup".into(), ..Default::default() });
     note_pad();
     p.prepare(&g.path, copy.as_deref()).map_err(|e| format!("Couldn't write its settings: {e}"))?;
+    // An edition set up: the player plays it from now on, so its game's other editions give up
+    // their setup (edition_pick only kept the pick, so a switch looked at and left costs nothing).
+    let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
     x.setup_inputs = g.setup_inputs.clone();
@@ -4631,6 +4654,12 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             let own = x.games.entry(s.to_string()).or_default();
             own.set_up = tag;
             own.build_cut = false;
+            if games::is_edition(&all, s) {
+                x.editions.insert(games::lead(all.iter().find(|e| e.id == s).unwrap()).to_string(), s.to_string());
+                for to in drop_editions(x, &all, s) {
+                    trail::note(format!("Edition of {}: kept the player's file in {}", job.rid, to.display()));
+                }
+            }
         }
         None => {
             x.set_up = tag;
@@ -6360,6 +6389,15 @@ fn cut_of(g: &Installed, sub: Option<&str>) -> bool {
     own.map_or(g.build_cut, |x| x.build_cut)
 }
 
+/// A game's setup mark and whether its build was cut short (mark_of, cut_of). An edition goes by
+/// its own only: the release's whole setup says nothing about which edition it set up.
+fn marks_of<'a>(g: &'a Installed, sub: Option<&str>, edition: bool) -> (&'a str, bool) {
+    match sub.filter(|_| edition) {
+        Some(s) => g.games.get(s).map_or(("", false), |x| (x.set_up.as_str(), x.build_cut)),
+        None => (mark_of(g, sub), cut_of(g, sub)),
+    }
+}
+
 /// Set up, or why not, as Play gives it (`p` scoped to one game of several when it's that game's,
 /// `sub` naming it): from what the library has picked. A setup from an older launcher is read
 /// first, so the answer never comes before it.
@@ -6373,7 +6411,9 @@ fn game_status(st: &App, g: &Installed, p: &profile::Profile, sub: Option<&str>)
         g
     };
     let rows = inputs::rows(p, g, &st.dir).unwrap_or_default();
-    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up: mark_of(g, sub), cut: cut_of(g, sub), own_program: false, skipped: false };
+    let edition = sub.is_some_and(|s| games::is_edition(&games_of(st, &g.id, g), s));
+    let (set_up, cut) = marks_of(g, sub, edition);
+    let facts = setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false };
     setup_state::of(&facts)
 }
 
@@ -6436,6 +6476,9 @@ struct GameSet {
     games: Vec<games::Game>,
     /// By game id: its inputs are set up (or it has none to set up).
     ready: std::collections::BTreeMap<String, bool>,
+    /// A game in several editions, by its first entry's id: the edition the player plays (none
+    /// picked or set up yet: no entry).
+    editions: std::collections::BTreeMap<String, String>,
 }
 
 #[tauri::command(async)]
@@ -6462,9 +6505,76 @@ fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSe
                 (game.id.clone(), ok)
             })
             .collect();
-        out.insert(id, GameSet { games: all, ready });
+        let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(&g, &all, &x.id)?))).collect();
+        out.insert(id, GameSet { games: all, ready, editions });
     }
     out
+}
+
+/// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.
+pub(crate) fn edition_shown(g: &Installed, all: &[games::Game], lead: &str) -> Option<String> {
+    games::shown_edition(all, lead, g.editions.get(lead).map(String::as_str), &g.games)
+}
+
+/// An installed release that is one game in several editions, by its own id: the full id of the
+/// edition played, else of its first. None for anything else.
+fn release_edition(st: &App, id: &str) -> Option<String> {
+    let g = st.lib.lock().unwrap().installed.get(id).cloned()?;
+    edition_to_play(id, &g, &games_of(st, id, &g))
+}
+fn edition_to_play(id: &str, g: &Installed, all: &[games::Game]) -> Option<String> {
+    let lead = games::one_game(all)?;
+    Some(games::full(id, &edition_shown(g, all, lead).unwrap_or_else(|| lead.to_string())))
+}
+
+/// The edition of a game the player plays from now on (Easy Setup's first page, Change Edition),
+/// by its full id. Only the pick is kept here. One edition at a time: once the picked one is set
+/// up, the others give up their setup (drop_editions: their mark, a build cut short, and the files
+/// only they ask for), so going back to one is a new Easy Setup. Until then nothing is lost: picking
+/// the old one again plays it as before. Saves, play time, achievements and built files stay, and
+/// the player's own files are kept (a copy inside the game folder is moved out to Game Copies).
+#[tauri::command(async)]
+fn edition_pick(st: State<'_, App>, id: String) -> Res<()> {
+    let pick = game_of(&st, &id).filter(|p| games::is_edition(&p.all, &p.game.id)).ok_or_else(|| Error::Msg("That isn't an edition of a game.".into()))?;
+    let rid = pick.recomp.clone();
+    if setup_busy(&rid) || pick.all.iter().any(|x| setup_busy(&games::full(&rid, &x.id))) || st.running.lock().unwrap().contains_key(&rid) {
+        return Err(Error::Msg("Close the game or stop setup first.".into()));
+    }
+    let lead = games::lead(&pick.game).to_string();
+    let mut l = st.lib.lock().unwrap();
+    let g = l.installed.get_mut(&rid).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
+    g.editions.insert(lead, pick.game.id.clone());
+    drop(l);
+    st.save();
+    Ok(())
+}
+
+/// Every other edition of `keep`'s game gives up its setup, once `keep` is set up (setup_work).
+/// The files they alone asked for lose their link; one inside the game folder is the player's own
+/// copy, which nothing would know of any more (uninstall finds them through the links), so it's
+/// moved out to Game Copies first, as uninstall does; if it can't be, its link stays. Gives where
+/// each one went.
+fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<PathBuf> {
+    let mut moved = vec![];
+    let Some(game) = all.iter().find(|x| x.id == keep) else { return moved };
+    for other in games::group(all, games::lead(game)).into_iter().filter(|x| x.id != keep) {
+        if let Some(own) = g.games.get_mut(&other.id) {
+            own.set_up.clear();
+            own.build_cut = false;
+        }
+        // Only the files no other game asks for: a shared one (an update both read) stays.
+        for input in other.inputs.iter().filter(|i| !all.iter().any(|x| x.id != other.id && x.inputs.contains(i))) {
+            if let Some(c) = g.setup_inputs.get(input).filter(|c| library::inside(c, &g.path) && c.is_file() && !c.is_symlink()) {
+                match save_copy_out(&g.path, &g.id, c) {
+                    Some(to) => moved.push(to),
+                    None => continue,
+                }
+            }
+            g.setup_inputs.remove(input);
+            g.freed_inputs.remove(input);
+        }
+    }
+    moved
 }
 
 fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
@@ -6813,7 +6923,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
         inputs_error: inputs::validate(&p).err(),
         inputs_ready: status.ready,
-        kept: setup_state::builds_from_kept(&p, &g),
+        kept: setup_state::builds_from_kept(&p, &g, marks_of(&g, sub.as_deref(), pick.as_ref().is_some_and(|pk| games::is_edition(&pk.all, &pk.game.id))).0),
         build_where: if status.ready { None } else { whole.build_home(&g.path).filter(|h| !h.starts_with(&g.path)) },
         own_program: player_program(&st, &id, &g),
         needs: main.as_ref().map(|m| m.label.clone()).or_else(|| (!p.inputs.is_empty()).then(|| "Choose the files this game needs.".into())),
@@ -12194,6 +12304,7 @@ pub fn run() {
             mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::profile_report, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
+            edition_pick,
             convert_plan,
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
@@ -15613,6 +15724,106 @@ mod set_up_marks_tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+
+    /// A game in two editions, each built from its own copy, both reading one shared file.
+    fn two_editions() -> (profile::Profile, Vec<games::Game>) {
+        let whole: profile::Profile = serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["Builder.exe"], "done": ["{install}/built"] },
+            "start": { "program": ["Game.exe"] },
+            "inputs": [
+                { "id": "sw", "label": "Switch copy", "role": "game", "formats": [{ "type": "file" }] },
+                { "id": "ps", "label": "PS4 copy", "role": "game", "formats": [{ "type": "file" }] },
+                { "id": "key", "label": "Shared key", "role": "other", "formats": [{ "type": "file" }] }
+            ]
+        })).unwrap();
+        let all = games::of(Some(&serde_json::json!([
+            { "id": "switch", "name": "Switch", "console": "switch", "inputs": ["sw", "key"] },
+            { "id": "ps4", "name": "PS4", "console": "ps4", "inputs": ["ps", "key"], "edition_of": "switch" }
+        ])), &Value::Null);
+        (whole, all)
+    }
+
+    fn edition_status(p: &profile::Profile, g: &Installed, sub: &str, dir: &Path) -> setup_state::Status {
+        let rows = inputs::rows(p, g, dir).unwrap();
+        let (set_up, cut) = marks_of(g, Some(sub), true);
+        setup_state::of(&setup_state::Facts { profile: p, game: g, rows: &rows, set_up, cut, own_program: false, skipped: false })
+    }
+
+    /// Change Edition: the Switch edition was set up (and the release's whole setup mark is there
+    /// too, and its build's done file), then the player switched to PS4. Switch isn't set up any
+    /// more, and PS4 isn't either until its own setup: neither goes by the release's mark.
+    #[test]
+    fn an_edition_switched_away_from_is_not_set_up_and_the_new_one_needs_its_own_setup() {
+        let dir = std::env::temp_dir().join(format!("recomp-editions-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (whole, all) = two_editions();
+        let (sw, key) = (dir.join("switch.bin"), dir.join("key.bin"));
+        std::fs::write(&sw, b"s").unwrap();
+        std::fs::write(&key, b"k").unwrap();
+        std::fs::write(dir.join("built"), b"done").unwrap();
+        let mut g = Installed { id: "nsd3".into(), path: dir.clone(), tag: "v1".into(), set_up: "v1".into(), ..Default::default() };
+        g.setup_inputs.insert("sw".into(), sw.clone());
+        g.setup_inputs.insert("key".into(), key.clone());
+        g.games.entry("switch".into()).or_default().set_up = "v1".into();
+        let scoped = |i: usize| {
+            let mut p = whole.clone();
+            games::scope(&mut p, &all[i], &all);
+            p
+        };
+        assert!(edition_status(&scoped(0), &g, "switch", &dir).ready);
+        assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("switch"));
+        // PS4 never set up: the release's mark doesn't make it so.
+        assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
+        let moved = drop_editions(&mut g, &all, "ps4");
+        g.editions.insert("switch".into(), "ps4".into());
+        assert_eq!(edition_shown(&g, &all, "switch").as_deref(), Some("ps4"));
+        let s = edition_status(&scoped(0), &g, "switch", &dir);
+        assert!(!s.ready);
+        assert_eq!(s.reason, "copy");
+        assert!(!edition_status(&scoped(1), &g, "ps4", &dir).ready);
+        // The link to the Switch copy went, the shared key's stays. The Switch copy sat inside the
+        // game folder, where nothing would find it any more and an uninstall would delete it: it's
+        // out in Game Copies, as an uninstall would have put it.
+        assert!(g.setup_inputs.get("sw").is_none() && g.setup_inputs.get("key") == Some(&key));
+        assert!(!sw.exists() && key.exists());
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].is_file() && !library::inside(&moved[0], &dir));
+        assert_eq!(moved[0].file_name(), sw.file_name());
+        let _ = std::fs::remove_dir_all(moved[0].parent().unwrap());
+        // A game of several that isn't an edition still goes by the release's mark.
+        assert_eq!(marks_of(&g, Some("switch"), false).0, "v1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    /// A dropped edition's copy outside the game folder: only the link goes, the file stays put.
+    #[test]
+    fn a_dropped_editions_copy_outside_the_game_folder_stays_where_it_is() {
+        let base = std::env::temp_dir().join(format!("recomp-editions-out-{}", std::process::id()));
+        let (game, mine) = (base.join("game"), base.join("mine"));
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(&mine).unwrap();
+        let sw = mine.join("switch.bin");
+        std::fs::write(&sw, b"s").unwrap();
+        let (_, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), path: game.clone(), ..Default::default() };
+        g.setup_inputs.insert("sw".into(), sw.clone());
+        assert!(drop_editions(&mut g, &all, "ps4").is_empty());
+        assert!(g.setup_inputs.get("sw").is_none() && sw.is_file());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+    /// Play by the release's own id (a shortcut or link from before it had editions): the edition
+    /// played, else the first. A pack's own id stays the pack's.
+    #[test]
+    fn a_release_that_is_one_game_plays_its_edition_by_its_own_id() {
+        let (_, all) = two_editions();
+        let mut g = Installed { id: "nsd3".into(), ..Default::default() };
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--switch"));
+        g.editions.insert("switch".into(), "ps4".into());
+        assert_eq!(edition_to_play("nsd3", &g, &all).as_deref(), Some("nsd3--ps4"));
+        let mut pack = all.clone();
+        pack.push(games::Game { id: "two".into(), name: "Two".into(), ..Default::default() });
+        assert_eq!(edition_to_play("nsd3", &g, &pack), None);
+        assert_eq!(edition_to_play("nsd3", &g, &[]), None);
+    }
     #[test]
     fn a_game_of_several_without_its_own_mark_goes_by_the_recomps() {
         let g = Installed { set_up: "v1".into(), ..Default::default() };
