@@ -116,7 +116,8 @@ async function signIn(create) {
     SIGN.sheet = window.tvSignIn({ qr: s.qr, code: s.code, onClose: stopSignIn });
     setStatus = (m) => SIGN.sheet && SIGN.sheet.say(m);
   } else {
-    invoke('open_url', { url: s.url }).catch(() => {});
+    // Held back (too many pages at once): say so; the code and QR code below still work.
+    invoke('open_url', { url: s.url }).catch(fail);
     box = modal(`<div class="signin"><h2>${esc(create ? t('Create your account') : t('Sign in'))}</h2>
       <p>${esc(S.os === 'android' ? t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this phone.') : t('Your browser opened recomplauncher.com. Sign in there and press Sign in to connect this PC.'))}</p>
       <div class="signin-two"><div class="signin-qr" aria-hidden="true">${s.qr}</div><div class="signin-code"><small>${esc(t('On another device? Scan the code, or go to recomplauncher.com/activate and type:'))}</small><b>${esc(s.code)}</b></div></div>
