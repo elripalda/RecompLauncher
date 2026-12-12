@@ -4073,7 +4073,10 @@ function suFly(scrim) {
   if (!box || !box.animate) return scrim.remove();
   const calm = document.body.classList.contains('still') || document.body.classList.contains('lighter');
   if (calm) return scrim.remove();
-  scrim.style.pointerEvents = 'none';
+  // From now on it's no open dialog: nothing that looks for the top .scrim (keys, the pad) finds it,
+  // and neither clicks nor focus land in it.
+  scrim.classList.replace('scrim', 'su-flying');
+  scrim.inert = true;
   const spots = [document.getElementById('isl'), document.querySelector('.nav[data-go="downloads"]')];
   const to = spots.find((el) => el && !el.hidden && el.offsetParent !== null);
   const from = box.getBoundingClientRect();
@@ -11082,7 +11085,9 @@ window.deskPad = (b) => {
   if (b === 'b') {
     const over = [...document.querySelectorAll('.scrim, .oob')].pop();
     const layer = !!(SU.el || $('.menu') || over);
-    if (SU.el) closeSetup();
+    // The setup window when it's on top: B does what Escape does there (while it builds, minimize).
+    // A question over it (the X's Cancel setup?) gets B as any dialog does.
+    if (SU.el && (!over || over === SU.el)) suDismiss();
     else if ($('.menu')) closeMenu();
     else if (over) over.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     else if (document.activeElement && document.activeElement.matches('input, textarea')) document.activeElement.blur();
