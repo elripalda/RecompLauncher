@@ -2770,7 +2770,7 @@ function flipGrid(box, change) {
     if (!a || !b.width) continue;
     const dx = a.left - b.left, dy = a.top - b.top, k = a.width / b.width;
     if (Math.abs(dx) < 1 && Math.abs(dy) < 1 && Math.abs(k - 1) < 0.01) continue;
-    el.animate([{ transformOrigin: '0 0', transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${k.toFixed(4)})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    animateEl(el, [{ transformOrigin: '0 0', transform: `translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) scale(${k.toFixed(4)})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
 }
 function libraryGrid() {
@@ -6469,6 +6469,50 @@ function evenGrids(scope) {
 
 function movePill() { moveTabPill(); }
 
+// ---------- animations the script starts ----------
+// Every one starts with animateEl (here and in Big Picture), which lets it go once it's over.
+// WebKit, the engine on Linux and Mac, keeps an animation that el.animate() started even after it
+// has ended, and with it the element it moved and everything in that element, until the animation
+// is cancelled: each page left behind stayed in memory, covers and all, for as long as the launcher
+// was open. (The phone layout runs only on Android, whose engine lets them go by itself.) Letting
+// go changes nothing on screen:
+// - one that leaves nothing behind when it ends (fill none or backwards) is let go just after its
+//   end, once its own finish handlers have run;
+// - one that holds its last frame (fill forwards or both) holds it while its element is on the
+//   page, and is let go once the element has left the page.
+// Use its onfinish, or its finished promise straight away: once let go it's idle. Its oncancel is
+// for an animation stopped before its end, so letting go doesn't call it.
+//
+// The ones that have ended and haven't been let go yet.
+const ANIMS_ENDED = new Set();
+let animsLook = 0;
+function animateEl(el, frames, opts) {
+  const a = el.animate(frames, opts);
+  // Looked at after the event's other handlers have run: they often take the element off the page.
+  a.addEventListener('finish', () => { ANIMS_ENDED.add(a); lookAtAnims(0); });
+  return a;
+}
+// In `wait` ms, lets go of each one that can be. One still holding its element on the page is
+// looked at again when another one ends, else after a second, then 2, 4... up to a minute apart,
+// and nothing is left waiting once they're all let go.
+function lookAtAnims(wait) {
+  clearTimeout(animsLook);
+  animsLook = setTimeout(() => {
+    for (const a of ANIMS_ENDED) if (letAnimGo(a)) ANIMS_ENDED.delete(a);
+    if (ANIMS_ENDED.size) lookAtAnims(Math.min(Math.max(wait * 2, 1000), 60000));
+  }, wait);
+}
+// True once it's let go, or no longer needs to be.
+function letAnimGo(a) {
+  // Played again since it ended (its next end brings it back here), or already cancelled.
+  if (a.playState !== 'finished') return true;
+  const fx = a.effect, el = fx && fx.target, fill = fx ? fx.getTiming().fill : 'none';
+  if (el && el.isConnected && (fill === 'forwards' || fill === 'both')) return false;
+  a.oncancel = null;
+  a.cancel();
+  return true;
+}
+
 // ---------- smooth changes ----------
 // Only transform and opacity move, so it stays smooth on any screen, 60 Hz or 240 Hz.
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
@@ -6484,7 +6528,7 @@ function glideFrom(before, rel, ms = 300) {
     const r = el.getBoundingClientRect();
     const dx = a.x - (r.left - o.left), dy = a.y - (r.top - o.top), k = r.width ? a.w / r.width : 1;
     if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5 && Math.abs(k - 1) < 0.005) continue;
-    el.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: ms, easing: EASE });
+    animateEl(el, [{ transform: `translate(${dx}px, ${dy}px) scale(${k})`, transformOrigin: '0 0' }, { transform: 'none', transformOrigin: '0 0' }], { duration: ms, easing: EASE });
   }
 }
 // A list of tiles drawn again (a filter, a sort, a search): the tiles that stay are the same
@@ -6524,7 +6568,7 @@ function morphList(box, html, opts = {}) {
       const done = leaving.map(({ el, r }) => {
         Object.assign(el.style, { position: 'absolute', left: `${r.left - gridBox.left}px`, top: `${r.top - gridBox.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', pointerEvents: 'none' });
         keep.append(el);
-        return el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 200, easing: EASE, fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
+        return animateEl(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 200, easing: EASE, fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
       });
       Promise.all(done).then(() => { keep.style.position = ''; });
     }
@@ -6556,7 +6600,7 @@ function morphList(box, html, opts = {}) {
   let i = 0;
   for (const el of fresh) {
     if (!onScreen(el.getBoundingClientRect())) continue;
-    el.animate([{ opacity: 0, transform: 'translateY(8px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE, delay: Math.min(i++, 10) * 14, fill: 'backwards' });
+    animateEl(el, [{ opacity: 0, transform: 'translateY(8px) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: EASE, delay: Math.min(i++, 10) * 14, fill: 'backwards' });
   }
 }
 // Discover's sort, filters and toggles: the controls change in place, the list morphs.
@@ -6585,7 +6629,7 @@ function updateDiscover() {
   morphList($('#dlist'), discoverGrid(), { exit: true });
   // The "Ended projects" box that has just appeared eases in after the list has settled, instead of popping.
   const box = $('#dlist .ended-box');
-  if (box && !hadEnded && !calm()) box.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EASE, delay: 160, fill: 'backwards' });
+  if (box && !hadEnded && !calm()) animateEl(box, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 360, easing: EASE, delay: 160, fill: 'backwards' });
   paintStick();
 }
 function updateLibrary() {
@@ -6699,7 +6743,7 @@ function back() {
   if (calm() || !cur) return swap();
   // The page you're leaving sinks and fades, then the one you came from settles back in.
   back.busy = true;
-  const out = cur.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px) scale(.985)' }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+  const out = animateEl(cur, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px) scale(.985)' }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
   out.onfinish = swap;
   out.oncancel = swap;
 }
@@ -10398,7 +10442,7 @@ async function act(el, e) {
       l.innerHTML = libraryGrid();
       evenGrids(l);
       fitTitles(l);
-      l.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      animateEl(l, [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
       return;
     }
     case 'tag': S.find = Object.assign({}, S.find, { tag: el.dataset.tag }); S.q = ''; return go('discover');

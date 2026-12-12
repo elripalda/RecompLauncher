@@ -1149,30 +1149,30 @@
       // three times its size is too much for some graphics cards, and it showed as flicker.)
       for (const c of camera(old, p, 1.08)) {
         c.m.style.transformOrigin = c.origin;
-        c.m.animate([{ transform: 'none', opacity: 1 }, { transform: `scale(1.08)`, opacity: 0 }], { duration: D * 0.7, easing: 'ease-in', fill: 'forwards' });
+        animateEl(c.m, [{ transform: 'none', opacity: 1 }, { transform: `scale(1.08)`, opacity: 0 }], { duration: D * 0.7, easing: 'ease-in', fill: 'forwards' });
       }
       el.style.visibility = 'hidden';
       const k = Math.max(innerWidth / r.width, innerHeight / r.height) * 1.15;
-      card.animate([{ transform: cardPose(0, 0, 1, true) }, { transform: cardPose(innerWidth / 2 - r.left - r.width / 2, innerHeight / 2 - r.top - r.height / 2, k, false) }], { duration: D, easing: FLY.IN, fill: 'forwards' });
-      card.animate([{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: D, easing: 'ease-in', fill: 'forwards' }).onfinish = () => card.remove();
+      animateEl(card, [{ transform: cardPose(0, 0, 1, true) }, { transform: cardPose(innerWidth / 2 - r.left - r.width / 2, innerHeight / 2 - r.top - r.height / 2, k, false) }], { duration: D, easing: FLY.IN, fill: 'forwards' });
+      animateEl(card, [{ opacity: 1 }, { opacity: 1, offset: 0.4 }, { opacity: 0 }], { duration: D, easing: 'ease-in', fill: 'forwards' }).onfinish = () => card.remove();
     } else {
       for (const c of camera(old, p, 3.2)) {
         c.m.style.transformOrigin = c.origin;
-        c.m.animate([{ transform: 'none' }, { transform: c.to }], { duration: D, easing: FLY.IN, fill: 'forwards' });
+        animateEl(c.m, [{ transform: 'none' }, { transform: c.to }], { duration: D, easing: FLY.IN, fill: 'forwards' });
         // It's gone a little before the camera gets there, so the two pages are never both clear at once.
-        c.m.animate([{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: D * 0.8, easing: 'ease-in', fill: 'forwards' });
+        animateEl(c.m, [{ opacity: 1 }, { opacity: 1, offset: 0.3 }, { opacity: 0 }], { duration: D * 0.8, easing: 'ease-in', fill: 'forwards' });
       }
     }
-    for (const f of fixers(old)) f.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.45, easing: 'ease-out', fill: 'forwards' });
+    for (const f of fixers(old)) animateEl(f, [{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.45, easing: 'ease-out', fill: 'forwards' });
     const t0 = performance.now();
     Promise.race([ready, wait(D * 0.6)]).then(() => wait(Math.max(0, D * 0.35 - (performance.now() - t0)))).then(() => {
       go('game', id, { enter: 'thru', quiet: true, fly: { key: el.dataset.key } });
       const st = stage(), ms = Math.round(D * 0.82);
       if (!st) return landed();
-      st.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: FLY.OUT });
+      animateEl(st, [{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: FLY.OUT });
       // The game's page settles in from just behind the screen: its art a touch slower than the page on it.
-      for (const m of movers(st)) { m.animate([{ transform: m.matches('.tv-full') ? 'scale(.93)' : 'scale(.86)' }, { transform: 'none' }], { duration: ms, easing: FLY.OUT }); }
-      bitsOf(st).forEach((b, i) => b.animate([{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: Math.round(D * 0.7), delay: Math.round(D * 0.2 + i * D * 0.06), easing: FLY.OUT, fill: 'backwards' }));
+      for (const m of movers(st)) { animateEl(m, [{ transform: m.matches('.tv-full') ? 'scale(.93)' : 'scale(.86)' }, { transform: 'none' }], { duration: ms, easing: FLY.OUT }); }
+      bitsOf(st).forEach((b, i) => animateEl(b, [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }], { duration: Math.round(D * 0.7), delay: Math.round(D * 0.2 + i * D * 0.06), easing: FLY.OUT, fill: 'backwards' }));
       // Gone once the camera has passed through it (it's fully faded by then).
       setTimeout(() => old.remove(), D + 30);
       setTimeout(() => {
@@ -1192,15 +1192,15 @@
     const r = el && faceOf(el);
     if (!r || !r.width || calm()) {
       // Nothing to fly back to: the game's page simply fades away.
-      if (old) { old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = done; return; }
+      if (old) { animateEl(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = done; return; }
       return done();
     }
     TV.flying = true;
     const p = stagePt(st, r.left + r.width / 2, r.top + r.height / 2), D = Math.round(FLY.D * 0.85);
     clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) done(); }, D * 3);
     if (old) {
-      for (const m of movers(old)) m.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.9)' }], { duration: D * 0.45, easing: FLY.IN, fill: 'forwards' });
-      for (const x of fixers(old)) x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.45, fill: 'forwards' });
+      for (const m of movers(old)) animateEl(m, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.9)' }], { duration: D * 0.45, easing: FLY.IN, fill: 'forwards' });
+      for (const x of fixers(old)) animateEl(x, [{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.45, fill: 'forwards' });
     }
     const card = shelfCard(el, r);
     if (card) {
@@ -1208,22 +1208,22 @@
       // around it, and hands over to the block itself.
       el.style.visibility = 'hidden';
       const k = Math.max(innerWidth / r.width, innerHeight / r.height) * 1.15;
-      card.animate([{ transform: cardPose(innerWidth / 2 - r.left - r.width / 2, innerHeight / 2 - r.top - r.height / 2, k, false), opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: cardPose(0, 0, 1, true), opacity: 1 }], { duration: D, delay: D * 0.1, easing: FLY.OUT, fill: 'both' });
+      animateEl(card, [{ transform: cardPose(innerWidth / 2 - r.left - r.width / 2, innerHeight / 2 - r.top - r.height / 2, k, false), opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: cardPose(0, 0, 1, true), opacity: 1 }], { duration: D, delay: D * 0.1, easing: FLY.OUT, fill: 'both' });
       for (const m of movers(st)) {
         m.style.transformOrigin = `${(p.x - m.offsetLeft).toFixed(1)}px ${(p.y - m.offsetTop).toFixed(1)}px`;
-        m.animate([{ transform: 'scale(1.08)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, delay: D * 0.2, easing: FLY.OUT, fill: 'backwards' });
+        animateEl(m, [{ transform: 'scale(1.08)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, delay: D * 0.2, easing: FLY.OUT, fill: 'backwards' });
       }
       setTimeout(() => {
         el.style.visibility = '';
-        card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
+        animateEl(card, [{ opacity: 1 }, { opacity: 0 }], { duration: 110, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
       }, Math.round(D * 1.1) + 10);
     } else {
       for (const c of camera(st, p, 2.2)) {
         c.m.style.transformOrigin = c.origin;
-        c.m.animate([{ transform: c.to, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, delay: D * 0.2, easing: FLY.OUT, fill: 'backwards' });
+        animateEl(c.m, [{ transform: c.to, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: D, delay: D * 0.2, easing: FLY.OUT, fill: 'backwards' });
       }
     }
-    for (const x of fixers(st)) x.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.6, delay: D * 0.2, fill: 'backwards' });
+    for (const x of fixers(st)) animateEl(x, [{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.6, delay: D * 0.2, fill: 'backwards' });
     setTimeout(done, Math.round(D * 1.2) + 40);
   }
   function pageLibrary() {
@@ -2305,7 +2305,7 @@
     draw(true);
     for (const e of $$('.tv-dk', stage())) {
       const dx = (before[e.dataset.dock] ?? 0) - e.getBoundingClientRect().left;
-      if (dx) e.animate([{ translate: `${dx / (TV.k || 1)}px 0` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
+      if (dx) animateEl(e, [{ translate: `${dx / (TV.k || 1)}px 0` }, { translate: '0 0' }], { duration: 220, easing: 'cubic-bezier(.2,.8,.2,1)' });
     }
     sfx('move');
   }
@@ -2946,7 +2946,7 @@
       for (const e of $$('[id]', old)) e.removeAttribute('id');
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
       old.after(fresh);
-      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
+      animateEl(old, [{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
     } else if (old && !keep && (anim === 'thru' || anim === 'thruback')) {
       // Flying into or out of a game: the page you were on stays while the camera moves, over the
       // next one on the way back and under it on the way in.
