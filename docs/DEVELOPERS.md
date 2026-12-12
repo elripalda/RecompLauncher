@@ -843,12 +843,25 @@ The launcher copies the files while your game is closed: before it plays and aft
 from it. Releases of RecompLauncher are signed with its own key, so a door never opens for a build
 someone else signed.
 
-### `games`: several games in one release
+### `games`: several games, or one game for several consoles
 
-A release that carries a whole series lists its games. Players see each one as a game of its own:
-in the Catalog, search and Home, with its own page (a "Part of" pill leads to the release's page) and
-its own tile in the Library and Big Picture, with its own play time, achievements, pins and
-shortcuts. Installing, updating and removing stay one thing for the whole release.
+`games` lists what your release plays. What players see depends on its shape:
+
+| Your list | Players see | Example |
+| --- | --- | --- |
+| No list, or one entry | One game, as without `games` | A recomp of one game |
+| Different games | A **pack**: each game is a game of its own | A whole series in one release |
+| One game's copies for different consoles, joined with `edition_of` | **One game in several editions**: the player picks the edition they own | The same game from a Switch copy or a PS4 copy |
+| Both: different games, one of them in editions | A pack, with that one game in editions | A series where one game also runs from another console's copy |
+
+Two entries are editions only when they're the same game from different consoles' copies. Different
+games (a sequel, a spin-off, a remaster with its own story) are a pack, even when they share a
+console or an engine.
+
+**A pack: several games in one release.** Players see each game as a game of its own: in the
+Catalog, search and Home, with its own page (a "Part of" pill leads to the release's page) and its
+own tile in the Library and Big Picture, with its own play time, achievements, pins and shortcuts.
+Installing, updating and removing stay one thing for the whole release.
 
 ```json
 "games": [
@@ -857,9 +870,37 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
 ]
 ```
 
+**One game in several editions.** List each console's copy as an entry, give every entry its own
+`console`, and name the first entry in the others' `edition_of`:
+
+```json
+"games": [
+  { "id": "switch", "name": "My Game", "console": "switch", "args": ["--game={input:switch}"], "inputs": ["switch"], "saves": ["{data}/switch/saves"] },
+  { "id": "ps4", "name": "My Game: Complete Edition", "console": "ps4", "args": ["--game={input:ps4}"], "inputs": ["ps4"], "saves": ["{data}/ps4/saves"], "edition_of": "switch" }
+]
+```
+
+This release is one game, not a pack: one tile, one page under your release's name. Until the player
+picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
+Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+
+**A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
+games, and the first one has a Switch and a PS4 edition:
+
+```json
+"games": [
+  { "id": "one", "name": "My Game", "console": "switch", "args": ["--game=one", "--rom={input:one-switch}"], "inputs": ["one-switch"] },
+  { "id": "oneps4", "name": "My Game: Complete Edition", "console": "ps4", "args": ["--game=one", "--rom={input:one-ps4}"], "inputs": ["one-ps4"], "edition_of": "one" },
+  { "id": "two", "name": "My Game 2", "args": ["--game=two", "--rom={input:two}"], "inputs": ["two"] }
+]
+```
+
+Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Each entry's keys:
+
 - `id`: 1 to 16 of `a-z` and `0-9`, unique in your release. The game's full id is
   `<recomp id>--<id>`, used for its achievements, play time and links
-  (`recomplauncher://game/<recomp id>--<id>`).
+  (`recomplauncher://game/<recomp id>--<id>`). Once players have it, keep each id: a changed id
+  is a new game to them. When recomplauncher.com already lists your games, use the ids it shows.
 - `name`: shown on its tile.
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
@@ -874,14 +915,44 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console, only when it isn't the release's, like a Switch copy and a PS4
-  copy in one release: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
-  recomplauncher.com uses. Shown on its tile and page. Without it the game shows the release's.
+- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
+  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
+  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
+  another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
-With one game or none, the release shows as one game, as before. When your release has no list,
-the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
-that list to go on: ask for your games to be listed there (with their art), or the release shows
-as one game until it's installed. Launchers older than 0.90 Beta 36 skip it and show one tile.
+With one game or none, the release shows as one game, as before. Put the list in your own file:
+recomplauncher.com reads it from your release, and the launcher uses that list. While a release
+has no list, recomplauncher.com may keep one for it, but only as a stopgap. That list can't make
+a game an edition of another (`edition_of` counts only in your own file), and it can fall behind
+your releases. Launchers older than 0.90 Beta 36 skip the list and show one tile.
+
+#### Editions: one game for several consoles
+
+How a game in editions plays, whether it's the whole release or one game of a pack:
+
+- **Picking.** Easy Setup's first page asks "Which Edition Do You Have?", with each edition's art,
+  console and name. Easy Setup then asks only for that edition's `inputs` (and the shared ones).
+- **Playing.** Play runs the picked edition's `args`. The game wears that edition: its art, its
+  console, and "Based on" its `name`. The page keeps your release's name.
+- **One at a time.** The player plays one edition. Change Edition in the game's "…" menu (and its
+  Options in Big Picture) switches, and Easy Setup asks for the new one's files. Once the new
+  edition is set up, the old one's setup and its files are dropped: a copy the launcher kept inside
+  the game folder moves to Game Copies first, and one elsewhere stays where it is. Saves and play
+  time stay, so give each edition its own `saves` when their saves differ.
+- **Shared setup.** A `prepare` step and `inputs` that no entry lists are the release's, shared by
+  every edition. An edition is only ready once it was set up itself: another edition's setup doesn't
+  count for it.
+- **Steam and shortcuts.** One shortcut for the game; it plays the picked edition.
+
+The rules: the first entry (the lead) has no `edition_of`, every other edition names the lead (not
+another edition), and each edition has its own `console`, a different one each. The lead's id
+stands for the whole game: the launcher keeps the player's pick under it. Once the game is out, keep
+that id: don't rename or drop the first entry, and add new editions after it. An `edition_of` that
+doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
+is left out, and its entry shows as a game of its own; the developer tools say why. Only
+your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
+show each edition as a game of its own.
 
 ### `system`: what your game needs from the PC
 

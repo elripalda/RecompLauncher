@@ -393,7 +393,7 @@ test('a recomp of several games asks before its first install, then says where i
   // Asked before where it goes, so it's asked once.
   assert.ok(start.indexOf('confirmPack(') < start.indexOf('locationModal('));
   assert.match(fn(app, 'confirmPack'), /tf\('Install \{name\}\?', \{ name \}\)/);
-  assert.match(app, /else invoke\('recomp_games'\)\.then\(\(sets\) => \{ const list = gameList\(/);
+  assert.match(app, /else invoke\('recomp_games'\)\.then\(\(sets\) => \{ const list = groupGames\(id, gameList\(/);
   const done = fn(app, 'packInstalled');
   assert.match(done, /Its \{n\} games are in your Library/);
   assert.match(done, /setupModal\(from\)/);

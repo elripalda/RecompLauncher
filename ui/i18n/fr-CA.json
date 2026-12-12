@@ -1650,5 +1650,15 @@
  "Its console, art, About or name is wrong": "Sa console, ses visuels, sa section À propos ou son nom sont faux",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Il est envoyé à l'équipe RecompLauncher, qui corrige la fiche du jeu. Aucun journal n'est joint.",
  "Pick a game": "Choisissez un jeu",
- "Stable Only": "Stables Uniquement"
+ "Stable Only": "Stables Uniquement",
+ "Change Edition…": "Changer d'édition…",
+ "Change Your Edition": "Changer votre édition",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Vous en avez plusieurs? Choisissez-en une. Vous pourrez la changer plus tard depuis le menu « … » du jeu.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Choisissez l'édition que vous possédez : la Configuration facile vous demandera ensuite son fichier.",
+ "Play another edition of it": "Jouer à une autre édition",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "Une fois la nouvelle édition configurée, votre édition {console} est retirée de {name}, et revenir en arrière implique de configurer à nouveau l'édition {console}. Vos sauvegardes et votre temps de jeu sont conservés.",
+ "That isn't an edition of a game.": "Ce n'est pas une édition d'un jeu.",
+ "Which Edition Do You Have?": "Quelle édition avez-vous?",
+ "Your edition": "Votre édition",
+ "{list} or {last}": "{list} ou {last}"
 }

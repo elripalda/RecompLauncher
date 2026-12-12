@@ -3945,5 +3945,15 @@
  "No": "Não",
  "Cancel setup for {name}?": "Cancelar a configuração de {name}?",
  "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Tudo o que foi feito até agora será perdido. Para que continue enquanto usa o launcher, minimize-a em vez disso.",
- "Stable Only": "Só Estáveis"
+ "Stable Only": "Só Estáveis",
+ "Change Edition…": "Mudar de edição…",
+ "Change Your Edition": "Muda a tua edição",
+ "Have more than one? Pick one. You can change it later from the game's \"…\" menu.": "Tens mais do que uma? Escolhe uma. Podes mudá-la mais tarde no menu \"…\" do jogo.",
+ "Pick the edition you own: Easy Setup asks for its file next.": "Escolhe a edição que tens: a Configuração fácil pede o ficheiro dela a seguir.",
+ "Play another edition of it": "Jogar outra edição",
+ "Once the new edition is set up, your {console} edition of {name} is removed, and going back means setting the {console} one up again. Your saves and play time stay.": "Assim que a nova edição estiver configurada, a tua edição {console} é removida de {name}, e voltar atrás implica configurar de novo a edição {console}. Os teus jogos guardados e o tempo de jogo ficam.",
+ "That isn't an edition of a game.": "Isso não é uma edição de um jogo.",
+ "Which Edition Do You Have?": "Que edição tens?",
+ "Your edition": "A tua edição",
+ "{list} or {last}": "{list} ou {last}"
 }

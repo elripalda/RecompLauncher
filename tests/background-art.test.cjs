@@ -13,7 +13,7 @@ function render(a) {
       library: {}, mods: { game: [] }, settings: {}, setup: {}, slide: 0 },
     T: { core: {} }, LOADED: new Set(), window: {}, GENRES: {}, CHEV_L: '', CHEV_R: '',
     t: s => s, byId: () => a, bannerInfo: () => ({}), gameTabs: () => [],
-    fileSrc: p => 'asset:' + p,
+    fileSrc: p => 'asset:' + p, consolesOf: x => [x.origin],
     ...Object.fromEntries(['wantCounts', 'gameTitle', 'actions', 'replacedNote', 'betterNote',
       'reinstallNote', 'badNote', 'stateNote', 'soonNote', 'igCard', 'includesBox', 'gameBody',
       'slideTitle', 'slideKick', 'based', 'slideActs', 'originName'].map(k => [k, () => '']))
