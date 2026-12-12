@@ -975,11 +975,14 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
    controller's ring: a bigger Big Picture size, or a short screen, makes it smaller, never cut off. */
 .ph-bpflow{display:flex;flex-direction:column;overflow:hidden !important}
 .ph-bpflow .ph-bphead{flex:none}
-.ph-flow{position:relative;flex:1;min-height:0;container-type:size;perspective:900px;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
-.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d}
-.ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;transition:transform .42s cubic-bezier(.2,.8,.2,1);will-change:transform}
+.ph-flow{position:relative;flex:1;min-height:0;container-type:size;touch-action:pan-y;display:flex;justify-content:center;align-items:center}
+/* The row's depth matches the full Big Picture's for the cover's size (1200 px for its 346 px case,
+   1500 for Flat and Arc). Each cover's place comes from flowPose; the row moves frame by frame. */
+.ph-flowrow{--fw:calc(min(50vh, 340px, 100cqh - 20px) / 1.5);position:relative;width:var(--fw);height:calc(var(--fw) * 1.5);transform-style:preserve-3d;perspective:calc(var(--fw) * 3.47);perspective-origin:50% 56%}
+.ph-flow.lay-flat .ph-flowrow,.ph-flow.lay-arc .ph-flowrow{perspective:calc(var(--fw) * 4.34)}
+.ph-fc{position:absolute;inset:0;padding:0;border:0;background:none;border-radius:12px;will-change:transform;opacity:var(--al,1)}
 .ph-fc .ph-cover{border-radius:12px;box-shadow:0 22px 36px -18px rgba(0,0,0,.85),0 0 0 1px var(--edge)}
-.ph-fc:not(.f) .ph-cover img{filter:brightness(.72)}
+.ph-fc .ph-cover img{filter:brightness(calc(1 - var(--dim,0)))}
 .ph-bp.pad .ph-fc.ph-bpon{outline:0;box-shadow:none}
 .ph-bp.pad .ph-fc.ph-bpon .ph-cover{box-shadow:0 0 0 3px #34F2E8,0 22px 40px -14px rgba(52,242,232,.5)}
 .ph-flowcap{flex:none;text-align:center;padding:6px 16px 12px;min-height:46px}
@@ -1283,3 +1286,11 @@ body #phone.ph-lite .ph-glassy{-webkit-backdrop-filter:none !important;backdrop-
   .ph-bplr .ph-gname{font-size:15px}
 }
 #phone.ph-lite .ph-bp.pad .ph-bplr.ph-bpon{outline:3px solid #34F2E8;outline-offset:2px}
+/* Cover Flow Details: the facts under the cover in front, each after its icon; Pill holds them in
+   one soft strip. */
+.ph-flowdet{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px 16px;margin-top:4px;font-size:12.5px;color:var(--mut)}
+.ph-flowdet span{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ph-flowdet svg{width:15px;height:15px;flex:none;color:var(--acc,#34F2E8)}
+.ph-flowdet.pill{display:inline-flex;gap:0;padding:5px 14px;border-radius:999px;background:rgba(8,12,20,.42);box-shadow:inset 0 0 0 1px rgba(244,248,252,.14)}
+.ph-flowdet.pill i{flex:none;width:1px;height:13px;margin:0 11px;background:rgba(244,248,252,.22)}
+.ph-flowdet.pill svg{color:inherit;opacity:.8}

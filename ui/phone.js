@@ -3157,17 +3157,98 @@
   // turned toward the one in the middle, its name under it and its art behind. Only transforms move.
   const flowOn = () => ui().tv_view === 'flow';
   function bpFlowAt(list) { const i = list.findIndex((a) => a.id === bp.flow); return i < 0 ? 0 : i; }
+  // Where a cover stands, d places from the one in front, for each Cover Flow Layout (Settings,
+  // shared with the full Big Picture mode, with its numbers: px for a 346 px case, so here a share of
+  // the cover's width, --fw). t is how far d is into its first step (0 to 1), al fades a cover out
+  // before the edge, dim darkens it.
+  // - Open, the default: the one in front faces you; every cover on the left turns the same way
+  //   toward the middle, every cover on the right the other way, at one depth and one even spacing.
+  // - Flat: no turn, the covers either side a little smaller and darker, evenly spaced.
+  // - Arc: fanned out along a gentle curve, like cards held in a hand.
+  const FLOW_LAY = {
+    '': (a, sg, t) => ({ x: sg * (t * 314 + Math.max(0, a - 1) * 162), z: -t * 162, ry: -sg * t * 42, al: 1 - (a - 5.5), dim: Math.min(0.35, t * 0.12 + Math.max(0, a - 1) * 0.05) }),
+    flat: (a, sg, t) => ({ x: sg * (t * 350 + Math.max(0, a - 1) * 309), s: 1 - 0.2 * t, al: 1 - (a - 3.4), dim: Math.min(0.5, t * 0.3 + Math.max(0, a - 1) * 0.06) }),
+    arc: (a, sg) => ({ x: sg * a * 249, y: Math.min(a, 4) ** 2 * 15, z: -a * 43, rz: sg * Math.min(a, 5) * 5, s: 1 - Math.min(a, 4) * 0.07, al: 1 - (a - 3.8), dim: Math.min(0.4, a * 0.1) }),
+  };
+  const flowLayKey = () => (FLOW_LAY[ui().tv_flow] ? ui().tv_flow || '' : '');
+  // How the row moves to the game you go to (Cover Flow Motion): Spring, the default, overshoots a
+  // touch and settles; Snap is fast and crisp; Ease is an eased move of about a third of a second.
+  const flowMotion = () => ({ snap: 'snap', ease: 'ease' })[ui().tv_motion] || '';
+  // The line under the cover in front (Cover Flow Details): each fact after its icon, or (Pill) all
+  // of them in one soft strip.
+  const flowDet = () => (ui().tv_details === 'pill' ? 'pill' : '');
+  const FLOW_NAMES = { lay: { '': N_('Open|layout'), flat: N_('Flat|layout'), arc: N_('Arc|layout') }, mot: { '': N_('Spring|motion'), snap: N_('Snap|motion'), ease: N_('Ease|motion') }, det: { '': N_('Icons|details'), pill: N_('Pill|details') } };
   function flowPose(d) {
-    const a = Math.abs(d), s = Math.sign(d);
-    if (!a) return 'transform:none;z-index:60';
-    return `transform:translateX(${s * (82 + (a - 1) * 44)}%) translateZ(${-110 - (a - 1) * 30}px) rotateY(${-s * 52}deg);z-index:${60 - a}${a > 7 ? ';visibility:hidden' : ''}`;
+    const a = Math.abs(d), sg = Math.sign(d), g = FLOW_LAY[flowLayKey()](a, sg, Math.min(a, 1));
+    const u = (v) => `calc(var(--fw) * ${((v || 0) / 346).toFixed(4)})`;
+    const s = g.s || 1, al = Math.max(0, Math.min(1, g.al)), dim = Math.max(0, g.dim || 0);
+    return `transform:translate3d(${u(g.x)},${u(g.y)},${u(g.z)}) rotateY(${(g.ry || 0).toFixed(2)}deg)${g.rz ? ` rotateZ(${g.rz.toFixed(2)}deg)` : ''}${s !== 1 ? ` scale(${s.toFixed(3)})` : ''};z-index:${Math.round(200 - a * 10)};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${al <= 0 ? ';visibility:hidden' : ''}`;
   }
-  const flowCap = (a) => `<b dir="auto">${esc(a.name)}</b><small>${libLine(a)}</small>`;
+  // The row moves under a frame-by-frame step, so the three motions feel the same as the full
+  // Big Picture's. Only transforms change.
+  const PF = { pos: 0, target: 0, vel: 0, raf: 0, last: 0, tw: null };
+  function flowPaint() {
+    const row = el.bpin && $('.ph-flowrow', el.bpin);
+    if (!row) return false;
+    for (const b of row.children) b.setAttribute('style', flowPose(Number(b.dataset.i) - PF.pos));
+    return true;
+  }
+  function flowStop() { if (PF.raf) cancelAnimationFrame(PF.raf); PF.raf = 0; PF.last = 0; PF.vel = 0; PF.tw = null; }
+  function flowTick(now) {
+    const dt = PF.last ? Math.min(0.05, (now - PF.last) / 1000) : 1 / 60;
+    PF.last = now;
+    const diff = PF.target - PF.pos, m = flowMotion();
+    if (m === 'ease') {
+      // A new move from wherever the row is whenever the target moves, so a quick run never jumps.
+      if (!PF.tw || PF.tw.to !== PF.target) PF.tw = { from: PF.pos, to: PF.target, t0: now - dt * 1000, dur: 330 * Math.min(2.4, Math.sqrt(Math.max(1, Math.abs(diff)))) };
+      const k = Math.min(1, (now - PF.tw.t0) / PF.tw.dur);
+      PF.pos = PF.tw.from + (PF.tw.to - PF.tw.from) * (1 - (1 - k) ** 3);
+    } else if (m === 'snap') {
+      PF.pos += diff * (1 - Math.exp(-dt * 26));
+    } else {
+      // A spring a little under its critical damping (0.55 of it), stepped once a frame.
+      PF.vel += (diff * 190 - PF.vel * 15.2) * dt;
+      PF.pos += PF.vel * dt;
+    }
+    if ((Math.abs(PF.target - PF.pos) < 0.002 && Math.abs(PF.vel) < 0.02) || !flowPaint()) { PF.pos = PF.target; flowPaint(); PF.raf = 0; PF.last = 0; PF.vel = 0; PF.tw = null; return; }
+    PF.raf = requestAnimationFrame(flowTick);
+  }
+  function flowTo(j) {
+    PF.target = j;
+    if (still()) { flowStop(); PF.pos = j; flowPaint(); return; }
+    if (!PF.raf) PF.raf = requestAnimationFrame(flowTick);
+  }
+  const FACT_ICON = {
+    last: 'M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM11.1 7.1h1.8v4.55l3.05 1.8-.9 1.55-3.95-2.3zM11.3 3.6h1.4v2.1h-1.4zM11.3 18.3h1.4v2.1h-1.4zM18.3 11.3h2.1v1.4h-2.1zM3.6 11.3h2.1v1.4H3.6z',
+    time: 'M7.2 5.2h9.6c2.5 0 4.3 1.5 4.9 4l1.3 5.9c.5 2.4-1 4.4-3.1 4.4-1.2 0-2.2-.6-2.9-1.6l-1.2-1.8c-.4-.6-1-.9-1.7-.9H9.9c-.7 0-1.3.3-1.7.9L7 17.9c-.7 1-1.7 1.6-2.9 1.6-2.1 0-3.6-2-3.1-4.4l1.3-5.9c.6-2.5 2.4-4 4.9-4zM6.45 7.5h1.5v1.65H9.6v1.5H7.95v1.65h-1.5v-1.65H4.8v-1.5h1.65zM16.05 8.3a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM17.7 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM16.05 11.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM14.4 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM8.15 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM13.35 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z',
+    ach: 'M6.5 3h11v1.6h2.6c.5 0 .9.4.9.9v1.3c0 2.6-1.9 4.6-4.4 4.9-.9 1.6-2.4 2.7-4.1 3V17h2.4c.6 0 1 .4 1 1v1.5H18v1.9H6v-1.9h2.1V18c0-.6.4-1 1-1h2.4v-2.3c-1.7-.3-3.2-1.4-4.1-3C4.9 11.4 3 9.4 3 6.8V5.5c0-.5.4-.9.9-.9h2.6zM4.6 6.2v.6c0 1.5.9 2.8 2.2 3.3-.2-.6-.3-1.3-.3-2V6.2zM19.4 6.2v.6c0 1.5-.9 2.8-2.2 3.3.2-.6.3-1.3.3-2V6.2zM12 5.2l.95 1.95 2.15.3-1.55 1.5.37 2.13L12 10.07l-1.92 1.01.37-2.13-1.55-1.5 2.15-.3z',
+    size: 'M6.5 2.5h11a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM6.9 9.6a5.1 5.1 0 1 0 10.2 0a5.1 5.1 0 1 0-10.2 0zM10.75 9.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM6.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.6 18.3l-3.2-5.4 1.05-.6 3.2 5.4z',
+  };
+  // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a storage card).
+  const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
+  // When you last played the game, for how long, your achievements in it and the room it takes.
+  // Anything not known yet is left out. A game on its way shows how its download is going instead.
+  function flowFacts(a) {
+    const g = S.library[a.id];
+    if (!g || isBusy(a)) return [];
+    const out = [['last', g.last_played ? agoCap(g.last_played) : t('Not played yet')]];
+    if (g.last_played) out.push(['time', playedFor(g)]);
+    const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);
+    if (ach && ach.total) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
+    if (sizeOf(a)) out.push(['size', sizeOf(a)]);
+    return out;
+  }
+  function flowCap(a) {
+    const facts = flowFacts(a).map(([k, v]) => `<span>${factIcon(k)}${esc(v)}</span>`);
+    return `<b dir="auto">${esc(a.name)}</b>${facts.length ? `<div class="ph-flowdet${flowDet() ? ' pill' : ''}">${facts.join(flowDet() ? '<i></i>' : '')}</div>` : `<small>${libLine(a)}</small>`}`;
+  }
   function bpFlowHTML(list, head) {
     const at = bpFlowAt(list);
     bp.flow = list[at].id;
+    flowStop();
+    PF.pos = PF.target = at;
     const box = (a, i) => `<button type="button" class="ph-fc${i === at ? ' f' : ''}" data-bp="flow" data-id="${esc(a.id)}" data-i="${i}" data-key="f:${esc(a.id)}" aria-label="${esc(a.name)}" style="${flowPose(i - at)}">${coverBox(a, isBusy(a) ? 'dim' : '', '', 240)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}</button>`;
-    return `<div class="ph-bpscroll ph-bpflow" data-key="flow:${bp.tab}">${head}<div class="ph-flow" data-key="fl"><div class="ph-flowrow">${list.map(box).join('')}</div></div><div class="ph-flowcap" data-key="cap">${flowCap(list[at])}</div></div>`;
+    return `<div class="ph-bpscroll ph-bpflow" data-key="flow:${bp.tab}">${head}<div class="ph-flow lay-${flowLayKey() || 'open'}" data-key="fl"><div class="ph-flowrow">${list.map(box).join('')}</div></div><div class="ph-flowcap" data-key="cap">${flowCap(list[at])}</div></div>`;
   }
   // To the i-th cover: the row turns to it, its name and art come up.
   function bpFlowGo(i) {
@@ -3178,7 +3259,8 @@
     bp.flow = list[j].id;
     bp.f = 'f:' + bp.flow;
     const row = el.bpin && $('.ph-flowrow', el.bpin);
-    if (row) for (const b of row.children) { const d = Number(b.dataset.i) - j; b.setAttribute('style', flowPose(d)); b.classList.toggle('f', !d); }
+    if (row) for (const b of row.children) b.classList.toggle('f', Number(b.dataset.i) === j);
+    flowTo(j);
     const cap = el.bpin && $('.ph-flowcap', el.bpin);
     if (cap) cap.innerHTML = flowCap(list[j]);
     buzz('tick');
@@ -3379,6 +3461,9 @@
       ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
       ${head('covers', t('Covers and Names'))}
       ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', t(BP_VIEW_NAME[bpView()]))}
+      ${flowOn() ? `${go('layers', t('Cover Flow Layout'), t('How the games either side of the one in front are laid out'), 'data-bp="flowlay" data-key="s-flay"', tc(FLOW_NAMES.lay[flowLayKey()]))}
+      ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
+      ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
       ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
@@ -3695,6 +3780,9 @@
       // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.
       case 'flow': if (performance.now() - (bp.swiped || 0) < 350) return; return d.id === bp.flow ? bpGame(d.id) : bpFlowGo(Number(d.i));
       case 'libview': { buzz('tab'); const v = BP_VIEWS[(BP_VIEWS.indexOf(bpView()) + 1) % BP_VIEWS.length]; await save('tv_view', v || null); return bpDraw(); }
+      case 'flowlay': { buzz('tab'); const k = ['', 'flat', 'arc']; await save('tv_flow', k[(k.indexOf(flowLayKey()) + 1) % k.length] || null); return bpDraw(); }
+      case 'flowmot': { buzz('tab'); const k = ['', 'snap', 'ease']; await save('tv_motion', k[(k.indexOf(flowMotion()) + 1) % k.length] || null); return bpDraw(); }
+      case 'flowdet': buzz('tab'); await save('tv_details', flowDet() ? null : 'pill'); return bpDraw();
       case 'dockview': buzz('tab'); await save('tv_dock', bpDockWide() ? null : 'wide'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).

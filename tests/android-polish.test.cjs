@@ -101,7 +101,8 @@ test('Phone Big Picture has Cover Flow in the Library, shared with the full Big 
   assert.match(phone, /if \(cur && cur\.classList\.contains\('ph-fc'\) && !P\.sheet\) \{ bpFlowGo\(/);
   assert.match(phone, /box\.addEventListener\('pointerdown', bpFlowDown, \{ passive: true \}\);/);
   assert.match(phone, /data-bp="libview" data-key="s-lv"/);
-  assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*transition:transform \.42s/);
+  // The covers move frame by frame (flowTick, the Cover Flow Motion setting), not by a transition.
+  assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*will-change:transform/);
 });
 
 test('A controller in the phone layout: a prompt to switch views, or the phone view with a highlight', () => {
