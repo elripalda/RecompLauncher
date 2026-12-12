@@ -148,7 +148,9 @@ accounts are turned off on the website, and are rate limited per IP.
   requests today). Until the site has it, the launcher says the request didn't go through.
 
 Hello and events only go when "Share usage and diagnostics" is on (Settings, General; on by default,
-and in first-time setup). The admin page shows them on its Players and Problems tabs.
+and in first-time setup). Turning it off deletes the events still waiting in `cache/events.json`, so
+they aren't sent then, nor after it's turned on again. The admin page shows them on its Players and
+Problems tabs.
 
 ## RecompLauncher's own updates
 

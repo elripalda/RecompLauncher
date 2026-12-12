@@ -10636,6 +10636,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
     l.save(&st.dir)?;
+    usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
     // now (into the library, or the launcher's folder), each checked before the old one goes.
     let libs = l.settings.all_libraries();
