@@ -901,7 +901,7 @@
       // Wide: the game's Grid picture, else its background with its name over it.
       const grid = wide ? gridArt(a) : '';
       const pic = grid || (wide ? wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '');
-      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide && !grid ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
+      return `<button type="button" class="tv-dk${wide ? ' wide' : ''}${TV.sort && TV.sort.id === a.id ? ' moving' : ''}" data-f data-key="c:${esc(a.id)}" data-hero="${esc(a.id)}" data-dock="${esc(a.id)}" aria-label="${esc(a.name)}"><span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" decoding="async">` : ''}${wide && !grid && !coversOnly() ? `<span class="cap">${esc(a.name)}</span>` : ''}${badge}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}${TV.sort && TV.sort.id === a.id ? `<span class="tv-mv">${svg('chevL', 26)}${svg('chevR', 26)}</span>` : ''}</button>`;
     }).join('');
     const label = d.kind === 'pinned' ? t('Pinned') : d.kind === 'mine' ? t('Continue playing') : d.kind === 'banner' ? t('Featured') : t('Most played recomps');
     const hintList = TV.sort ? [['dpad', t('Move')], ['A', t('Done')], ['B', t('Cancel')]] : [['A', t('Select')], ['X', t('Options')], ['Y', t('Game page')], ['LB+RB', t('Sections')]];
@@ -1006,6 +1006,9 @@
   // 7 or 5 of them. Only the Library: the Catalog's grids keep their own size.
   const COVER_MIN = { small: 160, large: 300 };
   const coverMin = () => COVER_MIN[(S.settings.ui || {}).tv_covers] || 210;
+  // Covers Only (Settings, the same switch as the desktop's and the phone's): the Library and Home
+  // show just the covers, with no name under any of them, not even the one you're on.
+  const coversOnly = () => !!(S.settings.ui || {}).hide_names;
   // The Library laid out the way the player picked (Settings, Library View): a grid of covers, or
   // Cover Flow (one row of cases, the focused one up front and the rest turned away).
   function libView(list) {
@@ -1029,7 +1032,7 @@
     // Wide: four Grid pictures across, the shape of a TV.
     if (v === 'wide') return grid(list, 'L', { min: 400, item: (a) => poster(a, 'L:' + a.id, '', 0, '', true) });
     if (v === 'list') return listView(list);
-    return grid(list, 'L', { min: coverMin() });
+    return grid(list, 'L', { min: coverMin(), cls: coversOnly() ? 'bare' : '' });
   }
   // List: a row per game (its Grid picture, name and when you played it), and beside the list a
   // panel with the game you're on, large. Moving along the list only changes the panel.
@@ -1852,6 +1855,7 @@
           ${head(t('Library'))}
           ${(() => { const v = { flow: 'Cover Flow', wide: 'Wide', list: 'List' }[(S.settings.ui || {}).tv_view] || 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide'), N_('List'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { small: 'Smaller', large: 'Larger' }[(S.settings.ui || {}).tv_covers] || 'Medium'; return `<button type="button" class="tv-item" data-f data-key="s:covers" data-tvact="covsize" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Cover Size'))}<small>${esc(t('How big the covers are in the Library grid'))}</small></span><span class="tv-seg">${[N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          ${(() => { const v = (S.settings.ui || {}).hide_names ? 'On' : 'Off'; return `<button type="button" class="tv-item" data-f data-key="s:bare" data-tvact="bare" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Covers Only'))}<small>${esc(t('Hide the names under game covers in the Library and on Home.'))}</small></span><span class="tv-seg">${[N_('Off'), N_('On')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = (S.settings.ui || {}).tv_case === 'blue' ? 'Blue' : 'Black'; return `<button type="button" class="tv-item" data-f data-key="s:case" data-tvact="casecolor" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Case Color'))}<small>${esc(t('The color of the game cases in Cover Flow'))}</small></span><span class="tv-seg">${[N_('Black'), N_('Blue')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
         </div><aside class="tv-setpanel" id="tv-setpanel" aria-live="polite"></aside></div>`, 'top')}
       ${hints([['A', t('Change')], ['dpad', t('Pick')], ['B', t('Back')], ['LB+RB', t('Sections')]])}`;
@@ -3925,6 +3929,7 @@
     else if (act === 'libview') await saveUi({ tv_view: roll(['', 'wide', 'list', 'flow'], ui.tv_view || '') });
     else if (act === 'casecolor') await saveUi({ tv_case: roll(['', 'blue'], ui.tv_case || '') });
     else if (act === 'covsize') await saveUi({ tv_covers: roll(['small', '', 'large'], ui.tv_covers || '') });
+    else if (act === 'bare') await saveUi({ hide_names: roll([false, true], !!ui.hide_names) });
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });

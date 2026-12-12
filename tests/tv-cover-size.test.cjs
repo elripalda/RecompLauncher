@@ -40,5 +40,5 @@ test('a setting it doesn\'t know is Medium', () => {
 });
 
 test('libView passes the size to the Library grid', () => {
-  assert.match(fn('libView'), /return grid\(list, 'L', \{ min: coverMin\(\) \}\);/);
+  assert.match(fn('libView'), /return grid\(list, 'L', \{ min: coverMin\(\)[,}]/);
 });
