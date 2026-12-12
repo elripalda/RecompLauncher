@@ -115,7 +115,8 @@ function desktop() {
     SU_ORDER: ['read', 'verify', 'extras', 'setup', 'done'],
     suDrive: { start() {}, stop() { c.driveStopped = true; } },
     document: { activeElement: null },
-    CHECK: '', XMARK: '',
+    CHECK: '', XMARK: '', MINMARK: '',
+    ask: () => Promise.resolve(c.answer), loadSetup: () => {},
     $: (sel, r) => {
       if (sel === '.modal') return box;
       if (sel === '.steps') return box.html.includes('class="steps"') ? {} : null;
@@ -134,18 +135,18 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
 const send = (c, q, ev) => { c[q].q.push(Object.assign({ step: 'extras', extras: true, text: 'Compiling' }, ev)); };
 const extrasLine = (c) => c.SU.el.box.lines[2].textContent;
 
-test('the desktop run pane has Run in Background and the time left on the running step', () => {
+test('the desktop run pane has the time left on the running step, and no button under it', () => {
   const c = desktop();
   send(c, 'SU', { pct: 0 }); c.suPump();
   const html = c.SU.el.box.html;
-  assert.match(html, /<button type="button" class="btn big" data-su="bg">Run in Background<\/button>/);
+  assert.doesNotMatch(html, /Run in Background|data-su="bg"/);
   assert.equal(extrasLine(c), 'Compiling');
   c.clock = MIN; send(c, 'SU', { pct: 0.25 }); c.suPump();
   assert.equal(extrasLine(c), 'Compiling · 3 min left');
@@ -164,16 +165,62 @@ test('desktop: a quiet step says it is taking longer, without an event, and the 
   assert.equal(extrasLine(c), 'Compiling · 4 min left');
 });
 
-test('Run in Background keeps setup going: the window closes, setup is not cancelled', async () => {
+test('Minimize keeps setup going: the window closes, setup is not cancelled', async () => {
   const c = desktop();
   send(c, 'SU', { pct: 0.1 }); c.suPump();
-  await c.suAct({ dataset: { su: 'bg' } });
+  await c.suAct({ dataset: { su: 'min' } });
   assert.deepEqual(c.closed, ['g']);
   assert.ok(!c.invoked.includes('setup_cancel'));
   assert.equal(c.SU.el, null);
   assert.ok(c.driveStopped);
   assert.equal(c.ticks.filter(Boolean).length, 0, 'the check stops with the window');
   assert.deepEqual(c.toasts, ['Setup for Test Game will continue in the background.']);
+});
+
+test('desktop: while it runs, Minimize sits beside the X, and the X says it cancels', () => {
+  const c = desktop();
+  c.SU.el.box.firstChild = null;
+  c.suDraw();
+  const html = c.SU.el.box.html;
+  assert.match(html, /<button type="button" class="su-x su-min" data-su="min" aria-label="Minimize"/);
+  assert.match(html, /<button type="button" class="su-x" data-su="close" aria-label="Cancel Setup"/);
+  assert.ok(html.indexOf('data-su="min"') < html.indexOf('data-su="close"'));
+});
+
+test('desktop: a click beside the window or Escape while it runs minimizes it, not cancels', async () => {
+  const c = desktop();
+  await c.suDismiss();
+  assert.equal(c.SU.el, null);
+  assert.ok(!c.invoked.includes('setup_cancel'));
+});
+
+test('desktop: the X while it runs asks to cancel; No leaves it running and in sight', async () => {
+  const c = desktop();
+  c.answer = 'no';
+  await c.closeSetup();
+  assert.ok(c.SU.el && !c.SU.el.gone);
+  assert.ok(!c.invoked.includes('setup_cancel'));
+  assert.deepEqual(c.toasts, []);
+});
+
+test('desktop: the X while it runs, answered Yes, cancels the setup', async () => {
+  const c = desktop();
+  c.answer = 'yes';
+  const el = c.SU.el;
+  await c.closeSetup();
+  assert.ok(el.gone);
+  assert.equal(c.SU.el, null);
+  assert.ok(c.invoked.includes('setup_cancel'));
+  assert.deepEqual(c.toasts, ['Setup for Test Game was cancelled.']);
+});
+
+test('desktop: Yes after the run ended in the meantime cancels nothing', async () => {
+  const c = desktop();
+  c.answer = 'yes';
+  const asked = c.ask;
+  c.ask = (...a) => { c.SU.stage = 'ready'; return asked(...a); };
+  await c.closeSetup();
+  assert.ok(!c.invoked.includes('setup_cancel'));
 });
 
 test('desktop: the check stops when the run does', () => {

@@ -664,6 +664,7 @@ const SEARCH = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stro
 // An open folder: Locate Installed, a recomp the player already has in a folder.
 const FOLDER_OPEN = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17.5V7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h7.5A1.5 1.5 0 0 1 20 9.5V11"/><path d="M3 17.5 5.4 12a1.5 1.5 0 0 1 1.4-1H21a1 1 0 0 1 .9 1.4l-2.3 5.7a1.5 1.5 0 0 1-1.4.9H4.5A1.5 1.5 0 0 1 3 17.5z"/></svg>';
 const XMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+const MINMARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg>';
 const CHECK = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 const aiUses = (a) => { const w = ((a.ai && a.ai.uses) || ['code']).map((u) => (AI_USE[u] ? t(AI_USE[u]) : u)); try { return new Intl.ListFormat(curLocale(), { type: 'conjunction' }).format(w); } catch (e) { return w.join(', '); } };
 
@@ -2738,12 +2739,14 @@ function pageLibrary() {
   // Consoles the player's games are from: a filter once there's more than one.
   const origins = [...new Set(Object.values(S.library).map((g) => (byId(g.id) || {}).origin).filter(Boolean))].sort((x, y) => originName(x).localeCompare(originName(y)));
   const consoleSel = origins.length > 1 ? `<label class="pill-sel">${esc(t('Console'))}<select class="sel" data-act="liborigin">${[['', t('Any')], ...origins.map((o) => [o, originName(o)])].map(([k, nm]) => `<option value="${esc(k)}"${k ? ` data-ico="c:${esc(k)}"` : ''}${(S.lib.origin || '') === k ? ' selected' : ''}>${esc(nm)}</option>`).join('')}</select></label>` : '';
+  // The chip row is always there, even with only All in it, so the games don't jump up and down
+  // as a filter such as Update ready comes and goes.
   return `<div class="page"><div class="head"><div><h1>${esc(t('Library'))}</h1><p>${esc(tn(total, '1 game. Right-click one to pin it, add a shortcut and more.', '{n} games. Right-click one to pin it, add a shortcut and more.'))}</p></div>
       <div class="dctl"><label class="smallsearch"><span class="sr">${esc(t('Search your games'))}</span>${SEARCH.replace('width="20" height="20"', 'width="16" height="16"')}<input id="lq" type="search" placeholder="${esc(t('Search your games'))}" value="${esc(S.lq)}" autocomplete="off" spellcheck="false"></label>
       <button type="button" class="btn" data-act="gh-add">${BRANCH_S}${esc(t('Add a Recomp'))}</button>
       ${devOn() ? `<button type="button" class="btn" data-act="dev-add">${esc(t('Add a local build'))}</button>` : ''}
       ${consoleSel}<label class="pill-sel">${esc(t('Sort'))}<select class="sel" data-act="libsort"><option value="played"${S.lib.sort === 'played' ? ' selected' : ''}>${esc(t('Recently played'))}</option><option value="time"${S.lib.sort === 'time' ? ' selected' : ''}>${esc(t('Most played'))}</option><option value="az"${S.lib.sort === 'az' ? ' selected' : ''}>${esc(t('A to Z'))}</option><option value="game"${S.lib.sort === 'game' ? ' selected' : ''}>${esc(t('Game A to Z'))}</option></select></label></div></div>
-    ${n || setup || nf || nsaved ? `<div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>` : ''}
+    <div class="chips"><button type="button" class="chip${S.lib.filter === 'all' ? ' on' : ''}" data-act="libf" data-f="all">${esc(t('All'))} <b>${fmtNum(total)}</b></button>${nsaved ? `<button type="button" class="chip${S.lib.filter === 'inst' ? ' on' : ''}" data-act="libf" data-f="inst">${esc(t('Installed'))} <b>${fmtNum(libRecs().length)}</b></button>` : ''}${n ? `<button type="button" class="chip${S.lib.filter === 'update' ? ' on' : ''}" data-act="libf" data-f="update">${esc(t('Update ready'))} <b>${fmtNum(n)}</b></button>` : ''}${setup ? `<button type="button" class="chip${S.lib.filter === 'setup' ? ' on' : ''}" data-act="libf" data-f="setup">${esc(t('Needs your copy'))} <b>${fmtNum(setup)}</b></button>` : ''}${nf ? `<button type="button" class="chip${S.lib.filter === 'fav' ? ' on' : ''}" data-act="libf" data-f="fav">${STAR}${esc(t('Favorites'))} <b>${fmtNum(nf)}</b></button>` : ''}${nsaved ? `<button type="button" class="chip${S.lib.filter === 'saved' ? ' on' : ''}" data-act="libf" data-f="saved">${esc(t('Not Installed'))} <b>${fmtNum(nsaved)}</b></button>` : ''}${n > 1 ? `<button type="button" class="chip main" data-act="update-all">${esc(tf('Update All ({n})', { n }))}</button>` : ''}</div>
     <div id="llist" class="${libWide() ? 'wide' : ''}" style="--tile:${libTile()}">${libraryGrid()}</div>
   </div>`;
 }
@@ -3949,12 +3952,12 @@ async function setupModal(id) {
     SU.el = s;
     setupOpened(id);
     s.addEventListener('click', (e) => {
-      if (e.target === s && SU.stage !== 'run') return closeSetup();
+      if (e.target === s) return suDismiss();
       const b = e.target.closest('[data-su]');
       if (b) suAct(b);
     });
     s.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); closeSetup(); }
+      if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
     });
     suDraw();
     return;
@@ -3975,14 +3978,14 @@ async function setupModal(id) {
   SU.el = s;
   setupOpened(id);
   s.addEventListener('click', (e) => {
-    if (e.target === s && SU.stage !== 'run') return closeSetup();
+    if (e.target === s) return suDismiss();
     const b = e.target.closest('[data-su]');
     if (b) return suAct(b);
     const step = e.target.closest('[data-ss]');
     if (step) ssAct(step);
   });
   s.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeSetup(); }
+    if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
   });
   suDraw();
 }
@@ -4036,46 +4039,35 @@ async function ssAct(b) {
   try { await invoke('setup_inputs_run', { id }); } catch (e) { if (SU.el && SU.id === id) { SU.stage = 'error'; SU.err = String(e && e.message ? e.message : e); suDraw(); } }
 }
 async function closeSetup(quiet) {
-  suDrive.stop(); suTickStop();
-  if (!SU.el) return;
-  // The update window's build hidden (Hide, the X, Escape): it goes on, and says when it's ready.
-  if (SU.upd && SU.stage === 'run' && SU.id && !quiet) {
-    const id = SU.id;
-    const a = byId(id) || { name: (S.library[id] || {}).name || id };
-    setupClosed(id);
-    SU.el.remove(); SU.el = null; SU.upd = false;
-    render(true);
-    if (S.view === 'game') refreshGame();
-    toast(tf('{name} keeps building in the background.', { name: a.name }));
-    return;
-  }
+  if (!SU.el) { suDrive.stop(); suTickStop(); return; }
+  // The X while it runs (Easy Setup's or the update window's): only a question, cancel it or not.
+  // Keeping it going out of sight is the minimize button's job (suBackground).
   if (SU.stage === 'run' && SU.id && !quiet) {
     const id = SU.id;
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
     const pick = await ask(
-      tf('Setup is still running for {name}', { name: a.name }),
-      `<p>${esc(t('Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.'))}</p>`,
+      tf('Cancel setup for {name}?', { name: a.name }),
+      `<p>${esc(t('Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.'))}</p>`,
       [
-        { label: t('Run in Background'), v: 'bg', main: true, focus: true },
-        { label: t('Cancel Setup'), v: 'cancel' },
-        { label: t('Keep Watching'), v: 'watch' }
+        { label: t('No'), v: 'no', focus: true },
+        { label: t('Yes'), v: 'yes', bad: true }
       ]
     );
-    if (pick === 'watch' || pick == null) return;
-    if (pick === 'cancel') {
-      invoke('setup_cancel', { id }).catch(() => {});
-      setupClosed(id);
-      if (S.setupJobs) delete S.setupJobs[id];
-      if (SU.el) { SU.el.remove(); SU.el = null; }
-      delete S.setup[id];
-      loadSetup(id);
-      render(true);
-      if (S.view === 'game') refreshGame();
-      toast(tf('Setup for {name} was cancelled.', { name: a.name }));
-      return;
-    }
-    return suBackground();
+    // The run may have ended, or the window gone, while the question was up: nothing left to cancel.
+    if (pick !== 'yes' || !SU.el || SU.id !== id || SU.stage !== 'run') return;
+    suDrive.stop(); suTickStop();
+    invoke('setup_cancel', { id }).catch(() => {});
+    setupClosed(id);
+    if (S.setupJobs) delete S.setupJobs[id];
+    SU.el.remove(); SU.el = null; SU.upd = false;
+    delete S.setup[id];
+    loadSetup(id);
+    render(true);
+    if (S.view === 'game') refreshGame();
+    toast(tf('Setup for {name} was cancelled.', { name: a.name }));
+    return;
   }
+  suDrive.stop(); suTickStop();
   if (SU.stage === 'convert') invoke('convert_cancel').catch(() => {});
   const closingId = SU.id;
   const closingStage = SU.stage;
@@ -4085,21 +4077,58 @@ async function closeSetup(quiet) {
   SU.upd = false;
   if (!quiet && closingStage !== 'steps' && closingId) { delete S.setup[closingId]; loadSetup(closingId); }
 }
-// Run in Background, from its button or the X's question: the window goes, the setup goes on.
+// A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
+function suDismiss() {
+  if (!SU.el) return;
+  if (SU.stage === 'run') return suBackground();
+  return closeSetup();
+}
+// Minimized (its button beside the X, a click beside it, Escape): the window
+// goes, the setup goes on. The update window's build says it keeps building; Easy Setup's, that it
+// continues.
 function suBackground() {
   suDrive.stop(); suTickStop();
+  if (!SU.el) return;
   const id = SU.id, a = byId(id) || { name: (S.library[id] || {}).name || id };
+  const upd = SU.upd;
   setupClosed(id);
-  if (SU.el) { SU.el.remove(); SU.el = null; }
+  suFly(SU.el);
+  SU.el = null; SU.upd = false;
   render(true);
   if (S.view === 'game') refreshGame();
+  if (upd) return toast(tf('{name} keeps building in the background.', { name: a.name }));
   toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
+}
+// The minimized window shrinks into Downloads, where the build goes on: the island when it shows,
+// else the sidebar's Downloads. SU.el is already let go of, so the window behind takes clicks at once.
+function suFly(scrim) {
+  const box = scrim.querySelector ? scrim.querySelector('.modal') : null;
+  if (!box || !box.animate) return scrim.remove();
+  const calm = document.body.classList.contains('still') || document.body.classList.contains('lighter');
+  if (calm) return scrim.remove();
+  // From now on it's no open dialog: nothing that looks for the top .scrim (keys, the pad) finds it,
+  // and neither clicks nor focus land in it.
+  scrim.classList.replace('scrim', 'su-flying');
+  scrim.inert = true;
+  const spots = [document.getElementById('isl'), document.querySelector('.nav[data-go="downloads"]')];
+  const to = spots.find((el) => el && !el.hidden && el.offsetParent !== null);
+  const from = box.getBoundingClientRect();
+  // Nowhere to go (Downloads hidden): it drops out of sight below.
+  const end = to ? to.getBoundingClientRect() : { left: from.left + from.width / 2, top: innerHeight, width: 0, height: 0 };
+  const dx = end.left + end.width / 2 - (from.left + from.width / 2);
+  const dy = end.top + end.height / 2 - (from.top + from.height / 2);
+  const shrink = [{ transform: 'none', opacity: 1 }, { transform: `translate(${dx}px, ${dy}px) scale(.05)`, opacity: 0 }];
+  box.animate(shrink, { duration: 420, easing: 'cubic-bezier(.55,0,.8,.2)', fill: 'forwards' });
+  const fade = scrim.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out', fill: 'forwards' });
+  fade.finished.then(() => scrim.remove(), () => scrim.remove());
+  // Downloads gives a small bump as the window lands in it.
+  if (to) to.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 300, delay: 360, easing: 'ease-out' });
 }
 async function suAct(b) {
   const id = SU.id, su = S.setup[id] || {};
   switch (b.dataset.su) {
     case 'close': return closeSetup();
-    case 'bg': return suBackground();
+    case 'min': return suBackground();
     // A failed setup step's Copy and Open Full Log.
     case 'fail-copy': return setupFailAct('copy', SU.id, SU.err);
     case 'fail-open': return setupFailAct('open', SU.id, SU.err);
@@ -4611,8 +4640,7 @@ function suDraw() {
     box.dataset.step = SU.step + order.length;
     right = `<span class="kick">${esc(t('Setting up'))}</span><h2>${esc(a.name)}</h2><p class="su-now" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(reading)}</p>
       <div class="steps">${order.map((k) => { const i = order.indexOf(k), cur = order.indexOf(SU.step); const done = i < cur, now = i === cur; return `<div class="step${!done && !now ? ' wait' : ''}">${done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>'}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div></div>`; }).join('')}</div>
-      <div class="su-bar"><i style="width:${barW}%"></i></div>
-      <div class="picks"><button type="button" class="btn big" data-su="bg">${esc(t('Run in Background'))}</button></div>`;
+      <div class="su-bar"><i style="width:${barW}%"></i></div>`;
   } else if (SU.stage === 'ready') {
     const r = SU.result || {};
     right = `<span class="su-ok${r.verified ? '' : ' plain'}">${CHECK}${esc(r.text || t('Checked'))}</span><h2 style="font-size:32px">${esc(t('Ready to play'))}</h2>
@@ -4643,7 +4671,11 @@ function suDraw() {
   if (!box.firstChild || box.dataset.stage !== SU.stage) {
     if (SU.stage !== 'run') box.dataset.step = '';
     box.dataset.stage = SU.stage;
-    box.innerHTML = `${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}<button type="button" class="su-x" data-su="close" aria-label="${esc(t('Close'))}">${XMARK}</button>
+    // While it runs: Minimize beside the X, and the X asks to cancel.
+    const run = SU.stage === 'run';
+    const min = run ? `<button type="button" class="su-x su-min" data-su="min" aria-label="${esc(t('Minimize'))}" title="${esc(t('Minimize'))}">${MINMARK}</button>` : '';
+    const xLabel = run ? t('Cancel Setup') : t('Close');
+    box.innerHTML = `${cov ? `<div class="su-glow" style="background-image:url('${cssUrl(cov)}')"></div>` : ''}${min}<button type="button" class="su-x" data-su="close" aria-label="${esc(xLabel)}" title="${esc(xLabel)}">${XMARK}</button>
       <div class="su-in"><div class="su-stage">${stageHtml}<div class="drive" aria-hidden="true"><i></i></div></div><div class="su-r">${right}</div></div>`;
     // A failed setup: Try Another Copy, not the log's Copy above it.
     const retry = SU.stage === 'error' ? $('.su-r .btn.main', box) : null;
@@ -4652,7 +4684,7 @@ function suDraw() {
   } else {
     const had = document.activeElement?.dataset?.su;
     $('.su-r', box).innerHTML = right;
-    // A step change redraws Run in Background: if it had the focus, it keeps it.
+    // A redraw of this pane: a button in it that had the focus keeps it.
     if (had) $(`.su-r [data-su="${had}"]`, box)?.focus({ preventScroll: true });
     const d = $('.su-media .mdisc', box);
     if (d && keepDisc && SU.stage === 'run' && SU.step !== 'read' && !d.classList.contains('is-busy')) mediaState(d, 'is-busy');
@@ -7906,7 +7938,7 @@ function confirmUninstall(id) {
   s.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-labelledby="u-h"><h2 id="u-h">${esc(tf('Uninstall {name}?', { name: g.name }))}</h2>
     <p>${esc(stays ? t('It stays in your Library under Not Installed, so you can install it again any time.') : t('It comes out of your Library. You can install it again from the Catalog any time.'))}</p>
     ${many ? `<p>${esc(tf('Its {n} games are uninstalled with it: {games}.', { n: many.length, games: many.map((x) => x.name).join(', ') }))}</p>` : ''}
-    ${ownFolder(g) ? `<label><input type="checkbox" id="u-del" checked> ${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</label><label><input type="checkbox" id="u-keep" checked> ${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</label>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
+    ${ownFolder(g) ? `<label class="sw-row"><span>${esc(tf('Also delete its folder ({path}), saves and settings inside it too', { path: g.path }))}</span><input type="checkbox" class="sw" role="switch" id="u-del" checked></label><label class="sw-row"><span>${esc(t('Keep a copy of its saves first, to put back if you install it again'))}</span><input type="checkbox" class="sw" role="switch" id="u-keep" checked></label>` : `<p class="muted">${esc(tf('Its folder stays where it is: {path}', { path: g.path }))}</p>`}
     <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Keep it'))}</button><button type="button" class="btn danger" data-x="yes">${esc(t('Uninstall'))}</button></div></div>`;
   document.body.append(s);
   $('[data-x="no"]', s).focus();
@@ -8526,7 +8558,7 @@ function locationModal(id) {
   const draw = () => `<h2>${esc(tf('Where should {name} go?', { name: a.name }))}</h2>
     <p>${esc(t('Each game gets its own folder in your Recomp Library. Updates always go to the same place, and you can move a game to another drive later.'))}</p>
     ${libChoices(S.libs)}
-    <label class="loc-ask"><input type="checkbox" data-ask-where${(S.settings.ui || {}).ask_where ? ' checked' : ''}><span>${esc(t('Ask Every Time'))}</span></label>
+    <label class="loc-ask sw-row"><span>${esc(t('Ask Every Time'))}</span><input type="checkbox" class="sw" role="switch" data-ask-where${(S.settings.ui || {}).ask_where ? ' checked' : ''}></label>
     <div class="acts" style="justify-content:space-between"><button type="button" class="btn" data-x="add">${esc(t('Add a folder on another drive…'))}</button>
       <span style="display:flex;gap:10px"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Install here'))}</button></span></div>`;
   const m = modal(draw(), async (x, close) => {
@@ -8681,7 +8713,7 @@ async function askSteamRemove(n, launcherIn) {
   }
   return new Promise((res) => {
     let picked = null;
-    const box = modal(`<h2>${esc(title)}</h2>${body}<label><input type="checkbox" id="sr-self"> ${esc(t('Also remove RecompLauncher itself from Steam'))}</label>
+    const box = modal(`<h2>${esc(title)}</h2>${body}<label class="sw-row"><span>${esc(t('Also remove RecompLauncher itself from Steam'))}</span><input type="checkbox" class="sw" role="switch" id="sr-self"></label>
       <div class="acts"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn danger" data-x="yes">${esc(go)}</button></div>`, (x, close) => {
       if (x.dataset.x !== 'yes') return;
       picked = !!($('#sr-self', box) || {}).checked;
@@ -10704,8 +10736,10 @@ function focusSearch() {
 }
 document.addEventListener('keydown', (e) => {
   // The setup dialog: Escape closes it, and Tab stays inside it.
-  if (SU.el) {
-    if (e.key === 'Escape') { e.preventDefault(); return closeSetup(); }
+  // A question over it (the X's Cancel Setup?) is handled as any dialog is, below.
+  if (SU.el && [...document.querySelectorAll('.scrim')].pop() === SU.el) {
+    // Its own Escape (the window's listener) already ran: once is enough.
+    if (e.key === 'Escape') { if (!e.defaultPrevented) { e.preventDefault(); suDismiss(); } return; }
     if (e.key === 'Tab') {
       const items = $$('button:not([disabled])', SU.el);
       const i = items.indexOf(document.activeElement);
@@ -11087,7 +11121,9 @@ window.deskPad = (b) => {
   if (b === 'b') {
     const over = [...document.querySelectorAll('.scrim, .oob')].pop();
     const layer = !!(SU.el || $('.menu') || over);
-    if (SU.el) closeSetup();
+    // The setup window when it's on top: B does what Escape does there (while it builds, minimize).
+    // A question over it (the X's Cancel setup?) gets B as any dialog does.
+    if (SU.el && (!over || over === SU.el)) suDismiss();
     else if ($('.menu')) closeMenu();
     else if (over) over.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     else if (document.activeElement && document.activeElement.matches('input, textarea')) document.activeElement.blur();

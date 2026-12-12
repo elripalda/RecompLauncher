@@ -140,5 +140,5 @@ test('the versions menu and card draw each version\'s own icon', () => {
 });
 
 test('Customize offers its every-version box only for a game with versions', () => {
-  assert.match(cz, /\$\{group \? `<label class="cz-every">/);
+  assert.match(cz, /\$\{group \? `<label class="cz-every sw-row">/);
 });
