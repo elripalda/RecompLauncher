@@ -1128,11 +1128,51 @@
     root.append(c);
     return c;
   }
+  // A flat picture of any other cover (a tile on a row or in the Library), exactly where it is.
+  function tileCard(el, r) {
+    const img = $('img', el);
+    if (!img || !img.complete || !img.naturalWidth || !r.width) return null;
+    const c = document.createElement('div');
+    c.className = 'tv-thru-card';
+    Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    c.innerHTML = `<img src="${esc(img.getAttribute('src'))}" alt="">`;
+    root.append(c);
+    return c;
+  }
+  // A phone or tablet: the cover you picked lifts toward you, then the game's page fades in over the
+  // shelf (draw). Only the flat picture of the cover moves, one small layer, so a phone's graphics
+  // chip keeps up; flying the camera through a page three times its size flickered there. The art the
+  // page opens on is decoded on the way, so it's there when the page shows.
+  function flyLight(el, id, old, r) {
+    const a = libAppOf(id), D = 240;
+    sfx('open');
+    TV.flying = true;
+    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, D * 4);
+    setTone(id);
+    const src = heroOf(a);
+    preload(src);
+    const im = src && PRE.get(src);
+    const ready = im && im.decode ? im.decode().catch(() => {}) : Promise.resolve();
+    old.style.pointerEvents = 'none';
+    const turned = el.matches('.tv-fcase');
+    const card = shelfCard(el, r) || tileCard(el, r);
+    // A third of the way to the middle of the screen, a little bigger.
+    const dx = (innerWidth / 2 - r.left - r.width / 2) * 0.3, dy = (innerHeight / 2 - r.top - r.height / 2) * 0.3;
+    if (card) {
+      el.style.visibility = 'hidden';
+      card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
+    }
+    const t0 = performance.now();
+    Promise.race([ready, wait(D)]).then(() => wait(Math.max(0, D * 0.6 - (performance.now() - t0)))).then(() => {
+      go('game', id, { quiet: true });
+      if (card) card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
+      setTimeout(landed, 220);
+    });
+  }
   function fly(el, id) {
     if (TV.flying) return;
     const old = stage(), r = faceOf(el);
-    // A phone or tablet opens the page with a fade and a rise (draw): flying the camera through a
-    // page three times its size is more than a phone's graphics chip draws smoothly, and it flickered.
+    if (android() && !calm() && old && r.width) return flyLight(el, id, old, r);
     if (calm() || android() || !old || !r.width) return go('game', id);
     const a = libAppOf(id), D = FLY.D;
     sfx('open');
@@ -2945,6 +2985,13 @@
     if (!TV.on || TV.booting) return;
     // A refresh while the camera is flying would cut it short: it waits until the game's page has landed.
     if (keep && TV.flying) { TV.later = true; return; }
+    // A phone or tablet: a refresh while a new page is still coming in (the list, a download or the
+    // app coming back often lands then) took the page under it away at once and cut the new one's
+    // way in short. It waits until the page is in.
+    clearTimeout(TV.inWait);
+    const inLeft = (TV.inUntil || 0) - performance.now();
+    if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
+    if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
@@ -2972,13 +3019,16 @@
       morph(old, html);
       fresh = old;
     } else if (old && !keep && android() && !calm()) {
-      // A phone or tablet: the new page comes in over the old one, which fades under it.
+      // A phone or tablet: the new page fades in over the old one, which stays under it until the new
+      // one is all there, then goes. (Fading the old one out at the same time showed the dark screen
+      // behind both for a moment: a blink on every page change.)
       old.classList.add('leaving');
       old.style.pointerEvents = 'none';
       for (const e of $$('[id]', old)) e.removeAttribute('id');
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
       old.after(fresh);
-      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
+      const a = fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      a.onfinish = a.oncancel = () => old.remove();
     } else if (old && !keep && (anim === 'thru' || anim === 'thruback')) {
       // Flying into or out of a game: the page you were on stays while the camera moves, over the
       // next one on the way back and under it on the way in.

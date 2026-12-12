@@ -255,6 +255,16 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tvx-right>.tv-region{animation:tv-from-r .38s cubic-bezier(.2,.8,.2,1) backwards}
 .tvx-left>.tv-region{animation:tv-from-l .38s cubic-bezier(.2,.8,.2,1) backwards}
 .tvx-game>.tv-full{animation:tv-bg .7s cubic-bezier(.2,.8,.2,1) backwards}
+/* A phone or tablet: the page as a whole fades in over the last one (tv.js draw), so its backdrop
+   doesn't fade in again on its own (the dark screen behind showed through it for a moment, a blink);
+   the game's art still settles in from a touch closer. */
+html.droid .tv-stage[class*=tvx-]>.tv-full{animation:none}
+html.droid .tv-stage.tvx-game>.tv-full{animation:tv-settle .5s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tv-settle{from{transform:scale(1.05)}to{transform:none}}
+/* ...and what's on it comes up a short way, quickly: rising 36px over half a second read as the page
+   slipping up on a phone. */
+html.droid .tv-stage.tvx-game>.tv-region{animation:tv-rise .3s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tv-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .tvx-game>.tv-region,.tvx-zoom>.tv-region{animation:tv-up .5s cubic-bezier(.2,.8,.2,1) .05s backwards}
 .tvx-zoom>.tv-full{animation:none}
 .tvx-boot>.tv-bar,.tvx-boot>.tv-region,.tvx-boot>.tv-hints{animation:tv-in .6s cubic-bezier(.2,.8,.2,1) backwards}
