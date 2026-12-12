@@ -5403,6 +5403,14 @@ const SILENT_FOR: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 /// CPU, while the step's `done` files are still missing, before it's taken as stuck.
 const HANDOFF_IDLE_FOR: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
+/// How long the `done` files of a step that ended well with nothing left running are still looked
+/// for: a builder it started that the launcher can't see (out of its group or job) may write them a
+/// few seconds after the step's program closed.
+const DONE_GRACE: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// How often they are looked for meanwhile.
+const DONE_LOOK_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
 /// How often the CPU time of what a setup step left running is read (Linux reads every process's
 /// /proc entry for it).
 const CPU_EVERY: std::time::Duration = std::time::Duration::from_secs(2);
@@ -5657,12 +5665,13 @@ fn send_lines(from: impl std::io::Read, to: std::sync::mpsc::Sender<String>) {
 /// write over the last build; a step that can't start (its program missing, no room, no Proton)
 /// never calls it. `out` gets every line it prints (the full log the player can open or send).
 fn run_prepare(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String], report: &dyn Fn(f32, String), stopped: &dyn Fn() -> bool, writing: &dyn Fn(), out: Option<&std::fs::File>) -> Result<(), String> {
-    run_prepare_idle(pr, install, copy, extra, report, stopped, writing, out, HANDOFF_IDLE_FOR)
+    run_prepare_idle(pr, install, copy, extra, report, stopped, writing, out, HANDOFF_IDLE_FOR, DONE_GRACE)
 }
 
-/// `run_prepare`, with how long a build it handed off to may sit idle (tests give it seconds).
+/// `run_prepare`, with how long a build it handed off to may sit idle and how long its `done` files
+/// are still looked for after it ended (tests give them seconds).
 #[allow(clippy::too_many_arguments)]
-fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String], report: &dyn Fn(f32, String), stopped: &dyn Fn() -> bool, writing: &dyn Fn(), out: Option<&std::fs::File>, idle_for: std::time::Duration) -> Result<(), String> {
+fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, extra: &[String], report: &dyn Fn(f32, String), stopped: &dyn Fn() -> bool, writing: &dyn Fn(), out: Option<&std::fs::File>, idle_for: std::time::Duration, done_grace: std::time::Duration) -> Result<(), String> {
     use std::io::Write;
     let exe = pr.program_in(install).ok_or("Its setup program is missing. Reinstall the game.")?;
     // On Linux an AppImage is never run, its setup step included: Play unpacks the game first.
@@ -5731,6 +5740,12 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     // launcher is gone. Held until the step is.
     #[cfg(windows)]
     let job = win_job::kill_on_close(&child);
+    // Whether the launcher sees everything the step started: its group on Unix, its job on Windows
+    // (when one could be made).
+    #[cfg(unix)]
+    let sees_all = true;
+    #[cfg(windows)]
+    let sees_all = job.is_some();
     let (tx, rx) = std::sync::mpsc::channel::<String>();
     if let Some(o) = child.stdout.take() {
         let tx = tx.clone();
@@ -5847,14 +5862,32 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             if left {
                 temp.leave();
             }
-            if s.success() {
+            // Ended well, nothing left running, and what it says it builds isn't there: set up as it
+            // is, the next Play would only run it again, so it's said now with what it printed.
+            // Without a job (Windows couldn't make one) it can't be told whether anything still runs,
+            // so it's taken as set up, as before.
+            let unbuilt = s.success() && !left && sees_all && pr.done_in(install) == Some(false);
+            if s.success() && !unbuilt {
                 return Ok(());
             }
             // The last of what it printed, which can arrive just after it closed.
             std::thread::sleep(std::time::Duration::from_millis(150));
             read(&mut said, &mut too_long, &mut heard);
-            let code = s.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into());
+            if unbuilt {
+                let appeared = done_within(pr, install, done_grace, stopped, &mut || read(&mut said, &mut too_long, &mut heard))?;
+                if appeared {
+                    return Ok(());
+                }
+                let said = said.text();
+                trail::note(format!("Setup step ended well without its done files; it said last: {}", said.replace('\n', " | ")));
+                let unfinished = with_said(HANDOFF_UNFINISHED, &said);
+                if let Some((id, reason)) = wrong_said.take() {
+                    return Err(wrong_input(&id, &reason, &unfinished));
+                }
+                return Err(unfinished);
+            }
             let said = said.text();
+            let code = s.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into());
             trail::note(format!("Setup step stopped with code {code}; it said last: {}", said.replace('\n', " | ")));
             if let Some((id, reason)) = wrong_said.take() {
                 return Err(wrong_input(&id, &reason, &step_failed(&code, &said)));
@@ -5869,6 +5902,25 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
             return Err(why.into());
         }
         std::thread::sleep(std::time::Duration::from_millis(60));
+    }
+}
+
+/// Whether a setup step's `done` files are there within `grace`, looked for every DONE_LOOK_EVERY;
+/// `between` reads what it printed meanwhile. Cancel ends the wait.
+fn done_within(pr: &profile::Prepare, install: &Path, grace: std::time::Duration, stopped: &dyn Fn() -> bool, between: &mut dyn FnMut()) -> Result<bool, String> {
+    let until = Instant::now() + grace;
+    loop {
+        if pr.done_in(install) != Some(false) {
+            return Ok(true);
+        }
+        if Instant::now() >= until {
+            return Ok(false);
+        }
+        if stopped() {
+            return Err("Stopped.".into());
+        }
+        std::thread::sleep(DONE_LOOK_EVERY);
+        between();
     }
 }
 
@@ -15422,7 +15474,92 @@ mod prepare_env_tests {
 
     /// The step run with a hand-off that may sit idle for `idle` (seconds, not the real minutes).
     fn run_waiting(dir: &Path, pr: &profile::Prepare, idle: u64, stopped: &dyn Fn() -> bool, report: &dyn Fn(f32, String)) -> Result<(), String> {
-        run_prepare_idle(pr, dir, None, &[], report, stopped, &|| {}, None, std::time::Duration::from_secs(idle))
+        run_prepare_idle(pr, dir, None, &[], report, stopped, &|| {}, None, std::time::Duration::from_secs(idle), DONE_GRACE)
+    }
+
+    /// The step run with its `done` files looked for `grace` (seconds) after it ended.
+    fn run_with_grace(dir: &Path, pr: &profile::Prepare, grace: u64) -> Result<(), String> {
+        run_prepare_idle(pr, dir, None, &[], &|_, _| {}, &|| false, &|| {}, None, HANDOFF_IDLE_FOR, std::time::Duration::from_secs(grace))
+    }
+
+    /// A step that prints `line`, runs `sh` (or `win` on Windows) and ends well, with `built.txt` as
+    /// its `done` file.
+    fn ends_well(dir: &Path, line: &str, win: &str, sh: &str) -> profile::Prepare {
+        #[cfg(windows)]
+        let mut pr = step_named(dir, "step.bat", &format!("@echo off\r\necho {line}\r\n{win}\r\nexit /b 0\r\n"));
+        #[cfg(not(windows))]
+        let mut pr = step_named(dir, "step.sh", &format!("#!/bin/sh\necho \"{line}\"\n{sh}\nexit 0\n"));
+        let _ = (win, sh);
+        pr.done = vec![dir.join("built.txt").to_string_lossy().to_string()];
+        pr
+    }
+
+    #[test]
+    fn a_step_that_ends_well_without_making_its_done_files_is_an_error() {
+        let dir = fresh_dir("nothing-built");
+        let pr = ends_well(&dir, "nothing to build here", "rem", ":");
+        let res = run_with_grace(&dir, &pr, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+        let e = res.unwrap_err();
+        assert_eq!(e.lines().next(), Some(HANDOFF_UNFINISHED));
+        assert!(e.contains("nothing to build here"), "with what it printed last: {e}");
+    }
+
+    #[test]
+    fn a_step_that_ends_well_without_its_done_files_is_said_only_after_the_grace() {
+        let dir = fresh_dir("nothing-built-grace");
+        let pr = ends_well(&dir, "nothing to build here", "rem", ":");
+        let started = Instant::now();
+        let res = run_with_grace(&dir, &pr, 2);
+        let took = started.elapsed();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res.unwrap_err().lines().next(), Some(HANDOFF_UNFINISHED));
+        assert!(took >= std::time::Duration::from_secs(2), "looked for them the whole grace: {took:?}");
+    }
+
+    #[test]
+    fn a_step_that_ends_well_saying_an_input_is_wrong_without_its_done_files_names_it() {
+        let dir = fresh_dir("wrong-input");
+        let pr = ends_well(&dir, "wrong-input game The file is not a disc image", "rem", ":");
+        let res = run_with_grace(&dir, &pr, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+        let e = res.unwrap_err();
+        assert_eq!(e.lines().next(), Some("WRONG_INPUT|game|The file is not a disc image"));
+        assert_eq!(e.lines().nth(1), Some(HANDOFF_UNFINISHED));
+    }
+
+    // A builder out of the step's group writes the done file two seconds after the step ended: the
+    // launcher can't see it running, so only the grace finds the build. The step ends only once the
+    // builder has left its group (left.txt), or it would be seen as a hand-off. Unix only: a Windows
+    // job doesn't let what the step starts break away from it.
+    #[cfg(unix)]
+    #[test]
+    fn a_done_file_written_just_after_the_step_by_a_builder_out_of_its_group_is_set_up() {
+        let dir = fresh_dir("built-late");
+        let late = "perl -MPOSIX -e 'POSIX::setsid() > 0 or exit 1; open my $l, \">\", \"left.txt\"; close $l; sleep 2; open my $f, \">\", \"built.txt\" or exit 1; print $f \"built\";' </dev/null >/dev/null 2>&1 &\nn=0\nwhile [ ! -e left.txt ] && [ $n -lt 200 ]; do sleep 0.05; n=$((n+1)); done";
+        let pr = ends_well(&dir, "building elsewhere", "rem", late);
+        let res = run_with_grace(&dir, &pr, 10);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res, Ok(()));
+    }
+
+    #[test]
+    fn a_step_that_ends_well_with_its_done_files_made_is_set_up() {
+        let dir = fresh_dir("built-now");
+        let pr = ends_well(&dir, "building", "echo built>built.txt", "echo built > built.txt");
+        let res = run_step(&dir, &pr);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res, Ok(()));
+    }
+
+    #[test]
+    fn a_step_that_ends_well_with_the_last_builds_done_files_is_set_up() {
+        let dir = fresh_dir("built-before");
+        std::fs::write(dir.join("built.txt"), "last build").unwrap();
+        let pr = ends_well(&dir, "up to date", "rem", ":");
+        let res = run_step(&dir, &pr);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res, Ok(()));
     }
 
     #[test]
