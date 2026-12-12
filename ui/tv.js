@@ -428,6 +428,8 @@
     });
     return TONES[a.id];
   }
+  // Settings: Accent Color picked in place of each game's. Teal is the launcher's own (tv.css).
+  const ACCENTS = { purple: { h: 268, s: 80 }, orange: { h: 28, s: 90 }, pink: { h: 330, s: 80 } };
   // The colours for the game in view (none: the launcher's own).
   function setTone(id) {
     TV.toneWant = id || null;
@@ -439,6 +441,9 @@
       root.style.setProperty('--accd', light ? `hsl(${tn.h} 40% 90%)` : `hsl(${tn.h} ${Math.round(tn.s * 0.55)}% 13%)`);
       root.style.setProperty('--accink', light ? '#FFFFFF' : '#08101C');
     };
+    const pick = (S.settings.ui || {}).tv_accent;
+    if (pick === 'teal') return paint(null);
+    if (ACCENTS[pick]) return paint(ACCENTS[pick]);
     if (!id) return paint(null);
     const a = byId(id) || (S.library[id] && libApp(S.library[id]));
     toneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null));
@@ -1770,6 +1775,7 @@
           ${head(t('Look'))}
           <button type="button" class="tv-item" data-f data-key="s:size" data-tvact="size" data-seg="1" data-val="${esc(t(size))}"><span class="k">${esc(t('Size'))}<small>${esc(t('How big everything is in Big Picture mode'))}</small></span><span class="tv-seg">${[N_('Auto'), N_('Smaller'), N_('Medium'), N_('Larger')].map((n) => `<span class="${n === size ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>
           ${(() => { const ui = S.settings.ui || {}; const v = ui.theme === 'light' ? 'Light' : ui.oled ? 'OLED' : 'Dark'; return `<button type="button" class="tv-item" data-f data-key="s:theme" data-tvact="theme" data-seg="1" data-val="${esc(v === 'Light' ? tc('Light|theme') : t(v))}"><span class="k">${esc(t('Theme'))}<small>${esc(t('Dark, black for OLED screens, or light.'))}</small></span><span class="tv-seg">${[N_('Dark'), N_('OLED'), N_('Light|theme')].map((n) => `<span class="${n.split('|')[0] === v ? 'on' : ''}">${esc(tc(n))}</span>`).join('')}</span></button>`; })()}
+          ${(() => { const v = { teal: 'Teal', purple: 'Purple', orange: 'Orange', pink: 'Pink' }[(S.settings.ui || {}).tv_accent] || 'Game Art'; return `<button type="button" class="tv-item" data-f data-key="s:accent" data-tvact="accent" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Accent Color'))}<small>${esc(t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'))}</small></span><span class="tv-seg">${[N_('Game Art'), N_('Teal'), N_('Purple'), N_('Orange'), N_('Pink')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = { grid: 'Grid', drift: 'Drift', art: 'Game Art' }[bgMode()] || 'Aurora'; return `<button type="button" class="tv-item" data-f data-key="s:bg" data-tvact="bgmode" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Backdrop'))}<small>${esc(t('Behind Home and the Library: a moving backdrop in the launcher\'s colors, or the art of the game you\'re on'))}</small></span><span class="tv-seg">${[N_('Aurora'), N_('Grid'), N_('Drift'), N_('Game Art')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${head(t('Home'))}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -3845,6 +3851,7 @@
     else if (act === 'homeview') await saveUi({ tv_home: roll(['', 'pinned'], ui.tv_home || '') });
     else if (act === 'dockview') await saveUi({ tv_dock: roll(['', 'wide'], ui.tv_dock || '') });
     else if (act === 'bgmode') await saveUi({ tv_bg: roll(['', 'grid', 'drift', 'art'], ui.tv_bg || '') });
+    else if (act === 'accent') { await saveUi({ tv_accent: roll(['', 'teal', 'purple', 'orange', 'pink'], ui.tv_accent || '') }); setTone(TV.toneWant); }
     else if (act === 'clock') await saveUi({ clock: roll(['', '12', '24'], ui.clock || '') });
     else if (act === 'glyphs') await saveUi({ tv_glyphs: roll(['', 'xbox', 'ps', 'nintendo', 'steam'], ui.tv_glyphs || '') });
     // A handheld's second screen (second.js): on unless turned off.

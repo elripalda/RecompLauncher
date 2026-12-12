@@ -33,6 +33,7 @@ const ROWS = {
   homeview: { vals: ['', 'pinned'], set: (s, v) => { s.ui.tv_home = v; }, get: (s) => s.ui.tv_home || '' },
   bgmode: { vals: ['', 'grid', 'drift', 'art'], set: (s, v) => { s.ui.tv_bg = v; }, get: (s) => s.ui.tv_bg || '' },
   dockview: { vals: ['', 'wide'], set: (s, v) => { s.ui.tv_dock = v; }, get: (s) => s.ui.tv_dock || '' },
+  accent: { vals: ['', 'teal', 'purple', 'orange', 'pink'], set: (s, v) => { s.ui.tv_accent = v; }, get: (s) => s.ui.tv_accent || '' },
   glyphs: { vals: ['', 'xbox', 'ps', 'nintendo', 'steam'], set: (s, v) => { s.ui.tv_glyphs = v; }, get: (s) => s.ui.tv_glyphs || '' },
   clock: { vals: ['', '12', '24'], set: (s, v) => { s.ui.clock = v; }, get: (s) => s.ui.clock || '' },
   hidename: { vals: ['', 'always', 'never'], set: (s, v) => { s.hide_name = v; }, get: (s) => s.hide_name || '' },
