@@ -75,7 +75,7 @@ test('a new press part way through carries on from where the row is, without a j
 });
 
 test('landing at once (no motion asked for, coming back to the page) clears any motion left', () => {
-  assert.match(fn('flowLayout'), /if \(instant \|\| still\(\)\) \{ if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\); FLOW\.pos = i; flowPaint\(\); flowStop\(\); \}/);
+  assert.match(fn('flowLayout'), /if \(instant \|\| still\(\) \|\| cpuDraw\(\)\) \{ if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\); FLOW\.pos = i; flowPaint\(\); flowStop\(\); \}/);
   assert.match(tv, /if \(FLOW\.raf\) cancelAnimationFrame\(FLOW\.raf\);\n        flowStop\(\);\n        at\.flow = /);
 });
 
@@ -92,7 +92,7 @@ function layout(classes) {
   const row = {};
   for (const it of items) it.closest = () => row;
   c.$$ = () => items;
-  vm.runInContext(line('const still = ') + fn('flowLayout').replace(/\n    const a = libAppOf[^]*$/, '\n  }'), c);
+  vm.runInContext(line('const still = ') + line('const cpuDraw = ') + fn('flowLayout').replace(/\n    const a = libAppOf[^]*$/, '\n  }'), c);
   c.flowLayout(items[0], true);
   c.flowLayout(items[1], false);
   return c.FLOW;

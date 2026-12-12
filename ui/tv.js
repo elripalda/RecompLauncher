@@ -1162,7 +1162,9 @@
     // Launcher turned on by hand, or the system's Reduce Motion (still). A phone, a TV box or a
     // handheld PC is lighter by default to save its graphics chip (no blurs or moving backdrop), and
     // moving a row of cases is cheap: there every motion landed at once and they all looked the same.
-    if (instant || still()) { if (FLOW.raf) cancelAnimationFrame(FLOW.raf); FLOW.pos = i; flowPaint(); flowStop(); }
+    // Drawn on the processor, every step of the glide paints the whole row of cases again: a move
+    // took about a second at 15 frames a second. There the row lands on the game at once.
+    if (instant || still() || cpuDraw()) { if (FLOW.raf) cancelAnimationFrame(FLOW.raf); FLOW.pos = i; flowPaint(); flowStop(); }
     else if (!FLOW.raf) { FLOW.last = 0; FLOW.raf = requestAnimationFrame(flowTick); }
     TV.flowId = el.dataset.hero;
     // The art for the games either side is fetched ahead, so the backdrop is ready when you get there.
