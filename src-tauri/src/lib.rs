@@ -32,6 +32,7 @@ pub mod extract;
 pub mod files;
 pub mod gamefiles;
 pub mod games;
+pub mod gpu_rest;
 pub mod flatpak;
 pub mod gamebanana;
 pub mod info;
@@ -4072,6 +4073,8 @@ fn start_game_with_monitor_context(
     // launcher closes before that.
     cloud::set_after_play(&st.dir, &save_id, true);
     ingame::set_hotkeys(app, true, quick_menu);
+    // Before the window hears of it: the page reads how it's drawn (cpuDraw) as it redraws.
+    gpu_rest::follow(app, true);
     let _ = app.emit("game", json!({"id": id, "game": game_full, "state": "running"}));
     // From Big Picture mode the launcher fills the screen, so it steps aside for the game (its first
     // window, or a dialog asking for the player's copy, would open behind it). It comes back when
@@ -4185,7 +4188,9 @@ fn start_game_with_monitor_context(
                 m.remove(&id);
             }
         }
-        pads::PLAYING.store(!st.running.lock().unwrap().is_empty(), Ordering::Relaxed);
+        let playing = !st.running.lock().unwrap().is_empty();
+        pads::PLAYING.store(playing, Ordering::Relaxed);
+        gpu_rest::follow(&app2, playing);
         if !st.running.lock().unwrap().contains_key(&id) {
             let _ = std::fs::remove_file(playing_file(&st.dir, &id));
             // Under five seconds there's no copy after it (below): nothing left to finish.
@@ -10342,10 +10347,11 @@ fn no_sound() -> bool {
     false
 }
 
-/// The web view draws on the processor here (see sysenv::draws_on_cpu).
+/// The web view draws on the processor here (see sysenv::draws_on_cpu), or for now, while a game
+/// is running (see gpu_rest).
 fn cpu_draw() -> bool {
     #[cfg(target_os = "linux")]
-    return sysenv::draws_on_cpu();
+    return sysenv::draws_on_cpu() || gpu_rest::resting();
     #[cfg(not(target_os = "linux"))]
     false
 }
