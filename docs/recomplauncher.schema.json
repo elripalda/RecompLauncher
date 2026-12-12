@@ -904,9 +904,15 @@
           "enum": [
             "nrm",
             "otr",
-            "hmm"
+            "hmm",
+            "overlay"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user')."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable), hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'), or overlay (managed asset directories in folders.mods under {data})."
+        },
+        "asset_root": {
+          "type": "string",
+          "minLength": 1,
+          "description": "For overlay: a relative folder inside the downloaded archive. Install its contents and keep their paths. Omit to use the whole archive."
         },
         "user": {
           "type": "string",

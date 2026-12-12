@@ -9536,8 +9536,8 @@ async fn mod_source(st: &App, id: &str) -> Res<(mods::Source, PathBuf)> {
 async fn gb_source(st: &App, id: &str) -> Res<(gamebanana::Source, PathBuf, PathBuf)> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let src = gamebanana::source(id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+    let src = gamebanana::source_for(id, &entry, Some(&g)).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
     let exe_dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
     Ok((src, g.path.clone(), exe_dir))
 }
@@ -9560,13 +9560,13 @@ async fn mods_state(st: State<'_, App>, id: String) -> Res<Option<ModsState>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
     let ts = mods::source(&id, &entry);
-    let gb = gamebanana::source(&id, &entry);
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let gb = gamebanana::source_for(&id, &entry, g.as_ref());
     if ts.is_none() && gb.is_none() {
         return Ok(None);
     }
     let community = ts.as_ref().map(|s| s.community.clone()).unwrap_or_default();
     let gamebanana = gb.as_ref().map(|s| s.game).unwrap_or(0);
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
     let Some(g) = g else { return Ok(Some(ModsState { community, gamebanana, dir: PathBuf::new(), installed: vec![], others: vec![] })) };
     let exe_dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
     let dir = match (&ts, &gb) {
@@ -9598,7 +9598,8 @@ async fn mods_online(st: State<'_, App>, id: String) -> Res<Vec<mods::Pkg>> {
 async fn gb_mods(st: State<'_, App>, id: String, sort: String, page: u32, q: String) -> Res<gamebanana::Page> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let src = gamebanana::source(&id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
+    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let src = gamebanana::source_for(&id, &entry, g.as_ref()).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
     gamebanana::list(&st.http, src.game, &sort, page, &q).await
 }
 

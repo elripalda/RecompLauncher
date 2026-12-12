@@ -26,6 +26,8 @@ pub enum Loader {
     Otr,
     /// The game's user folder's name (in AppData\Roaming on Windows).
     Hmm { user: String },
+    /// One package directory per download, in the release's data folder.
+    Overlay { root: PathBuf, folder: PathBuf },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -65,6 +67,41 @@ pub fn source(id: &str, entry: &Value) -> Option<Source> {
         _ => return None,
     };
     Some(Source { game, loader })
+}
+
+/// Read the overlay from the same release profile that supplies its Mods folder.
+pub fn source_for(id: &str, entry: &Value, installed: Option<&crate::library::Installed>) -> Option<Source> {
+    let overlay = if let Some(g) = installed {
+        crate::profile::find_for(g, entry)
+            .filter(|p| p.origin.project() && !p.ours_parts.iter().any(|k| k == "mods" || k == "folders"))
+            .and_then(|p| overlay_source(&p, &g.path))
+    } else {
+        entry.get("launcher").filter(|p| entry["launcher_from"] == "release" && p["format"] == 1)
+            .and_then(|p| serde_json::from_value::<crate::profile::Profile>(p.clone()).ok())
+            .and_then(|p| overlay_source(&p, Path::new(".")))
+    };
+    overlay.or_else(|| source(id, entry))
+}
+
+fn overlay_source(p: &crate::profile::Profile, install: &Path) -> Option<Source> {
+    let m = p.mods.as_ref()?;
+    if m["loader"] != "overlay" {
+        return None;
+    }
+    let game = m["gamebanana"].as_u64().filter(|n| *n != 0)?;
+    let root = match m.get("asset_root") {
+        None => PathBuf::new(),
+        Some(v) => safe(Path::new(v.as_str()?))?,
+    };
+    let folder = p.folder("mods", install)?;
+    let data = crate::profile::data_dir(install);
+    let subpath = folder.strip_prefix(data).ok()?;
+    let subpath = safe(subpath)?;
+    if subpath.starts_with(".recomplauncher-overlay-staging") {
+        return None;
+    }
+    let folder = Path::new(crate::profile::DATA_DIR).join(subpath);
+    Some(Source { game, loader: Loader::Overlay { root, folder } })
 }
 
 // ---------- browsing ----------
@@ -479,6 +516,51 @@ fn copy_dir(from: &Path, to: &Path, depth: usize) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Check each step before entering it. The game folder may itself be moved to another drive.
+fn overlay_dir(base: &Path, path: &Path, create: bool) -> std::io::Result<PathBuf> {
+    let mut at = base.canonicalize()?;
+    for component in path.components() {
+        let Component::Normal(name) = component else {
+            return Err(std::io::Error::other("Invalid overlay path."));
+        };
+        at.push(name);
+        match at.symlink_metadata() {
+            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() && at.canonicalize()? == at => {}
+            Ok(_) => return Err(std::io::Error::other("The overlay path is not a plain folder.")),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && create => std::fs::create_dir(&at)?,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(at)
+}
+
+fn install_overlay(unpacked: &Path, install: &Path, folder: &Path, root: &Path, id: u64) -> Result<Vec<String>, Error> {
+    let assets = overlay_dir(unpacked, root, false)?;
+    let mut files = vec![];
+    walk(&assets, &mut files, 0);
+    if files.is_empty() {
+        return Err(Error::Msg("No files for this mod.".into()));
+    }
+    let mods = overlay_dir(install, folder, true)?;
+    let staging = Path::new(crate::profile::DATA_DIR).join(".recomplauncher-overlay-staging");
+    let staging = overlay_dir(install, &staging, true)?;
+    let base = format!("gamebanana-{id}");
+    let (name, destination, temporary) = (0..1000).find_map(|index| {
+        let name = if index == 0 { base.clone() } else { format!("{base}-{index}") };
+        let destination = mods.join(&name);
+        let temporary = staging.join(&name);
+        let vacant = |p: &Path| p.symlink_metadata().is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        (vacant(&destination) && vacant(&temporary)).then_some((name, destination, temporary))
+    }).ok_or_else(|| Error::Msg("A folder for this mod couldn't be created.".into()))?;
+    std::fs::create_dir(&temporary)?;
+    let result = copy_dir(&assets, &temporary, 0).and_then(|()| std::fs::rename(&temporary, &destination));
+    if let Err(error) = result {
+        let _ = std::fs::remove_dir_all(&temporary);
+        return Err(error.into());
+    }
+    Ok(vec![format!("dir:{name}")])
+}
+
 /// A name for a mod's folder, from its name on GameBanana.
 pub fn folder_name(name: &str, id: u64) -> String {
     let clean: String = name.chars().map(|c| if c.is_alphanumeric() || " -_.()[]".contains(c) { c } else { ' ' }).collect();
@@ -497,6 +579,7 @@ pub fn mods_dir(loader: &Loader, install: &Path, exe_dir: &Path) -> PathBuf {
     match loader {
         Loader::Nrm { data } => crate::mods::mods_dir(install, data),
         Loader::Otr | Loader::Hmm { .. } => exe_dir.join("mods"),
+        Loader::Overlay { folder, .. } => install.join(folder),
     }
 }
 
@@ -526,9 +609,9 @@ pub fn hmm_roots(unpacked: &Path) -> Vec<(PathBuf, String, String)> {
 /// "variants:" and the names as JSON, for the window to ask which.
 pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path, name: &str, id: u64, owned: &[String], variant: Option<&str>) -> Result<Vec<String>, Error> {
     let mods = mods_dir(loader, install, exe_dir);
-    std::fs::create_dir_all(&mods)?;
     match loader {
         Loader::Nrm { .. } | Loader::Otr => {
+            std::fs::create_dir_all(&mods)?;
             let mut files = vec![];
             walk(unpacked, &mut files, 0);
             let exts: &[&str] = if matches!(loader, Loader::Otr) { &[".otr", ".o2r"] } else { &[".nrm", ".rtz", if cfg!(windows) { ".dll" } else if cfg!(target_os = "macos") { ".dylib" } else { ".so" }] };
@@ -553,6 +636,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             Ok(out)
         }
         Loader::Hmm { user } => {
+            std::fs::create_dir_all(&mods)?;
             let roots = hmm_roots(unpacked);
             if roots.is_empty() {
                 return Err(Error::Msg("This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.".into()));
@@ -587,12 +671,18 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             }
             Ok(vec![format!("dir:{folder}")])
         }
+        Loader::Overlay { root, folder } => install_overlay(unpacked, install, folder, root, id),
     }
 }
 
 /// Take a mod out again. `keep` is what other mods use: those files stay.
 pub fn remove(loader: &Loader, install: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) {
-    let mods = mods_dir(loader, install, exe_dir);
+    let mods = if let Loader::Overlay { folder, .. } = loader {
+        let Ok(path) = overlay_dir(install, folder, false) else { return };
+        path
+    } else {
+        mods_dir(loader, install, exe_dir)
+    };
     for f in files.iter().filter(|f| !keep.contains(f)) {
         if let Some(d) = f.strip_prefix("dir:") {
             if !d.is_empty() && !d.contains(['/', '\\']) && d != "." && d != ".." {
@@ -791,6 +881,68 @@ mod tests {
         assert_eq!(source("x", &e).unwrap().loader, Loader::Hmm { user: "MyRecomp".into() });
         let bad = serde_json::json!({"mods": {"gamebanana": 99, "loader": "hmm", "user": "../x"}});
         assert!(source("x", &bad).is_none());
+    }
+
+    #[test]
+    fn overlay_comes_from_the_release() {
+        let entry = serde_json::json!({
+            "launcher_from": "release",
+            "launcher": {
+                "format": 1,
+                "folders": { "mods": [{ "path": "{data}/liveries" }] },
+                "mods": { "gamebanana": 5199, "loader": "overlay", "asset_root": "Some Game" }
+            }
+        });
+        let src = source_for("example", &entry, None).unwrap();
+        assert_eq!(src.game, 5199);
+        assert_eq!(src.loader, Loader::Overlay {
+            root: "Some Game".into(), folder: Path::new(crate::profile::DATA_DIR).join("liveries")
+        });
+        assert!(source("example", &entry["launcher"]).is_none());
+    }
+
+    #[test]
+    fn overlay_rejects_paths_outside_the_game_data() {
+        let install = Path::new(".");
+        let mut p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "format": 1, "folders": { "mods": [{ "path": "{data}/../elsewhere" }] },
+            "mods": { "gamebanana": 5199, "loader": "overlay" }
+        })).unwrap();
+        assert!(overlay_source(&p, install).is_none());
+        p.folders.get_mut("mods").unwrap()[0].path = "{data}/mods".into();
+        assert!(overlay_source(&p, install).is_some());
+        p.mods.as_mut().unwrap()["asset_root"] = "../elsewhere".into();
+        assert!(overlay_source(&p, install).is_none());
+    }
+
+    #[test]
+    fn overlay_installs_and_removes_only_managed_packages() {
+        let temp = tmp("overlay-install");
+        let unpacked = temp.join("unpacked");
+        let install_dir = temp.join("installed");
+        let folder = Path::new(crate::profile::DATA_DIR).join("liveries");
+        let loader = Loader::Overlay { root: "Some Game".into(), folder: folder.clone() };
+        let asset = Path::new("cars/models/coupe/livery_01/textures_high/coupe.pssg");
+        let incoming = unpacked.join("Some Game").join(asset);
+        std::fs::create_dir_all(incoming.parent().unwrap()).unwrap();
+        std::fs::write(&incoming, b"first").unwrap();
+        let mods = install_dir.join(folder);
+        let hand_installed = mods.join("gamebanana-9");
+        std::fs::create_dir_all(&hand_installed).unwrap();
+        std::fs::write(hand_installed.join("user-copy"), b"mine").unwrap();
+        let files = install(&loader, &unpacked, &install_dir, &install_dir, "Example", 9, &[], None).unwrap();
+        let first = mods.join(files[0].strip_prefix("dir:").unwrap()).join(asset);
+        assert_eq!(std::fs::read(&first).unwrap(), b"first");
+        std::fs::write(&incoming, b"second").unwrap();
+        let newer = install(&loader, &unpacked, &install_dir, &install_dir, "Example", 9, &files, None).unwrap();
+        let second = mods.join(newer[0].strip_prefix("dir:").unwrap()).join(asset);
+        assert_eq!(std::fs::read(&second).unwrap(), b"second");
+        remove(&loader, &install_dir, &install_dir, 9, &files, &[]);
+        assert!(!first.exists());
+        remove(&loader, &install_dir, &install_dir, 9, &newer, &[]);
+        assert!(!second.exists());
+        assert_eq!(std::fs::read(hand_installed.join("user-copy")).unwrap(), b"mine");
+        std::fs::remove_dir_all(temp).unwrap();
     }
 
     #[test]

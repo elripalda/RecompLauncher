@@ -42,6 +42,9 @@ pub struct Profile {
     pub config: Vec<Config>,
     #[serde(default)]
     pub folders: BTreeMap<String, Vec<Place>>,
+    /// The release's declaration for its GameBanana asset overlay packages.
+    #[serde(default, skip_serializing)]
+    pub mods: Option<Value>,
     /// Exit codes and what they mean, said to the player.
     #[serde(default)]
     pub exit_codes: BTreeMap<String, String>,
