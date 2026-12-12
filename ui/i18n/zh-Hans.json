@@ -3251,15 +3251,12 @@
  "Cancel Setup": "取消配置",
  "Checking": "正在检查",
  "Extras": "附加内容",
- "Keep Watching": "继续观看",
  "Reading": "正在读取",
  "Run in Background": "在后台继续",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "配置可能需要一段时间。你可以在使用启动器时让它在后台完成，或者取消它。",
  "Setting up {pct}%": "正在配置 {pct}%",
  "Setup didn't finish.": "配置没有完成。",
  "Setup for {name} was cancelled.": "已取消 {name} 的配置。",
  "Setup for {name} will continue in the background.": "{name} 的配置将在后台继续。",
- "Setup is still running for {name}": "{name} 仍在配置中",
  "Show its setup": "查看配置",
  "{name} is ready to play!": "{name} 可以玩了！",
  "Found it, with {count} unlocks so far.": "找到了，目前已解锁 {count} 项。",
@@ -3945,5 +3942,8 @@
  "Report Wrong Game Info…": "报告游戏信息有误…",
  "Its console, art, About or name is wrong": "主机、图片、简介或名称有误",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "这会发送给 RecompLauncher 团队，由他们修正游戏条目。不会附带日志。",
- "Pick a game": "选择游戏"
+ "Pick a game": "选择游戏",
+ "No": "否",
+ "Cancel setup for {name}?": "要取消 {name} 的配置吗？",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "目前已完成的一切都会丢失。若想在使用启动器时让它继续进行，请改为最小化。"
 }

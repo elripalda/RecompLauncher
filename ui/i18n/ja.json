@@ -3251,15 +3251,12 @@
  "Cancel Setup": "セットアップをキャンセル",
  "Checking": "確認中",
  "Extras": "追加データ",
- "Keep Watching": "このまま見る",
  "Reading": "読み込み中",
  "Run in Background": "バックグラウンドで続ける",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "セットアップには時間がかかることがあります。ランチャーを使っている間にバックグラウンドで終わらせるか、キャンセルしてください。",
  "Setting up {pct}%": "セットアップ中 {pct}%",
  "Setup didn't finish.": "セットアップが完了しませんでした。",
  "Setup for {name} was cancelled.": "{name} のセットアップをキャンセルしました。",
  "Setup for {name} will continue in the background.": "{name} のセットアップはバックグラウンドで続きます。",
- "Setup is still running for {name}": "{name} はまだセットアップ中です",
  "Show its setup": "セットアップを表示",
  "{name} is ready to play!": "{name} をプレイできます！",
  "Found it, with {count} unlocks so far.": "見つかりました。これまでの解除数は {count} です。",
@@ -3944,5 +3941,8 @@
  "Report Wrong Game Info…": "ゲーム情報の誤りを報告…",
  "Its console, art, About or name is wrong": "機種、画像、紹介、名前のいずれかが間違っている",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher チームに届き、ゲームの掲載情報を修正します。ログは送られません。",
- "Pick a game": "ゲームを選択"
+ "Pick a game": "ゲームを選択",
+ "No": "いいえ",
+ "Cancel setup for {name}?": "{name} のセットアップをキャンセルしますか？",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "ここまでの作業はすべて失われます。ランチャーを使いながら続けるには、代わりに最小化してください。"
 }

@@ -730,7 +730,7 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .menu .ck{margin-left:auto;color:var(--cyan)}
 .menu .m-dot{margin-left:auto;flex:none;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgba(52,242,232,.7)}
 .menu hr{border:0;height:1px;background:var(--line2);margin:5px 6px}
-.scrim{position:fixed;inset:0;z-index:200;background:rgba(var(--shade),.78);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
+.scrim,.su-flying{position:fixed;inset:0;z-index:200;background:rgba(var(--shade),.78);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
 .scrim .modal{animation:modalIn .3s var(--ease)}
 @keyframes fadeIn{from{opacity:0}}
 @keyframes modalIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
@@ -794,6 +794,15 @@ body.light .about-thanks{background:rgba(154,107,0,.06);border-color:rgba(154,10
 .su-r p{margin:0;color:var(--muted)}
 .su-x{position:absolute;right:14px;top:14px;z-index:2;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .su-x:hover{background:var(--fill2);color:var(--ink)}
+/* Minimize, beside the X while a setup runs: its dash dips on hover, as the window will. */
+.su-min{right:56px}
+.su-min svg{transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.su-min:hover svg,.su-min:focus-visible svg{transform:translateY(4px)}
+.su-min:active svg{transform:translateY(6px) scaleX(.8)}
+body.still .su-min svg{transition:none}
+.upd-head.has-min{padding-right:76px}
+/* A minimized setup window on its way into Downloads: seen, but out of the way. */
+.su-flying{pointer-events:none}
 .found{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(52,242,232,.07);border:1px solid rgba(52,242,232,.25);font-size:13.5px}
 .found svg{color:var(--cyan);flex:none}
 .found .k{flex:1;min-width:0}.found .k b{display:block}.found .k span{color:var(--muted);display:block}
@@ -2170,7 +2179,7 @@ body.light .btn.main, body.light .chip.main{color:var(--paper)}
 /* The dark theme's hover is a brighter cyan, which white words can't be read on. */
 body.light .btn.main:not(.warn,.easy):hover, body.light .chip.main:hover{background:var(--cyan-h);border-color:var(--cyan-h);box-shadow:0 10px 26px -10px rgba(7,117,112,.5)}
 body.light .topbar.solid{background:rgba(236,238,242,.85)}
-body.light .scrim{background:rgba(14,22,38,.35)}
+body.light .scrim,body.light .su-flying{background:rgba(14,22,38,.35)}
 body.light .poster, body.light .tile-size{box-shadow:0 4px 16px rgba(14,22,38,.10)}
 body.light .slide .btn.main, body.light .gp-hero .btn.main{color:#06121A}
 body.light .slide{--bg:#0B1220;--bg2:#08101c}

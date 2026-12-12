@@ -3251,15 +3251,12 @@
  "Cancel Setup": "取消設定",
  "Checking": "正在檢查",
  "Extras": "附加內容",
- "Keep Watching": "繼續觀看",
  "Reading": "正在讀取",
  "Run in Background": "在背景繼續",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "設定可能需要一段時間。你可以在使用啟動器時讓它在背景完成，或者取消它。",
  "Setting up {pct}%": "正在設定 {pct}%",
  "Setup didn't finish.": "設定沒有完成。",
  "Setup for {name} was cancelled.": "已取消 {name} 的設定。",
  "Setup for {name} will continue in the background.": "{name} 的設定將在背景繼續。",
- "Setup is still running for {name}": "{name} 仍在設定中",
  "Show its setup": "查看設定",
  "{name} is ready to play!": "{name} 可以玩了！",
  "Found it, with {count} unlocks so far.": "找到了，目前已解鎖 {count} 項。",
@@ -3945,5 +3942,8 @@
  "Report Wrong Game Info…": "回報遊戲資訊有誤…",
  "Its console, art, About or name is wrong": "主機、圖片、簡介或名稱有誤",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "這會傳送給 RecompLauncher 團隊，由他們修正遊戲條目。不會附帶記錄檔。",
- "Pick a game": "選擇遊戲"
+ "Pick a game": "選擇遊戲",
+ "No": "否",
+ "Cancel setup for {name}?": "要取消 {name} 的設定嗎？",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "目前已完成的一切都會遺失。若想在使用啟動器時讓它繼續進行，請改為最小化。"
 }

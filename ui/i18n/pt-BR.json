@@ -3240,15 +3240,12 @@
  "Cancel Setup": "Cancelar Configuração",
  "Checking": "Verificando",
  "Extras": "Extras",
- "Keep Watching": "Continuar Assistindo",
  "Reading": "Lendo",
  "Run in Background": "Continuar em Segundo Plano",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "A configuração pode demorar um pouco. Deixe ela terminar em segundo plano enquanto você usa o launcher, ou cancele.",
  "Setting up {pct}%": "Configurando {pct}%",
  "Setup didn't finish.": "A configuração não terminou.",
  "Setup for {name} was cancelled.": "A configuração de {name} foi cancelada.",
  "Setup for {name} will continue in the background.": "A configuração de {name} vai continuar em segundo plano.",
- "Setup is still running for {name}": "{name} ainda está sendo configurado",
  "Show its setup": "Ver a configuração",
  "{name} is ready to play!": "{name} está pronto para jogar!",
  "Found it, with {count} unlocks so far.": "Encontrado, com {count} desbloqueios até agora.",
@@ -3934,5 +3931,8 @@
  "Report Wrong Game Info…": "Relatar informações erradas…",
  "Its console, art, About or name is wrong": "O console, as imagens, o Sobre ou o nome estão errados",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Vai para a equipe do RecompLauncher, que corrige a página do jogo. Nenhum log é enviado.",
- "Pick a game": "Escolha um jogo"
+ "Pick a game": "Escolha um jogo",
+ "No": "Não",
+ "Cancel setup for {name}?": "Cancelar a configuração de {name}?",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Tudo o que foi feito até agora será perdido. Para que continue enquanto você usa o launcher, minimize em vez disso."
 }

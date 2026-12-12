@@ -3251,15 +3251,12 @@
  "Cancel Setup": "Отменить Настройку",
  "Checking": "Проверка",
  "Extras": "Дополнения",
- "Keep Watching": "Продолжить Смотреть",
  "Reading": "Чтение",
  "Run in Background": "Продолжить в Фоне",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "Настройка может занять время. Пусть она завершится в фоне, пока вы пользуетесь лаунчером, или отмените её.",
  "Setting up {pct}%": "Настройка {pct}%",
  "Setup didn't finish.": "Настройка не завершилась.",
  "Setup for {name} was cancelled.": "Настройка {name} отменена.",
  "Setup for {name} will continue in the background.": "Настройка {name} продолжится в фоне.",
- "Setup is still running for {name}": "{name} ещё настраивается",
  "Show its setup": "Показать настройку",
  "{name} is ready to play!": "{name} готова к игре!",
  "Found it, with {count} unlocks so far.": "Найдено, разблокировок пока: {count}.",
@@ -3945,5 +3942,8 @@
  "Report Wrong Game Info…": "Сообщить о неверных сведениях…",
  "Its console, art, About or name is wrong": "Неверны консоль, изображения, описание или название",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "Это получит команда RecompLauncher, которая исправит карточку игры. Журналы не отправляются.",
- "Pick a game": "Выберите игру"
+ "Pick a game": "Выберите игру",
+ "No": "Нет",
+ "Cancel setup for {name}?": "Отменить настройку {name}?",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Всё, что сделано до сих пор, будет потеряно. Чтобы она продолжалась, пока вы пользуетесь лаунчером, сверните её."
 }

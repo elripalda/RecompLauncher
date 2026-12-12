@@ -3251,15 +3251,12 @@
  "Cancel Setup": "Kurulumu İptal Et",
  "Checking": "Denetleniyor",
  "Extras": "Ekstralar",
- "Keep Watching": "İzlemeye Devam Et",
  "Reading": "Okunuyor",
  "Run in Background": "Arka Planda Sürdür",
- "Setting up can take a while. Let it finish in the background while you use the launcher, or cancel it.": "Kurulum biraz sürebilir. Launcher’ı kullanırken arka planda bitmesine izin ver ya da iptal et.",
  "Setting up {pct}%": "Kuruluyor %{pct}",
  "Setup didn't finish.": "Kurulum tamamlanmadı.",
  "Setup for {name} was cancelled.": "{name} kurulumu iptal edildi.",
  "Setup for {name} will continue in the background.": "{name} kurulumu arka planda sürecek.",
- "Setup is still running for {name}": "{name} hâlâ kuruluyor",
  "Show its setup": "Kurulumu göster",
  "{name} is ready to play!": "{name} oynamaya hazır!",
  "Found it, with {count} unlocks so far.": "Bulundu, şimdiye kadar {count} kilit açma var.",
@@ -3944,5 +3941,8 @@
  "Report Wrong Game Info…": "Yanlış oyun bilgisini bildir…",
  "Its console, art, About or name is wrong": "Konsolu, görselleri, Hakkında bölümü veya adı yanlış",
  "It goes to the RecompLauncher team, who fix the game's listing. No logs go along.": "RecompLauncher ekibine gider; oyunun kaydını onlar düzeltir. Hiçbir günlük gönderilmez.",
- "Pick a game": "Bir oyun seç"
+ "Pick a game": "Bir oyun seç",
+ "No": "Hayır",
+ "Cancel setup for {name}?": "{name} kurulumu iptal edilsin mi?",
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Şimdiye kadar yapılan her şey kaybolur. Başlatıcıyı kullanırken devam etmesi için bunun yerine küçültün."
 }

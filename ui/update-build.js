@@ -76,8 +76,11 @@ function updDraw() {
   if (SU.stage === 'ready') { closeSetup(true); return playGame(id); }
   const busy = SU.stage === 'run';
   const ver = busy || !g.prev_tag ? verText(g.tag) : `${verText(g.prev_tag)} → ${verText(g.tag)}`;
-  const head = `<button type="button" class="su-x" data-up="close" aria-label="${esc(busy ? t('Hide') : t('Close'))}">${XMARK}</button>
-    <div class="upd-head"><div class="upd-art">${gameMediaHtml(a, busy ? 'is-busy' : '')}</div><div><span class="kick">${esc(t('Update'))} · ${esc(a.name)}</span>`
+  // While it builds: Minimize beside the X, and the X asks to cancel.
+  const xLabel = busy ? t('Cancel Setup') : t('Close');
+  const min = busy ? `<button type="button" class="su-x su-min" data-up="hide" aria-label="${esc(t('Minimize'))}" title="${esc(t('Minimize'))}">${MINMARK}</button>` : '';
+  const head = `${min}<button type="button" class="su-x" data-up="close" aria-label="${esc(xLabel)}" title="${esc(xLabel)}">${XMARK}</button>
+    <div class="upd-head${busy ? ' has-min' : ''}"><div class="upd-art">${gameMediaHtml(a, busy ? 'is-busy' : '')}</div><div><span class="kick">${esc(t('Update'))} · ${esc(a.name)}</span>`
     + `<h2>${esc(busy ? tf('Updating {name}', { name: a.name }) : SU.stage === 'error' ? t('The Update Didn\'t Finish') : t('Finish the Update'))}</h2><span class="upd-ver">${esc(ver)}</span></div></div>`;
   let body = '', foot = '';
   if (SU.stage === 'confirm') {
@@ -90,7 +93,7 @@ function updDraw() {
       + `<button type="button" class="btn main big" data-up="build"${blocked ? ' disabled' : ''}>${esc(t('Build Now'))}</button></div>`;
   } else if (busy) {
     body = updRun(a, su);
-    foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span><button type="button" class="btn" data-up="close">${esc(t('Hide'))}</button></div>`;
+    foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
     body = `<p class="su-err" role="alert">${esc(t(SU.err || 'Setup didn\'t finish.'))}</p>`;
     foot = `<div class="upd-foot"><span class="why"></span><button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button></div>`;
@@ -102,6 +105,7 @@ async function updAct(b) {
   const id = SU.id, su = S.setup[id] || {};
   switch (b.dataset.up) {
     case 'close': return closeSetup();
+    case 'hide': return suBackground();
     case 'again': SU.stage = 'confirm'; SU.err = ''; return updDraw();
     case 'auto': await toggleRebuildAfterUpdate(parentId(id)); return updDraw();
     case 'opt': {
@@ -152,15 +156,15 @@ async function updateBuildModal(id) {
   SU.el = s;
   setupOpened(id);
   s.addEventListener('click', (e) => {
-    // A click beside it hides it while it builds (it goes on), and closes it before then.
-    if (e.target === s) return closeSetup();
+    // A click beside it minimizes it while it builds (it goes on), and closes it before then.
+    if (e.target === s) return suDismiss();
     const link = e.target.closest('a[data-url]');
     if (link) { e.preventDefault(); return invoke('open_url', { url: link.dataset.url }).catch(fail); }
     const b = e.target.closest('[data-up]');
     if (b) updAct(b);
   });
   s.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); closeSetup(); }
+    if (e.key === 'Escape') { e.preventDefault(); suDismiss(); }
   });
   updDraw();
   const first = $('[data-up="build"], .su-x', s);

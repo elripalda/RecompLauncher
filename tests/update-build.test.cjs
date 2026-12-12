@@ -88,10 +88,12 @@ test('it runs Easy Setup\'s own setup, from what it kept or the copy, and starts
   assert.match(html, /<script src="setup-steps\.js"><\/script>\n<script src="update-build\.js"><\/script>/);
 });
 
-test('hiding it lets the build go on in the background, without Easy Setup\'s question', () => {
-  const close = fn(app, 'closeSetup');
-  const hide = close.indexOf('if (SU.upd && SU.stage === \'run\'');
-  assert.ok(hide > 0 && hide < close.indexOf('Setup is still running for {name}'));
+test('minimizing it lets the build go on in the background; its X asks to cancel', () => {
+  assert.match(upd, /case 'hide': return suBackground\(\);/);
+  assert.match(fn(upd, 'updDraw'), /data-up="hide" aria-label="\$\{esc\(t\('Minimize'\)\)\}"/);
+  assert.doesNotMatch(fn(upd, 'updDraw'), /class="btn" data-up="hide"|t\('Hide'\)/);
+  assert.match(fn(app, 'suBackground'), /if \(upd\) return toast\(tf\('\{name\} keeps building in the background\.'/);
+  assert.match(fn(app, 'closeSetup'), /tf\('Cancel setup for \{name\}\?'/);
   // Play again meanwhile shows that build, not a second one.
   assert.match(fn(upd, 'updateBuildModal'), /const job = S\.setupJobs && S\.setupJobs\[id\];/);
 });
