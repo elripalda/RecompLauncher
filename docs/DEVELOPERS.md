@@ -28,7 +28,7 @@ runs is completely set up without a `prepare` step.
 | Launch | Drop in a disc, it's checked and set up, Play starts the game directly | `inputs` and `start` |
 | Settings | Your video and gameplay settings on the game's page and in Big Picture mode | `config` and `settings` |
 | Preparation | Your own setup step that runs once before Play | `prepare` |
-| Verification | A "verified" badge when the player's copy is the one your game needs | `check.ids` or `dumps` on the `game` input ([IDs for each console](#ids-for-each-console)) |
+| Verification | A "verified" badge when the player's copy is the one your game needs | `check.ids`, `check.mac_bundle_ids` or `dumps` on the `game` input ([IDs for each console](#ids-for-each-console)) |
 
 The rule: use `start` to pass inputs the game reads when it starts. Add `prepare` only when your
 game has separate work to do before Play, like importing assets or recompiling from the player's
@@ -43,7 +43,7 @@ needs `start` and the player's copy: `game`, or a required input of role `game` 
 isn't a shared type, never one without `start` (the cases are in
 [easy-setup-cases.json](easy-setup-cases.json), which the launcher tests against), and Verified
 Copies needs a check that tells which copy it is on the player's copy (the input `game`, or the
-first disc): `dumps`, `check.ids`, `check.nup_build_id` or `check.n64_id`. A `check.file`, an
+first disc): `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids`. A `check.file`, an
 `xdvdfs` or `iso9660` path, or a region alone only says a file is there, so it doesn't count.
 When everything you can control comes from
 your own file, the box says Full Support. A free
@@ -529,6 +529,9 @@ Which input for which file:
 `ids`, `nup_build_id` (a Switch build) or `n64_id` (an N64 cartridge) is what earns your game
 Verified Copies in the Launcher Support box, along with `dumps`. Write the ID as the copy has it; dashes, spaces and
 case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
+
+For an installed Mac application, use the exact, case-sensitive `check.mac_bundle_ids` option on a
+[folder input](SETUP-INPUTS.md#checking-placing-and-unpacking-a-file). It also counts for Verified Copies.
 
 | Console | What to write in `ids` | Example | Where to find it on your copy |
 | --- | --- | --- | --- |

@@ -7042,7 +7042,8 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     // is used instead of turning the player away. copy_in only looks at files of a kind the input
     // takes: a dump's romfs or exefs is full of the game's own files, none of them one, and the
     // right pick there is the dump folder around it.
-    if copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
+    let picked_mac_app = !need.check.mac_bundle_ids.is_empty() && macos::is_bundle(&copy);
+    if !picked_mac_app && copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
         if let Some(inner) = copy_in(&need, i, &copy).filter(|c| c != &copy) {
             copy = inner;
         } else if let Some(up) = copy.parent().filter(|u| u.parent().is_some() && profile::check_copy(&need, u).is_ok()) {
@@ -7097,6 +7098,12 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
 /// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
 /// beside the .nup it takes) is never the one.
 fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
+    if !need.check.mac_bundle_ids.is_empty() {
+        let mut apps = std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path())
+            .filter(|path| macos::is_bundle(path) && profile::check_copy(need, path).is_ok());
+        let app = apps.next()?;
+        return apps.next().is_none().then_some(app);
+    }
     if !dir.is_dir() || std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {
         return None;
     }
@@ -12873,11 +12880,12 @@ mod tests {
         let got: Vec<serde_json::Value> = vec![
             checked("build", serde_json::json!({ "nup_build_id": "d9ba7db72ffafecd07f5f5535dec05734e59bce1" })),
             checked("n64", serde_json::json!({ "n64_id": "NSM" })),
+            checked("mac", serde_json::json!({ "mac_bundle_ids": ["com.example.macgame"] })),
             checked("file", serde_json::json!({ "file": "eboot.bin" })),
             checked("xdvdfs", serde_json::json!({ "xdvdfs": "default.xex" })),
             checked("region", serde_json::json!({ "n64_region": "E" })),
         ];
-        assert_eq!(got, ["p", "p", "", "", ""]);
+        assert_eq!(got, ["p", "p", "p", "", "", ""]);
     }
 
     #[test]
@@ -13571,6 +13579,65 @@ mod tests {
         let g = Installed { path: game, ..Default::default() };
         assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, mine.clone()).unwrap(), mine);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn mac_game_profile() -> crate::profile::Profile {
+        serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "start": { "program": ["g"] },
+            "inputs": [{ "id": "game", "role": "game", "label": "Your Mac game",
+                "formats": [{ "type": "folder" }],
+                "check": { "mac_bundle_ids": ["com.example.macgame"] } }],
+        })).unwrap()
+    }
+
+    fn write_mac_game(app: &Path, id: &str) {
+        let contents = app.join("Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        let mut info = plist::Dictionary::new();
+        info.insert("CFBundleIdentifier".into(), plist::Value::String(id.into()));
+        plist::Value::Dictionary(info).to_file_binary(contents.join("Info.plist")).unwrap();
+    }
+
+    #[test]
+    fn take_pick_finds_a_renamed_mac_app_in_its_parent_folder() {
+        let (d, game) = take_pick_dir("mac-parent");
+        let st = app_in(&d, Library::default());
+        let folder = d.join("Mac Games");
+        let app = folder.join("Renamed Game.app");
+        write_mac_game(&app, "com.example.macgame");
+        write_mac_game(&folder.join("Other.app"), "com.example.other");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder).unwrap(), app);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn take_pick_does_not_replace_an_explicitly_selected_wrong_mac_app() {
+        let (d, game) = take_pick_dir("mac-wrong");
+        let st = app_in(&d, Library::default());
+        let app = d.join("Mac Games/Wrong.app");
+        write_mac_game(&app, "com.example.macgame.demo");
+        write_mac_game(&app.join("Contents/MacGame.app"), "com.example.macgame");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        let error = super::take_pick(&st, &p, p.main_input().unwrap(), &g, app).unwrap_err();
+        assert_eq!(error, "That Mac app is a different game.");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn take_pick_asks_for_one_mac_app_when_the_parent_has_two_matches() {
+        let (d, game) = take_pick_dir("mac-ambiguous");
+        let st = app_in(&d, Library::default());
+        let folder = d.join("Mac Games");
+        write_mac_game(&folder.join("One.app"), "com.example.macgame");
+        write_mac_game(&folder.join("Two.app"), "com.example.macgame");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        assert!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder).is_err());
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]

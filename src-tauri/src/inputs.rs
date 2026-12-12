@@ -340,6 +340,13 @@ pub fn validate(p: &Profile) -> Result<(), String> {
             return Err("Shared setup inputs support only wiiu.common-key and nvidia.dlss, once each. Switch keys are a file input of role key.".into());
         }
         if i.shared.is_empty() && i.formats.is_empty() { return Err("A game input must declare its accepted formats.".into()); }
+        if !i.check.mac_bundle_ids.is_empty()
+            && (i.role != "game" || !i.takes("folder") || i.takes("file")
+                || i.check.mac_bundle_ids.iter().any(|id| {
+                    id.is_empty() || !id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-'))
+                })) {
+            return Err("mac_bundle_ids needs a folder-only game input and valid bundle IDs.".into());
+        }
         // The project checks it, not the launcher: nothing that reads, unpacks or compares it. Its
         // formats can name requires, as any input's can.
         let checked = !i.check.is_empty() || !i.dumps.is_empty() || !i.extract.is_empty() || !i.sha256.is_empty() || !i.contains.is_empty();
