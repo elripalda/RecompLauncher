@@ -9532,12 +9532,21 @@ async fn mod_source(st: &App, id: &str) -> Res<(mods::Source, PathBuf)> {
     Ok((src, dir))
 }
 
+/// A "folder" loader's mods go in the game's own mods folder: "folders.mods" in its
+/// recomplauncher.json, or {data}/mods without one.
+fn gb_folder(st: &App, id: &str, g: &Installed, loader: &mut gamebanana::Loader) {
+    if let gamebanana::Loader::Folder { dir } = loader {
+        *dir = profile_of(st, id, g).and_then(|p| p.folder("mods", &g.path));
+    }
+}
+
 /// A game's GameBanana page and where its mods go: (source, install folder, program's folder).
 async fn gb_source(st: &App, id: &str) -> Res<(gamebanana::Source, PathBuf, PathBuf)> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let src = gamebanana::source(id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
+    let mut src = gamebanana::source(id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+    gb_folder(st, id, &g, &mut src.loader);
     let exe_dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
     Ok((src, g.path.clone(), exe_dir))
 }
@@ -9560,7 +9569,7 @@ async fn mods_state(st: State<'_, App>, id: String) -> Res<Option<ModsState>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
     let ts = mods::source(&id, &entry);
-    let gb = gamebanana::source(&id, &entry);
+    let mut gb = gamebanana::source(&id, &entry);
     if ts.is_none() && gb.is_none() {
         return Ok(None);
     }
@@ -9568,6 +9577,9 @@ async fn mods_state(st: State<'_, App>, id: String) -> Res<Option<ModsState>> {
     let gamebanana = gb.as_ref().map(|s| s.game).unwrap_or(0);
     let g = st.lib.lock().unwrap().installed.get(&id).cloned();
     let Some(g) = g else { return Ok(Some(ModsState { community, gamebanana, dir: PathBuf::new(), installed: vec![], others: vec![] })) };
+    if let Some(b) = gb.as_mut() {
+        gb_folder(&st, &id, &g, &mut b.loader);
+    }
     let exe_dir = g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone());
     let dir = match (&ts, &gb) {
         (Some(t), _) => mods::mods_dir(&g.path, &t.data),
