@@ -762,7 +762,7 @@
     "games": {
       "type": "array",
       "minItems": 2,
-      "maxItems": 32,
+      "maxItems": 512,
       "description": "Several games in one release (a pack: a whole series), or one game from several consoles' copies (editions, joined with edition_of), or a pack with a game in editions. In a pack each game gets its own tile, play time, achievements and shortcuts; a game in editions is one tile and the player picks the edition they own. The install, updates and removal stay one. One game or none: the recomp shows as one game. A list in the catalog entry is used when the release has none; this one wins.",
       "items": {
         "type": "object",
