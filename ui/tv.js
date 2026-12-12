@@ -3805,6 +3805,9 @@
     TV.back.push({ view: TV.view, arg: TV.arg, key: (opts.fly && opts.fly.key) || (focused() || {}).dataset?.key, y: TV.scrollY, fly: opts.fly || null });
     if (GAMEVIEWS.includes(view)) TV.from = GAMEVIEWS.includes(TV.view) ? TV.from : TV.view;
     TV.view = view; TV.arg = arg;
+    // Its saves are read again each time its page is opened: a session made a copy since, or the
+    // website didn't answer the last time.
+    if (view === 'gsaves') delete TV.saves[arg];
     TV.enter = opts.enter || (view === 'game' ? 'game' : 'in');
     TV.scrollY = 0;
     if (!opts.quiet) sfx('open');
@@ -3831,6 +3834,8 @@
     draw();
     if (b.y) { setScroll(b.y, true); const f = focused(); if (f) keepInView(f, true); }
     if (b.fly) requestAnimationFrame(() => flyBack(b.fly));
+    // Back from signing in, say: the page stands as it was, and is read again.
+    if (TV.view === 'gsaves') loadGameSaves(TV.arg);
   }
 
   function tab(step) {
@@ -4777,5 +4782,7 @@
   root.addEventListener('error', (e) => { if (e.target && e.target.classList && e.target.classList.contains('tv-logo')) setTimeout(fitAll, 0); }, true);
   T.event.listen('game', () => setTimeout(soon, 300));
   T.event.listen('screenshot', () => setTimeout(soon, 400));
+  // A session's copy was made, or a save went up or came down, while a game's saves are open.
+  T.event.listen('saves', () => { if (TV.on && TV.view === 'gsaves') loadGameSaves(TV.arg); });
   setInterval(() => { const c = $('#tv-clock', root); if (c) c.textContent = clock(); }, 20000);
 })();
