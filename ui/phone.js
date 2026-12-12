@@ -3052,10 +3052,10 @@
   // Big Picture's Home Row and Library View, shared with the full Big Picture mode: Wide shows each
   // game's Grid art.
   const bpDockWide = () => ui().tv_dock === 'wide';
-  const BP_VIEWS = ['', 'wide', 'flow'];
+  const BP_VIEWS = ['', 'wide', 'list', 'flow'];
   const bpView = () => (BP_VIEWS.includes(ui().tv_view) ? ui().tv_view || '' : '');
-  const BP_VIEW_NAME = { '': N_('Covers'), wide: N_('Wide'), flow: N_('Cover Flow') };
-  const BP_VIEW_ICON = { '': 'library', wide: 'wide', flow: 'layers' };
+  const BP_VIEW_NAME = { '': N_('Covers'), wide: N_('Wide'), list: N_('List'), flow: N_('Cover Flow') };
+  const BP_VIEW_ICON = { '': 'library', wide: 'wide', list: 'list', flow: 'layers' };
   const bpCover = (a, key, sub, wide) => `<button type="button" class="ph-bpc ph-press${wide ? ' wide' : ''}" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 300) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
   function bpInfo(a, full) {
     const id = esc(a.id), lib = S.library[a.id];
@@ -3111,6 +3111,7 @@
       const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(BP_VIEW_ICON[v], 's')}${esc(t(BP_VIEW_NAME[v]))}</button>`;
       head = `<div class="ph-bphead" data-key="lh"><h2>${esc(t('Library'))}</h2><span class="ph-mut">${esc(tn(n, '1 game', '{n} games'))}</span>${list.length ? `<span class="ph-grow"></span>${view}` : ''}</div>`;
       if (flow && list.length) return bpFlowHTML(list, head);
+      if (v === 'list' && list.length) return bpListHTML(list, head);
     } else {
       const cons = consoles();
       const chip = (k, name) => `<button type="button" class="ph-chip ph-press${(bp.con || '') === k ? ' on' : ''}" data-bp="con" data-k="${esc(k)}" data-key="con:${esc(k)}">${k ? conDot(k) : ''}${esc(name)}</button>`;
@@ -3122,6 +3123,35 @@
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
     const wide = lib && bpView() === 'wide';
     return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid${wide ? ' wide' : ''}" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a), wide)).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
+  }
+  // Library as a List (Library View, shared with the full Big Picture mode): a row per game with its
+  // Grid picture, and beside the rows the game in focus: its art and logo, when it was played, what
+  // it's based on, its version, time played and size. Moving down the rows changes it.
+  function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
+  function bpListPanel(a) {
+    const lib = S.library[a.id] || {};
+    const art = a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '';
+    const title = a.logo ? img(media(a.logo), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
+    const when = lib.last_played ? tf('Played {when}', { when: ago(lib.last_played) }) : '';
+    const based = [a.game && a.game !== a.name ? tf('Based on {game}', { game: a.game }) : '', conName(a)].filter(Boolean).join(' · ');
+    const facts = [[t('Version'), a.version ? String(verText(a.version)) : lib.version ? String(verText(lib.version)) : ''], [t('Played'), lib.played_secs ? playedFor(lib) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
+    return `<div class="art">${art}<span class="ph-shade"></span><div class="tt">${title}</div></div>
+      <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${esc(based)}</p>` : ''}
+      ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>` : ''}</div>`;
+  }
+  function bpListHTML(list, head) {
+    const shown = list.slice(0, bp.n), at = bpListAt(list);
+    bp.lv = list[at].id;
+    const row = (a) => `<button type="button" class="ph-bplr ph-press" data-bp="game" data-id="${esc(a.id)}" data-lv="${esc(a.id)}" data-key="l:${esc(a.id)}" aria-label="${esc(a.name)}">${wideBox(a, isBusy(a) ? 'dim' : '', 200)}<span class="ph-col ph-grow"><span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></span>${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 30)}</span>` : ''}</button>`;
+    return `<div class="ph-bpscroll ph-bplistv" data-key="list:${bp.tab}">${head}<div class="ph-bplv"><div class="rows" data-key="lvr">${shown.map(row).join('')}${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}</div><aside class="ph-bplvp" data-key="lvp">${bpListPanel(list[at])}</aside></div></div>`;
+  }
+  // The row in focus: the panel beside the rows shows its game, and the art behind follows it.
+  function bpListTo(id) {
+    const a = appOf(id), box = el.bpin && $('.ph-bplvp', el.bpin);
+    if (!a || !box || bp.lv === id) return;
+    bp.lv = id;
+    box.innerHTML = bpListPanel(a);
+    bpBg(a);
   }
   // Library as Cover Flow (Library View, shared with the full Big Picture mode): the covers in a row
   // turned toward the one in the middle, its name under it and its art behind. Only transforms move.
@@ -3442,7 +3472,7 @@
     if (!bp || !el.bpin || bp.busy) return;
     // What players say about each game (once an hour at most), for the score under its name.
     wantCounts();
-    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : k === 'library' && flowOn() ? bp.flow : '');
+    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : k === 'library' && flowOn() ? bp.flow : k === 'library' && bpView() === 'list' ? bp.lv : '');
     paint(el.bpin, bpHTML());
     el.bp.classList.toggle('dim', !art || !!bp.menu || bp.low);
     el.bp.classList.toggle('pad', bp.pad);
@@ -3503,7 +3533,7 @@
     if (P.sheet) bp.sf = bpKey(b); else bp.f = bpKey(b);
     // On Home, the shelf's cover in focus is the game shown above it.
     if (!P.sheet && b.dataset.bp === 'focus' && b.dataset.id !== bp.focus) { bp.focus = b.dataset.id; bpDraw(); }
-    else bpLight(false);
+    else { if (!P.sheet && b.dataset.lv) bpListTo(b.dataset.lv); bpLight(false); }
     bpShow(b);
   }
   // The nearest thing that way. Coming into a row or the tabs lands on the one picked there. With
