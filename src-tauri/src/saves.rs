@@ -1117,6 +1117,43 @@ fn read_manifest(zip_file: &Path) -> Option<Manifest> {
     serde_json::from_str(&s).ok()
 }
 
+/// What `list` shows of a copy, from its rlsave.json.
+#[derive(Clone)]
+struct Seen {
+    files: usize,
+    hash: String,
+    device: String,
+    played: u64,
+}
+
+/// Each copy's `Seen`, kept while the file keeps its size and time. The Saves page lists every
+/// game's copies each time it opens, and opening every ZIP again (ten per game) made it slow.
+/// A copy is never changed once written, so a file with the same size and time is the same copy.
+static SEEN: std::sync::Mutex<Option<HashMap<PathBuf, (std::time::SystemTime, u64, Seen)>>> = std::sync::Mutex::new(None);
+
+fn seen(p: &Path, meta: &fs::Metadata) -> Option<Seen> {
+    let read = || read_manifest(p).map(|m| Seen { files: m.files.len(), hash: m.hash, device: m.device, played: m.played });
+    let Ok(time) = meta.modified() else { return read() };
+    let len = meta.len();
+    {
+        let kept = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((t, l, s)) = kept.as_ref().and_then(|m| m.get(p)) {
+            if *t == time && *l == len {
+                return Some(s.clone());
+            }
+        }
+    }
+    let s = read()?;
+    let mut kept = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+    let m = kept.get_or_insert_with(HashMap::new);
+    // Copies that were deleted since stay behind; past this many, it starts again.
+    if m.len() > 20_000 {
+        m.clear();
+    }
+    m.insert(p.to_path_buf(), (time, len, s.clone()));
+    Some(s)
+}
+
 /// A game's copies on this PC, newest first.
 pub fn list(app_dir: &Path, id: &str, g: &Installed) -> Vec<Copy> {
     let mut out: Vec<Copy> = fs::read_dir(dir_of(app_dir, id, g))
@@ -1127,8 +1164,9 @@ pub fn list(app_dir: &Path, id: &str, g: &Installed) -> Vec<Copy> {
             let p = e.path();
             let name = p.file_name()?.to_str()?.to_string();
             let when: u64 = name.strip_suffix(".zip")?.parse().ok()?;
-            let m = read_manifest(&p)?;
-            Some(Copy { name, when, size: e.metadata().ok()?.len(), files: m.files.len(), hash: m.hash, device: m.device, played: m.played })
+            let meta = e.metadata().ok()?;
+            let m = seen(&p, &meta)?;
+            Some(Copy { name, when, size: meta.len(), files: m.files, hash: m.hash, device: m.device, played: m.played })
         })
         .collect();
     out.sort_by(|a, b| b.when.cmp(&a.when));
@@ -2302,6 +2340,35 @@ mod tests {
         let (entries, too_big) = look(&s, &g);
         assert_eq!(entries.len(), 1);
         assert_eq!(too_big, vec![0]);
+    }
+
+    #[test]
+    fn a_copy_is_read_again_only_when_its_file_changes() {
+        let d = tmp("seen");
+        let app = d.join("app");
+        let inst = d.join("inst");
+        fs::create_dir_all(inst.join("save")).unwrap();
+        fs::write(inst.join("save/slot1.sav"), "one").unwrap();
+        let g = game(&inst);
+        let s = vec![Spot { template: "{install}/save".into(), from: "developer" }];
+        let a = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let first = list(&app, "g", &g);
+        assert_eq!((first[0].hash.as_str(), first[0].files), (a.hash.as_str(), 1));
+        // Asked again (the Saves page opened again): the same, from what was kept.
+        let again = list(&app, "g", &g);
+        assert_eq!((again[0].hash.as_str(), again[0].files, again[0].size), (a.hash.as_str(), 1, first[0].size));
+        // Another copy under the same name (one brought back from the cloud): read again, not the old one.
+        let file = dir_of(&app, "g", &g).join(&a.name);
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&file).unwrap());
+            z.start_file("rlsave.json", zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(br#"{"format":1,"game":"g","made":1,"device":"Deck","played":5,"hash":"other","spots":[],"files":[]}"#).unwrap();
+            z.finish().unwrap();
+        }
+        let other = list(&app, "g", &g);
+        assert_eq!((other[0].hash.as_str(), other[0].files, other[0].device.as_str()), ("other", 0, "Deck"));
+        assert_eq!(other[0].size, fs::metadata(&file).unwrap().len());
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
