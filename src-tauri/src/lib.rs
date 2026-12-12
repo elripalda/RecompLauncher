@@ -9684,9 +9684,25 @@ async fn news_for(st: &App) -> Res<Vec<News>> {
     Ok(out)
 }
 
+/// A release's notes for the news on Home, whose card shows only their first words. The first
+/// 1,200 letters are kept, counted once HTML comments and tags are gone: notes that open with a block
+/// of HTML (download buttons, a banner picture), like Ship of Harkinian's, spent all 1,200 on it, so
+/// the card had no words left to show and said there were no notes.
+fn news_notes(body: &str) -> String {
+    static COMMENT: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
+    static TAG: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
+    static BLANKS: std::sync::OnceLock<regex_lite::Regex> = std::sync::OnceLock::new();
+    let comment = COMMENT.get_or_init(|| regex_lite::Regex::new(r"(?s)<!--.*?(?:-->|$)").unwrap());
+    let tag = TAG.get_or_init(|| regex_lite::Regex::new(r"</?[A-Za-z][^>]*>").unwrap());
+    let blanks = BLANKS.get_or_init(|| regex_lite::Regex::new(r"\n[ \t]*(?:\n[ \t]*)+").unwrap());
+    let body = body.replace('\r', "");
+    let text = tag.replace_all(&comment.replace_all(&body, ""), "").into_owned();
+    blanks.replace_all(text.trim(), "\n\n").chars().take(1200).collect()
+}
+
 /// A release of an installed game, as news.
 fn news_item(g: &Installed, r: &Release) -> News {
-    let notes: String = r.body.clone().unwrap_or_default().chars().take(1200).collect();
+    let notes = news_notes(r.body.as_deref().unwrap_or_default());
     News {
         id: g.id.clone(),
         name: g.name.clone(),
@@ -13262,6 +13278,25 @@ mod tests {
         let g = super::Installed { id: "g".into(), tag: "v1.0.0-beta.2".into(), ..Default::default() };
         let rels = vec![tools_release("llvm-mirror-23.1.3"), tagged_release("v1.0.0-beta.2", true), tagged_release("v1.0.0-beta.1", true)];
         assert_eq!(super::offered_update(&g, None, &rels), None);
+    }
+
+    #[test]
+    fn news_notes_keep_the_words_after_a_long_block_of_html() {
+        // Like Ship of Harkinian's: download buttons made of pictures, then the list of changes.
+        let button = r#"<a href="https://github.com/a/b/releases/download/9.3.2/SoH-Windows.zip"><picture><source media="(prefers-color-scheme: dark)" srcset="https://example.com/windows-dark.svg"><img alt="Windows" src="https://example.com/windows-light.svg"></picture></a>"#;
+        let body = format!("<!-- buttons -->\r\n{}\r\n\r\n\r\n## What's Changed\r\n* Fix the boss key by @someone\r\n", vec![button; 12].join("\r\n"));
+        assert!(body.chars().take(1200).all(|c| c != '*'), "the old cut kept no words");
+        let notes = super::news_notes(&body);
+        assert!(notes.contains("* Fix the boss key by @someone"), "{notes}");
+        assert!(!notes.contains('<'), "{notes}");
+        assert!(notes.starts_with("## What's Changed"), "{notes}");
+    }
+
+    #[test]
+    fn news_notes_without_html_are_cut_at_1200_letters() {
+        let body = "x".repeat(1500);
+        assert_eq!(super::news_notes(&body).chars().count(), 1200);
+        assert_eq!(super::news_notes("Fixes a < b and 3 > 2"), "Fixes a < b and 3 > 2");
     }
 
     #[test]
