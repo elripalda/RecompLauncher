@@ -1,6 +1,6 @@
 // Sends game problems to the game's developer and closes them here. Runs from issue-triage.yml.
 //
-// - "Crash: <game> closed with code ..." issues (the crash window's Report on GitHub) and bug forms
+// - "Crash: <game> closed with code ..." issues (Report on GitHub in the crash window of 0.95.0-beta.1 and older) and bug forms
 //   that say "A game crashes or runs badly" are closed with a link to the game's own issue page.
 // - The "not a launcher bug" label does the same for any issue someone on the team marks.
 // - Kept open (labelled "needs a look"): the game can't be found in the catalog, or what the player
