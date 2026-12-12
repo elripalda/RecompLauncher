@@ -98,7 +98,7 @@ function wearEdition(a) {
   if (!a || a.parent) return;
   const eds = editionsOf(a.id, a);
   if (!eds.length && !a._edWas) return;
-  if (!a._edWas) a._edWas = Object.fromEntries(['origin', 'game', ...GAME_ART].map((k) => [k, a[k]]));
+  if (!a._edWas) a._edWas = Object.fromEntries(['origin', 'game', 'media_design', ...GAME_ART].map((k) => [k, a[k]]));
   Object.assign(a, a._edWas);
   delete a._consoles; delete a._basedOn; delete a._edition;
   if (!eds.length) { delete a._edWas; return; }
@@ -108,9 +108,13 @@ function wearEdition(a) {
   a._basedOn = (shown ? [shown] : eds).map((g) => g.name);
   if (!shown) return;
   a._edition = shown.id;
-  // Its art: the catalog's for that edition (matched by id), else what the core's list carries.
-  const art = Object.assign({}, shown, (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === shown.id) || {});
+  // Its art and media design: the catalog's for that edition (matched by id), else what the core's
+  // list carries (art only).
+  const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === shown.id) || {};
+  const art = Object.assign({}, shown, mine);
   for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k);
+  const md = gameDesign(mine);
+  if (md) a.media_design = md;
   if (conOf(shown)) a.origin = conOf(shown);
   a.game = shown.name;
 }
@@ -141,6 +145,13 @@ function childArt(c, a, g, k) {
 
 // A game's pictures in the catalog: its own, and its project's (set on the website).
 const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'project_cover', 'project_hero', 'project_logo', 'project_icon'];
+// A game's own media design (its cartridge, card or disc on the setup screen), when the catalog's entry
+// for it has one; the core's list never carries one. Without it the game keeps its recomp's. It is only
+// how the game looks: Easy Setup reads nothing from it.
+function gameDesign(x) {
+  const m = x && x.media_design;
+  return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
+}
 // One game as an app the pages and tiles can show: the recomp's details, the game's name and art
 // (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
@@ -163,6 +174,9 @@ function childApp(a, g) {
     if (shownEditionId(a.id, g.lead)) c._edition = g.id;
   }
   for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
+  // Its own media design; an edition's only once the player picked that edition.
+  const md = gameDesign(mine);
+  if (md && (!Array.isArray(g.editions) || c._edition)) c.media_design = md;
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.
   if (g.about) c.about = g.about; else delete c.about;
