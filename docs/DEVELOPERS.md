@@ -934,9 +934,10 @@ How a game in editions plays, whether it's the whole release or one game of a pa
 - **Playing.** Play runs the picked edition's `args`. The game wears that edition: its art, its
   console, and "Based on" its `name`. The page keeps your release's name.
 - **One at a time.** The player plays one edition. Change Edition in the game's "…" menu (and its
-  Options in Big Picture) switches: the old edition's setup and the files the player chose for it
-  are dropped, and Easy Setup asks for the new one's. Saves and play time stay, so give each
-  edition its own `saves` when their saves differ.
+  Options in Big Picture) switches, and Easy Setup asks for the new one's files. Once the new
+  edition is set up, the old one's setup and its files are dropped: a copy the launcher kept inside
+  the game folder moves to Game Copies first, and one elsewhere stays where it is. Saves and play
+  time stay, so give each edition its own `saves` when their saves differ.
 - **Shared setup.** A `prepare` step and `inputs` that no entry lists are the release's, shared by
   every edition. An edition is only ready once it was set up itself: another edition's setup doesn't
   count for it.
