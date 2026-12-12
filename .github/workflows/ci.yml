@@ -65,7 +65,8 @@ jobs:
             build-essential pkg-config \
             libwebkit2gtk-4.1-dev libgtk-3-dev \
             libayatana-appindicator3-dev librsvg2-dev \
-            libudev-dev libssl-dev patchelf
+            libudev-dev libssl-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 
       - name: Install npm dependencies
         run: npm ci
@@ -100,6 +101,11 @@ jobs:
         env:
           # Let AppImage tooling run on hosted runners without FUSE mounts.
           APPIMAGE_EXTRACT_AND_RUN: "1"
+
+      # The AppImage carries GStreamer's plugins (bundleMediaFramework): without them it plays no sound.
+      - name: Check the AppImage carries its sound plugins
+        if: runner.os == 'Linux'
+        run: tools/check-appimage-sound.sh src-tauri/target/release/bundle/appimage/*.AppImage
 
       # The .deb is what the Update button sends Linux players to: make sure apt can install it
       # (its Depends exist on Ubuntu) and that it puts the launcher where the desktop file expects.

@@ -1368,6 +1368,8 @@ body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.is
 .acc-hero{display:flex;gap:16px;align-items:flex-start;padding:14px 0 6px}.acc-hero svg{flex:none;width:30px;height:30px;color:var(--cyan);margin-top:2px}
 .acc-hero b{display:block;font-size:16px;margin-bottom:4px}.acc-hero span{color:var(--muted);font-size:14px;line-height:1.5}
 .acc-acts{margin:10px 0 12px}
+.set-group>.acc-acts{margin:0}
+.set-group>.card>.acc-me{padding:14px 0}
 .acc-me{display:flex;gap:14px;align-items:center;padding:14px 0 6px}.acc-me b{display:block;font-size:17px}.acc-me span{color:var(--muted);font-size:13.5px}
 /* Gamer profiles (player-card.js). The player's picture in their ring: the ring fills with their
    level, is one colour, two colours in quarters, or a picture frame around the face. */
@@ -1381,7 +1383,7 @@ body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.is
 /* Their card: the calling card behind (or its two colours), always dark so the words read on any
    art and in the light theme too; their numbers under it. Every line is a whole number of pixels
    high, so the card and what's under it sit on whole pixels and labels stay centred in their boxes. */
-.pf-card{margin:14px 0 4px;border-radius:var(--r-l);overflow:hidden;border:1px solid var(--line2)}
+.pf-card{border-radius:var(--r-l);overflow:hidden;border:1px solid var(--line2)}
 .pf-hero{position:relative;background:linear-gradient(135deg,var(--t1,#16233a),var(--t2,#0f1829));color:#F4F8FC}
 .pf-hero-art{position:absolute;inset:0;background-size:cover}
 .pf-hero-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,13,22,.9),rgba(8,13,22,.7) 55%,rgba(8,13,22,.45))}

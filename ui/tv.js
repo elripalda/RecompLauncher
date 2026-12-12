@@ -132,9 +132,13 @@
   // that (the TV's steps would all be smaller than Auto on a phone).
   const PHONE = [1600, 900];
   const PHONE_SIZES = { small: [1840, 1035], medium: PHONE, large: [1480, 832] };
+  // A screen 1280 pixels wide or less (a Steam Deck's 1280x800) showed the TV stage at two thirds,
+  // its smallest words under 9 pixels, Valve's floor for the Deck. It draws as a phone held sideways
+  // does: Auto a step bigger, and Smaller (about today's) and Larger around it.
+  const smallScreen = () => screen.width * (devicePixelRatio || 1) <= 1280;
   function stageSize() {
     let k = S.settings.tv_size;
-    if (android() && Math.min(innerWidth, innerHeight) < 600) return PHONE_SIZES[k] || PHONE;
+    if ((android() && Math.min(innerWidth, innerHeight) < 600) || smallScreen()) return PHONE_SIZES[k] || PHONE;
     if (!SIZES[k]) { const w = screen.width * (devicePixelRatio || 1); k = w >= 3000 ? 'small' : w >= 2200 ? 'medium' : 'large'; }
     return SIZES[k];
   }
@@ -175,9 +179,9 @@
     // Under the full 1920 width (a phone or small tablet held sideways) the bar tightens up so every
     // section's name stays on one line.
     st.classList.toggle('narrow', W < 1800);
-    // A short stage (a phone held sideways): Home's title, buttons and dock are drawn a size down so
-    // they all fit under the bar.
-    st.classList.toggle('short', H < 1000);
+    // A stage shorter than a TV's 1080 (a phone held sideways, a Steam Deck): Home's title, buttons
+    // and dock are drawn a size down so they all fit under the bar.
+    st.classList.toggle('short', H < 1080);
     st.classList.toggle('shorter', H < 880);
     // Cover Flow and its caption take about 800 of the stage's height under the bar; on a shorter
     // stage (a phone held sideways, or Larger) the whole row is drawn down to fit, never cut.
@@ -1131,11 +1135,51 @@
     root.append(c);
     return c;
   }
+  // A flat picture of any other cover (a tile on a row or in the Library), exactly where it is.
+  function tileCard(el, r) {
+    const img = $('img', el);
+    if (!img || !img.complete || !img.naturalWidth || !r.width) return null;
+    const c = document.createElement('div');
+    c.className = 'tv-thru-card';
+    Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    c.innerHTML = `<img src="${esc(img.getAttribute('src'))}" alt="">`;
+    root.append(c);
+    return c;
+  }
+  // A phone or tablet: the cover you picked lifts toward you, then the game's page fades in over the
+  // shelf (draw). Only the flat picture of the cover moves, one small layer, so a phone's graphics
+  // chip keeps up; flying the camera through a page three times its size flickered there. The art the
+  // page opens on is decoded on the way, so it's there when the page shows.
+  function flyLight(el, id, old, r) {
+    const a = libAppOf(id), D = 240;
+    sfx('open');
+    TV.flying = true;
+    clearTimeout(TV.flyGuard); TV.flyGuard = setTimeout(() => { if (TV.flying) landed(); }, D * 4);
+    setTone(id);
+    const src = heroOf(a);
+    preload(src);
+    const im = src && PRE.get(src);
+    const ready = im && im.decode ? im.decode().catch(() => {}) : Promise.resolve();
+    old.style.pointerEvents = 'none';
+    const turned = el.matches('.tv-fcase');
+    const card = shelfCard(el, r) || tileCard(el, r);
+    // A third of the way to the middle of the screen, a little bigger.
+    const dx = (innerWidth / 2 - r.left - r.width / 2) * 0.3, dy = (innerHeight / 2 - r.top - r.height / 2) * 0.3;
+    if (card) {
+      el.style.visibility = 'hidden';
+      card.animate([{ transform: cardPose(0, 0, 1, turned) }, { transform: cardPose(dx, dy, 1.18, false) }], { duration: D, easing: FLY.OUT, fill: 'forwards' });
+    }
+    const t0 = performance.now();
+    Promise.race([ready, wait(D)]).then(() => wait(Math.max(0, D * 0.6 - (performance.now() - t0)))).then(() => {
+      go('game', id, { quiet: true });
+      if (card) card.animate([{ transform: cardPose(dx, dy, 1.18, false), opacity: 1 }, { transform: cardPose(dx * 1.4, dy * 1.4, 1.32, false), opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' }).onfinish = () => card.remove();
+      setTimeout(landed, 220);
+    });
+  }
   function fly(el, id) {
     if (TV.flying) return;
     const old = stage(), r = faceOf(el);
-    // A phone or tablet opens the page with a fade and a rise (draw): flying the camera through a
-    // page three times its size is more than a phone's graphics chip draws smoothly, and it flickered.
+    if (android() && !calm() && old && r.width) return flyLight(el, id, old, r);
     if (calm() || android() || !old || !r.width) return go('game', id);
     const a = libAppOf(id), D = FLY.D;
     sfx('open');
@@ -2950,6 +2994,13 @@
     if (!TV.on || TV.booting) return;
     // A refresh while the camera is flying would cut it short: it waits until the game's page has landed.
     if (keep && TV.flying) { TV.later = true; return; }
+    // A phone or tablet: a refresh while a new page is still coming in (the list, a download or the
+    // app coming back often lands then) took the page under it away at once and cut the new one's
+    // way in short. It waits until the page is in.
+    clearTimeout(TV.inWait);
+    const inLeft = (TV.inUntil || 0) - performance.now();
+    if (keep && android() && inLeft > 0) { TV.inWait = setTimeout(() => draw(true), inLeft + 20); return; }
+    if (!keep) TV.inUntil = android() && !calm() ? performance.now() + 600 : 0;
     const prevKey = keep ? (focused() || {}).dataset?.key : null;
     const prevScroll = keep ? TV.scrollY || 0 : 0;
     const v = TV.view;
@@ -2977,13 +3028,16 @@
       morph(old, html);
       fresh = old;
     } else if (old && !keep && android() && !calm()) {
-      // A phone or tablet: the new page comes in over the old one, which fades under it.
+      // A phone or tablet: the new page fades in over the old one, which stays under it until the new
+      // one is all there, then goes. (Fading the old one out at the same time showed the dark screen
+      // behind both for a moment: a blink on every page change.)
       old.classList.add('leaving');
       old.style.pointerEvents = 'none';
       for (const e of $$('[id]', old)) e.removeAttribute('id');
       for (const e of $$('[data-key]', old)) e.removeAttribute('data-key');
       old.after(fresh);
-      old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).onfinish = () => old.remove();
+      const a = fresh.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      a.onfinish = a.oncancel = () => old.remove();
     } else if (old && !keep && (anim === 'thru' || anim === 'thruback')) {
       // Flying into or out of a game: the page you were on stays while the camera moves, over the
       // next one on the way back and under it on the way in.
@@ -3875,12 +3929,12 @@
         if (!TV.hinted && !document.querySelector('.oob')) { TV.hinted = true; if (window.toast) toast(t('Hold Menu on your controller to switch to Big Picture mode.')); }
         return;
       }
-      // A controller on the desktop view: holding Menu (Options) for a second opens TV mode.
+      // A controller on the desktop view: holding Menu (Options) for a second and letting go opens TV mode.
       if (b === 'menu-hold' && holdOpensTV()) enter();
       else if (!TV.hinted && ['a', 'b', 'up', 'down', 'left', 'right', 'menu'].includes(b) && !document.querySelector('.oob')) { TV.hinted = true; if (window.toast) toast(t('Hold Menu on your controller to switch to Big Picture mode.')); }
       return;
     }
-    // Holding Menu (Options) for a second goes back to the desktop view, the way it came in.
+    // Holding Menu (Options) for a second and letting go goes back to the desktop view, the way it came in.
     if (b === 'menu-hold') { if (!TV.sheet && performance.now() - (TV.enteredAt || 0) > 2000) leave(); return; }
     root.classList.add('mouse-off');
     press(b);
@@ -3893,6 +3947,7 @@
   const STD = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 6: 'lt', 7: 'rt', 8: 'view', 9: 'menu', 10: 'ls', 11: 'rs', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide' };
   const held = {};
   const menuAt = {};
+  let menuMissed = false;
   let rep = { b: null, t: 0, n: 0 };
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
   // so an idle window doesn't keep drawing; and it stops for good once the launcher's own works.
@@ -3905,10 +3960,14 @@
   function pollPads() {
     if (nativeSeen || !navigator.getGamepads) return;
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
-    if (!document.hasFocus() || S.away) return;
-    if (S.running.size && !padBack) return;
+    // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
+    // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
+    // starts over, and a Menu already down when it reads again isn't timed.
+    if (!document.hasFocus() || S.away || (S.running.size && !padBack)) { for (const k in menuAt) delete menuAt[k]; menuMissed = true; return; }
+    const seen = new Set();
     for (const gp of navigator.getGamepads()) {
       if (!gp) continue;
+      seen.add(gp.index);
       const kind = /054c|sony|dualsense|playstation|wireless controller/i.test(gp.id) ? 'ps' : /057e|nintendo|pro controller|joy-con/i.test(gp.id) ? 'nintendo' : /28de|valve|steam/i.test(gp.id) || S.deck ? 'steam' : 'xbox';
       const now = {};
       // Buttons go by what's printed on them: on a Nintendo pad A is on the right, B at the bottom.
@@ -3922,13 +3981,18 @@
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
       held[k] = held[k] || {};
-      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu') menuAt[k] = performance.now(); }
-      if (!now.menu) delete menuAt[k];
-      else if (menuAt[k] && performance.now() - menuAt[k] > 900) { delete menuAt[k]; pad('menu-hold', kind); }
+      for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
+      // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
+      // not while it's held, since holding Start for 3 seconds turns some controllers off.
+      if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
       if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; pad(rep.b, kind); }
       if (rep.b && !now[rep.b]) rep.b = null;
       held[k] = now;
     }
+    menuMissed = false;
+    // A controller that's gone takes what it held with it: its place in the list can come back
+    // (for it, turned on again, or another) with nothing held.
+    for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; }
   }
   padsAnswer.then((off) => { if (!off) pollPads(); });
 
