@@ -1,0 +1,5 @@
+[env]
+# aws-lc (rustls, for ech.rs) starts on first use instead of before main(), so the launcher can keep a
+# player's OPENSSL_ia32cap away from it first (src-tauri/src/crypto_start.rs, #1055). Here, not in CI,
+# so every build gets it: releases, packages, `npm run dev` and `cargo test`.
+AWS_LC_SYS_CFLAGS = "-DBORINGSSL_NO_STATIC_INITIALIZER"
