@@ -869,7 +869,8 @@ with Show Game Names on (each game still shows its game's name), and Big Picture
 text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
 or as project art) shows its games' covers instead. Its page shows an About only when the website
 sets one for the release, never a Wikipedia article, which would be about one of its games; each game
-has its own About on its page.
+has its own About on its page. A release with no About is also not matched by series in More Like This;
+its tags, genre and console still count.
 
 ```json
 "games": [
