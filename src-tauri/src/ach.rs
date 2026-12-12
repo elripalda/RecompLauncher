@@ -856,10 +856,6 @@ struct Pipe {
     waiting: [tokio::net::windows::named_pipe::NamedPipeServer; 2],
 }
 
-/// The two waiting, and the one being read.
-#[cfg(windows)]
-const PIPE_INSTANCES: usize = 3;
-
 #[cfg(windows)]
 impl Pipe {
     fn open(name: String) -> std::io::Result<Pipe> {
@@ -867,8 +863,11 @@ impl Pipe {
         Ok(Pipe { name, waiting })
     }
 
+    /// No limit on instances: one that's dropped stays open until its cancelled read or wait has
+    /// finished, so a tight limit turned the next one away (all pipe instances are busy). There are
+    /// only ever as many as clients have come, and first_pipe_instance keeps the name ours.
     fn instance(name: &str, first: bool) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
-        tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(first).max_instances(PIPE_INSTANCES).create(name)
+        tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(first).create(name)
     }
 
     /// The next connection. A new instance waits in its place before it's handed over, so a game
