@@ -2015,6 +2015,8 @@
  "Screensaver": "Protector de pantalla",
  "Your games' art in 4K when nothing's been pressed for a while": "El arte de tus juegos en 4K cuando no se presiona nada por un rato",
  "Press any button": "Presiona cualquier botón",
+ "Cover Size": "Tamaño de portadas",
+ "How big the covers are in the Library grid": "Qué tan grandes se ven las portadas en la cuadrícula de la biblioteca",
  "What happened, and when? (For example: crashes after the intro on the first level.)": "¿Qué pasó y cuándo? (Por ejemplo: se cierra después de la intro del primer nivel.)",
  "Attach the Game's Log": "Adjuntar el registro del juego",
  "Only the game's developer sees the log.": "Solo el desarrollador del juego ve el registro.",

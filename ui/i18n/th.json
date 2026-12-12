@@ -2020,6 +2020,8 @@
  "Screensaver": "สกรีนเซฟเวอร์",
  "Your games' art in 4K when nothing's been pressed for a while": "ภาพเกมของคุณแบบ 4K เมื่อไม่มีการกดอะไรสักพัก",
  "Press any button": "กดปุ่มใดก็ได้",
+ "Cover Size": "ขนาดหน้าปก",
+ "How big the covers are in the Library grid": "ขนาดของหน้าปกในตารางคลัง",
  "That setting isn't a slider.": "การตั้งค่านี้ไม่ใช่แถบเลื่อน",
  "That isn't a number.": "นั่นไม่ใช่ตัวเลข",
  "This goes with your review": "แนบไปกับรีวิวของคุณ",

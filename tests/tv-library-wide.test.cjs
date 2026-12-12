@@ -26,7 +26,7 @@ function library(view, games) {
     coverLabelPush: () => '', coverLabel: () => '[label]', devOf: () => null, TICK: () => '', pct: () => 0,
     stageSize: () => [1920, 1080], evenCols: (n, w, min, gap) => Math.max(1, Math.floor((w + gap) / (min + gap))),
   });
-  vm.runInContext([line('const wideArt = '), line('const gridArt = '), fnTv('poster'), fnTv('grid'), fnTv('libView')].join('\n'), c);
+  vm.runInContext([line('const wideArt = '), line('const gridArt = '), line('const COVER_MIN = '), line('const coverMin = '), fnTv('poster'), fnTv('grid'), fnTv('libView')].join('\n'), c);
   c.list = games;
   return vm.runInContext('libView(list)', c);
 }
