@@ -4021,15 +4021,12 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn the_pipe_takes_a_game_that_looks_at_it_first() {
-        // A connection's first line; connections without one (a look, a game that went) are skipped.
-        async fn first_line(pipe: &mut Pipe) -> Value {
+        // The next message from the launcher's side that fits.
+        async fn until(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Value>, fits: impl Fn(&Value) -> bool) -> Value {
             loop {
-                let conn = pipe.next().await.unwrap();
-                let mut r = tokio::io::BufReader::new(conn);
-                let mut b = Vec::new();
-                read_line(&mut r, &mut b).await.unwrap();
-                if !b.is_empty() {
-                    return serde_json::from_slice(&b).unwrap();
+                let v = rx.recv().await.unwrap();
+                if fits(&v) {
+                    return v;
                 }
             }
         }
@@ -4041,16 +4038,40 @@ mod tests {
             assert!(key.is_none());
             // Godot's FileAccess.open looks at the path first: on a pipe this connects and leaves.
             let path = windows::core::HSTRING::from(name.as_str());
-            let _ = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(&path) };
+            let look = || {
+                let _ = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(&path) };
+            };
+            // The game can start before the launcher first waits for it.
+            look();
             let mut game = ClientOptions::new().open(&name).expect("an instance still waits after the look");
             game.write_all(b"{\"t\":\"hello\",\"sdk\":1}\n").await.unwrap();
-            assert_eq!(first_line(&mut pipe).await["t"], "hello");
-            // The game goes and comes back: it gets in again, looking first again.
+            // The launcher's side, as serve has it: it waits, reads a connection's lines until the
+            // connection goes, and waits again.
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+            tokio::spawn(async move {
+                loop {
+                    tx.send(json!({"waiting": true})).unwrap();
+                    let mut r = tokio::io::BufReader::new(pipe.next().await.unwrap());
+                    loop {
+                        let mut b = Vec::new();
+                        // A pipe whose client left can read as an error rather than an end.
+                        if !matches!(read_line(&mut r, &mut b).await, Ok(n) if n > 0) {
+                            break;
+                        }
+                        tx.send(serde_json::from_slice(&b).unwrap()).unwrap();
+                    }
+                    tx.send(json!({"gone": true})).unwrap();
+                }
+            });
+            assert_eq!(until(&mut rx, |v| v["t"] == "hello").await["sdk"], 1);
+            // The game goes, and once the launcher waits again it comes back, looking first again.
             drop(game);
-            let _ = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(&path) };
+            until(&mut rx, |v| v["gone"] == true).await;
+            until(&mut rx, |v| v["waiting"] == true).await;
+            look();
             let mut again = ClientOptions::new().open(&name).expect("an instance waits for a reconnect");
             again.write_all(b"{\"t\":\"hello\",\"sdk\":2}\n").await.unwrap();
-            assert_eq!(first_line(&mut pipe).await["sdk"], 2);
+            assert_eq!(until(&mut rx, |v| v["t"] == "hello").await["sdk"], 2);
         });
     }
 
