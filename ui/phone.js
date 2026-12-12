@@ -58,7 +58,9 @@
     bold: () => ui().phone_bold === true,
     solid: () => ui().phone_solid === true,
     theme: () => (ui().theme === 'light' ? 'light' : ui().oled ? 'oled' : 'dark'),
-    libview: () => (ui().phone_libview === 'list' ? 'list' : 'grid'),
+    // The Library's games: covers (grid), Grid art (wide) or a list. Home's rows: covers or Grid art.
+    libview: () => (['list', 'wide'].includes(ui().phone_libview) ? ui().phone_libview : 'grid'),
+    rows: () => (ui().phone_rows === 'wide' ? 'wide' : 'covers'),
     sort: () => (SORTS.some(([k]) => k === ui().phone_sort) ? ui().phone_sort : 'popular'),
     // A controller's first press in the phone layout: Ask (the default), switch to the controller
     // view (Big Picture), or keep the phone view and move around it with the controller.
@@ -97,6 +99,7 @@
   const ICON = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     catalog: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    wide: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/>',
     library: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     downloads: '<path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/>',
@@ -181,6 +184,10 @@
   const pageArt = (a) => heroUrl(a, a && a.hero ? screenW() : 60);
   // With Console Labels on Covers, the console's band across the top, as on a real game box. A band
   // the site marks to push the art down sits above the picture rather than over its top (app.js).
+  // Grid art: the website's wide picture of a game (920x430, its title in it), for wide tiles. A game
+  // without one shows its background with its name over it (not with Covers Only on).
+  const gridUrl = (a, css = 240) => (a && a.grid ? media(sharpOf(a.grid, css)) : '');
+  const wideBox = (a, cls = '', css = 240) => { const g = gridUrl(a, css); return `<span class="ph-cover wide ${cls}"><i>${esc(a.name)}</i>${img(g || heroUrl(a, css))}${g || ui().hide_names ? '' : `<b class="cap" dir="auto">${esc(a.name)}</b>`}${easyDot(a)}</span>`; };
   const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
   // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
   // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
@@ -332,7 +339,7 @@
     return `<svg class="ph-ring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle class="tr" cx="${sz / 2}" cy="${sz / 2}" r="${r}"/><circle class="pr" data-pr="${esc(id)}" data-c="${c}" cx="${sz / 2}" cy="${sz / 2}" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg>`;
   };
 
-  const card = (a, sub) => `<button type="button" class="ph-gcard ph-press" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${coverBox(a)}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
+  const card = (a, sub, wide) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${wide ? wideBox(a) : coverBox(a)}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
   // The small button beside a game in a list, as an app store has it: Get installs right there,
   // Open starts the game, and a download shows its ring (a tap cancels it).
   function getBtn(a) {
@@ -407,7 +414,7 @@
   }
   function row(key, title, list, sub, more) {
     if (!list.length) return '';
-    return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null)).join('')}</div></section>`;
+    return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null, pref.rows() === 'wide')).join('')}</div></section>`;
   }
   // A row of Home and its See All page: its name, its games in order, and the line under each one.
   const verLine = (a) => esc(a.version ? verText(a.version) : '');
@@ -541,10 +548,10 @@
     if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && S.library[a.id].last_played && a.hero && !isBusy(a));
     const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(S.library[last.id]))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
-    const grid = pref.libview() === 'grid';
-    const tile = (a) => `<button type="button" class="ph-gcard ph-press" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
+    const view = pref.libview(), grid = view !== 'list', wide = view === 'wide';
+    const tile = (a) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 320) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
     const line = (a) => lrow(a, { sub: libLine(a) });
-    const games = mine.length ? `<div class="ph-libh" data-key="lh"><b>${esc(t('All Games'))} <span>${mine.length}</span></b><button type="button" class="ph-ibtn solid ph-press" data-act="libview" aria-label="${esc(t('Change View'))}">${ic(grid ? 'list' : 'library', 's')}</button></div>${grid ? `<div class="ph-grid" data-key="lg">${mine.map(tile).join('')}</div>` : mine.map(line).join('')}` : '';
+    const games = mine.length ? `<div class="ph-libh" data-key="lh"><b>${esc(t('All Games'))} <span>${mine.length}</span></b><div class="ph-libv" data-key="lv" role="group" aria-label="${esc(t('Library View'))}">${[['grid', 'library', t('Covers')], ['wide', 'wide', t('Wide')], ['list', 'list', t('List')]].map(([k, icon, name]) => `<button type="button" class="ph-ibtn${k === view ? ' on' : ''} ph-press" data-act="libview" data-v="${k}" aria-label="${esc(name)}" aria-pressed="${k === view}">${ic(icon, 's')}</button>`).join('')}</div></div>${grid ? `<div class="ph-grid${wide ? ' wide' : ''}" data-key="lg">${mine.map(tile).join('')}</div>` : mine.map(line).join('')}` : '';
     const later = savedList.length ? `<div class="ph-libh" data-key="sh"><b>${esc(t('Saved for Later'))} <span>${savedList.length}</span></b></div>${savedList.map((a) => lrow(a)).join('')}` : '';
     return jump + games + later;
   }
@@ -839,7 +846,9 @@
         ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
         ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}`) + panel('menu', t('Menu Bar'), `<div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
         ${Object.keys(TABS).map(tabRow).join('')}`),
-      covers: () => panel('covers', '', `${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
+      covers: () => panel('covers', '', `${srow(t('Home Rows'), t('Covers, or each game\'s wide Grid picture'), `<div class="ph-pick" style="width:150px">${seg('rows', [esc(t('Covers')), esc(t('Wide'))], pref.rows() === 'wide' ? 1 : 0)}</div>`)}
+        ${srow(t('Library View'), t('Covers, wide Grid pictures, or a list'), `<div class="ph-pick" style="width:204px">${seg('libview', [esc(t('Covers')), esc(t('Wide')), esc(t('List'))], ['grid', 'wide', 'list'].indexOf(pref.libview()))}</div>`)}
+        ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
         ${srow(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), sw('gnames', !!ui().game_names))}
         ${srow(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), sw('gmedia', !!ui().game_media))}`),
@@ -2477,7 +2486,7 @@
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
       case 'sort': return sortSheet();
       case 'sort-pick': await save('phone_sort', b.dataset.k); P.allN = ALL_STEP; return drawView('catalog');
-      case 'libview': await save('phone_libview', pref.libview() === 'grid' ? 'list' : 'grid'); return drawView('library');
+      case 'libview': { const v = b.dataset.v; if (!v || v === pref.libview()) return; buzz(); await save('phone_libview', v === 'grid' ? null : v); return drawView('library'); }
       case 'signin': return window.signIn && window.signIn(false);
       case 'signup': return window.signIn && window.signIn(true);
       case 'signout': if (typeof signOut === 'function') await signOut(); return refresh();
@@ -2684,6 +2693,8 @@
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawSettings(); }
+    if (key === 'rows') { await save('phone_rows', i ? 'wide' : null); return drawView('home'); }
+    if (key === 'libview') { await save('phone_libview', [null, 'wide', 'list'][i] || null); return drawView('library'); }
   }
 
   let dragged = false, pressed = false, hold = 0;
@@ -3038,7 +3049,14 @@
     const p = padArt(ui().tv_glyphs || (typeof padKind === 'function' ? padKind() : S.padKind) || 'xbox', n);
     return `<i class="glyph" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
-  const bpCover = (a, key, sub) => `<button type="button" class="ph-bpc ph-press" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
+  // Big Picture's Home Row and Library View, shared with the full Big Picture mode: Wide shows each
+  // game's Grid art.
+  const bpDockWide = () => ui().tv_dock === 'wide';
+  const BP_VIEWS = ['', 'wide', 'flow'];
+  const bpView = () => (BP_VIEWS.includes(ui().tv_view) ? ui().tv_view || '' : '');
+  const BP_VIEW_NAME = { '': N_('Covers'), wide: N_('Wide'), flow: N_('Cover Flow') };
+  const BP_VIEW_ICON = { '': 'library', wide: 'wide', flow: 'layers' };
+  const bpCover = (a, key, sub, wide) => `<button type="button" class="ph-bpc ph-press${wide ? ' wide' : ''}" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 300) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
   function bpInfo(a, full) {
     const id = esc(a.id), lib = S.library[a.id];
     const tags = (a.origin ? `<span class="ph-tag lt">${esc(conName(a))}</span>` : '') + (GENRES[a.genre] ? `<span class="ph-tag dark">${esc(t(GENRES[a.genre]))}</span>` : '') + (stateOf(a) === 'update' ? `<span class="ph-tag acc">${esc(t('Update Ready'))}</span>` : '');
@@ -3072,14 +3090,15 @@
       ['new', t('Just Added'), [...all].sort(byNew), null],
       ['pop', t('Popular on Android'), [...all].sort(byDl), null],
     ];
-    return rows.filter((r) => r[2].length).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a))).join('')}</div></section>`).join('');
+    return rows.filter((r) => r[2].length).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a), bpDockWide())).join('')}</div></section>`).join('');
   }
   function bpHome() {
     const sh = bpShelf();
     if (!sh.length) return `<div class="ph-bpnone" data-key="none">${S.listGate ? gate() : `<span class="ph-spin"></span><span>${esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('Loading…'))}</span>`}</div>`;
     if (!sh.some((a) => a.id === bp.focus)) bp.focus = sh[0].id;
-    const shelf = sh.map((a) => `<button type="button" class="ph-press${a.id === bp.focus ? ' f' : ''}" data-bp="focus" data-id="${esc(a.id)}" data-key="s:${esc(a.id)}" aria-label="${esc(a.name)}">${coverBox(a, '', '', 180)}</button>`).join('');
-    return `<div class="ph-bpscroll home" data-key="home"><section class="ph-bphero" data-key="hero">${bpInfo(appOf(bp.focus))}<div class="ph-bpshelf" data-key="shelf">${shelf}</div></section><div class="ph-bprows" data-key="rows">${bpRows()}</div></div>`;
+    const wide = bpDockWide();
+    const shelf = sh.map((a) => `<button type="button" class="ph-press${a.id === bp.focus ? ' f' : ''}" data-bp="focus" data-id="${esc(a.id)}" data-key="s:${esc(a.id)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, '', 300) : coverBox(a, '', '', 180)}</button>`).join('');
+    return `<div class="ph-bpscroll home" data-key="home"><section class="ph-bphero" data-key="hero">${bpInfo(appOf(bp.focus))}<div class="ph-bpshelf${wide ? ' wide' : ''}" data-key="shelf">${shelf}</div></section><div class="ph-bprows" data-key="rows">${bpRows()}</div></div>`;
   }
   // Library and Catalog: covers in a grid, a few rows at a time. The Catalog narrows by console or
   // by a search.
@@ -3088,8 +3107,8 @@
     const list = bpGrid(), shown = list.slice(0, bp.n);
     let head = '';
     if (lib) {
-      const n = Object.keys(S.library).length, flow = flowOn();
-      const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(flow ? 'layers' : 'library', 's')}${esc(flow ? t('Cover Flow') : t('Grid'))}</button>`;
+      const n = Object.keys(S.library).length, flow = flowOn(), v = bpView();
+      const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(BP_VIEW_ICON[v], 's')}${esc(t(BP_VIEW_NAME[v]))}</button>`;
       head = `<div class="ph-bphead" data-key="lh"><h2>${esc(t('Library'))}</h2><span class="ph-mut">${esc(tn(n, '1 game', '{n} games'))}</span>${list.length ? `<span class="ph-grow"></span>${view}` : ''}</div>`;
       if (flow && list.length) return bpFlowHTML(list, head);
     } else {
@@ -3101,7 +3120,8 @@
     const none = lib ? t('Your games show up here once you install one.') : pool().length ? t('Nothing matches that.') : t('Loading…');
     const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
-    return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a))).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
+    const wide = lib && bpView() === 'wide';
+    return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid${wide ? ' wide' : ''}" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a), wide)).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
   }
   // Library as Cover Flow (Library View, shared with the full Big Picture mode): the covers in a row
   // turned toward the one in the middle, its name under it and its art behind. Only transforms move.
@@ -3328,7 +3348,8 @@
       ${head('look', t('Look'))}
       ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
       ${head('covers', t('Covers and Names'))}
-      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', flowOn() ? t('Cover Flow') : t('Grid'))}
+      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', t(BP_VIEW_NAME[bpView()]))}
+      ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
       ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
       ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
       ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
@@ -3643,7 +3664,8 @@
       case 'player': if (window.achTV && window.achTV.isMine(d.id)) return; buzz(); bp.pback = bp.f; bp.player = d.id; bp.f = ''; return bpDraw();
       // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.
       case 'flow': if (performance.now() - (bp.swiped || 0) < 350) return; return d.id === bp.flow ? bpGame(d.id) : bpFlowGo(Number(d.i));
-      case 'libview': buzz('tab'); await save('tv_view', flowOn() ? null : 'flow'); return bpDraw();
+      case 'libview': { buzz('tab'); const v = BP_VIEWS[(BP_VIEWS.indexOf(bpView()) + 1) % BP_VIEWS.length]; await save('tv_view', v || null); return bpDraw(); }
+      case 'dockview': buzz('tab'); await save('tv_dock', bpDockWide() ? null : 'wide'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).
       case 'sort': {

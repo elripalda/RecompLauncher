@@ -695,6 +695,7 @@ body.phone-on .signin-qr{display:none}
 /* Web engines from before 2021 don't know aspect-ratio: the same shapes, the older way. */
 @supports not (aspect-ratio:1){
   .ph-cover{height:0;padding-top:150%}
+  .ph-cover.wide{padding-top:46.74%}
   .ph-con img{height:87px}
   .ph-cons.list .ph-con img{height:93px}
   .ph-wall .c img{height:177px}
@@ -892,6 +893,26 @@ body #phone.ph-lite .ph-bp .ph-bpshade,body #phone.ph-solid .ph-bp .ph-bpshade{-
   .ph-bpshelf button{width:84px}
   .ph-bpshelf button.f{width:108px}
   .ph-bpline .ph-bpc{width:110px}
+}
+/* Grid art: a game's wide picture (920x430, its title in it), in Home's rows, the Library and Big
+   Picture's shelf, rows and Library. A game without one: its background with its name along the foot. */
+.ph-cover.wide{aspect-ratio:920/430;border-radius:12px}
+.ph-cover.wide .cap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:20px 10px 8px;font:700 12.5px/1.2 var(--ff);color:#F4F8FC;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.78));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph-gcard.wide{width:208px}
+.ph-grid.wide{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:16px 12px}
+.ph-grid.wide .ph-gcard.wide{width:auto}
+.ph-libv{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--p3)}
+.ph-libv .ph-ibtn{width:36px;height:32px;color:var(--mut);transition:background 260ms,color 260ms}
+.ph-libv .ph-ibtn.on{background:var(--fg);color:var(--bg)}
+.ph-bpline .ph-bpc.wide{width:180px}
+.ph-bpshelf.wide button{width:148px}
+.ph-bpshelf.wide button.f{width:190px}
+.ph-bpshelf.wide button .ph-cover{border-radius:10px}
+.ph-bpgrid.wide{grid-template-columns:repeat(auto-fill,minmax(188px,1fr))}
+@container ph-bp (min-height:500px){
+  .ph-bpline .ph-bpc.wide{width:212px}
+  .ph-bpshelf.wide button{width:176px}
+  .ph-bpshelf.wide button.f{width:224px}
 }
 /* A game's page: the game and its facts on the first screen, then what players say, what it is,
    its README, notes and updates, its achievements and more like it. */
