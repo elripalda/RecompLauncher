@@ -31,7 +31,7 @@ test('Settings > General has a Make Achievements row under Community, with or wi
       tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
       LANGS: [['en', 'English']], systemLang: () => 'en', langName: () => 'English',
       SET_SECTIONS: [['about', 'About']], SET_ICONS: {}, DL_LIMITS: [0], OS_NAME: { windows: 'Windows' },
-      okMark: () => '', ownedGames: () => [], homePinned: () => false, bgMode: () => '', setClock: () => {},
+      okMark: () => '', ownedGames: () => [], homePinned: () => false, bgMode: () => '', ownBg: () => '', setClock: () => {},
       autoInstall: () => false, autoUpdateAll: () => false, verName: String, discordUrl: () => discord,
       SUPPORT: 'https://recomplauncher.com/support', SITE: 'https://recomplauncher.com', HEART: '', DISCORD: '',
       starBanner: () => '',

@@ -23,18 +23,27 @@ const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  }
 // Each row: what its choices save, in the order they're shown, and how to set or read the value.
 const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
-  libview: { vals: ['', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  libview: { vals: ['', 'wide', 'list', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  casecolor: { vals: ['', 'blue'], set: (s, v) => { s.ui.tv_case = v; }, get: (s) => s.ui.tv_case || '' },
+  covsize: { vals: ['small', '', 'large'], set: (s, v) => { s.ui.tv_covers = v; }, get: (s) => s.ui.tv_covers || '' },
+  bare: { vals: [false, true], set: (s, v) => { s.ui.hide_names = v; }, get: (s) => !!s.ui.hide_names },
+  // Only on the page while the Library is in Cover Flow.
+  flowlay: { vals: ['', 'flat', 'arc'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_flow = v; }, get: (s) => s.ui.tv_flow || '' },
+  flowmot: { vals: ['', 'snap', 'ease'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_motion = v; }, get: (s) => s.ui.tv_motion || '' },
+  flowdet: { vals: ['', 'pill'], set: (s, v) => { s.ui.tv_view = 'flow'; s.ui.tv_details = v; }, get: (s) => s.ui.tv_details || '' },
   theme: {
     vals: ['', 'oled', 'light'],
     set: (s, v) => { s.ui.theme = v === 'light' ? 'light' : ''; s.ui.oled = v === 'oled'; },
     get: (s) => (s.ui.theme === 'light' ? 'light' : s.ui.oled ? 'oled' : ''),
   },
   homeview: { vals: ['', 'pinned'], set: (s, v) => { s.ui.tv_home = v; }, get: (s) => s.ui.tv_home || '' },
-  bgmode: { vals: ['', 'grid', 'drift', 'art'], set: (s, v) => { s.ui.tv_bg = v; }, get: (s) => s.ui.tv_bg || '' },
+  bgmode: { vals: ['', 'grid', 'drift', 'art', 'pic'], set: (s, v) => { s.ui.tv_bg = v; if (v === 'pic') s.ui.tv_bg_file = '/data/covers/backdrop/backdrop-1.jpg'; }, get: (s) => s.ui.tv_bg || '' },
   dockview: { vals: ['', 'wide'], set: (s, v) => { s.ui.tv_dock = v; }, get: (s) => s.ui.tv_dock || '' },
+  accent: { vals: ['', 'teal', 'purple', 'orange', 'pink'], set: (s, v) => { s.ui.tv_accent = v; }, get: (s) => s.ui.tv_accent || '' },
   glyphs: { vals: ['', 'xbox', 'ps', 'nintendo', 'steam'], set: (s, v) => { s.ui.tv_glyphs = v; }, get: (s) => s.ui.tv_glyphs || '' },
   clock: { vals: ['', '12', '24'], set: (s, v) => { s.ui.clock = v; }, get: (s) => s.ui.clock || '' },
   hidename: { vals: ['', 'always', 'never'], set: (s, v) => { s.hide_name = v; }, get: (s) => s.hide_name || '' },
+  saver: { vals: ['', '5', '10', '30'], set: (s, v) => { s.ui.tv_saver = v; }, get: (s) => s.ui.tv_saver || '' },
 };
 
 // Just enough of a page for the handler: a row (button) with its label and its choices.
@@ -78,12 +87,14 @@ function bigPicture() {
     saveUi: async (p) => { saves.push(p); c.S.settings.ui = { ...c.S.settings.ui, ...p }; },
     saveSettings: async (p) => { saves.push(p); Object.assign(c.S.settings, p); },
     draw: () => {}, setTone: () => {}, focus: () => {},
+    // Backdrop: Your Picture with none kept yet asks for one: the player picks a picture.
+    pickFile: async () => '/home/me/Pictures/wall.jpg', invoke: async () => '/data/covers/backdrop/backdrop-2.jpg', fail: (e) => { throw e; },
     $$: (sel, el) => (sel === '.tv-seg > span' ? el.segs : []),
     root: { addEventListener: (type, f) => { if (type === 'click') onClick = f; } },
   });
   vm.runInContext(line(app, 'const HIDE_NAME =') + line(app, 'const HIDE_NAME_NOTE =') + line(app, 'const clockSample ='), c);
-  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + upTo(tv, 'const langName =', '\n  };'), c);
-  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
+  vm.runInContext(line(tv, 'const homePinned =') + line(tv, 'const bgMode =') + line(tv, 'const ownBg =') + line(tv, 'const bgModes =') + upTo(tv, 'const langName =', '\n  };') + upTo(tv, 'const FLOW_LAY =', '\n  };') + line(tv, 'const flowLayKey =') + line(tv, 'const flowMotion =') + line(tv, 'const flowDet ='), c);
+  vm.runInContext(['hideNameItem', 'clockRow', 'pageSettings', 'pageCustom', 'pickBackdrop', 'segStep', 'activate'].map((n) => fn(tv, n, '  ')).join('\n'), c);
   vm.runInContext(clickHandler, c);
   assert.equal(typeof onClick, 'function');
   return {
@@ -92,17 +103,20 @@ function bigPicture() {
     row(act, i) {
       c.S.settings = { ui: {} };
       ROWS[act].set(c.S.settings, ROWS[act].vals[i]);
-      const el = rowElements(c.pageSettings())[act];
-      assert.ok(el, `${act} row is on the Settings page`);
+      // Settings, or its Customization page (the look rows).
+      const el = rowElements(c.pageSettings() + c.pageCustom())[act];
+      assert.ok(el, `${act} row is on the Settings or Customization page`);
       saves.length = 0; sounds.length = 0;
       return el;
     },
-    click: (target) => onClick({ target, stopPropagation() {} }),
+    // The click handler doesn't wait for what it starts; a choice that first asks for a file
+    // (Backdrop: Your Picture) saves once the picker answers.
+    click: async (target) => { onClick({ target, stopPropagation() {} }); await new Promise((r) => setImmediate(r)); },
     now: (act) => ROWS[act].get(c.S.settings),
   };
 }
 
-test('all nine rows are drawn with their choices, the saved one lit', () => {
+test('all ten rows are drawn with their choices, the saved one lit', () => {
   const bp = bigPicture();
   for (const [act, { vals }] of Object.entries(ROWS)) {
     for (let i = 0; i < vals.length; i++) {
@@ -125,7 +139,7 @@ test('a tap on a choice saves that choice, from any choice', async () => {
         assert.equal(bp.saves.length, 1, what);
         assert.equal(bp.now(act), vals[j], what);
         // Drawn again, the tapped choice is the lit one.
-        const lit = vm.runInContext('pageSettings()', bp.c);
+        const lit = vm.runInContext('pageSettings() + pageCustom()', bp.c);
         assert.equal(rowElements(lit)[act].segs.findIndex((s) => s.classList.contains('on')), j, what);
       }
     }

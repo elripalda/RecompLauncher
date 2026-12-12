@@ -12,7 +12,10 @@ test('each row of Home has its own See All list', () => {
   const home = body('viewHome');
   assert.doesNotMatch(home, /data-tab="catalog">\$\{esc\(t\('See All'\)\)\}/);
   assert.match(home, /data-sub="list" data-k="\$\{k\}"/);
-  assert.match(home, /\['popular', 'easy', 'updated', 'new'(, 'played')?\]\.map/);
+  // The rows come in the player's order (Settings, Home Rows), each list row with its See All.
+  assert.match(home, /\$\{shownRows\('home'\)\.map\(\(k\) => \{/);
+  assert.match(home, /const L = rowList\(k\);\n        return row\(k, L\.name, L\.list, L\.sub, seeAll\(k\)\);/);
+  assert.match(phone, /home: \['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres'\]/);
 });
 
 test('the lists are the rows themselves, in the same order', () => {

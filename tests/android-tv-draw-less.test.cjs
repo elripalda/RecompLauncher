@@ -8,13 +8,14 @@ const vm = require('node:vm');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
-const cellLine = tv.split('\n').find((l) => l.includes('return `<div class="tv-cell">${a.cover && !android()'));
+// The glow's picture is the cover (or, with Grid art, the picture the tile shows: pic).
+const cellLine = tv.split('\n').find((l) => /return `<div class="tv-cell">\$\{(?:a\.cover|pic) && !android\(\)/.test(l));
 
 function cell(os) {
   const c = vm.createContext({ S: { os }, cssUrl: String, media: String, thumbOf: (x) => x });
   c.android = () => c.S.os === 'android';
-  const aura = cellLine.match(/\$\{a\.cover && !android\(\) \? (`<span class="aura"[^`]*`) : ''\}/)[1];
-  vm.runInContext(`this.f = (a) => a.cover && !android() ? ${aura} : ''`, c);
+  const [, has, aura] = cellLine.match(/\$\{(a\.cover|pic) && !android\(\) \? (`<span class="aura[^`]*`) : ''\}/);
+  vm.runInContext(`this.f = (a) => { const pic = a.cover, wide = false; return ${has} && !android() ? ${aura} : ''; }`, c);
   return c.f({ cover: 'c.jpg' });
 }
 

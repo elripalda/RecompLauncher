@@ -41,7 +41,7 @@ test('the phone\'s Big Picture has every section of the big-screen one', () => {
   const tabs = phone.match(/const BP_TABS = \[(.*)\];/)[1];
   for (const k of ['home', 'library', 'catalog', 'downloads', 'ach', 'settings']) assert.match(tabs, new RegExp(`'${k}'`));
   const html = slice(phone, '  function bpHTML()', '  // The focused game\'s art fades in');
-  for (const f of ['bpHome()', 'bpDownloads()', 'bpAch()', 'bpSettings()', 'bpGridHTML()', 'bpGameHTML(']) assert.ok(html.includes(f), f);
+  for (const f of ['bpHome()', 'bpDownloads()', 'bpAch()', 'bpSettings(', 'bpGridHTML()', 'bpGameHTML(']) assert.ok(html.includes(f), f);
   // LB and RB go round all six.
   assert.match(phone, /bpTab\(\(bp\.tab \+ \(b === 'rb' \? 1 : BP_TABS\.length - 1\)\) % BP_TABS\.length\)/);
 });
@@ -76,9 +76,8 @@ test('reviews: written in the phone\'s own sheet, read on the page, and asked ab
 });
 
 test('Settings: Accessibility between Storage and About, Optimization mode, Refresh Catalog and Check for Game Updates', () => {
-  const set = slice(phone, '  function viewSettings()', '  const VIEW = {');
-  const at = (k) => set.indexOf(`data-key="${k}"`);
-  assert.ok(at('stor') < at('ease') && at('ease') < at('about'));
+  const set = slice(phone, '  const SET_GROUPS = [', '  const VIEW = {');
+  assert.match(set, /SET_SPLIT = \[\['look', 'covers', 'bp'\], \['cat', 'stor'\], \['ease', 'help', 'about'\]\]/);
   assert.match(set, /t\('Optimization Mode'\)/);
   assert.doesNotMatch(phone, /t\('Performance mode'\)/);
   assert.match(set, /t\('Hide AI-assisted Recomps'\)/);

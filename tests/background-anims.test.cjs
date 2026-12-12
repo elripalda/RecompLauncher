@@ -180,7 +180,7 @@ function enterWith({ away = false, hidden = false, held = [] } = {}) {
     remove: (...cs) => cs.forEach((c) => classes.delete(c))
   } };
   const c = vm.createContext({
-    S: { away }, document: { hidden }, getComputedStyle: () => ({ animationName: 'none' }),
+    S: { away }, document: { hidden, body: { classList: { contains: () => false } } }, getComputedStyle: () => ({ animationName: 'none' }),
     $$: (sel) => (sel === '.g-body > .stack, .g-body .bars i' ? held : [])
   });
   vm.runInContext(entrance + enterStill, c);

@@ -940,7 +940,8 @@ function index() {
   return IDX;
 }
 // The pictures Customize changes, and where a catalog object keeps its own while another shows.
-const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon']];
+// Grid is the website's wide picture (920x430, the game's title in it), for wide tiles.
+const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon'], ['grid', '_grid']];
 // What a game's versions share: the name, description and pictures the player set for every
 // version (Customize's "every version" box) are kept under this key, so versions the catalog adds
 // later look the same too.
@@ -990,11 +991,17 @@ function applyCover(a, id) {
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
+  // The player's own background or logo (Customize), for this version or every one.
+  const shared = (gk && (S.arts || {})[gk]) || {};
+  const mine = (k) => own[k + '_file'] || shared[k + '_file'];
   for (const [k, stash] of ART_KINDS) {
     const f = own[k + '_file'];
     // The field itself holds the game's picture: anything else shown is stashed over it.
     const native = gameArt(a, k);
-    const want = f ? 'local:' + f : usualArt(a, k);
+    let want = f ? 'local:' + f : usualArt(a, k);
+    // The catalog's Grid picture gives way to the player's own background or logo: wide tiles are
+    // made from theirs, as before.
+    if (k === 'grid' && !String(want || '').startsWith('local:') && (mine('hero') || mine('logo'))) want = '';
     if (want === native) { if (a[stash] !== undefined) { a[k] = a[stash]; delete a[stash]; } continue; }
     if (a[stash] === undefined) a[stash] = a[k] || '';
     a[k] = want;
@@ -1222,8 +1229,18 @@ function status(a) {
   if (inst && S.updates[rid]) return 'update';
   if (inst) return 'installed';
   if (a.soon) return 'soon';
-  if (!forOS(a)) return 'nobuild';
+  // Android: a game this phone can't run (too old an Android, another kind of processor) has no
+  // version for it either. The core decides (catalog.rs android_needs); never set on a PC.
+  if (!forOS(a) || a.android_needs) return 'nobuild';
   return 'get';
+}
+// What a game without a version for this system says in place of Install: on Android, why this
+// phone can't run the one it has.
+function noBuildText(a) {
+  const n = a && a.android_needs;
+  if (n && n.android) return tf('Needs Android {version} or Newer', { version: n.android });
+  if (n && n.abi) return t('Not Made for This Phone');
+  return tf('No {os} version yet', { os: OS_NAME[S.os] || 'Android' });
 }
 
 // ---------- pieces ----------
@@ -1386,9 +1403,14 @@ function poster(a, mine, inst, wide, w, rank, move, inPack) {
   const down = (h) => (rank ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
+  // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
+  // title in it, so the tile needs nothing drawn over it.
+  if (wide && a.grid) {
+    return `<div class="poster wide wgridp${lb ? ' local' : ''}"><span class="ph"></span><img class="wgrid" src="${esc(media(thumbOf(a.grid, 640)))}" alt="" loading="lazy" decoding="async">${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
+  }
   if (wide) {
-    // A wide tile: the game's art, blurred and darkened, with its logo in the middle (its name
-    // when there's no logo).
+    // A game with no Grid picture yet: its art, blurred and darkened, with its logo in the middle
+    // (its name when there's no logo).
     const art = a.hero || a.cover, logo = a.logo;
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(a.name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(a.name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
@@ -1595,7 +1617,7 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
     case 'update': return b('main', 'install', esc(t('Update')), DOWN) + extra(b('', 'play', esc(t('Play')), PLAY)) + more;
     case 'installed': return easyNotReady(a.id) ? b('main easy', 'setup', esc(t('Easy Setup')), DISC_S.replace(/14/g, '18')) + more : isServer(a) ? b('main', 'play', esc(t('Start Server')), PLAY) + more : size === 'big' && !lone && otherInstalled(a).length ? `<span class="split">${withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY))}<button type="button" class="btn ${size} main caret" data-act="play-pick" data-id="${id}" aria-label="${esc(t('Play another version'))}" title="${esc(t('Play another version'))}"><svg width="14" height="14" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span>` + more : withBuildLine(a, size, b('main', 'play', esc(t('Play')), PLAY)) + more;
     case 'soon': return (a.custom ? `<button type="button" class="btn ${size}" disabled>${esc(t('Coming soon'))}</button>` : isSaved(a.id) ? b('save-on', 'unsave', esc(t('Saved')), SAVE_ICON(18, true), wants()) : b('main', 'addlib', esc(t('Save')), SAVE_ICON(18), wants())) + more;
-    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] }))}</button>` + more;
+    case 'nobuild': return S.os === 'linux' && hasWindowsBuild(a) ? b('main', 'use-proton', esc(t('Play With Proton')), PLAY) + more : `<button type="button" class="btn ${size}" disabled>${esc(noBuildText(a))}</button>` + more;
     // Easy Setup games say so: one press installs it and asks for the player's copy. The size is
     // on the game page (Size), not on the button. Locate Installed is a square button like "…",
     // its name in the tooltip.
@@ -2408,6 +2430,8 @@ function stirred() {
   if (document.body.classList.contains('idle')) document.body.classList.remove('idle');
 }
 window.stirred = stirred;
+// When the player last did anything (Big Picture's screensaver goes by it).
+window.stirredAt = () => lastStir;
 for (const ev of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']) addEventListener(ev, stirred, { capture: true, passive: true });
 setInterval(() => {
   const idle = Date.now() - lastStir > IDLE_AFTER && !busyNow();
@@ -6303,15 +6327,22 @@ function scrollAnchor(main) {
   }
   return first;
 }
-// Going to a page plays its entrance, but not while the window is minimized or hidden: WebKit holds
-// an animation until the window can be seen again and plays it then, so the page came in late, as
-// the window came back. It's simply there instead.
+// Going to a page plays its entrance (`anim`, one of the enter classes in app.css), but not while
+// the window is minimized or hidden: WebKit holds an animation until the window can be seen again
+// and plays it then, so the page came in late, as the window came back. It's simply there instead.
+// Nor where the web view draws on the processor (cpu-draw): each block and tile that comes in moves
+// on a layer of its own, which the processor paints and puts together: opening a Library of 100
+// games held the window for 0.3 to 0.9 s, and even the whole page rising as one piece still held
+// frames for 70 to 100 ms.
 function playEntrance(main, anim) {
   main.classList.remove('enter', 'enter-game', 'enter-soft', 'enter-back');
   if (S.away || document.hidden) return enterStill(main);
+  if (document.body.classList.contains('cpu-draw')) return enterStill(main);
   // Flush styles (not layout) so the entrance animation restarts.
   getComputedStyle(main).animationName;
   main.classList.add(anim);
+  let i = 0;
+  for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
 }
 // A page that comes in without its entrance. A game page's columns and play time bars also come in
 // by themselves (app.css paneIn and growUp), so they're held still in their own style, which a
@@ -6347,8 +6378,6 @@ function render(keepScroll) {
   main.dataset.v = v;
   if (S.anim) {
     playEntrance(main, S.anim);
-    let i = 0;
-    for (const el of $$('.grid > .tile, .shotgrid > .shot', main)) el.style.setProperty('--i', Math.min(i++, 18));
     S.anim = null;
   }
   renderSide();

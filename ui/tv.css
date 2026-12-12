@@ -86,11 +86,28 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tv-btn.f,.tv-back.f,.tv-chip.f{transform:scale(1.04)}
 .tv-tab.f{box-shadow:0 0 0 3px var(--tvink,#F4F8FC),0 0 0 6px rgba(52,242,232,.6)!important}
 .tv-item.f{background:rgba(var(--tvinkrgb,244,248,252),.12);transform:translateX(6px)}
+/* Drawn on the processor (see app.css), anything that glides after the focus paints its part of
+   the window again on every frame: a move along the Library took half a second of frames of 0.2 s,
+   and with compositing off (Graphics Mode Safer) a move down Discover 0.6 s at 10 frames a second.
+   There the ring, the row, the page, the highlight under the tabs and the chips, the Settings panel
+   and the scroll rail are in their new place at once, and the focused game's glow is simply there.
+   The dock's cards mark their own glide important. A finger's fling keeps its glide: it's set on
+   the row or the page itself. */
+body.cpu-draw .tv-stage [data-f]{transition:none!important}
+body.cpu-draw .tv-row,body.cpu-draw .tv-scroll,body.cpu-draw .tv-tab-pill,body.cpu-draw .tv-chip-pill,body.cpu-draw .tv-setpanel,body.cpu-draw .tv-rail i{transition:none}
+body.cpu-draw .tv-cell:has(.tv-poster.f) .aura,body.cpu-draw .tv-setpanel.swap>*{animation:none}
 
 /* home: the hero, then rows */
 .tv-hero{min-height:calc(var(--H,1080px) - 124px - 92px - 380px);max-width:1160px;display:flex;flex-direction:column;justify-content:flex-end;gap:14px;padding-bottom:28px;transition:opacity .35s}
 .tv-hero.swap>*{animation:tv-in .38s cubic-bezier(.2,.8,.2,1) both}
 .tv-hero.swap>*:nth-child(2){animation-delay:.03s}.tv-hero.swap>*:nth-child(3){animation-delay:.06s}.tv-hero.swap>*:nth-child(4){animation-delay:.09s}
+/* Drawn on the processor (see app.css), the title block paints its whole area again on every frame:
+   its words rising in again at each stop along the dock, and the block fading out as the page leaves
+   the dock and back in as it returns. With compositing on, that added up to half a second of frames
+   of about 0.2 s to a move on Home. There the new words are simply there, and the block (with the
+   arrow under the dock) is gone or back at once. */
+body.cpu-draw .tv-hero,body.cpu-draw .tv-down{transition:none}
+body.cpu-draw .tv-hero.swap>*{animation:none}
 .tv-kick{font-size:18px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#34F2E8}
 .tv-h1{margin:0;font:800 semi-expanded 84px/1.02 Archivo,sans-serif;letter-spacing:-.03em;white-space:nowrap;overflow:hidden}
 .tv-meta{margin:0;font-size:24px;color:var(--tvsoft,#c9d3e0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -122,6 +139,32 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tv-row .tv-cell{width:212px;flex:none}
 .tv-poster{position:relative;width:100%;aspect-ratio:2/3;border-radius:20px;overflow:hidden;padding:0;border:0;background:var(--tvcard)}
 .tv-poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* The Library's Wide view: the Grid picture's own shape (920x430), so it shows whole. */
+.tv-poster.wide{aspect-ratio:920/430;border-radius:18px}
+/* Library View: List. The rows on the left, the panel with the game you're on beside them, kept in view while the list scrolls. */
+.tv-lview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.92fr);gap:44px;align-items:start}
+.tv-lcol{max-width:none}
+.tv-lrow{min-height:84px;padding:10px 22px 10px 12px}
+.tv-lrow .pic{flex:none;width:150px;aspect-ratio:920/430;border-radius:12px;overflow:hidden;background:var(--tvcard)}
+.tv-lrow .pic img{width:100%;height:100%;border-radius:0;object-fit:cover;display:block}
+.tv-lrow .tv-badge{position:static;flex:none}
+.tv-lbadge{flex:none;padding:5px 12px;border-radius:999px;font-size:15px;font-weight:700;color:var(--accink,#08101C);background:var(--acc,#34F2E8)}
+.tv-lpane{position:sticky;top:0;border-radius:30px;overflow:hidden;background:rgba(var(--tvrgb2),.78);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);backdrop-filter:blur(20px)}
+.tv-lpane .art{position:relative;aspect-ratio:920/430;background:var(--tvcard)}
+.tv-lpane .art>img:first-child{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tv-lpane .art::after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 40%,rgba(var(--tvrgb2),.95))}
+.tv-lpane .art .logo{position:absolute;left:32px;bottom:20px;max-width:58%;max-height:46%;object-fit:contain;object-position:left bottom;z-index:1;filter:drop-shadow(0 6px 18px rgba(0,0,0,.7))}
+.tv-lpane .art h3{position:absolute;left:32px;right:32px;bottom:18px;z-index:1;margin:0;font:700 semi-expanded 40px/1.1 Archivo,sans-serif}
+.tv-lpane .body{padding:18px 32px 32px;display:flex;flex-direction:column;gap:12px}
+.tv-lpane .kick{margin:0;color:var(--acc,#34F2E8);font-weight:800;letter-spacing:.14em;text-transform:uppercase;font-size:16px}
+.tv-lpane .tv-based{margin:0;font-size:20px}
+.tv-lpane .sum{margin:0;color:var(--tvmuted,#a7b3c4);font-size:19px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tv-lpane .facts{display:flex;gap:14px;margin-top:4px}
+.tv-lpane .facts span{flex:1;min-width:0;display:flex;flex-direction:column-reverse;gap:4px;padding:12px 16px;border-radius:16px;background:rgba(var(--tvinkrgb,244,248,252),.06);font-size:14px;color:var(--tvmuted,#a7b3c4);text-transform:uppercase;letter-spacing:.1em;font-weight:700}
+.tv-lpane .facts b{font-size:19px;color:var(--tvink,#F4F8FC);text-transform:none;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-lpane.swap .body,.tv-lpane.swap .art .logo,.tv-lpane.swap .art h3{animation:tv-soft .2s ease-out both}
+body.cpu-draw .tv-lpane.swap :is(.body,.logo,h3){animation:none}
+body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-stage .ph{position:absolute;inset:0;display:grid;place-items:center;padding:16px;text-align:center;font-weight:700;color:var(--tvdim,#8f9cb0);font-size:18px}
 .tv-name{font-size:19px;font-weight:700;white-space:nowrap;overflow:hidden;display:block;padding-left:2px}
 .tv-sub{font-size:16px;color:var(--tvdim,#8f9cb0);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:-6px;padding-left:2px}
@@ -234,6 +277,13 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tv-viewer img{max-width:calc(100% - 200px);max-height:calc(100% - 220px);border-radius:18px;box-shadow:0 30px 80px rgba(0,0,0,.6);animation:tv-pop .35s cubic-bezier(.2,.8,.2,1) both}
 .tv-viewer-bar{display:flex;align-items:center;gap:60px;font-size:21px;color:var(--tvsoft,#c9d3e0)}
 .tv-viewer-bar b{color:var(--tvink,#F4F8FC)}
+/* Drawn on the processor (see app.css), a sheet sliding in and the dim fading in under it paint the
+   whole window again on every frame: with compositing off (Graphics Mode Safer), a game's menu took
+   4 or 5 frames of 0.1 to 0.15 s to open. There a sheet (Easy Setup and the file browser are sheets
+   too; the browser's page and its Options come in again at every folder), a screenshot and the wait
+   for a key are simply there, and gone at once. */
+body.cpu-draw .tv-sheet,body.cpu-draw .tv-sheet-in,body.cpu-draw .tb-in,body.cpu-draw .tb-menu,body.cpu-draw .tv-viewer,body.cpu-draw .tv-viewer img,body.cpu-draw .tv-capture{animation:none}
+body.cpu-draw .tv-sheet.out,body.cpu-draw .tv-viewer.out{display:none}
 .tv-hints-inline{display:flex;gap:30px}
 .tv-hints-inline span{display:flex;align-items:center;gap:10px}
 .tv-hints-inline .glyph{color:var(--tvink,#F4F8FC)}
@@ -308,6 +358,16 @@ body.still .tv-boot *{animation-duration:.01s!important;animation-delay:0s!impor
 @keyframes rl-rise3{from{transform:translate(0,40%) scale(.85)}to{transform:translate(-4%,10%) scale(1)}}
 .tv-boot.out{animation:rl-bootout .5s cubic-bezier(.4,0,.2,1) forwards}
 @keyframes rl-bootout{to{opacity:0;transform:scale(1.04);filter:blur(6px)}}
+/* Drawn on the processor (see app.css), a blur that changes is worked out again in full on every
+   frame: the start-up's logo, name and glow coming into focus held frames for up to half a second,
+   about 8 frames a second for its first two seconds. There they fade and rise in the same way,
+   already sharp. */
+@keyframes rl-piece-sharp{0%{opacity:0;transform:translateY(14px)}100%{opacity:1;transform:none}}
+@keyframes rl-fade-sharp{0%{opacity:0}100%{opacity:1}}
+@keyframes rl-bootout-sharp{to{opacity:0;transform:scale(1.04)}}
+body.cpu-draw .tv-boot path{animation-name:rl-piece-sharp}
+body.cpu-draw .tv-boot .word,body.cpu-draw .tv-boot .load,body.cpu-draw .tv-boot .aurora{animation-name:rl-fade-sharp}
+body.cpu-draw .tv-boot.out{animation-name:rl-bootout-sharp}
 body.still .tv-stage *,body.still .tv-stage,body.still .tv-zoom{animation-duration:.01s!important;animation-delay:0s!important;transition:none!important}
 /* messages in TV mode: bigger. The island that holds them is already centred on the screen
    (app.css); shifting .toasts as well pushed them right by half their own width. */
@@ -333,6 +393,8 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 .tv-cell{position:relative}
 .tv-cell .aura{position:absolute;z-index:0;left:6%;right:6%;top:4%;aspect-ratio:2/3;border-radius:30px;background-size:cover;background-position:center;filter:blur(34px) saturate(1.7);opacity:0;transform:scale(.9);transition:opacity .35s cubic-bezier(.2,.8,.2,1),transform .35s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .tv-cell:has(.tv-poster.f) .aura{opacity:.75;transform:scale(1.04)}
+/* A wide tile's glow is wide too: shaped like a cover, it hung far below the tile, a blurred copy of its picture. */
+.tv-cell .aura.wide{aspect-ratio:920/430}
 .tv-cell .tv-poster{position:relative;z-index:1}
 .tv-stage .tv-poster.f{box-shadow:0 0 0 4px var(--tvink,#F4F8FC),0 24px 50px rgba(0,0,0,.6)!important}
 .tv-based{display:flex;align-items:center;gap:10px;color:var(--tvsoft,#c9d3e0);font-size:23px}
@@ -343,14 +405,17 @@ body.oled .tv-stage{--tvbg:#000;--tvrgb:0,0,0;--tvrgb2:14,14,17;--tvcard:#111114
 /* a game's settings: the list, and the one in focus shown large beside it */
 .tv-setwrap{display:grid;grid-template-columns:minmax(0,1fr) 640px;gap:56px;align-items:start}
 .tv-setpanel{position:relative;transition:transform .5s cubic-bezier(.2,.8,.2,1);padding:44px 48px;border-radius:32px;background:rgba(var(--tvrgb2),.72);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);backdrop-filter:blur(20px);min-height:420px;display:flex;flex-direction:column;gap:18px}
-.tv-setpanel .k{font-size:17px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#34F2E8}
+.tv-setpanel .k{font-size:17px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--acc,#34F2E8)}
 .tv-setpanel h3{font:700 semi-expanded 44px/1.1 Archivo,sans-serif;margin:0;letter-spacing:-.02em}
 .tv-setpanel .val{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:10px;padding:18px 22px;border-radius:22px;background:rgba(var(--tvinkrgb,244,248,252),.06)}
 .tv-setpanel .val b{font:700 semi-expanded 36px Archivo,sans-serif;text-align:center;flex:1}
 .tv-setpanel .val svg{color:var(--tvdim,#8f9cb0)}
 .tv-setpanel .dots{display:flex;justify-content:center;gap:10px}
 .tv-setpanel .dots i{width:12px;height:12px;border-radius:50%;background:rgba(var(--tvinkrgb,244,248,252),.2);transition:background .2s,transform .2s}
-.tv-setpanel .dots i.on{background:#34F2E8;transform:scale(1.2)}
+.tv-setpanel .dots i.on{background:var(--acc,#34F2E8);transform:scale(1.2)}
+/* Home Rows: the rows in Home's order, the hidden ones faded and struck through. */
+.tv-rowlist{margin:0;padding:0 0 0 30px;display:flex;flex-direction:column;gap:6px;font-size:21px;line-height:1.35;color:var(--tvsoft,#c9d3e0)}
+.tv-rowlist li.off{opacity:.4;text-decoration:line-through}
 .tv-setpanel p{margin:0;color:var(--tvsoft,#c9d3e0);font-size:22px;line-height:1.5}
 .tv-lkprev{aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#000;box-shadow:0 24px 50px -24px rgba(0,0,0,.8)}
 .tv-lkprev canvas{display:block;width:100%;height:100%}
@@ -613,14 +678,40 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 /* Cover Flow, as Porpoise lays it out: each game a block of tinted glass with real thickness (slices
    stacked behind its face), a rim round its edge, the cover set into it, and its reflection on the
    floor. The one in front glows. Drawn each frame from where the view is along the row. */
-.tv-flow{height:calc(var(--H,1080px) - 216px);margin:0;perspective:1500px;perspective-origin:50% 56%}
+.tv-flow{height:calc(var(--H,1080px) - 216px);margin:0;perspective:1200px;perspective-origin:50% 56%}
+/* Open (the default) looks from a little closer, so its turned cases read as turned; Flat and Arc
+   stand square to you and keep the wider view. */
+.tv-flow.lay-flat,.tv-flow.lay-arc{perspective:1500px}
+/* Arc's cases are cards fanned in a hand: thin, with no sides. They overlap the one in front, and
+   a side standing inside its face is drawn over it by Chromium (as with the back panel in #1314). */
+.tv-flow.lay-arc .wl{display:none}
+/* Linux: WebKitGTK draws Open's turned cases wrong when they share one 3D space: it leaves the top
+   of each case undrawn, see-through, with only its sides showing, and does the same to the two cases
+   crossing the middle while the row moves. So on Linux each case has a 3D space of its own, and
+   Open's are drawn without sides, as Arc's are. The row is flat and gives the cases the view .tv-flow
+   gives elsewhere: from 56% down .tv-flow, which is 0.06 * (H - 216) / fk + 369px down the row (it
+   stands (H - 216 - 738 * fk) / 2 down .tv-flow, drawn at fk), and from 1/fk as far, as the row is
+   drawn at fk after its own perspective. They stack by how far each is from the one in front (--z,
+   from flowGeom). */
+body.linux .tv-flow,body.linux .tv-flow.lay-flat,body.linux .tv-flow.lay-arc{perspective:none}
+body.linux .tv-stage .tv-flow-row{transform-style:flat;perspective:calc(1200px / var(--fk,1));perspective-origin:0 calc(0.06 * (var(--H,1080px) - 216px) / var(--fk,1) + 369px)}
+body.linux .tv-stage .tv-flow.lay-flat .tv-flow-row,body.linux .tv-stage .tv-flow.lay-arc .tv-flow-row{perspective:calc(1500px / var(--fk,1))}
+body.linux .tv-stage .tv-flow-row .tv-fcase{z-index:var(--z,1)}
+body.linux .tv-flow:not(.lay-flat):not(.lay-arc) .tv-fcase .wl{display:none}
+/* Cover Flow is exactly as tall as the page. Cases the curve of Arc carries low, and their
+   reflections, are cut at its edge (where the page cuts them anyway) instead of making it scroll. */
+.tv-flow{overflow-x:visible;overflow-y:clip}
+/* Case Color (Settings): the cases are black, or blue (Cover Flow's first look) for players who pick it.
+   Each side's two colours run from its outer edge in. */
+.tv-flow{--cs-plate:#141518;--cs-rim:#3b3f46;--cs-front:#0b0c0e;--cs-wall:#191a1d;--cs-side:#3a3d43,#16171a;--cs-top:#4a4e55,#24262a;--cs-bottom:#121315,#0c0d0f}
+.tv-flow.blue{--cs-plate:#1E57A8;--cs-rim:#4C9BE6;--cs-front:#16328F;--cs-wall:#1F57A6;--cs-side:#3A86D8,#1C4E96;--cs-top:#4B97E6,#2563B4;--cs-bottom:#173F7C,#123264}
 .tv-flow-row{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2)}
 .tv-stage .tv-flow-row .tv-fcase{left:-173px;top:0;width:346px;height:474px;padding:0;border:0;background:none;border-radius:0}
 .tv-stage .tv-flow-row .tv-fcase[data-f],body .tv-stage .tv-flow-row .tv-fcase[data-f]{transition:none!important;filter:none!important;box-shadow:none!important;transform-style:preserve-3d;will-change:transform}
 .tv-fcase .bx{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .12s linear}
 .tv-fcase .plate{position:absolute;inset:0;border-radius:18px;opacity:var(--al,1)}
-.tv-fcase .plate{background:#1E57A8;border:1.5px solid #4C9BE6;outline:1px solid transparent}
-.tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:#16328F}
+.tv-fcase .plate{background:var(--cs-plate);border:1.5px solid var(--cs-rim);outline:1px solid transparent}
+.tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:var(--cs-front)}
 .tv-fcase .front>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tv-fcase .front .ph{display:grid;place-items:center;padding:20px;text-align:center;font:800 26px/1.15 Archivo,sans-serif;color:#fff}
 .tv-fcase .shade{position:absolute;inset:0;z-index:2;background:#03060c;opacity:var(--dim,0);pointer-events:none}
@@ -628,7 +719,7 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .refl img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.9) saturate(.8)}
 .tv-fcase .refl::after{content:"";position:absolute;inset:0;background:rgba(150,180,255,.25)}
 .tv-fcase .tv-badge{z-index:4}
-body.light .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
+body.light .tv-flow.blue .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
 body.light .tv-fcase .shade{background:#dde3ea}
 .tv-flow-floor{display:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 474px + 92px);bottom:auto}
@@ -666,12 +757,13 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 .tv-stage .mark.ok{background:#2FD27A;color:#04210F}
 
 /* Home's row as wide pictures (Settings, Home Row). */
-.tv-dk.wide{aspect-ratio:16/9;border-radius:18px}
+/* The Grid picture's own shape (920x430), so it shows whole; a background fills any shape. */
+.tv-dk.wide{aspect-ratio:920/430;border-radius:18px}
 .tv-dk.wide .cap{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:28px 16px 12px;font-weight:700;font-size:19px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.75));color:#fff}
 .tv-dk.wide.f{transform:translateY(-8px) scale(1.06)}
-/* Just the covers (Settings, Game Names). */
-.tv-stage.nonames .tv-name,.tv-stage.nonames .tv-sub{display:none}
-.tv-stage.nonames .tv-cell{gap:0}
+/* Covers Only (Settings): the Library grid without the names under its covers (coversOnly in tv.js). */
+.tv-grid.bare .tv-name,.tv-grid.bare .tv-sub{display:none}
+.tv-grid.bare .tv-cell{gap:0}
 /* The other covers step back while one opens. */
 /* Handhelds and Lighter Launcher: nothing blurred behind the bar, buttons and hints. */
 body.lighter .tv-stage *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
@@ -718,11 +810,20 @@ body.light .tv-ambient.m-grid .sky{background:linear-gradient(180deg,#f7f9fc,#e7
 @keyframes tv-drift{to{transform:translate(25%,-25%)}}
 body.light .tv-ambient.m-drift .d1{background-image:radial-gradient(circle,rgba(7,117,112,.5) 0 1.5px,transparent 2.5px)}
 body.light .tv-ambient.m-drift .d2{background-image:radial-gradient(circle,rgba(55,123,182,.35) 0 2.5px,transparent 4px)}
+/* Backdrop: Your Picture, dimmed a little so the page reads on it whatever the picture. */
+.tv-ambient.m-pic .pic{inset:0;background-position:center;background-size:cover;background-repeat:no-repeat}
+.tv-ambient.m-pic .pic::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(7,11,20,.45),rgba(7,11,20,.72))}
+body.light .tv-ambient.m-pic .pic::after{background:linear-gradient(180deg,rgba(247,248,250,.35),rgba(247,248,250,.65))}
 body.lighter .tv-ambient i{animation:none!important}
 /* Drawn on the processor (see app.css), the backdrop that moves behind every page cost a whole
    core and the bobbing arrow half of another, with nothing else on screen moving. Both stand still. */
 body.cpu-draw .tv-ambient i{animation:none!important}
 body.cpu-draw .tv-down{animation:none}
+/* The game you're on tints the screen (setTone in tv.js). Its colour faded in over 0.8 s, and every
+   part that uses it, the full-screen shade over the backdrop included, was painted again on each
+   frame of the fade: moving along the Home row drew about 5 frames a second. The colour changes at
+   once instead, as with Lighter Launcher. */
+body.cpu-draw #tv{transition:none}
 /* Pages over it are see-through; the game you're on lights the edges. */
 .tv-full.amb{background:transparent}
 .tv-full.amb::after{background:var(--noise),radial-gradient(55% 60% at 88% 12%,color-mix(in srgb,var(--acc) 20%,transparent),transparent 72%),radial-gradient(50% 55% at 6% 100%,color-mix(in srgb,var(--acc) 14%,transparent),transparent 72%),linear-gradient(180deg,transparent 60%,color-mix(in srgb,var(--tvbg) 55%,transparent))}
@@ -741,6 +842,17 @@ body.cpu-draw .tv-down{animation:none}
 /* Cover Flow: the name big under the row, and the game's colours glowing behind it. */
 .tv-flow-cap b{font:800 semi-expanded 46px/1.1 Archivo,sans-serif;letter-spacing:-.01em}
 .tv-flow-cap span{font-size:26px;color:var(--tvsoft,#c9d3e0)}
+/* Cover Flow Details: each fact after its icon, the icons in the game's colour; Pill holds them in
+   one soft strip. */
+.tv-flow-det{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 34px;margin-top:6px;font-size:26px;color:var(--tvsoft,#c9d3e0)}
+.tv-flow-cap .tv-flow-det span{display:inline-flex;align-items:center;gap:10px;font-size:inherit;color:inherit;white-space:nowrap}
+.tv-flow-det svg{width:30px;height:30px;flex:none;color:var(--acc,#34F2E8)}
+.tv-flow-det.pill{align-self:center;gap:0;padding:10px 28px;border-radius:999px;background:rgba(8,12,20,.38);box-shadow:inset 0 0 0 1px rgba(244,248,252,.14)}
+.tv-flow-det.pill i{flex:none;width:2px;height:24px;margin:0 22px;border-radius:1px;background:rgba(244,248,252,.2)}
+.tv-flow-det.pill svg{color:inherit;opacity:.8}
+.tv-flow-det:empty{display:none}
+body.light .tv-flow-det.pill{background:rgba(255,255,255,.55);box-shadow:inset 0 0 0 1px rgba(11,18,32,.12)}
+body.light .tv-flow-det.pill i{background:rgba(11,18,32,.18)}
 .tv-flow::before{content:"";position:absolute;left:50%;top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 237px);width:1500px;height:900px;transform:translate(-50%,-50%);pointer-events:none;background:radial-gradient(closest-side,color-mix(in srgb,var(--acc) 34%,transparent),color-mix(in srgb,var(--acc) 12%,transparent) 55%,transparent);transition:opacity .4s}
 /* The game you're on lights Home and the Library more strongly. */
 .tv-full.amb::after{background:var(--noise),radial-gradient(60% 65% at 85% 20%,color-mix(in srgb,var(--acc) 34%,transparent),transparent 72%),radial-gradient(55% 60% at 10% 95%,color-mix(in srgb,var(--acc) 24%,transparent),transparent 72%),radial-gradient(40% 40% at 50% 60%,color-mix(in srgb,var(--acc) 10%,transparent),transparent 75%),linear-gradient(180deg,transparent 62%,color-mix(in srgb,var(--tvbg) 50%,transparent))}
@@ -763,14 +875,13 @@ body.cpu-draw .tv-down{animation:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 538px - 170px) / 2 + 538px + 78px)}
 .tv-fcase .plate{border-radius:12px}
 .tv-fcase .front{inset:7px;border-radius:7px}
-.tv-fcase .wl{position:absolute;opacity:var(--al,1);background:#1F57A6;-webkit-backface-visibility:visible;backface-visibility:visible}
-.tv-fcase .wl.l{left:0;top:6px;bottom:6px;width:var(--dp);transform-origin:0 50%;transform:rotateY(90deg);background:linear-gradient(90deg,#3A86D8,#1C4E96)}
-.tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,#3A86D8,#1C4E96)}
-.tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,#4B97E6,#2563B4)}
-.tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,#173F7C,#123264)}
-.tv-fcase .wl.k{inset:0;border-radius:12px;transform:translateZ(calc(var(--dp) * -1));background:#123264}
+.tv-fcase .wl{position:absolute;opacity:var(--al,1);background:var(--cs-wall);-webkit-backface-visibility:visible;backface-visibility:visible}
+.tv-fcase .wl.l{left:0;top:6px;bottom:6px;width:var(--dp);transform-origin:0 50%;transform:rotateY(90deg);background:linear-gradient(90deg,var(--cs-side))}
+.tv-fcase .wl.r{right:0;top:6px;bottom:6px;width:var(--dp);transform-origin:100% 50%;transform:rotateY(-90deg);background:linear-gradient(270deg,var(--cs-side))}
+.tv-fcase .wl.t{top:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 0;transform:rotateX(-90deg);background:linear-gradient(180deg,var(--cs-top))}
+.tv-fcase .wl.b{bottom:0;left:6px;right:6px;height:var(--dp);transform-origin:50% 100%;transform:rotateX(90deg);background:linear-gradient(0deg,var(--cs-bottom))}
 .tv-fcase .refl{left:7px;right:7px}
-body.light .tv-fcase .wl{background:#c9dcec}
+body.light .tv-flow.blue .tv-fcase .wl{background:#c9dcec}
 .tv-stage .tv-flow-row .tv-fcase{--dp:36px}
 .tv-fcase .bx{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
 .tv-fcase.f .bx{transform:rotateY(-9deg) rotateX(-4deg)}
@@ -784,19 +895,15 @@ body.light .tv-fcase .wl{background:#c9dcec}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
 .tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
-/* Clean Case: the game in front is its cover alone, edge to edge, lit in the game's own colour
-   (--acc, from setTone). Its sides and rim step aside; the games beside it keep their cases. */
-.tv-fcase.f .wl{opacity:0}
-.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background-color:transparent;border-color:transparent}
-.tv-fcase.f .front{inset:0;border-radius:14px;box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px color-mix(in srgb,var(--acc,#34F2E8) 45%,transparent),0 30px 60px -20px rgba(0,0,0,.7)}
-.tv-fcase.f .refl{left:0;right:0}
-/* A case steps in and out of it in a short fade, so moving along the row never snaps between the
-   two looks. Lighter and software drawing skip the fade (the glow is costly to redraw each frame). */
-.tv-fcase .wl{transition:opacity .2s ease}
-.tv-fcase .plate{transition:background-color .2s ease,border-color .2s ease}
-.tv-fcase .front{transition:inset .2s ease,border-radius .2s ease,box-shadow .2s ease}
-.tv-fcase .refl{transition:left .2s ease,right .2s ease}
-body.lighter .tv-fcase :is(.wl,.plate,.front,.refl),body.cpu-draw .tv-fcase :is(.wl,.plate,.front,.refl){transition:none}
+/* Clean Case: the game in front keeps its black case, rim and sides, facing the player, with a soft
+   halo in the game's own colour (--acc, from setTone). The halo is a drop-shadow on the whole case,
+   outside its 3D box: a shadow inside the box got cut off square by the walls beside it, and the
+   case's top and bottom walls, which can't be seen face on, drew over the cover's top edge in
+   Chromium and WebView2, so they step aside on the game in front. The halo comes and goes in a short
+   fade as the row moves; Lighter and software drawing skip the fade. */
+.tv-fcase.f .wl.t,.tv-fcase.f .wl.b{opacity:0}
+body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:drop-shadow(0 0 14px color-mix(in srgb,color-mix(in srgb,var(--acc,#34F2E8) 70%,#fff) 90%,transparent)) drop-shadow(0 0 44px color-mix(in srgb,var(--acc,#34F2E8) 80%,transparent)) drop-shadow(0 24px 30px rgba(0,0,0,.5))!important;transition:filter .2s ease!important}
+body.lighter .tv-stage .tv-flow-row .tv-fcase.f[data-f],body.cpu-draw .tv-stage .tv-flow-row .tv-fcase.f[data-f]{transition:none!important}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
 .tv-stage.tvx-thru *,.tv-stage.tvx-thru>*,.tv-stage.tvx-thruback *,.tv-stage.tvx-thruback>*{animation:none!important}
 .tv-stage.leaving{z-index:1}
@@ -1224,7 +1331,7 @@ body.light .tv-badge.soon{color:#1a1400}
   .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#0e1729,#0b1220)}
   body.oled .tv-sheet-in{background:#05070a}
   body.light .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#F7F8FA,#ECEEF2)}
-  .tv-fcase.f .front{box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px rgba(52,242,232,.45),0 30px 60px -20px rgba(0,0,0,.7)}
+  body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:drop-shadow(0 0 14px rgba(150,250,245,.9)) drop-shadow(0 0 44px rgba(52,242,232,.8)) drop-shadow(0 24px 30px rgba(0,0,0,.5))!important}
   .tv-chip.act{box-shadow:inset 0 0 0 2px var(--acc)}
   .tv-sheet.kb .tv-item.key.done{background:rgba(52,242,232,.18)}
   .tv-kb-field{border:2px solid var(--acc)}
@@ -1273,3 +1380,24 @@ body.light .tv-badge.soon{color:#1a1400}
 /* Setup Required is said once, on its button */
 .tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
+/* The screensaver (Settings, Screensaver): a game's 4K art full screen, drifting slowly, its logo and
+   how long ago it was played, the time. Over the whole window (outside the scaled stage, so sizes go
+   by the window). Still, and without fades, where motion is reduced or drawing is on the CPU. */
+.tv-saver{position:absolute;inset:0;z-index:300;overflow:hidden;background:#000;color:#F4F8FC;cursor:none;font:500 2.1vh/1.4 Figtree,system-ui,sans-serif;transition:opacity .6s ease}
+.tv-saver.in,.tv-saver.out{opacity:0}
+.tv-saver.out{transition-duration:.25s}
+.sv-pics{position:absolute;inset:0}
+.sv-pic{position:absolute;left:0;top:0;max-width:none;user-select:none;pointer-events:none}
+.sv-shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.28) 32%,rgba(0,0,0,0) 54%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 20%)}
+.sv-clock{position:absolute;top:4.6vh;right:5vw;font:600 3.2vh/1 Figtree,system-ui,sans-serif;letter-spacing:.01em;text-shadow:0 .2vh 1.2vh rgba(0,0,0,.5)}
+.sv-info{position:absolute;left:5vw;bottom:7.4vh;max-width:48vw;transition:opacity .4s ease,transform .4s ease}
+.sv-info.swap{opacity:0;transform:translateY(1vh)}
+.sv-logo{display:block;width:auto;height:18vh;max-width:32vw;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 .4vh 1.6vh rgba(0,0,0,.55))}
+.sv-info h1{margin:0;font:700 semi-expanded 6vh/1.05 Archivo,sans-serif;letter-spacing:-.01em;text-shadow:0 .3vh 1.6vh rgba(0,0,0,.55)}
+.sv-info p{margin:1.6vh 0 0;font-size:2.3vh;color:#dbe5ee;text-shadow:0 .2vh 1vh rgba(0,0,0,.6)}
+.sv-wake{position:absolute;right:5vw;bottom:7.4vh;display:flex;align-items:center;gap:1.1vh;font-size:1.9vh;font-weight:600;color:rgba(244,248,252,.8);text-shadow:0 .2vh 1vh rgba(0,0,0,.6)}
+.sv-wake .tv-keyg{width:3.4vh;height:3.4vh}
+.sv-dots{position:absolute;left:50%;bottom:3.6vh;transform:translateX(-50%);display:flex;align-items:center;gap:.8vh}
+.sv-dots i{width:.7vh;height:.7vh;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
+.sv-dots i.on{width:2.4vh;background:#F4F8FC}
+body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}

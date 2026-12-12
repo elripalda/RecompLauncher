@@ -51,7 +51,7 @@ test('Full Big Picture on a phone patches the page in place when something chang
 
 test('Full Big Picture on a phone opens a game with a fade, not the camera flying through the page', () => {
   // The cover alone lifts (flyLight, tests/android-tv-open.test.cjs); the page is never blown up.
-  assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
+  assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| cpuDraw\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
   assert.match(tv, /fresh\.animate\(\[\{ opacity: 0 \}, \{ opacity: 1 \}\], \{ duration: 200/);
 });
 
@@ -101,7 +101,8 @@ test('Phone Big Picture has Cover Flow in the Library, shared with the full Big 
   assert.match(phone, /if \(cur && cur\.classList\.contains\('ph-fc'\) && !P\.sheet\) \{ bpFlowGo\(/);
   assert.match(phone, /box\.addEventListener\('pointerdown', bpFlowDown, \{ passive: true \}\);/);
   assert.match(phone, /data-bp="libview" data-key="s-lv"/);
-  assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*transition:transform \.42s/);
+  // The covers move frame by frame (flowTick, the Cover Flow Motion setting), not by a transition.
+  assert.match(css, /\.ph-fc\{position:absolute;inset:0;[^}]*will-change:transform/);
 });
 
 test('A controller in the phone layout: a prompt to switch views, or the phone view with a highlight', () => {

@@ -8,7 +8,7 @@ const js = fs.readFileSync(path.join(__dirname, '..', 'ui', 'tv.js'), 'utf8');
 const css = fs.readFileSync(path.join(__dirname, '..', 'ui', 'tv.css'), 'utf8');
 
 test('a phone or tablet opens a game with the light lift, not straight away', () => {
-  assert.match(js, /if \(android\(\) && !calm\(\) && old && r\.width\) return flyLight\(el, id, old, r\);/);
+  assert.match(js, /if \(android\(\) && !calm\(\)(?: && !cpuDraw\(\))? && old && r\.width\) return flyLight\(el, id, old, r\);/);
   const body = js.slice(js.indexOf('function flyLight('), js.indexOf('function fly(el, id)'));
   assert.match(body, /shelfCard\(el, r\) \|\| tileCard\(el, r\)/);
   assert.match(body, /im\.decode/, 'the art is decoded on the way');

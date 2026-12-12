@@ -73,7 +73,7 @@ test('the window no longer guesses Easy Setup from boot profiles or files', () =
 });
 
 test('Big Picture\'s card badge, game page pill, Discover chip and filter, and both Home rows go by the tag', () => {
-  const tvPoster = tv.match(/  function poster\(a, key, sub, rank, move\) \{[^]*?\n  \}/)[0];
+  const tvPoster = tv.match(/  function poster\(a, key, sub, rank, move, wide\) \{[^]*?\n  \}/)[0];
   assert.match(tvPoster, /!S\.library\[a\.id\] && easyTag\(a\) \?/);
   assert.match(tv, /: easyTag\(a\) \? `<span class="tv-easy">\$\{esc\(t\('Easy Setup'\)\)\}<\/span>`/);
   assert.match(tv, /apps\.some\(easyTag\) \? \[\['easy', N_\('Easy Setup'\)\]\]/);

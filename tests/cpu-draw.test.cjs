@@ -28,3 +28,13 @@ test('the Big Picture backdrop stands still when drawn on the processor', () => 
 test('the Big Picture arrow stops bobbing when drawn on the processor', () => {
   assert.match(tvCss, /body\.cpu-draw \.tv-down\{animation:none\}/);
 });
+
+test('the colour of the game in view changes at once in Big Picture when drawn on the processor', () => {
+  assert.match(tvCss, /body\.cpu-draw #tv\{transition:none\}/);
+});
+
+test('the only thing that rule stops is the fade of the colour of the game in view', () => {
+  // #tv's own transitions, all of them: a new one here would stop on the processor too.
+  const own = [...tvCss.matchAll(/(?:^|\})#tv\{([^}]*)\}/gm)].map((m) => m[1]).filter((b) => b.includes('transition'));
+  assert.deepEqual(own, ['--acc:#34F2E8;--accd:#0B1220;--accink:#08101C;transition:--acc .8s ease,--accd .8s ease']);
+});
