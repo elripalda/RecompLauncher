@@ -248,11 +248,14 @@ fn copy_wait_left(id: &str, name: &str) -> Option<u64> {
     (left > 0).then_some(left)
 }
 
-/// The soonest any copy waiting this way may be tried again.
+/// The soonest any copy waiting this way may be tried again (None: none is waiting). One whose time
+/// is over isn't waiting: a copy a newer one replaced is never tried again and stays here, and
+/// counting it as 0 seconds had the uploads tried again without a pause until the newer one's turn.
 fn next_copy_try() -> Option<u64> {
     let t = TRIES.lock().unwrap();
     let now = crate::clock::Mark::now();
-    t.as_ref()?.values().map(|(_, next)| next.saturating_duration_since(now).as_secs()).min()
+    let left = t.as_ref()?.values().map(|(_, next)| next.saturating_duration_since(now).as_secs());
+    left.filter(|secs| *secs > 0).min()
 }
 
 fn copy_failed(id: &str, name: &str, why: &str) -> u64 {
@@ -2568,6 +2571,18 @@ mod account_tests {
         assert!(next_copy_try().unwrap() > 0);
         copy_went_up(id, name);
         assert_eq!(copy_wait_left(id, name), None);
+    }
+
+    #[test]
+    fn a_replaced_copy_whose_wait_is_over_doesnt_hurry_the_next_try() {
+        let (id, replaced, newer) = ("replaced-copy-test", "1700000000.zip", "1700000100.zip");
+        let over = (1, crate::clock::Mark::now());
+        TRIES.lock().unwrap().get_or_insert_with(Default::default).insert(copy_key(id, replaced), over);
+        copy_failed(id, newer, "cut off");
+        let next = next_copy_try();
+        copy_went_up(id, replaced);
+        copy_went_up(id, newer);
+        assert!(next.is_some_and(|secs| secs > 30), "{next:?}");
     }
 
     #[test]
