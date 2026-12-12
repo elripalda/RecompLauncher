@@ -944,9 +944,11 @@ How a game in editions plays, whether it's the whole release or one game of a pa
 - **Steam and shortcuts.** One shortcut for the game; it plays the picked edition.
 
 The rules: the first entry (the lead) has no `edition_of`, every other edition names the lead (not
-another edition), and each edition has its own `console`, a different one each. An `edition_of`
-that doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same
-console) is left out, and its entry shows as a game of its own; the developer tools say why. Only
+another edition), and each edition has its own `console`, a different one each. The lead's id
+stands for the whole game: the launcher keeps the player's pick under it. Once the game is out, keep
+that id: don't rename or drop the first entry, and add new editions after it. An `edition_of` that
+doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
+is left out, and its entry shows as a game of its own; the developer tools say why. Only
 your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
 show each edition as a game of its own.
 

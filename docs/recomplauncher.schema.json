@@ -809,7 +809,7 @@
           "edition_of": {
             "type": "string",
             "pattern": "^[a-z0-9]{1,16}$",
-            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
+            "description": "The id of the entry this one is another edition of: the same game for another console. Name the first entry of the game, which has no edition_of itself. That first entry's id stands for the whole game, so keep it once the game is out: don't rename or drop it, and add new editions after it. A game's editions are one game in the launcher; the player picks the one they own in Easy Setup and plays one at a time. One that doesn't fit (an id that isn't in the list, an edition of an edition, no console, or the same console twice) is left out, and its entry is a game of its own. Only this list groups editions, never the one on recomplauncher.com."
           },
           "saves": {
             "type": "array",
