@@ -3956,5 +3956,7 @@
  "That isn't an edition of a game.": "Це не видання гри.",
  "Which Edition Do You Have?": "Яке у вас видання?",
  "Your edition": "Ваше видання",
- "{list} or {last}": "{list} або {last}"
+ "{list} or {last}": "{list} або {last}",
+ "Choose a Game": "Виберіть гру",
+ "Installed · Choose a Game": "Встановлено · Виберіть гру"
 }

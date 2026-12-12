@@ -1353,7 +1353,9 @@ function stateNote(a) {
   return ps && ps.kind !== 'quiet' && ps.kind !== 'complete' ? `<div class="gp-note ${ps.kind}" role="note"><b>${STATE_ICON[ps.kind] || ''}${esc(t(STATE_PILL[ps.kind]))}</b><span dir="auto">${esc(ps.note)}</span></div>` : '';
 }
 
-function poster(a, mine, inst, wide, w, rank, move) {
+// inPack: one of the games on its pack's page, whose button says the pack is installed: no Installed
+// label on it (its other labels stay).
+function poster(a, mine, inst, wide, w, rank, move, inPack) {
   const st = status(a), job = S.jobs[a.id];
   const own = !S.library[a.id] && S.owned[a.id];
   const badge = S.missing && S.missing.has(a.id) ? `<span class="badge tr miss">${esc(t('Missing'))}</span>`
@@ -1361,7 +1363,7 @@ function poster(a, mine, inst, wide, w, rank, move) {
     : st === 'running' ? `<span class="badge tr">${esc(t('Playing'))}</span>`
     : st === 'uninstalling' ? `<span class="badge tr">${esc(t('Uninstalling…'))}</span>`
       : st === 'soon' ? `<span class="badge tr soon"${savedSoon(a) ? ` title="${esc(soonNoteText(a))}"` : ''}>${savedSoon(a) ? SAVE_ICON(12, true) : ''}${esc(t('Soon'))}</span>`
-        : st === 'installed' && !mine ? `<span class="badge tl">${esc(t('Installed'))}</span>`
+        : st === 'installed' && !mine && !inPack ? `<span class="badge tl">${esc(t('Installed'))}</span>`
           : !S.library[a.id] && isSaved(a.id) && !mine ? `<span class="badge tl lib">${esc(t('In Library'))}</span>`
             : own ? `<span class="badge tl">${esc(t('You have it'))}</span>` : '';
   const lb = S.library[a.id] && S.library[a.id].local ? `<span class="badge tl dev">${esc(S.library[a.id].tag === 'own' ? t('Added by You') : t('Local build'))}</span>` : '';
@@ -1419,7 +1421,7 @@ function includesBox(a) {
   if (!list.length) return '';
   const rows = Math.ceil(list.length / 6), cols = Math.ceil(list.length / rows);
   const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
-  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true })).join('')}</div></section>`;
+  return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
 function tile(a, opts = {}) {
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
@@ -1434,7 +1436,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name: a.name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name: a.name }) : tf('Add {name} to your Library', { name: a.name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
@@ -1544,10 +1546,14 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const tip = fresh ? `${t('More')} · ${tn(fresh, '1 new option', '{n} new options')}` : t('More');
   const more = extra(`<button type="button" class="${sq}${fresh ? ' has-new' : ''}" data-act="menu" data-id="${id}" aria-label="${esc(tip)}" title="${esc(tip)}">${MORE}</button>`);
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
-  // A release that carries several games (NSD3Recomp's Switch and PS4 copies): each game installs, sets
-  // up and plays from its own page, so on the release's page the main button picks one of them.
-  // Installing, an update and uninstalling still show here, since they're the whole release's.
-  const pick = size === 'big' && typeof isPackPage === 'function' && isPackPage(a) ? b('main', 'pick-game', esc(t('Choose a Game')), PICK_ICON) : '';
+  // A release that carries several games (a pack): each game sets up and plays from its own page, so
+  // on the release's page the main button picks one of them, and says the pack is installed (its
+  // games listed below then carry no Installed label). Its download, an update and uninstalling still
+  // show here, since they're the whole release's. Home's banner (lone) has no list, so there it stays
+  // Choose a Game, which opens the page.
+  const pack = size === 'big' && typeof isPackPage === 'function' && isPackPage(a);
+  const has = pack && !lone && !!S.library[a.id];
+  const pick = pack ? b('main', 'pick-game', esc(has ? t('Installed · Choose a Game') : t('Choose a Game')), has ? CHECK : PICK_ICON) : '';
   if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {
     const update = st === 'update' ? b(lone ? 'main' : '', 'install', esc(t('Update')), DOWN) : '';
     return lone && update ? update : update + pick + more;

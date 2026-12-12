@@ -423,8 +423,8 @@ test('a release that carries several games: its page\'s main button chooses one 
   assert.equal(vm.runInContext("isPackPage(Object.assign({}, cog, { parent: 'x' }))", c), false, 'a game\'s own page keeps its buttons');
   assert.equal(vm.runInContext("isPackPage({ id: 'solo', name: 'Solo' })", c), false);
   // The button, and where it goes: the games below it.
-  assert.match(app2, /b\('main', 'pick-game', esc\(t\('Choose a Game'\)\)/);
+  assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
   assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
-  assert.match(tv, /btn\(key, 'pickgame', esc\(t\('Choose a Game'\)\)/);
+  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 

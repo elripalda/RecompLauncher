@@ -3955,5 +3955,7 @@
  "That isn't an edition of a game.": "Dat is geen editie van een spel.",
  "Which Edition Do You Have?": "Welke editie heb je?",
  "Your edition": "Jouw editie",
- "{list} or {last}": "{list} of {last}"
+ "{list} or {last}": "{list} of {last}",
+ "Choose a Game": "Kies een game",
+ "Installed · Choose a Game": "Geïnstalleerd · Kies een game"
 }

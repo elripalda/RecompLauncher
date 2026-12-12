@@ -467,7 +467,7 @@
     const st = status(a), j = S.jobs[a.id];
     const vers = TV.view !== 'library' && !j && verGroup(a);
     // One label: with a versions count on the poster, Setup Required stays on the game's page.
-    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : (vers ? '' : sreqBadge(a)) || (st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
+    const badge = st === 'update' ? `<span class="tv-badge">${esc(t('Update'))}</span>` : st === 'uninstalling' ? `<span class="tv-badge">${esc(t('Uninstalling…'))}</span>` : st === 'running' ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : st === 'soon' ? `<span class="tv-badge soon">${savedSoon(a) ? svg('heartOn', 15) : ''}${esc(t('Soon'))}</span>` : (vers ? '' : sreqBadge(a)) || (st === 'installed' && TV.view !== 'library' && !String(key).startsWith('c:') && !String(key).startsWith('inc:') ? `<span class="tv-badge left">${esc(t('Installed'))}</span>` : '');
     // A chart's rank: a plain number in a square, gold for the top three, like the website.
     const rk = rank ? `<span class="tv-rank${rank <= 3 ? ' top' : ''}">${fmtNum(rank)}</span>` : '';
     // Like the site, the chart's covers show only the rank and its change: no other tags.
@@ -595,10 +595,11 @@
   function mainButton(a, key, want = false) {
     const st = status(a), id = a.id;
     const wants = () => (want && !a.custom ? wantTag(wantCount(id)) : '');
-    // A release that carries several games: each is set up and played from its own page, so the
-    // release's main button goes to them (the row below). An update stays the release's own.
+    // A release that carries several games (a pack): each is set up and played from its own page, so
+    // the release's main button goes to them (the row below), and says the pack is installed (its
+    // games in that row then carry no Installed label). An update stays the release's own.
     if (key === 'g-main' && isPackPage(a) && !['running', 'uninstalling', 'settingup', 'busy', 'paused', 'update'].includes(st)) {
-      return btn(key, 'pickgame', esc(t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
+      return btn(key, 'pickgame', esc(S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
     }
     switch (st) {
       case 'running': return btn(key, 'resume', esc(t('Back to the game')), { cls: 'main', id, g: 'a' });
