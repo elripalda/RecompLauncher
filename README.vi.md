@@ -82,7 +82,7 @@ riêng mình và launcher sẽ lo phần cài đặt.
 
 Windows 10 hoặc 11, 64-bit. Hỗ trợ macOS bước đầu nhắm tới Apple Silicon: xem
 [Hướng dẫn build và test-artifact cho Mac](docs/BUILDING.md#macos-initial-apple-silicon-support).
-Các bản build thử nghiệm cho Mac hỗ trợ game Mac native đóng gói dạng ZIP, DMG, RAR hoặc 7z và không phải là bản phát hành đã được Apple công chứng. Nếu macOS chặn lần khởi chạy đầu tiên vì không thể xác minh nhà phát triển, hãy làm theo [Các bước mở lần đầu trên Mac](docs/TROUBLESHOOTING.md#macos-cannot-verify-the-developer).
+Ứng dụng Mac hỗ trợ game Mac native đóng gói dạng ZIP, DMG, RAR hoặc 7z. Các bản phát hành đã được ký và được Apple công chứng; bản build thử nghiệm từ pull request thì không, và nếu macOS chặn lần khởi chạy đầu tiên của nó, hãy làm theo [Các bước mở lần đầu trên Mac](docs/TROUBLESHOOTING.md#macos-cannot-verify-the-developer).
 
 Arch Linux x86_64 có bản build native `.pkg.tar.zst`: xem
 [Hướng dẫn gói Arch](packaging/arch/README.md) để build và cài đặt nó bằng pacman.

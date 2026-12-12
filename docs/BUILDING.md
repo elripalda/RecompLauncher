@@ -69,6 +69,43 @@ Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, 
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
 `ditto` to preserve the application's links and permissions.
 
+#### Signing Mac releases
+
+**Release builds** signs the Mac app with the Developer ID certificate, has Apple notarize it and
+staples the ticket to it, so it opens like any other Mac app. The run stops if the certificate
+isn't set up, and its Mac job checks that Gatekeeper accepts the app and that it starts. Set up
+once, on the Mac, by the Apple Developer account's Account Holder:
+
+1. **The certificate.** In Xcode, Settings > Accounts, add the Apple ID and choose the team. Click
+   Manage Certificates, then + and **Developer ID Application**. A certificate made for another
+   app of the same team works too.
+2. **Export it.** In Keychain Access, under login > My Certificates, find "Developer ID
+   Application: … (TEAM ID)". Right-click it, Export, and save it as a `.p12` with a password of
+   your choosing.
+3. **A password for notarizing.** At [account.apple.com](https://account.apple.com), Sign-In and
+   Security > App-Specific Passwords, make one called "RecompLauncher notarize".
+4. **The team ID** is the ten characters in brackets in the certificate's name.
+5. **Give them to GitHub** as repository secrets, from Terminal on the Mac. Each `gh secret set`
+   asks for the value and hides it:
+
+   ```sh
+   base64 -i ~/Desktop/DeveloperID.p12 | gh secret set APPLE_CERTIFICATE -R elripalda/RecompLauncher
+   gh secret set APPLE_CERTIFICATE_PASSWORD -R elripalda/RecompLauncher   # the .p12's password
+   gh secret set APPLE_ID -R elripalda/RecompLauncher                     # the Apple ID's email
+   gh secret set APPLE_APP_SPECIFIC_PASSWORD -R elripalda/RecompLauncher  # from step 3
+   gh secret set APPLE_TEAM_ID -R elripalda/RecompLauncher                # from step 4
+   ```
+
+   Then delete the `.p12` from the Desktop; the certificate stays in the keychain. Never put these
+   values in a file in the repository, an issue or a chat.
+
+Only the release workflow, which runs on a version tag or by hand, gets these secrets. Pull
+request builds never do, so a pull request from a fork can't sign anything.
+
+To sign a build on the Mac itself, with the certificate in the keychain:
+`APPLE_SIGNING_IDENTITY="Developer ID Application" APPLE_ID=… APPLE_PASSWORD=… APPLE_TEAM_ID=… npm run build:macos`
+(`APPLE_PASSWORD` is the app-specific password).
+
 For game installation, Mac releases may be a ZIP, a DMG, a RAR or a 7z containing an `.app` or
 a native executable. A DMG is mounted read-only, its apps and folders copied out, and unmounted
 again; the shortcut to /Applications is skipped. A ZIP is preferred when a release has both.

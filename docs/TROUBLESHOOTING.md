@@ -33,9 +33,9 @@ Windows shows this for newer apps. Click **More info**, then **Run anyway**. Eac
 
 ## macOS cannot verify the developer
 
-Mac builds are ad-hoc signed, without an Apple Developer ID certificate or notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+Mac releases are signed with an Apple Developer ID and notarized by Apple, so they open without this warning. Older releases, and test builds from a pull request's checks, are only ad-hoc signed: macOS may block their first launch because it cannot verify the developer or check the app for malicious software. The newest release from [Releases](https://github.com/elripalda/RecompLauncher/releases) doesn't need these steps.
 
-If you downloaded RecompLauncher from the project's [Releases](https://github.com/elripalda/RecompLauncher/releases) and trust that copy:
+If you have one of those builds and trust that copy:
 
 1. Open the DMG and drag **RecompLauncher.app** into **Applications**.
 2. Try opening the app from **Applications** once, then dismiss the warning.
