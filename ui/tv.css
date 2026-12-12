@@ -1305,3 +1305,24 @@ body.light .tv-badge.soon{color:#1a1400}
 /* Setup Required is said once, on its button */
 .tv-g-main:has(.tv-acts .tv-btn.warn-o) .tv-based .tv-easy.sreq{display:none}
 .tv-panel .tv-blurb{-webkit-line-clamp:3;margin:8px 0 12px}
+/* The screensaver (Settings, Screensaver): a game's 4K art full screen, drifting slowly, its logo and
+   how long ago it was played, the time. Over the whole window (outside the scaled stage, so sizes go
+   by the window). Still, and without fades, where motion is reduced or drawing is on the CPU. */
+.tv-saver{position:absolute;inset:0;z-index:300;overflow:hidden;background:#000;color:#F4F8FC;cursor:none;font:500 2.1vh/1.4 Figtree,system-ui,sans-serif;transition:opacity .6s ease}
+.tv-saver.in,.tv-saver.out{opacity:0}
+.tv-saver.out{transition-duration:.25s}
+.sv-pics{position:absolute;inset:0}
+.sv-pic{position:absolute;left:0;top:0;max-width:none;user-select:none;pointer-events:none}
+.sv-shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(0,0,0,.74) 0%,rgba(0,0,0,.28) 32%,rgba(0,0,0,0) 54%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 20%)}
+.sv-clock{position:absolute;top:4.6vh;right:5vw;font:600 3.2vh/1 Figtree,system-ui,sans-serif;letter-spacing:.01em;text-shadow:0 .2vh 1.2vh rgba(0,0,0,.5)}
+.sv-info{position:absolute;left:5vw;bottom:7.4vh;max-width:48vw;transition:opacity .4s ease,transform .4s ease}
+.sv-info.swap{opacity:0;transform:translateY(1vh)}
+.sv-logo{display:block;width:auto;height:18vh;max-width:32vw;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 .4vh 1.6vh rgba(0,0,0,.55))}
+.sv-info h1{margin:0;font:700 semi-expanded 6vh/1.05 Archivo,sans-serif;letter-spacing:-.01em;text-shadow:0 .3vh 1.6vh rgba(0,0,0,.55)}
+.sv-info p{margin:1.6vh 0 0;font-size:2.3vh;color:#dbe5ee;text-shadow:0 .2vh 1vh rgba(0,0,0,.6)}
+.sv-wake{position:absolute;right:5vw;bottom:7.4vh;display:flex;align-items:center;gap:1.1vh;font-size:1.9vh;font-weight:600;color:rgba(244,248,252,.8);text-shadow:0 .2vh 1vh rgba(0,0,0,.6)}
+.sv-wake .tv-keyg{width:3.4vh;height:3.4vh}
+.sv-dots{position:absolute;left:50%;bottom:3.6vh;transform:translateX(-50%);display:flex;align-items:center;gap:.8vh}
+.sv-dots i{width:.7vh;height:.7vh;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
+.sv-dots i.on{width:2.4vh;background:#F4F8FC}
+body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}
