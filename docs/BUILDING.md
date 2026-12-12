@@ -337,8 +337,9 @@ of device whose folders don't line up (`made_elsewhere` in `saves.rs`). Before P
 cloud check works as on a PC; without All files access the game just plays with the phone's save.
 
 A game that keeps its saves in its own private folders can carry the save door
-(`docs/android/RecompSaveDoor.java`, a ContentProvider at `<package>.recompsaves` that answers only
-this launcher, checked by package name and signing certificate). Each time the Library follows the
+(`docs/android/RecompSaveDoor.java`, a ContentProvider at `<package>.recompsaves`). It answers this
+launcher, checked by package name and signing certificate, with no prompt; other launchers only once
+the player has allowed them in the game's own Allow window. Each time the Library follows the
 device (`android::sync`), `doors` in `ApkPlugin.kt` asks the installed games which have one and how
 many save folders it names; door.rs keeps the answer. Such a game's save places are `{door}/0`,
 `{door}/1`, ..., unless the catalog names `android_saves`, which win. `saves::resolve` puts them in

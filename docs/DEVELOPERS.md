@@ -802,11 +802,21 @@ also set them for a listing, and its setting wins when both exist.
 ### Save door: cloud saves for Android builds that keep saves private
 
 Most Android builds save in their own private folders (SDL's pref path, Godot's `user://`, LÖVE's
-save folder, `getFilesDir()`), which no other app can reach. Instead of moving your saves, add
-RecompLauncher's save door to your app. It's one Java file, with no library and no permission. It
-answers RecompLauncher only (it checks the launcher's package name and signing certificate), and
-only for the folders you name. The launcher finds it by itself, and players get cloud saves with
-nothing to set up.
+save folder, `getFilesDir()`), which no other app can reach. Instead of moving your saves, add the
+save door to your app. It's one Java file, with no library and no permission. It opens only the
+folders you name, and only for launchers the player uses:
+
+- **RecompLauncher** (its own package, signed with its own key) is let in from the start. Players
+  get cloud saves with nothing to set up.
+- **Any other launcher** asks once. Your game shows a small window with the launcher's icon, name
+  and package name: "Let *Launcher* Use Your Saves?", with **Allow** and **Don't Allow**. Allow
+  stays off for a moment and taps through other apps' windows don't count. The answer is kept with
+  that launcher's signing key, so an app that copies its name gets nothing. An app using
+  RecompLauncher's name with another key is never even asked about.
+- **Nothing else** gets in: not other apps, not a launcher the player turned down.
+
+So players keep their saves safe in whichever launcher they pick, and you add one file, not one per
+launcher.
 
 1. Copy [`docs/android/RecompSaveDoor.java`](android/RecompSaveDoor.java) unchanged into your app,
    at `src/main/java/com/recomplauncher/savedoor/RecompSaveDoor.java`. It works in a Kotlin app too.
@@ -819,9 +829,21 @@ nothing to set up.
     android:exported="true">
     <meta-data android:name="recomplauncher.saves" android:value="{files}/saves" />
 </provider>
+<activity
+    android:name="com.recomplauncher.savedoor.RecompSaveDoor$Allow"
+    android:exported="true"
+    android:excludeFromRecents="true"
+    android:noHistory="true"
+    android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode"
+    android:theme="@android:style/Theme.Translucent.NoTitleBar">
+    <intent-filter>
+        <action android:name="com.recomplauncher.savedoor.ALLOW" />
+        <category android:name="android.intent.category.DEFAULT" />
+    </intent-filter>
+</activity>
 ```
 
-and this inside `<manifest>`, so your app can check who's asking:
+and this inside `<manifest>`, so your app can check RecompLauncher's key:
 
 ```xml
 <queries>
@@ -832,16 +854,54 @@ and this inside `<manifest>`, so your app can check who's asking:
 - `recomplauncher.saves`: your save folders, separated by `;`. Each starts with `{files}` (your
   app's internal files folder, `getFilesDir()`), `{data}` (your app's whole private folder) or
   `{external}` (your folder in `Android/data`, `getExternalFilesDir(null)`). Only plain folder names
-  after it. Name the folder that holds your saves, not settings, caches or downloaded game data.
-- The authority must be your package name followed by `.recompsaves`, or the launcher won't find it.
+  after it. Name the folder that holds your saves, not settings, caches, scripts or downloaded game
+  data: a launcher you let in can read, replace and delete everything in it. Avoid plain `{data}`.
+  The door never reaches your app's `shared_prefs`, `databases`, `code_cache`, `cache`,
+  `no_backup`, `app_webview` or `lib` folders, whatever you name.
+- The authority must be your package name followed by `.recompsaves`, or launchers won't find it.
 - Phone and PC sharing saves: write `android_saves_shared: true` in the `recomplauncher.json` of your
   PC release, and name the same number of folders, in the same order, as your `saves`. Leave it out
   when your phone and PC builds save different files.
 - `android_saves` (the folders in shared storage, above) wins when both are set.
+- Optional: more launchers you trust from the start, without the window, in one more `<meta-data>`
+  under the `<provider>`: `android:name="recomplauncher.saves.launchers"`,
+  `android:value="com.example.launcher=<SHA-256 of its signing certificate>"`, several separated by
+  `;`. The certificate is 64 hex characters; the colons `keytool` prints are fine too. It only adds
+  launchers; it can't keep out one the player allowed.
+- Optional: a "Launchers With Access" list in your settings. `RecompSaveDoor.allowedLaunchers(context)`
+  gives the package names the player allowed, and `RecompSaveDoor.forget(context, packageName)`
+  takes one back (it's asked again next time).
+- Optional: the window in your players' languages. Add string resources named
+  `recompsavedoor_title` (`Let %1$s Use Your Saves?`), `recompsavedoor_text` (`%1$s (%2$s) wants
+  to read, replace and delete your %3$s saves to back them up. Only allow it if you installed it and
+  trust it.`), `recompsavedoor_allow` (`Allow`) and `recompsavedoor_deny` (`Don't Allow`). `%1$s` is
+  the launcher's name, `%2$s` its package name, `%3$s` your game's name. Without them it's English.
 
 The launcher copies the files while your game is closed: before it plays and after you come back
-from it. Releases of RecompLauncher are signed with its own key, so a door never opens for a build
-someone else signed.
+from it. The player's answers are kept in your app's no-backup folder, never in a save folder, so
+no launcher can write itself in through the door.
+
+#### For launcher developers
+
+The door is open to any launcher the player allows. To use it:
+
+1. Find it: the game's package with a provider at `<package>.recompsaves`. Call `info`
+   (`ContentResolver.call(content://<package>.recompsaves, "info", null, null)`). It answers
+   `version`, `allowed` (true or false) and `ask` (the action below); `places`, the number of save
+   folders, only when you're allowed.
+2. Not allowed yet: start the game's Allow window with `startActivityForResult`, action
+   `com.recomplauncher.savedoor.ALLOW`, the game's package set on the intent. `RESULT_OK` means
+   the player allowed you; `RESULT_CANCELED` means not now. After Don't Allow it stays quiet for a
+   day, and after any showing (Back too) for a minute. Ask when the player is looking at the game
+   in your launcher, not in the background, and not straight after a button press.
+3. Allowed: `list` gives `files` (paths like `0/slot1.sav`, the number being the save folder),
+   `sizes` and `times`. Read a file by opening `content://<package>.recompsaves/0/slot1.sav` for
+   reading. To write, open the same path with `.rl-part` added for writing, then call `move` with
+   that path as the argument and `to` (the real path) in the extras. `delete` removes one file.
+   `forget` takes back your own access (a Don't Allow still stands).
+
+Every request is checked against your package name and signing key. Only touch the files while the
+game is closed.
 
 ### `games`: several games, or one game for several consoles
 
