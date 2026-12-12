@@ -2467,6 +2467,8 @@
  "Handheld Rating": "คะแนนบนเครื่องพกพา",
  "several players": "ผู้เล่นหลายคน",
  "From handheld players' reviews. None yet.": "จากรีวิวของผู้เล่นเครื่องพกพา ยังไม่มี",
+ "Works with RetroAchievements (casual)": "ใช้งานกับ RetroAchievements ได้ (แบบแคชชวล)",
+ "Sign in with your {ra} account from the game's own menu.": "ลงชื่อเข้าใช้ด้วยบัญชี {ra} จากเมนูของเกมเอง",
  "By the Developer": "โดยผู้พัฒนา",
  "Launcher Support": "การรองรับตัวเปิดเกม",
  "This recomp supports RecompLauncher itself.": "Recomp นี้รองรับ RecompLauncher ในตัว",

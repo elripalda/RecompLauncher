@@ -2467,6 +2467,8 @@
  "Handheld Rating": "携帯機での評価",
  "several players": "複数のプレイヤー",
  "From handheld players' reviews. None yet.": "携帯機のプレイヤーのレビューに基づきます。まだありません。",
+ "Works with RetroAchievements (casual)": "RetroAchievements 対応（カジュアル）",
+ "Sign in with your {ra} account from the game's own menu.": "ゲーム内のメニューから {ra} アカウントでサインインできます。",
  "By the Developer": "開発者による",
  "Launcher Support": "ランチャー対応",
  "This recomp supports RecompLauncher itself.": "このリコンパイル版自体が RecompLauncher に対応しています。",

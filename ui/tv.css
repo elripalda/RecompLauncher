@@ -426,6 +426,12 @@ body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light
 .tv-runs-l small{font-size:17px;color:var(--tvmuted,#a7b3c4)}
 .tv-runs.none b{font-size:19px;color:var(--tvsoft,#c9d3e0)}
 .tv-runs .rbar{height:12px}
+/* The game signs in to RetroAchievements itself: a note at the end of the side panel, as on the desktop */
+.tv-ra{display:grid;grid-template-columns:28px minmax(0,1fr);gap:16px;align-items:start;margin-top:14px;padding-top:18px;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.1)}
+.tv-ra svg{width:28px;height:28px;color:var(--acc,#34F2E8)}
+.tv-ra p{margin:0;display:flex;flex-direction:column;gap:4px;min-width:0}
+.tv-ra b{font-size:20px}
+.tv-ra span{font-size:17px;line-height:1.4;color:var(--tvmuted,#a7b3c4)}
 .tv-g-chips span{display:inline-flex;align-items:center;gap:8px}
 .tv-dev-pic{width:26px;height:26px;border-radius:50%;object-fit:cover;margin-left:-8px}
 /* Who made it, right under "Based on": that line's bottom margin goes, the column's gap is enough */

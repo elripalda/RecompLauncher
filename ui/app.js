@@ -1695,6 +1695,13 @@ function supOf(a) {
   return (S.sup || {})[rid] || null;
 }
 const supLocalKey = (g) => `${g.path}@${g.tag}@${g.updated_at || 0}`;
+// The game signs in to RetroAchievements itself, in casual mode: the core says so only when the
+// developer's own file does, never from our profile. Its page says that it can, as the website's
+// does, and nothing more: nobody's RetroAchievements progress is read.
+const worksWithRA = (a) => !!(a && !a.soon && (supOf(a) || {}).retroachievements);
+const RA_ICON = '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"/>';
+// The note's two lines, in the website's words, for the desktop and Big Picture alike.
+const raNoteLines = () => [t('Works with RetroAchievements (casual)'), tf('Sign in with your {ra} account from the game\'s own menu.', { ra: 'RetroAchievements' })];
 function supLocalFor(id) {
   const g = S.library[id];
   if (!g) return null;
@@ -1767,10 +1774,12 @@ function supportCard(a) {
   const chip = source === 'own' ? ['own', svg(SUP_GIT, 'sup-ci'), t('From the project')] : source === 'repo' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the repo, not in a release yet')] : source === 'unchecked' ? ['repo', svg(SUP_GIT, 'sup-ci'), t('In the release, read once it\'s installed')] : source === 'ours' || ourSetup ? ['ours', '<img class="sup-ci" src="img/mark.svg" alt="">', t('From RecompLauncher')] : ['none', svg('<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>', 'sup-ci'), t('No support yet')];
   const badge = full ? `<span class="tag sup-full" data-tip="${esc(t(SUP_FULL_TIP))}">${svg('<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z" fill="currentColor" stroke="none"/>', 'sup-star')}${esc(t('Full Support'))}</span>` : `<span class="tag ${n >= 3 ? 'complete' : 'paused'}" data-raw>${esc(tf('{n} of {total}', { n, total: shown.length }))}</span>`;
   const askBox = ask ? `<div class="sup-ask"><p>${esc(ask.text)}</p><button type="button" class="btn main" data-act="url" data-url="${esc(askSupportUrl(a, ask))}">${esc(ask.kind === 'verify' ? t('Ask to Verify') : t('Ask the Developer'))}</button></div>` : '';
+  const [raHead, raLine] = raNoteLines();
+  const raNote = worksWithRA(a) ? `<div class="sup-ra">${svg(RA_ICON, 'sup-i')}<p><b>${esc(raHead)}</b><span>${esc(raLine)}</span></p></div>` : '';
   return `<div class="card sup-card"><div class="card-h sup-h"><h3>${esc(t('Launcher Support'))}</h3>${badge}</div>
     <div class="sup-src"><span class="sup-chip sup-${chip[0]}">${chip[1]}${esc(chip[2])}</span>${byDev(a)}</div>
     <div class="sup-list">${shown.map(row).join('')}</div>
-    ${askBox}</div>`;
+    ${raNote}${askBox}</div>`;
 }
 
 // The other versions of this game that are installed too.

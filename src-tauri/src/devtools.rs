@@ -390,6 +390,7 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                                 },
                             }
                         }
+                        items.extend(retroachievements_item(o.get("retroachievements")));
                     } else {
                         error = "The file has to be one JSON object, in { }.".into();
                     }
@@ -465,6 +466,16 @@ fn read_profile(v: &Value, dir: &Path) -> Result<profile::Profile, String> {
     let mut p = serde_json::from_value::<profile::Profile>(v.clone()).map_err(|e| format!("It doesn't fit the format: {e}."))?;
     profile::to_apprun(&mut p, dir);
     Ok(p)
+}
+
+/// What the check says about `retroachievements`. Only a written `true` counts (profile::true_only,
+/// as on the website), so any other value is named here instead of being dropped without a word.
+fn retroachievements_item(v: Option<&Value>) -> Option<Item> {
+    match v? {
+        Value::Bool(false) => None,
+        Value::Bool(true) => Some(ok("Shows \"Works with RetroAchievements (casual)\" on its page")),
+        _ => Some(warn("\"retroachievements\" isn't true or false", "It's read as false, so no RetroAchievements note is shown. Write true, without quotes, or leave it out.")),
+    }
 }
 
 /// A program the profile names inside an unpacked AppImage instead of the AppImage itself, which
@@ -858,6 +869,16 @@ pub fn is_local(st: &App, id: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+
+    #[test]
+    fn the_check_names_retroachievements_written_any_way_but_true_or_false() {
+        assert!(super::retroachievements_item(None).is_none());
+        assert!(super::retroachievements_item(Some(&serde_json::json!(false))).is_none());
+        assert_eq!(super::retroachievements_item(Some(&serde_json::json!(true))).unwrap().level, "ok");
+        for v in [serde_json::json!("true"), serde_json::json!(1), serde_json::json!(null)] {
+            assert_eq!(super::retroachievements_item(Some(&v)).unwrap().level, "warn", "{v}");
+        }
+    }
 
     /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
     fn unpacked(name: &str) -> PathBuf {

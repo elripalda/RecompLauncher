@@ -2467,6 +2467,8 @@
  "Handheld Rating": "Ocena na handheldach",
  "several players": "kilku graczy",
  "From handheld players' reviews. None yet.": "Na podstawie recenzji graczy na handheldach. Na razie brak.",
+ "Works with RetroAchievements (casual)": "Działa z RetroAchievements (casual)",
+ "Sign in with your {ra} account from the game's own menu.": "Zaloguj się na swoje konto {ra} w menu gry.",
  "By the Developer": "Od twórcy",
  "Launcher Support": "Obsługa launchera",
  "This recomp supports RecompLauncher itself.": "Ten port sam obsługuje RecompLauncher.",
