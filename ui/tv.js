@@ -68,6 +68,8 @@
     page: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/>',
     save: '<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 3v3.5M12 3v3.5M15 3v3.5M8.5 12h7v5h-7z"/>',
     chevD: '<path d="m5 9 7 7 7-7"/>',
+    chevU: '<path d="m5 15 7-7 7 7"/>',
+    top: '<path d="M5 4h14M12 20V9m0 0-5 5m5-5 5 5"/>',
     move: '<path d="m8 8-4 4 4 4M16 8l4 4-4 4M4 12h16"/>',
     drive: '<rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 14h.01M11 14h6"/>',
     upload: '<path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/>',
@@ -698,8 +700,35 @@
   // row it matches (admin: Launcher > Home page), in the order they come without that list.
   // Jump back in is the row of your games when the dock shows your pinned ones.
   const TV_HOME_ROWS = ['played', 'favs', 'found', 'ready', 'easy', 'news', 'updated', 'follow', 'new', 'trend'];
-  // What goes under the dock, top to bottom: the website's list when there is one (the same one the
-  // desktop's Home follows: its order, its hidden rows, its info boxes and banners), else the order above.
+  // Each row's name, as it shows on Home.
+  const ROW_NAMES = { played: N_('Continue playing'), favs: N_('Favorites'), found: N_('Found in your folders'), ready: N_('Ready to Play'), easy: N_('Drop in Your Copy'), news: N_('What\'s new for your games'), updated: N_('Recently updated'), follow: N_('From developers you follow'), new: N_('Just added'), trend: N_('Trending This Week') };
+  // Trending This Week is Most played until this week's chart is in.
+  const rowName = (id) => (id === 'trend' && !trendList(pool()).length ? t('Most played') : t(ROW_NAMES[id] || id));
+  // The website's list when there is one (the same one the desktop's Home follows: its order, its
+  // hidden rows, its info boxes and banners), else the order above.
+  const sitePlan = () => (S.home ? homePlan(S.home) : TV_HOME_ROWS.map((id) => ({ k: 'row', id })));
+  // Settings > Home Rows: the rows the player hid, and their own order ({ order, hide }, row ids).
+  function myRows() {
+    const m = (S.settings.ui || {}).tv_rows || {};
+    return { order: Array.isArray(m.order) ? m.order : [], hide: Array.isArray(m.hide) ? m.hide : [] };
+  }
+  // The rows Home can show, in the player's order. One they haven't placed (new in this version, or
+  // brought back on the website) keeps its place among the others they haven't placed, after theirs.
+  function rowOrder() {
+    const { order } = myRows();
+    const ids = sitePlan().filter((x) => x.k === 'row').map((x) => x.id);
+    const rank = (id) => (order.includes(id) ? order.indexOf(id) : order.length + ids.indexOf(id));
+    return [...ids].sort((p, q) => rank(p) - rank(q));
+  }
+  // The website's list with the player's rows: rows take each other's places, so the website's info
+  // boxes and banners keep theirs, and the rows they hid come out.
+  function homePlanMine() {
+    const ids = rowOrder(), { hide } = myRows();
+    let n = 0;
+    const plan = sitePlan().map((x) => (x.k === 'row' ? { k: 'row', id: ids[n++] } : x));
+    return plan.filter((x) => !(x.k === 'row' && hide.includes(x.id)));
+  }
+  // What goes under the dock, top to bottom.
   function tvHomeRows(d, games) {
     const byRow = {
       played: () => {
@@ -748,7 +777,7 @@
         return row('top', t('Most played'), turnkeyFirst(oneEach(pool().filter(notPC).sort(byDl)).slice(0, 14)).map((a) => poster(a, 't:' + a.id)).join(''));
       },
     };
-    const plan = S.home ? homePlan(S.home) : TV_HOME_ROWS.map((id) => ({ k: 'row', id }));
+    const plan = homePlanMine();
     // Android while it's for testers only: why the list is empty, and Sign In when that's the fix.
     if (S.listGate) plan.unshift({ k: 'gate' });
     return plan.map((x) => {
@@ -813,6 +842,39 @@
     if (next) TV.focusKey = next.dataset.key;
     await saveUi({ home_closed: [...homeClosed().filter((x) => x !== n), n].slice(-50) });
     draw(true);
+  }
+
+  // Settings > Home Rows: every row Home can show, in the player's order, each marked shown or
+  // hidden. A on one picks what to do with it (tvRowSheet), and the list comes back after.
+  function tvRowsSheet(at = 0) {
+    const { order, hide } = myRows();
+    const items = rowOrder().map((id) => {
+      const off = hide.includes(id);
+      return { label: rowName(id), sub: off ? t('Hidden') : t('On Home'), icon: off ? 'close' : 'check', cls: off ? 'off' : '', run: () => setTimeout(() => tvRowSheet(id), 250) };
+    });
+    if (order.length || hide.length) items.push({ gap: true, label: t('Reset to Default'), sub: t('The rows in the usual order, all shown'), icon: 'history', run: () => saveRows([], [], null) });
+    sheet(t('Home Rows'), items, 'tv-rowsheet');
+    const el = at && $(`.tv-rowsheet:not(.out) [data-sheet="${at}"]`, stage());
+    if (el) focus(el, true);
+  }
+  // One row: show or hide it, or move it.
+  function tvRowSheet(id) {
+    const ids = rowOrder(), i = ids.indexOf(id), { order, hide } = myRows();
+    const moved = (j) => { const o = ids.filter((x) => x !== id); o.splice(j, 0, id); return o; };
+    // Showing or hiding keeps the order as the player left it: rows they never moved stay unplaced.
+    const items = [hide.includes(id)
+      ? { label: t('Show on Home'), icon: 'check', run: () => saveRows(order, hide.filter((x) => x !== id), id) }
+      : { label: t('Hide from Home'), icon: 'close', run: () => saveRows(order, [...hide, id], id) }];
+    if (i > 0) items.push({ label: t('Move Up'), icon: 'chevU', run: () => saveRows(moved(i - 1), hide, id) });
+    if (i < ids.length - 1) items.push({ label: t('Move Down'), icon: 'chevD', run: () => saveRows(moved(i + 1), hide, id) });
+    if (i > 1) items.push({ label: t('Move to Top'), icon: 'top', run: () => saveRows(moved(0), hide, id) });
+    sheet(rowName(id), items);
+  }
+  // Saves the rows' order and the hidden ones, then shows the list again on the row that changed.
+  async function saveRows(order, hide, id) {
+    await saveUi({ tv_rows: order.length || hide.length ? { order, hide } : null });
+    draw(true);
+    setTimeout(() => tvRowsSheet(id ? rowOrder().indexOf(id) : 0), 250);
   }
 
   function pageHome() {
@@ -1780,6 +1842,7 @@
           ${head(t('Home'))}
           ${(() => { const v = homePinned() ? 'Pinned Games' : 'Continue Playing'; return `<button type="button" class="tv-item" data-f data-key="s:home" data-tvact="homeview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Shows'))}<small>${esc(t('Pin games with X on any game. On Home, press X on a pinned game and pick Move to change its place.'))}</small></span><span class="tv-seg">${[N_('Continue Playing'), N_('Pinned Games')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = (S.settings.ui || {}).tv_dock === 'wide' ? 'Wide' : 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:dock" data-tvact="dockview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Home Row'))}<small>${esc(t('Your games on Home as covers, or as wide pictures'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
+          <button type="button" class="tv-item" data-f data-key="s:homerows" data-tvact="homerows"><span class="k">${esc(t('Home Rows'))}<small>${esc(t('Pick which rows Home shows, and their order'))}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${head(t('Library'))}
           ${(() => { const v = { flow: 'Cover Flow', wide: 'Wide', list: 'List' }[(S.settings.ui || {}).tv_view] || 'Covers'; return `<button type="button" class="tv-item" data-f data-key="s:view" data-tvact="libview" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Library View'))}<small>${esc(t('How your games are laid out in the Library'))}</small></span><span class="tv-seg">${[N_('Covers'), N_('Wide'), N_('List'), N_('Cover Flow')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           ${(() => { const v = (S.settings.ui || {}).tv_case === 'blue' ? 'Blue' : 'Black'; return `<button type="button" class="tv-item" data-f data-key="s:case" data-tvact="casecolor" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Case Color'))}<small>${esc(t('The color of the game cases in Cover Flow'))}</small></span><span class="tv-seg">${[N_('Black'), N_('Blue')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
@@ -3281,6 +3344,11 @@
       html = `<span class="k">${esc(t('Your copy'))}</span><h3>${esc((su.status ? su.status.ready : su.copy) ? t('Set up') : t('Not set up yet'))}</h3><p>${esc(su.copy || (gone ? copyGoneText(TV.arg) : su.needs) || '')}</p>`;
     } else if (el.dataset.key === 's:buttons' && window.buttonGuide) {
       html = `<span class="k">${esc(t('Controller'))}</span><div class="tv-padguide">${window.buttonGuide(glyph).map(([k, n, d]) => `<div><span class="pg-k">${k}</span><span class="pg-t"><b>${esc(n)}</b></span></div>`).join('')}</div>`;
+    } else if (el.dataset.key === 's:homerows') {
+      // The rows in the order Home shows them, the hidden ones faded.
+      const { hide } = myRows();
+      const list = rowOrder().map((id) => `<li class="${hide.includes(id) ? 'off' : ''}">${esc(rowName(id))}</li>`).join('');
+      html = `<span class="k">${esc(t('Setting'))}</span><h3>${esc(t('Home Rows'))}</h3><ol class="tv-rowlist">${list}</ol>`;
     } else if (el.dataset.key === 's:monitor') {
       const m = window.monitorPicked(S.monitors, S.settings.tv_monitor);
       html = `<span class="k">${esc(t('Monitor'))}</span><h3>${esc(m ? window.monitorName(m) : t('Main Display'))}</h3><p>${esc(t('The screen Big Picture mode opens on.'))}</p>`;
@@ -3693,6 +3761,7 @@
       case 'bpstyle': await saveUi({ bp_style: 'phone' }, true); await leave(); return window.phoneBp && window.phoneBp.enter(padHere());
       case 'monitor': sfx('open'); return tvMonitorSheet();
       case 'devname': return tvDevName();
+      case 'homerows': return tvRowsSheet();
       // Asking for a review after a long session, as Settings > Reviews has it on the desktop.
       case 'reviewask': sfx('select'); await window.setReviewAsk(!window.reviewAskOn()); return draw(true);
       // Show sponsored content, the same setting as the desktop's (stored the other way round).
