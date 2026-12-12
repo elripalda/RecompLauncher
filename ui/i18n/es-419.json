@@ -1985,6 +1985,7 @@
  "The color of the game cases in Cover Flow": "El color de las cajas de los juegos en Cover Flow",
  "Black": "Negro",
  "Blue": "Azul",
+ "List": "Lista",
  "What happened, and when? (For example: crashes after the intro on the first level.)": "¿Qué pasó y cuándo? (Por ejemplo: se cierra después de la intro del primer nivel.)",
  "Attach the Game's Log": "Adjuntar el registro del juego",
  "Only the game's developer sees the log.": "Solo el desarrollador del juego ve el registro.",

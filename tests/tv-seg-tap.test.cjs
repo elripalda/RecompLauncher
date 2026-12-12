@@ -23,7 +23,7 @@ const clickHandler = tv.slice(clickAt, tv.indexOf('\n  });\n', clickAt) + '\n  }
 // Each row: what its choices save, in the order they're shown, and how to set or read the value.
 const ROWS = {
   size: { vals: ['', 'small', 'medium', 'large'], set: (s, v) => { s.tv_size = v; }, get: (s) => s.tv_size || '' },
-  libview: { vals: ['', 'wide', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
+  libview: { vals: ['', 'wide', 'list', 'flow'], set: (s, v) => { s.ui.tv_view = v; }, get: (s) => s.ui.tv_view || '' },
   casecolor: { vals: ['', 'blue'], set: (s, v) => { s.ui.tv_case = v; }, get: (s) => s.ui.tv_case || '' },
   theme: {
     vals: ['', 'oled', 'light'],
