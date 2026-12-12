@@ -144,7 +144,7 @@ function childArt(c, a, g, k) {
 }
 
 // A game's pictures in the catalog: its own, and its project's (set on the website).
-const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'project_cover', 'project_hero', 'project_logo', 'project_icon'];
+const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'grid', 'project_cover', 'project_hero', 'project_logo', 'project_icon', 'project_grid'];
 // A game's own media design (its cartridge, card or disc on the setup screen), when the catalog's entry
 // for it has one; the core's list never carries one. Without it the game keeps its recomp's. It is only
 // how the game looks: Easy Setup reads nothing from it.
@@ -173,14 +173,14 @@ function childApp(a, g) {
     c._consoles = [...new Set(g.editions.map((x) => x.console || x.origin).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))];
     if (shownEditionId(a.id, g.lead)) c._edition = g.id;
   }
-  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
+  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k);
   // Its own media design; an edition's only once the player picked that edition.
   const md = gameDesign(mine);
   if (md && (!Array.isArray(g.editions) || c._edition)) c.media_design = md;
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.
   if (g.about) c.about = g.about; else delete c.about;
-  delete c.title; delete c.games; delete c._edWas; delete c._basedOn; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon;
+  delete c.title; delete c.games; delete c._edWas; delete c._basedOn; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon; delete c._grid;
   return c;
 }
 

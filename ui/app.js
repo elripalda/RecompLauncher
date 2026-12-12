@@ -940,7 +940,8 @@ function index() {
   return IDX;
 }
 // The pictures Customize changes, and where a catalog object keeps its own while another shows.
-const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon']];
+// Grid is the website's wide picture (920x430, the game's title in it), for wide tiles.
+const ART_KINDS = [['cover', '_cov'], ['hero', '_hero'], ['logo', '_logo'], ['icon', '_icon'], ['grid', '_grid']];
 // What a game's versions share: the name, description and pictures the player set for every
 // version (Customize's "every version" box) are kept under this key, so versions the catalog adds
 // later look the same too.
@@ -990,11 +991,17 @@ function applyCover(a, id) {
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
+  // The player's own background or logo (Customize), for this version or every one.
+  const shared = (gk && (S.arts || {})[gk]) || {};
+  const mine = (k) => own[k + '_file'] || shared[k + '_file'];
   for (const [k, stash] of ART_KINDS) {
     const f = own[k + '_file'];
     // The field itself holds the game's picture: anything else shown is stashed over it.
     const native = gameArt(a, k);
-    const want = f ? 'local:' + f : usualArt(a, k);
+    let want = f ? 'local:' + f : usualArt(a, k);
+    // The catalog's Grid picture gives way to the player's own background or logo: wide tiles are
+    // made from theirs, as before.
+    if (k === 'grid' && !String(want || '').startsWith('local:') && (mine('hero') || mine('logo'))) want = '';
     if (want === native) { if (a[stash] !== undefined) { a[k] = a[stash]; delete a[stash]; } continue; }
     if (a[stash] === undefined) a[stash] = a[k] || '';
     a[k] = want;
@@ -1396,9 +1403,14 @@ function poster(a, mine, inst, wide, w, rank, move, inPack) {
   const down = (h) => (rank ? '' : h);
   // A favourite in the player's own Library: a star in the corner the versions count uses elsewhere.
   const fav = mine ? favMark(a.id, 'badge fav') : '';
+  // A wide tile shows the game's Grid picture: the website's wide picture, made with the game's
+  // title in it, so the tile needs nothing drawn over it.
+  if (wide && a.grid) {
+    return `<div class="poster wide wgridp${lb ? ' local' : ''}"><span class="ph"></span><img class="wgrid" src="${esc(media(thumbOf(a.grid, 640)))}" alt="" loading="lazy" decoding="async">${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
+  }
   if (wide) {
-    // A wide tile: the game's art, blurred and darkened, with its logo in the middle (its name
-    // when there's no logo).
+    // A game with no Grid picture yet: its art, blurred and darkened, with its logo in the middle
+    // (its name when there's no logo).
     const art = a.hero || a.cover, logo = a.logo;
     return `<div class="poster wide${lb ? ' local' : ''}"><span class="ph"></span>${art ? `<img class="wbg" src="${esc(media(thumbOf(art)))}" alt="" loading="lazy" decoding="async">` : ''}<span class="wshade"></span>${logo ? `<img class="wlogo" src="${esc(media(logo))}" alt="${esc(a.name)}" loading="lazy" decoding="async">` : `<span class="wname">${esc(a.name)}</span>`}${lb || badge}${prog ? prog : easy}${vers}${fav}</div>`;
   }
