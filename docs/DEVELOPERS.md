@@ -899,7 +899,8 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 
 - `id`: 1 to 16 of `a-z` and `0-9`, unique in your release. The game's full id is
   `<recomp id>--<id>`, used for its achievements, play time and links
-  (`recomplauncher://game/<recomp id>--<id>`).
+  (`recomplauncher://game/<recomp id>--<id>`). Once players have it, keep each id: a changed id
+  is a new game to them. When recomplauncher.com already lists your games, use the ids it shows.
 - `name`: shown on its tile.
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
@@ -920,10 +921,11 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
   another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
-With one game or none, the release shows as one game, as before. When your release has no list,
-the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
-that list to go on: ask for your games to be listed there (with their art), or the release shows
-as one game until it's installed. Launchers older than 0.90 Beta 36 skip it and show one tile.
+With one game or none, the release shows as one game, as before. Put the list in your own file:
+recomplauncher.com reads it from your release, and the launcher uses that list. While a release
+has no list, recomplauncher.com may keep one for it, but only as a stopgap. That list can't make
+a game an edition of another (`edition_of` counts only in your own file), and it can fall behind
+your releases. Launchers older than 0.90 Beta 36 skip the list and show one tile.
 
 #### Editions: one game for several consoles
 
