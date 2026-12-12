@@ -159,6 +159,7 @@
  "Back up now": "Створити копію",
  "Back up saves before updates": "Копіювати збереження перед оновленням",
  "Build Again After Updates": "Перезбирати після оновлень",
+ "Next time, it builds in the background right after the update downloads.": "Наступного разу збірка пройде у фоні одразу після завантаження оновлення.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Нову версію треба зібрати заново, перш ніж грати. Увімк.: вона збирається у фоні одразу після завантаження оновлення, якщо її файли ще на місці. Вимк.: вона збирається, коли ви натиснете «Грати».",
  "Couldn't find the launcher's Proton prefix.": "Не вдалося знайти префікс Proton лаунчера.",
  "In Today's Format": "У теперішньому форматі",

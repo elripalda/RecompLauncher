@@ -159,6 +159,7 @@
  "Back up now": "نسخ احتياطي الآن",
  "Back up saves before updates": "نسخ ملفات الحفظ احتياطيًا قبل التحديثات",
  "Build Again After Updates": "إعادة البناء بعد التحديثات",
+ "Next time, it builds in the background right after the update downloads.": "في المرة القادمة، يُبنى في الخلفية بعد تنزيل التحديث مباشرةً.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "يجب إعادة بناء الإصدار الجديد قبل اللعب. عند التشغيل: يُبنى في الخلفية مباشرة بعد تنزيل التحديث، إذا كانت ملفاته لا تزال موجودة. عند الإيقاف: يُبنى عندما تضغط «تشغيل».",
  "Couldn't find the launcher's Proton prefix.": "تعذر العثور على بادئة Proton الخاصة بالمشغّل.",
  "In Today's Format": "بالتنسيق الحالي",

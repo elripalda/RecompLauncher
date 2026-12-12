@@ -159,6 +159,7 @@
  "Back up now": "สำรองข้อมูลเลย",
  "Back up saves before updates": "สำรองเซฟก่อนอัปเดต",
  "Build Again After Updates": "สร้างใหม่หลังอัปเดต",
+ "Next time, it builds in the background right after the update downloads.": "ครั้งหน้า จะบิลด์ในเบื้องหลังทันทีหลังดาวน์โหลดอัปเดตเสร็จ",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "รุ่นใหม่ต้องสร้างใหม่ก่อนเล่น เปิด: สร้างในเบื้องหลังทันทีหลังดาวน์โหลดอัปเดตเสร็จ เมื่อไฟล์ยังอยู่ ปิด: สร้างเมื่อคุณกด เล่น",
  "Couldn't find the launcher's Proton prefix.": "ไม่พบ prefix ของ Proton ของ launcher",
  "In Today's Format": "ในรูปแบบปัจจุบัน",

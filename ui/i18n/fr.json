@@ -159,6 +159,7 @@
  "Back up now": "Copier maintenant",
  "Back up saves before updates": "Copier les sauvegardes avant les mises à jour",
  "Build Again After Updates": "Recompiler après les mises à jour",
+ "Next time, it builds in the background right after the update downloads.": "La prochaine fois, il est compilé en arrière-plan juste après le téléchargement de la mise à jour.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Une nouvelle version doit être recompilée avant de jouer. Activé : elle est compilée en arrière-plan juste après le téléchargement de la mise à jour, si ses fichiers sont toujours là. Désactivé : elle est compilée quand vous appuyez sur Jouer.",
  "Couldn't find the launcher's Proton prefix.": "Le préfixe Proton du launcher est introuvable.",
  "In Today's Format": "Au format actuel",

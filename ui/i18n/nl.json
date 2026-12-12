@@ -159,6 +159,7 @@
  "Back up now": "Nu back-up maken",
  "Back up saves before updates": "Back-up van opgeslagen games voor updates",
  "Build Again After Updates": "Opnieuw bouwen na updates",
+ "Next time, it builds in the background right after the update downloads.": "De volgende keer wordt het op de achtergrond gebouwd, direct nadat de update is gedownload.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Een nieuwe release moet opnieuw gebouwd worden voordat je kunt spelen. Aan: hij wordt op de achtergrond gebouwd zodra de update gedownload is, als de bestanden er nog zijn. Uit: hij wordt gebouwd als je op Spelen drukt.",
  "Couldn't find the launcher's Proton prefix.": "Het Proton-prefix van de launcher is niet gevonden.",
  "In Today's Format": "In het huidige formaat",

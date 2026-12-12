@@ -159,6 +159,7 @@
  "Back up now": "Jetzt sichern",
  "Back up saves before updates": "Spielstände vor Updates sichern",
  "Build Again After Updates": "Nach Updates neu erstellen",
+ "Next time, it builds in the background right after the update downloads.": "Beim nächsten Mal wird es direkt nach dem Herunterladen des Updates im Hintergrund erstellt.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Eine neue Version muss neu erstellt werden, bevor sie läuft. An: Sie wird direkt nach dem Download des Updates im Hintergrund erstellt, wenn ihre Dateien noch da sind. Aus: Sie wird erstellt, wenn du auf Spielen drückst.",
  "Couldn't find the launcher's Proton prefix.": "Das Proton-Präfix des Launchers wurde nicht gefunden.",
  "In Today's Format": "Im heutigen Format",

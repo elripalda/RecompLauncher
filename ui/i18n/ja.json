@@ -159,6 +159,7 @@
  "Back up now": "今すぐバックアップ",
  "Back up saves before updates": "アップデート前にセーブデータをバックアップ",
  "Build Again After Updates": "アップデート後に再ビルド",
+ "Next time, it builds in the background right after the update downloads.": "次回からは、アップデートのダウンロード直後にバックグラウンドでビルドされます。",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "新しいリリースは、プレイする前に再ビルドが必要です。オン: ファイルがまだあれば、アップデートのダウンロード直後にバックグラウンドでビルドします。オフ: 「プレイ」を押したときにビルドします。",
  "Couldn't find the launcher's Proton prefix.": "ランチャーの Proton プレフィックスが見つかりませんでした。",
  "In Today's Format": "現在の形式",

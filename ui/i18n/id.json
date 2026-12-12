@@ -159,6 +159,7 @@
  "Back up now": "Cadangkan sekarang",
  "Back up saves before updates": "Cadangkan save sebelum pembaruan",
  "Build Again After Updates": "Bangun Ulang Setelah Pembaruan",
+ "Next time, it builds in the background right after the update downloads.": "Lain kali, game dibuat di latar belakang tepat setelah pembaruan diunduh.",
  "A new release has to be built again before it plays. On: it builds in the background right after the update downloads, when its files are still there. Off: it builds when you press Play.": "Rilis baru harus dibangun ulang sebelum dimainkan. Aktif: dibangun di latar belakang tepat setelah pembaruan selesai diunduh, saat file-nya masih ada. Mati: dibangun saat kamu menekan Main.",
  "Couldn't find the launcher's Proton prefix.": "Prefix Proton launcher tidak ditemukan.",
  "In Today's Format": "Dalam Format Sekarang",
