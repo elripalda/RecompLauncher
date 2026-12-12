@@ -2705,7 +2705,8 @@
     }
     if (key === 'bold' || key === 'solid') { await save(key === 'bold' ? 'phone_bold' : 'phone_solid', on); applyLook(); if (bp) bpDraw(); return; }
     // The desktop's own settings, so a PC and this phone agree on them.
-    if (key === 'bare') { await saveUi({ hide_names: on }, true); applyLook(); return; }
+    // Drawn again: a wide tile with no Grid picture has its name on the picture itself (wideBox).
+    if (key === 'bare') { await saveUi({ hide_names: on }, true); applyLook(); return refresh(); }
     if (key === 'cvl' || key === 'gnames' || key === 'gmedia') { await saveUi({ [{ cvl: 'cover_labels', gnames: 'game_names', gmedia: 'game_media' }[key]]: on }, true); return refresh(); }
     if (key === 'usage' || key === 'stats') return saveSettings({ [key === 'usage' ? 'share_usage' : 'share_stats']: on, data_asked: true }, true);
     if (key === 'hideai') { await saveSettings({ hide_ai: on }, true); return refresh(); }
