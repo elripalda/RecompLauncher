@@ -2347,6 +2347,8 @@ function showSlide(i) {
   const n = $$('.slide', s).length;
   if (!n) return;
   S.slide = ((i % n) + n) % n;
+  // From the first change on, each new slide's words and cover come in (app.css .slider.moved).
+  s.classList.add('moved');
   $$('.slide', s).forEach((x, k) => { x.classList.toggle('on', k === S.slide); x.setAttribute('aria-hidden', String(k !== S.slide)); });
   $$('.sl-ui .dot', s).forEach((x, k) => x.classList.toggle('on', k === S.slide));
 }
@@ -2990,8 +2992,7 @@ function switchVersion(id) {
     render();
     $('#main').scrollTop = top;
   };
-  if (S.os === 'windows' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(swap);
-  else swap();
+  swap();
 }
 
 function lookChip(g) {
@@ -6662,8 +6663,9 @@ function go(view, arg, fromEl) {
     render();
     if (toTabs) tabsToTop();
   };
-  // A soft cross-fade between pages, where the window can do it (WebKitGTK on Linux can crash on it).
-  if (S.os === 'windows' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) { document.startViewTransition(swap); return; }
+  // Drawn at once, on every system: the page's own short entrance is its only motion. A cross-fade
+  // (Windows had one) held the old page for a frame or more before anything moved, and faded into a
+  // page whose parts were still coming in, so it dipped toward black and took half a second to settle.
   swap();
   void fromEl;
 }
@@ -6682,26 +6684,17 @@ function tabsToTop() {
 }
 
 function back() {
-  if (back.busy) return;
   // A menu belongs to the page being left. The mouse's back button and Alt+Left come without the
   // click that closes menus, so a versions menu would otherwise stay over the page you go back to.
   closeMenu();
   const b = S.back.pop();
   if (!b) return go('home');
-  const main = $('#main'), cur = main.firstElementChild;
-  const swap = () => {
-    back.busy = false;
-    S.view = b.view; S.arg = b.arg; S.tab = b.tab || 'overview';
-    S.anim = 'enter-back';
-    render();
-    if (b.scroll) main.scrollTop = b.scroll;
-  };
-  if (calm() || !cur) return swap();
-  // The page you're leaving sinks and fades, then the one you came from settles back in.
-  back.busy = true;
-  const out = cur.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(16px) scale(.985)' }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
-  out.onfinish = swap;
-  out.oncancel = swap;
+  // The page you came from settles straight back in. The one you're leaving used to fade out
+  // first, which left the window empty (black) for a moment on every Back.
+  S.view = b.view; S.arg = b.arg; S.tab = b.tab || 'overview';
+  S.anim = 'enter-back';
+  render();
+  if (b.scroll) $('#main').scrollTop = b.scroll;
 }
 
 // Only the progress bars move during a download; the rest of the page stays put.
