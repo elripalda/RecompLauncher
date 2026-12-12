@@ -10832,14 +10832,25 @@ $('#main').addEventListener('scroll', () => {
   const s = $('#main').scrollTop > 10; const bar = $('.topbar'); if (bar.classList.contains('solid') !== s) bar.classList.toggle('solid', s);
   if (S.view === 'discover') stickCheck();
   // While it scrolls, tiles passing under the pointer don't light up (that redraw is what made
-  // scrolling stutter); they do again a moment after it stops. Marked on the page itself, not the
-  // whole window: with hundreds of tiles, a mark on the window made every one of them be looked
-  // at again each time a scroll started and stopped.
-  const m = $('#main');
-  if (!m.classList.contains('scrolling')) m.classList.add('scrolling');
+  // scrolling stutter); they do again a moment after it stops.
+  scrollShield(true);
   clearTimeout(scrollEnd.t); scrollEnd.t = setTimeout(scrollEnd, 160);
 }, { passive: true });
-function scrollEnd() { $('#main').classList.remove('scrolling'); }
+function scrollEnd() { scrollShield(false); }
+// What keeps the pointer off the page while it scrolls: a see-through sheet over the page's view,
+// the only thing that changes as a scroll starts and stops. Marking the page instead made every
+// element on it be styled again each time (on Linux, about 25 ms on a game's page and 70 ms on the
+// Library, so each scroll stuttered as it began and ended). The sheet is the page's last child, an
+// element of its own kind: a redraw of the page never mistakes it for part of the page (morphKids
+// takes away what's past the new page's children), and the next scroll puts it back.
+function scrollShield(on) {
+  let s = scrollShield.el;
+  if (!on) { if (s) s.classList.remove('on'); return; }
+  const main = $('#main');
+  if (!s) { s = scrollShield.el = document.createElement('rl-shield'); s.setAttribute('aria-hidden', 'true'); s.append(document.createElement('i')); }
+  if (s.parentNode !== main || s.nextSibling) main.append(s);
+  if (!s.classList.contains('on')) { s.firstChild.style.height = main.clientHeight + 'px'; s.classList.add('on'); }
+}
 $('#collapse').addEventListener('click', toggleSide);
 let mqTimer;
 document.addEventListener('input', (e) => {
