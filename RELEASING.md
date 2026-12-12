@@ -8,6 +8,8 @@
 6. **Publish.** The draft already has the patch notes from `patch-notes/`. Check them and publish. Release check runs again by itself when the release is published or edited.
 7. **Remove the notes file.** Once the release is out, delete its file from `patch-notes/`. The notes live on the [Releases](https://github.com/elripalda/RecompLauncher/releases) page from then on, so the folder only ever holds the next release's draft.
 
+The Mac app is signed with the Developer ID certificate and notarized by Apple in the run (the `APPLE_*` secrets, see [docs/BUILDING.md](docs/BUILDING.md#signing-mac-releases)), so it needs nothing by hand either. Without those secrets the run fails: a Mac release that macOS blocks on first open would be a step back from the ones before it.
+
 The Android app is signed in the run with RecompLauncher's own key (the `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD` secrets), so it needs nothing by hand. Without those secrets the run fails: a release is never signed with another key, because phones would refuse it as an update.
 
 Never publish a release whose files carry another version. Launchers would update to the same version again and again.

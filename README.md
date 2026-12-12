@@ -77,7 +77,7 @@ the launcher sets it up.
 
 Windows 10 or 11, 64-bit. Initial macOS support targets Apple Silicon: see the
 [Mac build and test-artifact instructions](docs/BUILDING.md#macos-initial-apple-silicon-support).
-Mac test builds support native Mac games packaged as ZIP, DMG, RAR or 7z and are not Apple-notarized releases. If macOS blocks the first launch because it cannot verify the developer, follow the [Mac first-launch steps](docs/TROUBLESHOOTING.md#macos-cannot-verify-the-developer).
+The Mac app supports native Mac games packaged as ZIP, DMG, RAR or 7z. Releases are signed and notarized by Apple; a test build from a pull request isn't, and if macOS blocks its first launch, follow the [Mac first-launch steps](docs/TROUBLESHOOTING.md#macos-cannot-verify-the-developer).
 
 Arch Linux x86_64 has a native `.pkg.tar.zst` build: see the
 [Arch package instructions](packaging/arch/README.md) for building and installing it with pacman.

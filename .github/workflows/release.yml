@@ -133,11 +133,46 @@ jobs:
       - name: Run tests
         run: npm test -- --locked
 
+      # A Mac release is signed with the Developer ID certificate and notarized by Apple, so it opens
+      # like any other app. Without the certificate the run stops here, as Android's does: a release
+      # that macOS blocks on first open would undo the ones before it.
+      - name: The Mac signing certificate
+        if: runner.os == 'macOS'
+        env:
+          CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APP_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in CERTIFICATE CERTIFICATE_PASSWORD APPLE_ID APP_PASSWORD TEAM_ID; do
+            [ -n "${!name}" ] && continue
+            echo "::error::The Mac signing secrets aren't all set up (APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD and APPLE_TEAM_ID; see docs/BUILDING.md)."
+            exit 1
+          done
+
       - name: Build
         shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+          # The launcher must start on a PC without the Visual C++ runtime.
+          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+          # Only the Mac build gets the Apple secrets. Tauri imports the certificate into a keychain of
+          # its own, signs with it, and sends the app to Apple to notarize. The identity named here
+          # replaces the ad-hoc "-" in tauri.macos.conf.json, which local and pull request builds keep.
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_SIGNING_IDENTITY: ${{ runner.os == 'macOS' && 'Developer ID Application' || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
         # Packaging downloads Tauri's tools from GitHub, which sometimes answers 504: tried again
         # (the compiled launcher is kept, so only the packaging runs again).
         run: |
+          # Tauri reads an Apple variable that is set but empty as a certificate to import, and fails.
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -z "${!name}" ] && unset "$name"
+          done
           for i in 1 2 3 4; do
             npm run build -- --bundles ${{ matrix.bundles }} -- --locked 2>&1 | tee build.log && exit 0
             grep -q "http status: 50" build.log || exit 1
@@ -145,10 +180,15 @@ jobs:
             sleep $((i * 30))
           done
           exit 1
-        env:
-          APPIMAGE_EXTRACT_AND_RUN: "1"
-          # The launcher must start on a PC without the Visual C++ runtime.
-          RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+
+      # Signed for release, the app runs under Apple's hardened runtime, which pull request builds
+      # don't: it has to start and show its window as it does there (docs/TEST-CONTROL.md).
+      - name: Start check (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          app=src-tauri/target/release/bundle/macos/RecompLauncher.app
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Contents/Info.plist")
+          python3 .github/scripts/start-check.py "$app/Contents/MacOS/$exe" macos
 
       # The AppImage carries GStreamer's plugins (bundleMediaFramework): without them it plays no sound.
       - name: Check the AppImage carries its sound plugins
@@ -171,7 +211,12 @@ jobs:
             Windows) cp "$b"/nsis/*-setup.exe out/ ;;
             Linux) cp "$b"/deb/*.deb "$b"/appimage/*.AppImage out/ ;;
             macOS)
-              codesign --verify --deep --strict "$b/macos/RecompLauncher.app"
+              app="$b/macos/RecompLauncher.app"
+              codesign --verify --deep --strict "$app"
+              # What a Mac checks the first time the app is opened: a Developer ID signature that
+              # Gatekeeper accepts, with Apple's notarization ticket stapled to the app.
+              spctl --assess --type execute --verbose=4 "$app"
+              xcrun stapler validate "$app"
               cp "$b"/dmg/*.dmg out/ ;;
           esac
           ls -l out
