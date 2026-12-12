@@ -233,7 +233,11 @@ slept is over when it wakes.
 When the server doesn't answer, times out, or answers 403, 408, 429 or 5xx, the launcher stops
 asking it for 30 seconds, then 1, 2, 4 minutes and so on up to an hour, each with a random part, and
 works from its copies on disk meanwhile (the window shows "Offline"). `Retry-After` on a 429 or 503
-is respected. Requests have short timeouts (10 seconds, 20 for the list).
+is respected. Requests have short timeouts (10 seconds). The list and the other answers the launcher
+keeps a copy of (release info, counts, scores) only have to begin within 10 seconds (20 for the list):
+then they're read for as long as they keep coming, up to 3 minutes, so a slow connection still gets
+the whole list. One that goes quiet for as long as it had to begin is given up. Only one download
+of the list runs at a time: anything else that wants it meanwhile waits for that one.
 
 ## Project maintenance status
 

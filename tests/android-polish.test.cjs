@@ -50,8 +50,9 @@ test('Full Big Picture on a phone patches the page in place when something chang
 });
 
 test('Full Big Picture on a phone opens a game with a fade, not the camera flying through the page', () => {
+  // The cover alone lifts (flyLight, tests/android-tv-open.test.cjs); the page is never blown up.
   assert.match(tv, /if \(calm\(\) \|\| android\(\) \|\| !old \|\| !r\.width\) return go\('game', id\);/);
-  assert.match(tv, /old\.animate\(\[\{ opacity: 1 \}, \{ opacity: 0 \}\], \{ duration: 180/);
+  assert.match(tv, /fresh\.animate\(\[\{ opacity: 0 \}, \{ opacity: 1 \}\], \{ duration: 200/);
 });
 
 test('Out of Full Big Picture on a phone, a controller brings the phone\'s own Big Picture back', () => {
@@ -85,8 +86,9 @@ test('Phone Big Picture with a controller: a list never skips a row, and up stay
 
 test('Full Big Picture on a phone: Smaller, Medium and Larger are steps around Auto, and Home fits a short screen', () => {
   assert.match(tv, /const PHONE_SIZES = \{ small: \[1840, 1035\], medium: PHONE, large: \[1480, 832\] \};/);
-  assert.match(tv, /if \(android\(\) && Math\.min\(innerWidth, innerHeight\) < 600\) return PHONE_SIZES\[k\] \|\| PHONE;/);
-  assert.match(tv, /st\.classList\.toggle\('short', H < 1000\);/);
+  // A Steam Deck's screen draws the same way (tv-deck-size.test.cjs).
+  assert.match(tv, /if \(\(android\(\) && Math\.min\(innerWidth, innerHeight\) < 600\) \|\| smallScreen\(\)\) return PHONE_SIZES\[k\] \|\| PHONE;/);
+  assert.match(tv, /st\.classList\.toggle\('short', H < 1080\);/);
   const tvcss = read('ui/tv.css');
   assert.match(tvcss, /\.tv-home1 \.tv-hero>\*\{flex-shrink:0\}/);
   assert.match(tvcss, /\.tv-stage\.short \.tv-h1\{font-size:64px\}/);

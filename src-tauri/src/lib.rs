@@ -21,6 +21,7 @@ pub mod boot;
 pub mod catalog;
 pub mod clock;
 pub mod cloud;
+mod crypto_start;
 pub mod devtools;
 pub mod display;
 pub mod door;
@@ -83,6 +84,7 @@ mod setup_window_tests;
 mod play_program_tests;
 pub mod sysenv;
 mod play_host;
+mod game_tree;
 pub mod sysneeds;
 mod test_control;
 mod emus;
@@ -140,15 +142,22 @@ pub enum Error {
     Json(#[from] serde_json::Error),
 }
 
+impl Error {
+    /// A site that took too long to answer, or stopped partway through, as the window says it.
+    pub(crate) fn too_long(site: Option<&str>) -> Self {
+        match site.map(|h| h.trim_start_matches("www.")) {
+            Some(h) => Error::Net(format!("{h} took too long to answer. Try again in a minute.")),
+            None => Error::Net("A site took too long to answer. Try again in a minute.".into()),
+        }
+    }
+}
+
 impl From<reqwest::Error> for Error {
     fn from(e: reqwest::Error) -> Self {
         // Which site didn't answer, when it's known: one site being down isn't the player's internet.
         let site = e.url().and_then(|u| u.host_str()).map(|h| h.trim_start_matches("www.").to_string());
         if e.is_timeout() {
-            match site {
-                Some(h) => Error::Net(format!("{h} took too long to answer. Try again in a minute.")),
-                None => Error::Net("A site took too long to answer. Try again in a minute.".into()),
-            }
+            Error::too_long(site.as_deref())
         } else if e.is_connect() && net::tls_failed(&e) {
             // Something answered, but not with a secure connection: whatever stepped in between
             // the player and the site (a proxy too, when there is one) is what to look at.
@@ -2857,6 +2866,9 @@ struct GameArt {
     cover: (Vec<u8>, &'static str),
     hero: (Vec<u8>, &'static str),
     logo: (Vec<u8>, &'static str),
+    /// The website's wide picture (920x430, the game's title in it). Empty when the player picked
+    /// their own background or logo: Steam's wide picture is made from theirs then.
+    grid: (Vec<u8>, &'static str),
     /// A picture file for the game's icon (an .ico on Windows when there is one).
     icon: Option<PathBuf>,
 }
@@ -2928,6 +2940,8 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
     let cover = pick(st, g.cover_file.as_ref(), &url("cover")).await;
     let hero = pick(st, g.hero_file.as_ref(), &url("hero")).await;
     let logo = pick(st, g.logo_file.as_ref(), &url("logo")).await;
+    let own_look = g.hero_file.iter().chain(&g.logo_file).any(|f| f.is_file());
+    let grid = if own_look { (vec![], "jpg") } else { pick(st, None, &url("grid")).await };
     // The icon: the player's, else the list's (kept in the covers folder), else (Windows) the
     // game's program.
     let mut icon = g.icon_file.clone().filter(|f| f.is_file());
@@ -2941,7 +2955,7 @@ async fn game_art(st: &App, id: &str, g: &Installed) -> GameArt {
         None if cfg!(windows) => g.exe.as_ref().map(|e| g.path.join(e)),
         None => None,
     };
-    GameArt { cover, hero, logo, icon }
+    GameArt { cover, hero, logo, grid, icon }
 }
 
 /// Steam's wide picture (920x430): the background filled to that shape, with the logo on it when
@@ -2963,6 +2977,17 @@ fn wide_capsule(hero: &[u8], logo: &[u8]) -> Option<Vec<u8>> {
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90).encode_image(&rgb).ok()?;
     Some(out)
+}
+
+/// Steam's wide picture (920x430): the website's Grid picture when there is one Steam can show,
+/// else one made from the background and logo, else the background as it is.
+fn steam_wide(grid: &(Vec<u8>, &'static str), hero: &(Vec<u8>, &'static str), logo: &[u8]) -> (Vec<u8>, &'static str) {
+    match crate::media::mime(&grid.0) {
+        "image/jpeg" => return (grid.0.clone(), "jpg"),
+        "image/png" => return (grid.0.clone(), "png"),
+        _ => {}
+    }
+    wide_capsule(&hero.0, logo).map(|b| (b, "jpg")).unwrap_or_else(|| hero.clone())
 }
 
 /// The name for Steam and shortcuts: the player's own (Rename), else the game's, else the recomp's.
@@ -2987,7 +3012,7 @@ fn installed_or_game(st: &App, id: &str) -> Res<Installed> {
 /// The player's own pictures (Customize) when they have them, else the list's.
 async fn steam_art(st: &App, id: &str, g: &Installed) -> (Vec<(&'static str, Vec<u8>, &'static str)>, String) {
     let ga = game_art(st, id, g).await;
-    let wide = wide_capsule(&ga.hero.0, &ga.logo.0).map(|b| (b, "jpg")).unwrap_or_else(|| ga.hero.clone());
+    let wide = steam_wide(&ga.grid, &ga.hero, &ga.logo.0);
     let icon = ga.icon.as_ref().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
     let art = vec![("p", ga.cover.0, ga.cover.1), ("_hero", ga.hero.0, ga.hero.1), ("", wide.0, wide.1), ("_logo", ga.logo.0, ga.logo.1)];
     (art, icon)
@@ -3993,6 +4018,14 @@ fn start_game_with_monitor_context(
     }
     note_run(&st, id, &g, &exe, &args, &cwd, prof.as_ref(), look_run.is_some());
     trail::note(format!("Play {id}: {}{}", exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), if look_run.is_some() { " with a Look" } else { "" }));
+    // On Linux and macOS its program leads a process group of its own, so Close Game ends what it
+    // starts too (#842). Not a game that asks its questions in its text window: it reads from the
+    // terminal, which stops a program outside the terminal's own group.
+    let own_group = cfg!(unix) && !console;
+    #[cfg(unix)]
+    if own_group {
+        game_tree::lead_own_group(&mut cmd);
+    }
     let spawned = spawn_game(&mut cmd, from.host.as_ref(), output_to.as_deref(), id);
     // A program that has to run as administrator (Windows says so, error 740): Windows asks the
     // player, then it starts.
@@ -4040,6 +4073,11 @@ fn start_game_with_monitor_context(
             Error::Msg(format!("Couldn't start {shown}: {e}"))
         }
     })?;
+    // Everything it starts from here on, for Close Game.
+    let tree = Arc::new(game_tree::Tree::of(&child, own_group));
+    if cfg!(windows) && !tree.followed() {
+        trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
+    }
     #[cfg(windows)]
     {
         let tracked = child.raw_handle().is_some_and(|handle| win::track_game_process(id, handle));
@@ -4148,9 +4186,16 @@ fn start_game_with_monitor_context(
     tauri::async_runtime::spawn(async move {
         let start = Instant::now();
         let mut stopped = false;
-        let code = tokio::select! {
+        let mut rx = rx;
+        let mut code = tokio::select! {
             c = child.wait() => c,
-            _ = rx => { stopped = true; child.kill().await; None }
+            _ = &mut rx => {
+                stopped = true;
+                end_game_programs(&id, &tree, None).await;
+                // Its first program too, when it couldn't be followed (and it's waited for).
+                child.kill().await;
+                None
+            }
         };
         // Some games start through a small program that opens the game and closes (a launcher, an
         // updater): it's still being played while a program from its folder runs. Play time, and
@@ -4159,12 +4204,23 @@ fn start_game_with_monitor_context(
         if !stopped && start.elapsed().as_secs() < 180 {
             let dir = handoff_dir.clone();
             let mut waited = false;
-            while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking({ let d = dir.clone(); move || still_running_in(&d) }).await.unwrap_or(false) {
+            // macOS can't look in the folder, so there the game's own group says it runs on.
+            let runs_on = |d: PathBuf, t: Arc<game_tree::Tree>| move || still_running_in(&d) || t.runs_on();
+            while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking(runs_on(dir.clone(), tree.clone())).await.unwrap_or(false) {
                 if !waited {
                     waited = true;
                     trail::note(format!("{id}: its program closed, but the game runs on from its folder"));
                 }
-                tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+                // Close Game reaches it here too: the program it started has closed, so what it
+                // handed off to is ended. Closed by the player, so its code isn't a crash's.
+                tokio::select! {
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(5)) => {}
+                    _ = &mut rx => {
+                        code = None;
+                        end_game_programs(&id, &tree, Some(dir.clone())).await;
+                        break;
+                    }
+                }
             }
         }
         let secs = start.elapsed().as_secs();
@@ -7551,6 +7607,20 @@ fn stop(st: State<'_, App>, id: String) {
     }
 }
 
+/// Close Game, from any of its buttons (#842): every program the game started is ended, not only
+/// the one the launcher started (the game a small launcher of its own or a start script opened, the
+/// game Proton runs). After a hand-off, also what still runs from its folder, which is what kept it
+/// showing as playing.
+async fn end_game_programs(id: &str, tree: &Arc<game_tree::Tree>, handed_off_to: Option<PathBuf>) {
+    let t = tree.clone();
+    let ended = tokio::task::spawn_blocking(move || t.end()).await.unwrap_or(0);
+    let from_folder = match handed_off_to {
+        Some(dir) => tokio::task::spawn_blocking(move || game_tree::end_programs_in(&dir)).await.unwrap_or(0),
+        None => 0,
+    };
+    trail::note(format!("{id}: Close Game: {ended} of the programs it started ended, and {from_folder} running from its folder"));
+}
+
 /// What the launcher started for a game last time, for reports: the program, its options and how the
 /// game was set up. Kept on disk, so a report sent later still has it. The player's home folder is
 /// written as %USERPROFILE%.
@@ -9298,34 +9368,49 @@ pub(crate) fn still_running_in(dir: &Path) -> bool {
 /// The file name of a program running from this folder (or deeper), as `still_running_in` finds
 /// it: so a message can say what to close, when it isn't the game itself (a mod tool, say).
 pub(crate) fn program_running_in(dir: &Path) -> Option<String> {
+    programs_from(dir).next().map(|(_, name)| name)
+}
+
+/// Every program running from this folder (or deeper), as `still_running_in` finds them: their
+/// process id and file name. What Close Game ends after a hand-off.
+pub(crate) fn programs_running_in(dir: &Path) -> Vec<(u32, String)> {
+    programs_from(dir).collect()
+}
+
+/// The programs running from this folder (or deeper), other than RecompLauncher itself and the
+/// helpers a game leaves behind (`leftover_helper`), looked at one by one as they're asked for.
+fn programs_from(dir: &Path) -> Box<dyn Iterator<Item = (u32, String)> + '_> {
     if dir.components().count() < 3 {
-        return None;
+        return Box::new(std::iter::empty());
     }
     let me = std::process::id();
     #[cfg(windows)]
     {
-        let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
-        let inside = |pid: u32| win::process_file(pid).map(|f| f.to_string_lossy().to_lowercase().starts_with(&d)).unwrap_or(false);
-        return win::processes().into_iter().find(|(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)).map(|(_, name)| name);
+        let inside = move |pid: u32| win::process_file(pid).is_some_and(|f| runs_from(&f, dir));
+        return Box::new(win::processes().into_iter().filter(move |(pid, name)| *pid != me && *pid != 0 && !leftover_helper(name) && inside(*pid)));
     }
     #[cfg(target_os = "linux")]
     {
-        let rd = std::fs::read_dir("/proc").ok()?;
-        let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(|&p| p != me);
-        for p in pids {
-            let Ok(exe) = std::fs::read_link(format!("/proc/{p}/exe")) else { continue };
-            let name = exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-            if exe.starts_with(dir) && !leftover_helper(&name) {
-                return Some(name);
-            }
-        }
-        return None;
+        let Ok(rd) = std::fs::read_dir("/proc") else { return Box::new(std::iter::empty()) };
+        let pids = rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|n| n.parse::<u32>().ok())).filter(move |&p| p != me);
+        let exes = pids.filter_map(|p| std::fs::read_link(format!("/proc/{p}/exe")).ok().map(|exe| (p, exe)));
+        let named = exes.filter(move |(_, exe)| runs_from(exe, dir)).map(|(p, exe)| (p, exe.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
+        return Box::new(named.filter(|(_, name)| !leftover_helper(name)));
     }
     #[allow(unreachable_code)]
     {
         let _ = me;
-        None
+        Box::new(std::iter::empty())
     }
+}
+
+/// Whether a program's file is in this folder or deeper. Windows doesn't tell names apart by case.
+pub(crate) fn runs_from(file: &Path, dir: &Path) -> bool {
+    if !cfg!(windows) {
+        return file.starts_with(dir);
+    }
+    let d = dir.to_string_lossy().trim_end_matches('\\').to_lowercase() + "\\";
+    file.to_string_lossy().to_lowercase().starts_with(&d)
 }
 
 /// An update file that turned out wrong: another version inside it, or two installs from it that
@@ -11736,6 +11821,8 @@ fn page_os_script(os: &str) -> String {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before anything uses TLS: a player's OPENSSL_ia32cap can stop aws-lc, and the launcher with it.
+    crypto_start::start_aws_lc();
     // First, before any thread starts: the test control token leaves the environment here, so
     // games and tools the launcher starts never see it.
     test_control::take_from_env();
@@ -12500,6 +12587,46 @@ mod tests {
 
     fn play_args(extra: &[&str]) -> Vec<String> {
         ["recomplauncher", "--play", "example-game"].iter().chain(extra).map(|s| s.to_string()).collect()
+    }
+
+    /// A picture of one color, encoded as `fmt`.
+    fn picture(w: u32, h: u32, fmt: image::ImageFormat) -> Vec<u8> {
+        let img = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(w, h, image::Rgb([40, 90, 160])));
+        let mut out = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut out, fmt).unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn steams_wide_picture_is_the_websites_grid_when_there_is_one() {
+        let grid = (picture(920, 430, image::ImageFormat::Jpeg), "jpg");
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        assert_eq!(super::steam_wide(&grid, &hero, &[]), grid);
+    }
+
+    #[test]
+    fn a_png_grid_stays_a_png_for_steam() {
+        let grid = (picture(920, 430, image::ImageFormat::Png), "jpg");
+        let (b, ext) = super::steam_wide(&grid, &(vec![], "jpg"), &[]);
+        assert_eq!((b, ext), (grid.0, "png"));
+    }
+
+    #[test]
+    fn with_no_grid_steams_wide_picture_is_made_from_the_background() {
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        let (b, ext) = super::steam_wide(&(vec![], "jpg"), &hero, &[]);
+        assert_eq!(ext, "jpg");
+        let made = image::load_from_memory(&b).unwrap();
+        assert_eq!((made.width(), made.height()), (920, 430));
+    }
+
+    #[test]
+    fn a_grid_that_isnt_a_picture_steam_shows_is_passed_over() {
+        let hero = (picture(1920, 620, image::ImageFormat::Png), "png");
+        let page = (b"<html>Not found</html>".to_vec(), "jpg");
+        let (b, _) = super::steam_wide(&page, &hero, &[]);
+        assert_ne!(b, page.0);
+        assert_eq!(image::load_from_memory(&b).unwrap().width(), 920);
     }
 
     #[test]

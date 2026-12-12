@@ -26,6 +26,11 @@ body.tv-on #app{visibility:hidden}
 .tv-bar{position:absolute;left:var(--sx);right:var(--sx);top:34px;height:76px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;z-index:6}
 .tv-brand{display:flex;align-items:center;gap:14px;font:700 semi-expanded 26px Archivo,sans-serif;letter-spacing:-.01em;justify-self:start;white-space:nowrap}
 .tv-brand svg{width:44px;height:44px}
+/* The name beside the mark only where the bar has room for it next to the sections (a 4K or 1440p
+   screen). On a 1080p TV, a Steam Deck or with long section names, the bar is full: the mark alone,
+   so it never runs into them, and the sections sit in the middle. */
+.tv-stage:not(.narrow) .tv-brand{container:tv-brand/inline-size;justify-self:stretch}
+@container tv-brand (max-width:333px){.tv-brand .tv-wm{display:none}}
 .tv-nav{display:flex;align-items:center;gap:6px;padding:6px;border-radius:999px;background:rgba(var(--tvrgb2),.6);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);backdrop-filter:blur(16px)}
 .tv-tab{height:54px;padding:0 26px;border-radius:999px;display:flex;align-items:center;font-weight:600;font-size:21px;color:var(--tvsoft,#c9d3e0);border:0;background:transparent;transition:background .25s,color .25s,box-shadow .2s}
 .tv-tab.on{color:var(--tvbg);background:var(--tvink,#F4F8FC);font-weight:700}
@@ -39,6 +44,8 @@ body.tv-on #app{visibility:hidden}
 .tv-stage.narrow .tv-nav{justify-self:center}
 .tv-stage.narrow .tv-tab{padding:0 18px}
 .tv-stage.narrow .tv-wm,html.droid .tv-wm{display:none}
+/* A game page's buttons stay on one line beside a narrower panel. */
+.tv-stage.narrow .tv-game{grid-template-columns:minmax(0,1fr) 500px;gap:48px}
 /* Android: the side margins make room for the camera hole (--cut, set by tv.js), which the
    backdrop reaches under. */
 html.droid .tv-stage{--sx:calc(96px + var(--cut,0px))}
@@ -251,6 +258,16 @@ html.droid .tv-stage[class*=tvx-] .tv-row>:nth-child(n+7),html.droid .tv-stage[c
 .tvx-right>.tv-region{animation:tv-from-r .38s cubic-bezier(.2,.8,.2,1) backwards}
 .tvx-left>.tv-region{animation:tv-from-l .38s cubic-bezier(.2,.8,.2,1) backwards}
 .tvx-game>.tv-full{animation:tv-bg .7s cubic-bezier(.2,.8,.2,1) backwards}
+/* A phone or tablet: the page as a whole fades in over the last one (tv.js draw), so its backdrop
+   doesn't fade in again on its own (the dark screen behind showed through it for a moment, a blink);
+   the game's art still settles in from a touch closer. */
+html.droid .tv-stage[class*=tvx-]>.tv-full{animation:none}
+html.droid .tv-stage.tvx-game>.tv-full{animation:tv-settle .5s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tv-settle{from{transform:scale(1.05)}to{transform:none}}
+/* ...and what's on it comes up a short way, quickly: rising 36px over half a second read as the page
+   slipping up on a phone. */
+html.droid .tv-stage.tvx-game>.tv-region{animation:tv-rise .3s cubic-bezier(.2,.8,.2,1) backwards}
+@keyframes tv-rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
 .tvx-game>.tv-region,.tvx-zoom>.tv-region{animation:tv-up .5s cubic-bezier(.2,.8,.2,1) .05s backwards}
 .tvx-zoom>.tv-full{animation:none}
 .tvx-boot>.tv-bar,.tvx-boot>.tv-region,.tvx-boot>.tv-hints{animation:tv-in .6s cubic-bezier(.2,.8,.2,1) backwards}
@@ -603,7 +620,6 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .bx{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .12s linear}
 .tv-fcase .plate{position:absolute;inset:0;border-radius:18px;opacity:var(--al,1)}
 .tv-fcase .plate{background:#1E57A8;border:1.5px solid #4C9BE6;outline:1px solid transparent}
-.tv-fcase.f .plate{border:2px solid #9DF3EE;box-shadow:0 0 30px 4px color-mix(in srgb,var(--acc) 55%,transparent)}
 .tv-fcase .front{position:absolute;inset:8px;border-radius:11px;overflow:hidden;background:#16328F}
 .tv-fcase .front>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .tv-fcase .front .ph{display:grid;place-items:center;padding:20px;text-align:center;font:800 26px/1.15 Archivo,sans-serif;color:#fff}
@@ -613,7 +629,6 @@ body.lighter .tv-down,body.lighter .tv-dk .tv-mv{animation:none}
 .tv-fcase .refl::after{content:"";position:absolute;inset:0;background:rgba(150,180,255,.25)}
 .tv-fcase .tv-badge{z-index:4}
 body.light .tv-fcase .plate{background:#e6eff7;border-color:#7fb3d8}
-body.light .tv-fcase.f .plate{border-color:#077570;box-shadow:0 0 34px 4px rgba(7,117,112,.35)}
 body.light .tv-fcase .shade{background:#dde3ea}
 .tv-flow-floor{display:none}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 474px - 170px) / 2 + 474px + 92px);bottom:auto}
@@ -769,6 +784,19 @@ body.light .tv-fcase .wl{background:#c9dcec}
 .tv-flow-cap{top:calc((var(--H,1080px) - 216px - 738px * var(--fk,1)) / 2 + 662px * var(--fk,1))}
 .tv-fcase.f .bx[style*=rotate]{transition:transform .08s linear}
 .tv-fcase .refl{height:96px}
+/* Clean Case: the game in front is its cover alone, edge to edge, lit in the game's own colour
+   (--acc, from setTone). Its sides and rim step aside; the games beside it keep their cases. */
+.tv-fcase.f .wl{opacity:0}
+.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background-color:transparent;border-color:transparent}
+.tv-fcase.f .front{inset:0;border-radius:14px;box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px color-mix(in srgb,var(--acc,#34F2E8) 45%,transparent),0 30px 60px -20px rgba(0,0,0,.7)}
+.tv-fcase.f .refl{left:0;right:0}
+/* A case steps in and out of it in a short fade, so moving along the row never snaps between the
+   two looks. Lighter and software drawing skip the fade (the glow is costly to redraw each frame). */
+.tv-fcase .wl{transition:opacity .2s ease}
+.tv-fcase .plate{transition:background-color .2s ease,border-color .2s ease}
+.tv-fcase .front{transition:inset .2s ease,border-radius .2s ease,box-shadow .2s ease}
+.tv-fcase .refl{transition:left .2s ease,right .2s ease}
+body.lighter .tv-fcase :is(.wl,.plate,.front,.refl),body.cpu-draw .tv-fcase :is(.wl,.plate,.front,.refl){transition:none}
 /* Flying into and out of a game: the camera does all the moving, so nothing else animates meanwhile. */
 .tv-stage.tvx-thru *,.tv-stage.tvx-thru>*,.tv-stage.tvx-thruback *,.tv-stage.tvx-thruback>*{animation:none!important}
 .tv-stage.leaving{z-index:1}
@@ -1196,7 +1224,7 @@ body.light .tv-badge.soon{color:#1a1400}
   .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#0e1729,#0b1220)}
   body.oled .tv-sheet-in{background:#05070a}
   body.light .tv-sheet-in{background:var(--noise),linear-gradient(180deg,#F7F8FA,#ECEEF2)}
-  .tv-fcase.f .plate{box-shadow:0 0 30px 4px rgba(52,242,232,.5)}
+  .tv-fcase.f .front{box-shadow:0 0 0 3px var(--acc,#34F2E8),0 0 44px 6px rgba(52,242,232,.45),0 30px 60px -20px rgba(0,0,0,.7)}
   .tv-chip.act{box-shadow:inset 0 0 0 2px var(--acc)}
   .tv-sheet.kb .tv-item.key.done{background:rgba(52,242,232,.18)}
   .tv-kb-field{border:2px solid var(--acc)}

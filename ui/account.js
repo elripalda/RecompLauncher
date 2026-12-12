@@ -171,8 +171,11 @@ function accountSection(group, row) {
   // itself stays when the website can't be reached, since that's where it says so.
   const card = myCard();
   const line = `<div class="acc-me">${card ? '' : avatar(a.user, 48)}<div>${card ? '' : `<b>${esc(a.user.username)}</b>`}<span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>`;
-  return group(t('Account'), `${card ? pfCard(card) : ''}${card && !a.offline ? '' : line}
-      <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`)
+  // The player card is a box of its own, so it isn't put inside the section's box (it read as a box
+  // in a box), and the buttons sit under it, outside. Without a card the line has the box.
+  const boxes = (card ? pfCard(card) : '') + (card && !a.offline ? '' : `<div class="card">${line}</div>`);
+  const acts = `<div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`;
+  return `<section class="set-group"><div class="set-gh"><h3>${esc(t('Account'))}</h3></div>${boxes}${acts}</section>`
     + pfSettings(group, row)
     + group(t('Cloud saves'), `<div class="acc-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
       <p class="set-note" style="margin:12px 0 0">${esc(t('Turn them on or off for one game in its Manage tab. The newest five copies of each game are kept.'))}</p>`
