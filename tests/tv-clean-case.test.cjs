@@ -1,5 +1,7 @@
-// Cover Flow's Clean Case: the game in front shows as its cover alone, edge to edge, with a glow in
-// the game's own colour, while the games beside it keep their 3D cases.
+// Cover Flow's Clean Case: the game in front keeps its black 3D case (rim and sides) like the games
+// beside it, facing the player, with a soft halo in the game's own colour around the whole case.
+// The halo is a drop-shadow outside the case's 3D box: a shadow inside it got cut off square by the
+// walls beside it, and the top and bottom walls drew over the cover's top edge in Chromium/WebView2.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,42 +13,32 @@ const at = (rule) => {
   assert.ok(i >= 0, `missing: ${rule}`);
   return i;
 };
+const HALO = 'body .tv-stage .tv-flow-row .tv-fcase.f[data-f]{filter:';
 
-test('the game in front hides its sides and rim, and only it', () => {
-  at('.tv-fcase.f .wl{opacity:0}');
-  assert.doesNotMatch(css, /\.tv-fcase:not\(\.f\) \.wl\{[^}]*(visibility:hidden|opacity:0)/);
+test('the game in front keeps its sides, rim and the cover\'s inset', () => {
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.wl\{[^}]*(visibility:hidden|opacity:0)/);
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.wl\.(l|r)[,{]/);
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.plate[^{]*\{[^}]*(background-color:transparent|border-color:transparent)/);
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.front\{[^}]*inset:0/);
 });
 
-test('a case fades in and out of it, never snapping, except where drawing is light or in software', () => {
-  at('.tv-fcase .wl{transition:opacity .2s ease}');
-  at('.tv-fcase .plate{transition:background-color .2s ease,border-color .2s ease}');
-  at('.tv-fcase .front{transition:inset .2s ease,border-radius .2s ease,box-shadow .2s ease}');
-  at('.tv-fcase .refl{transition:left .2s ease,right .2s ease}');
-  at('body.lighter .tv-fcase :is(.wl,.plate,.front,.refl),body.cpu-draw .tv-fcase :is(.wl,.plate,.front,.refl){transition:none}');
-  // Each fade comes after the rule it would otherwise lose to.
-  assert.ok(at('.tv-fcase .front{transition:') > at('.tv-fcase .front{inset:7px'));
-  // The rim only changes colour (background-color), so a fade has something to fade between.
-  assert.doesNotMatch(css, /\.tv-fcase\.f \.plate[^{]*\{background:none/);
+test('it faces the player, and its top and bottom walls never draw over the cover', () => {
+  assert.doesNotMatch(css, /\.tv-flow-row \.tv-fcase\.f \.bx\{transform:rotate/);
+  assert.match(css, /\n\.tv-fcase\.f \.bx\{transform:none\}/);
+  at('.tv-fcase.f .wl.t,.tv-fcase.f .wl.b{opacity:0}');
 });
 
-test('its cover fills the case, outlined and lit in the game\'s colour', () => {
-  const rule = css.slice(at('.tv-fcase.f .front{'), css.indexOf('}', at('.tv-fcase.f .front{')));
-  assert.match(rule, /inset:0/);
-  assert.match(rule, /box-shadow:0 0 0 3px var\(--acc,#34F2E8\)/);
-  assert.ok(at('.tv-fcase.f .front{') > at('.tv-fcase .front{inset:7px'), 'comes after the case\'s own inset');
+test('the light is a halo around the whole case, in the game\'s colour, never a shadow inside the box', () => {
+  assert.doesNotMatch(css, /\.tv-fcase\.f \.(plate|front)\{box-shadow/);
+  const rule = css.slice(at(HALO)).split(/\r?\n/)[0];
+  assert.match(rule, /drop-shadow\(0 0 44px color-mix\(in srgb,var\(--acc,#34F2E8\) 80%,transparent\)\)/);
+  assert.match(rule, /!important;transition:filter \.2s ease!important\}$/);
+  // It comes after (and is more specific than) the rule that turns filters off on every case.
+  assert.ok(at(HALO) > at('body .tv-stage .tv-flow-row .tv-fcase[data-f]{'));
+  at('body.lighter .tv-stage .tv-flow-row .tv-fcase.f[data-f],body.cpu-draw .tv-stage .tv-flow-row .tv-fcase.f[data-f]{transition:none!important}');
 });
 
-test('the rim goes, in the light theme too, and nothing else lights the rim of the game in front', () => {
-  at('.tv-fcase.f .plate,body.light .tv-fcase.f .plate{background-color:transparent;border-color:transparent}');
-  // The only rules for its rim are that one: the old glow and light-theme rim are gone.
-  assert.equal(css.match(/\.tv-fcase\.f \.plate[{,]/g).length, 2);
-});
-
-test('engines that cannot mix colours get the same outline and glow, without mixing', () => {
+test('engines that cannot mix colours get the same halo, without mixing', () => {
   const plain = css.slice(at('@supports not (color:color-mix(in srgb,red,blue)){'));
-  assert.match(plain, /  \.tv-fcase\.f \.front\{box-shadow:0 0 0 3px var\(--acc,#34F2E8\),0 0 44px 6px rgba\(52,242,232,\.45\)/);
-});
-
-test('its reflection is as wide as the cover', () => {
-  assert.ok(at('.tv-fcase.f .refl{left:0;right:0}') > at('.tv-fcase .refl{left:7px;right:7px}'));
+  assert.match(plain, /  body \.tv-stage \.tv-flow-row \.tv-fcase\.f\[data-f\]\{filter:drop-shadow\(0 0 14px rgba\(150,250,245,\.9\)\)/);
 });
