@@ -191,6 +191,10 @@ body #phone.ph-solid .ph-glassy{-webkit-backdrop-filter:none !important;backdrop
 .ph-hhd small{display:block;font-size:12.5px;font-weight:600;opacity:.8}
 .ph-hhd b{display:block;font-size:19px;font-weight:800}
 .ph-hhd .ph-wm{height:18px;width:auto;margin-left:-2px;filter:drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
+/* Beta beside the logo on a pre-release, like the desktop's Beta tags. */
+.ph-betatag{display:inline-block;flex:none;margin-left:-4px;padding:2px 7px;border-radius:99px;font-size:10.5px;line-height:1.35;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--cyan,#34f2e8);background:rgba(52,242,232,.14);box-shadow:inset 0 0 0 1px rgba(52,242,232,.28);text-shadow:none}
+.ph-vt .ph-betatag{margin-left:8px;vertical-align:4px}
+#phone[data-theme="light"] .ph-betatag{color:#0b6f7a;background:rgba(11,111,122,.1);box-shadow:inset 0 0 0 1px rgba(11,111,122,.25)}
 /* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
 #phone[data-theme="oled"] svg[aria-label="RecompLauncher"]{filter:brightness(0) invert(1)}
 #phone[data-theme="oled"] .ph-hhd .ph-wm{filter:brightness(0) invert(1) drop-shadow(0 1px 8px rgba(var(--bgc),.75))}
