@@ -43,6 +43,38 @@ test('a single game keeps its own buttons', () => {
   assert.doesNotMatch(actions({ id: 'p' }), /Choose a Game/);
 });
 
+test('a pack that isn\'t installed: Install is its only main button, saved or not', () => {
+  for (const isSaved of [() => false, () => true]) {
+    const html = actionsFor('get', { isSaved })({ id: 'p' });
+    assert.deepEqual(main(html), ['install', '[down]Install']);
+    assert.doesNotMatch(html, /pick-game|addlib|have-it|setupreq/, 'no Choose a Game, Add to Library or Locate Installed beside it');
+  }
+});
+
+test('a pack that isn\'t installed keeps its games listed under the button, which Choose a Game used to point at', () => {
+  const box = fn('includesBox');
+  assert.doesNotMatch(box, /S\.library|status\(/, 'the list shows whether it\'s installed or not');
+  assert.match(fn('pageGame'), /\$\{includesBox\(a\)\}/);
+});
+
+test('a pack on its way shows its download, never Install again; a soon or unbuilt pack keeps its old button', () => {
+  assert.match(actionsFor('busy')({ id: 'p' }), /class="prog"/);
+  assert.doesNotMatch(actionsFor('busy')({ id: 'p' }), /data-act="install"/);
+  assert.match(actionsFor('paused')({ id: 'p' }), /class="prog"/);
+  assert.match(actionsFor('nobuild')({ id: 'p' }), /data-act="pick-game"/);
+});
+
+test('on Home\'s banner a pack that isn\'t installed keeps Choose a Game, which opens its page', () => {
+  assert.match(actionsFor('get')({ id: 'p' }, 'big', { lone: true }), /data-act="pick-game"/);
+});
+
+test('Big Picture: a pack that isn\'t installed installs from its main button; its games stay in the row below', () => {
+  assert.match(tv, /if \(key === 'g-main' && isPackPage\(a\) && st === 'get'\) return btn\(key, 'install', esc\(t\('Install'\)\), \{ cls: 'main', id, g: 'a' \}\);/);
+  assert.match(tv, /const inc = a\.parent \? \[\] : gamesOf\(a\.id, a\)/, 'the Includes row doesn\'t ask whether it\'s installed');
+  assert.match(tv, /case 'install': sfx\('select'\); return startInstall\(id\)/);
+  assert.match(app.match(/^async function startInstall\([^]*?^}/m)[0], /if \(!\(await confirmPack\(id, pack\)\)\) return;/, 'it asks first, naming the pack');
+});
+
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');

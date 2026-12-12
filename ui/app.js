@@ -1548,10 +1548,12 @@ function actions(a, size = 'big', { want = false, lone = false } = {}) {
   const b = (cls, act, label, icon = '', tail = '') => `<button type="button" class="btn ${size} ${cls}" data-act="${act}" data-id="${id}">${icon}${label}${tail}</button>`;
   // A release that carries several games (a pack): each game sets up and plays from its own page, so
   // on the release's page the main button picks one of them, and says the pack is installed (its
-  // games listed below then carry no Installed label). Its download, an update and uninstalling still
-  // show here, since they're the whole release's. Home's banner (lone) has no list, so there it stays
-  // Choose a Game, which opens the page.
+  // games listed below then carry no Installed label). One that isn't installed yet only installs:
+  // its games are listed under the button. Its download, an update and uninstalling still show here,
+  // since they're the whole release's. Home's banner (lone) has no list, so there it stays Choose a
+  // Game, which opens the page.
   const pack = size === 'big' && typeof isPackPage === 'function' && isPackPage(a);
+  if (pack && !lone && st === 'get') return b('main', 'install', esc(t('Install')), DOWN) + more;
   const has = pack && !lone && !!S.library[a.id];
   const pick = pack ? b('main', 'pick-game', esc(has ? t('Installed · Choose a Game') : t('Choose a Game')), has ? CHECK : PICK_ICON) : '';
   if (pick && !['running', 'uninstalling', 'settingup', 'busy', 'paused'].includes(st)) {

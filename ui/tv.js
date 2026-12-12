@@ -597,7 +597,9 @@
     const wants = () => (want && !a.custom ? wantTag(wantCount(id)) : '');
     // A release that carries several games (a pack): each is set up and played from its own page, so
     // the release's main button goes to them (the row below), and says the pack is installed (its
-    // games in that row then carry no Installed label). An update stays the release's own.
+    // games in that row then carry no Installed label). An update stays the release's own. One that
+    // isn't installed yet only installs: its games are in that row.
+    if (key === 'g-main' && isPackPage(a) && st === 'get') return btn(key, 'install', esc(t('Install')), { cls: 'main', id, g: 'a' });
     if (key === 'g-main' && isPackPage(a) && !['running', 'uninstalling', 'settingup', 'busy', 'paused', 'update'].includes(st)) {
       return btn(key, 'pickgame', esc(S.library[id] ? t('Installed · Choose a Game') : t('Choose a Game')), { cls: 'main', id, g: 'a', icon: 'grid' });
     }
