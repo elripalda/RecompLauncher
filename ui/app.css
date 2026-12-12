@@ -415,7 +415,10 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .gp-hero>img.soft{filter:blur(14px) saturate(1.2);width:calc(100% + 56px);height:calc(100% + 56px);margin:-28px 0 0 -28px}
 .gp-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,.45) 0%,rgba(11,18,32,0) 28%)}
 body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 28%)}
-.gp-back{position:absolute;top:50px;left:40px;z-index:3}
+/* Back stays in its corner while the page scrolls: a zero-height bar that sticks to the top of the
+   scrolling page holds it, so it never covers the page or catches clicks outside the button. */
+.gp-backbar{position:sticky;top:0;height:0;z-index:5}
+.gp-back{position:absolute;top:50px;left:40px}
 /* The header: the name takes the whole width above, so it stays on one line (two for long ones);
    what it's based on, its developer and tags share the row below with the buttons. When the
    buttons would leave the details too little room, they go on a row of their own. */
@@ -2191,7 +2194,7 @@ body.light .btn.glass{background:rgba(247,248,250,.78);color:var(--ink);border-c
 body.light .btn.glass:hover{background:var(--paper)}
 body.light .slide .btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
 body.light .modal{box-shadow:0 30px 80px -20px rgba(14,22,38,.35)}
-body.light .gp-hero .btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
+body.light .gp-back.btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
 body.light .blurb{color:var(--muted)}
 body.light .md, body.light .about-game p, body.light .logbox{color:var(--ink)}
 body.light .offline-pill, body.light .offline, body.light .slot .tag.wait{color:#8a5a00}
