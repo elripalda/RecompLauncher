@@ -3944,5 +3944,6 @@
  "Pick a game": "เลือกเกม",
  "No": "ไม่",
  "Cancel setup for {name}?": "ยกเลิกการตั้งค่า {name} ไหม",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "ทุกอย่างที่ทำไปแล้วจะหายไป หากต้องการให้ทำต่อระหว่างที่คุณใช้ลอนเชอร์ ให้ย่อเล็กสุดแทน"
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "ทุกอย่างที่ทำไปแล้วจะหายไป หากต้องการให้ทำต่อระหว่างที่คุณใช้ลอนเชอร์ ให้ย่อเล็กสุดแทน",
+ "Stable Only": "เฉพาะเวอร์ชันเสถียร"
 }

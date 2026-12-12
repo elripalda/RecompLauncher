@@ -3485,8 +3485,9 @@ function gameBody(a) {
     else if (!r.list.length) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t('No releases yet.'))}</p></div></div>`;
     else {
       const latest = latestRel(a, r.list, inst);
+      const on = relPickOn(id, r.list);
       body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
-      <div class="card rels">${shownRels(r.list, 10, inst && inst.tag).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
+      <div class="card rels">${relChips(id, r.list, on)}${shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
     }
   } else if (S.tab === 'saves') {
     body = savesTab(a);
@@ -3645,17 +3646,49 @@ function latestRel(a, list, inst) {
   const stable = list.find((x) => !x.draft && !x.prerelease);
   return stable ? stable.tag_name : '';
 }
+// A game's pick of what its Versions list shows: Stable Only, or both channels. A window-only
+// pref, so it lives in the ui bag with the others, kept per game.
+function stableOnly(id) {
+  return !!((S.settings.ui || {}).stable_only || {})[id];
+}
+// Turning the chips writes the pick: absent means both channels, so unticking takes the key out.
+async function setStableOnly(id, on) {
+  const next = Object.assign({}, (S.settings.ui || {}).stable_only || {});
+  on ? next[id] = true : delete next[id];
+  return saveUi({ stable_only: next }, true);
+}
+// The chips are worth showing only when there is a pick to make: the list needs both nightlies to
+// hide and a real release to keep. A list without nightlies — most recomps — never sees them.
+function relChipsNeeded(list) {
+  const rels = (list || []).filter((x) => !x.draft);
+  return rels.some((x) => x.prerelease) && rels.some((x) => !x.prerelease);
+}
+// The pick the list uses: a saved Stable Only counts only while the chips show, or a list that
+// came in with nothing to hide (all nightlies) would draw empty, with no chip to undo it.
+function relPickOn(id, list) {
+  return stableOnly(id) && relChipsNeeded(list);
+}
+// The two chips on top of the release drawers, the same pair as the reviews filter, so a player
+// who has used one knows the other at once.
+function relChips(id, list, on) {
+  if (!relChipsNeeded(list)) return '';
+  const chip = (v, label) => `<button type="button" class="chip${on === v ? ' on' : ''}" data-act="rel-channel" data-id="${esc(id)}" data-on="${v ? '1' : ''}">${esc(t(label))}</button>`;
+  return `<div class="rep-filter" role="group" aria-label="${esc(t('Releases'))}">${chip(false, 'All Versions')}${chip(true, 'Stable Only')}</div>`;
+}
 // The releases a Versions list shows: the newest `max` (never drafts), and after them, where their
 // dates put them, the newest stable release and the one installed (`have`, its tag) when those are
 // older. A project with many nightlies (Longshot puts out several a day) pushed its last stable
-// release out of the newest few, and players had no way back to it.
-function shownRels(list, max, have) {
-  const rels = (list || []).filter((x) => !x.draft);
+// release out of the newest few, and players had no way back to it. Stable Only keeps the list to
+// real releases; the one installed shows even then, or a player on a nightly loses the row that
+// says which one they have.
+function shownRels(list, max, have, onlyStable) {
+  const all = (list || []).filter((x) => !x.draft);
+  const rels = onlyStable ? all.filter((x) => !x.prerelease) : all;
   const out = rels.slice(0, max);
   const add = (x) => { if (x && !out.includes(x)) out.push(x); };
   add(rels.find((x) => !x.prerelease));
-  if (have) add(rels.find((x) => relKey(x.tag_name) === relKey(have)));
-  return out.sort((x, y) => rels.indexOf(x) - rels.indexOf(y));
+  if (have) add(all.find((x) => relKey(x.tag_name) === relKey(have)));
+  return out.sort((x, y) => all.indexOf(x) - all.indexOf(y));
 }
 // One release in the Updates tab as a drawer. Only the newest starts open, so its notes are right
 // there and older ones don't push them down; what the player opens or closes stays that way
@@ -10518,6 +10551,9 @@ async function act(el, e) {
     case 'devshot': return devShotView(el.dataset.id, Number(el.dataset.i));
     case 'dl-clear': return saveUi({ [el.dataset.k]: Math.floor(Date.now() / 1000) });
     case 'rel': return toggleRel(el);
+    // The Stable Only pick on the Updates tab: the list redraws through the same tab, so the
+    // drawers keep their open state (S.relOpen) and only the rows change.
+    case 'rel-channel': await setStableOnly(id, !!el.dataset.on); return showTab(S.tab);
     case 'upd-game': S.nextTab = 'updates'; S.toTabs = true; return go('game', id);
     case 'reset': return resetModal(el.dataset.k);
     case 'export-logs': {

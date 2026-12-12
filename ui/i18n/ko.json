@@ -3944,5 +3944,6 @@
  "Pick a game": "게임 선택",
  "No": "아니요",
  "Cancel setup for {name}?": "{name} 설정을 취소할까요?",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "지금까지 진행된 작업이 모두 사라집니다. 런처를 사용하는 동안 계속 진행하려면 대신 최소화하세요."
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "지금까지 진행된 작업이 모두 사라집니다. 런처를 사용하는 동안 계속 진행하려면 대신 최소화하세요.",
+ "Stable Only": "안정판만"
 }

@@ -3945,5 +3945,6 @@
  "Pick a game": "选择游戏",
  "No": "否",
  "Cancel setup for {name}?": "要取消 {name} 的配置吗？",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "目前已完成的一切都会丢失。若想在使用启动器时让它继续进行，请改为最小化。"
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "目前已完成的一切都会丢失。若想在使用启动器时让它继续进行，请改为最小化。",
+ "Stable Only": "仅稳定版"
 }

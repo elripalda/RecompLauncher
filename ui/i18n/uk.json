@@ -3945,5 +3945,6 @@
  "Pick a game": "Виберіть гру",
  "No": "Ні",
  "Cancel setup for {name}?": "Скасувати налаштування {name}?",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Усе, що зроблено досі, буде втрачено. Щоб воно тривало, поки ви користуєтеся лаунчером, згорніть його."
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Усе, що зроблено досі, буде втрачено. Щоб воно тривало, поки ви користуєтеся лаунчером, згорніть його.",
+ "Stable Only": "Лише Стабільні"
 }

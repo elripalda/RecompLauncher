@@ -3944,5 +3944,6 @@
  "Pick a game": "Wybierz grę",
  "No": "Nie",
  "Cancel setup for {name}?": "Anulować konfigurację {name}?",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Wszystko, co zostało zrobione do tej pory, przepadnie. Aby trwała dalej, gdy korzystasz z launchera, zminimalizuj ją."
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Wszystko, co zostało zrobione do tej pory, przepadnie. Aby trwała dalej, gdy korzystasz z launchera, zminimalizuj ją.",
+ "Stable Only": "Tylko Stabilne"
 }

@@ -4065,5 +4065,6 @@
  "Pick a game": "Chọn một trò chơi",
  "No": "Không",
  "Cancel setup for {name}?": "Hủy thiết lập {name}?",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Mọi thứ đã làm đến giờ sẽ mất. Để nó tiếp tục trong lúc bạn dùng launcher, hãy thu nhỏ thay vì hủy."
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Mọi thứ đã làm đến giờ sẽ mất. Để nó tiếp tục trong lúc bạn dùng launcher, hãy thu nhỏ thay vì hủy.",
+ "Stable Only": "Chỉ Ổn Định"
 }

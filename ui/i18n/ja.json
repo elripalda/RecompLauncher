@@ -3944,5 +3944,6 @@
  "Pick a game": "ゲームを選択",
  "No": "いいえ",
  "Cancel setup for {name}?": "{name} のセットアップをキャンセルしますか？",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "ここまでの作業はすべて失われます。ランチャーを使いながら続けるには、代わりに最小化してください。"
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "ここまでの作業はすべて失われます。ランチャーを使いながら続けるには、代わりに最小化してください。",
+ "Stable Only": "安定版のみ"
 }

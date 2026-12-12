@@ -3944,5 +3944,6 @@
  "Pick a game": "Wähle ein Spiel",
  "No": "Nein",
  "Cancel setup for {name}?": "Einrichtung von {name} abbrechen?",
- "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Alles bisher Erledigte geht verloren. Damit es weiterläuft, während du den Launcher nutzt, minimiere es stattdessen."
+ "Everything done so far is lost. To keep it going while you use the launcher, minimize it instead.": "Alles bisher Erledigte geht verloren. Damit es weiterläuft, während du den Launcher nutzt, minimiere es stattdessen.",
+ "Stable Only": "Nur stabile Versionen"
 }
