@@ -3316,6 +3316,7 @@
       ${row(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), 'bpstart', !!S.settings.start_in_tv)}
       ${go('pad', t('When a Controller Connects'), t('In the phone view: ask, switch to this view, or keep the phone view.'), 'data-act="padmode-roll" data-key="s-pad"', t(PAD_NAMES[pref.padMode()]))}
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
+      ${go('pad', t('Controller Test'), t('The last buttons you pressed, and any press that came in twice'), 'data-bp="padtest" data-key="s-padtest"')}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
       ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
@@ -3621,6 +3622,14 @@
         bp.n = BP_STEP;
         return bpDraw();
       }
+      case 'padtest': {
+        // The last presses, newest first (tv.js padLog): the road each came by, and the second
+        // arrivals of a press that were left out. Refresh shows the presses made since.
+        const log = window.padLog ? window.padLog().reverse().slice(0, 14) : [];
+        const rows = log.map((x, i) => `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(x.b.toUpperCase())} · ${esc(x.from)}</span><small>${esc([log[i + 1] ? `+${x.at - log[i + 1].at} ms` : '', x.twin ? t('Same press, left out') : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('');
+        sheet(`<p class="ph-eyebrow">${esc(t('Controller Test'))}</p><button type="button" class="ph-bprow ph-press" data-bp="padtest">${ic('refresh', 's')}<span class="ph-grow">${esc(t('Refresh'))}</span></button>${rows || `<p>${esc(t('Nothing pressed yet'))}</p>`}`);
+        return;
+      }
       case 'glyphs': {
         const i = GLYPHS.findIndex(([k]) => k === (ui().tv_glyphs || ''));
         buzz();
@@ -3797,6 +3806,8 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    // The D-pad's second arrival as an arrow key (tv.js padKeyTwin).
+    if (window.padKeyTwin && window.padKeyTwin(e, n)) return;
     bpPad(n);
   }, true);
 

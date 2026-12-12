@@ -1704,6 +1704,7 @@
           ${head(t('Controller'))}
           ${(() => { const g = (S.settings.ui || {}).tv_glyphs; const v = g === 'ps' ? 'PlayStation' : g === 'xbox' ? 'Xbox' : g === 'nintendo' ? 'Nintendo' : g === 'steam' ? 'Steam' : 'Automatic'; return `<button type="button" class="tv-item" data-f data-key="s:glyphs" data-tvact="glyphs" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Button Icons'))}<small>${esc(t('Which controller\'s buttons are shown. Automatic follows the one you use.'))}</small></span><span class="tv-seg">${[N_('Automatic'), 'Xbox', 'PlayStation', 'Nintendo', 'Steam'].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })()}
           <button type="button" class="tv-item" data-f data-key="s:buttons"><span class="k">${esc(t('Buttons'))}<small>${esc(t('What each button does'))}</small></span></button>
+          ${droid ? `<button type="button" class="tv-item" data-f data-key="s:padtest" data-tvact="padtest"><span class="k">${esc(t('Controller Test'))}<small>${esc(t('The last buttons you pressed, and any press that came in twice'))}</small></span>${svg('chevR', 30)}</button>` : ''}
           ${droid && !touchHere() ? '' : `${head(t('Big Picture mode'))}
           ${droid ? `<button type="button" class="tv-item" data-f data-key="s:bpstyle" data-tvact="bpstyle" data-val="${esc(t('Full'))}"><span class="k">${esc(t('Big Picture style'))}<small>${esc(t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'))}</small></span><span class="tv-pill on">${esc(t('Full'))}</span></button>` : ''}
           <button type="button" class="tv-item" data-f data-key="s:leave" data-tvact="leave"><span class="k">${esc(t('Leave Big Picture mode'))}<small>${esc(droid ? t('The phone layout, for playing with your fingers') : t('Back to the desktop view, for mouse and keyboard'))}</small></span><span class="tv-pill on">${esc(t('Leave'))}</span></button>`}
@@ -2253,6 +2254,19 @@
     const at = Math.max(0, items.findIndex((x) => x.focus));
     focus($(`[data-sheet="${at}"]`, el), true);
     sfx('open');
+  }
+  // Settings > Controller Test (Android): the last presses, newest first, each with the road it came
+  // by (the controller read by the page, a key from Android, or the system's Back) and whether it was
+  // a second arrival of a press already counted. Refresh shows the presses made since.
+  function padTestSheet() {
+    const log = window.padLog ? window.padLog().reverse().slice(0, 14) : [];
+    const items = [{ label: t('Refresh'), icon: 'refresh', run: () => setTimeout(padTestSheet, 0) }];
+    log.forEach((x, i) => {
+      const gap = log[i + 1] ? `+${x.at - log[i + 1].at} ms` : '';
+      items.push({ label: `${x.b.toUpperCase()} · ${x.from}`, sub: [gap, x.twin ? t('Same press, left out') : ''].filter(Boolean).join(' · '), cls: x.twin ? 'off' : '', run: () => setTimeout(padTestSheet, 0) });
+    });
+    if (!log.length) items.push({ label: t('Nothing pressed yet'), run: () => {} });
+    sheet(t('Controller Test'), items);
   }
   // Settings > About > Star on GitHub: the desktop's window as a sheet, with the same two steps.
   // On a Deck in Game Mode a browser is awkward, so it says the PC works just as well.
@@ -3673,6 +3687,7 @@
       case 'support': sfx('select'); return invoke('open_url', { url: SUPPORT }).catch(fail);
       case 'star': return starSheet();
       case 'storage': sfx('open'); TV.sizes = null; return go('storage');
+      case 'padtest': return padTestSheet();
       case 'steamsync': sfx('select'); return window.steamSync && window.steamSync(false);
       // Redrawn after: Keep Steam in Sync may have turned off.
       case 'steamremove': sfx('select'); if (window.steamRemoveAll) await window.steamRemoveAll(); return draw(true);
@@ -3889,6 +3904,42 @@
   // Holding Menu on the desktop view opens Big Picture mode: not in the first few seconds after the
   // launcher opens, and not while the first-run setup is up.
   const holdOpensTV = () => document.hasFocus() && performance.now() - BORN > 3000 && !document.querySelector('.oob');
+  // Android: one controller press can reach the page by two roads. The controller's own buttons
+  // are read below (getGamepads); Android also turns a press into a key (the D-pad into arrow keys)
+  // or, for B, into the system's Back when the web view doesn't take it first. One press moved two
+  // places, skipped a section on the tab bar, or went back two pages. Each arrival is timed by when
+  // the press happened, not when the page got round to it (a busy page can hold one road for a few
+  // hundred milliseconds), and the same button from another road within 150 ms of it is the same
+  // press. Back carries no time of its own, so it gets a wider window. Held down, the window's own
+  // reading repeats, so key repeats are left out while a controller is connected. A controller
+  // the window doesn't read (one that only sends keys) still works through the keys.
+  const twins = {};
+  let padAt = 0; // when the press being handled happened (the controller's own clock), else now
+  const PAD_LOG = [];
+  // A time from an event or a controller, if it's on the page's own clock and not in the future;
+  // else now.
+  const pressAt = (t) => { const now = performance.now(); return t > 0 && t <= now + 1 && now - t < 3000 ? t : now; };
+  function padTwin(b, from, at = performance.now()) {
+    if (!android()) return false;
+    at = pressAt(at);
+    const last = twins[b];
+    const win = from === 'back' || (last && last.roads.has('back')) ? 400 : 150;
+    // Up to one arrival from each road makes one press: a second from the same road is a new press.
+    const twin = !!last && !last.roads.has(from) && Math.abs(at - last.at) < win;
+    if (twin) last.roads.add(from); else twins[b] = { at, roads: new Set([from]) };
+    // The last presses, for Settings > Controller Test.
+    PAD_LOG.push({ b, from, at: Math.round(at), twin });
+    if (PAD_LOG.length > 40) PAD_LOG.shift();
+    return twin;
+  }
+  // A key on Android while a controller is connected: true when it's a press already counted by the
+  // other road, or a key repeat (phone.js asks too, for its own Big Picture).
+  const keyTwin = (e, b) => android() && padHere() && (e.repeat || padTwin(b, 'key', e.timeStamp || performance.now()));
+  window.padKeyTwin = keyTwin;
+  // The system's Back on Android: true when it's a controller's B already counted.
+  const backTwin = () => padHere() && padTwin('b', 'back');
+  window.padBackTwin = backTwin;
+  window.padLog = () => PAD_LOG.slice();
   function pad(b, kind) {
     // A controller press counts as the player being here (app.js: animations rest when nobody is).
     if (window.stirred) window.stirred();
@@ -3898,6 +3949,7 @@
     const at = performance.now();
     if (b !== 'menu-hold' && b === lastPad.b && at - lastPad.t < 70) return;
     if (b !== 'menu-hold') lastPad = { b, t: at };
+    if (padTwin(b, 'pad', padAt || at)) return;
     // Waiting for a key binding: the press is the answer.
     if (window.bindPad && b !== 'menu-hold' && window.bindPad(b, kind || S.padKind)) return;
     if (kind && kind !== S.padKind) {
@@ -4008,13 +4060,15 @@
       const k = gp.index;
       if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
+      padAt = gp.timestamp || performance.now();
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
       // not while it's held, since holding Start for 3 seconds turns some controllers off.
       if (!now.menu && k in menuAt) { const t = performance.now() - menuAt[k]; delete menuAt[k]; if (t > 900 && t < 2500) pad('menu-hold', kind); }
-      if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; pad(rep.b, kind); }
+      if (rep.b && now[rep.b] && performance.now() - rep.t > 400 + rep.n * 120) { rep.n++; padAt = 0; pad(rep.b, kind); }
       if (rep.b && !now[rep.b]) rep.b = null;
       held[k] = now;
+      padAt = 0;
     }
     menuMissed = false;
     afresh = false;
@@ -4046,6 +4100,7 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    if (keyTwin(e, n)) return;
     root.classList.add('mouse-off');
     press(n);
   }, true);
@@ -4195,6 +4250,7 @@
     backHooked = true;
     // Big Picture: B. The phone layout: back a page, and from Home, out of the way like any app.
     app.onBackButtonPress(() => {
+      if (backTwin()) return;
       if (TV.on) return press('b');
       if (window.phoneBp && window.phoneBp.on()) return window.phoneBp.back();
       if (window.phoneOn && window.phoneOn() && !window.phoneBack()) invoke('android_to_back').catch(() => {});
