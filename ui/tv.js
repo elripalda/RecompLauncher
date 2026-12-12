@@ -433,6 +433,8 @@
   }
   // Settings: Accent Color picked in place of each game's. Teal is the launcher's own (tv.css).
   const ACCENTS = { purple: { h: 268, s: 80 }, orange: { h: 28, s: 90 }, pink: { h: 330, s: 80 } };
+  // The phone's own Big Picture (phone.js, Android) takes its Game Art accent from the same colours.
+  window.tvToneOf = toneOf;
   // The colours for the game in view (none: the launcher's own).
   function setTone(id) {
     TV.toneWant = id || null;
