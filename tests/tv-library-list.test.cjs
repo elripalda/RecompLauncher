@@ -84,3 +84,23 @@ test('Moving to a row shows that game in the panel', () => {
   assert.equal(c.pane.dataset.id, 'm');
   assert.match(c.pane.innerHTML, /<h3>Mario<\/h3>/);
 });
+
+// draw's own lines for where focus goes once a page is in, on a Library whose games are z and m.
+function startsOn(tv_view, TV) {
+  const want = vm.runInNewContext(`${line('const lastOn = ')}\n${line('let want = ')}\nwant`, {
+    S: { settings: { ui: { tv_view } } }, TV: Object.assign({ view: 'library' }, TV),
+    pick: (k) => (['L:z', 'L:m'].includes(k) ? k : null), prevKey: 'tab:store', first: 'L:z',
+  });
+  return want;
+}
+
+test('Coming back to the Library starts on the game you were last on in the List, not its first', () => {
+  assert.equal(startsOn('list', { listId: 'm' }), 'L:m');
+  assert.equal(startsOn('list', { listId: 'm', flowId: 'z' }), 'L:m', "not Cover Flow's game");
+  assert.equal(startsOn('list', { listId: 'gone' }), 'L:z', 'one that isn\'t listed anymore: the first');
+  assert.equal(startsOn('list', {}), 'L:z');
+});
+
+test("Cover Flow still starts on its own last game", () => {
+  assert.equal(startsOn('flow', { flowId: 'm', listId: 'z' }), 'L:m');
+});
