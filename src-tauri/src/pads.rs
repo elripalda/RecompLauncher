@@ -15,7 +15,7 @@ use sdl3_sys::everything as sdl;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI16, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -33,6 +33,8 @@ pub static CONNECTED: Mutex<Vec<Pad>> = Mutex::new(Vec::new());
 enum Ev {
     Down(&'static str, &'static str),
     Up(&'static str),
+    /// SDL had its first look, or is opening a controller, opened one or let one go (see `Told`).
+    Pads,
 }
 
 /// Valve: the Steam Controller and the Steam Deck. SDL reads a Steam Controller itself; the
@@ -167,6 +169,7 @@ impl HeldOver {
                 self.down.remove(n);
                 self.stale.remove(n);
             }
+            Ev::Pads => {}
         }
     }
 
@@ -232,6 +235,7 @@ fn list(open: &HashMap<sdl::SDL_JoystickID, Open>) {
     let mut c = CONNECTED.lock().unwrap();
     c.clear();
     c.extend(ids.iter().map(|id| Pad { name: open[id].name.clone(), kind: open[id].kind }));
+    OPEN.store(open.len(), Ordering::Relaxed);
 }
 
 /// Start SDL for controllers, on the thread that will make every SDL call from now on.
@@ -319,9 +323,15 @@ impl Reader {
                     if open.contains_key(&id) {
                         continue;
                     }
+                    // Counted (and the window told) before it's opened: opening it is what starts
+                    // a Switch controller sending (see `core_reads`).
+                    OPEN.store(open.len() + 1, Ordering::Relaxed);
+                    let _ = tx.send(Ev::Pads);
                     // SAFETY: the id is one SDL just announced; a null pad is skipped.
                     let pad = unsafe { sdl::SDL_OpenGamepad(id) };
                     if pad.is_null() {
+                        OPEN.store(open.len(), Ordering::Relaxed);
+                        let _ = tx.send(Ev::Pads);
                         continue;
                     }
                     let name = unsafe { sdl::SDL_GetGamepadName(pad) };
@@ -337,6 +347,7 @@ impl Reader {
                         // A controller that's gone isn't tilting anything.
                         RIGHT_STICK.iter().for_each(|v| v.store(0, Ordering::Relaxed));
                         list(open);
+                        let _ = tx.send(Ev::Pads);
                     }
                 }
                 sdl::SDL_EVENT_GAMEPAD_BUTTON_DOWN | sdl::SDL_EVENT_GAMEPAD_BUTTON_UP => {
@@ -374,6 +385,10 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
         let mut reader = Reader::default();
         while !STOP.load(Ordering::Relaxed) {
             reader.poll(&tx);
+            // The controllers plugged in when SDL started are open now (see `core_reads`).
+            if !LOOKED.swap(true, Ordering::Relaxed) {
+                let _ = tx.send(Ev::Pads);
+            }
             // During a game the quick menu and the screenshot combo only wait for their buttons: a
             // check every 25 ms is plenty, and leaves the processor to the game. Not slower, even
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
@@ -382,6 +397,7 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
             std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
         }
         READY.store(false, Ordering::Relaxed);
+        LOOKED.store(false, Ordering::Relaxed);
         reader.close();
         // SAFETY: the last SDL call, on SDL's thread.
         unsafe { sdl::SDL_Quit() };
@@ -454,6 +470,52 @@ pub fn stop() {
     }
 }
 
+/// How many controllers SDL has open, or is opening (`Reader::poll`).
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+/// SDL has opened the controllers that were plugged in when it started.
+static LOOKED: AtomicBool = AtomicBool::new(false);
+
+/// Whether SDL reads a controller now, waiting a moment if it's still starting. Everywhere but
+/// Windows (where the window stays out while SDL runs, see `window_stays_off`), the window leaves
+/// controllers to the launcher while SDL has one open, and reads them itself only while SDL has
+/// none (one SDL doesn't know, or SDL not running). The web view's own reading knows far fewer
+/// controllers than SDL and guesses at the buttons of one it has no layout for (WebKitGTK puts each
+/// button it doesn't know on a standard one by its number). On Linux a Switch Pro controller on a
+/// cable can be one of those, and where the kernel's generic driver has it (no hid-nintendo), that
+/// driver misreads the reports SDL starts it sending: buttons flick on and off by themselves, and
+/// the window, reading it too, went through the side menu on its own. The window hears whenever
+/// it must leave controllers to SDL or may read them again (`pads-window-off`, see `Told`), and is
+/// told before SDL opens a controller, since opening it is what starts a Switch controller sending.
+pub fn core_reads() -> bool {
+    let t = std::time::Instant::now();
+    while RUNNING.load(Ordering::Relaxed) && !LOOKED.load(Ordering::Relaxed) && t.elapsed() < std::time::Duration::from_secs(3) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    OPEN.load(Ordering::Relaxed) > 0
+}
+
+/// What the window was last told (`pads-window-off`), so it's told again only when that changes.
+#[derive(Default)]
+struct Told(Option<bool>);
+
+impl Told {
+    /// Whether the window must leave controllers to SDL now, if it hasn't heard it yet: once SDL
+    /// has had its first look, with `open` controllers open. On Windows that's for as long as SDL
+    /// runs (see `window_stays_off`), so the window is out even if SDL took too long to start for
+    /// the window's first question; elsewhere while SDL has one open (see `core_reads`).
+    fn news(&mut self, looked: bool, open: usize) -> Option<bool> {
+        if !looked {
+            return None;
+        }
+        let off = cfg!(windows) || open > 0;
+        if self.0 == Some(off) {
+            return None;
+        }
+        self.0 = Some(off);
+        Some(off)
+    }
+}
+
 /// Start reading controllers. One place decides where each press goes.
 pub fn start(app: AppHandle) {
     let (tx, rx) = channel::<Ev>();
@@ -471,6 +533,7 @@ pub fn start(app: AppHandle) {
         // A direction held down repeats, like a keyboard: after 0.4 s, then every 0.12 s.
         let mut held: Option<(&'static str, &'static str, Instant, Instant)> = None;
         let mut held_over = HeldOver::default();
+        let mut told = Told::default();
         loop {
             let got = rx.recv_timeout(Duration::from_millis(30));
             held_over.focus(FOCUSED.load(Ordering::Relaxed));
@@ -500,6 +563,13 @@ pub fn start(app: AppHandle) {
                 }
                 Err(_) => return,
             };
+            if ev == Ev::Pads {
+                // The window hears whenever it must leave controllers to SDL or may read them again.
+                if let Some(off) = told.news(LOOKED.load(Ordering::Relaxed), OPEN.load(Ordering::Relaxed)) {
+                    let _ = app.emit_to("main", "pads-window-off", off);
+                }
+                continue;
+            }
             held_over.saw(&ev);
             let stale = matches!(ev, Ev::Down(n, _) if waits_for_release(&app, &held_over, n));
             if stale {
@@ -523,6 +593,7 @@ pub fn start(app: AppHandle) {
                     continue;
                 }
                 Ev::Down(n, k) => (n, k),
+                Ev::Pads => continue,
             };
             // Menu with View held is a chord other programs use, not a hold.
             if name == "menu" && !view_held {
@@ -765,6 +836,9 @@ mod tests {
         let (xid, x) = attach(0x045E, 0x02EA);
         r.poll(&tx);
         assert_eq!(connected().iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["xbox"]);
+        // SDL reads a controller: the window leaves them to it, told as it's opened (see core_reads).
+        assert_eq!(OPEN.load(Ordering::Relaxed), 1);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Pads]);
         press(x, B::SOUTH, true);
         press(x, B::BACK, true);
         r.poll(&tx);
@@ -785,6 +859,8 @@ mod tests {
         let (nid, n) = attach(0x057E, 0x2009);
         r.poll(&tx);
         assert!(connected().iter().any(|p| p.kind == "nintendo"), "{:?}", connected());
+        assert_eq!(OPEN.load(Ordering::Relaxed), 2);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Pads]);
         press(n, B::EAST, true);
         r.poll(&tx);
         press(n, B::SOUTH, true);
@@ -800,9 +876,13 @@ mod tests {
         r.poll(&tx);
         assert_eq!(connected().iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["nintendo"]);
         assert_eq!(right_stick(), [0.0, 0.0]);
+        assert_eq!(OPEN.load(Ordering::Relaxed), 1);
+        // What it held is let go, and the router hears it's gone.
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Up("right"), Ev::Up("view"), Ev::Pads]);
         // Closing the launcher closes the rest.
         r.close();
         assert!(connected().is_empty(), "{:?}", connected());
+        assert_eq!(OPEN.load(Ordering::Relaxed), 0);
         unsafe {
             sdl::SDL_CloseJoystick(n);
             assert!(sdl::SDL_DetachVirtualJoystick(nid));
@@ -817,6 +897,29 @@ mod tests {
     #[cfg(not(windows))]
     fn the_window_reads_controllers_outside_windows() {
         assert!(!window_stays_off());
+    }
+
+    /// The window hears whether to leave controllers to SDL once SDL has had its first look, and
+    /// again only when that changes.
+    #[test]
+    fn the_window_hears_when_sdl_starts_or_stops_reading_a_controller() {
+        let mut t = Told::default();
+        // Still starting: the window waits for the core's answer instead.
+        assert_eq!(t.news(false, 0), None);
+        assert_eq!(t.news(false, 1), None);
+        assert_eq!(t.news(true, 1), Some(true));
+        assert_eq!(t.news(true, 1), None);
+        // A second controller changes nothing for the window.
+        assert_eq!(t.news(true, 2), None);
+        // SDL let the last one go: elsewhere the window reads them again; on Windows it stays out
+        // while SDL runs.
+        assert_eq!(t.news(true, 0), if cfg!(windows) { None } else { Some(false) });
+        assert_eq!(t.news(true, 0), None);
+        assert_eq!(t.news(true, 1), if cfg!(windows) { None } else { Some(true) });
+        let mut t = Told::default();
+        // Nothing plugged in at the start: elsewhere the window reads them itself; on Windows it
+        // stays out all the same.
+        assert_eq!(t.news(true, 0), Some(cfg!(windows)));
     }
 
     #[test]

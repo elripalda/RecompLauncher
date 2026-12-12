@@ -1033,6 +1033,9 @@
   let padsWindowOff = null;
   // Outside the launcher (a page opened on its own) there's no core to ask: the window reads them.
   const padsAnswer = Promise.resolve().then(() => invoke('pads_window_off')).catch(() => false).then((off) => { padsWindowOff = off; return off; });
+  // What the core has said since: asked again once the window listens, then told whenever that
+  // changes. null until then. See leaveToCore.
+  let padsSaid = null;
   // The box you're on tilts with the right stick (or the mouse over it), like turning it in your hands.
   const TILT = { raf: 0, x: 0, y: 0, mx: 0, my: 0, mouseAt: 0, el: null, stick: [0, 0], asking: false, askedAt: 0 };
   // The core's right stick, asked for every 50 ms at most; the tilt eases towards the last answer.
@@ -1056,11 +1059,11 @@
     if (!f || !TV.on) { TILT.x = TILT.y = 0; return; }
     let sx = 0, sy = 0;
     if (performance.now() - TILT.mouseAt < 1500) { sx = TILT.mx; sy = TILT.my; }
-    else if (padsWindowOff) {
+    else if (leaveToCore()) {
       askRightStick();
       [sx, sy] = TILT.stick;
       if (Math.hypot(sx, sy) < 0.15) sx = sy = 0;
-    } else if (padsWindowOff === false && navigator.getGamepads) {
+    } else if (leaveToCore() === false && navigator.getGamepads) {
       for (const gp of navigator.getGamepads()) {
         if (!gp || gp.axes.length < 4) continue;
         const x = gp.axes[2] || 0, y = gp.axes[3] || 0;
@@ -3879,9 +3882,8 @@
     return true;
   }
 
-  // Controllers: from the core (Xbox through XInput, PlayStation read directly), with the
-  // window's own gamepad support as a fallback, except where it must leave them to the core (padsWindowOff).
-  let nativeSeen = false;
+  // Controllers: from the core (SDL), with the window's own gamepad support as the fallback while
+  // the core reads none (leaveToCore).
   let lastPad = { b: '', t: 0 };
   const BORN = performance.now();
   // Holding Menu on the desktop view opens Big Picture mode: not in the first few seconds after the
@@ -3941,7 +3943,6 @@
   }
   // Only presses sent to this window (the quick menu over a game gets its own).
   ((w) => (w && typeof w.listen === 'function' ? w.listen.bind(w) : T.event.listen))(T.webviewWindow && T.webviewWindow.getCurrentWebviewWindow && T.webviewWindow.getCurrentWebviewWindow())('pad', ({ payload }) => {
-    nativeSeen = true;
     if (typeof payload === 'string') pad(payload); else pad(payload.b, payload.kind);
   });
   const STD = { 0: 'a', 1: 'b', 2: 'x', 3: 'y', 4: 'lb', 5: 'rb', 6: 'lt', 7: 'rt', 8: 'view', 9: 'menu', 10: 'ls', 11: 'rs', 12: 'up', 13: 'down', 14: 'left', 15: 'right', 16: 'guide' };
@@ -3950,15 +3951,40 @@
   let menuMissed = false;
   let rep = { b: null, t: 0, n: 0 };
   // A backup for when the launcher's own controller reading isn't there. A timer, not every frame,
-  // so an idle window doesn't keep drawing; and it stops for good once the launcher's own works.
+  // so an idle window doesn't keep drawing; and it stops while the core reads a controller.
   const rested = {};
   // While a game runs, the window leaves the controller to it until the player switches back here,
   // as the core does (pads::CAME_BACK): a game that opened behind the launcher reads it too.
   let padBack = true;
   T.event.listen('game', ({ payload }) => { if (payload && payload.state === 'running') padBack = false; });
   window.addEventListener('focus', () => { padBack = true; });
+  // Whether the window leaves controllers to the core now: the core's answer at the start
+  // (padsWindowOff), then its word whenever that changes. A controller is read once: while SDL reads
+  // one, the window's own reading stays out. It knows far fewer controllers and guesses the buttons
+  // of one it has no layout for, so a controller read by both could press things by itself (a Switch
+  // Pro controller on a cable went through the side menu on Linux).
+  function leaveToCore() { return padsSaid !== null ? padsSaid : padsWindowOff; }
+  // The core says so before it opens a controller, so the window is out before the controller
+  // sends anything.
+  const padsHeard = T.event.listen('pads-window-off', ({ payload }) => { padsSaid = !!payload; padsChanged(); });
+  let polling = false;
+  function padsChanged() {
+    if (polling || leaveToCore() !== false || !navigator.getGamepads) return;
+    polling = true;
+    pollPads();
+  }
+  // What the window saw of the controllers is out of date once the core has read them: a Menu press
+  // it was timing isn't a hold, a direction stops repeating, and when it reads them again it starts
+  // from how they are then (`afresh`), so a button already down presses nothing until it's let go,
+  // as in the core (pads::HeldOver).
+  let afresh = false;
+  function leftToCore() {
+    for (const k in menuAt) delete menuAt[k];
+    rep = { b: null, t: 0, n: 0 };
+    afresh = true;
+  }
   function pollPads() {
-    if (nativeSeen || !navigator.getGamepads) return;
+    if (leaveToCore() !== false || !navigator.getGamepads) { polling = false; leftToCore(); return; }
     setTimeout(pollPads, document.hasFocus() && !S.away ? (TV.on ? 16 : 33) : 500);
     // A Menu hold counts only if it's watched whole, like the core's: while the window isn't reading
     // (no focus, minimized, a game reading the controller) it sees no press start or end, so it
@@ -3980,6 +4006,7 @@
       if (Math.abs(ax) < 0.3 && Math.abs(ay) < 0.3) rested[rk] = true;
       if (S.settings.pad_stick !== false && rested[rk]) { if (ax < -0.6) now.left = 1; if (ax > 0.6) now.right = 1; if (ay < -0.6) now.up = 1; if (ay > 0.6) now.down = 1; }
       const k = gp.index;
+      if (afresh) { held[k] = now; continue; }
       held[k] = held[k] || {};
       for (const b of Object.keys(now)) if (!held[k][b]) { pad(b, kind); if (['up', 'down', 'left', 'right'].includes(b)) rep = { b, t: performance.now(), n: 0 }; if (b === 'menu' && !menuMissed) menuAt[k] = performance.now(); }
       // Menu held for a second or two and let go switches the view, as in the core (pads::MenuHold):
@@ -3990,11 +4017,13 @@
       held[k] = now;
     }
     menuMissed = false;
+    afresh = false;
     // A controller that's gone takes what it held with it: its place in the list can come back
     // (for it, turned on again, or another) with nothing held.
     for (const k in held) if (!seen.has(Number(k))) { delete held[k]; delete menuAt[k]; }
   }
-  padsAnswer.then((off) => { if (!off) pollPads(); });
+  // Asked again once the window listens, for a change between the first answer and then.
+  Promise.all([padsAnswer, padsHeard]).then(() => invoke('pads_window_off')).then((off) => { if (padsSaid === null) padsSaid = !!off; }, () => {}).then(padsChanged);
 
   // F11 switches between the desktop view and Big Picture mode.
   document.addEventListener('keydown', (e) => {
