@@ -670,11 +670,10 @@
     return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}<span class="ph-row">${copyBtn()}</span></span></div>`;
   }
   // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
-  // image (.iso or .rvz)…"), else the launcher's line for that kind of copy (setupGuide in app.js).
+  // image (.iso or .rvz)…").
   function copyWhat(a) {
-    const said = ((a.launcher || {}).game || {}).label || ((a.boot || {}).files || {}).what || '';
-    if (said && !/no game data/i.test(said)) return String(said);
-    return typeof setupGuide === 'function' ? setupGuide(a) : '';
+    const said = ((a.launcher || {}).game || {}).label || '';
+    return said && !/no game data/i.test(said) ? String(said) : '';
   }
   // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
   // updated), a sheet says what it needs and looks for it, the way a PC opens its Easy Setup

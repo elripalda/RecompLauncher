@@ -479,7 +479,6 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
     mark_phone_fit(&mut cat);
-    crate::boot::from_catalog(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
         return with_known_project_status(dir, cat);

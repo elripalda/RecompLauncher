@@ -72,9 +72,8 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     // engine (CTR Nitro-Fueled, BotW Native), and "Crash" in a game's name doesn't read as a crash
     // handler. One outside its folder, or one the player picked, stays.
     let outside = g.exe.as_ref().map(|e| e.is_absolute()).unwrap_or(false);
-    let boot = crate::boot::of(&st.dir, id);
     if !outside && g.exe_rules != u8::MAX {
-        if let Some(e) = boot.as_ref().and_then(|b| b.start_in(&g.path)).or_else(|| install::find_game_exe(&g.path, os, &nr)) {
+        if let Some(e) = install::find_game_exe(&g.path, os, &nr) {
             // Launch options were for the program it started before (a path to the game's files
             // for its engine, say): its launcher doesn't take them.
             if g.exe.as_ref().map(|old| *old != e).unwrap_or(false) {

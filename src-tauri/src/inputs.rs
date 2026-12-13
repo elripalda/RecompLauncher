@@ -51,10 +51,7 @@ pub struct Input {
     /// The one known file (an update): checked when it's picked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
-    /// From the catalog's boot profile only: its check is a common file, not this game's alone.
-    #[serde(skip)]
-    pub generic: bool,
-    /// Made from a manifest's `game` field (or a store profile's copy), not written as an input:
+    /// Made from a manifest's `game` field, not written as an input:
     /// its label may be empty, as `game.label` could be.
     #[serde(skip)]
     pub lifted: bool,
@@ -130,7 +127,6 @@ impl Input {
             into: self.into.clone(),
             name: self.name.clone(),
             extract: self.extract.clone(),
-            generic: self.generic,
             contains: self.contains.clone(),
             update: None,
             takes_extras: self.role != "game",
@@ -179,7 +175,6 @@ impl Input {
             into: g.into.clone(),
             name: g.name.clone(),
             extract: g.extract.clone(),
-            generic: g.generic,
             lifted: true,
             ..Default::default()
         }
