@@ -3359,7 +3359,9 @@
     // Looked for on the new page only: the one going away is still under it for a moment (a phone or
     // tablet fades the new one in over it), and focus put there was gone with it, nothing lit.
     const first = $('.tv-region .tv-btn.main[data-f]:not([disabled])', fresh) || $('.tv-region [data-f]:not([disabled]):not([data-key^="note:"])', fresh);
-    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && TV.flowId && pick('L:' + TV.flowId)) || first;
+    // The game you were last on in the Library's Cover Flow or List.
+    const lastOn = (S.settings.ui || {}).tv_view === 'list' ? TV.listId : TV.flowId;
+    let want = (TV.sheet && topSheet() && ($('[data-f].f', topSheet()) || $('[data-f]', topSheet()))) || (TV.parked && first) || pick(prevKey) || pick(TV.focusKey) || (TV.view === 'library' && lastOn && pick('L:' + lastOn)) || first;
     TV.parked = false;
     if (!want) { want = $('.tv-tab.on', fresh) || $('.tv-back', fresh) || $('[data-f]', fresh); TV.parked = true; }
     TV.focusKey = null;
