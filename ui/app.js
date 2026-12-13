@@ -128,10 +128,6 @@ window.dropIcon = (k) => {
 const isAI = (a) => !!(a && a.ai);
 // Something the player has to do by hand before the first play, from the game's boot profile.
 // A community server, not the game itself: it starts the server, so its button says so.
-// How a game's profile did (Easy Setup, a settings change), for the admin: sent with the usage
-// reports, only when the player allows them.
-function profileSaid(id, step, ok, err) { invoke('profile_report', { id, step, ok, error: err ? String(err && err.message ? err.message : err) : null }).catch(() => {}); }
-window.profileSaid = profileSaid;
 // A fact about the game the store keeps on its listing (player_note, multiplayer, server).
 const listingFact = (a, k) => (a ? a[k] : undefined);
 const isServer = (a) => !!listingFact(a, 'server');
@@ -4667,7 +4663,6 @@ function suPump() {
     const ev = SU.q[0];
     if (ev.step === 'error') {
       SU.q = [];
-      profileSaid(SU.id, 'files', false, ev.text);
       // Its step said one of the files is wrong: back to that row, to choose another.
       if (SU.named && stepsMarkWrong(SU.id, SU.named, ev.text)) { SU.stage = 'steps'; SU.err = ''; return suDraw(); }
       SU.stage = 'error'; SU.err = ev.text;
@@ -4684,7 +4679,7 @@ function suPump() {
     SU.q.shift();
     SU.extras = ev.extras;
     SU.steps[ev.step] = stepEvent(SU.steps[ev.step], ev);
-    if (ev.step === 'done') { SU.result = ev; profileSaid(SU.id, 'files', true); return suAfterCopy(); }
+    if (ev.step === 'done') { SU.result = ev; return suAfterCopy(); }
   }
   suDraw();
 }
@@ -5061,7 +5056,7 @@ document.addEventListener('keydown', (e) => {
   slideTo(el, Math.round((sl.min + n * sl.step) * m) / m, true);
 }, true);
 async function setGameSetting(id, k, i) {
-  try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); profileSaid(id, 'settings', true); } catch (e) { profileSaid(id, 'settings', false, e); return fail(e); }
+  try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
   delete S.setup[id];
   S.setup[id] = 'loading';
   try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }

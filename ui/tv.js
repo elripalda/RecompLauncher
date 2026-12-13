@@ -2507,7 +2507,7 @@
     const b = el.querySelector('.tv-cycle b');
     if (b) { b.textContent = o.choices[i]; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     setPanel(el);
-    try { await invoke('set_game_setting', { id, setting: k, choice: i }); window.profileSaid(id, 'settings', true); } catch (e) { window.profileSaid(id, 'settings', false, e); fail(e); }
+    try { await invoke('set_game_setting', { id, setting: k, choice: i }); } catch (e) { fail(e); }
     delete S.setup[id];
     await loadSetup(id);
   }
