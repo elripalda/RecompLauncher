@@ -4005,5 +4005,17 @@
  "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
  "Open|layout": "펼침",
  "Flat|layout": "평면",
- "Arc|layout": "아치"
+ "Arc|layout": "아치",
+ "1 screenshot moved there. New ones go there too.": "스크린샷 1장을 그곳으로 옮겼습니다. 새 스크린샷도 그곳에 저장됩니다.",
+ "{n} screenshots moved there. New ones go there too.": "스크린샷 {n}장을 그곳으로 옮겼습니다. 새 스크린샷도 그곳에 저장됩니다.",
+ "Change Folder": "폴더 변경",
+ "Choose a folder for your screenshots": "스크린샷을 저장할 폴더를 선택하세요",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "플레이 중에 F12를 누르거나 컨트롤러에서 View + RB를 누르세요. {folder}에 저장됩니다.",
+ "New screenshots go there from now on.": "이제부터 새 스크린샷도 그곳에 저장됩니다.",
+ "Save screenshots in the usual folder again": "스크린샷을 원래 폴더에 다시 저장",
+ "Screenshots Folder": "스크린샷 폴더",
+ "Screenshots are saved in the usual folder again.": "스크린샷이 원래 폴더에 다시 저장됩니다.",
+ "Screenshots you take while playing go here.": "플레이 중에 찍은 스크린샷이 여기에 저장됩니다.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "플레이 중에 찍은 스크린샷(F12 또는 View + RB)이 저장되는 위치입니다.",
+ "Where screenshots you take while playing are saved": "플레이 중에 찍은 스크린샷이 저장되는 위치"
 }

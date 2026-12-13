@@ -4005,5 +4005,17 @@
  "How the games either side of the one in front are laid out": "Comment les jeux de chaque côté de celui au premier plan sont disposés",
  "Open|layout": "Ouvert",
  "Flat|layout": "À plat",
- "Arc|layout": "Arc"
+ "Arc|layout": "Arc",
+ "1 screenshot moved there. New ones go there too.": "1 capture d'écran y a été déplacée. Les nouvelles iront là aussi.",
+ "{n} screenshots moved there. New ones go there too.": "{n} captures d'écran y ont été déplacées. Les nouvelles iront là aussi.",
+ "Change Folder": "Changer de Dossier",
+ "Choose a folder for your screenshots": "Choisissez un dossier pour vos captures d'écran",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12, ou View + RB sur une manette, pendant que vous jouez. Elles sont rangées dans {folder}.",
+ "New screenshots go there from now on.": "Les nouvelles captures d'écran iront là à partir de maintenant.",
+ "Save screenshots in the usual folder again": "Enregistrer à nouveau les captures dans le dossier habituel",
+ "Screenshots Folder": "Dossier des Captures",
+ "Screenshots are saved in the usual folder again.": "Les captures d'écran sont à nouveau enregistrées dans le dossier habituel.",
+ "Screenshots you take while playing go here.": "Les captures d'écran prises pendant vos parties vont ici.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "L'endroit où sont enregistrées vos captures d'écran en jeu (F12 ou View + RB).",
+ "Where screenshots you take while playing are saved": "L'endroit où sont enregistrées vos captures d'écran en jeu"
 }

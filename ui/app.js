@@ -6111,7 +6111,8 @@ function pageSettings() {
         + dlssGroup(group, row)
         + group(t('Game Art'), `<div class="set-row"><div class="k"><b>${esc(t('SteamGridDB API Key'))}</b><span>${esc(t('Optional. With your own free key from steamgriddb.com (Preferences → API), games you add from GitHub get covers, backgrounds and logos.'))}</span></div>
           <span class="acts"><input class="field sm" id="sgdb-key" type="password" autocomplete="off" spellcheck="false" value="${esc(ui.sgdb_key || '')}" aria-label="${esc(t('SteamGridDB API Key'))}"><button type="button" class="btn sm" data-act="sgdb-save">${esc(t('Save'))}</button></span></div>`
-          + launchboxRow(ui));
+          + launchboxRow(ui))
+        + group(t('Screenshots'), `<div class="set-row"><div class="k"><b>${esc(t('Screenshots Folder'))}</b><span>${(st.screenshots_dir || S.pictures) ? `<span class="path">${esc(st.screenshots_dir || S.pictures)}</span><br>` : ''}${esc(st.screenshots_dir ? t('Screenshots you take while playing go here.') : t('Where screenshots you take while playing (F12 or View + RB) are saved.'))}</span></div><span class="acts"><button type="button" class="btn sm" data-act="shots-root">${esc(t('Open'))}</button><button type="button" class="btn sm" data-act="shots-root-pick">${esc(t('Change'))}</button>${st.screenshots_dir ? `<button type="button" class="btn sm" data-act="shots-root-reset">${esc(t('Use Default'))}</button>` : ''}</span></div>`);
       break;
     }
     case 'bring':
@@ -6864,7 +6865,7 @@ async function refreshState() {
   const st = await invoke('get_state');
   S.removedPlayHistory = st.removedPlayHistory || {};
   if (st.settings) S.settingsMissing = false;
-  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', library: st.library || {}, arts: st.arts || {}, settings: st.settings || S.settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
+  Object.assign(S, { os: st.os, arch: st.arch, flatpak: !!st.flatpak, version: st.version, site: st.site, thumbs: st.thumbs || '', pictures: st.pictures || '', library: st.library || {}, arts: st.arts || {}, settings: st.settings || S.settings, roms: st.roms || [], steam: !!st.steam, deck: !!st.deck, bigArg: !!st.bigArg, desktopArg: !!st.desktopArg, canStartAtLogin: !!st.canStartAtLogin, noSound: !!st.noSound });
   setClock((S.settings.ui || {}).clock);
   // Each game's mode came with it (a setup that worked hands it back to Easy Setup).
   applyEasySkip();
@@ -8896,6 +8897,28 @@ async function loadAllShots() {
   try { S.allShots = (await invoke('all_screenshots')) || []; } catch (e) { S.allShots = []; }
   if (S.view === 'shots') render(true);
 }
+async function setShotsFolder(path, el) {
+  if (el) el.disabled = true;
+  let r;
+  try { r = await invoke('screenshots_set_root', { path }); } catch (e) { if (el) el.disabled = false; return fail(e); }
+  if (el) el.disabled = false;
+  S.settings.screenshots_dir = r.custom ? r.path : null;
+  S.pictures = r.path;
+  S.shots = {};
+  S.allShots = null;
+  toast(!r.custom ? t('Screenshots are saved in the usual folder again.') : r.moved ? tn(r.moved, '1 screenshot moved there. New ones go there too.', '{n} screenshots moved there. New ones go there too.') : t('New screenshots go there from now on.'));
+  if (S.view === 'shots') await loadAllShots();
+  else if (S.view === 'game' && S.arg) await loadShots(S.arg);
+  render(true);
+  if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
+}
+async function pickShotsFolder(el) {
+  const p = await pickFile({ title: t('Screenshots Folder'), directory: true, defaultPath: S.settings.screenshots_dir || S.pictures || undefined }).catch(fail);
+  if (!p) return;
+  return setShotsFolder(typeof p === 'string' ? p : p.path, el);
+}
+window.setShotsFolder = setShotsFolder;
+window.pickShotsFolder = pickShotsFolder;
 const shotList = () => (S.allShots || []).filter((x) => !S.shotsGame || x.id === S.shotsGame);
 const when = (ts) => new Date(ts * 1000).toLocaleString(curLocale(), timeOpts({ month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
 
@@ -8963,11 +8986,13 @@ window.requestModal = requestModal;
 const shotsWhere = (line) => (S.os === 'windows' ? line : line.replace('Pictures\\RecompLauncher', 'Pictures/RecompLauncher'));
 function pageShots() {
   if (!S.allShots) return `<div class="loading">${esc(t('Loading your screenshots…'))}</div>`;
-  const all = S.allShots, list = shotList();
+  const all = S.allShots, list = shotList(), custom = S.settings.screenshots_dir;
   const games = uniq(all.map((x) => x.id)).map((id) => ({ id, name: (all.find((x) => x.id === id) || {}).game, n: all.filter((x) => x.id === id).length }));
   if (S.shotsGame && !games.some((g) => g.id === S.shotsGame) && S.library[S.shotsGame]) games.push({ id: S.shotsGame, name: S.library[S.shotsGame].name, n: 0 });
-  return `<div class="page"><div class="head"><div><h1>${esc(t('Screenshots'))}</h1><p>${esc(shotsWhere(t('F12, or View + RB on a controller, while you play. They\'re kept in Pictures\\RecompLauncher.')))}</p></div>
-      ${all.length ? `<button type="button" class="btn" data-act="shots-root">${esc(t('Open the folder'))}</button>` : ''}</div>
+  const sub = custom ? `<p>${esc(tf('F12, or View + RB on a controller, while you play. They\'re kept in {folder}.', { folder: custom }))}</p>`
+    : `<p>${esc(shotsWhere(t('F12, or View + RB on a controller, while you play. They\'re kept in Pictures\\RecompLauncher.')))}</p>`;
+  return `<div class="page"><div class="head"><div><h1>${esc(t('Screenshots'))}</h1>${sub}</div>
+      <div class="acts"><button type="button" class="btn" data-act="shots-root">${esc(t('Open the folder'))}</button><button type="button" class="btn" data-act="shots-root-pick">${esc(t('Change Folder'))}</button>${custom ? `<button type="button" class="btn" data-act="shots-root-reset">${esc(t('Use Default'))}</button>` : ''}</div></div>
     ${games.length ? `<div class="chips"><button type="button" class="chip${!S.shotsGame ? ' on' : ''}" data-act="shots-game" data-g="">${esc(t('All'))} ${fmtNum(all.length)}</button>${games.map((g) => `<button type="button" class="chip${S.shotsGame === g.id ? ' on' : ''}" data-act="shots-game" data-g="${esc(g.id)}">${esc(g.name)} ${fmtNum(g.n)}</button>`).join('')}</div>` : ''}
     ${list.length ? `<div class="shotgrid">${list.map((x, i) => `<button type="button" class="shot" data-act="shot-open" data-i="${i}" data-path="${esc(x.path)}"><img src="${esc(fileSrc(x.path))}" alt="" loading="lazy"><span><b>${esc(x.game)}</b><small>${esc(when(x.time))}</small></span></button>`).join('')}</div>`
       : `<div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.shot}</svg><h2>${esc(t('No screenshots yet'))}</h2><p>${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('While a game is running, press F12 or View + RB. They show up here, ready to share.'))}</p></div>`}
@@ -10718,7 +10743,9 @@ async function act(el, e) {
     case 'gfx-mode': if ((S.settings.linux_graphics || '') === el.dataset.k) return; await saveSettings({ linux_graphics: el.dataset.k }); return toast(t('Graphics Mode changes the next time the launcher opens.'));
     case 'shots-folder': return invoke('open_shots', { id }).catch(fail);
     case 'shot-g': return viewShot(Number(el.dataset.i), (S.shots[id] || []).map((p) => ({ path: p, game: (S.library[id] || {}).name })));
-    case 'shots-root': { const f = (S.allShots || [])[0]; if (f) invoke('show_screenshot', { path: f.path }).catch(fail); return; }
+    case 'shots-root': return invoke('open_shots', { id: null }).catch(fail);
+    case 'shots-root-pick': return pickShotsFolder(el);
+    case 'shots-root-reset': return setShotsFolder(null, el);
     case 'go-settings': return go('settings');
     case 'shot-share': try { await invoke('copy_screenshot', { path: el.dataset.path }); toast(t('Copied. Paste it into Discord, X, a message or anywhere.')); } catch (err) { fail(err); } return;
     case 'shot-show': return invoke('show_screenshot', { path: el.dataset.path }).catch(fail);

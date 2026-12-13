@@ -4005,5 +4005,17 @@
  "How the games either side of the one in front are laid out": "手前のゲームの両側に並ぶゲームの配置",
  "Open|layout": "オープン",
  "Flat|layout": "フラット",
- "Arc|layout": "アーチ"
+ "Arc|layout": "アーチ",
+ "1 screenshot moved there. New ones go there too.": "1枚のスクリーンショットをそこに移動しました。新しいものもそこに保存されます。",
+ "{n} screenshots moved there. New ones go there too.": "{n}枚のスクリーンショットをそこに移動しました。新しいものもそこに保存されます。",
+ "Change Folder": "フォルダーを変更",
+ "Choose a folder for your screenshots": "スクリーンショットの保存先フォルダーを選択",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "プレイ中に F12 を押すか、コントローラーで View + RB を押します。{folder} に保存されます。",
+ "New screenshots go there from now on.": "これからは新しいスクリーンショットもそこに保存されます。",
+ "Save screenshots in the usual folder again": "スクリーンショットを元のフォルダーに保存し直す",
+ "Screenshots Folder": "スクリーンショットフォルダー",
+ "Screenshots are saved in the usual folder again.": "スクリーンショットは元のフォルダーに保存されるようになりました。",
+ "Screenshots you take while playing go here.": "プレイ中に撮ったスクリーンショットはここに保存されます。",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "プレイ中に撮ったスクリーンショット (F12 または View + RB) の保存先。",
+ "Where screenshots you take while playing are saved": "プレイ中に撮ったスクリーンショットの保存先"
 }

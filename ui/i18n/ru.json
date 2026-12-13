@@ -4006,5 +4006,17 @@
  "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
  "Open|layout": "Открытый",
  "Flat|layout": "Плоский",
- "Arc|layout": "Дуга"
+ "Arc|layout": "Дуга",
+ "1 screenshot moved there. New ones go there too.": "1 скриншот перенесён туда. Новые тоже будут попадать туда.",
+ "{n} screenshots moved there. New ones go there too.": "{n} скриншот перенесён туда. Новые тоже будут попадать туда.|{n} скриншота перенесены туда. Новые тоже будут попадать туда.|{n} скриншотов перенесено туда. Новые тоже будут попадать туда.",
+ "Change Folder": "Изменить папку",
+ "Choose a folder for your screenshots": "Выберите папку для скриншотов",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12 или View + RB на контроллере во время игры. Сохраняются в {folder}.",
+ "New screenshots go there from now on.": "Теперь новые скриншоты будут сохраняться туда.",
+ "Save screenshots in the usual folder again": "Снова сохранять скриншоты в обычную папку",
+ "Screenshots Folder": "Папка скриншотов",
+ "Screenshots are saved in the usual folder again.": "Скриншоты снова сохраняются в обычную папку.",
+ "Screenshots you take while playing go here.": "Сюда сохраняются скриншоты, сделанные во время игры.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Куда сохраняются скриншоты, сделанные во время игры (F12 или View + RB).",
+ "Where screenshots you take while playing are saved": "Куда сохраняются скриншоты, сделанные во время игры"
 }

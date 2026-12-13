@@ -4005,5 +4005,17 @@
  "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
  "Open|layout": "แบบเปิด",
  "Flat|layout": "แบบแบน",
- "Arc|layout": "แบบโค้ง"
+ "Arc|layout": "แบบโค้ง",
+ "1 screenshot moved there. New ones go there too.": "ย้ายภาพหน้าจอ 1 ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
+ "{n} screenshots moved there. New ones go there too.": "ย้ายภาพหน้าจอ {n} ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
+ "Change Folder": "เปลี่ยนโฟลเดอร์",
+ "Choose a folder for your screenshots": "เลือกโฟลเดอร์สำหรับภาพหน้าจอของคุณ",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "กด F12 หรือ View + RB บนคอนโทรลเลอร์ระหว่างเล่น ภาพจะถูกเก็บไว้ใน {folder}",
+ "New screenshots go there from now on.": "ภาพหน้าจอใหม่จะไปเก็บที่นั่นตั้งแต่นี้เป็นต้นไป",
+ "Save screenshots in the usual folder again": "บันทึกภาพหน้าจอลงในโฟลเดอร์ปกติอีกครั้ง",
+ "Screenshots Folder": "โฟลเดอร์ภาพหน้าจอ",
+ "Screenshots are saved in the usual folder again.": "ภาพหน้าจอถูกบันทึกในโฟลเดอร์ปกติอีกครั้งแล้ว",
+ "Screenshots you take while playing go here.": "ภาพหน้าจอที่คุณถ่ายระหว่างเล่นจะถูกเก็บไว้ที่นี่",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "ตำแหน่งที่บันทึกภาพหน้าจอที่คุณถ่ายระหว่างเล่น (F12 หรือ View + RB)",
+ "Where screenshots you take while playing are saved": "ตำแหน่งที่บันทึกภาพหน้าจอที่คุณถ่ายระหว่างเล่น"
 }

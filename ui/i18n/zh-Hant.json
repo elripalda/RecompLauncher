@@ -4006,5 +4006,17 @@
  "How the games either side of the one in front are laid out": "最前面那款遊戲兩側的遊戲如何排列",
  "Open|layout": "展開",
  "Flat|layout": "平鋪",
- "Arc|layout": "弧形"
+ "Arc|layout": "弧形",
+ "1 screenshot moved there. New ones go there too.": "1 張螢幕截圖已移到那裡。新的螢幕截圖也會存到那裡。",
+ "{n} screenshots moved there. New ones go there too.": "{n} 張螢幕截圖已移到那裡。新的螢幕截圖也會存到那裡。",
+ "Change Folder": "變更資料夾",
+ "Choose a folder for your screenshots": "選擇儲存螢幕截圖的資料夾",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "遊戲中按 F12，或在控制器上按 View + RB。螢幕截圖會存放在 {folder} 中。",
+ "New screenshots go there from now on.": "從現在起新螢幕截圖會存到那裡。",
+ "Save screenshots in the usual folder again": "重新將螢幕截圖儲存至預設資料夾",
+ "Screenshots Folder": "螢幕截圖資料夾",
+ "Screenshots are saved in the usual folder again.": "螢幕截圖已恢復儲存至預設資料夾。",
+ "Screenshots you take while playing go here.": "遊玩時擷取的螢幕截圖會儲存在這裡。",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "遊玩時擷取的螢幕截圖（F12 或 View + RB）的儲存位置。",
+ "Where screenshots you take while playing are saved": "遊玩時擷取的螢幕截圖的儲存位置"
 }

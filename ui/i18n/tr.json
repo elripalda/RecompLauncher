@@ -4005,5 +4005,17 @@
  "How the games either side of the one in front are laid out": "Öndeki oyunun iki yanındaki oyunların nasıl dizildiği",
  "Open|layout": "Açık",
  "Flat|layout": "Düz",
- "Arc|layout": "Yay"
+ "Arc|layout": "Yay",
+ "1 screenshot moved there. New ones go there too.": "1 ekran görüntüsü oraya taşındı. Yenileri de oraya gidecek.",
+ "{n} screenshots moved there. New ones go there too.": "{n} ekran görüntüsü oraya taşındı. Yenileri de oraya gidecek.",
+ "Change Folder": "Klasörü Değiştir",
+ "Choose a folder for your screenshots": "Ekran görüntüleriniz için bir klasör seçin",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "Oynarken F12 veya oyun kumandasında View + RB. {folder} klasöründe saklanır.",
+ "New screenshots go there from now on.": "Bundan sonra yeni ekran görüntüleri oraya gidecek.",
+ "Save screenshots in the usual folder again": "Ekran görüntülerini yeniden her zamanki klasöre kaydet",
+ "Screenshots Folder": "Ekran Görüntüsü Klasörü",
+ "Screenshots are saved in the usual folder again.": "Ekran görüntüleri yeniden her zamanki klasöre kaydediliyor.",
+ "Screenshots you take while playing go here.": "Oynarken aldığınız ekran görüntüleri buraya kaydedilir.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Oynarken aldığınız ekran görüntülerinin (F12 veya View + RB) kaydedildiği yer.",
+ "Where screenshots you take while playing are saved": "Oynarken aldığınız ekran görüntülerinin kaydedildiği yer"
 }
