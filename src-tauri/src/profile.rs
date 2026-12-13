@@ -72,10 +72,6 @@ pub struct Profile {
     /// games::of, which leaves out what doesn't fit instead of failing the whole file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<Value>,
-    /// Made by the launcher from the catalog's boot profile, not by the game's developer: the
-    /// release's own setup still runs first, and its settings only change files that are there.
-    #[serde(skip)]
-    pub from_boot: bool,
     /// Whose this profile is (see Origin), worked out by `find`, never read from a file.
     #[serde(skip)]
     pub origin: Origin,
@@ -314,10 +310,6 @@ pub struct GameCopy {
     /// Xbox 360) or "iso9660" (PlayStation 2, PSP). The unpacked folder is then the copy.
     #[serde(default)]
     pub extract: String,
-    /// Made from the catalog's boot profile: its check is a common file (default.xex), so it isn't
-    /// used to recognise this game among the player's copies, only to check the one they pick.
-    #[serde(skip)]
-    pub generic: bool,
     /// What the folder the game reads must hold once the copy is there (`default.xex`, `Media`).
     #[serde(skip)]
     pub contains: Vec<String>,
@@ -866,11 +858,6 @@ pub enum Origin {
     Release,
     /// Our profile, turned on for this game by hand (the catalog's `ours`), on its own.
     Ours,
-    /// A catalog profile that doesn't say whose it is (a catalog from before `launcher_from`, or
-    /// `launcher_from: "store"`): ours, used as before, never credited.
-    Store,
-    /// Made from the catalog's old-style boot profile: ours, never credited.
-    Boot,
 }
 
 impl Origin {
@@ -887,8 +874,7 @@ impl Origin {
 /// catalog's copy of the file in the release players get, but only for that same release, never
 /// another version's. Our own profile (the catalog's `ours`) applies only to the release it's
 /// pinned to: on its own when the project has no file, or filling only the parts the project's
-/// file lacks entirely. Otherwise a catalog profile that says nothing about whose it is, or one
-/// made from the old-style boot profile, as before.
+/// file lacks entirely. Neither: no profile.
 pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
     // On Android a game is an app of its own: Android keeps its files out of every other app's
     // reach, so the launcher can't put the player's copy or any settings where the game reads
@@ -950,10 +936,7 @@ fn find_as_written(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile>
         (Some((base, origin)), Some(ours)) => with_ours(base, origin, &ours),
         (Some((base, origin)), None) => from_value(base, origin),
         (None, Some(ours)) => from_value(ours, Origin::Ours),
-        (None, None) => store_profile(entry).or_else(|| crate::boot::raw(entry).and_then(|b| from_boot(&b)).map(|mut b| {
-            b.origin = Origin::Boot;
-            b
-        })),
+        (None, None) => None,
     }
 }
 
@@ -979,16 +962,6 @@ fn ours_for(entry: &Value, release: &str) -> Option<Value> {
         return None;
     }
     ours.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).cloned()
-}
-
-/// A catalog profile that doesn't say it's the release's: a catalog from before `launcher_from`,
-/// or ours sent the older way (`launcher_from: "store"`). Used as before, never credited.
-fn store_profile(entry: &Value) -> Option<Profile> {
-    if entry.get("launcher_from").and_then(Value::as_str) == Some("release") {
-        return None;
-    }
-    let v = entry.get("launcher")?.clone();
-    from_value(v, Origin::Store)
 }
 
 /// The project's file with ours filling in what it lacks entirely, one top-level part at a time.
@@ -1050,9 +1023,6 @@ pub(crate) fn to_apprun(p: &mut Profile, dir: &Path) {
     }
 }
 
-/// From the catalog's boot profile (crate::boot): the player's copy and how it reaches the game,
-/// when it goes on the command line (`files.how: "flag"`) or into a folder (`"folder"`), and the
-/// game's settings the launcher can show (`settings: {config, settings}`).
 /// A program a profile names (`start.program`, `prepare.program`), as a path in the game's folder:
 /// the file itself, or on a Mac a Game.app, as the program inside it its Info.plist names, the one
 /// Play starts for a bundle anyway.
@@ -1166,152 +1136,6 @@ fn through_start_script(host: PathBuf) -> PathBuf {
         return host;
     }
     crate::linux_twin(&host).unwrap_or(host)
-}
-
-pub fn from_boot(b: &Value) -> Option<Profile> {
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let (config, settings) = boot_settings(b);
-    let copy = boot_copy(b);
-    if copy.is_none() && settings.is_empty() {
-        return None;
-    }
-    // `files.how: "env"`: the copy reaches the game through an environment variable it reads
-    // (`files.env`, e.g. STRIKERS_DATA), a disc image or a folder alike.
-    let mut env = BTreeMap::new();
-    if let Some(f) = b.get("files").filter(|f| s(f, "how") == "env") {
-        let name = s(f, "env");
-        if env_name_ok(&name) {
-            env.insert(name, "{game}".to_string());
-        }
-    }
-    Some(Profile {
-        format: 1,
-        start: copy.as_ref().map(|(_, args)| Start { program: crate::boot::starts(b), args: args.clone(), env: env.clone() }),
-        game: copy.map(|(g, _)| g),
-        config,
-        settings,
-        groups: b.get("settings").and_then(|v| v.get("groups")).and_then(|g| serde_json::from_value::<Vec<Group>>(g.clone()).ok()).unwrap_or_default(),
-        from_boot: true,
-        ..Default::default()
-    })
-}
-
-/// The settings a boot profile describes, when they're sound: each one in a file it lists (or on
-/// the command line), with at least two choices.
-fn boot_settings(b: &Value) -> (Vec<Config>, Vec<Setting>) {
-    let Some(v) = b.get("settings").filter(|v| v.is_object()) else { return (vec![], vec![]) };
-    let config: Vec<Config> = v.get("config").and_then(|c| serde_json::from_value::<Vec<Config>>(c.clone()).ok()).unwrap_or_default();
-    let config: Vec<Config> = config
-        .into_iter()
-        .filter(|c| matches!(c.format.as_str(), "toml" | "ini" | "json") && !c.file.is_empty() && c.file.iter().all(|p| safe_place(&p.path) && (p.when.is_empty() || safe_place(&p.when))))
-        // Only what the player picks is written: nothing on every start.
-        .map(|c| Config { game_path: String::new(), ensure: BTreeMap::new(), always: BTreeMap::new(), new: BTreeMap::new(), ..c })
-        .collect();
-    let settings: Vec<Setting> = v.get("settings").and_then(|c| serde_json::from_value::<Vec<Setting>>(c.clone()).ok()).unwrap_or_default();
-    let settings: Vec<Setting> = settings
-        .into_iter()
-        .filter(|st| {
-            (st.choices.len() >= 2
-                || st.slider.as_ref().map(|sl| sl.min < sl.max && (st.target != "args" || st.args.iter().chain(sl.args.iter()).any(|a| a.contains("{value}")))).unwrap_or(false)
-                || st.bindings.as_ref().map(|b| st.target != "args" && !b.actions.is_empty() && b.actions.iter().all(|a| !a.key.trim().is_empty())).unwrap_or(false))
-                && (st.target == "args" || config.iter().any(|c| c.id == st.target))
-        })
-        .collect();
-    let used: Vec<Config> = config.into_iter().filter(|c| settings.iter().any(|st| st.target == c.id)).collect();
-    (used, settings)
-}
-
-/// A settings file's place from the catalog: in the game's folder or the player's own folders, never
-/// out of them.
-fn safe_place(p: &str) -> bool {
-    let p = p.trim().replace('\\', "/");
-    ["{install}/", "{data}/", "{documents}/", "{local}/", "{config}/", "{home}/"].iter().any(|r| p.starts_with(r)) && !p.split('/').any(|c| c == "..")
-}
-
-/// The player's copy, when the boot profile says it goes on the command line or into a folder:
-/// what it is, and the arguments the game starts with.
-fn boot_copy(b: &Value) -> Option<(GameCopy, Vec<String>)> {
-    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").trim().to_string();
-    let f = b.get("files")?;
-    let how = s(f, "how");
-    let start = s(b, "start");
-    if start.is_empty() || !matches!(how.as_str(), "flag" | "folder" | "env") {
-        return None;
-    }
-    let flag = s(f, "flag");
-    let into = s(f, "folder");
-    // A flag, or none: the copy as the first thing on the command line.
-    if (how == "flag" && !flag.is_empty() && !flag.starts_with('-')) || (how == "folder" && (into.is_empty() || into.contains(".."))) {
-        return None;
-    }
-    let accepts = s(f, "accepts").to_ascii_lowercase();
-    let contains_early: Vec<String> = f.get("contains").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase).collect()).unwrap_or_default();
-    let extract = match s(f, "extract").as_str() {
-        x @ ("xdvdfs" | "iso9660") => x.to_string(),
-        // A recomp that reads the disc's files from a folder and takes the disc image too, without
-        // saying how to unpack it: an Xbox or Xbox 360 disc (it has default.xbe or default.xex) is
-        // unpacked like one, so the folder ends up with the files the game reads, not the image.
-        _ if how == "folder" && accepts.contains("iso") && accepts.contains("folder") && contains_early.iter().any(|c| c == "default.xbe" || c == "default.xex") => "xdvdfs".to_string(),
-        _ if how == "folder" && accepts.contains("iso") && accepts.contains("folder") && contains_early.iter().any(|c| c == "system.cnf") => "iso9660".to_string(),
-        _ => String::new(),
-    };
-    let kind = if !extract.is_empty() || (accepts.contains("iso") && accepts.contains("folder")) {
-        "iso_or_folder"
-    } else if accepts.contains("iso") || accepts == "file" {
-        "iso"
-    } else {
-        "folder"
-    };
-    let contains: Vec<String> = f.get("contains").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-    // A file it must have, to check the folder picked (a folder name like `code` can't be checked
-    // as a file, so only names with a dot).
-    let check_file = contains.iter().find(|c| c.contains('.')).cloned().unwrap_or_default();
-    // A ROM the game reads under one name only.
-    let name = if how == "folder" && kind == "iso" && contains.len() == 1 && contains[0].contains('.') && !contains[0].contains(['/', '\\', '*']) { contains[0].clone() } else { String::new() };
-    let what = s(f, "what");
-    // A disc image the game reads as it is: checked to be one it can read when it's picked.
-    let image_file = if s(f, "check_image") == "xdvdfs" && kind == "iso" { "default.xex".to_string() } else { String::new() };
-    // The game's update, when it needs one beside the copy.
-    let update = f.get("update").filter(|u| u.is_object()).map(|u| Extra {
-        into: s(u, "folder"),
-        label: { let w = s(u, "what"); if w.is_empty() || w.ends_with('.') { w } else { format!("{w}.") } },
-        accepts: s(u, "accepts"),
-        optional: u.get("optional").and_then(Value::as_bool).unwrap_or(false),
-        name: s(u, "name"),
-        sha256: s(u, "sha256"),
-    }).filter(|x| x.dir(Path::new("/x")).is_some() && !x.label.is_empty() && !x.name.contains(['/', '\\']));
-    let mut args: Vec<String> = crate::split_args(&s(b, "args"));
-    if how == "flag" {
-        if !flag.is_empty() {
-            args.push(flag);
-        }
-        args.push("{game}".into());
-    }
-    Some((
-        GameCopy {
-            kind: kind.into(),
-            label: if what.is_empty() || what.ends_with('.') { what.clone() } else { format!("{what}.") },
-            check: Check {
-                // On the disc image too, when the launcher unpacks it: the same file at its top.
-                xdvdfs: if extract == "xdvdfs" { check_file.clone() } else { image_file },
-                iso9660: if extract == "iso9660" { contains.first().cloned().unwrap_or_default() } else { String::new() },
-                file: if kind == "iso" { String::new() } else { check_file },
-                n64_region: s(f, "region").to_ascii_uppercase(),
-                n64_id: s(f, "n64_id").to_ascii_uppercase(),
-                n64_rev: f.get("n64_rev").and_then(Value::as_u64).map(|v| v as u8),
-                ids: f.get("ids").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default(),
-                nup_build_id: String::new(),
-            },
-            into: if how == "folder" { into } else { String::new() },
-            name,
-            extract,
-            generic: true,
-            contains: if how == "folder" { contains.clone() } else { vec![] },
-            update,
-            ..Default::default()
-        },
-        args,
-    ))
 }
 
 /// A release-owned profile and its source, shared with Developer tools.
@@ -2228,9 +2052,6 @@ impl Profile {
         }
         let key = if sl.key.is_empty() { st.id.as_str() } else { sl.key.as_str() };
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         let now = f.get(key).map(|v| v.trim().to_string()).unwrap_or_default();
         let q = now.chars().next().filter(|c| (*c == '"' || *c == '\'') && now.len() >= 2 && now.ends_with(*c));
         let out = match q {
@@ -2280,9 +2101,6 @@ impl Profile {
         let b = st.bindings.as_ref().ok_or("That setting isn't a list of keys.")?;
         let act = b.actions.iter().find(|a| a.key == action).ok_or("That isn't one of its actions.")?;
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         let now = f.get(&act.key).or_else(|| st.defaults.get(&act.key).cloned()).map(|v| b.split(&v)).unwrap_or_default();
         // Every name this setting uses already, in the file and in the game's defaults.
         let present: Vec<String> = b.actions.iter().flat_map(|a| f.get(&a.key).into_iter().chain(st.defaults.get(&a.key).cloned())).flat_map(|v| b.split(&v)).collect();
@@ -2387,11 +2205,6 @@ impl Profile {
         args
     }
 
-    /// Whether a settings file its settings change isn't there yet (the game makes it on its first start).
-    pub fn waiting_for_files(&self, install: &Path) -> bool {
-        self.settings.iter().filter(|s| s.target != "args").any(|s| self.config_file(&s.target, install).map(|f| !f.existed).unwrap_or(true))
-    }
-
     /// The values its settings have in their files, to put back after an update replaces the files.
     pub fn kept(&self, install: &Path) -> Vec<(String, String, String)> {
         let mut out = vec![];
@@ -2448,10 +2261,6 @@ impl Profile {
             return Ok(());
         }
         let mut f = self.config_file(&st.target, install).ok_or("Its settings file couldn't be found.")?;
-        // The launcher's own settings for a game only change a file the game made.
-        if self.from_boot && !f.existed {
-            return Err("Play the game once first: it makes its settings file then.".into());
-        }
         for (k, v) in &c.set {
             f.set(k, v);
         }
@@ -2827,7 +2636,6 @@ impl GameCopy {
     /// Whether its check tells this game's copy from another game's of the same console: a file
     /// only this game has, a disc ID. "Any disc image" or "any N64 ROM" doesn't, so
     /// it isn't used to find the game among the player's copies.
-    /// A catalog boot profile's file checks are common files (`generic`): only an ID counts there.
     pub fn identifies(&self) -> bool {
         self.identifies_by_contents() || self.check.ids.iter().any(|i| crate::roms::id_key(i).len() >= 3)
     }
@@ -2853,9 +2661,9 @@ impl GameCopy {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
         (build && !c.nup_build_id.is_empty()) || if folder {
-            !self.generic && own(&c.file)
+            own(&c.file)
         } else {
-            !c.n64_id.is_empty() || (!self.generic && (own(&c.xdvdfs) || own(&c.iso9660)))
+            !c.n64_id.is_empty() || own(&c.xdvdfs) || own(&c.iso9660)
         }
     }
 }
@@ -3470,7 +3278,7 @@ mod tests {
             "prepare":{"program":["Original.AppImage"],"args":["--prepare"]}}"#;
         std::fs::write(&path, image(Some(raw), backhand::compression::Compressor::Gzip)).unwrap();
         std::fs::write(dir.0.join("recomplauncher.json"), r#"{"format":1,"game":{"label":"adjacent"}}"#).unwrap();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         let owned = release_profile(&dir.0).unwrap();
         assert!(owned.embedded);
         assert_eq!(owned.raw["name"], "Embedded game");
@@ -3488,7 +3296,7 @@ mod tests {
     fn appimage_invalid_or_missing_metadata_falls_back_to_adjacent_then_catalog() {
         use crate::appimage::tests::{image, TempDir};
         let dir = TempDir::new();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         for content in [None, Some(&b"not JSON"[..]), Some(&br#"{"format":2}"#[..]),
                         Some(&br#"{"format":1,"start":{"program":42}}"#[..])] {
             std::fs::write(dir.0.join("game.AppImage"), image(content, backhand::compression::Compressor::Xz)).unwrap();
@@ -3530,7 +3338,7 @@ mod tests {
     fn appimage_plain_folders_keep_existing_fallback_order() {
         use crate::appimage::tests::TempDir;
         let dir = TempDir::new();
-        let entry = serde_json::json!({"launcher":{"format":1,"game":{"label":"catalog"}}});
+        let entry = serde_json::json!({"tag":"v1","launcher_from":"release","launcher":{"format":1,"game":{"label":"catalog"}}});
         assert_eq!(find_own(&dir.0, "", &entry).unwrap().game.unwrap().label, "catalog");
         std::fs::write(dir.0.join("recomplauncher.json"), r#"{"format":1,"game":{"label":"adjacent"}}"#).unwrap();
         assert_eq!(find_own(&dir.0, "", &entry).unwrap().game.unwrap().label, "adjacent");
@@ -3538,38 +3346,6 @@ mod tests {
     }
 
 
-    #[test]
-    fn game_data_profiles_from_the_store() {
-        use super::*;
-        let mk = |b: &str| from_boot(&serde_json::from_str::<Value>(b).unwrap()).unwrap();
-        // A flag that takes the disc's files: an image is unpacked, the folder goes after the flag.
-        let p = mk(r#"{"kind":"portable","start":"pgr4_recompiled.exe","start_is":"game","args":"--execute_unclipped_draw_vs_on_cpu --gpu_plugin=xenos","files":{"how":"flag","flag":"--game_data_root","accepts":"folder or iso","extract":"xdvdfs","contains":["default.xex"]}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.extract.as_str(), g.check.file.as_str()), ("iso_or_folder", "xdvdfs", "default.xex"));
-        assert_eq!(p.start.as_ref().unwrap().args, ["--execute_unclipped_draw_vs_on_cpu", "--gpu_plugin=xenos", "--game_data_root", "{game}"]);
-        // A folder holding only the package file is fine.
-        let p = mk(r#"{"kind":"portable","start":"NHL3on3 Launcher.bat","files":{"how":"flag","flag":"--game_data_root","accepts":"folder"}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.check.file.as_str()), ("folder", ""));
-        let d = std::env::temp_dir().join("rl-3on3-test");
-        let _ = std::fs::create_dir_all(&d);
-        std::fs::write(d.join("58410975"), b"x").unwrap();
-        assert!(check_copy(g, &d).is_ok());
-        // A file beside the program, under its own name.
-        let p = mk(r#"{"kind":"portable","start":"NBA JAM Mod Manager.exe","files":{"how":"folder","folder":".","accepts":"file"}}"#);
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.name.as_str(), g.into.as_str()), ("iso", "", "."));
-        let inst = std::env::temp_dir().join("rl-openjam-test");
-        let _ = std::fs::remove_dir_all(&inst);
-        std::fs::create_dir_all(&inst).unwrap();
-        let file = d.join("0123456789ABCDEF0123456789ABCDEF0123456789");
-        std::fs::write(&file, b"pkg").unwrap();
-        p.place(&inst, Some(&file)).unwrap();
-        assert!(inst.join("0123456789ABCDEF0123456789ABCDEF0123456789").is_file());
-        assert!(check_copy(g, &d).is_err());
-        let _ = std::fs::remove_dir_all(&d);
-        let _ = std::fs::remove_dir_all(&inst);
-    }
     #[cfg(unix)]
     #[test]
     fn a_native_build_starts_its_own_region() {
@@ -3851,13 +3627,13 @@ mod tests {
     }
 
     #[test]
-    fn a_catalog_profile_that_doesnt_say_whose_is_ours() {
+    fn a_catalog_profile_that_doesnt_say_its_the_releases_isnt_used() {
         let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        let p = find(Path::new(""), "v1", &old).unwrap();
-        assert_eq!(p.origin, Origin::Store);
-        assert!(!p.origin.project());
+        assert!(find(Path::new(""), "", &old).is_none());
         let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        assert_eq!(find(Path::new(""), "", &store).unwrap().origin, Origin::Store);
+        assert!(find(Path::new(""), "", &store).is_none());
+        let boot = serde_json::json!({ "tag": "v2", "boot": { "start": "game.exe", "files": { "how": "flag", "flag": "--game", "accepts": "folder" } } });
+        assert!(find(Path::new(""), "", &boot).is_none());
     }
 
     #[test]
@@ -4334,6 +4110,15 @@ mod tests {
         assert_eq!(sl.text(sl.snap(-3.0)), "0.1");
     }
 
+    /// A project's file whose one input is the player's copy, as `input` describes it (id and
+    /// label filled in).
+    fn with_copy(input: Value) -> Profile {
+        let mut input = input;
+        input["id"] = "game".into();
+        input["label"] = "Your copy".into();
+        serde_json::from_value(serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] }, "inputs": [input] })).unwrap()
+    }
+
     #[test]
     fn a_cue_picked_for_a_named_bin_places_its_track() {
         let d = tmp("cuebin");
@@ -4343,8 +4128,7 @@ mod tests {
         std::fs::write(disc.join("CTR (USA).cue"), "FILE \"CTR (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\n").unwrap();
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ctr.exe","files":{"how":"folder","folder":"assets","accepts":"iso","contains":["ctr-u.bin"],"what":"Your USA Crash Team Racing disc (.bin)"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "assets", "name": "ctr-u.bin" }));
         p.place(&install, Some(&disc.join("CTR (USA).cue"))).unwrap();
         assert_eq!(std::fs::metadata(install.join("assets/ctr-u.bin")).unwrap().len(), 4096);
         assert!(!install.join("assets/CTR (USA).cue").exists());
@@ -4362,8 +4146,7 @@ mod tests {
         let install = d.join("game");
         std::fs::create_dir_all(install.join("targets/exefs")).unwrap();
         std::fs::create_dir_all(install.join("targets/romfs")).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"build/xcde_launcher.exe","files":{"how":"folder","folder":"targets","accepts":"folder","contains":["exefs","romfs"]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "folder" }], "into": "targets", "contains": ["exefs", "romfs"] }));
         assert!(p.already_in_place(&install).is_none());
         assert_eq!(p.missing_after_place(&install).len(), 2);
         p.place(&install, Some(&copy)).unwrap();
@@ -4391,12 +4174,7 @@ mod tests {
     }
 
     #[test]
-    fn boot_profiles_become_easy_setup() {
-        let b: Value = serde_json::from_str(r#"{"start":"fable2.exe","files":{"how":"flag","flag":"--game_data_root","accepts":"folder","contains":["default.xex"],"what":"Xbox 360 disc, extracted"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        let g = p.game.as_ref().unwrap();
-        assert_eq!((g.kind.as_str(), g.check.file.as_str(), g.generic), ("folder", "default.xex", true));
-        assert_eq!(p.start.as_ref().unwrap().args, vec!["--game_data_root", "{game}"]);
+    fn a_copy_goes_where_the_game_reads_it() {
         // Into a folder: the copy's files go there as links.
         let d = tmp("place");
         let copy = d.join("my copy");
@@ -4405,12 +4183,8 @@ mod tests {
         let install = d.join("game");
         std::fs::create_dir_all(install.join("assets")).unwrap();
         std::fs::write(install.join("assets/README.txt"), b"put files here").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"SCDA.exe","files":{"how":"folder","folder":"assets","accepts":"folder or iso","contains":["default.xbe","Media"]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert_eq!(p.game.as_ref().unwrap().kind, "iso_or_folder");
-        // An Xbox disc image picked for it is unpacked into the folder, and checked to be this game.
-        assert_eq!(p.game.as_ref().unwrap().extract, "xdvdfs");
-        assert_eq!(p.game.as_ref().unwrap().check.xdvdfs, "default.xbe");
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "folder" }, { "type": "file" }], "into": "assets", "extract": "xdvdfs", "check": { "xdvdfs": "default.xbe" }, "contains": ["default.xbe", "Media"] }));
+        assert_eq!(p.main_copy().unwrap().kind, "iso_or_folder");
         p.place(&install, Some(&copy)).unwrap();
         assert!(install.join("assets/default.xbe").is_file());
         assert!(install.join("assets/Media").is_dir());
@@ -4418,11 +4192,8 @@ mod tests {
         // A ROM goes in under the name the game reads.
         let rom = d.join("Shadows (USA).z64");
         std::fs::write(&rom, b"rom").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"sote.exe","files":{"how":"folder","folder":".","accepts":"file","contains":["sote.us.v1.2.z64"]}}"#).unwrap();
-        from_boot(&b).unwrap().place(&install, Some(&rom)).unwrap();
+        with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": ".", "name": "sote.us.v1.2.z64" })).place(&install, Some(&rom)).unwrap();
         assert_eq!(std::fs::read(install.join("sote.us.v1.2.z64")).unwrap(), b"rom");
-        // Nothing to do for a game that asks for its copy itself.
-        assert!(from_boot(&serde_json::from_str(r#"{"start":"x.exe","files":{"how":"self"}}"#).unwrap()).is_none());
     }
 
     #[test]
@@ -4508,26 +4279,15 @@ mod tests {
     }
 
     #[test]
-    fn boot_settings_only_change_what_is_there() {
-        let b: Value = serde_json::from_str(r#"{"start":"game.exe","files":{"how":"self"},"settings":{
-            "config":[{"id":"main","format":"toml","file":[{"path":"{install}/game.toml"}],"always":{"evil":"1"}},{"id":"bad","format":"toml","file":[{"path":"C:/Windows/win.ini"}]}],
+    fn settings_change_their_file_and_come_back_after_an_update() {
+        let p: Profile = serde_json::from_str(r#"{"format":1,
+            "config":[{"id":"main","format":"toml","file":[{"path":"{install}/game.toml"}]}],
             "settings":[
-              {"id":"fs","label":"Full screen","choices":[{"label":"Off","set":{"fullscreen":"false"}},{"label":"On","set":{"fullscreen":"true"}}],"defaults":{"fullscreen":"false"}},
-              {"id":"x","label":"Nowhere","in":"bad","choices":[{"label":"A","set":{"a":"1"}},{"label":"B","set":{"a":"2"}}]},
+              {"id":"fs","label":"Full screen","in":"main","choices":[{"label":"Off","set":{"fullscreen":"false"}},{"label":"On","set":{"fullscreen":"true"}}],"defaults":{"fullscreen":"false"}},
               {"id":"w","label":"Window","in":"args","choices":[{"label":"Game's choice","args":[]},{"label":"Windowed","args":["--windowed"]}]}
-            ]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert!(p.from_boot && p.start.is_none() && p.game.is_none());
-        assert_eq!(p.settings.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), vec!["fs", "w"]);
-        assert_eq!(p.config.len(), 1);
-        assert!(p.config[0].always.is_empty());
-        let d = tmp("bootset");
-        // Before the game made its file: nothing is written.
-        assert!(p.waiting_for_files(&d));
-        assert!(p.pick(&d, "fs", 1).is_err());
-        assert!(!d.join("game.toml").exists());
+            ]}"#).unwrap();
+        let d = tmp("settings-file");
         std::fs::write(d.join("game.toml"), "fullscreen = false\nlog = 1\n").unwrap();
-        assert!(!p.waiting_for_files(&d));
         p.pick(&d, "fs", 1).unwrap();
         assert_eq!(std::fs::read_to_string(d.join("game.toml")).unwrap(), "fullscreen = true\nlog = 1\n");
         assert!(same("1.0", "1") && same("\"4x MSAA\"", "\"4x msaa\"") && !same("2", "1"));
@@ -4539,10 +4299,6 @@ mod tests {
         std::fs::write(d.join("game.toml"), "fullscreen = false\nlog = 1\nnew = 2\n").unwrap();
         p.restore(&d, &kept);
         assert_eq!(std::fs::read_to_string(d.join("game.toml")).unwrap(), "fullscreen = true\nlog = 1\nnew = 2\n");
-        // A copy and settings together.
-        let b: Value = serde_json::from_str(r#"{"start":"g.exe","files":{"how":"flag","flag":"--game","accepts":"folder"},"settings":{"config":[],"settings":[{"id":"w","label":"W","in":"args","choices":[{"label":"A","args":[]},{"label":"B","args":["-w"]}]}]}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        assert!(p.game.is_some() && p.start.is_some() && p.settings.len() == 1);
     }
 
     #[test]
@@ -4553,8 +4309,7 @@ mod tests {
         h[..4].copy_from_slice(&[0x80, 0x37, 0x12, 0x40]);
         h[0x3E] = b'P';
         std::fs::write(&rom, &h).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ge.exe","files":{"how":"folder","folder":"data","accepts":"file","contains":["ge007.ntsc-final.z64"],"region":"E"}}"#).unwrap();
-        let g = from_boot(&b).unwrap().game.unwrap();
+        let g = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "data", "name": "ge007.ntsc-final.z64", "check": { "n64_region": "E" } })).main_copy().unwrap();
         assert_eq!(check_copy(&g, &rom).unwrap_err(), "That ROM isn't the USA version, which this recomp needs.");
         // The same ROM byte-swapped (.v64), from the USA.
         let mut v = h.clone();
@@ -4565,8 +4320,7 @@ mod tests {
         std::fs::write(&rom, &v).unwrap();
         assert!(check_copy(&g, &rom).is_ok());
         // An Xbox 360 disc image read as it is: one with no Xbox file system is turned down.
-        let b: Value = serde_json::from_str(r#"{"start":"svr.exe","files":{"how":"folder","folder":".","accepts":"iso","check_image":"xdvdfs"}}"#).unwrap();
-        let g = from_boot(&b).unwrap().game.unwrap();
+        let g = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": ".", "check": { "xdvdfs": "default.xex" } })).main_copy().unwrap();
         let iso = d.join("bad.iso");
         std::fs::write(&iso, vec![0u8; 100_000]).unwrap();
         assert!(check_copy(&g, &iso).unwrap_err().starts_with("That disc image can't be read"));
@@ -4577,8 +4331,7 @@ mod tests {
         let d = tmp("cue");
         std::fs::write(d.join("TS (USA).cue"), "FILE \"TS (USA).bin\" BINARY\n  TRACK 01 MODE2/2352\nFILE \"../evil.bin\" BINARY\n").unwrap();
         std::fs::write(d.join("TS (USA).bin"), b"disc").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"ts.exe","files":{"how":"folder","folder":".","accepts":"iso"}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "." }));
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
         p.place(&install, Some(&d.join("TS (USA).cue"))).unwrap();
@@ -4591,10 +4344,10 @@ mod tests {
         std::fs::write(d.join("game.gdi"), "2\n1 0 4 2352 track01.bin 0\n2 600 0 2352 track02.raw 0\n").unwrap();
         std::fs::write(d.join("track01.bin"), b"data").unwrap();
         std::fs::write(d.join("track02.raw"), b"music").unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"g.exe","files":{"how":"folder","folder":".","accepts":"iso"}}"#).unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "." }));
         let install = d.join("game");
         std::fs::create_dir_all(&install).unwrap();
-        from_boot(&b).unwrap().place(&install, Some(&d.join("game.gdi"))).unwrap();
+        p.place(&install, Some(&d.join("game.gdi"))).unwrap();
         assert!(install.join("track01.bin").is_file() && install.join("track02.raw").is_file());
     }
 
@@ -4620,9 +4373,8 @@ mod tests {
         h[100] = 0xAB;
         let rom = d.join("pd.z64");
         std::fs::write(&rom, &h).unwrap();
-        let b: Value = serde_json::from_str(r#"{"start":"pd.exe","files":{"how":"folder","folder":"data","accepts":"file","contains":["pd.ntsc-final.z64"],"region":"E","n64_id":"PD","n64_rev":1}}"#).unwrap();
-        let p = from_boot(&b).unwrap();
-        let g = p.game.clone().unwrap();
+        let p = with_copy(serde_json::json!({ "formats": [{ "type": "file" }], "into": "data", "name": "pd.ntsc-final.z64", "check": { "n64_region": "E", "n64_id": "PD", "n64_rev": 1 } }));
+        let g = p.main_copy().unwrap();
         assert!(check_copy(&g, &rom).unwrap_err().contains("different version"));
         h[0x3F] = 1;
         std::fs::write(&rom, &h).unwrap();
@@ -4643,22 +4395,6 @@ mod tests {
         std::fs::create_dir_all(&install).unwrap();
         p.place(&install, Some(&vrom)).unwrap();
         assert_eq!(std::fs::read(install.join("data/pd.ntsc-final.z64")).unwrap(), h);
-    }
-
-    #[test]
-    fn shipped_settings_all_load() {
-        let all: Value = serde_json::from_str(include_str!("../boot/boot-profiles.json")).unwrap();
-        let mut n = 0;
-        for (id, b) in all.as_object().unwrap() {
-            let Some(want) = b.get("settings").and_then(|s| s.get("settings")).and_then(Value::as_array) else { continue };
-            let p = from_boot(b).unwrap_or_else(|| panic!("{id}"));
-            assert_eq!(p.settings.len(), want.len(), "{id}");
-            for st in &p.settings {
-                assert!(st.target == "args" || p.config.iter().any(|c| c.id == st.target), "{id} {}", st.id);
-            }
-            n += 1;
-        }
-        assert!(n >= 30, "{n}");
     }
 
     #[test]
@@ -5013,7 +4749,7 @@ mod lift_tests {
     fn rules(g: &GameCopy) -> Value {
         serde_json::json!({
             "kind": g.kind, "label": g.label, "check": serde_json::to_value(&g.check).unwrap(), "dumps": serde_json::to_value(&g.dumps).unwrap(),
-            "into": g.into, "name": g.name, "extract": g.extract, "generic": g.generic, "contains": g.contains,
+            "into": g.into, "name": g.name, "extract": g.extract, "contains": g.contains,
         })
     }
 
@@ -5042,30 +4778,6 @@ mod lift_tests {
         assert!(crate::inputs::validate(&after).is_ok() || !ok_before, "{what}: valid before, not after: {:?}", crate::inputs::validate(&after));
     }
 
-    fn boot_profiles(all: &Value) -> Vec<(String, Profile)> {
-        let mut out = vec![];
-        let apps: Vec<(String, Value)> = match all.get("apps").and_then(Value::as_array) {
-            Some(list) => list.iter().map(|a| (a.get("id").and_then(Value::as_str).unwrap_or("?").to_string(), a.get("boot").cloned().unwrap_or(Value::Null))).collect(),
-            None => all.as_object().map(|o| o.iter().map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default(),
-        };
-        for (id, b) in apps {
-            if let Some(p) = from_boot(&b) {
-                out.push((id, p));
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn the_shipped_boot_profiles_lift_with_every_rule() {
-        let all: Value = serde_json::from_str(include_str!("../boot/boot-profiles.json")).unwrap();
-        let list = boot_profiles(&all);
-        assert!(list.iter().filter(|(_, p)| p.game.is_some()).count() > 20);
-        for (id, p) in &list {
-            lifts_the_same(id, p);
-        }
-    }
-
     #[test]
     fn the_examples_lift_with_every_rule() {
         for (n, text) in [FIFA, STREETBALL].iter().enumerate() {
@@ -5074,8 +4786,8 @@ mod lift_tests {
         }
     }
 
-    /// The developers' manifests and the store's catalog (`RL_CORPUS`: a folder with `manifests/`
-    /// and `pc-catalog.json`), kept out of the repository. Every one with `game` lifts the same,
+    /// The developers' manifests (`RL_CORPUS`: a folder with `manifests/`), kept out of the
+    /// repository. Every one with `game` lifts the same,
     /// and none that read before fails to read now.
     #[test]
     fn the_corpus_lifts_with_every_rule() {
@@ -5102,13 +4814,6 @@ mod lift_tests {
         }
         assert!(lifted >= 170, "only {lifted} manifests with game");
         assert!(unreadable <= 2, "{unreadable} manifests don't read");
-        let cat: Value = serde_json::from_slice(&std::fs::read(root.join("pc-catalog.json")).unwrap()).unwrap();
-        let store = boot_profiles(&cat);
-        let copies = store.iter().filter(|(_, p)| p.game.is_some()).count();
-        assert!(copies >= 200, "only {copies} store profiles with a copy");
-        for (id, p) in &store {
-            lifts_the_same(id, p);
-        }
     }
 
     #[test]

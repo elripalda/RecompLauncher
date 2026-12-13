@@ -1223,7 +1223,7 @@ mod tests {
         let prof = d.join("prof");
         std::fs::create_dir_all(prof.join("bin")).unwrap();
         std::fs::write(prof.join("bin/game.exe"), b"MZ").unwrap();
-        let entry2 = json!({ "id": "x", "boot": { "start": { "program": ["bin/game.exe"] } } });
+        let entry2 = json!({ "id": "x", "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["bin/game.exe"] } } });
         let has_start = crate::profile::find(&prof, "", &entry2).and_then(|p| p.start).is_some();
         if has_start {
             let (_, exe, fits) = check_folder(&prof, &entry2, &["Other".to_string()], os);

@@ -417,11 +417,11 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
     let used = profile::find_for(&g, &entry);
     // Where it comes from is find's own answer (profile::Origin): the catalog's copy of the
-    // release's own file, or our profile (turned on for the game, or an older one).
+    // release's own file, or our profile turned on for the game.
     let source = match used.as_ref().map(|p| p.origin) {
         Some(profile::Origin::Folder) => if embedded.is_some() { "appimage" } else { "folder" },
         Some(profile::Origin::Release) => "release",
-        Some(profile::Origin::Ours | profile::Origin::Store | profile::Origin::Boot) => "ours",
+        Some(profile::Origin::Ours) => "ours",
         Some(profile::Origin::None) | None => "none",
     };
     let mut level = 0u8;
@@ -1191,7 +1191,7 @@ mod tests {
 
     #[test]
     fn requires_and_min_are_the_stores_not_the_sdks() {
-        // boot::FEATURES stays for the store's catalog profiles (boot::fit); a developer's manifest
+        // They were the store's old catalog profiles' (gone); a developer's manifest
         // ships in its own release, so it never says which launcher it needs.
         let s = schema();
         for k in IGNORED_KEYS {
@@ -1222,7 +1222,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 6] = ["input_paths", "skipped_inputs", "windows_build", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];
