@@ -317,6 +317,27 @@ pub fn add_args(args: &mut Vec<String>, game: &Game, install: &std::path::Path, 
     args.extend(crate::inputs::arguments(&filled, paths, wine));
 }
 
+/// Whether a game's options hand over one of the player's files.
+fn needs_files(game: &Game) -> bool {
+    game.args.iter().any(|a| a.contains("{input:") || a.contains("{game}"))
+}
+
+/// What Play adds for the game picked in a recomp that carries several. With no setup file in use
+/// (Easy Setup skipped, or a program the player picked) the launcher has no files to hand over, so
+/// options that need one are left out as a whole: told only which game to play, a recomp can close
+/// at once over the missing file, where with no options it opens its own window.
+pub fn play_args(args: &mut Vec<String>, game: &Game, g: &crate::library::Installed, p: Option<&crate::profile::Profile>, wine: bool) {
+    let Some(p) = p else {
+        if !needs_files(game) {
+            add_args(args, game, &g.path, None, &BTreeMap::new(), wine);
+        }
+        return;
+    };
+    // {game} in its options is the player's copy, as in start.args.
+    let copy = p.handed(crate::inputs::main_path(p, g).as_deref());
+    add_args(args, game, &g.path, copy.as_deref(), &p.input_paths, wine);
+}
+
 /// Play time and the last session of one game in a recomp, kept on its install.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct Played {
@@ -628,6 +649,40 @@ mod tests {
     fn a_games_arg_without_its_file_is_left_out() {
         let mut args = vec![];
         add_args(&mut args, &with_rom_arg(), Path::new("/games/blue"), None, &BTreeMap::new(), false);
+        assert_eq!(args, ["--game=blue"]);
+    }
+
+    fn blue_install() -> crate::library::Installed {
+        crate::library::Installed { id: "blue".into(), path: "/games/blue".into(), ..Default::default() }
+    }
+
+    #[test]
+    fn without_a_setup_file_options_that_need_a_file_are_left_out_as_a_whole() {
+        let mut args = vec![];
+        play_args(&mut args, &with_rom_arg(), &blue_install(), None, false);
+        assert!(args.is_empty(), "{args:?}");
+    }
+
+    #[test]
+    fn without_a_setup_file_options_that_need_the_players_copy_are_left_out_as_a_whole() {
+        let game = Game { args: vec!["--play=blue".into(), "--game={game}".into()], ..with_rom_arg() };
+        let mut args = vec![];
+        play_args(&mut args, &game, &blue_install(), None, false);
+        assert!(args.is_empty(), "{args:?}");
+    }
+
+    #[test]
+    fn without_a_setup_file_plain_options_still_pick_the_game() {
+        let game = Game { args: vec!["--game=blue".into()], ..with_rom_arg() };
+        let mut args = vec![];
+        play_args(&mut args, &game, &blue_install(), None, false);
+        assert_eq!(args, ["--game=blue"]);
+    }
+
+    #[test]
+    fn with_a_setup_file_only_the_option_without_its_file_is_left_out() {
+        let mut args = vec![];
+        play_args(&mut args, &with_rom_arg(), &blue_install(), Some(&crate::profile::Profile::default()), false);
         assert_eq!(args, ["--game=blue"]);
     }
 

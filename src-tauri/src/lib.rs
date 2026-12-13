@@ -3757,13 +3757,9 @@ fn start_game_with_monitor_context(
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
     if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
-        let no_files = BTreeMap::new();
-        let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
         // A Windows program under Proton is given its files as Windows paths, as start.args are.
         let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
-        // {game} in its options is the player's copy, as in start.args.
-        let copy = prof.as_ref().and_then(|p| p.handed(inputs::main_path(p, &g).as_deref()));
-        games::add_args(&mut args, &pk.game, &g.path, copy.as_deref(), paths, wine);
+        games::play_args(&mut args, &pk.game, &g, prof.as_ref(), wine);
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
     // else's below, so what they typed wins.

@@ -913,7 +913,8 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
   `{input:id}`, and the [paths](#paths) like `{data}` and `{install}`, as `start.args` can; an
-  argument whose file isn't chosen is left out:
+  argument whose file isn't chosen is left out. With Easy Setup skipped the launcher has no files to
+  fill in, so a game whose `args` need one gets none of them, and Play opens your own window:
 
   ```json
   { "id": "blue", "name": "Pokémon Blue", "args": ["--game=blue", "--rom={input:rom-blue}", "--saves={data}/blue"], "inputs": ["rom-blue"] }
