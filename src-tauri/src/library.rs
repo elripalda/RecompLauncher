@@ -239,10 +239,6 @@ pub struct Installed {
     /// breaks it. Empty until it has been updated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev_tag: String,
-    /// The fingerprint of how its profile started it at the last Play (boot::start_hash_of): a new
-    /// one from the catalog is applied on the next Play.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub boot_hash: String,
     /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
     /// pinned to this release), kept while the catalog is at this release: once a newer release is
     /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
@@ -1062,6 +1058,21 @@ pub fn folder_name(id: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_game_saved_with_fields_since_removed_still_loads() {
+        // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as
+        // launchers before their removal wrote them: the game stays, the rest of it as saved.
+        let mut v = serde_json::to_value(super::Installed { id: "game".into(), tag: "v1".into(), ..Default::default() }).unwrap();
+        v["boot_hash"] = "0123456789ab".into();
+        v["one_road"] = "moved".into();
+        let lib = serde_json::json!({ "installed": { "game": v } });
+        let lib: super::Library = serde_json::from_value(lib).unwrap();
+        let g = &lib.installed["game"];
+        assert_eq!((g.id.as_str(), g.tag.as_str()), ("game", "v1"));
+        let again = serde_json::to_value(g).unwrap();
+        assert!(again.get("boot_hash").is_none() && again.get("one_road").is_none());
+    }
+
     #[test]
     fn auto_install_is_on_by_default_and_for_settings_saved_before_it() {
         // On keeps what every launcher before the switch did.
