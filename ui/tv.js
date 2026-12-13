@@ -1065,10 +1065,11 @@
       return `<div class="tv-flow${(S.settings.ui || {}).tv_case === 'blue' ? ' blue' : ''}${flowLayKey() ? ' lay-' + flowLayKey() : ''}"><div class="tv-flow-floor" aria-hidden="true"></div><div class="tv-flow-row tv-row" data-row="flow">${list.map(box).join('')}</div>
         <div class="tv-flow-cap" id="tv-flowcap"></div></div>`;
     }
-    // Wide: four Grid pictures across, the shape of a TV.
-    if (v === 'wide') return grid(list, 'L', { min: 400, item: (a) => poster(a, 'L:' + a.id, '', 0, '', true) });
     if (v === 'list') return listView(list);
-    return grid(list, 'L', { min: coverMin(), cls: coversOnly() ? 'bare' : '' });
+    const cls = coversOnly() ? 'bare' : '';
+    // Wide: four Grid pictures across, the shape of a TV.
+    if (v === 'wide') return grid(list, 'L', { min: 400, cls, item: (a) => poster(a, 'L:' + a.id, '', 0, '', true) });
+    return grid(list, 'L', { min: coverMin(), cls });
   }
   // List: a row per game (its Grid picture, name and when you played it), and beside the list a
   // panel with the game you're on, large. Moving along the list only changes the panel.
