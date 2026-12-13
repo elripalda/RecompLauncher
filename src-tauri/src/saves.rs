@@ -1261,6 +1261,9 @@ fn not_written(path: &Path, e: io::Error) -> Error {
     Error::Msg(format!("{SAVE_NOT_WRITTEN}\n{}: {e}", path.display()))
 }
 
+/// Said when the saves here now couldn't be copied, so nothing was put over them.
+const CURRENT_NOT_KEPT: &str = "The existing save could not be backed up. It was kept in place.";
+
 /// Puts a copy's files back where the game reads them, on this PC. Saves that are there now and
 /// aren't in the copy are taken away, so the game sees exactly what was copied; what was there is
 /// kept as a copy first, so this can be undone.
@@ -1297,6 +1300,9 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let kept = match backup(app_dir, id, spots_now, g) {
         Ok(Some(_)) => true,
         Ok(None) => found_now,
+        // Saves are here and no copy of them could be made (a full drive): the other save would
+        // replace the only one there is, so they stay.
+        Err(why) if found_now => return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}"))),
         Err(_) => false,
     };
     let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
@@ -1518,21 +1524,21 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             let mut copy = Vec::new();
             zip.by_name(&entry).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut copy)?;
             if copy.len() as u64 > MAX_FILE || hex::encode(Sha256::digest(&copy)) != target.hash {
-                return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
             }
         } else {
             let man = read_manifest(&zip_path).ok_or_else(changed)?;
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
             if man.hash != target.hash || set_hash(&man.files) != target.hash {
-                return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
             }
             for file in &man.files {
                 let mut bytes = Vec::new();
                 let name = format!("0/{}", file.rel);
                 zip.by_name(&name).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
                 if bytes.len() as u64 != file.size || hex::encode(Sha256::digest(&bytes)) != file.sha256 {
-                    return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                    return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
                 }
             }
         }
@@ -2784,6 +2790,47 @@ mod tests {
         fs::write(g.path.join("sub"), "not a folder").unwrap();
         let archive = dir_of(&d.join("app"), "g", &g).join(copy.name);
         (g, archive, place)
+    }
+
+    /// A save to put back, and a game whose own copies can't be written anymore: a file sits where
+    /// their folder goes, which stops them the way a full drive does.
+    fn copy_with_no_room_for_another(d: &Path) -> (Installed, PathBuf, Vec<Spot>) {
+        let (g, s, app) = game_with_a_save(d);
+        let copy = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let copies = dir_of(&app, "g", &g);
+        let archive = d.join("earlier.zip");
+        fs::rename(copies.join(copy.name), &archive).unwrap();
+        fs::remove_dir_all(&copies).unwrap();
+        fs::write(&copies, "not a folder").unwrap();
+        (g, archive, s)
+    }
+
+    #[test]
+    fn restore_leaves_saves_it_couldnt_copy_first() {
+        let d = tmp("restore-not-kept");
+        let (g, archive, s) = copy_with_no_room_for_another(&d);
+        let save = d.join("lib/Game/save/slot.sav");
+        fs::write(&save, "newer").unwrap();
+
+        let result = restore(&d.join("app"), "g", &archive, &s, &g);
+
+        assert_eq!(fs::read_to_string(&save).unwrap(), "newer");
+        let why = result.unwrap_err().to_string();
+        assert_eq!(why.lines().next(), Some(CURRENT_NOT_KEPT));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn restore_with_no_saves_here_needs_no_copy_first() {
+        let d = tmp("restore-nothing-to-keep");
+        let (g, archive, s) = copy_with_no_room_for_another(&d);
+        let save = d.join("lib/Game/save/slot.sav");
+        fs::remove_file(&save).unwrap();
+
+        assert_eq!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap(), 1);
+
+        assert_eq!(fs::read_to_string(&save).unwrap(), "one");
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]
