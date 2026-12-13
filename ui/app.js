@@ -126,10 +126,9 @@ window.dropIcon = (k) => {
   return '';
 };
 const isAI = (a) => !!(a && a.ai);
-// Something the player has to do by hand before the first play, from the game's boot profile.
-// A community server, not the game itself: it starts the server, so its button says so.
 // A fact about the game the store keeps on its listing (player_note, multiplayer, server).
 const listingFact = (a, k) => (a ? a[k] : undefined);
+// A community server, not the game itself: it starts the server, so its button says so.
 const isServer = (a) => !!listingFact(a, 'server');
 // More than one player (split-screen, co-op, online), from its README or its labels in the store.
 const isMulti = (a) => !!(listingFact(a, 'multiplayer') || (a && Array.isArray(a.tags) && a.tags.some((x) => /multiplayer|co-op|split.?screen|online|netplay/i.test(String(x)))));
