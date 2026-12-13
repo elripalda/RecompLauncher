@@ -409,33 +409,6 @@ pub async fn usage_event(app: AppHandle, kind: String, game: String, version: Op
     Ok(())
 }
 
-/// How a game's profile did, for the admin (only when the player allows sharing): which version of
-/// the profile (its fingerprint), the step (`files`: Easy Setup, `settings`, `start`), whether it
-/// worked, and the error in short. No paths or names.
-pub async fn profile_event(app: &AppHandle, id: &str, step: &str, ok: bool, error: &str) {
-    let st = app.state::<App>();
-    let cat = crate::cached_catalog(&st);
-    let Some(entry) = crate::catalog::app(&cat, id) else { return };
-    let hash = crate::boot::hash_of(entry);
-    if hash.is_empty() {
-        return;
-    }
-    let version = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
-    let detail = json!({"profile_hash": hash, "step": step, "ok": ok, "error": scrub(error)}).to_string();
-    event(app, Event { kind: "profile".into(), at: crate::library::now(), game: id.into(), version, detail, ..Default::default() }).await;
-}
-
-/// An error as it goes to the site: anything that looks like a path (or carries the player's name)
-/// left out, and short.
-fn scrub(e: &str) -> String {
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let words: Vec<String> = e
-        .split_whitespace()
-        .map(|w| if w.contains('/') || w.contains('\\') || (w.len() > 1 && w.as_bytes()[1] == b':') || (!user.is_empty() && w.to_lowercase().contains(&user.to_lowercase())) { "…".to_string() } else { w.to_string() })
-        .collect();
-    words.join(" ").chars().take(160).collect()
-}
-
 /// This PC's home folder and user name, for the window to hide in a crash report before it goes
 /// on GitHub: { forms, names }. Guessing a home folder from a path's shape misses some (Bazzite's
 /// /var/home, Wine's Z:\home, Windows' \\?\ long form), so the window gets the real ones.
@@ -479,16 +452,6 @@ fn home_forms(home: &str, real: Option<&str>, user: &str) -> Vec<String> {
     forms.retain(|f| seen.insert(f.to_lowercase()));
     forms.sort_by_key(|f| std::cmp::Reverse(f.len()));
     forms
-}
-
-/// From the window: how an Easy Setup or a settings change went.
-#[tauri::command]
-pub async fn profile_report(app: AppHandle, id: String, step: String, ok: bool, error: Option<String>) -> Res<()> {
-    if !["files", "settings", "start"].contains(&step.as_str()) {
-        return Ok(());
-    }
-    profile_event(&app, &id, &step, ok, error.as_deref().unwrap_or("")).await;
-    Ok(())
 }
 
 // ---------- "How did it run?": reports developers can act on ----------
@@ -901,13 +864,6 @@ mod tests {
         let waiting = pending_file(&d).exists();
         let _ = std::fs::remove_dir_all(&d);
         assert!(waiting);
-    }
-
-    #[test]
-    fn profile_errors_leave_paths_out() {
-        let e = scrub("Couldn't open C:\\Users\\Ruben\\game.iso: not found at /home/ruben/x");
-        assert!(!e.contains("Users") && !e.contains("/home") && e.contains("not found"));
-        assert!(scrub(&"x ".repeat(300)).chars().count() <= 160);
     }
 
     #[test]

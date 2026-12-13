@@ -25,7 +25,7 @@ function base() {
     invoke: (cmd, args) => { c.invoked.push(cmd); return Promise.resolve(); },
     toast: (s) => c.toasts.push(s),
     gameMediaHtml: () => '', media: (u) => u, cssUrl: (u) => u, thumbOf: (u) => u,
-    profileSaid: () => {}, render: () => {}, refreshGame: () => {}, sfx: () => {},
+    render: () => {}, refreshGame: () => {}, sfx: () => {},
   };
   c.Date = { now: () => c.clock };
   c.setInterval = (f) => { c.ticks.push(f); return c.ticks.length; };

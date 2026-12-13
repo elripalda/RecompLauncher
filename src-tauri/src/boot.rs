@@ -1,9 +1,7 @@
 //! Small helpers for starting a game's program: making it runnable, comparing versions, telling a
 //! Windows build. The catalog's old-style `"boot"` profiles are gone (one road: a game's setup is
-//! the project's recomplauncher.json, or our profile pinned to its release); only the fingerprints
-//! below still read them, until reports carry the profile a game was really set up with.
+//! the project's recomplauncher.json, or our profile pinned to its release).
 
-use serde_json::Value;
 use std::path::Path;
 
 /// A program or script on Linux or a Mac: allowed to run.
@@ -31,33 +29,6 @@ pub(crate) fn ver_key(v: &str) -> Vec<u64> {
     k.resize(3, 0);
     k.push(if pre.is_empty() { u64::MAX } else { pre.rsplit('.').next().and_then(|n| n.parse().ok()).unwrap_or(0) });
     k
-}
-
-/// A catalog entry's old-style boot profile, for the fingerprints only.
-fn old_profile(entry: &Value) -> Option<&Value> {
-    entry.get("boot").filter(|b| b.is_object())
-}
-
-/// A short fingerprint of a game's profile as it's used, so the site can tell which version of a
-/// profile a report is about (and the launcher, when it changed).
-pub fn hash_of(entry: &Value) -> String {
-    use sha2::Digest;
-    match old_profile(entry) {
-        Some(b) => hex::encode(sha2::Sha256::digest(b.to_string().as_bytes()))[..12].to_string(),
-        None => String::new(),
-    }
-}
-
-/// The fingerprint of only how a game starts (its program and kind): a change there picks
-/// the program again on the next Play. A new note or setting doesn't.
-pub fn start_hash_of(entry: &Value) -> String {
-    use sha2::Digest;
-    let Some(b) = old_profile(entry) else { return String::new() };
-    let part: serde_json::Map<String, Value> = ["kind", "start", "start_linux", "start_macos", "start_is"]
-        .iter()
-        .filter_map(|k| b.get(*k).map(|v| (k.to_string(), v.clone())))
-        .collect();
-    hex::encode(sha2::Sha256::digest(Value::Object(part).to_string().as_bytes()))[..12].to_string()
 }
 
 /// The installed build is a Windows one (on Windows, or through Proton).

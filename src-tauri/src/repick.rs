@@ -36,24 +36,6 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
         return;
     }
     let mut g = g.clone();
-    // How the catalog's profile starts it changed since the last Play (a fixed start program, say):
-    // the program is picked again by it. The player's own pick, saves and settings stay.
-    let hash = {
-        let cat = crate::cached_catalog(st);
-        crate::catalog::app(&cat, id).map(crate::boot::start_hash_of).unwrap_or_default()
-    };
-    let new_profile = !hash.is_empty() && hash != g.boot_hash;
-    if new_profile {
-        if !g.boot_hash.is_empty() && g.exe_rules != u8::MAX {
-            crate::trail::note(format!("Play {id}: its profile changed, its program is picked again"));
-            g.exe_rules = 0;
-        }
-        g.boot_hash = hash.clone();
-        if let Some(r) = st.lib.lock().unwrap().installed.get_mut(id) {
-            r.boot_hash = hash;
-        }
-        st.save();
-    }
     // Left on something that can't start (a disc image or an archive picked by mistake): picked
     // again, or asked.
     if g.exe.as_ref().map(|e| crate::not_a_program(e).is_some()).unwrap_or(false) {
