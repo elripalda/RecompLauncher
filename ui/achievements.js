@@ -35,6 +35,8 @@ function achConsole(c) {
     if (onTab(id)) refreshGame();
     if (window.tvRefresh) window.tvRefresh();
   }
+  // Asked again for a game whose achievements were read before (it's played in another edition now).
+  window.achAgain = (id) => { if (A.games[id]) load(id, true); };
   let logTimer = 0;
   async function loadLog(id) {
     try { A.log[id] = await invoke('ach_log', { id }); } catch (e) { A.log[id] = []; }
