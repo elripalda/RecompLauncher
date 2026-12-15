@@ -28,24 +28,21 @@ jobs:
       options: --privileged
     steps:
       - uses: actions/checkout@v6
+        with:
+          submodules: true
 
-      - name: Prepare the build files
+      # The manifest builds this checkout as it is (Arc Forge builds a clone the same way), so
+      # the crate list in git has to match the lockfile. A stale one fails here, not on a store.
+      - name: Check the crate list matches Cargo.lock
         shell: bash
         run: |
-          cd packaging/flatpak
-          git clone --depth 1 https://github.com/flathub/shared-modules shared-modules
-          curl -fsSL -o flatpak-cargo-generator.py https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
+          curl -fsSL -o "$RUNNER_TEMP/flatpak-cargo-generator.py" https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py
           pip3 install --break-system-packages aiohttp tomlkit PyYAML
-          python3 flatpak-cargo-generator.py ../../src-tauri/Cargo.lock -o cargo-sources.json
-          # The release manifest fetches a tagged commit; here the build uses this checkout.
-          python3 - <<'PY'
-          import yaml
-          p = "com.recomplauncher.RecompLauncher.yml"
-          m = yaml.safe_load(open(p))
-          mod = m["modules"][-1]
-          mod["sources"][0] = {"type": "dir", "path": "../.."}
-          yaml.safe_dump(m, open("ci-manifest.yml", "w"), sort_keys=False)
-          PY
+          python3 "$RUNNER_TEMP/flatpak-cargo-generator.py" src-tauri/Cargo.lock -o "$RUNNER_TEMP/cargo-sources.json"
+          if ! diff -q "$RUNNER_TEMP/cargo-sources.json" packaging/flatpak/cargo-sources.json; then
+            echo "::error::packaging/flatpak/cargo-sources.json is behind src-tauri/Cargo.lock. Make it again (packaging/flatpak/README.md) and commit it."
+            exit 1
+          fi
 
       # The image's runtimes sit in a read-only layer of the container's overlay filesystem, and
       # flatpak can't update them there once Flathub has a newer one ("Invalid cross-device
@@ -60,12 +57,12 @@ jobs:
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
           bundle: RecompLauncher.flatpak
-          manifest-path: packaging/flatpak/ci-manifest.yml
+          manifest-path: packaging/flatpak/com.recomplauncher.RecompLauncher.yml
           # Reused while the crates and the manifest stay the same.
-          cache-key: flatpak-builder-${{ hashFiles('src-tauri/Cargo.lock', 'packaging/flatpak/com.recomplauncher.RecompLauncher.yml') }}
+          cache-key: flatpak-builder-${{ hashFiles('src-tauri/Cargo.lock', 'packaging/flatpak/com.recomplauncher.RecompLauncher.yml', 'packaging/flatpak/cargo-sources.json') }}
           restore-cache: true
 
-      # Flathub's own checks. Only errors fail it (the release's missing commit is a warning).
+      # Flathub's own checks. Only errors fail it.
       # Its check that recomplauncher.com answers is about the website, not the packaging: when the
       # site is slow or down it's reported, not a failure. Flathub checks it again on submission.
       # The same for the app data's links (the GitHub repo and its issues): a link that didn't

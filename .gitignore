@@ -7,11 +7,8 @@ src-tauri/gen/*
 .DS_Store
 dist/arch/
 
-# Flatpak build files made by the Flatpak workflow / local builds
-packaging/flatpak/shared-modules/
-packaging/flatpak/cargo-sources.json
+# Flatpak build files made by local builds
 packaging/flatpak/flatpak-cargo-generator.py
-packaging/flatpak/ci-manifest.yml
 packaging/flatpak/build/
 packaging/flatpak/.flatpak-builder/
 

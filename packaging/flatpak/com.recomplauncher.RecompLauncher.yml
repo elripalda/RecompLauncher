@@ -44,8 +44,8 @@ build-options:
     CARGO_NET_OFFLINE: 'true'
 
 modules:
-  # The tray icon's library; the shared-modules folder is Flathub's
-  # (git submodule add https://github.com/flathub/shared-modules).
+  # The tray icon's library, from Flathub's shared-modules (a git submodule here, as in
+  # flathub/flathub; `git clone --recurse-submodules` or `git submodule update --init`).
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
   - name: recomplauncher
@@ -60,11 +60,18 @@ modules:
       - install -Dm644 src-tauri/icons/icon.png /app/share/icons/hicolor/512x512/apps/com.recomplauncher.RecompLauncher.png
       - install -Dm644 src-tauri/icons/icon.svg /app/share/icons/hicolor/scalable/apps/com.recomplauncher.RecompLauncher.svg
     sources:
-      - type: git
-        url: https://github.com/elripalda/RecompLauncher.git
-        # The first release with this packaging (Beta 32 and older don't have it).
-        tag: v0.90.0-beta.33
-        commit: ed0d001585e25580a2f55d5fb107d3f76cfd6ea1
-      # Every crate, generated from src-tauri/Cargo.lock:
-      #   python3 flatpak-cargo-generator.py src-tauri/Cargo.lock -o cargo-sources.json
+      # The checkout this manifest sits in, so a clone of the repo builds as it is, with no
+      # step before flatpak-builder (Arc Forge and the Flatpak workflow build it that way).
+      # The copy in flathub/flathub swaps this for a `type: git` source with a release's tag
+      # and commit. The skipped folders are local build output, gigabytes that aren't source.
+      - type: dir
+        path: ../..
+        skip:
+          - src-tauri/target
+          - node_modules
+          - packaging/flatpak/build
+          - packaging/flatpak/.flatpak-builder
+      # Every crate, generated from src-tauri/Cargo.lock and kept in git, since a build from a
+      # clone has no step to make it. The Flatpak workflow fails when it falls behind the lockfile:
+      #   python3 flatpak-cargo-generator.py src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
       - cargo-sources.json

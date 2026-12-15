@@ -5,18 +5,36 @@ The Tauri identifier stays `com.recomplauncher.app`, so other platforms keep the
 
 ## Build locally
 
+The manifest builds the checkout it sits in, and everything it needs is in git: Flathub's
+shared-modules as a submodule, and every crate in `cargo-sources.json`. So a clone builds with
+flatpak-builder alone:
+
 ```bash
-git clone --depth 1 https://github.com/flathub/shared-modules packaging/flatpak/shared-modules   # once (git-ignored here)
+git clone --recurse-submodules https://github.com/elripalda/RecompLauncher   # or: git submodule update --init
 flatpak install flathub org.gnome.Platform//51 org.gnome.Sdk//51 org.freedesktop.Sdk.Extension.rust-stable//26.08
-curl -O https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/master/cargo/flatpak-cargo-generator.py
-python3 flatpak-cargo-generator.py src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
-cd packaging/flatpak
+cd RecompLauncher/packaging/flatpak
 flatpak-builder --user --install --force-clean build com.recomplauncher.RecompLauncher.yml
 flatpak run com.recomplauncher.RecompLauncher
 ```
 
-(For a local build, swap the manifest's `git` source for `type: dir, path: ../..`, as the
-Flatpak workflow does. In the flathub/flathub repo, shared-modules is a git submodule.)
+When `src-tauri/Cargo.lock` changes, make the crate list again and commit it with the lockfile
+(the Flatpak workflow fails while it's behind):
+
+```bash
+curl -O https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/9d86d336a39b9af38b86f114b6ce5820fe260f91/cargo/flatpak-cargo-generator.py
+python3 flatpak-cargo-generator.py src-tauri/Cargo.lock -o packaging/flatpak/cargo-sources.json
+```
+
+## Arc Forge
+
+[Arc Forge](https://forge.arcstore.net) builds a Flatpak from a Git repo: it clones the repo with its
+submodules and runs `flatpak-builder --install-deps-from=flathub` on the manifest, with no step of
+its own before that. Submit the repo with branch `main` and manifest path
+`packaging/flatpak/com.recomplauncher.RecompLauncher.yml` (Forge only looks for a manifest at the
+top of the repo by itself, so type the path). It watches the branch, and each new commit goes back
+to its review before the store gets it.
+
+## Flathub
 
 Lint before submitting: `flatpak run --command=flatpak-builder-lint org.flatpak.Builder manifest com.recomplauncher.RecompLauncher.yml`
 and `... appstream com.recomplauncher.RecompLauncher.metainfo.xml`.
@@ -58,6 +76,6 @@ and `... appstream com.recomplauncher.RecompLauncher.metainfo.xml`.
 
 ## Not done yet
 
-- The Flathub submission itself (a PR to flathub/flathub). Before it: the manifest's `tag` must be
-  a published release that has this packaging, with its `commit` filled in, and the metainfo needs
-  that release in `<releases>`.
+- The Flathub submission itself (a PR to flathub/flathub). Its copy of the manifest swaps the
+  `type: dir` source for `type: git` with a published release's `tag` and `commit`, and the
+  metainfo needs that release in `<releases>`.
