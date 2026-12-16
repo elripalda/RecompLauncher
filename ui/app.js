@@ -7910,6 +7910,16 @@ async function packRoadChanged(id) {
   await loadGameSets();
   S.gameSetsV = (S.gameSetsV || 0) + 1;
 }
+// The program the player picked for Play (the chooser when the launcher can't tell), or back to
+// the one the launcher picks (Use Default): the record, and a pack's games asked again.
+async function keepProgram(id, path) {
+  S.library[id] = await invoke('set_exe', { id, path });
+  await packRoadChanged(id);
+}
+async function forgetProgram(id) {
+  S.library[id] = await invoke('forget_program', { id });
+  await packRoadChanged(id);
+}
 // Skip Easy Setup, pressed on its setup window (desktop or Big Picture, which closes it first):
 // the game plays as it comes from now on. The Easy Setup switch in its Manage tab turns it back on.
 async function skipEasyHere(id) {
@@ -10818,8 +10828,7 @@ async function act(el, e) {
       return;
     case 'forget-program':
       try {
-        S.library[id] = await invoke('forget_program', { id });
-        await packRoadChanged(id);
+        await forgetProgram(id);
         S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
         toast(t('The launcher starts it its own way again.'));
         render(true);
@@ -11607,14 +11616,14 @@ function confirmProgram(id, name, list) {
     <div class="acts grid2"><button type="button" class="btn" data-x="other">${esc(t('Pick Another…'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Play Starts This One'))}</button></div>`, async (x, close) => {
     if (x.dataset.x === 'cp') { sel = Number(x.dataset.i); for (const b of $$('.cp-it', m)) { const on = Number(b.dataset.i) === sel; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } return; }
     if (x.dataset.x === 'yes') {
-      try { S.library[id] = await invoke('set_exe', { id, path: list[sel] }); await packRoadChanged(id); close(); render(true); playGame(id); } catch (e) { fail(e); }
+      try { await keepProgram(id, list[sel]); close(); render(true); playGame(id); } catch (e) { fail(e); }
       return;
     }
     if (x.dataset.x === 'other') {
       const g = S.library[id] || {};
       const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: programFilters() }).catch(fail);
       if (!f) return;
-      try { S.library[id] = await invoke('set_exe', { id, path: typeof f === 'string' ? f : f.path }); await packRoadChanged(id); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
+      try { await keepProgram(id, typeof f === 'string' ? f : f.path); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
     }
   }, t('Find the game'));
 }

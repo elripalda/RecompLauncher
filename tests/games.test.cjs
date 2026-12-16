@@ -469,12 +469,60 @@ test('a release that carries several games: its page\'s main button chooses one 
 });
 
 
-test('every place that changes who sets a game up asks its recomp\'s games again', () => {
-  const lines = app.split('\n');
-  const changes = lines.map((l, i) => [l, i]).filter(([l]) => /invoke\('(set_exe|forget_program|set_setup_mode)'/.test(l));
-  assert.ok(changes.length >= 5);
-  for (const [l, i] of changes) {
-    const after = lines.slice(i, i + 3).join('\n');
-    assert.match(after, /packRoadChanged\(|setEasySkip\(|applyEasySkip\(\);\r?\n\s*await packRoadChanged/, l.trim());
+// The handlers that change who sets a pack up, with the core stubbed: what it was asked, and the
+// pack's game list it answers with (`own` on, as Play then sends no game's options).
+function roadCtx(fails = '') {
+  const asked = [];
+  const invoke = async (cmd, args) => {
+    asked.push(cmd);
+    if (cmd === fails) throw new Error('no');
+    if (cmd === 'recomp_games') return { cogbox: { games: COG.games, ready: {}, own: true } };
+    if (cmd === 'game_setup') return null;
+    return { id: args.id, name: 'COGBox', mode: cmd === 'set_setup_mode' ? args.mode : undefined };
+  };
+  const c = ctx({ invoke, applyEasySkip: () => {}, saveUi: async () => {}, askEasyOff: async () => true, pickFile: async () => '/g/cogbox/mine.exe', programFilters: () => [] });
+  c.S.library = { cogbox: { id: 'cogbox', name: 'COGBox', path: '/g/cogbox' } };
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
+  c.S.easy = new Set(['cogbox']);
+  c.S.setup = {};
+  vm.runInContext(['packRoadChanged', 'setEasySkip', 'chooseProgram', 'keepProgram', 'forgetProgram'].map((n) => fn(app, n)).join('\n'), c);
+  return { c, asked };
+}
+
+test('skipping Easy Setup on a pack asks its games again, and they\'re picked in its menu', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("setEasySkip('cogbox', true)", c);
+  assert.deepEqual(asked.slice(0, 2), ['set_setup_mode', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('Set Game Executable on a pack asks its games again', async () => {
+  const { c, asked } = roadCtx();
+  assert.equal(await vm.runInContext("chooseProgram('cogbox')", c), true);
+  assert.ok(asked.includes('set_exe'));
+  assert.ok(asked.indexOf('recomp_games') > asked.indexOf('set_exe'));
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('the program picked when the launcher can\'t tell asks a pack\'s games again', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("keepProgram('cogbox', '/g/cogbox/mine.exe')", c);
+  assert.deepEqual(asked, ['set_exe', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('Use Default on a pack asks its games again', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("forgetProgram('cogbox')", c);
+  assert.deepEqual(asked, ['forget_program', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('a change the core refuses leaves a pack\'s games as they were', async () => {
+  for (const [cmd, call] of [['set_setup_mode', "setEasySkip('cogbox', true)"], ['set_exe', "keepProgram('cogbox', '/g/cogbox/mine.exe')"], ['forget_program', "forgetProgram('cogbox')"]]) {
+    const { c, asked } = roadCtx(cmd);
+    await assert.rejects(vm.runInContext(call, c));
+    assert.ok(!asked.includes('recomp_games'), cmd);
+    assert.equal(c.S.gameSets.cogbox.own, false, cmd);
   }
 });
