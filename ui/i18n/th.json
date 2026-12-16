@@ -4008,7 +4008,6 @@
  "Arc|layout": "แบบโค้ง",
  "1 screenshot moved there. New ones go there too.": "ย้ายภาพหน้าจอ 1 ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
  "{n} screenshots moved there. New ones go there too.": "ย้ายภาพหน้าจอ {n} ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
- "Change Folder": "เปลี่ยนโฟลเดอร์",
  "Choose a folder for your screenshots": "เลือกโฟลเดอร์สำหรับภาพหน้าจอของคุณ",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "กด F12 หรือ View + RB บนคอนโทรลเลอร์ระหว่างเล่น ภาพจะถูกเก็บไว้ใน {folder}",
  "New screenshots go there from now on.": "ภาพหน้าจอใหม่จะไปเก็บที่นั่นตั้งแต่นี้เป็นต้นไป",

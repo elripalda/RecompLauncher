@@ -1931,6 +1931,7 @@
           ${S.steam ? `<button type="button" class="tv-item" data-f data-key="s:steamremove" data-tvact="steamremove"><span class="k">${esc(t('Remove from Steam'))}<small>${esc(S.settings.steam_sync ? t('Takes out the games RecompLauncher put in Steam. Keep Steam in Sync turns off too.') : t('Takes out the games RecompLauncher put in Steam. Games you added yourself stay.'))}</small></span><span class="tv-pill">${esc(t('Remove All'))}</span></button>` : ''}
           <button type="button" class="tv-item" data-f data-key="s:storage" data-tvact="storage"><span class="k">${esc(t('Storage'))}<small>${esc(t('How much room each game takes, and uninstalling'))}</small></span>${svg('chevR', 30)}</button>
           <button type="button" class="tv-item" data-f data-key="s:saves" data-tvact="saves"><span class="k">${esc(t('Saves'))}<small>${esc(t('Every game\'s save copies, to restore an older one'))}</small></span>${svg('chevR', 30)}</button>
+          ${S.os !== 'windows' ? '' : (() => { const dir = S.pictures || S.settings.screenshots_dir || ''; return `<button type="button" class="tv-item" data-f data-key="s:shotsdir" data-tvact="shotsdir" data-val="${esc(dir)}"><span class="k">${esc(t('Screenshots Folder'))}<small>${esc(dir)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`; })()}
           ${head(t('Networking'))}
           ${hideNameItem()}
           ${head(t('Controller'))}
@@ -2161,11 +2162,8 @@
     const list = shotsOf(id);
     if (!S.allShots) loadAllShots().then(() => TV.on && TV.view === 'shots' && draw(true));
     const name = id ? (S.library[id] || {}).name || '' : '';
-    // Where they're saved, and changing it: Windows only, the one place screenshots are taken for now.
-    const folder = S.os === 'windows' ? `<div class="tv-acts tv-shotdir">${btn('sh-folder', 'shotsdir', esc(t('Screenshots Folder')), { icon: 'folder' })}</div>` : '';
     return `${backdrop(id ? byId(id) : null, 'dim')}${gameBar()}
       ${region(`${pageHead(id ? tf('{name}: screenshots', { name }) : t('Screenshots'), list.length ? tn(list.length, '1 screenshot. Share one and paste it anywhere.', '{n} screenshots. Share one and paste it anywhere.') : S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('None yet. Press View + RB while you play, or F12 on a keyboard.'))}
-        ${folder}
         ${list.length ? grid(list, 'sh', { min: 380, gap: 30, cls: 'shots', item: (x, i) => `<div class="tv-cell"><button type="button" class="tv-shot" data-f data-key="sh:${i}" data-shot-i="${i}"><img src="${esc(fileSrc(x.path))}" alt="" loading="lazy"></button><span class="tv-name">${esc(id ? when(x.time) : x.game)}</span></div>` }) : ''}`, 'top')}
       ${hints([['A', t('View')], ['X', t('Share')], ['B', t('Back')]])}`;
   }

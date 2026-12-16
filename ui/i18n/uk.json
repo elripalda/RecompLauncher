@@ -4009,7 +4009,6 @@
  "Arc|layout": "Дуга",
  "1 screenshot moved there. New ones go there too.": "1 скриншот перенесено туди. Нові теж потраплятимуть туди.",
  "{n} screenshots moved there. New ones go there too.": "{n} скриншот перенесено туди. Нові теж потраплятимуть туди.|{n} скриншоти перенесено туди. Нові теж потраплятимуть туди.|{n} скриншотів перенесено туди. Нові теж потраплятимуть туди.",
- "Change Folder": "Змінити теку",
  "Choose a folder for your screenshots": "Виберіть теку для скриншотів",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12 або View + RB на контролері під час гри. Зберігаються в {folder}.",
  "New screenshots go there from now on.": "Відтепер нові скриншоти зберігатимуться туди.",

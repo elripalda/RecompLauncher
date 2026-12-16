@@ -9007,16 +9007,14 @@ window.requestModal = requestModal;
 const shotsWhere = (line) => (S.os === 'windows' ? line : line.replace('Pictures\\RecompLauncher', 'Pictures/RecompLauncher'));
 function pageShots() {
   if (!S.allShots) return `<div class="loading">${esc(t('Loading your screenshots…'))}</div>`;
-  const all = S.allShots, list = shotList(), custom = S.settings.screenshots_dir;
+  const all = S.allShots, list = shotList();
   const games = uniq(all.map((x) => x.id)).map((id) => ({ id, name: (all.find((x) => x.id === id) || {}).game, n: all.filter((x) => x.id === id).length }));
   if (S.shotsGame && !games.some((g) => g.id === S.shotsGame) && S.library[S.shotsGame]) games.push({ id: S.shotsGame, name: S.library[S.shotsGame].name, n: 0 });
   // The folder the core saves to (S.pictures), the player's or the usual one.
   const where = S.pictures ? tf('F12, or View + RB on a controller, while you play. They\'re kept in {folder}.', { folder: S.pictures })
     : shotsWhere(t('F12, or View + RB on a controller, while you play. They\'re kept in Pictures\\RecompLauncher.'));
-  // Only Windows takes screenshots for now, so only there can their folder change.
-  const change = S.os !== 'windows' ? '' : `<button type="button" class="btn" data-act="shots-root-pick">${esc(t('Change Folder'))}</button>${custom ? `<button type="button" class="btn" data-act="shots-root-reset">${esc(t('Use Default'))}</button>` : ''}`;
   return `<div class="page"><div class="head"><div><h1>${esc(t('Screenshots'))}</h1><p>${esc(where)}</p></div>
-      <div class="acts"><button type="button" class="btn" data-act="shots-root">${esc(t('Open the folder'))}</button>${change}</div></div>
+      <div class="acts"><button type="button" class="btn" data-act="shots-root">${esc(t('Open the folder'))}</button></div></div>
     ${games.length ? `<div class="chips"><button type="button" class="chip${!S.shotsGame ? ' on' : ''}" data-act="shots-game" data-g="">${esc(t('All'))} ${fmtNum(all.length)}</button>${games.map((g) => `<button type="button" class="chip${S.shotsGame === g.id ? ' on' : ''}" data-act="shots-game" data-g="${esc(g.id)}">${esc(g.name)} ${fmtNum(g.n)}</button>`).join('')}</div>` : ''}
     ${list.length ? `<div class="shotgrid">${list.map((x, i) => `<button type="button" class="shot" data-act="shot-open" data-i="${i}" data-path="${esc(x.path)}"><img src="${esc(fileSrc(x.path))}" alt="" loading="lazy"><span><b>${esc(x.game)}</b><small>${esc(when(x.time))}</small></span></button>`).join('')}</div>`
       : `<div class="empty"><svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.shot}</svg><h2>${esc(t('No screenshots yet'))}</h2><p>${esc(S.os === 'macos' ? t('In-game screenshot capture is not available on Mac yet.') : t('While a game is running, press F12 or View + RB. They show up here, ready to share.'))}</p></div>`}

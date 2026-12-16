@@ -4009,7 +4009,6 @@
  "Arc|layout": "قوس",
  "1 screenshot moved there. New ones go there too.": "نُقلت لقطة شاشة واحدة إلى هناك. وستُحفظ اللقطات الجديدة هناك أيضًا.",
  "{n} screenshots moved there. New ones go there too.": "نُقلت لقطتا شاشة إلى هناك. وستُحفظ اللقطات الجديدة هناك أيضًا.|نُقلت {n} لقطات شاشة إلى هناك. وستُحفظ اللقطات الجديدة هناك أيضًا.|نُقلت {n} لقطة شاشة إلى هناك. وستُحفظ اللقطات الجديدة هناك أيضًا.|نُقلت {n} لقطة شاشة إلى هناك. وستُحفظ اللقطات الجديدة هناك أيضًا.",
- "Change Folder": "تغيير المجلد",
  "Choose a folder for your screenshots": "اختر مجلدًا للقطات الشاشة",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12، أو View + RB في وحدة التحكم، أثناء اللعب. تُحفظ في {folder}.",
  "New screenshots go there from now on.": "ستُحفظ لقطات الشاشة الجديدة هناك من الآن فصاعدًا.",

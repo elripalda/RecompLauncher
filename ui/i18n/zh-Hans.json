@@ -4009,7 +4009,6 @@
  "Arc|layout": "弧形",
  "1 screenshot moved there. New ones go there too.": "1 张截图已移到那里。新的截图也会存到那里。",
  "{n} screenshots moved there. New ones go there too.": "{n} 张截图已移到那里。新的截图也会存到那里。",
- "Change Folder": "更改文件夹",
  "Choose a folder for your screenshots": "选择保存截图的文件夹",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "游戏中按 F12，或在手柄上按 View + RB。截图保存在 {folder} 中。",
  "New screenshots go there from now on.": "从现在起新截图会存到那里。",

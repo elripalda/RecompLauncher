@@ -115,31 +115,27 @@ test('Screenshots page names the folder the core saves to', () => {
 test('Screenshots page names the usual folder when none was picked', () => {
   const html = appShotsPage('windows', {});
   assert.match(html, /They're kept in C:\\Users\\Me\\Pictures\\RecompLauncher\./);
+});
+
+test('Screenshots page has Open the folder and no way to change it', () => {
+  const html = appShotsPage('windows', { screenshots_dir: 'D:\\Screens' }, 'D:\\Screens');
   assert.match(html, /data-act="shots-root"/);
-  assert.match(html, /data-act="shots-root-pick"/);
+  assert.doesNotMatch(html, /data-act="shots-root-pick"/);
   assert.doesNotMatch(html, /data-act="shots-root-reset"/);
 });
 
-test('Screenshots page offers Use Default once the player picked a folder', () => {
-  assert.match(appShotsPage('windows', { screenshots_dir: 'D:\\Screens' }, 'D:\\Screens'), /data-act="shots-root-reset"/);
+test('Big Picture settings list the Screenshots Folder on Windows, after Saves', () => {
+  const html = tvSettingsPage('windows');
+  assert.match(html, /data-tvact="shotsdir"[^>]*><span class="k">Screenshots Folder<small>D:\\Screens<\/small>/);
+  assert.ok(html.indexOf('data-tvact="saves"') < html.indexOf('data-tvact="shotsdir"'));
 });
 
-test('Screenshots page keeps Open the folder but no Change Folder on Linux', () => {
-  const html = appShotsPage('linux', {}, '/home/me/Pictures/RecompLauncher');
-  assert.match(html, /data-act="shots-root"/);
-  assert.doesNotMatch(html, /data-act="shots-root-pick"/);
+test('Big Picture settings have no Screenshots Folder on Linux, Mac or Android', () => {
+  for (const os of ['linux', 'macos', 'android']) assert.doesNotMatch(tvSettingsPage(os), /data-tvact="shotsdir"/);
 });
 
-test('Big Picture settings no longer list the Screenshots Folder', () => {
-  assert.doesNotMatch(tvSettingsPage('windows'), /data-tvact="shotsdir"/);
-});
-
-test('Big Picture Screenshots page has the Screenshots Folder button on Windows', () => {
-  assert.match(tvShotsPage('windows'), /data-tvact="shotsdir">Screenshots Folder</);
-});
-
-test('Big Picture Screenshots page has no Screenshots Folder button on Linux, Mac or Android', () => {
-  for (const os of ['linux', 'macos', 'android']) assert.doesNotMatch(tvShotsPage(os), /data-tvact="shotsdir"/);
+test('Big Picture Screenshots page has no folder button', () => {
+  assert.doesNotMatch(tvShotsPage('windows'), /data-tvact="shotsdir"/);
 });
 
 function shotsFolderContext(reply) {
@@ -202,7 +198,6 @@ test('every new screenshot folder text is in every language', () => {
     '{n} screenshots moved there. New ones go there too.',
     "1 screenshot couldn't be moved. It's still in {folder}.",
     "{n} screenshots couldn't be moved. They're still in {folder}.",
-    'Change Folder',
     'Choose a folder for your screenshots',
     "F12, or View + RB on a controller, while you play. They're kept in {folder}.",
     'New screenshots go there from now on.',

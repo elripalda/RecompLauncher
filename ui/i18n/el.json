@@ -3906,7 +3906,6 @@
  "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release.": "Το repo του {who} έχει αρχείο ρύθμισης, αλλά τα releases του δεν το περιέχουν ακόμα. Ζήτα του να το προσθέσει στο επόμενο release.",
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 στιγμιότυπο δεν μπόρεσε να μεταφερθεί. Είναι ακόμα στο {folder}.",
  "1 screenshot moved there. New ones go there too.": "1 στιγμιότυπο μεταφέρθηκε εκεί. Και τα νέα θα πηγαίνουν εκεί.",
- "Change Folder": "Αλλαγή φακέλου",
  "Choose a folder for your screenshots": "Διάλεξε φάκελο για τα στιγμιότυπά σου",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12, ή View + RB σε χειριστήριο, ενώ παίζεις. Αποθηκεύονται στο {folder}.",
  "New screenshots go there from now on.": "Τα νέα στιγμιότυπα θα πηγαίνουν εκεί από τώρα.",

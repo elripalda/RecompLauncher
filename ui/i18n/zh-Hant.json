@@ -4009,7 +4009,6 @@
  "Arc|layout": "弧形",
  "1 screenshot moved there. New ones go there too.": "1 張螢幕截圖已移到那裡。新的螢幕截圖也會存到那裡。",
  "{n} screenshots moved there. New ones go there too.": "{n} 張螢幕截圖已移到那裡。新的螢幕截圖也會存到那裡。",
- "Change Folder": "變更資料夾",
  "Choose a folder for your screenshots": "選擇儲存螢幕截圖的資料夾",
  "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "遊戲中按 F12，或在控制器上按 View + RB。螢幕截圖會存放在 {folder} 中。",
  "New screenshots go there from now on.": "從現在起新螢幕截圖會存到那裡。",
