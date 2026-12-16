@@ -269,7 +269,6 @@ test('the tile line and the recomp\'s page: setup, menu pick, part of, and even 
   c.byId = (id) => c.ids.get(id);
   c.tile = (a) => `[${a.id}]`;
   c.LAYERS = '';
-  c.setUpByYou = () => false;
   vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine') + fn(app, 'includesBox'), c);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow2'))", c), /Set Up/);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gowj'))", c), /Pick the game in its menu/);
@@ -293,7 +292,7 @@ test('with Easy Setup skipped, a game that has options of its own is picked in t
   vm.runInContext('addGameApps(ids)', c);
   c.byId = (id) => c.ids.get(id);
   c.LAYERS = '';
-  c.setUpByYou = (id) => id === 'cogbox';
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: true } };
   vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine'), c);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow1'))", c), /Pick the game in its menu/);
   assert.match(vm.runInContext("partOfLine(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
@@ -306,13 +305,25 @@ test('Big Picture\'s game page says the same as the tiles about the recomp\'s me
   c.byId = (id) => c.ids.get(id);
   const tvPartOf = tv.match(/^ {2}function tvPartOf\([^]*?^ {2}}/m)[0];
   vm.runInContext(fn(app, 'picksInMenu') + tvPartOf, c);
-  c.setUpByYou = () => false;
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
   const on = vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c);
   assert.match(on, /Part of COGBox · 4 games/);
   assert.doesNotMatch(on, /Pick the game in its menu/);
-  c.setUpByYou = (id) => id === 'cogbox';
+  c.S.gameSets.cogbox.own = true;
   assert.match(vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
   assert.equal(vm.runInContext("tvPartOf(byId('cogbox'))", c), '');
+});
+
+test('skipping Easy Setup or picking a program asks a recomp\'s games again, and only a recomp\'s with several', async () => {
+  let asked = 0;
+  const c = ctx({ invoke: async () => { asked++; return { cogbox: { games: COG.games, ready: {}, own: true } }; } });
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
+  vm.runInContext(fn(app, 'packRoadChanged'), c);
+  await vm.runInContext("packRoadChanged('cogbox')", c);
+  assert.equal(asked, 1);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+  await vm.runInContext("packRoadChanged('solo')", c);
+  assert.equal(asked, 1, 'a recomp of one game has no list to ask for');
 });
 
 // Discover's catalog: COGBox with its four games, and a recomp of one game.
@@ -343,7 +354,6 @@ test('Discover counts a recomp\'s games as one recomp', () => {
 test('a game\'s page says which recomp it\'s part of and how many games that holds', () => {
   const c = discoverCtx();
   c.LAYERS = '';
-  c.setUpByYou = () => false;
   vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'partOfLine'), c);
   const pill = vm.runInContext("partOfLine(byId('cogbox--gow1'))", c);
   assert.match(pill, /class="ver-pill part-pill"/);

@@ -6508,38 +6508,43 @@ struct GameSet {
     /// A game in several editions, by its first entry's id: the edition the player plays (none
     /// picked or set up yet: no entry).
     editions: std::collections::BTreeMap<String, String>,
+    /// The player sets it up (Easy Setup skipped, or a program they picked): Play sends no game's
+    /// options, and every game is picked in the recomp's own menu.
+    own: bool,
 }
 
 #[tauri::command(async)]
 fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSet> {
     let list: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut out = std::collections::BTreeMap::new();
-    for (id, g) in list {
-        let all = games_of(&st, &id, &g);
-        if all.is_empty() {
-            continue;
-        }
-        // Set up by the player, Play asks for nothing (see start_game_with_monitor_context), so no
-        // game waits for setup either.
-        let whole = if own_road(&st, &id, &g).is_some() { None } else { profile_of(&st, &id, &g) };
-        let ready = all
-            .iter()
-            .map(|game| {
-                let ok = match whole.as_ref().filter(|p| !p.inputs.is_empty()) {
-                    None => true,
-                    Some(p) => {
-                        let mut scoped = p.clone();
-                        games::scope(&mut scoped, game, &all);
-                        scoped.inputs.is_empty() || game_status(&st, &g, &scoped, Some(&game.id)).ready
-                    }
-                };
-                (game.id.clone(), ok)
-            })
-            .collect();
-        let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(&g, &all, &x.id)?))).collect();
-        out.insert(id, GameSet { games: all, ready, editions });
+    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(&st, &id, &g)?))).collect()
+}
+
+/// One installed recomp's games, or None when it carries one.
+fn game_set(st: &App, id: &str, g: &Installed) -> Option<GameSet> {
+    let all = games_of(st, id, g);
+    if all.is_empty() {
+        return None;
     }
-    out
+    // Set up by the player, Play asks for nothing (see start_game_with_monitor_context), so no
+    // game waits for setup either.
+    let own = own_road(st, id, g).is_some();
+    let whole = if own { None } else { profile_of(st, id, g) };
+    let ready = all
+        .iter()
+        .map(|game| {
+            let ok = match whole.as_ref().filter(|p| !p.inputs.is_empty()) {
+                None => true,
+                Some(p) => {
+                    let mut scoped = p.clone();
+                    games::scope(&mut scoped, game, &all);
+                    scoped.inputs.is_empty() || game_status(st, g, &scoped, Some(&game.id)).ready
+                }
+            };
+            (game.id.clone(), ok)
+        })
+        .collect();
+    let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(g, &all, &x.id)?))).collect();
+    Some(GameSet { games: all, ready, editions, own })
 }
 
 /// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.

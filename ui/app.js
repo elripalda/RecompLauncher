@@ -1406,10 +1406,12 @@ function poster(a, mine, inst, wide, w, rank, move, inPack) {
 }
 
 // One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
-// player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends none.
+// player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends
+// none. The core says which, by the same rule Play goes by (its games' `own`).
 function picksInMenu(a) {
   if (a.menuPick) return true;
-  return !!a.parent && setUpByYou(a.parent);
+  const set = a.parent && (S.gameSets || {})[a.parent];
+  return !!(set && set.own);
 }
 // The line under one game of a recomp's tile: its setup still to do, that it's picked in the
 // recomp's own menu, or which recomp it's part of.
@@ -7891,6 +7893,7 @@ async function setEasySkip(id, on) {
   if (S.library[rid]) {
     S.library[rid] = await invoke('set_setup_mode', { id, mode: on ? 'own' : 'easy' });
     applyEasySkip();
+    await packRoadChanged(rid);
   } else {
     const skip = new Set((S.settings.ui || {}).easy_skip || []);
     if (on) skip.add(id);
@@ -7898,6 +7901,14 @@ async function setEasySkip(id, on) {
     await saveUi({ easy_skip: [...skip] }, true);
   }
   if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
+}
+// A recomp that carries several games: who sets it up decides what Play sends and what its games
+// say (the core's `own`), so their list is asked again.
+async function packRoadChanged(id) {
+  const rid = parentId(id);
+  if (!(S.gameSets || {})[rid]) return;
+  await loadGameSets();
+  S.gameSetsV = (S.gameSetsV || 0) + 1;
 }
 // Skip Easy Setup, pressed on its setup window (desktop or Big Picture, which closes it first):
 // the game plays as it comes from now on. The Easy Setup switch in its Manage tab turns it back on.
@@ -7938,6 +7949,7 @@ async function chooseProgram(id) {
   if (!p) return false;
   S.library[id] = await invoke('set_exe', { id, path: typeof p === 'string' ? p : p.path });
   if (easyOn) await setEasySkip(id, true);
+  else await packRoadChanged(id);
   // The setup info says whether Play starts the pick as it is.
   if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
   return true;
@@ -10807,6 +10819,7 @@ async function act(el, e) {
     case 'forget-program':
       try {
         S.library[id] = await invoke('forget_program', { id });
+        await packRoadChanged(id);
         S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
         toast(t('The launcher starts it its own way again.'));
         render(true);
