@@ -468,3 +468,13 @@ test('a release that carries several games: its page\'s main button chooses one 
   assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
 });
 
+
+test('every place that changes who sets a game up asks its recomp\'s games again', () => {
+  const lines = app.split('\n');
+  const changes = lines.map((l, i) => [l, i]).filter(([l]) => /invoke\('(set_exe|forget_program|set_setup_mode)'/.test(l));
+  assert.ok(changes.length >= 5);
+  for (const [l, i] of changes) {
+    const after = lines.slice(i, i + 3).join('\n');
+    assert.match(after, /packRoadChanged\(|setEasySkip\(|applyEasySkip\(\);\r?\n\s*await packRoadChanged/, l.trim());
+  }
+});
