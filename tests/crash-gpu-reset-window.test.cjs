@@ -78,6 +78,17 @@ test('DXGI\'s device removed code with nothing in the log is not a driver reset'
   assert.ok(!w.html.includes(DRIVER));
 });
 
+// #1524: a failed Vulkan submit with -4 (VK_ERROR_DEVICE_LOST), then the runtime's memory status line.
+const lostSubmit = [
+  'FATAL: vk: vkQueueSubmit2 of a part of value 53161 failed (-4)',
+  '[host] FATAL: memory: process 3446 MiB resident, 3363 MiB private; system 13414 of 15078 MiB in use, commit 10144 of 15731 MiB',
+];
+test('a Vulkan submit that failed with -4 is a driver reset, not memory', async () => {
+  const w = await crashWindow(70, 1218, lostSubmit);
+  assert.ok(w.html.includes(DRIVER));
+  assert.ok(!w.html.includes('Your PC ran out of memory'));
+});
+
 test('a lost audio device is not a driver reset', async () => {
   const w = await crashWindow(1, 40, ['audio: device lost, reopening']);
   assert.ok(!w.html.includes(DRIVER));
