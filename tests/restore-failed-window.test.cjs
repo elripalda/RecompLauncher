@@ -5,7 +5,8 @@ const test = require('node:test');
 const { runInNewContext } = require('node:vm');
 
 // A save restore that didn't happen is said in a window with one OK button (account.js
-// restoreSave), on the desktop and in Big Picture alike; a restore that worked is a toast.
+// restoreSave and its failedWindow), on the desktop and in Big Picture alike; a restore that
+// worked is a toast.
 const account = readFileSync(join(__dirname, '../ui/account.js'), 'utf8');
 const between = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to));
 const askSrc = between(account, 'async function ask(', 'async function beforePlay(');
@@ -37,8 +38,8 @@ function load(context, restore) {
   const calls = [];
   const invoke = async (cmd, args) => { calls.push([cmd, args]); return restore(); };
   const toast = (m) => seen.toasts.push(m);
-  const restoreSave = runInNewContext(`${askSrc}\n${restoreSrc}\nrestoreSave`, { ...context, invoke, toast, t: String, esc });
-  return { calls, restoreSave };
+  const { restoreSave, failedWindow } = runInNewContext(`${askSrc}\n${restoreSrc}\n({ restoreSave, failedWindow })`, { ...context, invoke, toast, t: String, esc });
+  return { calls, restoreSave, failedWindow };
 }
 
 test('a restore that fails opens a window with the reason under it and an OK button', async () => {
@@ -90,4 +91,14 @@ test('Big Picture shows the same window as its own sheet, with one OK', async ()
   assert.ok(w.head.includes(`<p class="tv-sreq-p">${esc(NOT_KEPT)}</p>`));
   assert.ok(w.head.includes(`<p class="tv-sreq-p dim">${esc(WHY)}</p>`));
   assert.deepEqual(seen.toasts, []);
+});
+
+test('the failed window shows the title it is given, for other things that did not happen', async () => {
+  const { seen, context } = desktop();
+  const { failedWindow } = load({ ...context, seen }, async () => 1);
+  const done = failedWindow('Something Not Done', `${NOT_KEPT}\n${WHY}`);
+  seen.windows[0].press('b0');
+  await done;
+  assert.equal(seen.windows[0].title, 'Something Not Done');
+  assert.ok(seen.windows[0].html.includes(`<p class="muted">${esc(WHY)}</p>`));
 });

@@ -1097,17 +1097,17 @@ async function playWithoutCloud(id, r) {
 
 // Puts a save copy back, for the Restore buttons on the desktop, in Big Picture and on the phone.
 // A restore that didn't happen (the save there now couldn't be copied first, a folder that can't be
-// written) is said in a window, not a toast: it's rare, and the player should read that their save
-// wasn't replaced and why. OK only closes it; nothing is tried again.
+// written) gets failedWindow, not a toast.
 async function restoreSave(id, name, v) {
-  try { await invoke('saves_restore', { id, name, v }); } catch (e) { return restoreFailed(e); }
+  try { await invoke('saves_restore', { id, name, v }); } catch (e) { return failedWindow(t('Save Not Restored'), e); }
   toast(t('That save is back in place.'));
 }
-// The core's error says what happened on its first line and the system's reason on the lines after.
-function restoreFailed(e) {
+// Something that didn't happen and that the player should read why, said in a window, not a toast:
+// it's rare and matters. The core's error says what happened on its first line and the system's
+// reason on the lines after. OK only closes it; nothing is tried again.
+function failedWindow(title, e) {
   const message = String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
   const lines = message.split('\n').filter(Boolean).map((l) => t(l));
-  const title = t('Save Not Restored');
   const said = lines[0] || '';
   const why = lines.slice(1);
   const text = `<p>${esc(said)}</p>${why.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}`;
