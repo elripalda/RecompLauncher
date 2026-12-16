@@ -6043,7 +6043,7 @@ fn ui_data(name: String) -> Res<Value> {
 }
 
 #[tauri::command(async)]
-fn looks_info(st: State<'_, App>, id: String) -> Res<LooksInfo> {
+fn looks_info(app: AppHandle, st: State<'_, App>, id: String) -> Res<LooksInfo> {
     let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     let prof = profile_of(&st, &id, &g);
     let pl = prof.as_ref().and_then(|p| p.looks.clone());
@@ -6059,7 +6059,7 @@ fn looks_info(st: State<'_, App>, id: String) -> Res<LooksInfo> {
     let cat = cached_catalog(&st);
     let lines = pl.as_ref().map(|p| p.lines).filter(|&n| n > 0).unwrap_or_else(|| looks::lines_for(catalog::app(&cat, &id).map(|e| str_of(e, "origin")).unwrap_or("")));
     let skip = looks::shots_with_look(&st.dir, &id);
-    let shot = ingame::list_shots(&g.name).into_iter().find(|p| !skip.iter().any(|s| p.file_name().and_then(|n| n.to_str()) == Some(s))).map(|p| p.display().to_string());
+    let shot = shots_shown(&app, &g.name).into_iter().find(|p| !skip.iter().any(|s| p.file_name().and_then(|n| n.to_str()) == Some(s))).map(|p| p.display().to_string());
     Ok(LooksInfo { ok: why.is_empty(), why, look: g.look.clone(), amount: g.look_amount, lines, reshade: looks::have_version(&st.dir), shot })
 }
 
@@ -8604,11 +8604,11 @@ struct Shot {
 
 /// Every installed game's screenshots, newest first.
 #[tauri::command(async)]
-fn all_screenshots(st: State<'_, App>) -> Vec<Shot> {
+fn all_screenshots(app: AppHandle, st: State<'_, App>) -> Vec<Shot> {
     let games: Vec<(String, String)> = st.lib.lock().unwrap().installed.values().map(|g| (g.id.clone(), g.name.clone())).collect();
     let mut out = vec![];
     for (id, name) in games {
-        for p in ingame::list_shots(&name) {
+        for p in shots_shown(&app, &name) {
             let time = std::fs::metadata(&p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
             out.push(Shot { id: id.clone(), game: name.clone(), path: p.to_string_lossy().into(), time });
         }
@@ -8617,11 +8617,17 @@ fn all_screenshots(st: State<'_, App>) -> Vec<Shot> {
     out
 }
 
-/// Only files inside the screenshots folder.
+/// A game's screenshots, with the window allowed to show them: that game's folder only, no
+/// deeper, so a screenshots folder the player picked never opens up what's around it.
+fn shots_shown(app: &AppHandle, name: &str) -> Vec<PathBuf> {
+    let _ = app.asset_protocol_scope().allow_directory(ingame::shots_dir(name), false);
+    ingame::list_shots(name)
+}
+
+/// Only a screenshot: a PNG right in a game's folder in the screenshots folder.
 fn shot_ok(path: &str) -> Res<PathBuf> {
     let p = PathBuf::from(path);
-    let root = ingame::shots_root();
-    if !p.starts_with(&root) || !p.is_file() || p.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+    if !ingame::is_shot(&ingame::shots_root(), &p) || !p.is_file() {
         return Err(Error::Msg("That isn't one of your screenshots.".into()));
     }
     Ok(p)
@@ -8677,12 +8683,12 @@ fn prefetch_images(st: State<'_, App>, urls: Vec<String>) {
 }
 
 #[tauri::command(async)]
-fn screenshots(st: State<'_, App>, id: String) -> Vec<String> {
+fn screenshots(app: AppHandle, st: State<'_, App>, id: String) -> Vec<String> {
     let name = st.lib.lock().unwrap().installed.get(&id).map(|g| g.name.clone()).unwrap_or_default();
     if name.is_empty() {
         return vec![];
     }
-    ingame::shot_paths(&name)
+    shots_shown(&app, &name).iter().map(|p| p.to_string_lossy().to_string()).collect()
 }
 
 #[tauri::command(async)]
@@ -10639,18 +10645,22 @@ fn saves_open_root(app: AppHandle, st: State<'_, App>) -> Res<()> {
 }
 
 /// Where in-game screenshots are saved: a folder the player picks, or none for the usual
-/// Pictures\RecompLauncher folder. Existing screenshots for installed games move along.
+/// Pictures\RecompLauncher folder. Existing screenshots move along; any that won't stay in the old
+/// folder and are counted, so the player hears where they are.
 #[tauri::command(async)]
-fn screenshots_set_root(app: AppHandle, st: State<'_, App>, path: Option<String>) -> Res<Value> {
+fn screenshots_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
     let default_root = ingame::default_shots_root();
     let to = path.map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
-    let to = if to.as_deref() == Some(default_root.as_path()) { None } else { to };
+    let to = if to.as_deref().is_some_and(|p| library::same_path(p, &default_root)) { None } else { to };
+    let (libs, game_dirs, mut games) = {
+        let l = st.lib.lock().unwrap();
+        let game_dirs: Vec<PathBuf> = l.installed.values().map(|g| g.path.clone()).collect();
+        let games: Vec<String> = l.installed.values().map(|g| g.name.clone()).collect();
+        (l.settings.all_libraries(), game_dirs, games)
+    };
     if let Some(p) = &to {
-        if !p.is_absolute() {
-            return Err(Error::Msg("Pick folders, not names.".into()));
-        }
-        if p.starts_with(&st.dir) {
-            return Err(Error::Msg("That's inside the launcher's own folder. Pick a folder of yours, on any drive.".into()));
+        if let Some(why) = ingame::root_refusal(p, &st.dir, &libs, &game_dirs) {
+            return Err(Error::Msg(why.into()));
         }
         let probe = p.join(".recomplauncher-check");
         if std::fs::create_dir_all(p).and_then(|_| std::fs::write(&probe, b"ok")).is_err() {
@@ -10659,18 +10669,24 @@ fn screenshots_set_root(app: AppHandle, st: State<'_, App>, path: Option<String>
         let _ = std::fs::remove_file(&probe);
     }
     let old_root = ingame::shots_root();
-    let new_root = to.clone().unwrap_or(default_root);
-    let games: Vec<String> = st.lib.lock().unwrap().installed.values().map(|g| g.name.clone()).collect();
-    let moved = ingame::move_shots(&old_root, &new_root, &games).map_err(|e| Error::Msg(format!("Couldn't move the screenshots there: {e}")))?;
-    let _ = app.asset_protocol_scope().allow_directory(&new_root, true);
+    let new_root = to.clone().unwrap_or(default_root.clone());
+    // The usual folder is the launcher's own: every game's folder in it moves, uninstalled games'
+    // too, so their screenshots are there again if they come back. A folder the player picked
+    // may hold other things, so only installed games' folders move from it.
+    if library::same_path(&old_root, &default_root) {
+        games.extend(ingame::folders_in(&old_root));
+    }
+    let done = ingame::move_shots(&old_root, &new_root, &games);
+    // The new folder took the move (it's writable): it's the one from now on, even if some files
+    // stayed behind.
     ingame::set_shots_root(to.clone());
     {
         let mut l = st.lib.lock().unwrap();
         l.settings.screenshots_dir = to.clone();
         l.save(&st.dir)?;
     }
-    trail::note(format!("Screenshots: saved to {} now ({moved} moved)", if to.is_some() { "the player's folder" } else { "Pictures/RecompLauncher" }));
-    Ok(json!({ "path": new_root.to_string_lossy(), "custom": to.is_some(), "moved": moved }))
+    trail::note(format!("Screenshots: saved to {} now ({} moved, {} left behind)", if to.is_some() { "the player's folder" } else { "Pictures/RecompLauncher" }, done.moved, done.left));
+    Ok(json!({ "path": new_root.to_string_lossy(), "custom": to.is_some(), "moved": done.moved, "left": done.left, "old": old_root.to_string_lossy() }))
 }
 
 /// Linux: tools for the Wine prefix every Windows game here shares, for what a game's setup says
@@ -12219,10 +12235,6 @@ pub fn run() {
                     cloud::upload_pending(&h).await;
                 });
             }
-            // Screenshots show in the window straight from their folder (Pictures or the player's
-            // chosen folder). The folder itself is only made when the first screenshot is taken.
-            let _ = app.asset_protocol_scope().allow_directory(ingame::shots_root(), true);
-            let _ = app.asset_protocol_scope().allow_directory(ingame::default_shots_root(), true);
             // Covers and backgrounds the player picked, wherever the launcher keeps its data (the
             // portable data folder too, which the usual app data rule doesn't reach).
             {
