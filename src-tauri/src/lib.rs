@@ -8736,22 +8736,32 @@ fn overlay_state(app: AppHandle) -> Option<Value> {
 }
 
 const NOT_A_PROGRAM: &str = "That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).";
+// A Mac player has no .exe or Linux file to look for: a game there is an app.
+const NOT_A_PROGRAM_MAC: &str = "That isn't a program. Pick the one that starts the game (usually the game's app).";
+const DISC_IMAGE: &str = "That's your game's disc image or ROM, not the program that starts it. Pick the recomp's own program (usually an .exe in its folder); your copy of the game goes in its setup.";
+const DISC_IMAGE_MAC: &str = "That's your game's disc image or ROM, not the program that starts it. Pick the recomp's own program (usually its app); your copy of the game goes in its setup.";
 
 /// The program to start, picked by the player when the launcher's guess was wrong.
 /// A file picked as the game's program that can't be one: a disc image, an archive, a save, a
 /// picture. Why, for the player.
 pub(crate) fn not_a_program(p: &Path) -> Option<&'static str> {
+    not_a_program_on(p, assets::os_now())
+}
+
+fn not_a_program_on(p: &Path, os: &str) -> Option<&'static str> {
+    let not_a_program = if os == "macos" { NOT_A_PROGRAM_MAC } else { NOT_A_PROGRAM };
+    let disc_image = if os == "macos" { DISC_IMAGE_MAC } else { DISC_IMAGE };
     let ext = p.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
         "iso" | "img" | "mdf" | "nrg" | "gdi" | "pbp" | "cue" | "chd" | "cso" | "gcm" | "rvz" | "wbfs" | "wia" | "gcz" | "xci" | "nsp" | "nup" | "nca" | "wad" | "wux" | "wud" | "rpx" | "xex" | "xbe" | "elf" | "z64" | "n64" | "v64" | "sfc" | "smc" | "gba" | "nds" | "3ds" | "cia" | "pkg" =>
-            Some("That's your game's disc image or ROM, not the program that starts it. Pick the recomp's own program (usually an .exe in its folder); your copy of the game goes in its setup."),
+            Some(disc_image),
         "zip" | "7z" | "rar" | "gz" | "xz" | "tar" =>
             Some("That's a compressed file, not a program. Unpack it first, then pick the program inside."),
         "dmg" => Some("That's a disk image. Install the application from it, then choose the application."),
-        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" => Some(NOT_A_PROGRAM),
+        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" => Some(not_a_program),
         // Any other name (a console's eboot.bin, say): what's in it tells on a Mac, which starts
         // data through the shell. Windows and Linux refuse it themselves, and Play says so then.
-        _ => (cfg!(target_os = "macos") && macos::is_data(p)).then_some(NOT_A_PROGRAM),
+        _ => (cfg!(target_os = "macos") && macos::is_data(p)).then_some(not_a_program),
     }
 }
 
@@ -12427,6 +12437,34 @@ mod tests {
             // (back as a launcher starts, for any test after this one)
             super::UI_READY.store(false, Ordering::Relaxed);
         });
+    }
+
+    #[test]
+    fn a_mac_names_the_game_s_app_for_a_file_that_isn_t_a_program() {
+        let why = super::not_a_program_on(std::path::Path::new("Game/notes.txt"), "macos");
+        assert_eq!(why, Some("That isn't a program. Pick the one that starts the game (usually the game's app)."));
+    }
+
+    #[test]
+    fn windows_and_linux_keep_the_exe_and_appimage_wording() {
+        let old = Some("That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).");
+        for os in ["windows", "linux"] {
+            assert_eq!(super::not_a_program_on(std::path::Path::new("Game/notes.txt"), os), old, "{os}");
+        }
+    }
+
+    #[test]
+    fn a_mac_names_the_recomp_s_app_for_a_disc_image() {
+        let why = super::not_a_program_on(std::path::Path::new("Games/game.iso"), "macos");
+        assert_eq!(why, Some("That's your game's disc image or ROM, not the program that starts it. Pick the recomp's own program (usually its app); your copy of the game goes in its setup."));
+    }
+
+    #[test]
+    fn windows_and_linux_keep_the_exe_wording_for_a_disc_image() {
+        let old = Some("That's your game's disc image or ROM, not the program that starts it. Pick the recomp's own program (usually an .exe in its folder); your copy of the game goes in its setup.");
+        for os in ["windows", "linux"] {
+            assert_eq!(super::not_a_program_on(std::path::Path::new("Games/game.iso"), os), old, "{os}");
+        }
     }
 
     /// A recomp in a test folder with a save file at each of `files` (paths in its folder), and the
