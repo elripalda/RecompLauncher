@@ -2743,6 +2743,7 @@
  "That isn't a number.": "Αυτό δεν είναι αριθμός.",
  "That isn't a plugin file (it isn't a zip).": "Αυτό δεν είναι αρχείο plugin (δεν είναι zip).",
  "That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).": "Αυτό δεν είναι πρόγραμμα. Διάλεξε αυτό που ξεκινά το παιχνίδι (συνήθως ένα .exe, ή στο Linux το αρχείο χωρίς κατάληξη ή ένα .AppImage).",
+ "That isn't a program. Pick the one that starts the game (usually the game's app).": "Αυτό δεν είναι πρόγραμμα. Διάλεξε αυτό που ξεκινά το παιχνίδι (συνήθως την εφαρμογή του παιχνιδιού).",
  "That isn't a proxy address. Write it like http://127.0.0.1:7890 or socks5://host:1080.": "Αυτή δεν είναι διεύθυνση proxy. Γράψ' τη όπως http://127.0.0.1:7890 ή socks5://host:1080.",
  "That isn't a recomp.": "Αυτό δεν είναι recomp.",
  "That isn't a save copy.": "Αυτό δεν είναι αντίγραφο αποθήκευσης.",

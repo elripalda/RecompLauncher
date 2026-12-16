@@ -10189,6 +10189,7 @@ const TS_TEXT = [
   N_('That\'s your game\'s disc image or ROM, not the program that starts it. Pick the recomp\'s own program (usually an .exe in its folder); your copy of the game goes in its setup.'),
   N_('That\'s a compressed file, not a program. Unpack it first, then pick the program inside.'),
   N_('That isn\'t a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).'),
+  N_('That isn\'t a program. Pick the one that starts the game (usually the game\'s app).'),
   N_('That folder is empty. Pick the folder with your copy of the game.'),
   N_('That folder only has pictures, videos or documents in it. Pick the folder with your copy of the game.'),
   N_('Sign in first.'),
