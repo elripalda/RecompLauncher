@@ -4005,5 +4005,6 @@
  "How the games either side of the one in front are laid out": "앞에 있는 게임 양옆의 게임이 놓이는 방식",
  "Open|layout": "펼침",
  "Flat|layout": "평면",
- "Arc|layout": "아치"
+ "Arc|layout": "아치",
+ "Save Not Restored": "세이브를 복원하지 못했습니다"
 }
