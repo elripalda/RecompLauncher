@@ -4018,7 +4018,10 @@
  "Screenshots are saved in the usual folder again.": "截图已恢复保存到默认文件夹。",
  "Screenshots you take while playing go here.": "游玩时截取的截图会保存在这里。",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "游玩时截取的截图（F12 或 View + RB）的保存位置。",
- "Where screenshots you take while playing are saved": "游玩时截取的截图的保存位置",
  "Save Not Restored": "存档未恢复",
- "Game Not Started": "游戏未启动"
+ "Game Not Started": "游戏未启动",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 张截图无法移动，仍在 {folder} 中。",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "该文件夹里还有其他东西。请在其中新建一个只放截图的文件夹（例如 Screenshots），然后选择它。",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "那里是你的游戏所在位置。请在别处选择或新建一个只放截图的文件夹。",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} 张截图无法移动，仍在 {folder} 中。"
 }

@@ -4007,7 +4007,10 @@
  "Screenshots are saved in the usual folder again.": "As capturas de tela estão sendo salvas na pasta padrão novamente.",
  "Screenshots you take while playing go here.": "As capturas de tela tiradas enquanto você joga ficam aqui.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Onde as capturas de tela tiradas enquanto você joga (F12 ou View + RB) são salvas.",
- "Where screenshots you take while playing are saved": "Onde as capturas de tela tiradas enquanto você joga são salvas",
  "Save Not Restored": "Dados salvos não restaurados",
- "Game Not Started": "Jogo não iniciado"
+ "Game Not Started": "Jogo não iniciado",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 captura de tela não pôde ser movida. Ela continua em {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Essa pasta tem outras coisas também. Crie dentro dela uma pasta só para capturas, como Screenshots, e escolha essa.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "É aí que estão seus jogos. Escolha ou crie em outro lugar uma pasta só para capturas.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} capturas de tela não puderam ser movidas. Elas continuam em {folder}."
 }

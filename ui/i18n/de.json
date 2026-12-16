@@ -4017,7 +4017,10 @@
  "Screenshots are saved in the usual folder again.": "Screenshots werden wieder im gewohnten Ordner gespeichert.",
  "Screenshots you take while playing go here.": "Screenshots, die du beim Spielen machst, landen hier.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Wo Screenshots gespeichert werden, die du beim Spielen machst (F12 oder View + RB).",
- "Where screenshots you take while playing are saved": "Wo Screenshots gespeichert werden, die du beim Spielen machst",
  "Save Not Restored": "Spielstand nicht wiederhergestellt",
- "Game Not Started": "Spiel nicht gestartet"
+ "Game Not Started": "Spiel nicht gestartet",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 Screenshot konnte nicht verschoben werden. Er ist noch in {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "In diesem Ordner liegen noch andere Dinge. Erstelle darin einen Ordner nur für Screenshots, etwa Screenshots, und wähle ihn.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Dort sind deine Spiele. Wähle oder erstelle anderswo einen Ordner nur für Screenshots.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} Screenshots konnten nicht verschoben werden. Sie sind noch in {folder}."
 }

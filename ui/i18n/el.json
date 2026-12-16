@@ -3903,5 +3903,20 @@
  "{what}. Open Downloads.": "{what}. Άνοιξε τις Λήψεις.",
  "{who} ships their own setup file. Ask them to sign up as a developer and verify, so their name gets the tick.": "Ο developer {who} δίνει δικό του αρχείο ρύθμισης. Ζήτα του να εγγραφεί ως developer και να επαληθευτεί, ώστε το όνομά του να πάρει το τικ.",
  "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release, and to sign up as a developer and verify.": "Το repo του {who} έχει αρχείο ρύθμισης, αλλά τα releases του δεν το περιέχουν ακόμα. Ζήτα του να το προσθέσει στο επόμενο release και να εγγραφεί ως developer και να επαληθευτεί.",
- "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release.": "Το repo του {who} έχει αρχείο ρύθμισης, αλλά τα releases του δεν το περιέχουν ακόμα. Ζήτα του να το προσθέσει στο επόμενο release."
+ "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release.": "Το repo του {who} έχει αρχείο ρύθμισης, αλλά τα releases του δεν το περιέχουν ακόμα. Ζήτα του να το προσθέσει στο επόμενο release.",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 στιγμιότυπο δεν μπόρεσε να μεταφερθεί. Είναι ακόμα στο {folder}.",
+ "1 screenshot moved there. New ones go there too.": "1 στιγμιότυπο μεταφέρθηκε εκεί. Και τα νέα θα πηγαίνουν εκεί.",
+ "Change Folder": "Αλλαγή φακέλου",
+ "Choose a folder for your screenshots": "Διάλεξε φάκελο για τα στιγμιότυπά σου",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12, ή View + RB σε χειριστήριο, ενώ παίζεις. Αποθηκεύονται στο {folder}.",
+ "New screenshots go there from now on.": "Τα νέα στιγμιότυπα θα πηγαίνουν εκεί από τώρα.",
+ "Save screenshots in the usual folder again": "Αποθήκευση στιγμιότυπων ξανά στον συνηθισμένο φάκελο",
+ "Screenshots Folder": "Φάκελος στιγμιότυπων",
+ "Screenshots are saved in the usual folder again.": "Τα στιγμιότυπα αποθηκεύονται ξανά στον συνηθισμένο φάκελο.",
+ "Screenshots you take while playing go here.": "Εδώ πηγαίνουν τα στιγμιότυπα που τραβάς ενώ παίζεις.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Σε αυτόν τον φάκελο υπάρχουν κι άλλα πράγματα. Φτιάξε μέσα του έναν φάκελο μόνο για στιγμιότυπα, π.χ. Screenshots, και διάλεξε αυτόν.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Εκεί είναι τα παιχνίδια σου. Διάλεξε ή φτιάξε έναν φάκελο μόνο για στιγμιότυπα κάπου αλλού.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Πού αποθηκεύονται τα στιγμιότυπα που τραβάς ενώ παίζεις (F12 ή View + RB).",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} στιγμιότυπα δεν μπόρεσαν να μεταφερθούν. Είναι ακόμα στο {folder}.",
+ "{n} screenshots moved there. New ones go there too.": "{n} στιγμιότυπα μεταφέρθηκαν εκεί. Και τα νέα θα πηγαίνουν εκεί."
 }

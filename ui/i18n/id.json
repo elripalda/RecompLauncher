@@ -4017,7 +4017,10 @@
  "Screenshots are saved in the usual folder again.": "Tangkapan layar disimpan di folder biasa lagi.",
  "Screenshots you take while playing go here.": "Tangkapan layar yang Anda ambil saat bermain disimpan di sini.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Tempat tangkapan layar yang Anda ambil saat bermain (F12 atau View + RB) disimpan.",
- "Where screenshots you take while playing are saved": "Tempat tangkapan layar yang Anda ambil saat bermain disimpan",
  "Save Not Restored": "Simpanan tidak dipulihkan",
- "Game Not Started": "Game Tidak Dimulai"
+ "Game Not Started": "Game Tidak Dimulai",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Folder itu juga berisi hal lain. Buat folder khusus tangkapan layar di dalamnya, misalnya Screenshots, lalu pilih itu.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Di situ game-gamemu berada. Pilih atau buat folder khusus tangkapan layar di tempat lain.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}."
 }

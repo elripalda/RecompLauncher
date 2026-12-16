@@ -4018,7 +4018,10 @@
  "Screenshots are saved in the usual folder again.": "تُحفظ لقطات الشاشة في المجلد المعتاد مجددًا.",
  "Screenshots you take while playing go here.": "لقطات الشاشة التي تلتقطها أثناء اللعب تُحفظ هنا.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "المكان الذي تُحفظ فيه لقطات الشاشة التي تلتقطها أثناء اللعب (F12 أو View + RB).",
- "Where screenshots you take while playing are saved": "المكان الذي تُحفظ فيه لقطات الشاشة التي تلتقطها أثناء اللعب",
  "Save Not Restored": "لم تُستعَد الحفظة",
- "Game Not Started": "لم تبدأ اللعبة"
+ "Game Not Started": "لم تبدأ اللعبة",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "تعذّر نقل لقطة شاشة واحدة. لا تزال في {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "هذا المجلد يضم أشياء أخرى أيضًا. أنشئ داخله مجلدًا للقطات الشاشة فقط، مثل Screenshots، واختره.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "هنا توجد ألعابك. اختر أو أنشئ مجلدًا للقطات الشاشة فقط في مكان آخر.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "تعذّر نقل لقطتَي شاشة. لا تزالان في {folder}.|تعذّر نقل {n} لقطات شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}."
 }

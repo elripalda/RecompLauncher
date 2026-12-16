@@ -1017,6 +1017,7 @@ body.light .tv-tag{background:rgba(247,248,250,.72);color:#334155}
 .tv-ach-toast em{margin-left:18px;font-style:normal;font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
 .tv-ach-ok{margin:24px 0 0;font-size:20px}
 .tv-ach .tv-acts{margin-top:26px}
+.tv-acts.tv-shotdir{margin-bottom:28px}
 .tv-ach-ok{margin:-6px 0 4px;color:var(--gold);font-weight:600}
 body.light .tv-ach-ok{color:#8a6400}
 .tv-ach-ok{display:inline-block;padding:6px 10px;border-radius:12px}

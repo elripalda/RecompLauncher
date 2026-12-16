@@ -4138,7 +4138,10 @@
  "Screenshots are saved in the usual folder again.": "Ảnh chụp màn hình lại được lưu vào thư mục mặc định.",
  "Screenshots you take while playing go here.": "Ảnh chụp màn hình bạn chụp khi chơi sẽ được lưu tại đây.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Nơi lưu ảnh chụp màn hình bạn chụp khi đang chơi (F12 hoặc View + RB).",
- "Where screenshots you take while playing are saved": "Nơi lưu ảnh chụp màn hình bạn chụp khi đang chơi",
  "Save Not Restored": "Chưa khôi phục dữ liệu lưu",
- "Game Not Started": "Trò chơi chưa được khởi chạy"
+ "Game Not Started": "Trò chơi chưa được khởi chạy",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "Không chuyển được 1 ảnh chụp màn hình. Ảnh vẫn ở {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Thư mục đó còn chứa những thứ khác. Hãy tạo bên trong một thư mục chỉ dành cho ảnh chụp màn hình, như Screenshots, rồi chọn thư mục đó.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Đó là nơi chứa game của bạn. Hãy chọn hoặc tạo một thư mục chỉ dành cho ảnh chụp màn hình ở nơi khác.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "Không chuyển được {n} ảnh chụp màn hình. Các ảnh vẫn ở {folder}."
 }

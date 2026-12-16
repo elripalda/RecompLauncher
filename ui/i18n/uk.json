@@ -4018,7 +4018,10 @@
  "Screenshots are saved in the usual folder again.": "Скриншоти знову зберігаються у звичній теці.",
  "Screenshots you take while playing go here.": "Сюди зберігаються скриншоти, зроблені під час гри.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Куди зберігаються скриншоти, зроблені під час гри (F12 або View + RB).",
- "Where screenshots you take while playing are saved": "Куди зберігаються скриншоти, зроблені під час гри",
  "Save Not Restored": "Збереження не відновлено",
- "Game Not Started": "Гру не запущено"
+ "Game Not Started": "Гру не запущено",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 скриншот не вдалося перенести. Він досі в {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "У цій теці є й інші речі. Створіть у ній теку лише для скриншотів, наприклад Screenshots, і виберіть її.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Там ваші ігри. Виберіть або створіть теку лише для скриншотів деінде.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не вдалося перенести. Він досі в {folder}.|{n} скриншоти не вдалося перенести. Вони досі в {folder}.|{n} скриншотів не вдалося перенести. Вони досі в {folder}."
 }
