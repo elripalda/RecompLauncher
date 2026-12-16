@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>日本語</b> · <a href="README.vi.md">Tiếng Việt</a>
+  <a href="README.md">English</a> · <a href="README.el.md">Ελληνικά</a> · <b>日本語</b> · <a href="README.vi.md">Tiếng Việt</a>
 </p>
 
 > [!NOTE]
