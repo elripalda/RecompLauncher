@@ -6527,7 +6527,9 @@ fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSe
         if all.is_empty() {
             continue;
         }
-        let whole = profile_of(&st, &id, &g);
+        // Set up by the player, Play asks for nothing (see start_game_with_monitor_context), so no
+        // game waits for setup either.
+        let whole = if own_road(&st, &id, &g).is_some() { None } else { profile_of(&st, &id, &g) };
         let ready = all
             .iter()
             .map(|game| {

@@ -1405,12 +1405,18 @@ function poster(a, mine, inst, wide, w, rank, move, inPack) {
   return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(a.name)}</span>${pic(thumbOf(a.cover, Math.max(w || 0, tileThumb())), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
 }
 
+// One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
+// player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends none.
+function picksInMenu(a) {
+  if (a.menuPick) return true;
+  return !!a.parent && setUpByYou(a.parent);
+}
 // The line under one game of a recomp's tile: its setup still to do, that it's picked in the
 // recomp's own menu, or which recomp it's part of.
 function gameTileLine(a) {
   const g = S.library[a.id];
   if (g && g.ready === false) return `<span class="tl-setup">${esc(t('Set Up'))}</span>`;
-  if (a.menuPick) return `<span>${esc(t('Pick the game in its menu'))}</span>`;
+  if (picksInMenu(a)) return `<span>${esc(t('Pick the game in its menu'))}</span>`;
   return `<span>${esc(tf('Part of {name}', { name: a.parentName || (byId(a.parent) || {}).name || '' }))}</span>`;
 }
 // On one game's page: a pill naming the recomp it's part of and how many games that holds,
@@ -1421,7 +1427,7 @@ function partOfLine(a) {
   const n = gamesOf(a.parent, byId(a.parent)).length;
   const count = n ? `<em>${esc(tn(n, '1 game', '{n} games'))}</em>` : '';
   const pill = `<button type="button" class="ver-pill part-pill" data-act="open" data-id="${esc(a.parent)}">${LAYERS}<span>${esc(tf('Part of {name}', { name }))}</span>${count}</button>`;
-  const pick = a.menuPick ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : '';
+  const pick = picksInMenu(a) ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : '';
   return `<div class="part-of">${pill}${pick}</div>`;
 }
 // On a recomp's page: the games it includes, each a tile. One row when they fit, else rows

@@ -269,7 +269,8 @@ test('the tile line and the recomp\'s page: setup, menu pick, part of, and even 
   c.byId = (id) => c.ids.get(id);
   c.tile = (a) => `[${a.id}]`;
   c.LAYERS = '';
-  vm.runInContext(fn(app, 'gameTileLine') + fn(app, 'partOfLine') + fn(app, 'includesBox'), c);
+  c.setUpByYou = () => false;
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine') + fn(app, 'includesBox'), c);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow2'))", c), /Set Up/);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gowj'))", c), /Pick the game in its menu/);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow1'))", c), /Part of COGBox/);
@@ -284,6 +285,23 @@ test('the tile line and the recomp\'s page: setup, menu pick, part of, and even 
   vm.runInContext('addGameApps(ids)', c);
   assert.match(vm.runInContext("includesBox(byId('big'))", c), /--inc-cols:4/);
   assert.equal(vm.runInContext("includesBox(byId('cogbox--gow1'))", c), '');
+});
+
+test('with Easy Setup skipped, a game that has options of its own is picked in the recomp\'s menu', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids)', c);
+  c.byId = (id) => c.ids.get(id);
+  c.LAYERS = '';
+  c.setUpByYou = (id) => id === 'cogbox';
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine'), c);
+  assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow1'))", c), /Pick the game in its menu/);
+  assert.match(vm.runInContext("partOfLine(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
+});
+
+test('Big Picture\'s game page says the same as the tiles about the recomp\'s menu', () => {
+  assert.match(tv, /\$\{picksInMenu\(a\) \? `<span>\$\{esc\(t\('Pick the game in its menu when it starts\.'\)\)\}/);
+  assert.doesNotMatch(tv, /a\.menuPick/);
 });
 
 // Discover's catalog: COGBox with its four games, and a recomp of one game.
@@ -314,7 +332,8 @@ test('Discover counts a recomp\'s games as one recomp', () => {
 test('a game\'s page says which recomp it\'s part of and how many games that holds', () => {
   const c = discoverCtx();
   c.LAYERS = '';
-  vm.runInContext(fn(app, 'partOfLine'), c);
+  c.setUpByYou = () => false;
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'partOfLine'), c);
   const pill = vm.runInContext("partOfLine(byId('cogbox--gow1'))", c);
   assert.match(pill, /class="ver-pill part-pill"/);
   assert.match(pill, /Part of COGBox/);
