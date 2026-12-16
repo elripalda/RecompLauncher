@@ -8913,11 +8913,14 @@ async function setShotsFolder(path, el) {
   S.pictures = r.path;
   S.shots = {};
   S.allShots = null;
+  // Each game's shader preview is its latest screenshot, read from the old folder.
+  Object.keys(S.looks).forEach(forgetLooks);
   // Some files wouldn't move: the new folder is in use anyway, so say where the rest still are.
   if (r.left) toast(r.left === 1 ? tf('1 screenshot couldn\'t be moved. It\'s still in {folder}.', { folder: r.old }) : tf('{n} screenshots couldn\'t be moved. They\'re still in {folder}.', { n: r.left, folder: r.old }), true);
   else toast(!r.custom ? t('Screenshots are saved in the usual folder again.') : r.moved ? tn(r.moved, '1 screenshot moved there. New ones go there too.', '{n} screenshots moved there. New ones go there too.') : t('New screenshots go there from now on.'));
-  if (S.view === 'shots') await loadAllShots();
-  else if (S.view === 'game' && S.arg) await loadShots(S.arg);
+  // Read again wherever the player is: Back from Settings shows the Screenshots page as it was.
+  await loadAllShots();
+  if (S.view === 'game' && S.arg) await loadShots(S.arg);
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 }

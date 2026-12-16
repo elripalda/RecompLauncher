@@ -31,7 +31,12 @@ pub fn shots_root() -> PathBuf {
 
 fn safe_game_name(name: &str) -> String {
     let safe: String = name.chars().map(|c| if "<>:\"/\\|?*".contains(c) || c.is_control() { ' ' } else { c }).collect();
-    safe.trim().to_string()
+    let safe = safe.trim();
+    // "." or ".." would point at the screenshots folder itself or above it, not a game's folder.
+    if safe.chars().all(|c| c == '.') {
+        return String::new();
+    }
+    safe.to_string()
 }
 
 /// Where a game's screenshots go: <shots_root>\<game>.
@@ -39,10 +44,12 @@ pub fn shots_dir(name: &str) -> PathBuf {
     shots_root().join(safe_game_name(name))
 }
 
-fn unique_dest(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
+/// A name in `dir` no file has yet: the file's own, or "shot (1).png" and on. None when every one
+/// is taken, so nothing is ever written over.
+fn unique_dest(dir: &Path, name: &std::ffi::OsStr) -> Option<PathBuf> {
     let candidate = dir.join(name);
     if !candidate.exists() {
-        return candidate;
+        return Some(candidate);
     }
     let p = Path::new(name);
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("screenshot");
@@ -50,10 +57,10 @@ fn unique_dest(dir: &Path, name: &std::ffi::OsStr) -> PathBuf {
     for i in 1..10_000 {
         let next = dir.join(format!("{stem} ({i}).{ext}"));
         if !next.exists() {
-            return next;
+            return Some(next);
         }
     }
-    candidate
+    None
 }
 
 fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
@@ -120,7 +127,10 @@ pub fn move_shots(from_root: &Path, to_root: &Path, games: &[String]) -> Moved {
         }
         for file in shots {
             let Some(fname) = file.file_name() else { continue };
-            let target = unique_dest(&dst, fname);
+            let Some(target) = unique_dest(&dst, fname) else {
+                done.left += 1;
+                continue;
+            };
             match move_file(&file, &target) {
                 Ok(()) => done.moved += 1,
                 Err(_) => done.left += 1,
@@ -148,7 +158,9 @@ const IN_GAMES: &str = "That's where your games are. Pick or make a folder just 
 /// reach what's around them; a library or a game's folder is the games' own.
 pub fn root_refusal(p: &Path, own: &Path, libs: &[PathBuf], games: &[PathBuf]) -> Option<&'static str> {
     use crate::library::{inside, same_path, shared_folder};
-    if !p.is_absolute() {
+    // "." and ".." would slip past the checks below (D:\Games\..\Games is a library too).
+    let plain = p.components().all(|c| !matches!(c, std::path::Component::CurDir | std::path::Component::ParentDir));
+    if !p.is_absolute() || !plain {
         return Some("Pick folders, not names.");
     }
     if same_path(p, own) || inside(p, own) {
@@ -557,5 +569,27 @@ mod tests {
     #[test]
     fn root_refusal_refuses_a_name() {
         assert_eq!(refusal(Path::new("Screenshots")), Some("Pick folders, not names."));
+    }
+
+    #[test]
+    fn move_shots_skips_a_game_named_with_dots_only() {
+        let d = tmp("move-dots");
+        let from = d.join("old");
+        let to = d.join("new");
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::write(from.join("loose.png"), b"root").unwrap();
+        std::fs::write(d.join("above.png"), b"above").unwrap();
+
+        let done = move_shots(&from, &to, &["..".into(), ".".into()]);
+        assert_eq!(done, Moved::default());
+        assert!(from.join("loose.png").exists());
+        assert!(d.join("above.png").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn root_refusal_refuses_a_path_that_steps_back() {
+        let back = lib().join("..").join("Games");
+        assert_eq!(refusal(&back), Some("Pick folders, not names."));
     }
 }

@@ -10649,6 +10649,10 @@ fn saves_open_root(app: AppHandle, st: State<'_, App>) -> Res<()> {
 /// folder and are counted, so the player hears where they are.
 #[tauri::command(async)]
 fn screenshots_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
+    // One change at a time: two at once would both read the same old folder, and one would move
+    // the screenshots somewhere the other then leaves.
+    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
     let default_root = ingame::default_shots_root();
     let to = path.map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
     let to = if to.as_deref().is_some_and(|p| library::same_path(p, &default_root)) { None } else { to };
@@ -10658,33 +10662,36 @@ fn screenshots_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> 
         let games: Vec<String> = l.installed.values().map(|g| g.name.clone()).collect();
         (l.settings.all_libraries(), game_dirs, games)
     };
-    if let Some(p) = &to {
-        if let Some(why) = ingame::root_refusal(p, &st.dir, &libs, &game_dirs) {
-            return Err(Error::Msg(why.into()));
-        }
-        let probe = p.join(".recomplauncher-check");
-        if std::fs::create_dir_all(p).and_then(|_| std::fs::write(&probe, b"ok")).is_err() {
-            return Err(Error::Msg("The launcher can't write to that folder. Pick another one.".into()));
-        }
-        let _ = std::fs::remove_file(&probe);
+    if let Some(why) = to.as_deref().and_then(|p| ingame::root_refusal(p, &st.dir, &libs, &game_dirs)) {
+        return Err(Error::Msg(why.into()));
     }
     let old_root = ingame::shots_root();
     let new_root = to.clone().unwrap_or(default_root.clone());
+    // The usual folder too: Pictures can be read-only or gone, and then nothing should change.
+    let probe = new_root.join(".recomplauncher-check");
+    if std::fs::create_dir_all(&new_root).and_then(|_| std::fs::write(&probe, b"ok")).is_err() {
+        return Err(Error::Msg("The launcher can't write to that folder. Pick another one.".into()));
+    }
+    let _ = std::fs::remove_file(&probe);
+    // The choice is saved before anything moves: if it can't be, nothing has moved yet.
+    {
+        let mut l = st.lib.lock().unwrap();
+        let was = l.settings.screenshots_dir.clone();
+        l.settings.screenshots_dir = to.clone();
+        if let Err(e) = l.save(&st.dir) {
+            l.settings.screenshots_dir = was;
+            return Err(e.into());
+        }
+    }
+    ingame::set_shots_root(to.clone());
     // The usual folder is the launcher's own: every game's folder in it moves, uninstalled games'
     // too, so their screenshots are there again if they come back. A folder the player picked
     // may hold other things, so only installed games' folders move from it.
     if library::same_path(&old_root, &default_root) {
         games.extend(ingame::folders_in(&old_root));
     }
+    // Files that won't move stay where they were and are counted, so the player hears where.
     let done = ingame::move_shots(&old_root, &new_root, &games);
-    // The new folder took the move (it's writable): it's the one from now on, even if some files
-    // stayed behind.
-    ingame::set_shots_root(to.clone());
-    {
-        let mut l = st.lib.lock().unwrap();
-        l.settings.screenshots_dir = to.clone();
-        l.save(&st.dir)?;
-    }
     trail::note(format!("Screenshots: saved to {} now ({} moved, {} left behind)", if to.is_some() { "the player's folder" } else { "Pictures/RecompLauncher" }, done.moved, done.left));
     Ok(json!({ "path": new_root.to_string_lossy(), "custom": to.is_some(), "moved": done.moved, "left": done.left, "old": old_root.to_string_lossy() }))
 }

@@ -145,7 +145,7 @@ test('Big Picture Screenshots page has no Screenshots Folder button on Linux, Ma
 function shotsFolderContext(reply) {
   const calls = [];
   const c = vm.createContext({
-    S: { settings: {}, pictures: 'C:\\Pictures\\RecompLauncher', shots: { g1: ['x.png'] }, allShots: [{ path: 'x.png' }], view: 'shots', arg: null },
+    S: { settings: {}, pictures: 'C:\\Pictures\\RecompLauncher', shots: { g1: ['x.png'] }, allShots: [{ path: 'x.png' }], looks: { g1: { shot: 'C:\\Pictures\\RecompLauncher\\G\\x.png' } }, view: 'shots', arg: null },
     document: { body: { classList: { contains: () => false } } },
     t: (s) => s,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
@@ -153,6 +153,7 @@ function shotsFolderContext(reply) {
     invoke: async (cmd, args) => { calls.push([cmd, args]); return reply; },
     loadAllShots: async () => { calls.push(['loadAllShots']); },
     loadShots: async () => {},
+    forgetLooks: (id) => calls.push(['forgetLooks', id]),
     render: () => { calls.push(['render']); },
     toast: (msg, bad) => calls.push(['toast', msg, !!bad]),
     fail: (e) => { throw e; },
@@ -170,21 +171,29 @@ test('setShotsFolder updates state, clears caches, and reloads shots', async () 
   assert.equal(c.S.settings.screenshots_dir, 'D:\\Screens');
   assert.equal(c.S.pictures, 'D:\\Screens');
   assert.deepEqual(JSON.parse(JSON.stringify(c.S.shots)), {});
-  assert.deepEqual(calls()[1], ['toast', '2 screenshots moved there. New ones go there too.', false]);
-  assert.deepEqual(calls().slice(2), [['loadAllShots'], ['render']]);
+  assert.deepEqual(calls()[1], ['forgetLooks', 'g1']);
+  assert.deepEqual(calls()[2], ['toast', '2 screenshots moved there. New ones go there too.', false]);
+  assert.deepEqual(calls().slice(3), [['loadAllShots'], ['render']]);
 });
 
 test('setShotsFolder says how many stayed behind, and where, when some could not move', async () => {
   const { c, calls } = shotsFolderContext({ path: 'D:\\Screens', custom: true, moved: 5, left: 3, old: 'C:\\Pictures\\RecompLauncher' });
   await c.setShotsFolder('D:\\Screens');
   assert.equal(c.S.pictures, 'D:\\Screens');
-  assert.deepEqual(calls()[1], ['toast', "3 screenshots couldn't be moved. They're still in C:\\Pictures\\RecompLauncher.", true]);
+  assert.deepEqual(calls()[2], ['toast', "3 screenshots couldn't be moved. They're still in C:\\Pictures\\RecompLauncher.", true]);
+});
+
+test('setShotsFolder reads the screenshots again from any page', async () => {
+  const { c, calls } = shotsFolderContext({ path: 'D:\\Screens', custom: true, moved: 1, left: 0, old: 'C:\\Pictures\\RecompLauncher' });
+  c.S.view = 'settings';
+  await c.setShotsFolder('D:\\Screens');
+  assert.ok(calls().some((x) => x[0] === 'loadAllShots'));
 });
 
 test('setShotsFolder names the one screenshot that could not move', async () => {
   const { c, calls } = shotsFolderContext({ path: 'D:\\Screens', custom: true, moved: 0, left: 1, old: 'C:\\Pictures\\RecompLauncher' });
   await c.setShotsFolder('D:\\Screens');
-  assert.deepEqual(calls()[1], ['toast', "1 screenshot couldn't be moved. It's still in C:\\Pictures\\RecompLauncher.", true]);
+  assert.deepEqual(calls()[2], ['toast', "1 screenshot couldn't be moved. It's still in C:\\Pictures\\RecompLauncher.", true]);
 });
 
 test('every new screenshot folder text is in every language', () => {
