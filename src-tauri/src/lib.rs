@@ -10931,12 +10931,12 @@ async fn wait_for_ui() {
     }
 }
 
-/// Says why a shortcut didn't start its game. The window opens only then, and its page may still
-/// be loading: a toast sent before the page listens is lost, and the player sees RecompLauncher
-/// open with no reason given.
-async fn toast_when_ready(app: &AppHandle, msg: String) {
+/// Says why a shortcut didn't start its game, in a window the player closes (shortcutFailed in
+/// app.js). The launcher's window opens only then, and its page may still be loading: a message
+/// sent before the page listens is lost, and the player sees RecompLauncher open with no reason.
+async fn tell_when_ready(app: &AppHandle, msg: String) {
     when_ui_ready(|| {
-        let _ = app.emit("toast", msg);
+        let _ = app.emit("shortcut-failed", msg);
     })
     .await;
 }
@@ -11686,7 +11686,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
                 let sync = cloud::sync_quiet(&app, &id).await;
                 if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                     show_main(&app);
-                    toast_when_ready(&app, e.to_string()).await;
+                    tell_when_ready(&app, e.to_string()).await;
                 }
             });
         }
@@ -12199,7 +12199,7 @@ pub fn run() {
                         let sync = cloud::sync_quiet(&handle, &id).await;
                         if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
-                            toast_when_ready(&handle, e.to_string()).await;
+                            tell_when_ready(&handle, e.to_string()).await;
                         }
                     });
                 }
