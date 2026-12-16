@@ -6010,6 +6010,7 @@ const UI_LANGS: &[(&str, &[u8])] = &[
     ("ar", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-ar.json.z"))),
     ("de", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-de.json.z"))),
     ("en-GB", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-en-GB.json.z"))),
+    ("el", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-el.json.z"))),
     ("es-419", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-es-419.json.z"))),
     ("es", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-es.json.z"))),
     ("fr-CA", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-fr-CA.json.z"))),
