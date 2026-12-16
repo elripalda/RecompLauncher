@@ -4008,6 +4008,20 @@
  "Open|layout": "Aberto",
  "Flat|layout": "Plano",
  "Arc|layout": "Arco",
+ "1 screenshot moved there. New ones go there too.": "1 captura de ecrã foi movida para lá. As novas também vão para lá.",
+ "{n} screenshots moved there. New ones go there too.": "{n} capturas de ecrã foram movidas para lá. As novas também vão para lá.",
+ "Choose a folder for your screenshots": "Escolhe uma pasta para as tuas capturas de ecrã",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12, ou View + RB num comando, enquanto jogas. Ficam guardadas em {folder}.",
+ "New screenshots go there from now on.": "As novas capturas de ecrã passam a ir para lá.",
+ "Save screenshots in the usual folder again": "Voltar a guardar as capturas na pasta habitual",
+ "Screenshots Folder": "Pasta das Capturas de Ecrã",
+ "Screenshots are saved in the usual folder again.": "As capturas de ecrã voltam a ser guardadas na pasta habitual.",
+ "Screenshots you take while playing go here.": "As capturas de ecrã que tiras enquanto jogas ficam aqui.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Onde ficam guardadas as capturas de ecrã que tiras enquanto jogas (F12 ou View + RB).",
  "Save Not Restored": "Dados guardados não repostos",
- "Game Not Started": "Jogo não iniciado"
+ "Game Not Started": "Jogo não iniciado",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 captura de ecrã não pôde ser movida. Continua em {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Essa pasta tem outras coisas também. Cria lá dentro uma pasta só para capturas, como Screenshots, e escolhe-a.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "É aí que estão os teus jogos. Escolhe ou cria noutro sítio uma pasta só para capturas.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} capturas de ecrã não puderam ser movidas. Continuam em {folder}."
 }

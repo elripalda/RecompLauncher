@@ -1931,6 +1931,7 @@
           ${S.steam ? `<button type="button" class="tv-item" data-f data-key="s:steamremove" data-tvact="steamremove"><span class="k">${esc(t('Remove from Steam'))}<small>${esc(S.settings.steam_sync ? t('Takes out the games RecompLauncher put in Steam. Keep Steam in Sync turns off too.') : t('Takes out the games RecompLauncher put in Steam. Games you added yourself stay.'))}</small></span><span class="tv-pill">${esc(t('Remove All'))}</span></button>` : ''}
           <button type="button" class="tv-item" data-f data-key="s:storage" data-tvact="storage"><span class="k">${esc(t('Storage'))}<small>${esc(t('How much room each game takes, and uninstalling'))}</small></span>${svg('chevR', 30)}</button>
           <button type="button" class="tv-item" data-f data-key="s:saves" data-tvact="saves"><span class="k">${esc(t('Saves'))}<small>${esc(t('Every game\'s save copies, to restore an older one'))}</small></span>${svg('chevR', 30)}</button>
+          ${S.os !== 'windows' ? '' : (() => { const dir = S.pictures || S.settings.screenshots_dir || ''; return `<button type="button" class="tv-item" data-f data-key="s:shotsdir" data-tvact="shotsdir" data-val="${esc(dir)}"><span class="k">${esc(t('Screenshots Folder'))}<small>${esc(dir)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`; })()}
           ${head(t('Networking'))}
           ${hideNameItem()}
           ${head(t('Controller'))}
@@ -3991,6 +3992,15 @@
       case 'steamremove': sfx('select'); if (window.steamRemoveAll) await window.steamRemoveAll(); return draw(true);
       case 'moveto': sfx('open'); return moveListing(id, el.dataset.to).then(() => { if (TV.view === 'game' && TV.arg === id) { TV.arg = el.dataset.to; draw(true); } });
       case 'saves': sfx('open'); TV.savesAll = null; return go('saves');
+      case 'shotsdir': {
+        sfx('open');
+        const dir = S.pictures || S.settings.screenshots_dir || '';
+        return sheet(t('Screenshots Folder'), [
+          { label: t('Change'), sub: t('Choose a folder for your screenshots'), icon: 'folder', run: () => window.pickShotsFolder && window.pickShotsFolder() },
+          ...(S.settings.screenshots_dir ? [{ label: t('Use Default'), sub: t('Save screenshots in the usual folder again'), icon: 'refresh', run: () => window.setShotsFolder && window.setShotsFolder(null) }] : []),
+          { label: t('Open the folder'), sub: dir, icon: 'openfolder', run: () => invoke('open_shots', { id: null }).catch(fail) },
+        ]);
+      }
       case 'gsaves': return go('gsaves', id);
       case 'stor': {
         const g = S.library[id];

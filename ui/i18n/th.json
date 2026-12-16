@@ -4008,6 +4008,20 @@
  "Open|layout": "แบบเปิด",
  "Flat|layout": "แบบแบน",
  "Arc|layout": "แบบโค้ง",
+ "1 screenshot moved there. New ones go there too.": "ย้ายภาพหน้าจอ 1 ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
+ "{n} screenshots moved there. New ones go there too.": "ย้ายภาพหน้าจอ {n} ภาพไปที่นั่นแล้ว ภาพใหม่ก็จะไปเก็บที่นั่นด้วย",
+ "Choose a folder for your screenshots": "เลือกโฟลเดอร์สำหรับภาพหน้าจอของคุณ",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "กด F12 หรือ View + RB บนคอนโทรลเลอร์ระหว่างเล่น ภาพจะถูกเก็บไว้ใน {folder}",
+ "New screenshots go there from now on.": "ภาพหน้าจอใหม่จะไปเก็บที่นั่นตั้งแต่นี้เป็นต้นไป",
+ "Save screenshots in the usual folder again": "บันทึกภาพหน้าจอลงในโฟลเดอร์ปกติอีกครั้ง",
+ "Screenshots Folder": "โฟลเดอร์ภาพหน้าจอ",
+ "Screenshots are saved in the usual folder again.": "ภาพหน้าจอถูกบันทึกในโฟลเดอร์ปกติอีกครั้งแล้ว",
+ "Screenshots you take while playing go here.": "ภาพหน้าจอที่คุณถ่ายระหว่างเล่นจะถูกเก็บไว้ที่นี่",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "ตำแหน่งที่บันทึกภาพหน้าจอที่คุณถ่ายระหว่างเล่น (F12 หรือ View + RB)",
  "Save Not Restored": "ไม่ได้กู้คืนเซฟ",
- "Game Not Started": "เกมไม่ได้เริ่ม"
+ "Game Not Started": "เกมไม่ได้เริ่ม",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "ย้ายภาพหน้าจอ 1 ภาพไม่ได้ ยังอยู่ใน {folder}",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "โฟลเดอร์นั้นมีของอย่างอื่นอยู่ด้วย สร้างโฟลเดอร์สำหรับภาพหน้าจอโดยเฉพาะไว้ข้างใน เช่น Screenshots แล้วเลือกโฟลเดอร์นั้น",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "ที่นั่นคือที่เก็บเกมของคุณ เลือกหรือสร้างโฟลเดอร์สำหรับภาพหน้าจอโดยเฉพาะไว้ที่อื่น",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "ย้ายภาพหน้าจอ {n} ภาพไม่ได้ ยังอยู่ใน {folder}"
 }

@@ -4008,6 +4008,20 @@
  "Open|layout": "Open",
  "Flat|layout": "Plat",
  "Arc|layout": "Boog",
+ "1 screenshot moved there. New ones go there too.": "1 screenshot is daarheen verplaatst. Nieuwe komen daar ook terecht.",
+ "{n} screenshots moved there. New ones go there too.": "{n} screenshots zijn daarheen verplaatst. Nieuwe komen daar ook terecht.",
+ "Choose a folder for your screenshots": "Kies een map voor je screenshots",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "F12, of View + RB op een controller, tijdens het spelen. Ze worden bewaard in {folder}.",
+ "New screenshots go there from now on.": "Nieuwe screenshots komen vanaf nu daar terecht.",
+ "Save screenshots in the usual folder again": "Screenshots weer in de gebruikelijke map opslaan",
+ "Screenshots Folder": "Screenshotsmap",
+ "Screenshots are saved in the usual folder again.": "Screenshots worden weer in de gebruikelijke map opgeslagen.",
+ "Screenshots you take while playing go here.": "Screenshots die je tijdens het spelen maakt komen hier terecht.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Waar screenshots die je tijdens het spelen maakt (F12 of View + RB) worden opgeslagen.",
  "Save Not Restored": "Opslag niet teruggezet",
- "Game Not Started": "Game niet gestart"
+ "Game Not Started": "Game niet gestart",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 screenshot kon niet worden verplaatst. Hij staat nog in {folder}.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Die map bevat ook andere dingen. Maak er een map in alleen voor screenshots, zoals Screenshots, en kies die.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Daar staan je games. Kies of maak ergens anders een map alleen voor screenshots.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} screenshots konden niet worden verplaatst. Ze staan nog in {folder}."
 }

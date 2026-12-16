@@ -4008,6 +4008,20 @@
  "Open|layout": "Açık",
  "Flat|layout": "Düz",
  "Arc|layout": "Yay",
+ "1 screenshot moved there. New ones go there too.": "1 ekran görüntüsü oraya taşındı. Yenileri de oraya gidecek.",
+ "{n} screenshots moved there. New ones go there too.": "{n} ekran görüntüsü oraya taşındı. Yenileri de oraya gidecek.",
+ "Choose a folder for your screenshots": "Ekran görüntüleriniz için bir klasör seçin",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "Oynarken F12 veya oyun kumandasında View + RB. {folder} klasöründe saklanır.",
+ "New screenshots go there from now on.": "Bundan sonra yeni ekran görüntüleri oraya gidecek.",
+ "Save screenshots in the usual folder again": "Ekran görüntülerini yeniden her zamanki klasöre kaydet",
+ "Screenshots Folder": "Ekran Görüntüsü Klasörü",
+ "Screenshots are saved in the usual folder again.": "Ekran görüntüleri yeniden her zamanki klasöre kaydediliyor.",
+ "Screenshots you take while playing go here.": "Oynarken aldığınız ekran görüntüleri buraya kaydedilir.",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "Oynarken aldığınız ekran görüntülerinin (F12 veya View + RB) kaydedildiği yer.",
  "Save Not Restored": "Kayıt geri yüklenmedi",
- "Game Not Started": "Oyun Başlatılmadı"
+ "Game Not Started": "Oyun Başlatılmadı",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1 ekran görüntüsü taşınamadı. Hâlâ {folder} içinde.",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Bu klasörde başka şeyler de var. İçinde yalnızca ekran görüntüleri için bir klasör oluşturun (ör. Screenshots) ve onu seçin.",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Oyunlarınız orada. Başka bir yerde yalnızca ekran görüntüleri için bir klasör seçin ya da oluşturun.",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} ekran görüntüsü taşınamadı. Hâlâ {folder} içindeler."
 }

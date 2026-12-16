@@ -342,6 +342,9 @@ pub struct Settings {
     /// A folder the player picked for the copies of their saves (none: the launcher's own).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_dir: Option<PathBuf>,
+    /// A folder the player picked for screenshots (none: Pictures\RecompLauncher).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshots_dir: Option<PathBuf>,
     /// TV mode's size: "small", "medium" or "large" (empty: picked from the screen).
     #[serde(default)]
     pub tv_size: String,
@@ -473,6 +476,7 @@ impl Default for Settings {
             notify_owned: false,
             backup_before_update: true,
             save_dir: None,
+            screenshots_dir: None,
             tv_size: String::new(),
             tv_monitor: String::new(),
             sounds: true,
@@ -1071,6 +1075,16 @@ mod tests {
         assert_eq!((g.id.as_str(), g.tag.as_str()), ("game", "v1"));
         let again = serde_json::to_value(g).unwrap();
         assert!(again.get("boot_hash").is_none() && again.get("one_road").is_none());
+    }
+
+    #[test]
+    fn screenshots_dir_defaults_to_none_and_roundtrips_when_set() {
+        assert!(super::Settings::default().screenshots_dir.is_none());
+        let old: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(old.screenshots_dir.is_none());
+        let custom: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","screenshots_dir":"D:\\Shots"}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&custom).unwrap()).unwrap();
+        assert_eq!(restored.screenshots_dir, Some(std::path::PathBuf::from("D:\\Shots")));
     }
 
     #[test]

@@ -4008,6 +4008,20 @@
  "Open|layout": "オープン",
  "Flat|layout": "フラット",
  "Arc|layout": "アーチ",
+ "1 screenshot moved there. New ones go there too.": "1枚のスクリーンショットをそこに移動しました。新しいものもそこに保存されます。",
+ "{n} screenshots moved there. New ones go there too.": "{n}枚のスクリーンショットをそこに移動しました。新しいものもそこに保存されます。",
+ "Choose a folder for your screenshots": "スクリーンショットの保存先フォルダーを選択",
+ "F12, or View + RB on a controller, while you play. They're kept in {folder}.": "プレイ中に F12 を押すか、コントローラーで View + RB を押します。{folder} に保存されます。",
+ "New screenshots go there from now on.": "これからは新しいスクリーンショットもそこに保存されます。",
+ "Save screenshots in the usual folder again": "スクリーンショットを元のフォルダーに保存し直す",
+ "Screenshots Folder": "スクリーンショットフォルダー",
+ "Screenshots are saved in the usual folder again.": "スクリーンショットは元のフォルダーに保存されるようになりました。",
+ "Screenshots you take while playing go here.": "プレイ中に撮ったスクリーンショットはここに保存されます。",
+ "Where screenshots you take while playing (F12 or View + RB) are saved.": "プレイ中に撮ったスクリーンショット (F12 または View + RB) の保存先。",
  "Save Not Restored": "セーブは復元されませんでした",
- "Game Not Started": "ゲームを開始できませんでした"
+ "Game Not Started": "ゲームを開始できませんでした",
+ "1 screenshot couldn't be moved. It's still in {folder}.": "1枚のスクリーンショットを移動できませんでした。{folder} に残っています。",
+ "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "そのフォルダーにはほかのものも入っています。中にスクリーンショット専用のフォルダー（Screenshots など）を作って、それを選んでください。",
+ "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "そこはゲームの場所です。スクリーンショット専用のフォルダーを別の場所で選ぶか作ってください。",
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n}枚のスクリーンショットを移動できませんでした。{folder} に残っています。"
 }
