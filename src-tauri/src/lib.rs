@@ -3756,7 +3756,9 @@ fn start_game_with_monitor_context(
         had
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
-    if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
+    // Set up by the player (Easy Setup skipped, or a program they picked), Play sends none of them,
+    // as it sends no start.args: the recomp's own launcher opens and the player picks the game there.
+    if let Some(pk) = pick.as_ref().filter(|_| !picked_once && !own_road) {
         let no_files = BTreeMap::new();
         let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
         // A Windows program under Proton is given its files as Windows paths, as start.args are.
