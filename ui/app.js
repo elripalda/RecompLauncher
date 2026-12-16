@@ -10187,6 +10187,7 @@ const TS_TEXT = [
   N_('Its Linux build needs a newer Linux'),
   N_('It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game\'s page, or update your system.'),
   N_('That\'s your game\'s disc image or ROM, not the program that starts it. Pick the recomp\'s own program (usually an .exe in its folder); your copy of the game goes in its setup.'),
+  N_('That\'s your game\'s disc image or ROM, not the program that starts it. Pick the recomp\'s own program (usually its app); your copy of the game goes in its setup.'),
   N_('That\'s a compressed file, not a program. Unpack it first, then pick the program inside.'),
   N_('That isn\'t a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).'),
   N_('That isn\'t a program. Pick the one that starts the game (usually the game\'s app).'),
