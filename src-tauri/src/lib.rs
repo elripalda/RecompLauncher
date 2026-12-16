@@ -3756,16 +3756,8 @@ fn start_game_with_monitor_context(
         had
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
-    // Set up by the player (Easy Setup skipped, or a program they picked), Play sends none of them,
-    // as it sends no start.args: the recomp's own launcher opens and the player picks the game there.
-    if let Some(pk) = pick.as_ref().filter(|_| !picked_once && !own_road) {
-        let no_files = BTreeMap::new();
-        let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
-        // A Windows program under Proton is given its files as Windows paths, as start.args are.
-        let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
-        // {game} in its options is the player's copy, as in start.args.
-        let copy = prof.as_ref().and_then(|p| p.handed(inputs::main_path(p, &g).as_deref()));
-        games::add_args(&mut args, &pk.game, &g.path, copy.as_deref(), paths, wine);
+    if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
+        args.extend(picked_game_args(&pk.game, &g, prof.as_ref(), &exe, own_road));
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
     // else's below, so what they typed wins.
@@ -8336,6 +8328,24 @@ fn set_setup_mode(st: State<'_, App>, id: String, mode: library::SetupMode) -> R
 fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
     let picked = player_program(st, id, g);
     (picked.is_some() || player_sets_up(st, id)).then_some(picked)
+}
+
+/// What Play adds for the game picked in a recomp that carries several: its options, filled in as
+/// start.args are. On the player's own road (Easy Setup skipped, or a program they picked) none of
+/// them, as no start.args go either: the recomp's own launcher opens and the player picks the game.
+fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Profile>, exe: &Path, own_road: bool) -> Vec<String> {
+    if own_road {
+        return vec![];
+    }
+    let no_files = BTreeMap::new();
+    let paths = prof.map_or(&no_files, |p| &p.input_paths);
+    // A Windows program under Proton is given its files as Windows paths, as start.args are.
+    let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+    // {game} in its options is the player's copy, as in start.args.
+    let copy = prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref()));
+    let mut args = vec![];
+    games::add_args(&mut args, game, &g.path, copy.as_deref(), paths, wine);
+    args
 }
 
 /// Skip Easy Setup: the program the player picked, or the release's own, as it is.
