@@ -1,4 +1,5 @@
-// The launcher in the player's language: the same 24 as recomplauncher.com, the same way.
+// The launcher in the player's language: the 24 of recomplauncher.com, the same way, plus Greek.
+// The site has no Greek yet, so words it translates (Home info boxes) show as typed for Greek players.
 // Every English text in the window goes through t(), tf() or tn(); i18n/<code>.json holds a
 // language's {"English": "translation"}. tools/launcher-i18n.py lists what's left to translate.
 (() => {
