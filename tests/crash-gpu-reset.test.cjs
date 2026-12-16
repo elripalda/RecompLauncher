@@ -32,6 +32,23 @@ test('a Vulkan log line saying the device was lost is a driver reset', () => {
   assert.ok(gpuReset().test('[host] vk: device lost: heap 0 usage 512 MB'));
 });
 
+// -4 is VK_ERROR_DEVICE_LOST's number: some runtimes print only that after the call that failed (#1524, #144).
+test('a Vulkan call that failed with -4 is a driver reset', () => {
+  assert.ok(gpuReset().test('FATAL: vk: vkQueueSubmit2 of value 97443 failed (-4)'));
+});
+
+test('a Vulkan call that failed with -4 after a colon is a driver reset', () => {
+  assert.ok(gpuReset().test('deferred vkQueueSubmit failed: -4, tick=49'));
+});
+
+test('a Vulkan call that failed with another number is not a driver reset', () => {
+  assert.ok(!gpuReset().test('vkQueueSubmit failed: -2'));
+});
+
+test('a call that isn\'t Vulkan\'s failing with -4 is not a driver reset', () => {
+  assert.ok(!gpuReset().test('read failed: -4'));
+});
+
 test('a lost audio device is not a driver reset', () => {
   assert.ok(!gpuReset().test('audio: device lost, reopening'));
 });
