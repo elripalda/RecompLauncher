@@ -173,7 +173,7 @@ fn a_data_file_cant_be_picked_as_the_program() {
     lib.installed.insert("hopper".into(), game(&d, Some(PathBuf::from("hopper.exe"))));
     let st = tests::app_in(&d, lib);
     let why = set_program(&st, "hopper", &data.to_string_lossy()).unwrap_err().to_string();
-    assert_eq!(why, NOT_A_PROGRAM);
+    assert_eq!(why, NOT_A_PROGRAM_MAC);
     let kept = st.lib.lock().unwrap().installed["hopper"].exe.clone();
     assert_eq!(kept, Some(PathBuf::from("hopper.exe")));
     let _ = std::fs::remove_dir_all(&d);
