@@ -4005,5 +4005,6 @@
  "How the games either side of the one in front are laid out": "วิธีจัดวางเกมทั้งสองข้างของเกมที่อยู่ด้านหน้า",
  "Open|layout": "แบบเปิด",
  "Flat|layout": "แบบแบน",
- "Arc|layout": "แบบโค้ง"
+ "Arc|layout": "แบบโค้ง",
+ "Save Not Restored": "ไม่ได้กู้คืนเซฟ"
 }

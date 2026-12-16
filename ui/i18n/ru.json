@@ -4006,5 +4006,6 @@
  "How the games either side of the one in front are laid out": "Как расположены игры по обе стороны от передней",
  "Open|layout": "Открытый",
  "Flat|layout": "Плоский",
- "Arc|layout": "Дуга"
+ "Arc|layout": "Дуга",
+ "Save Not Restored": "Сохранение не восстановлено"
 }

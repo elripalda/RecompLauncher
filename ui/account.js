@@ -1095,6 +1095,26 @@ async function playWithoutCloud(id, r) {
   return true;
 }
 
+// Puts a save copy back, for the Restore buttons on the desktop, in Big Picture and on the phone.
+// A restore that didn't happen (the save there now couldn't be copied first, a folder that can't be
+// written) gets failedWindow, not a toast.
+async function restoreSave(id, name, v) {
+  try { await invoke('saves_restore', { id, name, v }); } catch (e) { return failedWindow(t('Save Not Restored'), e); }
+  toast(t('That save is back in place.'));
+}
+// Something that didn't happen and that the player should read why, said in a window, not a toast:
+// it's rare and matters. The core's error says what happened on its first line and the system's
+// reason on the lines after. OK only closes it; nothing is tried again.
+function failedWindow(title, e) {
+  const message = String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
+  const lines = message.split('\n').filter(Boolean).map((l) => t(l));
+  const said = lines[0] || '';
+  const why = lines.slice(1);
+  const text = `<p>${esc(said)}</p>${why.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}`;
+  const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(said)}</p>${why.map((l) => `<p class="tv-sreq-p dim">${esc(l)}</p>`).join('')}`;
+  return ask(title, text, [{ label: t('OK'), icon: 'check', v: 'ok', main: true, focus: true }], false, tvHead);
+}
+
 async function pickCloudSave(id, { local, cloud }) {
   const v = await chooseSave(local, cloud);
   if (v !== 'local' && v !== 'cloud') return false;
@@ -1279,7 +1299,7 @@ window.accountAct = async (act, el) => {
       const v = await ask(t('Restore this save?'), `<p>${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>`,
         [{ label: t('Cancel'), v: null }, { label: t('Restore'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
-      try { await invoke('saves_restore', { id, name: el.dataset.name || null, v: el.dataset.v || null }); toast(t('That save is back in place.')); } catch (e) { fail(e); }
+      await restoreSave(id, el.dataset.name || null, el.dataset.v || null);
       return loadSaves(id);
     }
   }
