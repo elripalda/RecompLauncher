@@ -10930,6 +10930,21 @@ async fn wait_for_ui() {
         waited += 20;
     }
 }
+
+/// Says why a shortcut didn't start its game, in a window the player closes (shortcutFailed in
+/// app.js). The launcher's window opens only then, and its page may still be loading: a message
+/// sent before the page listens is lost, and the player sees RecompLauncher open with no reason.
+async fn tell_when_ready(app: &AppHandle, msg: String) {
+    when_ui_ready(|| {
+        let _ = app.emit("shortcut-failed", msg);
+    })
+    .await;
+}
+
+async fn when_ui_ready(then: impl FnOnce()) {
+    wait_for_ui().await;
+    then();
+}
 // Whether the last Play came from Big Picture mode, for RECOMPLAUNCHER_MODE.
 static BIG_PICTURE: AtomicBool = AtomicBool::new(false);
 /// This PC is a handheld (worked out once at start).
@@ -11671,7 +11686,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
                 let sync = cloud::sync_quiet(&app, &id).await;
                 if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                     show_main(&app);
-                    let _ = app.emit("toast", e.to_string());
+                    tell_when_ready(&app, e.to_string()).await;
                 }
             });
         }
@@ -12184,7 +12199,7 @@ pub fn run() {
                         let sync = cloud::sync_quiet(&handle, &id).await;
                         if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
-                            let _ = handle.emit("toast", e.to_string());
+                            tell_when_ready(&handle, e.to_string()).await;
                         }
                     });
                 }
@@ -12389,6 +12404,26 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_shortcut_s_error_waits_for_the_page_to_listen() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let said = Arc::new(AtomicBool::new(false));
+        let said2 = said.clone();
+        rt.block_on(async move {
+            super::UI_READY.store(false, Ordering::Relaxed);
+            let waiting = tokio::spawn(super::when_ui_ready(move || said2.store(true, Ordering::Relaxed)));
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            assert!(!said.load(Ordering::Relaxed), "said before the page was ready");
+            super::UI_READY.store(true, Ordering::Relaxed);
+            waiting.await.unwrap();
+            assert!(said.load(Ordering::Relaxed));
+            // (back as a launcher starts, for any test after this one)
+            super::UI_READY.store(false, Ordering::Relaxed);
+        });
+    }
+
     /// A recomp in a test folder with a save file at each of `files` (paths in its folder), and the
     /// launcher's folder its copies go to.
     fn uninstall_saves_case(name: &str, files: &[&str]) -> (std::path::PathBuf, std::path::PathBuf, super::Installed) {

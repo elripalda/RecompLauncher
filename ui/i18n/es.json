@@ -4006,5 +4006,6 @@
  "Open|layout": "Abierto",
  "Flat|layout": "Plano",
  "Arc|layout": "Arco",
- "Save Not Restored": "Partida no restaurada"
+ "Save Not Restored": "Partida no restaurada",
+ "Game Not Started": "El juego no se inició"
 }

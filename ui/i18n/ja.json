@@ -4006,5 +4006,6 @@
  "Open|layout": "オープン",
  "Flat|layout": "フラット",
  "Arc|layout": "アーチ",
- "Save Not Restored": "セーブは復元されませんでした"
+ "Save Not Restored": "セーブは復元されませんでした",
+ "Game Not Started": "ゲームを開始できませんでした"
 }
