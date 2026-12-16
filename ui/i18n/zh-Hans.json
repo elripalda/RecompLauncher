@@ -4018,5 +4018,7 @@
  "Screenshots are saved in the usual folder again.": "截图已恢复保存到默认文件夹。",
  "Screenshots you take while playing go here.": "游玩时截取的截图会保存在这里。",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "游玩时截取的截图（F12 或 View + RB）的保存位置。",
- "Where screenshots you take while playing are saved": "游玩时截取的截图的保存位置"
+ "Where screenshots you take while playing are saved": "游玩时截取的截图的保存位置",
+ "Save Not Restored": "存档未恢复",
+ "Game Not Started": "游戏未启动"
 }

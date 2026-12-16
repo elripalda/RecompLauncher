@@ -8602,6 +8602,13 @@ function libraryUnreadNotice(f) {
   ask(title, body, [{ label: t('OK'), icon: 'check', v: 'ok', main: true }], null, `<h2>${esc(title)}</h2>${body}`);
 }
 
+// A shortcut couldn't start its game (a save conflict, setup still needed, files missing): said in
+// a window the player closes with OK, not a toast that may be gone before they look. The same
+// window as a restore that failed (failedWindow in account.js).
+function shortcutFailed(msg) {
+  return failedWindow(t('Game Not Started'), msg);
+}
+
 function updateFailedModal(f) {
   if (document.body.classList.contains('tv-on') || $('.scrim')) { setTimeout(() => updateFailedModal(f), 4000); return; }
   // Twice from the same file: it's the file, not the PC. It isn't offered again; a fixed one is.
@@ -11626,6 +11633,7 @@ T.event.listen('goto', ({ payload: p }) => {
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
 T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
+T.event.listen('shortcut-failed', ({ payload }) => shortcutFailed(payload));
 // A link from the website: recomplauncher://game/<id> opens that game's page, once the catalog is
 // in and the first-time setup is done. A game the catalog doesn't have: Discover, with a word on why.
 // recomplauncher://launch/<id>, install/<id> and uninstall/<id> open the page too, then ask. They

@@ -4018,5 +4018,7 @@
  "Screenshots are saved in the usual folder again.": "Скриншоти знову зберігаються у звичній теці.",
  "Screenshots you take while playing go here.": "Сюди зберігаються скриншоти, зроблені під час гри.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Куди зберігаються скриншоти, зроблені під час гри (F12 або View + RB).",
- "Where screenshots you take while playing are saved": "Куди зберігаються скриншоти, зроблені під час гри"
+ "Where screenshots you take while playing are saved": "Куди зберігаються скриншоти, зроблені під час гри",
+ "Save Not Restored": "Збереження не відновлено",
+ "Game Not Started": "Гру не запущено"
 }

@@ -2692,7 +2692,7 @@
       case 'restore-go':
         buzz('ok');
         closeSheet();
-        try { await invoke('saves_restore', { id, name: b.dataset.name || null, v: b.dataset.v || null }); toast(t('That save is back in place.')); } catch (err) { fail(err); }
+        await restoreSave(id, b.dataset.name || null, b.dataset.v || null);
         S.savesAll = null;
         return refresh();
       case 'backup':

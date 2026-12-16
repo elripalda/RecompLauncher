@@ -4006,5 +4006,7 @@
  "Screenshots are saved in the usual folder again.": "Las capturas se guardan de nuevo en la carpeta habitual.",
  "Screenshots you take while playing go here.": "Las capturas que tomas mientras juegas se guardan aquí.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Dónde se guardan las capturas que tomas mientras juegas (F12 o View + RB).",
- "Where screenshots you take while playing are saved": "Dónde se guardan las capturas que tomas mientras juegas"
+ "Where screenshots you take while playing are saved": "Dónde se guardan las capturas que tomas mientras juegas",
+ "Save Not Restored": "No se restauró la partida",
+ "Game Not Started": "El juego no se inició"
 }

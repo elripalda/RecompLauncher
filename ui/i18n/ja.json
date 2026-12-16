@@ -4017,5 +4017,7 @@
  "Screenshots are saved in the usual folder again.": "スクリーンショットは元のフォルダーに保存されるようになりました。",
  "Screenshots you take while playing go here.": "プレイ中に撮ったスクリーンショットはここに保存されます。",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "プレイ中に撮ったスクリーンショット (F12 または View + RB) の保存先。",
- "Where screenshots you take while playing are saved": "プレイ中に撮ったスクリーンショットの保存先"
+ "Where screenshots you take while playing are saved": "プレイ中に撮ったスクリーンショットの保存先",
+ "Save Not Restored": "セーブは復元されませんでした",
+ "Game Not Started": "ゲームを開始できませんでした"
 }

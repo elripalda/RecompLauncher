@@ -6010,6 +6010,7 @@ const UI_LANGS: &[(&str, &[u8])] = &[
     ("ar", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-ar.json.z"))),
     ("de", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-de.json.z"))),
     ("en-GB", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-en-GB.json.z"))),
+    ("el", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-el.json.z"))),
     ("es-419", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-es-419.json.z"))),
     ("es", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-es.json.z"))),
     ("fr-CA", include_bytes!(concat!(env!("OUT_DIR"), "/i18n-fr-CA.json.z"))),
@@ -8287,12 +8288,13 @@ fn python_here() -> Option<(PathBuf, Vec<&'static str>)> {
 }
 
 /// The program the player picked in the game's settings, when the game's setup file starts another
-/// one: a moved game, or a program of their own. None when they didn't pick, or picked the same.
+/// one: a moved game, or a program of their own. None when they didn't pick, picked the same, or
+/// picked a file that can't start.
 fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile::Profile)> {
     if g.exe_rules != u8::MAX {
         return None;
     }
-    let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file())?;
+    let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file() && not_a_program(e).is_none())?;
     let p = profile_of(st, id, g)?;
     (p.start.is_some() && !p.starts_program(&exe)).then_some((exe, p))
 }
@@ -8737,6 +8739,8 @@ fn overlay_state(app: AppHandle) -> Option<Value> {
     ingame::overlay_payload(&app)
 }
 
+const NOT_A_PROGRAM: &str = "That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).";
+
 /// The program to start, picked by the player when the launcher's guess was wrong.
 /// A file picked as the game's program that can't be one: a disc image, an archive, a save, a
 /// picture. Why, for the player.
@@ -8748,9 +8752,10 @@ pub(crate) fn not_a_program(p: &Path) -> Option<&'static str> {
         "zip" | "7z" | "rar" | "gz" | "xz" | "tar" =>
             Some("That's a compressed file, not a program. Unpack it first, then pick the program inside."),
         "dmg" => Some("That's a disk image. Install the application from it, then choose the application."),
-        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" =>
-            Some("That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage)."),
-        _ => None,
+        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" => Some(NOT_A_PROGRAM),
+        // Any other name (a console's eboot.bin, say): what's in it tells on a Mac, which starts
+        // data through the shell. Windows and Linux refuse it themselves, and Play says so then.
+        _ => (cfg!(target_os = "macos") && macos::is_data(p)).then_some(NOT_A_PROGRAM),
     }
 }
 
@@ -10972,6 +10977,21 @@ async fn wait_for_ui() {
         waited += 20;
     }
 }
+
+/// Says why a shortcut didn't start its game, in a window the player closes (shortcutFailed in
+/// app.js). The launcher's window opens only then, and its page may still be loading: a message
+/// sent before the page listens is lost, and the player sees RecompLauncher open with no reason.
+async fn tell_when_ready(app: &AppHandle, msg: String) {
+    when_ui_ready(|| {
+        let _ = app.emit("shortcut-failed", msg);
+    })
+    .await;
+}
+
+async fn when_ui_ready(then: impl FnOnce()) {
+    wait_for_ui().await;
+    then();
+}
 // Whether the last Play came from Big Picture mode, for RECOMPLAUNCHER_MODE.
 static BIG_PICTURE: AtomicBool = AtomicBool::new(false);
 /// This PC is a handheld (worked out once at start).
@@ -11713,7 +11733,7 @@ fn second_launch(app: &AppHandle, argv: Vec<String>) {
                 let sync = cloud::sync_quiet(&app, &id).await;
                 if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&app, &id, &from)) {
                     show_main(&app);
-                    let _ = app.emit("toast", e.to_string());
+                    tell_when_ready(&app, e.to_string()).await;
                 }
             });
         }
@@ -12226,7 +12246,7 @@ pub fn run() {
                         let sync = cloud::sync_quiet(&handle, &id).await;
                         if let Err(e) = sync.and_then(|()| start_game_from_shortcut(&handle, &id, &from)) {
                             show_main(&handle);
-                            let _ = handle.emit("toast", e.to_string());
+                            tell_when_ready(&handle, e.to_string()).await;
                         }
                     });
                 }
@@ -12431,6 +12451,26 @@ mod second_launch_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_shortcut_s_error_waits_for_the_page_to_listen() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use std::sync::Arc;
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let said = Arc::new(AtomicBool::new(false));
+        let said2 = said.clone();
+        rt.block_on(async move {
+            super::UI_READY.store(false, Ordering::Relaxed);
+            let waiting = tokio::spawn(super::when_ui_ready(move || said2.store(true, Ordering::Relaxed)));
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            assert!(!said.load(Ordering::Relaxed), "said before the page was ready");
+            super::UI_READY.store(true, Ordering::Relaxed);
+            waiting.await.unwrap();
+            assert!(said.load(Ordering::Relaxed));
+            // (back as a launcher starts, for any test after this one)
+            super::UI_READY.store(false, Ordering::Relaxed);
+        });
+    }
+
     /// A recomp in a test folder with a save file at each of `files` (paths in its folder), and the
     /// launcher's folder its copies go to.
     fn uninstall_saves_case(name: &str, files: &[&str]) -> (std::path::PathBuf, std::path::PathBuf, super::Installed) {

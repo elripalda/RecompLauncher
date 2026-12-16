@@ -4017,5 +4017,7 @@
  "Screenshots are saved in the usual folder again.": "Zrzuty ekranu znów zapisują się w zwykłym folderze.",
  "Screenshots you take while playing go here.": "Tutaj trafiają zrzuty ekranu zrobione podczas gry.",
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Miejsce zapisu zrzutów ekranu robionych podczas gry (F12 lub View + RB).",
- "Where screenshots you take while playing are saved": "Miejsce zapisu zrzutów ekranu robionych podczas gry"
+ "Where screenshots you take while playing are saved": "Miejsce zapisu zrzutów ekranu robionych podczas gry",
+ "Save Not Restored": "Nie przywrócono zapisu",
+ "Game Not Started": "Gra nie została uruchomiona"
 }

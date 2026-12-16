@@ -155,3 +155,62 @@ fn a_program_the_player_picks_outside_the_folder_starts_with_play() {
     assert_eq!(kept, Some(installed));
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A console's own program file (an eboot.bin, say) or any other data: bytes no Mac program starts
+/// with, with the zeros text never has.
+#[cfg(target_os = "macos")]
+const DATA: &[u8] = b"\x4f\x15\x3d\x1d\x00\x01\x01\x12\x00\x00\x00\x00not a program";
+
+/// A Mac starts data through the shell, which closes with code 126, so the pick is refused.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_data_file_cant_be_picked_as_the_program() {
+    let d = folder("data-picked", &["hopper.exe"]);
+    let data = d.join("dump").join("eboot.bin");
+    std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+    std::fs::write(&data, DATA).unwrap();
+    let mut lib = Library::default();
+    lib.installed.insert("hopper".into(), game(&d, Some(PathBuf::from("hopper.exe"))));
+    let st = tests::app_in(&d, lib);
+    let why = set_program(&st, "hopper", &data.to_string_lossy()).unwrap_err().to_string();
+    assert_eq!(why, NOT_A_PROGRAM);
+    let kept = st.lib.lock().unwrap().installed["hopper"].exe.clone();
+    assert_eq!(kept, Some(PathBuf::from("hopper.exe")));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// One picked with an older launcher, in the game's folder or outside it: let go at the next Play,
+/// so the launcher picks again or asks.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_data_file_picked_before_is_let_go() {
+    for (tag, rel) in [("inside", "game/eboot.bin"), ("outside", "dump/eboot.bin")] {
+        let d = folder(&format!("data-old-{tag}"), &["readme.txt"]);
+        let data = d.join(rel);
+        std::fs::create_dir_all(data.parent().unwrap()).unwrap();
+        std::fs::write(&data, DATA).unwrap();
+        let exe = data.strip_prefix(d.join("game")).map(Path::to_path_buf).unwrap_or(data.clone());
+        let g = Installed { exe_rules: u8::MAX, ..game(&d, Some(exe)) };
+        let mut lib = Library::default();
+        lib.installed.insert(g.id.clone(), g.clone());
+        let st = tests::app_in(&d, lib);
+        repick::look_again(&st, "hopper", &g);
+        assert_eq!(st.lib.lock().unwrap().installed["hopper"].exe, None, "{tag}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+/// The setup file's own program starts again instead of the data file picked over it.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_data_file_picked_before_doesnt_stand_in_for_the_setup_files_program() {
+    let d = folder("data-over-setup", &["hopper.exe"]);
+    std::fs::write(d.join("game/eboot.bin"), DATA).unwrap();
+    std::fs::write(d.join("game/recomplauncher.json"), json!({ "format": 1, "start": { "program": ["hopper.exe"] } }).to_string()).unwrap();
+    let g = Installed { exe_rules: u8::MAX, ..game(&d, Some(PathBuf::from("eboot.bin"))) };
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    assert!(player_program(&st, "hopper", &g).is_none());
+    let _ = std::fs::remove_dir_all(&d);
+}
