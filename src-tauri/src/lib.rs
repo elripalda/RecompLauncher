@@ -12419,6 +12419,8 @@ mod tests {
             super::UI_READY.store(true, Ordering::Relaxed);
             waiting.await.unwrap();
             assert!(said.load(Ordering::Relaxed));
+            // (back as a launcher starts, for any test after this one)
+            super::UI_READY.store(false, Ordering::Relaxed);
         });
     }
 
