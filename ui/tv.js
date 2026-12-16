@@ -2201,6 +2201,17 @@
     }
   }
 
+  // On one game's page: the recomp it's part of and how many games that holds (opening the
+  // recomp's page), and when the game is picked in the recomp's own menu, that it is.
+  function tvPartOf(a) {
+    if (!a.parent) return '';
+    const name = a.parentName || (byId(a.parent) || {}).name || '';
+    const n = gamesOf(a.parent, byId(a.parent)).length;
+    const count = n ? ` · ${esc(tn(n, '1 game', '{n} games'))}` : '';
+    const pick = picksInMenu(a) ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : '';
+    return `<p class="tv-partof"><button type="button" class="tv-tag" data-f data-key="g-parent" data-go-game="${esc(a.parent)}">${esc(tf('Part of {name}', { name }))}${count}</button>${pick}</p>`;
+  }
+
   function pageGame(id) {
     wantCounts();
     const a = byId(id) || (S.library[id] ? libApp(S.library[id]) : null);
@@ -2281,7 +2292,7 @@
           <div class="tv-g-chips">${chips}${deckChip}${stChip}</div>
           ${titleOf(a)}
           ${(() => { const to = replacedBy(a.id); return to ? `<p class="tv-partof"><span>${esc(tf('This listing was replaced by {name}', { name: to.name }))}</span><button type="button" class="tv-tag" data-f data-key="g-moveto" data-tvact="moveto" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Move to It'))}</button></p>` : ''; })()}
-          ${a.parent ? `<p class="tv-partof"><button type="button" class="tv-tag" data-f data-key="g-parent" data-go-game="${esc(a.parent)}">${esc(tf('Part of {name}', { name: a.parentName || (byId(a.parent) || {}).name || '' }))}${gamesOf(a.parent, byId(a.parent)).length ? ` · ${esc(tn(gamesOf(a.parent, byId(a.parent)).length, '1 game', '{n} games'))}` : ''}</button>${picksInMenu(a) ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : ''}</p>` : ''}
+          ${tvPartOf(a)}
           ${basedGame(a) ? `<p class="tv-based">${DISC_S.replace(/14/g, '24')}<span>${htmlIn(t('Based on {game}'), { game: basedGame(a) })}</span>${needsSetup(a) && !setupDone(id) ? `<span class="tv-easy sreq">${svg('wrench', 20)}${esc(t('Setup Required'))}</span>` : S.library[id] && setUpByYou(id) ? `<span class="tv-easy">${esc(t('Set Up by You'))}</span>` : easyTag(a) ? `<span class="tv-easy">${esc(t('Easy Setup'))}</span>` : ''}</p>` : ''}
           ${byLine}
           ${play?.last_played ? `<p class="tv-meta">${esc(tf('{time} played · last played {when}', { time: playedFor(play), when: ago(play.last_played) }))}</p>` : ''}

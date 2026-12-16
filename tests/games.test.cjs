@@ -300,8 +300,19 @@ test('with Easy Setup skipped, a game that has options of its own is picked in t
 });
 
 test('Big Picture\'s game page says the same as the tiles about the recomp\'s menu', () => {
-  assert.match(tv, /\$\{picksInMenu\(a\) \? `<span>\$\{esc\(t\('Pick the game in its menu when it starts\.'\)\)\}/);
-  assert.doesNotMatch(tv, /a\.menuPick/);
+  const c = ctx();
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids)', c);
+  c.byId = (id) => c.ids.get(id);
+  const tvPartOf = tv.match(/^ {2}function tvPartOf\([^]*?^ {2}}/m)[0];
+  vm.runInContext(fn(app, 'picksInMenu') + tvPartOf, c);
+  c.setUpByYou = () => false;
+  const on = vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c);
+  assert.match(on, /Part of COGBox · 4 games/);
+  assert.doesNotMatch(on, /Pick the game in its menu/);
+  c.setUpByYou = (id) => id === 'cogbox';
+  assert.match(vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
+  assert.equal(vm.runInContext("tvPartOf(byId('cogbox'))", c), '');
 });
 
 // Discover's catalog: COGBox with its four games, and a recomp of one game.
