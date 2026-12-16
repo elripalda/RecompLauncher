@@ -214,3 +214,82 @@ fn a_data_file_picked_before_doesnt_stand_in_for_the_setup_files_program() {
     assert!(player_program(&st, "hopper", &g).is_none());
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A game of a recomp that carries several, told which game to play and given its file.
+fn pack_game() -> games::Game {
+    games::Game { id: "two".into(), name: "Two".into(), args: vec!["--play=two".into(), "--rom={input:two}".into()], ..Default::default() }
+}
+
+/// The options Play adds for that game, on the road the Library gives it.
+fn pack_args(d: &Path, g: &Installed) -> Vec<String> {
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(d, lib);
+    let road = own_road(&st, &g.id, g).is_some();
+    picked_game_args(&pack_game(), g, None, &g.path.join("hopper.exe"), road)
+}
+
+/// Easy Setup skipped: the recomp's own launcher picks the game, so none of its options go, not
+/// even the one that names the game.
+#[test]
+fn with_easy_setup_skipped_a_packs_game_gets_none_of_its_options() {
+    let d = folder("pack-skipped", &["hopper.exe"]);
+    let g = Installed { mode: library::SetupMode::Own, ..game(&d, Some(PathBuf::from("hopper.exe"))) };
+    assert!(pack_args(&d, &g).is_empty());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// With Easy Setup on, its options go, less the one whose file isn't chosen yet.
+#[test]
+fn with_easy_setup_on_a_packs_game_gets_its_options() {
+    let d = folder("pack-easy", &["hopper.exe"]);
+    let g = game(&d, Some(PathBuf::from("hopper.exe")));
+    assert_eq!(pack_args(&d, &g), ["--play=two"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// A release with several games whose setup file has no Easy Setup (nothing to pick): told which
+/// game to play, unless the player picked a program of their own.
+fn pack_folder(tag: &str) -> PathBuf {
+    let d = folder(tag, &["hopper.exe", "mine.exe"]);
+    let games = json!([
+        { "id": "one", "name": "One", "args": ["--play=one"] },
+        { "id": "two", "name": "Two", "args": ["--play=two"] },
+    ]);
+    let manifest = json!({ "format": 1, "start": { "program": ["hopper.exe"] }, "games": games });
+    std::fs::write(d.join("game/recomplauncher.json"), manifest.to_string()).unwrap();
+    d
+}
+
+fn app_with(d: &Path, g: &Installed) -> App {
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    tests::app_in(d, lib)
+}
+
+/// The program the player picked starts as it is: no game's options, and its games say they're
+/// picked in its own menu (the Library reads `own`).
+#[test]
+fn a_program_the_player_picked_for_a_pack_gets_no_games_options() {
+    let d = pack_folder("pack-picked");
+    let g = Installed { exe_rules: u8::MAX, ..game(&d, Some(PathBuf::from("mine.exe"))) };
+    let st = app_with(&d, &g);
+    let set = game_set(&st, &g.id, &g).unwrap();
+    assert!(set.own);
+    let road = own_road(&st, &g.id, &g).is_some();
+    assert!(picked_game_args(&set.games[1], &g, None, &g.path.join("mine.exe"), road).is_empty());
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Its own program: the game picked is the one it's told to play.
+#[test]
+fn a_packs_own_program_is_told_which_game_to_play() {
+    let d = pack_folder("pack-own");
+    let g = game(&d, Some(PathBuf::from("hopper.exe")));
+    let st = app_with(&d, &g);
+    let set = game_set(&st, &g.id, &g).unwrap();
+    assert!(!set.own);
+    let road = own_road(&st, &g.id, &g).is_some();
+    assert_eq!(picked_game_args(&set.games[1], &g, None, &g.path.join("hopper.exe"), road), ["--play=two"]);
+    let _ = std::fs::remove_dir_all(&d);
+}

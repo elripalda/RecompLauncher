@@ -127,7 +127,8 @@ test('Big Picture asks Set Up by You first, as the desktop does, then Easy Setup
 });
 
 test('Use Default lets the pick go in the core', () => {
-  assert.match(app, /case 'forget-program':[^]*?invoke\('forget_program', \{ id \}\)/);
+  assert.match(app, /case 'forget-program':[^]*?await forgetProgram\(id\);/);
+  assert.match(fn(app, 'forgetProgram'), /invoke\('forget_program', \{ id \}\)/);
   assert.match(rust, /set_exe, forget_program, set_setup_mode, open_folder,/);
   assert.match(rust, /own_program: player_program\(&st, &id, &g\),/);
   // Only the player's pick is let go: a program the launcher picked stays.

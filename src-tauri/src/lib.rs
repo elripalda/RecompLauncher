@@ -3757,13 +3757,7 @@ fn start_game_with_monitor_context(
     };
     // The game picked in a recomp that carries several: its options come after the recomp's own.
     if let Some(pk) = pick.as_ref().filter(|_| !picked_once) {
-        let no_files = BTreeMap::new();
-        let paths = prof.as_ref().map_or(&no_files, |p| &p.input_paths);
-        // A Windows program under Proton is given its files as Windows paths, as start.args are.
-        let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
-        // {game} in its options is the player's copy, as in start.args.
-        let copy = prof.as_ref().and_then(|p| p.handed(inputs::main_path(p, &g).as_deref()));
-        games::add_args(&mut args, &pk.game, &g.path, copy.as_deref(), paths, wine);
+        args.extend(picked_game_args(&pk.game, &g, prof.as_ref(), &exe, own_road));
     }
     // The player's launch options: their arguments go last, their variables are set after everyone
     // else's below, so what they typed wins.
@@ -6514,36 +6508,43 @@ struct GameSet {
     /// A game in several editions, by its first entry's id: the edition the player plays (none
     /// picked or set up yet: no entry).
     editions: std::collections::BTreeMap<String, String>,
+    /// The player sets it up (Easy Setup skipped, or a program they picked): Play sends no game's
+    /// options, and every game is picked in the recomp's own menu.
+    own: bool,
 }
 
 #[tauri::command(async)]
 fn recomp_games(st: State<'_, App>) -> std::collections::BTreeMap<String, GameSet> {
     let list: Vec<(String, Installed)> = st.lib.lock().unwrap().installed.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
-    let mut out = std::collections::BTreeMap::new();
-    for (id, g) in list {
-        let all = games_of(&st, &id, &g);
-        if all.is_empty() {
-            continue;
-        }
-        let whole = profile_of(&st, &id, &g);
-        let ready = all
-            .iter()
-            .map(|game| {
-                let ok = match whole.as_ref().filter(|p| !p.inputs.is_empty()) {
-                    None => true,
-                    Some(p) => {
-                        let mut scoped = p.clone();
-                        games::scope(&mut scoped, game, &all);
-                        scoped.inputs.is_empty() || game_status(&st, &g, &scoped, Some(&game.id)).ready
-                    }
-                };
-                (game.id.clone(), ok)
-            })
-            .collect();
-        let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(&g, &all, &x.id)?))).collect();
-        out.insert(id, GameSet { games: all, ready, editions });
+    list.into_iter().filter_map(|(id, g)| Some((id.clone(), game_set(&st, &id, &g)?))).collect()
+}
+
+/// One installed recomp's games, or None when it carries one.
+fn game_set(st: &App, id: &str, g: &Installed) -> Option<GameSet> {
+    let all = games_of(st, id, g);
+    if all.is_empty() {
+        return None;
     }
-    out
+    // Set up by the player, Play asks for nothing (see start_game_with_monitor_context), so no
+    // game waits for setup either.
+    let own = own_road(st, id, g).is_some();
+    let whole = if own { None } else { profile_of(st, id, g) };
+    let ready = all
+        .iter()
+        .map(|game| {
+            let ok = match whole.as_ref().filter(|p| !p.inputs.is_empty()) {
+                None => true,
+                Some(p) => {
+                    let mut scoped = p.clone();
+                    games::scope(&mut scoped, game, &all);
+                    scoped.inputs.is_empty() || game_status(st, g, &scoped, Some(&game.id)).ready
+                }
+            };
+            (game.id.clone(), ok)
+        })
+        .collect();
+    let editions = all.iter().filter(|x| x.edition_of.is_empty()).filter_map(|x| Some((x.id.clone(), edition_shown(g, &all, &x.id)?))).collect();
+    Some(GameSet { games: all, ready, editions, own })
 }
 
 /// The edition the player plays of the game whose first entry is `lead`: see games::shown_edition.
@@ -8332,6 +8333,24 @@ fn set_setup_mode(st: State<'_, App>, id: String, mode: library::SetupMode) -> R
 fn own_road(st: &App, id: &str, g: &Installed) -> Option<Option<PathBuf>> {
     let picked = player_program(st, id, g);
     (picked.is_some() || player_sets_up(st, id)).then_some(picked)
+}
+
+/// What Play adds for the game picked in a recomp that carries several: its options, filled in as
+/// start.args are. On the player's own road (Easy Setup skipped, or a program they picked) none of
+/// them, as no start.args go either: the recomp's own launcher opens and the player picks the game.
+fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Profile>, exe: &Path, own_road: bool) -> Vec<String> {
+    if own_road {
+        return vec![];
+    }
+    let no_files = BTreeMap::new();
+    let paths = prof.map_or(&no_files, |p| &p.input_paths);
+    // A Windows program under Proton is given its files as Windows paths, as start.args are.
+    let wine = !cfg!(windows) && exe.extension().is_some_and(|x| x.eq_ignore_ascii_case("exe"));
+    // {game} in its options is the player's copy, as in start.args.
+    let copy = prof.and_then(|p| p.handed(inputs::main_path(p, g).as_deref()));
+    let mut args = vec![];
+    games::add_args(&mut args, game, &g.path, copy.as_deref(), paths, wine);
+    args
 }
 
 /// Skip Easy Setup: the program the player picked, or the release's own, as it is.

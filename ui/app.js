@@ -1405,12 +1405,20 @@ function poster(a, mine, inst, wide, w, rank, move, inPack) {
   return `<div class="poster${lb ? ' local' : ''}${coverLabelPush(a)}"><span class="ph">${esc(a.name)}</span>${pic(thumbOf(a.cover, Math.max(w || 0, tileThumb())), '', 'loading="lazy"')}${coverLabel(a)}${rk}${down(lb || badge)}${prog ? prog : rank ? '' : easy}${rank ? (prog ? '' : move || '') : down(vers)}${fav}</div>`;
 }
 
+// One game of a recomp is picked in the recomp's own menu: it has no options of its own, or the
+// player sets the recomp up (Easy Setup skipped, or a program they picked), and Play then sends
+// none. The core says which, by the same rule Play goes by (its games' `own`).
+function picksInMenu(a) {
+  if (a.menuPick) return true;
+  const set = a.parent && (S.gameSets || {})[a.parent];
+  return !!(set && set.own);
+}
 // The line under one game of a recomp's tile: its setup still to do, that it's picked in the
 // recomp's own menu, or which recomp it's part of.
 function gameTileLine(a) {
   const g = S.library[a.id];
   if (g && g.ready === false) return `<span class="tl-setup">${esc(t('Set Up'))}</span>`;
-  if (a.menuPick) return `<span>${esc(t('Pick the game in its menu'))}</span>`;
+  if (picksInMenu(a)) return `<span>${esc(t('Pick the game in its menu'))}</span>`;
   return `<span>${esc(tf('Part of {name}', { name: a.parentName || (byId(a.parent) || {}).name || '' }))}</span>`;
 }
 // On one game's page: a pill naming the recomp it's part of and how many games that holds,
@@ -1421,7 +1429,7 @@ function partOfLine(a) {
   const n = gamesOf(a.parent, byId(a.parent)).length;
   const count = n ? `<em>${esc(tn(n, '1 game', '{n} games'))}</em>` : '';
   const pill = `<button type="button" class="ver-pill part-pill" data-act="open" data-id="${esc(a.parent)}">${LAYERS}<span>${esc(tf('Part of {name}', { name }))}</span>${count}</button>`;
-  const pick = a.menuPick ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : '';
+  const pick = picksInMenu(a) ? `<span>${esc(t('Pick the game in its menu when it starts.'))}</span>` : '';
   return `<div class="part-of">${pill}${pick}</div>`;
 }
 // On a recomp's page: the games it includes, each a tile. One row when they fit, else rows
@@ -7886,6 +7894,7 @@ async function setEasySkip(id, on) {
   if (S.library[rid]) {
     S.library[rid] = await invoke('set_setup_mode', { id, mode: on ? 'own' : 'easy' });
     applyEasySkip();
+    await packRoadChanged(rid);
   } else {
     const skip = new Set((S.settings.ui || {}).easy_skip || []);
     if (on) skip.add(id);
@@ -7893,6 +7902,24 @@ async function setEasySkip(id, on) {
     await saveUi({ easy_skip: [...skip] }, true);
   }
   if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
+}
+// A recomp that carries several games: who sets it up decides what Play sends and what its games
+// say (the core's `own`), so their list is asked again.
+async function packRoadChanged(id) {
+  const rid = parentId(id);
+  if (!(S.gameSets || {})[rid]) return;
+  await loadGameSets();
+  S.gameSetsV = (S.gameSetsV || 0) + 1;
+}
+// The program the player picked for Play (the chooser when the launcher can't tell), or back to
+// the one the launcher picks (Use Default): the record, and a pack's games asked again.
+async function keepProgram(id, path) {
+  S.library[id] = await invoke('set_exe', { id, path });
+  await packRoadChanged(id);
+}
+async function forgetProgram(id) {
+  S.library[id] = await invoke('forget_program', { id });
+  await packRoadChanged(id);
 }
 // Skip Easy Setup, pressed on its setup window (desktop or Big Picture, which closes it first):
 // the game plays as it comes from now on. The Easy Setup switch in its Manage tab turns it back on.
@@ -7933,6 +7960,7 @@ async function chooseProgram(id) {
   if (!p) return false;
   S.library[id] = await invoke('set_exe', { id, path: typeof p === 'string' ? p : p.path });
   if (easyOn) await setEasySkip(id, true);
+  else await packRoadChanged(id);
   // The setup info says whether Play starts the pick as it is.
   if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
   return true;
@@ -10845,7 +10873,7 @@ async function act(el, e) {
       return;
     case 'forget-program':
       try {
-        S.library[id] = await invoke('forget_program', { id });
+        await forgetProgram(id);
         S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
         toast(t('The launcher starts it its own way again.'));
         render(true);
@@ -11633,14 +11661,14 @@ function confirmProgram(id, name, list) {
     <div class="acts grid2"><button type="button" class="btn" data-x="other">${esc(t('Pick Another…'))}</button><button type="button" class="btn main" data-x="yes">${esc(t('Play Starts This One'))}</button></div>`, async (x, close) => {
     if (x.dataset.x === 'cp') { sel = Number(x.dataset.i); for (const b of $$('.cp-it', m)) { const on = Number(b.dataset.i) === sel; b.classList.toggle('on', on); b.setAttribute('aria-checked', String(on)); } return; }
     if (x.dataset.x === 'yes') {
-      try { S.library[id] = await invoke('set_exe', { id, path: list[sel] }); close(); render(true); playGame(id); } catch (e) { fail(e); }
+      try { await keepProgram(id, list[sel]); close(); render(true); playGame(id); } catch (e) { fail(e); }
       return;
     }
     if (x.dataset.x === 'other') {
       const g = S.library[id] || {};
       const f = await pickFile({ title: t('The program that starts the game'), program: true, defaultPath: dirOf(list[sel]) || g.path, directory: false, multiple: false, filters: programFilters() }).catch(fail);
       if (!f) return;
-      try { S.library[id] = await invoke('set_exe', { id, path: typeof f === 'string' ? f : f.path }); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
+      try { await keepProgram(id, typeof f === 'string' ? f : f.path); close(); toast(t('Play starts that program now.')); render(true); } catch (e) { fail(e); }
     }
   }, t('Find the game'));
 }

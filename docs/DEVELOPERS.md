@@ -428,7 +428,8 @@ What the player sees:
 That's one of two roads, and the only one that reads this file's setup. A player can also turn
 Easy Setup off for your game (Skip Easy Setup). Then Play runs your release's program, or the one
 they picked under Manage → Game Executable, with their launch options, and nothing else: no copy,
-no `prepare`, no `start.args`. Your own launcher window, if you have one, does the rest:
+no `prepare`, no `start.args`, and in a release with several games no game's `args`, whichever
+game they pressed Play on. Your own launcher window, if you have one, does the rest:
 
 ```json
 "start": { "program": ["bin/game.exe"], "args": ["--iso", "{input:game}"] }
@@ -913,7 +914,8 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
   `{input:id}`, and the [paths](#paths) like `{data}` and `{install}`, as `start.args` can; an
-  argument whose file isn't chosen is left out:
+  argument whose file isn't chosen is left out. With Easy Setup skipped none of them are added,
+  as `start.args` aren't: Play opens your own menu, and the tiles say to pick the game there:
 
   ```json
   { "id": "blue", "name": "Pokémon Blue", "args": ["--game=blue", "--rom={input:rom-blue}", "--saves={data}/blue"], "inputs": ["rom-blue"] }
