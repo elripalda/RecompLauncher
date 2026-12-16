@@ -38,7 +38,7 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     let mut g = g.clone();
     // Left on something that can't start (a disc image or an archive picked by mistake): picked
     // again, or asked.
-    if g.exe.as_ref().map(|e| crate::not_a_program(e).is_some()).unwrap_or(false) {
+    if g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some()) {
         crate::trail::note(format!("Play {id}: its program was set to a file that can't start, picked again"));
         g.exe = None;
         g.exe_rules = 0;

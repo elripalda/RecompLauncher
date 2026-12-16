@@ -8288,12 +8288,13 @@ fn python_here() -> Option<(PathBuf, Vec<&'static str>)> {
 }
 
 /// The program the player picked in the game's settings, when the game's setup file starts another
-/// one: a moved game, or a program of their own. None when they didn't pick, or picked the same.
+/// one: a moved game, or a program of their own. None when they didn't pick, picked the same, or
+/// picked a file that can't start.
 fn picked_program(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, profile::Profile)> {
     if g.exe_rules != u8::MAX {
         return None;
     }
-    let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file())?;
+    let exe = g.exe.as_ref().map(|e| if e.is_absolute() { e.clone() } else { g.path.join(e) }).filter(|e| e.is_file() && not_a_program(e).is_none())?;
     let p = profile_of(st, id, g)?;
     (p.start.is_some() && !p.starts_program(&exe)).then_some((exe, p))
 }
@@ -8734,6 +8735,8 @@ fn overlay_state(app: AppHandle) -> Option<Value> {
     ingame::overlay_payload(&app)
 }
 
+const NOT_A_PROGRAM: &str = "That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage).";
+
 /// The program to start, picked by the player when the launcher's guess was wrong.
 /// A file picked as the game's program that can't be one: a disc image, an archive, a save, a
 /// picture. Why, for the player.
@@ -8745,9 +8748,10 @@ pub(crate) fn not_a_program(p: &Path) -> Option<&'static str> {
         "zip" | "7z" | "rar" | "gz" | "xz" | "tar" =>
             Some("That's a compressed file, not a program. Unpack it first, then pick the program inside."),
         "dmg" => Some("That's a disk image. Install the application from it, then choose the application."),
-        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" =>
-            Some("That isn't a program. Pick the one that starts the game (usually an .exe, or on Linux the file without an extension or an .AppImage)."),
-        _ => None,
+        "txt" | "md" | "pdf" | "json" | "toml" | "ini" | "cfg" | "log" | "png" | "jpg" | "jpeg" | "dll" | "so" | "sav" | "dat" => Some(NOT_A_PROGRAM),
+        // Any other name (a console's eboot.bin, say): what's in it tells on a Mac, which starts
+        // data through the shell. Windows and Linux refuse it themselves, and Play says so then.
+        _ => (cfg!(target_os = "macos") && macos::is_data(p)).then_some(NOT_A_PROGRAM),
     }
 }
 
