@@ -9644,7 +9644,7 @@ async function crashModal(p) {
   // counts, not DXGI's exit codes (0x887A0005-7): the games that close with those caused the removal
   // themselves (a bad command, VRAM over budget, out of memory), so a driver update isn't the fix; a
   // runtime that knows can say so in its exit_codes.
-  const gpuReset = !gpu && /887A0005|887A0006|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b[^\n]{0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b/i.test(said);
+  const gpuReset = !gpu && /887A0005|887A0006|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b/i.test(said);
   // .NET it needs isn't on this PC (the .NET host says which, with a link).
   const net = /(?:To install missing framework, download|Download the \.NET runtime):\s*(https:\/\/\S+)/i.exec(said);
   const dotnet = !!net || [-2147450730, -2147450749].includes(Number(p.code)) || /You must install(?: or update)? \.NET|Failed to resolve hostfxr|hostfxr\.dll \[not found\]|\.NET location: Not found|app-launch-failed/i.test(said);

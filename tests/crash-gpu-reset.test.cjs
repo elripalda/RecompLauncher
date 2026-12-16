@@ -45,6 +45,11 @@ test('a Vulkan call that failed with another number is not a driver reset', () =
   assert.ok(!gpuReset().test('vkQueueSubmit failed: -2'));
 });
 
+// The -4 must belong to the Vulkan call's own failure, not a later one on the same line.
+test('a Vulkan call that failed with another number before another call\'s -4 is not a driver reset', () => {
+  assert.ok(!gpuReset().test('vkQueueSubmit failed: -2 (out of device memory); read failed: -4'));
+});
+
 test('a call that isn\'t Vulkan\'s failing with -4 is not a driver reset', () => {
   assert.ok(!gpuReset().test('read failed: -4'));
 });
