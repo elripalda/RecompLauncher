@@ -4029,7 +4029,7 @@ fn start_game_with_monitor_context(
     // player, then it starts.
     #[cfg(windows)]
     if let Err(e) = &spawned {
-        if e.raw_os_error() == Some(740) {
+        if e.raw_os_error() == Some(740) && player.wrapper.is_empty() {
             trail::note(format!("Play {id}: needs administrator, asking Windows"));
             let line = args.iter().map(|a| if a.contains(' ') || a.is_empty() { format!("\"{a}\"") } else { a.clone() }).collect::<Vec<_>>().join(" ");
             return win::run_as_admin(&exe, &line, &cwd).map(|_| ()).map_err(|e| Error::Msg(format!("{shown} has to run as administrator, and Windows didn't start it: {e}")));

@@ -42,7 +42,10 @@ pub fn parse(text: &str) -> Result<Options, String> {
             wrapper.push(word.clone());
             continue;
         }
-        if word.contains('=') {
+        // Paths containing `=` (like `/opt/a=b/wrap` or `C:\a=b\wrap.exe`) are wrapper executables,
+        // not variable assignments.
+        let is_path = word.split_once('=').is_some_and(|(lhs, _)| lhs.contains('/') || lhs.contains('\\'));
+        if word.contains('=') && !is_path {
             env.push(variable(word)?);
             continue;
         }
@@ -226,5 +229,17 @@ mod tests {
         assert_eq!(moved, "DISC=\"/new drive/Games/Foo/d.iso\" gamemoderun %command% \"--root=/new drive/Games/Foo\"");
         let parsed = ok(&moved);
         assert_eq!(parsed.wrapper, vec!["gamemoderun"]);
+    }
+
+    #[test]
+    fn wrapper_executable_path_containing_equals_is_not_treated_as_variable() {
+        let o = ok("/opt/a=b/wrap %command% --fullscreen");
+        assert_eq!(o.env, vec![]);
+        assert_eq!(o.wrapper, vec!["/opt/a=b/wrap"]);
+        assert_eq!(o.args, vec!["--fullscreen"]);
+
+        let win = ok(r#"C:\a=b\wrap.exe %command%"#);
+        assert_eq!(win.env, vec![]);
+        assert_eq!(win.wrapper, vec![r"C:\a=b\wrap.exe"]);
     }
 }
