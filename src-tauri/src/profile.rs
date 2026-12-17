@@ -909,8 +909,9 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
         kept["launcher"] = f.clone();
         kept["launcher_from"] = Value::String("release".into());
     } else if file_release(entry, build_os) != g.tag {
-        // A newer release's file for this system, which the installed release's tag above would
-        // otherwise pass off as its own.
+        // A newer release's file, which the installed release's tag above would otherwise pass off
+        // as its own.
+        kept["launcher"] = Value::Null;
         kept["launcher_for"] = Value::Null;
     }
     if let Some(o) = ours {
@@ -3834,6 +3835,20 @@ mod tests {
         v3["launcher_for"]["windows"]["start"]["program"] = serde_json::json!(["new.exe"]);
         assert_eq!(find_for(&g, &v3).unwrap().start.unwrap().program, ["win.exe"]);
         assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
+    }
+
+    #[test]
+    fn our_kept_profile_never_brings_in_a_newer_releases_file() {
+        let profile = serde_json::json!({ "format": 1, "start": { "program": ["ours.exe"] } });
+        let v1 = serde_json::json!({ "tag": "v1", "ours": { "tag": "v1", "profile": profile } });
+        let mut g = windows_install("v1");
+        keep(&mut g, &v1);
+        let mut v2 = release_entry();
+        v2["launcher"]["saves"] = serde_json::json!(["{local}/New"]);
+        let p = find_for(&g, &v2).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert_eq!(p.start.unwrap().program, ["ours.exe"]);
+        assert!(p.saves.is_empty());
     }
 
     #[test]
