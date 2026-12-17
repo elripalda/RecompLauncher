@@ -106,6 +106,13 @@ test('not installed: only the developer\'s list (launcher.games) groups the cata
   assert.equal(vm.runInContext('editionsOf("solo", entry).map((g) => g.id).join()', c), 'sw,ps');
 });
 
+test('not installed: the file for the build Install gets here groups them too', () => {
+  const c = ctx();
+  const entry = { id: 'solo', launcher: null, games: [{ id: 'sw', name: 'Game (Switch)' }, { id: 'ps', name: 'Game (PS4)' }] };
+  c.S.sup = { solo: { file: { games: EDS } } };
+  assert.equal(vm.runInContext('editionsOf("solo", entry).map((g) => g.id).join()', Object.assign(c, { entry })), 'sw,ps');
+});
+
 test('an edition_of that does not fit is left out, and that entry is a game of its own', () => {
   const c = ctx();
   const bad = (list) => vm.runInContext('settleEditions(list).map((g) => g.edition_of || "-").join()', Object.assign(c, { list }));

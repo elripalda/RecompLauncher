@@ -7,19 +7,21 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const games = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
+const setupFileOf = games.match(/^const setupFileOf = .*$/m)[0];
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
 // copyFormats and copyPickOpts for one game: `setup` is what game_setup says, `entry` its catalog entry.
-function forGame({ setup = null, entry = {} } = {}) {
+function forGame({ setup = null, entry = {}, sup = {} } = {}) {
   const c = vm.createContext({
-    S: { setup: setup ? { g: setup } : {} },
+    S: { setup: setup ? { g: setup } : {}, sup },
     byId: () => ({ id: 'g', ...entry }),
     t: (s) => s, tf: (s) => s, originName: (o) => o,
     extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
     ROM_EXTS: { n64: ['z64'], disc: ['iso'] },
   });
-  vm.runInContext(`${line('DISC_SHOWN')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
+  vm.runInContext(`${setupFileOf} ${line('DISC_SHOWN')}; ${line('copyDrop')}; ${fn('inputCopyExts')} ${fn('copyFormats')} ${fn('copyPickOpts')}; this.copyFormats = copyFormats; this.copyPickOpts = copyPickOpts; this.copyDrop = copyDrop;`, c);
   return { formats: c.copyFormats('g'), picker: c.copyPickOpts('g'), drop: c.copyDrop(c.copyFormats('g')) };
 }
 
@@ -46,6 +48,11 @@ test('its drop area asks for a game file, not a disc image', () => {
 test('before install the catalog\'s named input gives the same .apk', () => {
   const entry = { launcher: { inputs: [{ id: 'apk-classic', label: 'Your APK', formats: [{ type: 'file', extensions: ['apk'] }] }] } };
   assert.deepEqual(Array.from(forGame({ entry }).formats.exts), ['apk']);
+});
+
+test('before install the file for the build Install gets here gives the same .apk', () => {
+  const file = { inputs: [{ id: 'apk-classic', label: 'Your APK', formats: [{ type: 'file', extensions: ['apk'] }] }] };
+  assert.deepEqual(Array.from(forGame({ entry: { launcher: null }, sup: { g: { file } } }).formats.exts), ['apk']);
 });
 
 test('declared disc image types still read as a disc', () => {

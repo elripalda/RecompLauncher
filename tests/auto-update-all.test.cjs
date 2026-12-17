@@ -155,7 +155,7 @@ test('turning the Settings switch on starts the updates already waiting', async 
   c.render = () => {};
   c.fail = (error) => { throw error; };
   c.checkUpdates = () => { checks += 1; };
-  vm.runInContext('let settingsSaving = Promise.resolve();' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
   const toggle = { dataset: { act: 'toggle', k: 'auto_update_all' } };
   await c.act(toggle);
   await c.act(toggle);
