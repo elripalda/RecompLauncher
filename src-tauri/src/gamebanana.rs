@@ -38,6 +38,13 @@ impl Loader {
     pub fn from_record(v: &Value) -> Option<Loader> {
         Loader::deserialize(v).ok()
     }
+
+    /// Whether both keep their mods in the same ModsDB.ini. Two user folders can: a portable game
+    /// keeps its own beside it.
+    pub fn same_list(&self, other: &Loader, exe_dir: &Path) -> bool {
+        let (Loader::Hmm { user: a }, Loader::Hmm { user: b }) = (self, other) else { return self == other };
+        a == b || hmm_db_now(a, exe_dir).is_some_and(|db| hmm_db_now(b, exe_dir) == Some(db))
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -937,6 +944,17 @@ mod tests {
         assert_eq!(Loader::from_record(&hmm.record()), Some(hmm));
         assert_eq!(Loader::from_record(&serde_json::json!({"kind": "folder"})), None);
         assert_eq!(Loader::from_record(&Value::Null), None);
+    }
+
+    #[test]
+    fn two_user_folders_share_a_portable_games_list() {
+        let d = tmp("same-list");
+        let (old, new) = (Loader::Hmm { user: "rl-old".into() }, Loader::Hmm { user: "rl-new".into() });
+        assert!(!old.same_list(&new, &d));
+        std::fs::write(d.join("portable.txt"), b"").unwrap();
+        hmm_db("rl-new", &d).unwrap();
+        assert!(old.same_list(&new, &d));
+        assert!(!old.same_list(&Loader::Otr, &d));
     }
 
     #[test]

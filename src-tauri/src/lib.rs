@@ -9814,32 +9814,33 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         let _ = std::fs::remove_dir_all(&work);
     }
     let files = files?;
-    // Installing again (another file, or an update): what the old one had and the new one
-    // doesn't comes out.
-    {
-        let mut l = st.lib.lock().unwrap();
-        l.mods.entry(id.clone()).or_default().retain(|m| m.full != key);
-    }
-    if let Some(o) = &old {
-        let was = gamebanana::Loader::from_record(&o.loader).unwrap_or_else(|| src.loader.clone());
-        // Read the same way as before, its entry in ModsDB.ini is the new copy's by now: it stays.
-        let listed = if was == src.loader { u64::MAX } else { mod_id };
-        let gone = o.leftovers(&files, &place);
-        if !gone.is_empty() {
-            gamebanana::remove(Some(&was), &o.folder(&install, &dir), &exe_dir, listed, &gone, &others);
-        }
-    }
     let rec = mods::ModRec {
-        full: key,
+        full: key.clone(),
         name: d.name.clone(),
         version: if file.version.is_empty() { file.name.clone() } else { file.version.clone() },
         files,
         dep: false,
-        place,
+        place: place.clone(),
         loader: src.loader.record(),
     };
-    st.lib.lock().unwrap().mods.entry(id.clone()).or_default().push(rec.clone());
-    st.save();
+    {
+        let mut l = st.lib.lock().unwrap();
+        let list = l.mods.entry(id.clone()).or_default();
+        list.retain(|m| m.full != key);
+        list.push(rec.clone());
+    }
+    let saved = st.try_save().is_ok();
+    // Installing again (another file, or an update): what the old one had and the new one doesn't
+    // comes out. Not saved: the record on disk still names the old files, so they stay.
+    if let Some(o) = old.as_ref().filter(|_| saved) {
+        let was = gamebanana::Loader::from_record(&o.loader).unwrap_or_else(|| src.loader.clone());
+        // Listed in the same ModsDB.ini as before, its entry there is the new copy's by now: it stays.
+        let listed = if was.same_list(&src.loader, &exe_dir) { u64::MAX } else { mod_id };
+        let gone = o.leftovers(&rec.files, &place);
+        if !gone.is_empty() {
+            gamebanana::remove(Some(&was), &o.folder(&install, &dir), &exe_dir, listed, &gone, &others);
+        }
+    }
     Ok(rec)
 }
 
@@ -9885,9 +9886,11 @@ async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mo
         list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
         list.extend(done.recs.iter().cloned());
     }
-    st.save();
-    for (folder, files) in &done.old {
-        mods::remove(folder, files);
+    // Not saved: the records on disk still name the old files, so they stay.
+    if st.try_save().is_ok() {
+        for (folder, files) in &done.old {
+            mods::remove(folder, files);
+        }
     }
     Ok(done.recs)
 }

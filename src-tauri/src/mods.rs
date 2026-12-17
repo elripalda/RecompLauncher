@@ -335,7 +335,8 @@ fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Res
         let before = put.len();
         if let Err(e) = unpack(&g.zip, dir, &mut put) {
             // The new files come out again, or they'd stay with no record.
-            let new: Vec<String> = put.into_iter().filter(|f| !have.iter().any(|m| has(&m.files, f))).collect();
+            let known: Vec<String> = have.iter().filter(|m| m.shares(&place)).flat_map(|m| m.files.clone()).collect();
+            let new: Vec<String> = put.into_iter().filter(|f| !has(&known, f)).collect();
             remove(dir, &new);
             return Err(e);
         }
@@ -576,5 +577,15 @@ mod tests {
         let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
         left.sort();
         assert_eq!(left, vec!["b.nrm", "cool-1.nrm"]);
+    }
+
+    #[tokio::test]
+    async fn a_record_in_another_folder_doesnt_keep_a_half_installed_file() {
+        let (game, dir, old) = with_cool("other-folder");
+        let old = ModRec { place: "{data}/mods".into(), files: vec!["a.nrm".into()], ..old };
+        std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
+        let all = [pkg("A-Cool", "2", &[])];
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        assert!(!dir.join("a.nrm").exists());
     }
 }
