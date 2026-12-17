@@ -244,6 +244,10 @@ pub struct Installed {
     /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_file: Option<serde_json::Value>,
+    /// The one system whose build `release_file` is for ("windows" for one played through Proton);
+    /// empty when it's good for every system's. Change Build can keep the release and change this.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub release_file_for: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ours_file: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same

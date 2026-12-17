@@ -199,6 +199,12 @@ Everything the launcher asks this server goes to one address, `API_BASE` in `src
   push, and when the site answers again after Offline. Its `updated` (when the site built it) tells
   the window that a list asked for again is another one: Big Picture draws its page again only
   then. A list without `updated` always counts as another one.
+  An entry's `launcher` is the project's own recomplauncher.json, good for every system
+  (`launcher_from: "release"`). When the file isn't in every system's download, `launcher` is null
+  and `launcher_for` has it by the system of the build it came with, `{"windows": {...}}`
+  (`windows`, `linux`, `macos`): each is used for that build alone (`profile::catalog_file`). Both
+  belong to the entry's `tag`, except a `linux` or `macos` one when the entry has a `linux_tag` or
+  `macos_tag`: it belongs to that.
 - `api/gh.php?repo=`: kept on disk for 6 hours per repo. Asked for when the player opens a game's
   page, installs or updates, and on start for installed games whose copy is older than 6 hours.
 - `api/pc.php?a=counts` and `a=feedback`: only when a page that shows them opens, kept for 1 hour.

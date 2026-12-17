@@ -862,7 +862,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
     }
     if !kept.is_empty() {
         report(Progress::step(id, "settings"));
-        if let Some(prof) = profile::find(&target, &tag_got, &entry) {
+        if let Some(prof) = profile::find(&target, &tag_got, &entry, os) {
             prof.restore(&target, &kept);
         }
     }
@@ -871,7 +871,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
 
     // What was set up, and on which release, stays through an update: a new release is told apart
     // from the one it was set up on, and builds again on the next Play.
-    let new_profile = profile::find(&target, &tag_got, &entry);
+    let new_profile = profile::find(&target, &tag_got, &entry, os);
     let set_up = prev.as_ref().map(|p| setup_state::set_up_after_update(p, new_profile.as_ref())).unwrap_or_default();
     let mut rec = Installed {
         id: id.into(),
@@ -939,6 +939,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         prev_tag: if picked_tag { String::new() } else { prev.as_ref().map(|p| if !p.tag.is_empty() && p.tag != tag_got { p.tag.clone() } else { p.prev_tag.clone() }).unwrap_or_default() },
         // A new release: the copies kept for the old one don't apply (kept again from the catalog).
         release_file: None,
+        release_file_for: String::new(),
         ours_file: None,
         unpacked: prev.as_ref().map(|p| p.unpacked).unwrap_or(false),
         from_appimage: prev.as_ref().map(|p| p.from_appimage.clone()).unwrap_or_default(),
@@ -1012,10 +1013,23 @@ fn os_for(st: &App, entry: &Value, id: &str) -> &'static str {
             return "linux";
         }
     }
-    if l.settings.proton && !runs_here(entry, "linux") && runs_here(entry, "windows") {
+    first_build_os(here, l.settings.proton, entry)
+}
+
+/// The system of the build a first install gets here (see `os_for`).
+fn first_build_os(here: &'static str, proton: bool, entry: &Value) -> &'static str {
+    if here == "linux" && proton && !runs_here(entry, "linux") && runs_here(entry, "windows") {
         "windows"
     } else {
         here
+    }
+}
+
+/// The system of the build a recomp's setup is for: the installed one's, or the one Install gets.
+fn setup_os(g: Option<&Installed>, proton: bool, entry: &Value) -> &'static str {
+    match g {
+        Some(g) => build_os(g),
+        None => first_build_os(assets::os_now(), proton, entry),
     }
 }
 
@@ -2089,11 +2103,11 @@ async fn scan_roms(st: State<'_, App>) -> Res<Vec<roms::RomFile>> {
 #[tauri::command]
 async fn rom_matches(st: State<'_, App>) -> Res<HashMap<String, roms::RomFile>> {
     let cat = catalog::catalog(&st.http, &st.dir, false).await?.data;
-    let (found, dirs) = {
+    let (found, installed, proton) = {
         let l = st.lib.lock().unwrap();
-        (l.roms.clone(), l.installed.values().map(|g| (g.id.clone(), g.path.clone())).collect::<HashMap<_, _>>())
+        (l.roms.clone(), by_id(&l), l.settings.proton)
     };
-    Ok(tokio::task::spawn_blocking(move || copies_for(&cat, &found, &dirs)).await.unwrap_or_default())
+    Ok(tokio::task::spawn_blocking(move || copies_for(&cat, &found, &installed, proton)).await.unwrap_or_default())
 }
 
 #[derive(Serialize)]
@@ -2174,13 +2188,22 @@ async fn copy_files(st: State<'_, App>, id: String, picked: Option<String>, drop
 /// changed); without it, every game in the catalog or the Library.
 #[tauri::command(async)]
 fn game_support(st: State<'_, App>, ids: Option<Vec<String>>) -> HashMap<String, Value> {
-    let installed: HashMap<String, Installed> = st.lib.lock().unwrap().installed.values().map(|g| (g.id.clone(), g.clone())).collect();
-    support_answers(&cached_catalog(&st), &installed, ids)
+    let (installed, proton) = {
+        let l = st.lib.lock().unwrap();
+        (by_id(&l), l.settings.proton)
+    };
+    support_answers(&cached_catalog(&st), &installed, proton, ids)
+}
+
+/// The installed games by id.
+fn by_id(l: &library::Library) -> HashMap<String, Installed> {
+    l.installed.values().map(|g| (g.id.clone(), g.clone())).collect()
 }
 
 /// An installed game is asked about the release it has, in the catalog or not (a local build); one
-/// that isn't installed, about the one it'd get. Games nothing sets up are left out.
-fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, ids: Option<Vec<String>>) -> HashMap<String, Value> {
+/// that isn't installed, about the one it'd get (`proton` as in support_for). Games nothing sets up
+/// are left out.
+fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, proton: bool, ids: Option<Vec<String>>) -> HashMap<String, Value> {
     let apps = cat.get("apps").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
     let entries: HashMap<&str, &Value> = apps.iter().filter_map(|x| Some((x.get("id")?.as_str()?, x))).collect();
     let every_id = || entries.keys().map(|id| id.to_string()).chain(installed.keys().cloned()).collect();
@@ -2189,7 +2212,7 @@ fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, ids: Opt
         .into_iter()
         .filter_map(|id| {
             let entry = entries.get(id.as_str()).copied().unwrap_or(&Value::Null);
-            let found = support_for(installed.get(&id), entry)?;
+            let found = support_for(installed.get(&id), entry, proton)?;
             Some((id, found))
         })
         .collect()
@@ -2197,11 +2220,15 @@ fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, ids: Opt
 
 /// One game's Launcher Support, from the profile Install and Play use (profile::find). An
 /// installed release's own file the launcher can't read sets nothing up (Play and Easy Setup skip
-/// it): `{"problem": …}` says why, for the box to show instead.
-fn support_for(g: Option<&Installed>, entry: &Value) -> Option<Value> {
+/// it): `{"problem": …}` says why, for the box to show instead. `proton`: the setting that has
+/// Linux play Windows recomps, which decides the build a first install gets. `file`: the catalog's
+/// copy of the project's file when it's for that build alone (`launcher_for`): while the game isn't
+/// installed the window reads the copy it asks for and its games from it, as from `launcher`.
+fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Value> {
+    let build_os = setup_os(g, proton, entry);
     let p = match g {
         Some(g) => profile::find_for(g, entry),
-        None => profile::find(Path::new(""), "", entry),
+        None => profile::find(Path::new(""), "", entry, build_os),
     };
     if let Some(g) = g {
         if p.as_ref().map(|p| p.origin) != Some(profile::Origin::Folder) && profile::release_profile(&g.path).is_none() {
@@ -2210,7 +2237,13 @@ fn support_for(g: Option<&Installed>, entry: &Value) -> Option<Value> {
             }
         }
     }
-    p.map(|p| support_answer(&p))
+    let p = p?;
+    let mut answer = support_answer(&p);
+    let own_build = profile::catalog_file(entry, build_os).filter(|f| !f.only_for.is_empty());
+    if let Some(f) = own_build {
+        answer["file"] = f.file.clone();
+    }
+    Some(answer)
 }
 
 /// What a game's profile sets up, and whose each part is. `from`: "folder" or "release" (the
@@ -2381,7 +2414,10 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
 #[tauri::command]
 async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
     let cat = cached_catalog(&st);
-    let dirs: HashMap<String, PathBuf> = st.lib.lock().unwrap().installed.values().map(|g| (g.id.clone(), g.path.clone())).collect();
+    let (installed, proton) = {
+        let l = st.lib.lock().unwrap();
+        (by_id(&l), l.settings.proton)
+    };
     tauri::async_runtime::spawn_blocking(move || {
         let listing = files::list(Path::new(&path));
         let found: Vec<roms::RomFile> = listing
@@ -2395,7 +2431,7 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
         let found = roms::fold_sets(found);
         let mut games = HashMap::new();
         if !found.is_empty() {
-            for (id, r) in copies_for(&cat, &found, &dirs) {
+            for (id, r) in copies_for(&cat, &found, &installed, proton) {
                 let name = catalog::app(&cat, &id).map(|a| str_of(a, "name").to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| id.clone());
                 games.insert(r.path.display().to_string(), GameHere { id, name });
             }
@@ -2407,12 +2443,13 @@ async fn fs_list(st: State<'_, App>, path: String) -> Res<FolderView> {
 }
 
 /// The player's games that have recomps: by name, and for recomps the launcher sets up, by
-/// looking inside each disc image or game folder for the files that game has.
-fn copies_for(cat: &Value, found: &[roms::RomFile], dirs: &HashMap<String, PathBuf>) -> HashMap<String, roms::RomFile> {
+/// looking inside each disc image or game folder for the files that game has. `games` are the
+/// installed ones, `proton` as in support_for.
+fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Installed>, proton: bool) -> HashMap<String, roms::RomFile> {
     // A game the launcher installed isn't anyone's copy of itself (its own programs are refused by
     // the copy's checks). An Xbox 360 update or DLC carries its game's title ID, so it would pass a
     // check by ID, but it's never the game.
-    let installed = |r: &roms::RomFile| dirs.values().any(|d| !d.as_os_str().is_empty() && &r.path == d);
+    let installed = |r: &roms::RomFile| games.values().any(|g| !g.path.as_os_str().is_empty() && r.path == g.path);
     let found: Vec<roms::RomFile> = found.iter().filter(|r| !installed(r) && !roms::is_extra_package(r)).cloned().collect();
     let found = &found[..];
     let mut out = roms::match_catalog(cat, found);
@@ -2431,7 +2468,9 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], dirs: &HashMap<String, PathB
     };
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = a.get("id").and_then(Value::as_str) else { continue };
-        let Some(need) = profile::find(dirs.get(id).unwrap_or(&none), "", a).and_then(|p| p.main_copy()) else { continue };
+        let installed = games.get(id);
+        let dir = installed.map(|g| &g.path).unwrap_or(&none);
+        let Some(need) = profile::find(dir, "", a, setup_os(installed, proton, a)).and_then(|p| p.main_copy()) else { continue };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
         let want: Vec<String> = need.check.ids.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect();
@@ -6427,7 +6466,7 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let own = profile::release_profile(&g.path).and_then(|r| r.profile.games).or_else(|| entry.pointer("/launcher/games").cloned());
+    let own = profile::release_profile(&g.path).and_then(|r| r.profile.games).or_else(|| profile::catalog_games(g, &entry));
     games::of(own.as_ref(), &entry)
 }
 
@@ -8966,9 +9005,10 @@ fn keep_release_copies(st: &App, cat: &Value) {
         let mut l = st.lib.lock().unwrap();
         for g in l.installed.values_mut() {
             let Some(entry) = catalog::app(cat, &g.id) else { continue };
-            if let Some((release, ours)) = profile::copies_to_keep(g, entry) {
-                g.release_file = release;
-                g.ours_file = ours;
+            if let Some(kept) = profile::copies_to_keep(g, entry) {
+                g.release_file = kept.release_file;
+                g.release_file_for = kept.release_file_for;
+                g.ours_file = kept.ours_file;
                 changed = true;
             }
         }
@@ -13159,7 +13199,7 @@ mod tests {
     #[test]
     fn launcher_support_gives_only_the_problem_for_a_file_the_launcher_cant_read() {
         let dir = folder_with_file("unreadable", unreadable_like_mtf());
-        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null);
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false);
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(found, Some(serde_json::json!({ "problem": "\"config[0].file\" should be a list." })));
     }
@@ -13168,7 +13208,7 @@ mod tests {
     fn launcher_support_gives_nothing_for_a_folder_without_a_file() {
         let dir = std::env::temp_dir().join(format!("rl-support-none-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null);
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false);
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(found, None);
     }
@@ -13179,7 +13219,7 @@ mod tests {
         file["config"][0]["file"] = serde_json::json!([{ "path": "{install}/mtf.ini" }]);
         file["game"]["dumps"] = serde_json::json!([{ "name": "USA", "crc32": "1234abcd" }]);
         let dir = folder_with_file("complete", file);
-        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null).unwrap();
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!((found["from"].as_str(), found["easy"].as_bool(), found["tag"].as_bool()), (Some("folder"), Some(true), Some(true)));
         for k in ["easy_setup", "settings", "prepare", "verified", "saves"] {
@@ -13195,7 +13235,7 @@ mod tests {
         }
         let file = serde_json::json!({ "format": 1, "inputs": inputs, "start": { "program": ["game.exe"] } });
         let dir = folder_with_file(name, file);
-        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null).unwrap();
+        let found = super::support_for(Some(&installed_at(&dir)), &serde_json::Value::Null, false).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert!(found.get("problem").is_none(), "{found}");
         found["verified"].clone()
@@ -13262,17 +13302,101 @@ mod tests {
     #[test]
     fn launcher_support_credits_our_profile_turned_on_by_hand_with_the_easy_setup_tag() {
         let ours = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": serde_json::from_str::<serde_json::Value>(START).unwrap(), "saves": ["{install}/save"] });
-        let found = super::support_for(None, &with_ours(serde_json::json!({ "id": "game" }), ours)).unwrap();
+        let found = super::support_for(None, &with_ours(serde_json::json!({ "id": "game" }), ours), false).unwrap();
         assert_eq!((found["from"].as_str(), found["easy"].as_bool(), found["tag"].as_bool()), (Some("ours"), Some(true), Some(true)));
         assert_eq!((found["easy_setup"].as_str(), found["saves"].as_str(), found["settings"].as_str()), (Some("l"), Some("l"), Some("")));
+    }
+
+    // A recomp for Windows alone, or for Linux too, whose file is only in its Windows download and
+    // takes one disc, by its ID, as its copy.
+    fn file_for_windows(systems: &[&str]) -> serde_json::Value {
+        serde_json::json!({ "id": "game", "game": "Some Game", "tag": "v1", "systems": systems, "launcher": null, "launcher_for": {
+            "windows": { "format": 1, "start": { "program": ["game.exe"] }, "game": { "kind": "iso", "label": "Your disc", "check": { "ids": ["GZ2E"] } } }
+        } })
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn launcher_support_on_windows_follows_the_file_of_the_windows_download() {
+        let found = super::support_for(None, &file_for_windows(&["windows", "linux"]), false).unwrap();
+        assert_eq!((found["from"].as_str(), found["easy"].as_bool(), found["tag"].as_bool()), (Some("release"), Some(true), Some(true)));
+        assert_eq!(found["file"]["start"]["program"][0], "game.exe");
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn launcher_support_on_a_mac_takes_nothing_from_the_windows_download() {
+        assert!(super::support_for(None, &file_for_windows(&["windows", "macos"]), false).is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn launcher_support_on_linux_follows_the_build_install_gets() {
+        // A Linux build there is: that one, which has no file.
+        assert!(super::support_for(None, &file_for_windows(&["windows", "linux"]), true).is_none());
+        // Windows alone: that build through Proton, and nothing with Proton off.
+        let found = super::support_for(None, &file_for_windows(&["windows"]), true).unwrap();
+        assert_eq!((found["from"].as_str(), found["easy"].as_bool()), (Some("release"), Some(true)));
+        assert!(super::support_for(None, &file_for_windows(&["windows"]), false).is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn launcher_support_on_linux_follows_the_installed_build() {
+        let entry = file_for_windows(&["windows", "linux"]);
+        let native = installed_at(std::path::Path::new(""));
+        assert!(super::support_for(Some(&native), &entry, true).is_none());
+        let windows_build = crate::library::Installed { proton: true, ..native };
+        let found = super::support_for(Some(&windows_build), &entry, true).unwrap();
+        assert_eq!(found["easy"], true);
+    }
+
+    #[test]
+    fn launcher_support_gives_the_file_itself_only_when_its_for_one_build() {
+        let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] } });
+        let found = super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": launcher }), false).unwrap();
+        assert!(found.get("file").is_none());
+    }
+
+    #[test]
+    #[cfg(any(windows, target_os = "linux"))]
+    fn a_players_copy_is_matched_by_the_file_for_the_build_they_get() {
+        let d = std::env::temp_dir().join(format!("rl-launcher-for-copies-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let disc = d.join("disc1.iso");
+        let mut bytes = vec![0u8; 0x440];
+        bytes[..6].copy_from_slice(b"GZ2E01");
+        bytes[0x1c..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        std::fs::write(&disc, bytes).unwrap();
+        let mine = crate::roms::RomFile { path: disc, system: "gc".into(), title: "disc1".into(), region: String::new(), size: 0x440 };
+        let matched = |systems: &[&str], proton: bool| {
+            let mut entry = file_for_windows(systems);
+            entry["origin"] = "gc".into();
+            let cat = serde_json::json!({ "apps": [entry] });
+            super::copies_for(&cat, std::slice::from_ref(&mine), &std::collections::HashMap::new(), proton).contains_key("game")
+        };
+        let windows_alone = matched(&["windows"], true);
+        let with_a_linux_build = matched(&["windows", "linux"], true);
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(windows_alone);
+        assert_eq!(with_a_linux_build, cfg!(windows));
+    }
+
+    #[test]
+    fn a_first_install_gets_the_windows_build_on_linux_only_through_proton_and_with_no_linux_one() {
+        let (windows, both) = (file_for_windows(&["windows"]), file_for_windows(&["windows", "linux"]));
+        assert_eq!(super::first_build_os("linux", true, &windows), "windows");
+        assert_eq!(super::first_build_os("linux", false, &windows), "linux");
+        assert_eq!(super::first_build_os("linux", true, &both), "linux");
+        assert_eq!(super::first_build_os("macos", true, &windows), "macos");
     }
 
     #[test]
     fn an_older_profile_of_ours_gives_no_launcher_support() {
         // A catalog from before launcher_from, or one that says "store": not the release's file, not ours.
         let launcher = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": serde_json::from_str::<serde_json::Value>(START).unwrap() });
-        assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher": launcher.clone() })).is_none());
-        assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "store", "launcher": launcher })).is_none());
+        assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher": launcher.clone() }), false).is_none());
+        assert!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "store", "launcher": launcher }), false).is_none());
     }
 
     #[test]
@@ -13280,7 +13404,7 @@ mod tests {
         let theirs = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": serde_json::from_str::<serde_json::Value>(START).unwrap() });
         let dir = folder_with_file("ours-fills", theirs);
         let ours = serde_json::json!({ "format": 1, "start": { "program": ["other.exe"] }, "saves": ["{install}/save"] });
-        let found = super::support_for(Some(&installed_at(&dir)), &with_ours(serde_json::json!({ "id": "game" }), ours)).unwrap();
+        let found = super::support_for(Some(&installed_at(&dir)), &with_ours(serde_json::json!({ "id": "game" }), ours), false).unwrap();
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!((found["from"].as_str(), found["tag"].as_bool()), (Some("folder"), Some(true)));
         assert_eq!((found["easy_setup"].as_str(), found["saves"].as_str()), (Some("p"), Some("l")));
@@ -13300,7 +13424,7 @@ mod tests {
     #[test]
     fn launcher_support_asked_for_one_game_reads_its_installed_release() {
         let (cat, dir, installed) = file_only_in_the_release("one-game");
-        let found = super::support_answers(&cat, &installed, Some(vec!["game".into(), "other".into()]));
+        let found = super::support_answers(&cat, &installed, false, Some(vec!["game".into(), "other".into()]));
         let _ = std::fs::remove_dir_all(dir);
         assert_eq!(found["game"]["easy"], true);
         assert!(!found.contains_key("other"));
@@ -13309,7 +13433,7 @@ mod tests {
     #[test]
     fn launcher_support_of_an_uninstalled_game_is_the_catalogs_answer_again() {
         let (cat, dir, _) = file_only_in_the_release("uninstalled");
-        let found = super::support_answers(&cat, &Default::default(), Some(vec!["game".into()]));
+        let found = super::support_answers(&cat, &Default::default(), false, Some(vec!["game".into()]));
         let _ = std::fs::remove_dir_all(dir);
         assert!(found.is_empty());
     }
@@ -13319,7 +13443,7 @@ mod tests {
         let (cat, dir, mut installed) = file_only_in_the_release("local-build");
         let local = crate::library::Installed { id: "local-mine".into(), tag: "local".into(), ..installed["game"].clone() };
         installed.insert("local-mine".into(), local);
-        let found = super::support_answers(&cat, &installed, None);
+        let found = super::support_answers(&cat, &installed, false, None);
         let _ = std::fs::remove_dir_all(dir);
         let mut ids: Vec<&String> = found.keys().collect();
         ids.sort();
@@ -13328,7 +13452,7 @@ mod tests {
 
     #[test]
     fn launcher_support_gives_nothing_for_a_plain_game() {
-        assert_eq!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1" })), None);
+        assert_eq!(super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1" }), false), None);
     }
 
     #[test]
@@ -14190,19 +14314,19 @@ mod tests {
                 "kind": "iso_or_folder", "check": { "file": "58410A9F/000D0000/package" }
             } } }] });
         let dirs = HashMap::new();
-        assert!(copies_for(&cat, &[found.clone()], &dirs).is_empty());
+        assert!(copies_for(&cat, &[found.clone()], &dirs, false).is_empty());
         // Unreadable IDs must not let a folder-only check identify that file either.
         let mut with_ids = cat.clone();
         with_ids["apps"][0]["launcher"]["game"]["check"]["ids"] = json!(["58410A9F"]);
-        assert!(copies_for(&with_ids, &[found.clone()], &dirs).is_empty());
+        assert!(copies_for(&with_ids, &[found.clone()], &dirs, false).is_empty());
         // A folder that really contains the identifying file still matches under any name.
         let folder = roms::RomFile { path: d.join("copy"), system: "x360".into(), title: "copy".into(), region: String::new(), size: 0 };
-        assert_eq!(copies_for(&cat, &[found, folder.clone()], &dirs).get("pants").map(|r| &r.path), Some(&folder.path));
+        assert_eq!(copies_for(&cat, &[found, folder.clone()], &dirs, false).get("pants").map(|r| &r.path), Some(&folder.path));
         // A package explicitly matched by its title is still eligible for setup.
         let named = d.join("The Fancy Pants Adventures.bin");
         std::fs::write(&named, b"game package").unwrap();
         let package = roms::RomFile { path: named, system: "x360".into(), title: "The Fancy Pants Adventures".into(), region: String::new(), size: 12 };
-        assert!(copies_for(&cat, &[package], &dirs).contains_key("pants"));
+        assert!(copies_for(&cat, &[package], &dirs, false).contains_key("pants"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -14220,7 +14344,7 @@ mod tests {
             "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin", "ids": ["CUSA00243", "CUSA00242"] }
             } } }] });
-        let matched = copies_for(&cat, &found, &HashMap::new());
+        let matched = copies_for(&cat, &found, &HashMap::new(), false);
         assert_eq!(matched.get("sanctuary").map(|r| &r.path), Some(&ours));
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -14235,7 +14359,7 @@ mod tests {
             "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
                 "kind": "folder", "check": { "file": "eboot.bin" }
             } } }] });
-        assert!(copies_for(&cat, &found, &HashMap::new()).is_empty());
+        assert!(copies_for(&cat, &found, &HashMap::new(), false).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -14249,7 +14373,7 @@ mod tests {
             "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] }, "game": {
                 "kind": "iso_or_folder", "check": { "iso9660": "SLUS_206.51" }
             } } }] });
-        assert!(copies_for(&cat, &[folder], &HashMap::new()).is_empty());
+        assert!(copies_for(&cat, &[folder], &HashMap::new(), false).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -14271,8 +14395,8 @@ mod tests {
         let cat = json!({ "apps": [{ "id": "hs", "name": "Hookshot", "game": "Some Game", "origin": "switch2", "repo": "a/hs",
             "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["g.exe"] }, "game": { "kind": "iso_or_folder", "label": "Your .nup", "check": { "nup_build_id": "e0f3ccfa" } } } }] });
         let dirs = HashMap::new();
-        assert!(copies_for(&cat, &[other.clone()], &dirs).is_empty());
-        assert_eq!(copies_for(&cat, &[other, ours.clone()], &dirs).get("hs").map(|r| r.path.clone()), Some(ours.path));
+        assert!(copies_for(&cat, &[other.clone()], &dirs, false).is_empty());
+        assert_eq!(copies_for(&cat, &[other, ours.clone()], &dirs, false).get("hs").map(|r| r.path.clone()), Some(ours.path));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -14290,14 +14414,14 @@ mod tests {
         let found = roms::scan(&[d.clone()]);
         let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "RZDE"] } }, "start": { "program": ["dusklight.exe"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
-        let matched = copies_for(&cat, &found, &HashMap::new());
+        let matched = copies_for(&cat, &found, &HashMap::new(), false);
         // The same header is readable by copy_id, so treating the cartridge as a candidate
         // would produce a match. Its file type should keep it out of the disc-ID fallback.
         let cart_dir = d.join("cartridge");
         std::fs::create_dir_all(&cart_dir).unwrap();
         std::fs::write(cart_dir.join("backup-08.sfc"), &h).unwrap();
         let carts = roms::scan(&[cart_dir]);
-        let cart_matches = copies_for(&cat, &carts, &HashMap::new());
+        let cart_matches = copies_for(&cat, &carts, &HashMap::new(), false);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].system, "wii");
@@ -14351,12 +14475,12 @@ mod tests {
         let own = json!({ "format": 1, "game": { "kind": "iso", "label": "Your Twilight Princess disc image", "check": { "ids": ["GZ2E", "GZ2P", "GZ2J", "RZDE", "RZDP", "RZDJ"] } }, "start": { "program": ["dusklight.exe"], "args": ["--dvd", "{game}"] } });
         let cat = json!({ "apps": [{ "id": "dusklight", "name": "Dusklight", "game": "The Legend of Zelda: Twilight Princess", "origin": "gc", "repo": "TwilitRealm/dusklight", "tag": "v1", "launcher": own, "launcher_from": "release" }] });
         let dirs = HashMap::new();
-        assert!(copies_for(&cat, &[sms.clone(), ps2.clone()], &dirs).is_empty());
+        assert!(copies_for(&cat, &[sms.clone(), ps2.clone()], &dirs, false).is_empty());
         // Its own disc, under any name, is.
         let tp = gc("disc1.iso", b"GZ2E01");
-        assert_eq!(copies_for(&cat, &[sms, ps2, tp.clone()], &dirs).get("dusklight").map(|r| r.path.clone()), Some(tp.path.clone()));
+        assert_eq!(copies_for(&cat, &[sms, ps2, tp.clone()], &dirs, false).get("dusklight").map(|r| r.path.clone()), Some(tp.path.clone()));
         // And picking Sunshine for it is refused.
-        let need = profile::find(Path::new(""), "", &cat["apps"][0]).and_then(|p| p.main_copy()).unwrap();
+        let need = profile::find(Path::new(""), "", &cat["apps"][0], assets::os_now()).and_then(|p| p.main_copy()).unwrap();
         assert!(profile::check_copy(&need, &d.join("Super Mario Sunshine (USA).iso")).unwrap_err().contains("GMSE01"));
         assert!(profile::check_copy(&need, &tp.path).is_ok());
         // Checks that can't tell games apart: a common file, or nothing but "a disc image".
@@ -14399,8 +14523,8 @@ mod tests {
         let cat = json!({ "apps": [{ "id": "skyracer3d", "name": "SkyRacer 3D", "game": "SkyRacer 3D", "origin": "3ds", "repo": "a/sr3d", "tag": "v1", "launcher": launcher, "launcher_from": "release" }] });
         let dirs = HashMap::new();
         let only_wrong: Vec<_> = found.iter().filter(|r| r.path == wrong).cloned().collect();
-        assert!(copies_for(&cat, &only_wrong, &dirs).is_empty());
-        assert_eq!(copies_for(&cat, &found, &dirs).get("skyracer3d").map(|r| r.path.clone()), Some(right));
+        assert!(copies_for(&cat, &only_wrong, &dirs, false).is_empty());
+        assert_eq!(copies_for(&cat, &found, &dirs, false).get("skyracer3d").map(|r| r.path.clone()), Some(right));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -15221,7 +15345,7 @@ mod tests {
         std::fs::write(&iso, &img).unwrap();
         let cat = json!({"apps": [{"id": "streetball", "name": "Streetball Revival", "game": "NBA Street Vol. 2", "repo": "luckvj/streetball-revival", "tag": "v1", "launcher_from": "release", "launcher": serde_json::from_str::<Value>(include_str!("../../docs/examples/streetball.json")).unwrap()}]});
         let found = vec![roms::RomFile { path: iso.clone(), system: "ps2".into(), title: "backup-07".into(), region: String::new(), size: img.len() as u64 }];
-        let got = copies_for(&cat, &found, &HashMap::new());
+        let got = copies_for(&cat, &found, &HashMap::new(), false);
         assert_eq!(got.get("streetball").map(|r| r.path.clone()), Some(iso));
         let _ = std::fs::remove_dir_all(&dir);
     }

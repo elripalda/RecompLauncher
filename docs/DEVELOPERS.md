@@ -213,7 +213,8 @@ The launcher uses the first one it finds:
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
-   newer release's.
+   newer release's. With the file in only some systems' downloads (the Windows zip, say), it counts
+   for those builds alone, so put it in every one of them.
 
 A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
 your release. Only your release's file is credited to your project ("From the project" in Launcher
