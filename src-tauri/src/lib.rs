@@ -6462,12 +6462,15 @@ fn remove_github(st: State<'_, App>, id: String) -> Res<()> {
 }
 
 /// A recomp's games (games.rs): its developer's list (the file in its release, or the catalog's
-/// launcher profile), else the catalog entry's. Fewer than two: none.
+/// copy of it), else the catalog entry's. Fewer than two: none.
 pub(crate) fn games_of(st: &App, id: &str, g: &Installed) -> Vec<games::Game> {
     let cat = cached_catalog(st);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let own = profile::release_profile(&g.path).and_then(|r| r.profile.games).or_else(|| profile::catalog_games(g, &entry));
-    games::of(own.as_ref(), &entry)
+    installed_games(g, catalog::app(&cat, id).unwrap_or(&Value::Null))
+}
+
+fn installed_games(g: &Installed, entry: &Value) -> Vec<games::Game> {
+    let own = profile::release_profile(&g.path).and_then(|r| r.profile.games).or_else(|| profile::catalog_games(g, entry));
+    games::of(own.as_ref(), entry)
 }
 
 /// One game of a recomp that carries several, by its full id (cogbox--gow2): the recomp's id, its
@@ -13380,6 +13383,23 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert!(windows_alone);
         assert_eq!(with_a_linux_build, cfg!(windows));
+    }
+
+    #[test]
+    fn an_older_install_keeps_its_games_and_takes_nothing_from_a_newer_releases_file() {
+        let entry = serde_json::json!({
+            "id": "game", "tag": "v2", "launcher_from": "release",
+            "games": [{ "id": "one", "name": "One" }, { "id": "two", "name": "Two" }],
+            "launcher": { "format": 1, "games": [
+                { "id": "one", "name": "One", "saves": ["{local}/One"] }, { "id": "two", "name": "Two" }, { "id": "three", "name": "Three" }
+            ] }
+        });
+        let ids = |g: &crate::library::Installed| super::installed_games(g, &entry).into_iter().map(|x| x.id).collect::<Vec<_>>();
+        let older = installed_at(std::path::Path::new(""));
+        assert_eq!(ids(&older), ["one", "two"]);
+        assert!(super::installed_games(&older, &entry)[0].saves.is_empty());
+        let current = crate::library::Installed { tag: "v2".into(), ..older };
+        assert_eq!(ids(&current), ["one", "two", "three"]);
     }
 
     #[test]

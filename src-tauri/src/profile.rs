@@ -974,9 +974,8 @@ fn project_file(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Op
     if let Some(owned) = release_profile(game_dir) {
         return Some((owned.raw, Origin::Folder));
     }
-    let listed = catalog_file(entry, build_os)?;
-    let same = !listed.release.is_empty() && (tag.is_empty() || tag == listed.release);
-    if !same || listed.file.get("format").and_then(Value::as_u64) != Some(1) {
+    let listed = catalog_file_at(entry, tag, build_os)?;
+    if listed.file.get("format").and_then(Value::as_u64) != Some(1) {
         return None;
     }
     Some((listed.file.clone(), Origin::Release))
@@ -1006,6 +1005,11 @@ pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<Ca
     Some(CatalogFile { file, release, only_for: build_os })
 }
 
+/// `catalog_file`, only when it's from the release `tag` ("" for the listed one).
+fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
+    catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || tag == f.release))
+}
+
 /// The release the catalog lists, its `tag`.
 fn listed_release(entry: &Value) -> &str {
     entry.get("tag").and_then(Value::as_str).unwrap_or("")
@@ -1017,13 +1021,13 @@ fn file_release(entry: &Value, build_os: &str) -> String {
     catalog_file(entry, build_os).map(|f| f.release).unwrap_or_else(|| listed_release(entry).into())
 }
 
-/// The games the catalog's copy of an installed game's file lists (`games`).
+/// The games the catalog's copy of an installed game's file lists (`games`): the copy it kept, else
+/// the catalog's of its own release, never a newer one's. Apart from `find_for`, which gives nothing
+/// on Android, where a recomp's games still show.
 pub(crate) fn catalog_games(g: &crate::library::Installed, entry: &Value) -> Option<Value> {
-    if let Some(games) = entry.pointer("/launcher/games") {
-        return Some(games.clone());
-    }
-    let listed = catalog_file(entry, crate::build_os(g)).filter(|f| f.release == g.tag)?;
-    listed.file.get("games").cloned()
+    let build_os = crate::build_os(g);
+    let file = kept_file(g, build_os).or_else(|| catalog_file_at(entry, &g.tag, build_os).map(|f| f.file))?;
+    file.get("games").cloned()
 }
 
 /// Our profile for this game (the catalog's `ours`), when it's pinned to `release`.
@@ -3901,6 +3905,20 @@ mod tests {
         e["launcher_for"]["windows"]["games"] = serde_json::json!([{ "id": "one" }, { "id": "two" }]);
         assert_eq!(catalog_games(&windows_install("v2"), &e).unwrap().as_array().unwrap().len(), 2);
         assert!(catalog_games(&windows_install("v1"), &e).is_none());
+        assert!(catalog_games(&windows_install(""), &e).is_some(), "with no release known, the listed one's");
+    }
+
+    #[test]
+    fn an_older_installs_games_come_from_the_file_it_kept() {
+        let mut v2 = release_entry();
+        v2["launcher"]["games"] = serde_json::json!([{ "id": "old" }]);
+        let mut g = windows_install("v2");
+        keep(&mut g, &v2);
+        let mut v3 = v2.clone();
+        v3["tag"] = "v3".into();
+        v3["launcher"]["games"] = serde_json::json!([{ "id": "new" }]);
+        assert_eq!(catalog_games(&g, &v3).unwrap()[0]["id"], "old");
+        assert!(catalog_games(&windows_install("v2"), &v3).is_none(), "nothing kept, and the list is at a newer release");
     }
 
     #[test]
