@@ -238,7 +238,9 @@ function based(a) { const game = basedGame(a); return game ? `<div class="based"
 // A recomp that needs things on the PC first (Python, build tools, a long build): it says so, and
 // its main button is a yellow Set Up with its developer's steps until the player says it's done.
 const WRENCH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/></svg>';
-const needsSetup = (a) => !!(a && a.setup_required);
+// Not while the launcher sets it up here (feedsCopy): the list's steps are the same for every system,
+// and the project's setup file can be for one system's build alone.
+const needsSetup = (a) => !!(a && a.setup_required) && !feedsCopy(a);
 // The developer's setup steps, shown on the game's page as a note (Play never waits for them).
 const devSteps = (a) => (needsSetup(a) && a.setup_steps ? a.setup_steps : []).filter(Boolean);
 const stepsNote = (a) => devSteps(a).length ? `<p style="margin:8px 0 0">${esc(t('This one needs a few things on your PC before it plays. Do these once, in order:'))}</p><ol class="setup-steps">${devSteps(a).map((x) => `<li dir="auto">${esc(x)}</li>`).join('')}</ol>` : '';
@@ -279,7 +281,7 @@ const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it
 // (Never on Android: a game there is an app that keeps its own files, out of the launcher's reach.)
 const feedsCopy = (a) => S.os !== 'android' && S.easy.has(a.parent || a.id);
 // Turnkey: the launcher sets it up for the player, with no setup steps on its first start.
-const turnkey = (a) => !!a && !a.soon && !needsSetup(a) && feedsCopy(a);
+const turnkey = (a) => !!a && !a.soon && feedsCopy(a);
 // A game shown as an Easy Setup game (the tile badge and game page tag, the Easy Setup filter, the
 // Ready to Play and Drop in Your Copy rows, and the sorting that puts them first; desktop and Big
 // Picture): one the launcher sets up whose setup is the project's own file or our profile turned
@@ -8451,7 +8453,7 @@ function setupReqModal(id) {
   const a = byId(id);
   if (!a) return;
   const inst = S.library[id];
-  const steps = (a.setup_steps || []).filter(Boolean);
+  const steps = devSteps(a);
   const readme = a.setup_readme || (a.repo ? repoReadme(a.repo) : '');
   // Two to a row; with an odd number the first one takes a row of its own, so none sits alone.
   const btns = [readme ? `<button type="button" class="btn" data-x="readme">${esc(t('Open the README'))}</button>` : '',
