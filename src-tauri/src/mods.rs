@@ -3,6 +3,8 @@
 //! mod's files (.nrm, texture packs, and the library for this system) in the game's mods folder and
 //! remembers them, so they can be taken out again.
 
+use crate::gamebanana::Loader;
+use crate::profile::Profile;
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,40 +12,73 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Where a game's mods come from and where they go.
-#[derive(Debug, Clone, Serialize)]
+/// Where a game's mods come from and how it reads them.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
-    /// The Thunderstore community, as in thunderstore.io/c/<community>.
+    /// The Thunderstore community, as in thunderstore.io/c/<community>. Empty for none.
     pub community: String,
-    /// The recomp's data folder name (in AppData\Local on Windows, ~/.config on Linux).
-    pub data: String,
+    /// The game's id on GameBanana. 0 for none.
+    pub gamebanana: u64,
+    pub loader: Loader,
 }
 
-/// Recomps known to take Thunderstore mods. The catalog can name others with
-/// `"mods": {"thunderstore": "...", "data": "..."}`.
-pub fn source(id: &str, entry: &Value) -> Option<Source> {
-    if let Some(m) = entry.get("mods") {
-        let c = m.get("thunderstore").and_then(Value::as_str).unwrap_or("");
-        let d = m.get("data").and_then(Value::as_str).unwrap_or("");
-        if ok_name(c) && ok_name(d) {
-            return Some(Source { community: c.into(), data: d.into() });
-        }
-    }
-    let (c, d) = match id {
-        "zelda64recomp" => ("zelda-64-recompiled", "Zelda64Recompiled"),
-        "banjorecomp" => ("banjo-recompiled", "BanjoRecompiled"),
+/// What a game's recomplauncher.json says in `mods`. None when it names no mod store, or says
+/// something this launcher doesn't know.
+pub fn source(p: &Profile) -> Option<Source> {
+    let m = p.mods.as_ref()?;
+    let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
+    let (data, user) = (s("data"), s("user"));
+    // The mods folder is in its data folder, or the file names it (`folders.mods`).
+    let data_ok = ok_name(data) || (data.is_empty() && p.folders.contains_key("mods"));
+    let loader = match s("loader") {
+        "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
+        "otr" => Loader::Otr,
+        "hmm" if ok_name(user) => Loader::Hmm { user: user.into() },
         _ => return None,
     };
-    Some(Source { community: c.into(), data: d.into() })
+    // What's installed from Thunderstore is .nrm mods.
+    let takes_nrm = matches!(loader, Loader::Nrm { .. });
+    let community = Some(s("thunderstore")).filter(|c| takes_nrm && ok_name(c)).unwrap_or("").to_string();
+    let gamebanana = m.get("gamebanana").and_then(Value::as_u64).filter(|_| !s("loader").is_empty()).unwrap_or(0);
+    if community.is_empty() && gamebanana == 0 {
+        return None;
+    }
+    Some(Source { community, gamebanana, loader })
+}
+
+/// The folder a game's mods go in: the one its file names (`folders.mods`), else where games that
+/// read mods this way keep them. None when neither says.
+pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> Option<PathBuf> {
+    if let Some(dir) = p.folder("mods", install) {
+        return Some(dir);
+    }
+    match loader {
+        Loader::Nrm { data } if data.is_empty() => None,
+        Loader::Nrm { data } => Some(mods_dir(install, data)),
+        Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
+    }
+}
+
+/// The mods still in their folder: ones deleted by hand no longer count. `now`: where the game's
+/// mods go now, when its file says.
+pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>) -> Vec<ModRec> {
+    let here = |m: &ModRec| {
+        let Some(dir) = m.home(install, now) else { return false };
+        m.files.iter().any(|f| match f.strip_prefix("dir:") {
+            Some(d) => dir.join(d).is_dir(),
+            None => dir.join(f).is_file(),
+        })
+    };
+    recs.into_iter().filter(here).collect()
 }
 
 fn ok_name(s: &str) -> bool {
     !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_ .".contains(c)) && !s.contains("..")
 }
 
-/// The game's mods folder: beside the game when it runs portable (portable.txt), otherwise in
+/// Where an N64: Recompiled game keeps its mods: beside it when it runs portable (portable.txt), else in
 /// its data folder.
-pub fn mods_dir(game: &Path, data: &str) -> PathBuf {
+fn mods_dir(game: &Path, data: &str) -> PathBuf {
     if game.join("portable.txt").is_file() {
         return game.join("mods");
     }
@@ -107,6 +142,14 @@ impl ModRec {
             return now.to_path_buf();
         }
         crate::saves::resolve(&self.place, install)
+    }
+
+    /// `folder`, for a game whose file may no longer say where its mods go. None: nothing says.
+    pub fn home(&self, install: &Path, now: Option<&Path>) -> Option<PathBuf> {
+        if self.place.is_empty() {
+            return now.map(Path::to_path_buf);
+        }
+        Some(self.folder(install, install))
     }
 
     /// Whether a mod in `place` shares this one's folder. One that doesn't say counts as sharing it,
@@ -393,16 +436,6 @@ mod tests {
     use super::*;
     use std::io::Write;
 
-    #[test]
-    fn known_games_and_catalog_override() {
-        assert_eq!(source("zelda64recomp", &Value::Null).unwrap().community, "zelda-64-recompiled");
-        assert!(source("fifa", &Value::Null).is_none());
-        let e = serde_json::json!({"mods": {"thunderstore": "dk64-recompiled", "data": "DK64Recompiled"}});
-        assert_eq!(source("dk64", &e).unwrap().data, "DK64Recompiled");
-        let bad = serde_json::json!({"mods": {"thunderstore": "../x", "data": "a"}});
-        assert!(source("dk64", &bad).is_none());
-    }
-
     fn rec(place: &str, files: &[&str]) -> ModRec {
         ModRec { full: "gb:1".into(), name: "Cool".into(), version: "1".into(), files: files.iter().map(|f| f.to_string()).collect(), dep: false, place: place.into(), loader: Value::Null }
     }
@@ -587,5 +620,98 @@ mod tests {
         let all = [pkg("A-Cool", "2", &[])];
         assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
         assert!(!dir.join("a.nrm").exists());
+    }
+
+    /// A game's setup file as the launcher reads it.
+    fn file(v: serde_json::Value) -> Profile {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn the_games_file_names_its_mod_stores() {
+        let p = file(serde_json::json!({ "mods": { "thunderstore": "dk64-recompiled", "data": "DK64Recompiled", "gamebanana": 12, "loader": "nrm" } }));
+        let s = source(&p).unwrap();
+        assert_eq!((s.community.as_str(), s.gamebanana), ("dk64-recompiled", 12));
+        assert_eq!(s.loader, Loader::Nrm { data: "DK64Recompiled".into() });
+    }
+
+    #[test]
+    fn a_file_without_a_mod_store_has_no_source() {
+        for mods in [serde_json::json!({}), serde_json::json!({ "loader": "otr" }), serde_json::json!({ "thunderstore": "x" })] {
+            assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
+        }
+        assert_eq!(source(&Profile::default()), None);
+    }
+
+    #[test]
+    fn thunderstore_is_only_for_nrm_mods() {
+        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "gamebanana": 5, "loader": "otr" } }));
+        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 5, loader: Loader::Otr });
+    }
+
+    #[test]
+    fn thunderstore_needs_no_loader() {
+        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "data": "Y" } }));
+        assert_eq!(source(&p).unwrap().community, "x");
+    }
+
+    #[test]
+    fn names_that_leave_their_folder_are_refused() {
+        for mods in [serde_json::json!({ "thunderstore": "x", "data": "../y" }), serde_json::json!({ "gamebanana": 5, "loader": "hmm", "user": "../y" })] {
+            assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
+        }
+    }
+
+    #[test]
+    fn a_mistake_in_mods_costs_only_the_mods() {
+        for mods in [serde_json::json!("nope"), serde_json::json!([1]), serde_json::json!({ "gamebanana": "5", "loader": ["otr"] }), serde_json::json!({ "gamebanana": 5, "loader": "newer" })] {
+            let p = file(serde_json::json!({ "start": { "program": ["Game.exe"] }, "game": {}, "mods": mods.clone() }));
+            assert!(p.easy_setup(), "{mods}");
+            assert_eq!(source(&p), None, "{mods}");
+        }
+    }
+
+    #[test]
+    fn the_folder_the_file_names_comes_first_for_every_loader() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{install}/user/mods" }] } }));
+        let game = std::env::temp_dir().join("rl-a");
+        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }] {
+            assert_eq!(folder(&p, &loader, &game, &game.join("bin")).unwrap(), PathBuf::from(format!("{}/user/mods", game.display())));
+        }
+    }
+
+    #[test]
+    fn without_one_its_where_the_loader_keeps_them() {
+        let (p, game) = (Profile::default(), std::env::temp_dir().join("rl-a"));
+        assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
+        assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
+        assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
+    }
+
+    #[test]
+    fn nrm_needs_no_data_folder_when_the_file_names_the_mods_folder() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "thunderstore": "x" } }));
+        assert_eq!(source(&p).unwrap().loader, Loader::Nrm { data: String::new() });
+    }
+
+    #[test]
+    fn a_mod_is_still_found_when_the_files_folder_changed() {
+        let (game, dir, old) = with_cool("still");
+        assert_eq!(still_there(vec![old], &game, Some(&dir.join("elsewhere"))).len(), 1);
+    }
+
+    #[test]
+    fn a_mod_with_no_place_counts_only_while_the_file_says_where() {
+        let (game, dir, old) = with_cool("no-place");
+        let old = ModRec { place: String::new(), ..old };
+        assert_eq!(still_there(vec![old.clone()], &game, Some(&dir)).len(), 1);
+        assert!(still_there(vec![old], &game, None).is_empty());
+    }
+
+    #[test]
+    fn a_mod_deleted_by_hand_no_longer_counts() {
+        let (game, dir, old) = with_cool("by-hand");
+        std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
+        assert!(still_there(vec![old], &game, Some(&dir)).is_empty());
     }
 }

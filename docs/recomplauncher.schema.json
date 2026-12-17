@@ -888,17 +888,17 @@
     },
     "mods": {
       "type": "object",
-      "description": "Where players get mods for your game. Leave it out if the launcher already knows (Zelda 64: Recompiled, Banjo: Recompiled, Unleashed Recompiled, Marathon Recompiled and the Ship of Harkinian family).",
+      "description": "Where players get mods for your game, for the Mods tab on its page: your Thunderstore community, your GameBanana page or both. Mods go in folders.mods when you name that folder, else where 'loader' says.",
       "properties": {
         "thunderstore": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]+$",
-          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. Needs 'data'."
+          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data' or folders.mods."
         },
         "data": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
-          "description": "Your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there."
+          "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed with folders.mods."
         },
         "gamebanana": {
           "type": "integer",
@@ -911,7 +911,7 @@
             "otr",
             "hmm"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user')."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data' or folders.mods), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'). With folders.mods, mods go in that folder instead."
         },
         "user": {
           "type": "string",

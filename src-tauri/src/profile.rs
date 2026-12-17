@@ -60,6 +60,10 @@ pub struct Profile {
     /// Whether looks (ReShade filters) can be used with it, and how.
     #[serde(default)]
     pub looks: Option<crate::looks::ProfileLooks>,
+    /// Where its mods come from and how it reads them, as written: read with mods::source, so a
+    /// mistake in it costs only the Mods tab, never the whole file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mods: Option<Value>,
     /// What it needs from the PC, by system (sysneeds.rs). Left out of the profile when it isn't
     /// given, so setups fingerprinted before it existed stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3650,11 +3654,26 @@ mod tests {
     /// the game starts, and asks for its own files, as it does without a profile.
     #[test]
     fn our_profile_can_have_only_mods() {
-        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "gamebanana": 1 } } } });
+        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "gamebanana": 5, "loader": "otr" } } } });
         let p = find(Path::new(""), "v2", &e).unwrap();
         assert_eq!(p.origin, Origin::Ours);
         assert!(p.start.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup());
+        assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_are_read_from_the_folders_own_file() {
+        let d = tmp("mods-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"gamebanana":5,"loader":"otr"}}"#).unwrap();
+        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null).unwrap()).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_are_read_from_the_catalogs_copy_of_the_release() {
+        let mut e = release_entry();
+        e["launcher"]["mods"] = serde_json::json!({ "gamebanana": 5, "loader": "otr" });
+        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e).unwrap()).unwrap().gamebanana, 5);
     }
 
     #[test]

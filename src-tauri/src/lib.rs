@@ -9718,23 +9718,32 @@ async fn game_info(st: State<'_, App>, id: String) -> Res<Option<info::Info>> {
 
 // ---------- mods ----------
 
-async fn mod_source(st: &App, id: &str) -> Res<(mods::Source, PathBuf)> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let src = mods::source(id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
-    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
-    let dir = mods::mods_dir(&g.path, &src.data);
-    Ok((src, dir))
+/// A game's setup file, whether it's installed or not: what its mods come from is in it.
+fn mods_profile(st: &App, id: &str) -> Option<profile::Profile> {
+    let installed = st.lib.lock().unwrap().installed.get(id).cloned();
+    match installed {
+        Some(g) => profile_of(st, id, &g),
+        None => profile::find(Path::new(""), "", catalog::app(&cached_catalog(st), id)?),
+    }
 }
 
-/// A game's GameBanana page and where its mods go: (source, install folder, program's folder).
-async fn gb_source(st: &App, id: &str) -> Res<(gamebanana::Source, PathBuf, PathBuf)> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
-    let src = gamebanana::source(id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
+/// An installed game's mods: where they come from, and where they go.
+struct GameMods {
+    src: mods::Source,
+    install: PathBuf,
+    /// The folder the game's program is in.
+    exe_dir: PathBuf,
+    dir: PathBuf,
+}
+
+fn game_mods(st: &App, id: &str) -> Res<GameMods> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+    let none = || Error::Msg("This game doesn't take mods from the launcher.".into());
+    let p = profile_of(st, id, &g).ok_or_else(none)?;
+    let src = mods::source(&p).ok_or_else(none)?;
     let exe_dir = exe_folder(&g);
-    Ok((src, g.path.clone(), exe_dir))
+    let dir = mods::folder(&p, &src.loader, &g.path, &exe_dir).ok_or_else(none)?;
+    Ok(GameMods { src, install: g.path, exe_dir, dir })
 }
 
 /// The folder a game's program is in.
@@ -9742,16 +9751,15 @@ fn exe_folder(g: &library::Installed) -> PathBuf {
     g.exe.as_ref().and_then(|e| g.path.join(e).parent().map(Path::to_path_buf)).unwrap_or_else(|| g.path.clone())
 }
 
-/// How a GameBanana mod is read and the folder it's in: what its record says, so it comes out even
-/// when the game no longer takes mods from there. A record from before that was kept goes by the
-/// game's page.
-async fn gb_home(st: &App, id: &str, r: &mods::ModRec, g: &library::Installed) -> Res<(Option<gamebanana::Loader>, PathBuf)> {
+/// How the game reads an installed mod, and the folder it's in: what its record says, so it comes
+/// out even when the game no longer takes mods from there. A record from before that was kept goes
+/// by the game's file.
+fn mod_home(st: &App, id: &str, r: &mods::ModRec, install: &Path) -> Res<(Option<gamebanana::Loader>, PathBuf)> {
     if !r.place.is_empty() {
-        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(&g.path, &g.path)));
+        return Ok((gamebanana::Loader::from_record(&r.loader), r.folder(install, install)));
     }
-    let (src, install, exe_dir) = gb_source(st, id).await?;
-    let dir = gamebanana::mods_dir(&src.loader, &install, &exe_dir);
-    Ok((Some(src.loader), dir))
+    let now = game_mods(st, id)?;
+    Ok((Some(now.src.loader), now.dir))
 }
 
 #[derive(Serialize)]
@@ -9766,53 +9774,46 @@ struct ModsState {
     others: Vec<String>,
 }
 
-/// A game's mods: where they come from, the folder, and what's in it. None for games without.
-#[tauri::command]
-async fn mods_state(st: State<'_, App>, id: String) -> Res<Option<ModsState>> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let ts = mods::source(&id, &entry);
-    let gb = gamebanana::source(&id, &entry);
-    if ts.is_none() && gb.is_none() {
-        return Ok(None);
+/// What the Mods tab shows. None: no tab. `install` and `dir`: the installed game's folder, and its
+/// mods folder when its file says. `recs`: what the launcher installed for it.
+fn mods_shown(src: Option<mods::Source>, install: &Path, dir: Option<PathBuf>, recs: Vec<mods::ModRec>) -> Option<ModsState> {
+    let installed = mods::still_there(recs, install, dir.as_deref());
+    // A game that no longer names a mod store keeps the tab while its mods can still be taken out.
+    if src.is_none() && installed.is_empty() {
+        return None;
     }
-    let community = ts.as_ref().map(|s| s.community.clone()).unwrap_or_default();
-    let gamebanana = gb.as_ref().map(|s| s.game).unwrap_or(0);
-    let g = st.lib.lock().unwrap().installed.get(&id).cloned();
-    let Some(g) = g else { return Ok(Some(ModsState { community, gamebanana, dir: PathBuf::new(), installed: vec![], others: vec![] })) };
-    let exe_dir = exe_folder(&g);
-    let dir = match (&ts, &gb) {
-        (Some(t), _) => mods::mods_dir(&g.path, &t.data),
-        (None, Some(b)) => gamebanana::mods_dir(&b.loader, &g.path, &exe_dir),
-        _ => PathBuf::new(),
+    let (community, gamebanana) = src.map(|s| (s.community, s.gamebanana)).unwrap_or_default();
+    let by_hand = dir.as_ref().filter(|_| !community.is_empty());
+    let others = by_hand.map(|d| mods::others(d, &installed)).unwrap_or_default();
+    let dir = dir.or_else(|| installed.first()?.home(install, None)).unwrap_or_default();
+    Some(ModsState { community, gamebanana, dir, installed, others })
+}
+
+/// A game's mods: where they come from, the folder, and what's in it. None for games without.
+#[tauri::command(async)]
+fn mods_state(st: State<'_, App>, id: String) -> Option<ModsState> {
+    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p));
+    let (g, recs) = {
+        let l = st.lib.lock().unwrap();
+        (l.installed.get(&id).cloned(), l.mods.get(&id).cloned().unwrap_or_default())
     };
-    let gb_dir = gb.as_ref().map(|b| gamebanana::mods_dir(&b.loader, &g.path, &exe_dir));
-    let mut installed = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
-    // Mods deleted by hand no longer count.
-    installed.retain(|m| {
-        let now = if m.full.starts_with("gb:") { gb_dir.as_ref().unwrap_or(&dir) } else { &dir };
-        let base = m.folder(&g.path, now);
-        m.files.iter().any(|f| match f.strip_prefix("dir:") { Some(d) => base.join(d).is_dir(), None => base.join(f).is_file() })
-    });
-    let others = if ts.is_some() { mods::others(&dir, &installed) } else { vec![] };
-    Ok(Some(ModsState { community, gamebanana, dir, installed, others }))
+    let Some(g) = g else { return mods_shown(src, Path::new(""), None, vec![]) };
+    mods_shown(src, &g.path, game_mods(&st, &id).ok().map(|m| m.dir), recs)
 }
 
 #[tauri::command]
 async fn mods_online(st: State<'_, App>, id: String) -> Res<Vec<mods::Pkg>> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let src = mods::source(&id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
+    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p)).filter(|s| !s.community.is_empty());
+    let src = src.ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
     mods::list(&st.http, &st.dir, &src.community).await
 }
 
 /// A page of a game's mods on GameBanana.
 #[tauri::command]
 async fn gb_mods(st: State<'_, App>, id: String, sort: String, page: u32, q: String) -> Res<gamebanana::Page> {
-    let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|f| f.data).unwrap_or(Value::Null);
-    let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let src = gamebanana::source(&id, &entry).ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
-    gamebanana::list(&st.http, src.game, &sort, page, &q).await
+    let src = mods_profile(&st, &id).and_then(|p| mods::source(&p)).filter(|s| s.gamebanana != 0);
+    let src = src.ok_or_else(|| Error::Msg("This game doesn't take mods from GameBanana.".into()))?;
+    gamebanana::list(&st.http, src.gamebanana, &sort, page, &q).await
 }
 
 #[tauri::command]
@@ -9827,11 +9828,10 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         return Err(Error::Msg("Close the game first.".into()));
     }
     let _turn = mod_turn(&id).await;
-    let (src, install, exe_dir) = gb_source(&st, &id).await?;
+    let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
     let d = gamebanana::detail(&st.http, mod_id).await?;
     let file = d.files.iter().find(|f| f.id == file_id).cloned().ok_or_else(|| Error::Msg("That file isn't on the mod's page anymore.".into()))?;
     let key = format!("gb:{mod_id}");
-    let dir = gamebanana::mods_dir(&src.loader, &install, &exe_dir);
     let place = mods::place_of(&dir, &install);
     // What this mod put there before (it may be replaced), and what the game's other mods use.
     let (old, others) = mod_rec(&st, &id, &key);
@@ -9853,7 +9853,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         }
     }
     let (loader, name) = (src.loader.clone(), d.name.clone());
-    let (w2, i2, e2) = (work.clone(), install.clone(), exe_dir.clone());
+    let (w2, d2, e2) = (work.clone(), dir.clone(), exe_dir.clone());
     let files = tauri::async_runtime::spawn_blocking(move || -> Res<Vec<String>> {
         let out = w2.join("unpacked");
         if !ready {
@@ -9861,7 +9861,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
             let _ = std::fs::remove_file(&archive);
             let _ = std::fs::write(w2.join("unpacked.done"), b"");
         }
-        gamebanana::install(&loader, &out, &i2, &e2, &name, mod_id, &owned, variant.as_deref())
+        gamebanana::install(&loader, &out, &d2, &e2, &name, mod_id, &owned, variant.as_deref())
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
@@ -9931,8 +9931,7 @@ async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mo
         return Err(Error::Msg("Close the game first.".into()));
     }
     let _turn = mod_turn(&id).await;
-    let (src, dir) = mod_source(&st, &id).await?;
-    let install = st.lib.lock().unwrap().installed.get(&id).map(|g| g.path.clone()).ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+    let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
     let all = mods::list(&st.http, &st.dir, &src.community).await?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;
@@ -9973,11 +9972,10 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
     let (rec, others) = mod_rec(&st, &id, &full);
     if let Some(r) = &rec {
         let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+        let (loader, dir) = mod_home(&st, &id, r, &g.path)?;
         if let Some(mid) = full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
-            let (loader, dir) = gb_home(&st, &id, r, &g).await?;
             gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
         } else {
-            let dir = if r.place.is_empty() { mod_source(&st, &id).await?.1 } else { r.folder(&g.path, &g.path) };
             let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
             mods::remove(&dir, &mine);
         }
@@ -9989,17 +9987,52 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
     Ok(())
 }
 
-#[tauri::command]
-async fn open_mods(app: AppHandle, st: State<'_, App>, id: String) -> Res<()> {
-    let dir = match mod_source(&st, &id).await {
-        Ok((_, dir)) => dir,
-        Err(_) => {
-            let (src, install, exe_dir) = gb_source(&st, &id).await?;
-            gamebanana::mods_dir(&src.loader, &install, &exe_dir)
-        }
-    };
+#[tauri::command(async)]
+fn open_mods(app: AppHandle, st: State<'_, App>, id: String) -> Res<()> {
+    let dir = mods_state(st, id).map(|m| m.dir).filter(|d| !d.as_os_str().is_empty());
+    let dir = dir.ok_or_else(|| Error::Msg("This game doesn't take mods from the launcher.".into()))?;
     std::fs::create_dir_all(&dir)?;
     open_thing(&app, &dir.to_string_lossy(), false)
+}
+
+#[cfg(test)]
+mod mods_tab_tests {
+    use super::*;
+
+    /// A game with one mod in it, and its record.
+    fn with_mod(name: &str) -> (PathBuf, mods::ModRec) {
+        let game = std::env::temp_dir().join(format!("rl-modstab-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(game.join("mods")).unwrap();
+        std::fs::write(game.join("mods").join("hd.o2r"), b"x").unwrap();
+        let rec = serde_json::from_value(json!({ "full": "gb:1", "name": "HD", "version": "1", "files": ["hd.o2r"], "place": "{install}/mods" })).unwrap();
+        (game, rec)
+    }
+
+    #[test]
+    fn a_game_with_no_mod_store_has_no_tab() {
+        assert!(mods_shown(None, Path::new("/g"), None, vec![]).is_none());
+    }
+
+    #[test]
+    fn a_game_that_isnt_installed_shows_its_stores() {
+        let src = mods::Source { community: String::new(), gamebanana: 5, loader: gamebanana::Loader::Otr };
+        assert_eq!(mods_shown(Some(src), Path::new(""), None, vec![]).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_left_from_a_store_the_game_dropped_keep_the_tab_and_their_folder() {
+        let (game, rec) = with_mod("dropped");
+        let s = mods_shown(None, &game, None, vec![rec]).unwrap();
+        assert_eq!((s.installed.len(), s.gamebanana), (1, 0));
+        assert_eq!(s.dir, game.join("mods"));
+    }
+
+    #[test]
+    fn the_tab_goes_once_the_last_of_them_is_gone() {
+        let (game, rec) = with_mod("gone");
+        std::fs::remove_file(game.join("mods").join("hd.o2r")).unwrap();
+        assert!(mods_shown(None, &game, None, vec![rec]).is_none());
+    }
 }
 
 // ---------- reports and the launcher's own updates ----------

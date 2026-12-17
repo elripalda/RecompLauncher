@@ -21,7 +21,8 @@ const API: &str = "https://gamebanana.com/apiv11";
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Loader {
-    /// N64: Recompiled: the data folder's name (as in mods::Source).
+    /// N64: Recompiled: the name of the data folder its mods are in. Empty when the
+    /// game's file names the mods folder itself (`folders.mods`).
     Nrm { data: String },
     Otr,
     /// The game's user folder's name (in AppData\Roaming on Windows).
@@ -45,45 +46,6 @@ impl Loader {
         let (Loader::Hmm { user: a }, Loader::Hmm { user: b }) = (self, other) else { return self == other };
         a == b || hmm_db_now(a, exe_dir).is_some_and(|db| hmm_db_now(b, exe_dir) == Some(db))
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Source {
-    /// The game's id on GameBanana.
-    pub game: u64,
-    pub loader: Loader,
-}
-
-fn ok_name(s: &str) -> bool {
-    !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_ .".contains(c)) && !s.contains("..")
-}
-
-/// Recomps with a GameBanana page the launcher knows how to install from. The catalog can name
-/// others: `"mods": {"gamebanana": 12345, "loader": "otr"}` (with `"data"` for nrm, `"user"` for hmm).
-pub fn source(id: &str, entry: &Value) -> Option<Source> {
-    if let Some(m) = entry.get("mods").filter(|m| m.get("gamebanana").is_some()) {
-        let game = m.get("gamebanana").and_then(Value::as_u64)?;
-        let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let loader = match s("loader").as_str() {
-            "otr" => Loader::Otr,
-            "hmm" if ok_name(&s("user")) => Loader::Hmm { user: s("user") },
-            "nrm" if ok_name(&s("data")) => Loader::Nrm { data: s("data") },
-            _ => return None,
-        };
-        return Some(Source { game, loader });
-    }
-    let (game, loader) = match id {
-        "unleashedrecomp" => (21975, Loader::Hmm { user: "UnleashedRecomp".into() }),
-        "marathonrecomp" => (23176, Loader::Hmm { user: "MarathonRecomp".into() }),
-        "zelda64recomp" => (21763, Loader::Nrm { data: "Zelda64Recompiled".into() }),
-        "banjorecomp" => (24169, Loader::Nrm { data: "BanjoRecompiled".into() }),
-        "shipwright" => (16121, Loader::Otr),
-        "starship" => (21612, Loader::Otr),
-        "spaghettikart" => (22970, Loader::Otr),
-        "ghostship" => (24131, Loader::Otr),
-        _ => return None,
-    };
-    Some(Source { game, loader })
 }
 
 // ---------- browsing ----------
@@ -511,14 +473,6 @@ pub fn folder_name(name: &str, id: u64) -> String {
     }
 }
 
-/// Where a game's mods go, for this loader.
-pub fn mods_dir(loader: &Loader, install: &Path, exe_dir: &Path) -> PathBuf {
-    match loader {
-        Loader::Nrm { data } => crate::mods::mods_dir(install, data),
-        Loader::Otr | Loader::Hmm { .. } => exe_dir.join("mods"),
-    }
-}
-
 /// The folders in an unpacked Hedge Mod Manager mod that hold a mod.ini (not ones inside
 /// another), each with its mod.ini's own name, and a name for it the player can pick by.
 pub fn hmm_roots(unpacked: &Path) -> Vec<(PathBuf, String, String)> {
@@ -537,15 +491,14 @@ pub fn hmm_roots(unpacked: &Path) -> Vec<(PathBuf, String, String)> {
     }).collect()
 }
 
-/// Put an unpacked mod where the game reads it. Returns what to remember for taking it out again:
+/// Put an unpacked mod in `mods`, the folder the game reads. Returns what to remember for taking it out again:
 /// file names in the mods folder, or "dir:<folder>" for a mod that's a folder. `owned` is what an
 /// earlier copy of the same mod put there (it may be replaced); anything else already there is
 /// another mod's and isn't overwritten. A Hedge Mod Manager mod that comes in versions (several
 /// folders with a mod.ini) needs `variant`, one of their names: without it the error is
 /// "variants:" and the names as JSON, for the window to ask which.
-pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path, name: &str, id: u64, owned: &[String], variant: Option<&str>) -> Result<Vec<String>, Error> {
-    let mods = mods_dir(loader, install, exe_dir);
-    std::fs::create_dir_all(&mods)?;
+pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, name: &str, id: u64, owned: &[String], variant: Option<&str>) -> Result<Vec<String>, Error> {
+    std::fs::create_dir_all(mods)?;
     match loader {
         Loader::Nrm { .. } | Loader::Otr => {
             let mut files = vec![];
@@ -559,7 +512,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             if picked.is_empty() {
                 return Err(Error::Msg("This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.".into()));
             }
-            copy_in(&picked, &mods, owned)
+            copy_in(&picked, mods, owned)
         }
         Loader::Hmm { user } => {
             let roots = hmm_roots(unpacked);
@@ -585,7 +538,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             let done = (|| -> Result<(), Error> {
                 copy_dir(&root, &dest, 0)?;
                 let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                let db = hmm_db(user, exe_dir)?;
+                let db = hmm_db(user, exe_dir, mods)?;
                 // An earlier version of this mod comes off first, so nothing it had stays on.
                 hmm_disable(&db, &format!("rl_gb_{id}_"))?;
                 hmm_enable(&db, &format!("rl_gb_{id}_0"), &dest.join(&ini))
@@ -735,11 +688,11 @@ pub fn hmm_db_now(user: &str, exe_dir: &Path) -> Option<PathBuf> {
     db.is_file().then_some(db)
 }
 
-pub fn hmm_db(user: &str, exe_dir: &Path) -> Result<PathBuf, Error> {
+pub fn hmm_db(user: &str, exe_dir: &Path, mods: &Path) -> Result<PathBuf, Error> {
     let cfg_path = cpkredir(user, exe_dir);
     let mut cfg = Ini::parse(&std::fs::read_to_string(&cfg_path).unwrap_or_default());
     let named = cfg.get("CPKREDIR", "ModsDbIni").map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
-    let db = named.clone().unwrap_or_else(|| exe_dir.join("mods").join("ModsDB.ini"));
+    let db = named.clone().unwrap_or_else(|| mods.join("ModsDB.ini"));
     if named.is_none() || cfg.get("CPKREDIR", "Enabled").map(|v| v == "0" || v.eq_ignore_ascii_case("false")).unwrap_or(false) {
         cfg.set("CPKREDIR", "Enabled", "1");
         cfg.set("CPKREDIR", "ModsDbIni", &db.display().to_string());
@@ -814,17 +767,6 @@ mod tests {
     }
 
     #[test]
-    fn sources() {
-        assert_eq!(source("unleashedrecomp", &Value::Null).unwrap().game, 21975);
-        assert_eq!(source("shipwright", &Value::Null).unwrap().loader, Loader::Otr);
-        assert!(source("fifa", &Value::Null).is_none());
-        let e = serde_json::json!({"mods": {"gamebanana": 99, "loader": "hmm", "user": "MyRecomp"}});
-        assert_eq!(source("x", &e).unwrap().loader, Loader::Hmm { user: "MyRecomp".into() });
-        let bad = serde_json::json!({"mods": {"gamebanana": 99, "loader": "hmm", "user": "../x"}});
-        assert!(source("x", &bad).is_none());
-    }
-
-    #[test]
     fn parses_lists_and_pages() {
         let v = serde_json::json!({"_aMetadata": {"_nRecordCount": 632}, "_aRecords": [
             {"_idRow": 1, "_sModelName": "Mod", "_sName": "Miku", "_aSubmitter": {"_sName": "GPF"}, "_nLikeCount": 790, "_tsDateModified": 5,
@@ -887,24 +829,24 @@ mod tests {
         std::fs::write(un.join("Pack/hd.o2r"), b"x").unwrap();
         std::fs::write(un.join("Pack/readme.txt"), b"x").unwrap();
         // otr
-        let f = install(&Loader::Otr, &un, &game, &game, "HD Pack", 5, &[], None).unwrap();
+        let f = install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 5, &[], None).unwrap();
         assert_eq!(f, vec!["hd.o2r"]);
         assert!(game.join("mods/hd.o2r").is_file());
         // Another mod with the same file can't overwrite it.
-        assert!(install(&Loader::Otr, &un, &game, &game, "HD Pack", 6, &[], None).is_err());
-        assert!(install(&Loader::Otr, &un, &game, &game, "HD Pack", 5, &f, None).is_ok());
+        assert!(install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 6, &[], None).is_err());
+        assert!(install(&Loader::Otr, &un, &game.join("mods"), &game, "HD Pack", 5, &f, None).is_ok());
         remove(Some(&Loader::Otr), &game.join("mods"), &game, 5, &f, &[]);
         assert!(!game.join("mods/hd.o2r").exists());
         // hmm: no mod.ini, no install
         let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };
-        assert!(install(&hmm, &un, &game, &game, "HD Pack", 5, &[], None).is_err());
+        assert!(install(&hmm, &un, &game.join("mods"), &game, "HD Pack", 5, &[], None).is_err());
         std::fs::create_dir_all(un.join("Pack/Miku")).unwrap();
         std::fs::write(un.join("Pack/Miku/mod.ini"), b"[Main]\nIncludeDirCount=1\nIncludeDir0=\".\"\n").unwrap();
         // Someone's Hedge Mod Manager setup already: kept, ours added.
         std::fs::write(game.join("cpkredir.ini"), "[CPKREDIR]\nEnabled=\"1\"\nModsDbIni=\"".to_string() + &game.join("hmm/ModsDB.ini").display().to_string() + "\"\n").unwrap();
         std::fs::create_dir_all(game.join("hmm")).unwrap();
         std::fs::write(game.join("hmm/ModsDB.ini"), "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\n").unwrap();
-        let f = install(&hmm, &un, &game, &game, "Hatsune Miku over Chip", 7, &[], None).unwrap();
+        let f = install(&hmm, &un, &game.join("mods"), &game, "Hatsune Miku over Chip", 7, &[], None).unwrap();
         assert_eq!(f, vec!["dir:Hatsune Miku over Chip"]);
         assert!(game.join("mods/Hatsune Miku over Chip/mod.ini").is_file());
         let db = Ini::parse(&std::fs::read_to_string(game.join("hmm/ModsDB.ini")).unwrap());
@@ -920,7 +862,7 @@ mod tests {
         assert_eq!(db.get("Mods", "theirs"), Some("C:\\x\\mod.ini"));
         // No setup yet: a new cpkredir.ini (in the portable game's folder) and ModsDB.ini.
         std::fs::remove_file(game.join("cpkredir.ini")).unwrap();
-        install(&hmm, &un, &game, &game, "Miku", 8, &[], None).unwrap();
+        install(&hmm, &un, &game.join("mods"), &game, "Miku", 8, &[], None).unwrap();
         let cfg = Ini::parse(&std::fs::read_to_string(game.join("cpkredir.ini")).unwrap());
         assert!(cfg.get("CPKREDIR", "ModsDbIni").unwrap().ends_with("ModsDB.ini"));
         assert!(game.join("mods/ModsDB.ini").is_file());
@@ -929,14 +871,14 @@ mod tests {
         std::fs::create_dir_all(un.join("Pack/Blue/extra")).unwrap();
         std::fs::write(un.join("Pack/Blue/Mod.ini"), b"[Main]\n").unwrap();
         std::fs::write(un.join("Pack/Blue/extra/mod.ini"), b"[Main]\n").unwrap();
-        let e = install(&hmm, &un, &game, &game, "Colors", 9, &[], None).unwrap_err().to_string();
+        let e = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &[], None).unwrap_err().to_string();
         assert!(e.contains("variants:") && e.contains("Pack / Blue") && e.contains("Pack / Miku") && !e.contains("extra"), "{e}");
-        let f = install(&hmm, &un, &game, &game, "Colors", 9, &[], Some("Pack / Blue")).unwrap();
+        let f = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &[], Some("Pack / Blue")).unwrap();
         assert_eq!(f, vec!["dir:Colors - Blue"]);
         let db = Ini::parse(&std::fs::read_to_string(game.join("mods/ModsDB.ini")).unwrap());
         assert!(db.get("Mods", "rl_gb_9_0").unwrap().ends_with("Mod.ini"));
         // Again (an update): still one entry.
-        let f2 = install(&hmm, &un, &game, &game, "Colors", 9, &f, Some("Pack / Blue")).unwrap();
+        let f2 = install(&hmm, &un, &game.join("mods"), &game, "Colors", 9, &f, Some("Pack / Blue")).unwrap();
         let db = Ini::parse(&std::fs::read_to_string(game.join("mods/ModsDB.ini")).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
         remove(Some(&hmm), &game.join("mods"), &game, 9, &f2, &[]);
@@ -964,7 +906,7 @@ mod tests {
         let (old, new) = (Loader::Hmm { user: "rl-old".into() }, Loader::Hmm { user: "rl-new".into() });
         assert!(!old.same_list(&new, &d));
         std::fs::write(d.join("portable.txt"), b"").unwrap();
-        hmm_db("rl-new", &d).unwrap();
+        hmm_db("rl-new", &d, &d.join("mods")).unwrap();
         assert!(old.same_list(&new, &d));
         assert!(!old.same_list(&Loader::Otr, &d));
     }
