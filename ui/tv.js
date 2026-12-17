@@ -2520,7 +2520,7 @@
     if (b) { b.textContent = o.choices[i]; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     setPanel(el);
     try { await invoke('set_game_setting', { id, setting: k, choice: i }); } catch (e) { fail(e); }
-    delete S.setup[id];
+    forgetSetup(id);
     await loadSetup(id);
   }
 
@@ -3148,7 +3148,7 @@
         if (TS.stage === 'run') {
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
-        if (TS.stage === 'ready') { delete S.setup[id]; loadSetup(id); }
+        if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
         TS.id = null;
         TS.upd = false;
@@ -3980,7 +3980,7 @@
         return;
       }
       case 'bind': return bindSheet(id, el.dataset.k, Number(el.dataset.a));
-      case 'bindreset': { sfx('select'); try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } delete S.setup[id]; TV.focusKey = el.dataset.key; return loadSetup(id); }
+      case 'bindreset': { sfx('select'); try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } forgetSetup(id); TV.focusKey = el.dataset.key; return loadSetup(id); }
       case 'gadv': sfx('select'); await saveUi({ adv_open: Object.assign({}, (S.settings.ui || {}).adv_open || {}, { [id]: !advOpen(id) }) }, true); TV.focusKey = 'gs:@adv'; return draw(true);
       case 'gaction': {
         const run = async () => { try { const r = await invoke('game_action', { id, action: el.dataset.k }); if (r) toast(t(r)); } catch (e) { fail(e); } };

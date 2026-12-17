@@ -53,7 +53,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {},
   });
   vm.runInContext(games, c);
-  vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), 'let SUPPORT_READS = 0;',
+  vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',
     ...['applyEasySkip', 'copyKeys', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
@@ -326,4 +326,57 @@ test('a first install holds up no update while the Library is read', async () =>
   assert.equal(l.c.S.afterUpd.size, 0);
   held.forEach((go) => go());
   await settle();
+});
+
+// A first install of a pack, started from game One's page (S.packFrom), with One's copy not set up.
+async function packFromOne(l) {
+  l.c.saveUi = async () => {};
+  l.c.S.packFrom = { pack: 'pack--one' };
+  l.run('S.subs = { "pack--one": { rid: "pack" }, "pack--two": { rid: "pack" } }');
+  return l.finishInstall('pack', installedCopy({ games: { one: NEEDS_COPY, two: SET_UP } }));
+}
+
+test('a pack installed from one of its games opens that game\'s setup', async () => {
+  const l = await launcher({ sets: { pack: PACK } });
+  await packFromOne(l);
+  assert.deepEqual(l.did.opened, ['pack--one']);
+});
+
+test('a setup the player opened while a pack\'s game was read stays open', async () => {
+  const l = await launcher({ sets: { pack: PACK } });
+  const held = holdCore(l, 'game_setup', (args) => args.id === 'pack--one');
+  await packFromOne(l);
+  l.c.SU.el = {};
+  held.forEach((go) => go());
+  await settle();
+  assert.deepEqual(l.did.opened, []);
+  assert.equal(l.did.toasts.at(-1), 'pack--one is installed. Set it up from its page.');
+});
+
+test('a pack\'s game read by its open page before the install doesn\'t count', async () => {
+  const l = await launcher({ sets: { pack: PACK } });
+  const held = holdCore(l, 'game_setup', (args) => args.id === 'pack--one');
+  const pageRead = l.run('loadSetup("pack--one")');
+  await settle();
+  await packFromOne(l);
+  held[1]();
+  await settle();
+  held[0](SET_UP);
+  await pageRead;
+  assert.deepEqual(l.did.opened, ['pack--one']);
+  assert.deepEqual(l.c.S.setup['pack--one'], NEEDS_COPY);
+});
+
+test('a status read before an update came in doesn\'t count after it', async () => {
+  const l = await launcher({ disk: { odyssey: installedCopy() } });
+  const held = holdCore(l, 'game_setup');
+  const pageRead = l.run('loadSetup("odyssey")');
+  await settle();
+  await l.finishInstall('odyssey', changed(installedCopy({ setup: SET_UP }), { tag: 'v2', updated_at: 20 }));
+  held[0](NEEDS_COPY);
+  await settle();
+  held.slice(1).forEach((go) => go());
+  await pageRead;
+  await settle();
+  assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
 });
