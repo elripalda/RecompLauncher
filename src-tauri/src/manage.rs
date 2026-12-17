@@ -48,9 +48,18 @@ pub fn game_size(p: &Path) -> u64 {
     dir_size(p).saturating_sub(dir_size(&p.join(crate::swap::FOLDER)))
 }
 
+/// Said when a folder would move inside itself (the file browser's paste says the same).
+pub const INTO_ITSELF: &str = "A folder can't go inside itself.";
+
 /// Move a game's folder to `to`. A rename when it's the same drive; otherwise a copy, reporting
 /// bytes as it goes, then the old folder is deleted once everything has been copied.
 pub fn move_dir(from: &Path, to: &Path, report: &dyn Fn(u64, u64)) -> Result<(), Error> {
+    // Into a folder inside itself (a library picked inside the game's folder): a rename can't, and
+    // the copy would walk into what it's writing and copy itself again and again, until the path is
+    // too long or the drive is full.
+    if goes_inside(to, from) {
+        return Err(Error::Msg(INTO_ITSELF.into()));
+    }
     if to.exists() && fs::read_dir(to).map(|mut r| r.next().is_some()).unwrap_or(false) {
         return Err(Error::Msg(format!("{} already has files in it.", to.display())));
     }
@@ -77,6 +86,25 @@ pub fn move_dir(from: &Path, to: &Path, report: &dyn Fn(u64, u64)) -> Result<(),
     // open) is only clutter, not a reason to say the move failed.
     let _ = fs::remove_dir_all(from);
     Ok(())
+}
+
+/// `to` is inside `from`, as written or through links (on Bazzite /home is a link to /var/home).
+fn goes_inside(to: &Path, from: &Path) -> bool {
+    crate::library::inside(to, from) || crate::library::inside(&real_path(to), &real_path(from))
+}
+
+/// The path read through the links of the part of it that's there, the rest as written.
+fn real_path(p: &Path) -> PathBuf {
+    let mut there = p;
+    let mut rest = vec![];
+    while !there.exists() {
+        let (Some(up), Some(name)) = (there.parent(), there.file_name()) else { return p.to_path_buf() };
+        rest.push(name);
+        there = up;
+    }
+    let mut real = fs::canonicalize(there).unwrap_or_else(|_| there.to_path_buf());
+    real.extend(rest.iter().rev());
+    real
 }
 
 fn copy_tree(from: &Path, to: &Path, done: &mut u64, total: u64, report: &dyn Fn(u64, u64)) -> io::Result<()> {
@@ -428,6 +456,47 @@ mod tests {
         move_dir(&game, &to, &|_, _| {}).unwrap();
         assert!(has_caches(&to));
         assert!(!game.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_never_moves_into_a_folder_inside_itself() {
+        // A library picked inside the game's own folder: refused before anything is copied, since
+        // the copy would walk into what it's writing and copy itself again and again.
+        let d = tmp("move-into-itself");
+        let game = game_with_caches(&d);
+        let to = game.join("recompdata").join("Game");
+        let copied = std::cell::Cell::new(0u64);
+        let r = move_dir(&game, &to, &|done, _| copied.set(done));
+        assert_eq!(r.unwrap_err().to_string(), INTO_ITSELF);
+        assert_eq!(copied.get(), 0);
+        assert!(!to.exists());
+        assert!(has_caches(&game));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_game_never_moves_into_itself_through_a_link() {
+        // The place written through a link to the game's folder (on Bazzite /home is a link to
+        // /var/home): still inside it.
+        let d = tmp("move-into-itself-link");
+        let game = game_with_caches(&d);
+        std::os::unix::fs::symlink(&game, d.join("link")).unwrap();
+        let to = d.join("link").join("recompdata").join("Game");
+        let r = move_dir(&game, &to, &|_, _| {});
+        assert_eq!(r.unwrap_err().to_string(), INTO_ITSELF);
+        assert!(has_caches(&game));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_beside_the_game_with_a_name_like_its_own_isnt_inside_it() {
+        let d = tmp("move-beside");
+        let game = game_with_caches(&d);
+        let to = d.join("Game-old").join("Game");
+        move_dir(&game, &to, &|_, _| {}).unwrap();
+        assert!(has_caches(&to));
         let _ = fs::remove_dir_all(&d);
     }
 
