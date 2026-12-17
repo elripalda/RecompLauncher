@@ -552,7 +552,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             if picked.is_empty() {
                 return Err(Error::Msg("This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.".into()));
             }
-            if let Some((_, f)) = picked.iter().find(|(_, f)| mods.join(f).exists() && !owned.contains(f)) {
+            if let Some((_, f)) = picked.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
                 return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
             }
             let mut out = vec![];
@@ -605,7 +605,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
 /// go. `keep` is what other mods use: those files stay.
 pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) {
-    for f in files.iter().filter(|f| !keep.contains(f)) {
+    for f in files.iter().filter(|f| !crate::mods::has(keep, f)) {
         if let Some(d) = f.strip_prefix("dir:") {
             if !d.is_empty() && !d.contains(['/', '\\']) && d != "." && d != ".." {
                 let _ = std::fs::remove_dir_all(mods.join(d));

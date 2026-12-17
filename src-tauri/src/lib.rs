@@ -9919,7 +9919,7 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
             gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
         } else {
             let dir = if r.place.is_empty() { mod_source(&st, &id).await?.1 } else { r.folder(&g.path, &g.path) };
-            let mine: Vec<String> = r.files.iter().filter(|f| !others.contains(f)).cloned().collect();
+            let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
             mods::remove(&dir, &mine);
         }
     }

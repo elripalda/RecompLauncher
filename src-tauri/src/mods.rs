@@ -119,8 +119,22 @@ impl ModRec {
     /// copy doesn't have, or all of them when the new copy went in another folder.
     pub fn leftovers(&self, files: &[String], place: &str) -> Vec<String> {
         let same = self.shares(place);
-        self.files.iter().filter(|f| !same || !files.contains(f)).cloned().collect()
+        self.files.iter().filter(|f| !same || !has(files, f)).cloned().collect()
     }
+}
+
+/// Whether `list` has the file `name`. Windows and macOS take `Cool.nrm` and `cool.nrm` for the same
+/// file, so there an update that only changes the case replaced the old one. On Linux they're two.
+pub fn has(list: &[String], name: &str) -> bool {
+    has_name(list, name, cfg!(any(windows, target_os = "macos")))
+}
+
+fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
+    if !any_case {
+        return list.iter().any(|f| f == name);
+    }
+    let low = name.to_lowercase();
+    list.iter().any(|f| f.to_lowercase() == low)
 }
 
 /// A mods folder as a record keeps it. Empty when it's under none of the known places: a full path
@@ -223,11 +237,12 @@ fn wanted(name: &str) -> bool {
     n.ends_with(".nrm") || n.ends_with(".rtz") || n.ends_with(lib)
 }
 
-/// Put a downloaded mod zip's files in the mods folder. Returns the file names.
-pub fn unpack(zip_bytes: &[u8], mods: &Path) -> Result<Vec<String>, Error> {
+/// Put a downloaded mod zip's files in the mods folder, adding each name to `put` as it goes in, so
+/// whoever called it knows what's there when a later file fails.
+fn unpack(zip_bytes: &[u8], mods: &Path, put: &mut Vec<String>) -> Result<(), Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| Error::Msg(format!("Couldn't open the mod: {e}")))?;
     std::fs::create_dir_all(mods)?;
-    let mut out = vec![];
+    let before = put.len();
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| Error::Msg(format!("Couldn't read the mod: {e}")))?;
         if e.is_dir() {
@@ -239,16 +254,23 @@ pub fn unpack(zip_bytes: &[u8], mods: &Path) -> Result<Vec<String>, Error> {
         }
         let mut buf = vec![];
         e.read_to_end(&mut buf)?;
-        let dest = mods.join(&name);
-        let tmp = mods.join(format!(".{name}.part"));
-        std::fs::write(&tmp, &buf)?;
-        std::fs::rename(&tmp, &dest).map_err(|e| crate::defender_msg(e, &name))?;
-        out.push(name);
+        write_file(mods, &name, &buf)?;
+        put.push(name);
     }
-    if out.is_empty() {
+    if put.len() == before {
         return Err(Error::Msg("This mod has no files the game reads by itself. Its page says how to set it up.".into()));
     }
-    Ok(out)
+    Ok(())
+}
+
+/// Written beside its place first, so the game never sees half a file.
+fn write_file(mods: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
+    let tmp = mods.join(format!(".{name}.part"));
+    let done = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, mods.join(name)));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done.map_err(|e| crate::defender_msg(e, name))
 }
 
 /// A mod downloaded, not in the mods folder yet.
@@ -308,18 +330,16 @@ where
 fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
     let place = place_of(dir, install);
     let mut recs: Vec<ModRec> = vec![];
+    let mut put: Vec<String> = vec![];
     for g in got {
-        let files = match unpack(&g.zip, dir) {
-            Ok(files) => files,
-            Err(e) => {
-                // One of them can't be unpacked: the new files come out again, or they'd stay with
-                // no record.
-                let known = |f: &String| have.iter().any(|m| m.files.contains(f));
-                let new: Vec<String> = recs.iter().flat_map(|r| r.files.clone()).filter(|f| !known(f)).collect();
-                remove(dir, &new);
-                return Err(e);
-            }
-        };
+        let before = put.len();
+        if let Err(e) = unpack(&g.zip, dir, &mut put) {
+            // The new files come out again, or they'd stay with no record.
+            let new: Vec<String> = put.into_iter().filter(|f| !have.iter().any(|m| has(&m.files, f))).collect();
+            remove(dir, &new);
+            return Err(e);
+        }
+        let files = put[before..].to_vec();
         recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep, place: place.clone(), loader: Value::Null });
     }
     let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
@@ -331,7 +351,7 @@ fn left_by(new: &ModRec, recs: &[ModRec], have: &[ModRec], dir: &Path, install: 
     let was = have.iter().find(|m| m.full == new.full)?;
     let mut used = used_by_others(have, &new.full, &was.place);
     used.extend(used_by_others(recs, &new.full, &was.place));
-    let gone: Vec<String> = was.leftovers(&new.files, &new.place).into_iter().filter(|f| !used.contains(f)).collect();
+    let gone: Vec<String> = was.leftovers(&new.files, &new.place).into_iter().filter(|f| !has(&used, f)).collect();
     (!gone.is_empty()).then(|| (was.folder(install, dir), gone))
 }
 
@@ -355,13 +375,13 @@ fn ok_file(f: &str) -> bool {
 
 /// Mods in the folder the launcher didn't put there (added by hand).
 pub fn others(mods: &Path, known: &[ModRec]) -> Vec<String> {
-    let mine: Vec<&String> = known.iter().flat_map(|m| m.files.iter()).collect();
+    let mine: Vec<String> = known.iter().flat_map(|m| m.files.clone()).collect();
     let mut out: Vec<String> = std::fs::read_dir(mods)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| (n.to_lowercase().ends_with(".nrm") || n.to_lowercase().ends_with(".rtz")) && !mine.contains(&n))
+        .filter(|n| (n.to_lowercase().ends_with(".nrm") || n.to_lowercase().ends_with(".rtz")) && !has(&mine, n))
         .collect();
     out.sort();
     out
@@ -450,7 +470,8 @@ mod tests {
         }
         let d = std::env::temp_dir().join(format!("rl-mods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let mut got = unpack(buf.get_ref(), &d).unwrap();
+        let mut got = vec![];
+        unpack(buf.get_ref(), &d, &mut got).unwrap();
         got.sort();
         assert_eq!(got, vec!["cool.nrm", "pack.rtz"]);
         assert!(d.join("cool.nrm").is_file());
@@ -464,10 +485,12 @@ mod tests {
         parse(&v).remove(0)
     }
 
-    fn zip_of(file: &str) -> Vec<u8> {
+    fn zip_of(files: &[&str]) -> Vec<u8> {
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
-        z.start_file(file, zip::write::SimpleFileOptions::default()).unwrap();
-        z.write_all(b"new").unwrap();
+        for f in files {
+            z.start_file(*f, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"new").unwrap();
+        }
         z.finish().unwrap().into_inner()
     }
 
@@ -490,7 +513,7 @@ mod tests {
             if p.full == "B-Lib" {
                 return Err(Error::Msg("offline".into()));
             }
-            Ok(zip_of("cool-2.nrm"))
+            Ok(zip_of(&["cool-2.nrm"]))
         };
         let have = [old];
         assert!(install(&all, "A-Cool", &have, &dir, &game, get).await.is_err());
@@ -502,7 +525,7 @@ mod tests {
     async fn an_update_whose_dependency_cant_be_unpacked_leaves_no_new_files() {
         let (game, dir, old) = with_cool("dep-broken");
         let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
-        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of("cool-2.nrm") }) };
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
     }
@@ -511,7 +534,7 @@ mod tests {
     async fn an_update_names_the_old_files_and_leaves_them_for_after_the_save() {
         let (game, dir, old) = with_cool("update");
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of("cool-2.nrm")) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert_eq!(done.recs[0].files, vec!["cool-2.nrm"]);
         assert_eq!(done.old, vec![(dir.clone(), vec!["cool-1.nrm".to_string()])]);
         assert!(dir.join("cool-1.nrm").is_file());
@@ -522,7 +545,36 @@ mod tests {
         let (game, dir, old) = with_cool("shared");
         let other = ModRec { full: "C-Other".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
         let all = [pkg("A-Cool", "2", &[])];
-        let done = install(&all, "A-Cool", &[old, other], &dir, &game, |_| async { Ok(zip_of("cool-2.nrm")) }).await.unwrap();
+        let done = install(&all, "A-Cool", &[old, other], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert!(done.old.is_empty());
+    }
+
+    #[test]
+    fn a_name_in_another_case_is_the_same_file_only_where_the_system_says_so() {
+        let list = vec!["Cool.nrm".to_string()];
+        assert!(has_name(&list, "cool.nrm", true));
+        assert!(!has_name(&list, "cool.nrm", false));
+        assert!(!has_name(&list, "other.nrm", true));
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[tokio::test]
+    async fn an_update_that_only_changes_the_case_keeps_the_new_file() {
+        let (game, dir, old) = with_cool("case");
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["Cool-1.nrm"])) }).await.unwrap();
+        assert!(done.old.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_mod_that_fails_halfway_leaves_nothing_new() {
+        let (game, dir, old) = with_cool("halfway");
+        // A folder in the way: the zip's second file can't be put there.
+        std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
+        let all = [pkg("A-Cool", "2", &[])];
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, vec!["b.nrm", "cool-1.nrm"]);
     }
 }
