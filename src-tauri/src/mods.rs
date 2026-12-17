@@ -26,6 +26,10 @@ pub struct Source {
 /// something this launcher doesn't know.
 pub fn source(p: &Profile) -> Option<Source> {
     let m = p.mods.as_ref()?;
+    // A loader this launcher can't read isn't a missing one: the mods would go in as nrm.
+    if m.get("loader").is_some_and(|l| !l.is_string()) {
+        return None;
+    }
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
     let (data, user) = (s("data"), s("user"));
     // The mods folder is in its data folder, or the file names it (`folders.mods`). A named one that
@@ -655,6 +659,12 @@ mod tests {
     fn thunderstore_needs_no_loader() {
         let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "data": "Y" } }));
         assert_eq!(source(&p).unwrap().community, "x");
+    }
+
+    #[test]
+    fn a_loader_that_cant_be_read_isnt_taken_for_nrm() {
+        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "data": "Y", "loader": { "kind": "otr" } } }));
+        assert_eq!(source(&p), None);
     }
 
     #[test]
