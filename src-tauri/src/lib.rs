@@ -2341,8 +2341,8 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
     if to.exists() {
         return Err(Error::Msg(format!("There's already a {} in this folder.", name.to_string_lossy())));
     }
-    if from.is_dir() && dir.starts_with(&from) {
-        return Err(Error::Msg("A folder can't go inside itself.".into()));
+    if from.is_dir() && manage::goes_inside(&to, &from) {
+        return Err(Error::Msg(manage::INTO_ITSELF.into()));
     }
     let (a, b) = (from.clone(), to.clone());
     tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
