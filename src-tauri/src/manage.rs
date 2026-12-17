@@ -89,7 +89,7 @@ pub fn move_dir(from: &Path, to: &Path, report: &dyn Fn(u64, u64)) -> Result<(),
 }
 
 /// `to` is inside `from`, as written or through links (on Bazzite /home is a link to /var/home).
-fn goes_inside(to: &Path, from: &Path) -> bool {
+pub(crate) fn goes_inside(to: &Path, from: &Path) -> bool {
     crate::library::inside(to, from) || crate::library::inside(&real_path(to), &real_path(from))
 }
 
@@ -487,6 +487,38 @@ mod tests {
         let r = move_dir(&game, &to, &|_, _| {});
         assert_eq!(r.unwrap_err().to_string(), INTO_ITSELF);
         assert!(has_caches(&game));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn paste_refuses_a_folder_into_a_subfolder_of_itself() {
+        // The file browser's Paste asks with the path it would make: the folder's name in `dir`.
+        let d = tmp("paste-into-itself");
+        let from = game_with_caches(&d);
+        let to = from.join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn paste_refuses_a_folder_into_itself_written_in_other_letter_case() {
+        // Windows paths ignore letter case, so GAME\recompdata is still inside Game.
+        let d = tmp("paste-into-itself-case");
+        let from = game_with_caches(&d);
+        let to = d.join("GAME").join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn paste_refuses_a_folder_into_itself_through_a_link() {
+        let d = tmp("paste-into-itself-link");
+        let from = game_with_caches(&d);
+        std::os::unix::fs::symlink(&from, d.join("link")).unwrap();
+        let to = d.join("link").join("recompdata").join("Game");
+        assert!(goes_inside(&to, &from));
         let _ = fs::remove_dir_all(&d);
     }
 
