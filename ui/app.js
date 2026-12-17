@@ -688,7 +688,22 @@ async function checkLauncher(btn) {
   el.innerHTML = bad ? `<span>${esc(t('Couldn\'t check for updates right now.'))}</span>` : `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg><span>${esc(t('You have the newest RecompLauncher.'))}</span>`;
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 260); }, 3600);
 }
-const fail = (e) => toast(t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
+// The program the player starts the game through (launch options, before %command%) didn't start: the
+// core sends which way it failed, its name and the system's own words (wrapper_error in lib.rs).
+// '' for any other error.
+const WRAPPER_SAID = {
+  MISSING: N_('{wrapper} isn\'t on this PC. It\'s set in this game\'s launch options: install it, or remove it there.'),
+  BLOCKED: N_('Windows Security blocked {wrapper}: it thinks the file is harmful. It\'s set in this game\'s launch options: if you trust it, allow it in Windows Security, or remove it from the launch options.'),
+  UNSIGNED: N_('Smart App Control blocked {wrapper}, because the program isn\'t signed. It\'s set in this game\'s launch options: remove it there to play, or turn Smart App Control off in Windows Security.'),
+  DENIED: N_('Windows didn\'t let {wrapper} start. It\'s set in this game\'s launch options. Your antivirus may be blocking it: allow it there, or remove it from the launch options.'),
+  MEMORY: N_('Windows ran out of memory to start {wrapper}, which is set in this game\'s launch options. Close other games and apps, then press Play again.'),
+  FAILED: N_('Couldn\'t start {wrapper}, which is set in this game\'s launch options: {error}'),
+};
+function wrapperSaid(e) {
+  const m = String(e && e.message ? e.message : e).match(/^WRAPPER_([A-Z]+)\|([^|]*)(?:\|([^]*))?$/);
+  return m ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
+}
+const fail = (e) => toast(wrapperSaid(e) || t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '')), true);
 
 // Markdown from README sections and release notes, made safe: HTML tags dropped, everything escaped,
 // links opened in the browser. Tables come out as tables, and GitHub's note boxes ("> [!NOTE]") as
@@ -8634,7 +8649,7 @@ function libraryUnreadNotice(f) {
 // a window the player closes with OK, not a toast that may be gone before they look. The same
 // window as a restore that failed (failedWindow in account.js).
 function shortcutFailed(msg) {
-  return failedWindow(t('Game Not Started'), msg);
+  return failedWindow(t('Game Not Started'), wrapperSaid(msg) || msg);
 }
 
 function updateFailedModal(f) {
@@ -11678,7 +11693,7 @@ T.event.listen('goto', ({ payload: p }) => {
   if (window.tvGoto && document.body.classList.contains('tv-on')) return window.tvGoto(p.view, p.id);
   if (p.view === 'shots') { S.shotsGame = p.id || ''; go('shots'); }
 });
-T.event.listen('toast', ({ payload }) => toast(t(String(payload)), true));
+T.event.listen('toast', ({ payload }) => fail(payload));
 T.event.listen('shortcut-failed', ({ payload }) => shortcutFailed(payload));
 // A link from the website: recomplauncher://game/<id> opens that game's page, once the catalog is
 // in and the first-time setup is done. A game the catalog doesn't have: Discover, with a word on why.

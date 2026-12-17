@@ -293,3 +293,53 @@ fn a_packs_own_program_is_told_which_game_to_play() {
     assert_eq!(picked_game_args(&set.games[1], &g, None, &g.path.join("hopper.exe"), road), ["--play=two"]);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// What the player is told when the program before %command% doesn't start, for a game named Hopper.
+fn wrapper_refusal(wrapper: &str, folder: &Path, e: Option<std::io::Error>) -> String {
+    let mut cmd = wrap_command(tokio::process::Command::new("hopper"), &[wrapper.to_string()]);
+    cmd.current_dir(folder);
+    let e = e.unwrap_or_else(|| std::process::Command::new(wrapper).current_dir(folder).spawn().unwrap_err());
+    wrapper_error(&e, cmd.as_std()).to_string()
+}
+
+#[test]
+fn a_missing_wrapper_is_named_instead_of_the_game() {
+    let d = folder("wrapper-missing", &["hopper.exe"]);
+    assert_eq!(wrapper_refusal("rl-no-such-wrapper", &d, None), "WRAPPER_MISSING|rl-no-such-wrapper");
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_wrapper_missing_from_the_folder_it_names_is_named_too() {
+    let d = folder("wrapper-path-missing", &["hopper.exe"]);
+    let wrapper = d.join("tools").join("wrap").to_string_lossy().to_string();
+    assert_eq!(wrapper_refusal(&wrapper, &d, None), format!("WRAPPER_MISSING|{wrapper}"));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// The script is there and what its first line runs isn't: installing the wrapper wouldn't help.
+#[cfg(unix)]
+#[test]
+fn a_wrapper_script_that_is_there_is_not_called_missing() {
+    use std::os::unix::fs::PermissionsExt;
+    let d = folder("wrapper-script", &["hopper"]);
+    let script = d.join("wrap");
+    std::fs::write(&script, "#!/rl/no/such/shell\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let wrapper = script.to_string_lossy().to_string();
+    assert!(wrapper_refusal(&wrapper, &d, None).starts_with(&format!("WRAPPER_FAILED|{wrapper}|")));
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+#[test]
+fn a_wrapper_windows_security_blocked_is_named_instead_of_the_game() {
+    let blocked = std::io::Error::from_raw_os_error(225);
+    assert_eq!(wrapper_refusal("wrap.exe", Path::new("."), Some(blocked)), "WRAPPER_BLOCKED|wrap.exe");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_wrapper_smart_app_control_blocked_is_named_instead_of_the_game() {
+    let blocked = std::io::Error::from_raw_os_error(4551);
+    assert_eq!(wrapper_refusal("wrap.exe", Path::new("."), Some(blocked)), "WRAPPER_UNSIGNED|wrap.exe");
+}
