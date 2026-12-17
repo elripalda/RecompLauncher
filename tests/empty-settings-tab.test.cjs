@@ -38,3 +38,26 @@ test('an Easy Setup game keeps the tab while its setup loads', () => {
 test('no tab for a game without a setup file', () => {
   assert.ok(!tabs(null).includes('settings'));
 });
+
+// Big Picture: the conditions its Game settings button and its Options entry are drawn on.
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const button = tv.match(/^ *(.*) \? btn\('g-set', /m)[1];
+const entry = tv.match(/\.\.\.\((.*?) \? \[\{ label: t\('Game settings'\)/)[1];
+function shows(condition, setup, shaders) {
+  const run = new Function('S', 'g', 'id', 'looksHere', `${hasSettings}; const su = S.setup[id]; return !!(${condition});`);
+  return run({ setup: { g: setup } }, { id: 'g' }, 'g', () => shaders);
+}
+
+for (const [name, condition] of [['button', button], ['Options entry', entry]]) {
+  test(`Big Picture: no Game settings ${name} with nothing to set and no shaders`, () => {
+    assert.equal(shows(condition, EMPTY, false), false);
+  });
+
+  test(`Big Picture: the Game settings ${name} shows for a game with settings`, () => {
+    assert.equal(shows(condition, { ...EMPTY, settings: [{ id: 'res' }] }, false), true);
+  });
+
+  test(`Big Picture: the Game settings ${name} shows where shaders work`, () => {
+    assert.equal(shows(condition, EMPTY, true), true);
+  });
+}
