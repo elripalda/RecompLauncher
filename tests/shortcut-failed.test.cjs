@@ -18,9 +18,17 @@ test('the shortcut-failed event opens the window', () => {
 test('the window is failedWindow, titled Game Not Started, with the whole message', () => {
   const calls = [];
   const failedWindow = (...args) => { calls.push(args); return Promise.resolve('ok'); };
-  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow });
+  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow, wrapperSaid: () => '' });
   shortcutFailed('Your cloud save couldn\'t be put in place.\nThe game is running from its folder.');
   assert.equal(calls.length, 1);
   assert.equal(calls[0][0], 'Game Not Started');
   assert.equal(calls[0][1], 'Your cloud save couldn\'t be put in place.\nThe game is running from its folder.');
+});
+
+test('a shortcut whose wrapper didn\'t start names the wrapper', () => {
+  const calls = [];
+  const wrapperSaid = (msg) => (msg === 'WRAPPER_MISSING|gamemoderun' ? 'gamemoderun isn\'t on this PC.' : '');
+  const shortcutFailed = runInNewContext(`${src}\nshortcutFailed`, { t: String, failedWindow: (...args) => calls.push(args), wrapperSaid });
+  shortcutFailed('WRAPPER_MISSING|gamemoderun');
+  assert.deepEqual(calls, [['Game Not Started', 'gamemoderun isn\'t on this PC.']]);
 });
