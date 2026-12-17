@@ -88,6 +88,46 @@ pub async fn prof_card(app: AppHandle, name: String) -> Res<Value> {
     Ok(settle(&app.state::<App>().dir, &name, answer_of(got)))
 }
 
+/// The signed-in player's own card (a=mycard, with this PC's sign-in): the same card, and theirs
+/// even while their profile is private, when everyone else gets "This profile is private." Signed
+/// out, or a website without a=mycard yet, it asks the open a=card as before.
+#[tauri::command]
+pub async fn prof_my_card(app: AppHandle, name: String) -> Res<Value> {
+    if !name_ok(&name) {
+        return Ok(json!({"card": null}));
+    }
+    if let Ok(got) = ask_mine(&app, "mycard", None).await {
+        if let Answer::Card(card) = answer_of(got.clone()) {
+            if mine_is(&card, &name) {
+                return Ok(settle_mine(&app.state::<App>().dir, &name, card));
+            }
+        }
+    }
+    prof_card(app, name).await
+}
+
+/// The owner's own card from a=mycard. A private one is theirs alone: it goes back to the window but
+/// is never kept in profile/, where the open a=card's offline fallback would show it to whoever uses
+/// this PC next (signed out or as someone else). The public card kept from before they went private
+/// is forgotten too, so it isn't shown offline either. A public one is kept as a=card would keep it.
+fn settle_mine(dir: &Path, name: &str, card: Value) -> Value {
+    if card_private(&card) {
+        let _ = std::fs::remove_file(card_file(dir, name));
+        return json!({"card": card});
+    }
+    settle(dir, name, Answer::Card(card))
+}
+
+/// A card the website marks private (only its owner gets it, through a=mycard).
+fn card_private(card: &Value) -> bool {
+    card.get("private").and_then(Value::as_bool).unwrap_or(false)
+}
+
+/// A card a=mycard gave is this player's: its name is theirs (the account may have changed since).
+fn mine_is(card: &Value, name: &str) -> bool {
+    card.pointer("/user/username").and_then(Value::as_str).map(|u| u.eq_ignore_ascii_case(name)).unwrap_or(false)
+}
+
 /// Where a leaderboard is for: everyone, one region ("eu") or one country ("ES"). Anything that
 /// isn't a region's or a country's two letters means everyone.
 fn place_of(region: &str, country: &str) -> (String, String) {
@@ -364,6 +404,31 @@ mod tests {
         assert_eq!(places_of(Some((404, json!({"error": "x"})))), none);
         assert_eq!(places_of(Some((200, json!({"regions": []})))), none);
         assert_eq!(places_of(None), none);
+    }
+
+    #[test]
+    fn my_card_is_only_kept_when_it_is_mine() {
+        let card = json!({"user": {"username": "RubenPlays"}, "private": true});
+        assert!(mine_is(&card, "rubenplays"));
+        assert!(!mine_is(&card, "someone_else"));
+        assert!(!mine_is(&json!({"user": {}}), "RubenPlays"));
+    }
+
+    #[test]
+    fn a_private_own_card_is_never_kept_for_the_open_offline_card() {
+        let dir = std::env::temp_dir().join(format!("rl-prof-mine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let private = json!({"user": {"username": "RubenPlays"}, "private": true});
+        assert_eq!(settle_mine(&dir, "RubenPlays", private.clone())["card"], private);
+        assert!(!card_file(&dir, "RubenPlays").exists(), "nothing on disk");
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], Value::Null, "offline, the open card has nothing to show");
+        let public = json!({"user": {"username": "RubenPlays"}, "private": false});
+        settle_mine(&dir, "RubenPlays", public.clone());
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], public, "a public card is kept as before");
+        settle_mine(&dir, "RubenPlays", private.clone());
+        assert!(!card_file(&dir, "RubenPlays").exists(), "going private forgets the public card kept before");
+        assert_eq!(settle(&dir, "RubenPlays", Answer::Later)["card"], Value::Null, "so offline shows nothing");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

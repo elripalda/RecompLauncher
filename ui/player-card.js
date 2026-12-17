@@ -112,7 +112,8 @@
     const turn = ++asking;
     let card = null;
     if (name) {
-      try { card = ((await invoke('prof_card', { name })) || {}).card || null; } catch (e) { return; }
+      // Their own card, which the website gives them even while their profile is private.
+      try { card = ((await invoke('prof_my_card', { name })) || {}).card || null; } catch (e) { return; }
     }
     // An answer for an account that has since changed, or an older question's answer, is dropped.
     if (turn !== asking) return;

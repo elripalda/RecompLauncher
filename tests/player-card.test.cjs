@@ -19,7 +19,7 @@ const CARD = {
   stats: { points: 9170, score: 14820, rank: 3, players: 1240, unlocks: 412, mastered: 2, beaten: 4, played: 7200 },
 };
 
-// answers: what the core says for prof_card, in the order it's asked.
+// answers: what the core says for prof_my_card, in the order it's asked.
 function launcher(answers = []) {
   const window = {}, drawn = [], asked = [], heard = {};
   const S = { account: { signedIn: true, user: { username: 'Ruben' } } };
@@ -126,7 +126,7 @@ test('their card is asked for by name and the account\'s spots are drawn again w
   const L = launcher([{ card: CARD }, { card: CARD }, { card: Object.assign({}, CARD, { level: Object.assign({}, CARD.level, { level: 41 }) }) }]);
   assert.equal(L.ctx.myCard(), null);
   await L.ctx.loadMyCard();
-  assert.equal(JSON.stringify(L.asked[0]), JSON.stringify(['prof_card', { name: 'Ruben' }]));
+  assert.equal(JSON.stringify(L.asked[0]), JSON.stringify(['prof_my_card', { name: 'Ruben' }]));
   assert.equal(L.drawn.length, 1);
   assert.equal(L.ctx.myCard().level.level, 40);
   // The same answer again draws nothing.
