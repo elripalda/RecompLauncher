@@ -11266,7 +11266,9 @@ fn keep_window_place(w: &tauri::Window, now: bool) {
             }
         }
         if !maximized {
-            if let (Ok(p), Ok(sz)) = (w.outer_position(), w.outer_size()) {
+            // Save inner_size rather than outer_size: set_size sets the inner client area, so
+            // restoring outer_size grows the window by its frame and title bar on every launch.
+            if let (Ok(p), Ok(sz)) = (w.outer_position(), w.inner_size()) {
                 place = WindowPlace { x: p.x, y: p.y, w: sz.width, h: sz.height, maximized: false };
             }
         }
