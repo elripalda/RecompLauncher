@@ -3829,6 +3829,8 @@ function refreshGame() {
   // Just installed (or its setup forgotten after an update): its Easy Setup state is read again,
   // or the page shows Play and "Not found" for a game that isn't set up yet.
   if (S.library[id] && S.setup[id] === undefined) loadSetup(id);
+  // Its answer was let go (a new games list came in): asked again, or its Mods tab stays hidden.
+  if (S.mods[id] === undefined) loadMods(id);
   const tabs = gameTabs(a);
   const have = $$('.tabs-in button').map((b) => b.dataset.tab + (b.querySelector('.tab-beta') ? '+' : '')).join();
   if (have !== tabs.map(([k, , x]) => k + (x ? '+' : '')).join()) {

@@ -219,3 +219,27 @@ test('the store moving the Linux or Mac release changes the approved releases', 
   list.g = { ...list.g, macos_tag: 'v0.5.0-mac.1' };
   assert.notEqual(vm.runInContext('approvedReleases()', ctx), linux);
 });
+
+// The real refreshGame, up to where it starts drawing. `mods`: the open game's answer. The games it
+// asks about.
+function modsAskedByOpenPage(mods) {
+  const asked = [];
+  const ctx = vm.createContext({
+    S: { view: 'game', arg: 'g', library: {}, setup: {}, mods: { g: mods } },
+    $: () => ({ dataset: { gp: 'g' } }),
+    byId: () => ({ id: 'g' }),
+    loadMods: (id) => asked.push(id),
+    gameTabs: () => { throw new Error('drawing'); },
+  });
+  vm.runInContext(app.match(/^function refreshGame\([^]*?^}/m)[0], ctx);
+  assert.throws(() => ctx.refreshGame(), /drawing/);
+  return asked;
+}
+
+test('the open game page asks for its mods again once their answer was let go', () => {
+  assert.deepEqual(modsAskedByOpenPage(undefined), ['g']);
+});
+
+test('the open game page keeps the answer it has', () => {
+  assert.deepEqual(modsAskedByOpenPage(null), []);
+});
