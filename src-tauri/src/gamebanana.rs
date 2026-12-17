@@ -559,17 +559,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             if picked.is_empty() {
                 return Err(Error::Msg("This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.".into()));
             }
-            if let Some((_, f)) = picked.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
-                return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
-            }
-            let mut out = vec![];
-            for (f, fname) in picked {
-                std::fs::copy(&f, mods.join(&fname)).map_err(|e| crate::defender_msg(e, &fname))?;
-                if !out.contains(&fname) {
-                    out.push(fname);
-                }
-            }
-            Ok(out)
+            copy_in(&picked, &mods, owned)
         }
         Loader::Hmm { user } => {
             let roots = hmm_roots(unpacked);
@@ -607,6 +597,28 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             Ok(vec![format!("dir:{folder}")])
         }
     }
+}
+
+/// Copy a mod's files in the mods folder, under these names. `owned`: what an earlier copy of it put
+/// there.
+fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result<Vec<String>, Error> {
+    if let Some((_, f)) = files.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
+        return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
+    }
+    let mut put: Vec<String> = vec![];
+    for (from, name) in files {
+        if !put.contains(name) {
+            put.push(name.clone());
+        }
+        if let Err(e) = std::fs::copy(from, mods.join(name)) {
+            // The new files come out again: with no record, the next try would take them for another
+            // mod's.
+            let new: Vec<String> = put.into_iter().filter(|f| !crate::mods::has(owned, f)).collect();
+            crate::mods::remove(mods, &new);
+            return Err(crate::defender_msg(e, name));
+        }
+    }
+    Ok(put)
 }
 
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
@@ -965,6 +977,32 @@ mod tests {
         remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]);
         assert!(!d.join("mods/Cool").exists());
         assert!(d.join("mods/shared.bin").is_file());
+    }
+
+    #[test]
+    fn a_failed_install_leaves_nothing_and_the_retry_works() {
+        let d = tmp("halfway");
+        let mods = d.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(d.join("a.o2r"), b"a").unwrap();
+        // The second file can't be read (an antivirus took it, say).
+        let files = [(d.join("a.o2r"), "a.o2r".to_string()), (d.join("b.o2r"), "b.o2r".to_string())];
+        assert!(copy_in(&files, &mods, &[]).is_err());
+        assert!(!mods.join("a.o2r").exists());
+        std::fs::write(d.join("b.o2r"), b"b").unwrap();
+        assert_eq!(copy_in(&files, &mods, &[]).unwrap(), vec!["a.o2r", "b.o2r"]);
+    }
+
+    #[test]
+    fn a_failed_update_keeps_the_files_the_mod_already_had() {
+        let d = tmp("halfway-update");
+        let mods = d.join("mods");
+        std::fs::create_dir_all(&mods).unwrap();
+        std::fs::write(mods.join("a.o2r"), b"old").unwrap();
+        std::fs::write(d.join("a.o2r"), b"new").unwrap();
+        let files = [(d.join("a.o2r"), "a.o2r".to_string()), (d.join("gone.o2r"), "gone.o2r".to_string())];
+        assert!(copy_in(&files, &mods, &["a.o2r".to_string()]).is_err());
+        assert!(mods.join("a.o2r").is_file());
     }
 
     #[test]
