@@ -893,7 +893,7 @@
         "thunderstore": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._-]+$",
-          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data' or folders.mods."
+          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data', or a folder in folders.mods without 'if'."
         },
         "data": {
           "type": "string",
@@ -911,7 +911,7 @@
             "otr",
             "hmm"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data' or folders.mods), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'). With folders.mods, mods go in that folder instead."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data', or a folder in folders.mods without 'if'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'). With folders.mods, mods go in that folder instead."
         },
         "user": {
           "type": "string",
