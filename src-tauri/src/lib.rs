@@ -2179,20 +2179,30 @@ fn support_local(st: State<'_, App>, id: String) -> Option<Value> {
     support_for(Some(&g), &entry)
 }
 
-/// Launcher Support for every catalog game, by id: the core's one answer, which the window only
-/// shows (desktop and Big Picture), never works out itself. An installed game is asked about the
-/// release it has; one that isn't, about the one it'd get. Games nothing sets up are left out.
+/// Launcher Support by id: the core's one answer, which the window only shows (desktop and Big
+/// Picture), never works out itself. `ids`: only these games (the ones whose installed copy
+/// changed); without it, every game in the catalog or the Library.
 #[tauri::command(async)]
-fn game_support(st: State<'_, App>) -> HashMap<String, Value> {
-    let cat = cached_catalog(&st);
+fn game_support(st: State<'_, App>, ids: Option<Vec<String>>) -> HashMap<String, Value> {
     let installed: HashMap<String, Installed> = st.lib.lock().unwrap().installed.values().map(|g| (g.id.clone(), g.clone())).collect();
-    cat.get("apps")
-        .and_then(Value::as_array)
-        .map(|a| a.iter().filter_map(|x| {
-            let id = x.get("id")?.as_str()?;
-            Some((id.to_string(), support_for(installed.get(id), x)?))
-        }).collect())
-        .unwrap_or_default()
+    support_answers(&cached_catalog(&st), &installed, ids)
+}
+
+/// An installed game is asked about the release it has, in the catalog or not (a local build); one
+/// that isn't installed, about the one it'd get. Games nothing sets up are left out.
+fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, ids: Option<Vec<String>>) -> HashMap<String, Value> {
+    let apps = cat.get("apps").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let entries: HashMap<&str, &Value> = apps.iter().filter_map(|x| Some((x.get("id")?.as_str()?, x))).collect();
+    let every_id = || entries.keys().map(|id| id.to_string()).chain(installed.keys().cloned()).collect();
+    let asked: HashSet<String> = ids.map(HashSet::from_iter).unwrap_or_else(every_id);
+    asked
+        .into_iter()
+        .filter_map(|id| {
+            let entry = entries.get(id.as_str()).copied().unwrap_or(&Value::Null);
+            let found = support_for(installed.get(&id), entry)?;
+            Some((id, found))
+        })
+        .collect()
 }
 
 /// One game's Launcher Support, from the profile Install and Play use (profile::find). An
@@ -13285,6 +13295,45 @@ mod tests {
         assert_eq!((found["from"].as_str(), found["tag"].as_bool()), (Some("folder"), Some(true)));
         assert_eq!((found["easy_setup"].as_str(), found["saves"].as_str()), (Some("p"), Some("l")));
         assert_eq!(found["ours"], serde_json::json!(["saves"]));
+    }
+
+    // The catalog's entry for "game", with no setup file of its own, and an installed copy of it
+    // whose release carries one (Lost Odyssey's Windows zip).
+    fn file_only_in_the_release(name: &str) -> (serde_json::Value, std::path::PathBuf, std::collections::HashMap<String, crate::library::Installed>) {
+        let cat = serde_json::json!({ "apps": [{ "id": "game", "tag": "v1" }, { "id": "other", "tag": "v1" }] });
+        let file = serde_json::json!({ "format": 1, "game": { "kind": "folder" }, "start": { "program": ["game.exe"] } });
+        let dir = folder_with_file(name, file);
+        let installed = std::collections::HashMap::from([("game".to_string(), installed_at(&dir))]);
+        (cat, dir, installed)
+    }
+
+    #[test]
+    fn launcher_support_asked_for_one_game_reads_its_installed_release() {
+        let (cat, dir, installed) = file_only_in_the_release("one-game");
+        let found = super::support_answers(&cat, &installed, Some(vec!["game".into(), "other".into()]));
+        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(found["game"]["easy"], true);
+        assert!(!found.contains_key("other"));
+    }
+
+    #[test]
+    fn launcher_support_of_an_uninstalled_game_is_the_catalogs_answer_again() {
+        let (cat, dir, _) = file_only_in_the_release("uninstalled");
+        let found = super::support_answers(&cat, &Default::default(), Some(vec!["game".into()]));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(found.is_empty());
+    }
+
+    #[test]
+    fn launcher_support_of_every_game_counts_one_only_in_the_library() {
+        let (cat, dir, mut installed) = file_only_in_the_release("local-build");
+        let local = crate::library::Installed { id: "local-mine".into(), tag: "local".into(), ..installed["game"].clone() };
+        installed.insert("local-mine".into(), local);
+        let found = super::support_answers(&cat, &installed, None);
+        let _ = std::fs::remove_dir_all(dir);
+        let mut ids: Vec<&String> = found.keys().collect();
+        ids.sort();
+        assert_eq!(ids, ["game", "local-mine"]);
     }
 
     #[test]
