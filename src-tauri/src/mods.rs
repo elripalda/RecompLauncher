@@ -331,7 +331,7 @@ struct Fetched {
 
 /// Download a mod and the mods it needs, before anything changes in the mods folder: when one of
 /// them can't be downloaded, the mods stay as they were. `get` downloads one.
-async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], get: F) -> Result<Vec<Fetched>, Error>
+async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], place: &str, get: F) -> Result<Vec<Fetched>, Error>
 where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
@@ -339,7 +339,8 @@ where
     let mut todo = vec![(full.to_string(), false)];
     let mut got: Vec<Fetched> = vec![];
     while let Some((name, dep)) = todo.pop() {
-        let here = dep && have.iter().any(|m| m.full == name);
+        // One in a folder the game no longer reads is downloaded again, for the folder it reads now.
+        let here = dep && have.iter().any(|m| m.full == name && m.shares(place));
         if here || got.iter().any(|g| g.pkg.full == name) {
             continue;
         }
@@ -371,7 +372,7 @@ where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
 {
-    let got = fetch(all, full, have, get).await?;
+    let got = fetch(all, full, have, &place_of(dir, install), get).await?;
     let (dir, install, have) = (dir.to_path_buf(), install.to_path_buf(), have.to_vec());
     tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?
 }
@@ -390,7 +391,9 @@ fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Res
             return Err(e);
         }
         let files = put[before..].to_vec();
-        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep, place: place.clone(), loader: Value::Null });
+        // One the player picked stays theirs, also when another mod needs it.
+        let picked = have.iter().any(|m| m.full == g.pkg.full && !m.dep);
+        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep && !picked, place: place.clone(), loader: Value::Null });
     }
     let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
     Ok(Installed { recs, old })
@@ -578,6 +581,32 @@ mod tests {
         assert_eq!(done.recs[0].files, vec!["cool-2.nrm"]);
         assert_eq!(done.old, vec![(dir.clone(), vec!["cool-1.nrm".to_string()])]);
         assert!(dir.join("cool-1.nrm").is_file());
+    }
+
+    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
+    async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
+        let (game, dir, _) = with_cool(name);
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
+        install(&all, "A-Cool", &[lib], &dir, &game, get).await.unwrap().recs
+    }
+
+    #[tokio::test]
+    async fn a_mod_it_needs_goes_in_again_when_its_in_a_folder_the_game_no_longer_reads() {
+        let lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/old-mods", &["lib.nrm"]) };
+        assert_eq!(cool_with("dep-moved", lib).await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_mod_it_needs_that_is_there_isnt_downloaded_again() {
+        let lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/mods", &["lib.nrm"]) };
+        assert_eq!(cool_with("dep-there", lib).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_mod_the_player_picked_stays_theirs_when_another_needs_it() {
+        let lib = ModRec { full: "B-Lib".into(), dep: false, ..rec("{install}/old-mods", &["lib.nrm"]) };
+        assert!(cool_with("dep-picked", lib).await.iter().all(|m| !m.dep));
     }
 
     #[tokio::test]
