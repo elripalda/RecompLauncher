@@ -24,7 +24,7 @@ function windowOn(os) {
     byId: (id) => ({ id, name: id }), ownedHere: (o) => o, autoInstall: () => true, groupGames: () => [], gameList: () => [],
     loadSetup: async (id) => { c.S.setup[id] = { needs: 'Your disc', status: { ready: false } }; },
     parentId: (id) => id, setupModal: async (id) => { c.opened.push(id); }, toast: (s) => c.toasts.push(s),
-    onInstall: (f) => { c.heard = f; },
+    onInstall: (f) => { c.heard = f; }, setupOpen: () => false,
     invoke: async (cmd, args = {}) => {
       core.asked.push(cmd);
       if (cmd === 'save_settings') core.proton = args.settings.proton;
