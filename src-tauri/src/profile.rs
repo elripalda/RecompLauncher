@@ -3646,6 +3646,17 @@ mod tests {
         assert!(find(Path::new(""), "", &moved).is_none());
     }
 
+    /// A project that wants no launcher support still gets its Mods tab from us: `mods` alone, and
+    /// the game starts, and asks for its own files, as it does without a profile.
+    #[test]
+    fn our_profile_can_have_only_mods() {
+        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "gamebanana": 1 } } } });
+        let p = find(Path::new(""), "v2", &e).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert!(p.start.is_none() && p.inputs.is_empty());
+        assert!(!p.easy_setup());
+    }
+
     #[test]
     fn our_profile_only_fills_what_the_projects_file_lacks() {
         let mut e = release_entry();
