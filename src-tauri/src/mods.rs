@@ -89,6 +89,45 @@ pub struct ModRec {
     /// Put in because another mod needed it.
     #[serde(default)]
     pub dep: bool,
+    /// The folder it went in, as a template (`{install}/mods`, `{local}/Zelda64Recompiled/mods`), so
+    /// it's still found after the game moves or starts keeping its mods somewhere else. Empty in
+    /// records from before this was kept: those are where the game's mods go now.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// How the game reads it (gamebanana::Loader). Kept as written: one this launcher doesn't know,
+    /// from a newer one, must not make the whole library unreadable. Null for Thunderstore mods.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub loader: Value,
+}
+
+impl ModRec {
+    /// The folder it's in, for the game in `install`. `now`: where the game's mods go now.
+    pub fn folder(&self, install: &Path, now: &Path) -> PathBuf {
+        if self.place.is_empty() {
+            return now.to_path_buf();
+        }
+        crate::saves::resolve(&self.place, install)
+    }
+
+    /// Whether a mod in `place` shares this one's folder. One that doesn't say counts as sharing it,
+    /// so a file both might use is never taken out.
+    pub fn shares(&self, place: &str) -> bool {
+        self.place.is_empty() || place.is_empty() || self.place == place
+    }
+
+    /// What to take out once this mod was installed again as `files` in `place`: the files the new
+    /// copy doesn't have, or all of them when the new copy went in another folder.
+    pub fn leftovers(&self, files: &[String], place: &str) -> Vec<String> {
+        let same = self.shares(place);
+        self.files.iter().filter(|f| !same || !files.contains(f)).cloned().collect()
+    }
+}
+
+/// A mods folder as a record keeps it. Empty when it's under none of the known places: a full path
+/// would point at the wrong folder after a move.
+pub fn place_of(dir: &Path, install: &Path) -> String {
+    let t = crate::saves::templatize(dir, install);
+    if t.starts_with('{') { t } else { String::new() }
 }
 
 fn tidy(s: &str) -> String {
@@ -252,6 +291,46 @@ mod tests {
         assert_eq!(source("dk64", &e).unwrap().data, "DK64Recompiled");
         let bad = serde_json::json!({"mods": {"thunderstore": "../x", "data": "a"}});
         assert!(source("dk64", &bad).is_none());
+    }
+
+    fn rec(place: &str, files: &[&str]) -> ModRec {
+        ModRec { full: "gb:1".into(), name: "Cool".into(), version: "1".into(), files: files.iter().map(|f| f.to_string()).collect(), dep: false, place: place.into(), loader: Value::Null }
+    }
+
+    #[test]
+    fn a_record_without_a_place_is_where_mods_go_now() {
+        let old: ModRec = serde_json::from_str(r#"{"full":"gb:1","name":"Cool","version":"1","files":["a.o2r"]}"#).unwrap();
+        assert_eq!(old.folder(Path::new("/games/x"), Path::new("/games/x/mods")), Path::new("/games/x/mods"));
+    }
+
+    #[test]
+    fn a_place_follows_the_game_when_it_moves() {
+        let (from, to) = (std::env::temp_dir().join("rl-a"), std::env::temp_dir().join("rl-b"));
+        let r = rec(&place_of(&from.join("bin").join("mods"), &from), &["a.o2r"]);
+        assert_eq!(r.place, "{install}/bin/mods");
+        assert_eq!(r.folder(&to, &to.join("elsewhere")), to.join("bin").join("mods"));
+    }
+
+    #[test]
+    fn a_data_folder_place_comes_back_the_same() {
+        let install = std::env::temp_dir().join("rl-a");
+        let dir = mods_dir(&install, "Zelda64Recompiled");
+        let r = rec(&place_of(&dir, &install), &["a.nrm"]);
+        assert!(r.place.starts_with('{'), "{}", r.place);
+        assert_eq!(r.folder(&install, Path::new("/other")), dir);
+    }
+
+    #[test]
+    fn installing_again_leaves_only_the_old_files_behind() {
+        let files = vec!["b.o2r".to_string()];
+        assert_eq!(rec("{install}/mods", &["a.o2r", "b.o2r"]).leftovers(&files, "{install}/mods"), vec!["a.o2r"]);
+        assert_eq!(rec("", &["a.o2r", "b.o2r"]).leftovers(&files, "{install}/mods"), vec!["a.o2r"]);
+    }
+
+    #[test]
+    fn installing_again_in_another_folder_leaves_the_whole_old_copy_behind() {
+        let files = vec!["b.o2r".to_string()];
+        assert_eq!(rec("{install}/mods", &["a.o2r", "b.o2r"]).leftovers(&files, "{data}/mods"), vec!["a.o2r", "b.o2r"]);
     }
 
     #[test]
