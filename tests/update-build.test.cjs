@@ -12,7 +12,7 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
 const esc = (s) => String(s);
 
 // The two checks, on a game's setup status, for an Easy Setup game.
-const checks = (status) => new Function('S', `${line(app, 'setupStatus')} ${line(app, 'easyNotReady')} ${line(app, 'updateBuildDue')} return { easyNotReady, updateBuildDue };`)({ easy: new Set(['g']), setup: { g: { status } } });
+const checks = (status) => new Function('S', 'parentId', `${line(app, 'setupStatus')} ${line(app, 'easyNotReady')} ${line(app, 'updateBuildDue')} return { easyNotReady, updateBuildDue };`)({ easy: new Set(['g']), setup: { g: { status } } }, (id) => id);
 
 test('an update that changed the setup step keeps Play and needs the update window', () => {
   const c = checks({ ready: false, reason: 'rebuild', detail: 'kept', changed: true });

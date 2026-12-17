@@ -30,7 +30,7 @@ function page(answer = null) {
     confirmUninstall: (id) => { did.calls.push(['confirmUninstall', id]); },
     invoke: () => Promise.resolve(null),
     go: (view, id) => { did.went.push([view, id]); },
-    loadCatalog: async () => {},
+    loadCatalog: async () => {}, loadEasy: async () => {},
     updatesIn: async () => {},
     render: () => {},
     document: { body: { classList: { contains: () => false } }, querySelector: () => null },

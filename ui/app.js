@@ -262,11 +262,11 @@ function autoUpdates(id) {
 // built from the player's copy, or their own build, never reads as not set up.
 const setupStatus = (id) => { const su = S.setup[id]; return su && su !== 'loading' && su.status ? su.status : null; };
 // An Easy Setup game that isn't set up: its main button is Set up instead of Play.
-const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(id) && !!st && !st.ready && !st.changed; };
+// One game of several is set up as its recomp is (feedsCopy), with its own status.
+const easyNotReady = (id) => { const st = setupStatus(id); return S.easy.has(parentId(id)) && !!st && !st.ready && !st.changed; };
 // Its update changed how it's built (prepare.version): it's set up, and needs a new build to finish
 // the update. Play stays Play, with a line under it, and opens the update window (update-build.js).
-// Not only the catalog's Easy Setup games (S.easy): one brought in by hand builds the same way, and
-// a game the player sets up their own way is never `changed`.
+// The core's status alone says it: a game the player sets up their own way is never `changed`.
 const updateBuildDue = (id) => { const st = setupStatus(id); return !!st && !st.ready && !!st.changed; };
 // Built from the player's copy, which isn't where it was anymore: the core says the game plays
 // without it, so its copy rows say so (desktop and Big Picture) instead of asking for it.
@@ -1686,7 +1686,7 @@ function supportSource(a, core, sup) {
   if (sdk === 'repo') return 'repo';
   return '';
 }
-// Each feature's state, as the core says (game_support / support_local): 'p' the project's own
+// Each feature's state, as the core says (game_support): 'p' the project's own
 // file, 'l' RecompLauncher (our profile, or a part it fills in), '' nobody yet, 'na' a setup step
 // the project's own file leaves out (not needed, so not shown). Save folders the catalog names
 // itself are RecompLauncher's too. Verified Copies is only the core's answer: the catalog's
@@ -1741,37 +1741,9 @@ function supportAsk(a, source, rows) {
 }
 // "A, B and C" in the player's language.
 const listOf = (w) => { try { return new Intl.ListFormat(curLocale(), { type: 'conjunction' }).format(w); } catch (e) { return w.join(', '); } };
-// An installed game's Launcher Support (support_local), read once per set of installed files. Each
-// answer keeps the key of the files it was read from, so an update, a version switch, a move to
-// another library, a local build rebuilt in place or a library synced from another PC all read
-// it again, whichever way the change arrived.
-S.supLocal = {};
-// A game's Launcher Support, the core's answer: the installed release's once the game page has read
-// it again (supLocalFor; no core call per tile), else the one game_support gave for every game.
-// Null: nothing sets it up.
-function supOf(a) {
-  const rid = a.parent || a.id;
-  const g = S.library[rid], known = S.supLocal[rid];
-  if (g && known && known.key === supLocalKey(g)) return known.v;
-  return (S.sup || {})[rid] || null;
-}
-const supLocalKey = (g) => `${g.path}@${g.tag}@${g.updated_at || 0}`;
-function supLocalFor(id) {
-  const g = S.library[id];
-  if (!g) return null;
-  const key = supLocalKey(g);
-  const known = S.supLocal[id];
-  if (known && known.key === key) return known.v;
-  S.supLocal[id] = { key, v: null };
-  invoke('support_local', { id }).then((v) => {
-    // The files changed again while this was read: the newer read is the one that counts.
-    const now = S.supLocal[id];
-    if (!now || now.key !== key) return;
-    now.v = v || null;
-    if (v && S.view === 'game' && S.arg === id && S.tab === 'overview') refreshGame();
-  }).catch(() => {});
-  return null;
-}
+// A game's Launcher Support, the core's answer (game_support), the same one Easy Setup's button goes
+// by (S.easy): renewSupport keeps it in step with the installed copy. Null: nothing sets it up.
+const supOf = (a) => (S.sup || {})[a.parent || a.id] || null;
 // The release's recomplauncher.json is there, but the launcher can't read it, so Play and Easy
 // Setup skip it. The box says why instead of showing features, and the player can pass the
 // problem on to the developer. The game still installs and plays as a plain install.
@@ -1788,7 +1760,6 @@ function supportProblemCard(a, problem) {
 function supportCard(a) {
   if (!a || a.soon) return '';
   const id = a.id;
-  supLocalFor(id);
   const core = supOf(a);
   if (core && core.problem) return supportProblemCard(a, String(core.problem));
   const sup = a.support && typeof a.support === 'object' ? a.support : null;
@@ -3816,8 +3787,14 @@ function moveTabPill() {
 }
 
 // ---------- setting a recomp up: the player's copy and the game's own settings ----------
-async function loadSetup(id) {
-  if (S.setup[id] === 'loading') return;
+// One read at a time for each game: a second caller waits for the read under way, so whoever waits
+// finds the answer in.
+const SETUP_READS = {};
+function loadSetup(id) {
+  if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
+  return SETUP_READS[id];
+}
+async function readSetup(id) {
   S.setup[id] = 'loading';
   try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
   if (S.view === 'game' && S.arg === id) refreshGame();
@@ -5852,6 +5829,7 @@ async function devAdd() {
   try {
     const g = await invoke('dev_add', { path: typeof p === 'string' ? p : p.path });
     S.library[g.id] = g;
+    await renewSupport();
     toast(tf('Added {name} as a local build.', { name: g.name }));
     S.nextTab = 'dev';
     go('game', g.id);
@@ -5861,6 +5839,9 @@ async function devCheck(id, loud) {
   S.dev[id] = 'loading';
   if (S.view === 'game' && S.arg === id && S.tab === 'dev') showTab('dev');
   try { S.dev[id] = await invoke('dev_check', { id }); } catch (e) { S.dev[id] = { error: String(e && e.message ? e.message : e), items: [], level: 0, source: 'none' }; }
+  // Its files can change with nothing in its record to show it.
+  if (S.supAt) delete S.supAt[id];
+  await renewSupport();
   delete S.setup[id];
   loadSetup(id);
   if (loud) toast(t('Checked it again.'));
@@ -6913,6 +6894,7 @@ async function refreshState() {
   for (const id of live) if (!S.jobs[id] && !(now - (ENDED[id] || 0) < 5000)) S.jobs[id] = { id, phase: 'prepare', done: 0, total: 0, at: now };
   // Setups running in the background come with the state, so this is one call, not two.
   S.setupJobs = Object.fromEntries(Object.entries(st.setupJobs || {}).map(([id, ev]) => [idOnPage(id), ev]));
+  await renewSupport();
 }
 const ENDED = {};
 
@@ -6973,6 +6955,8 @@ const anotherList = (was, now) => !was || !now || !was.updated || was.updated !=
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases(), was = S.cat;
   try { await loadCatalog(false); } catch (e) { return; }
+  // Another list can set up games the one before didn't.
+  if (anotherList(was, S.cat)) await loadEasy(true);
   render(true);
   // render() draws the desktop's pages (and the phone layout on Android); Big Picture draws its own.
   // It builds its whole page again, so it's asked only for a list that changed, and it does nothing
@@ -9443,13 +9427,54 @@ async function keepOut(id) {
 }
 window.keepOut = keepOut;
 
-// Launcher Support for every catalog game (game_support), the core's one answer the window shows:
-// whose setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
+// The installed copy each answer is read from: an update, another version or build, a move, its
+// drive gone or back and an uninstall all change it, whichever way the change arrived.
+function copyKeys() {
+  const missing = S.missing || new Set();
+  const own = Object.values(S.library || {}).filter((g) => g && !g._sub);
+  return Object.fromEntries(own.map((g) => [g.id, `${g.path}@${g.tag}@${g.updated_at || 0}@${missing.has(g.id)}`]));
+}
+// Launcher Support for every game (game_support), the core's one answer the window shows: whose
+// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
 async function loadEasy(quiet) {
-  try { S.sup = (await invoke('game_support')) || {}; } catch (e) { S.sup = {}; }
+  const at = copyKeys();
+  let found = {};
+  try { found = (await invoke('game_support')) || {}; } catch (e) { /* nothing known */ }
+  keepSupport(Object.keys(Object.assign({}, S.sup, S.supAt, found, at)), found, at);
+  // A copy that changed while this was read.
+  await renewSupport();
+  if (!quiet) render(true);
+}
+// The same answers again, only for the games whose installed copy isn't the one theirs was read
+// from (one uninstalled goes back to the catalog's). Every refreshState comes through here, and
+// with nothing changed the core isn't asked. Before the first loadEasy there's nothing to renew.
+async function renewSupport() {
+  if (!S.supAt) return;
+  const at = copyKeys();
+  const changed = Object.keys(Object.assign({}, S.supAt, at)).filter((id) => S.supAt[id] !== at[id]);
+  if (!changed.length) return;
+  let found;
+  try { found = (await invoke('game_support', { ids: changed })) || {}; } catch (e) { return; /* asked again on the next look */ }
+  // One that changed again meanwhile is left for the read that change asks for, and one another
+  // look has already brought in stays.
+  const now = copyKeys();
+  keepSupport(changed.filter((id) => now[id] === at[id] && S.supAt[id] !== at[id]), found, at);
+}
+// Keeps the answers for these games and the copy each came from. Easy Setup's status (S.setup) was
+// read from that copy too, so it goes with the old answer.
+function keepSupport(ids, found, at) {
+  const sup = S.sup || {}, was = S.supAt || {};
+  const easy = (x) => !!(x && x.easy);
+  const stale = new Set(ids.filter((id) => was[id] !== at[id] || easy(sup[id]) !== easy(found[id])));
+  for (const id of Object.keys(S.setup)) if (stale.has(parentId(id))) delete S.setup[id];
+  S.sup = Object.assign({}, sup);
+  S.supAt = Object.assign({}, was);
+  for (const id of ids) {
+    if (found[id]) S.sup[id] = found[id]; else delete S.sup[id];
+    if (at[id]) S.supAt[id] = at[id]; else delete S.supAt[id];
+  }
   S.easyAll = new Set(Object.keys(S.sup).filter((id) => S.sup[id] && S.sup[id].easy));
   applyEasySkip();
-  if (!quiet) render(true);
 }
 async function loadOwned() {
   try { S.owned = await invoke('rom_matches'); S.ownedOk = true; } catch (e) { S.owned = {}; S.ownedOk = false; }
@@ -11497,6 +11522,7 @@ onInstall(({ payload: p }) => {
     const name = byId(id)?.name || id;
     // The library isn't refreshed yet, so this still says whether it was here before this download.
     const wasInstalled = !!S.library[id];
+    const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
       delete S.updates[id]; delete S.mods[id]; delete S.setup[id]; loadNews();
       // What the Updates tab knew of each release was for the build installed before (another
@@ -11505,11 +11531,12 @@ onInstall(({ payload: p }) => {
       // A paused update was for the version this download replaced.
       if (S.held) delete S.held[id];
       // Switched to a better version: once it's in, the old one is offered for uninstall.
-      if ((((S.settings.ui || {}).switch_from) || {})[id]) refreshState().then(() => betterDone(id));
+      if ((((S.settings.ui || {}).switch_from) || {})[id]) read.then(() => betterDone(id));
       // A game the launcher sets up: straight on to its copy, unless it already has one.
       const busy = SU.el || (window.tvSetupBusy && window.tvSetupBusy());
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.
       const auto = autoInstall();
+      // Whether Easy Setup does it is the new release's to say, so it waits for the library (read).
       const after = () => {
         // An update never opens the setup by itself: its files were asked for when it was first set up, and Play asks again if they're missing.
         if (S.easy.has(id) && wasInstalled) afterUpdate(id, name);
@@ -11519,12 +11546,18 @@ onInstall(({ payload: p }) => {
       };
       // A first install of a recomp of several games (the catalog may not list them; its own file
       // does): told where its games went, and set up per game. Anything else as before.
-      if (wasInstalled) after();
-      else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy); else after(); }).catch(after);
+      const next = () => {
+        // One that builds again keeps its turn (afterUpdate).
+        S.afterUpd.delete(id);
+        if (wasInstalled) after();
+        else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy); else after(); }).catch(after);
+      };
+      // Its turn lasts until then: the next update's download waits for this one's build.
+      S.afterUpd.add(id);
+      read.then(next, next).then(() => pumpUpdates());
     }
     else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, buildList(p.msg)); }
     else if (p.phase === 'error') { if (!blocked(id, p.msg)) toast(tf('{name}: {msg}', { name, msg: cleanMsg(p.msg) }), true); p.msg = cleanMsg(p.msg); }
-    refreshState().then(() => render(true));
     return;
   }
   const had = S.jobs[id];
@@ -11778,6 +11811,7 @@ function openLinkedGame(link) {
     if (!known() && !asked) {
       asked = true;
       await loadCatalog(true);
+      await loadEasy(true);
       render(true);
       if (window.tvRefresh) window.tvRefresh();
     }

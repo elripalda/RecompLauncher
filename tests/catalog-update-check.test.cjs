@@ -39,6 +39,7 @@ function freshCatalog({ before, after, was = { updated: STAMP }, now = { updated
     window: bigPicture ? { tvRefresh: () => { seen.push('big picture'); } } : {},
     approvedReleases: () => tag,
     loadCatalog: async () => { tag = after; ctx.S.cat = now; },
+    loadEasy: async () => { seen.push('easy setup'); },
     render: () => { seen.push('desktop'); },
     afterCatalog: async () => { seen.push('update check'); },
   });
@@ -66,6 +67,18 @@ function updateCheck({ checkUpdates = true }) {
   vm.runInContext(afterCatalogSource(), ctx);
   return ctx;
 }
+
+test('another list has Easy Setup\'s games asked again before the page is drawn', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER } });
+  await site.run();
+  assert.deepEqual(site.seen, ['easy setup', 'desktop', 'big picture']);
+});
+
+test('the same list again leaves Easy Setup\'s games as they are', async () => {
+  const site = freshCatalog({ before: 'v1', after: 'v1' });
+  await site.run();
+  assert.equal(site.seen.includes('easy setup'), false);
+});
 
 test('a newly approved release is checked when the fresh catalog arrives', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v2' });
@@ -131,13 +144,13 @@ test('the desktop page is drawn for every list that comes, changed or not', asyn
 test('without Big Picture loaded, the desktop page still gets the new list', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v1', now: { updated: LATER }, bigPicture: false });
   await site.run();
-  assert.deepEqual(site.seen, ['desktop']);
+  assert.deepEqual(site.seen, ['easy setup', 'desktop']);
 });
 
 test('Big Picture shows the new list before the update check is done', async () => {
   const site = freshCatalog({ before: 'v1', after: 'v2', now: { updated: LATER } });
   await site.run();
-  assert.deepEqual(site.seen, ['desktop', 'big picture', 'update check']);
+  assert.deepEqual(site.seen, ['easy setup', 'desktop', 'big picture', 'update check']);
 });
 
 test('the update check for a catalog retires any older check', async () => {
