@@ -481,6 +481,7 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     mark_phone_fit(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
+        crate::engines::catalog::merge(&mut cat, crate::engines::Target::current());
         return with_known_project_status(dir, cat);
     }
     if !cat.is_object() {
@@ -496,6 +497,7 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
             apps.push(e);
         }
     }
+    crate::engines::catalog::merge(&mut cat, crate::engines::Target::current());
     with_known_project_status(dir, cat)
 }
 
@@ -2332,8 +2334,10 @@ mod slow_list_tests {
         let dir = temp("list-once");
         let http = client();
         let (a, b) = runtime().block_on(async { tokio::join!(catalog(&http, &dir, false), catalog(&http, &dir, false)) });
-        assert_eq!(a.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
-        assert_eq!(b.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        // The launcher adds its engines' games to the list: only the site's own are counted.
+        let from_site = |f: Fetched| f.data["apps"].as_array().unwrap().iter().filter(|app| app["engine"].is_null()).count();
+        assert_eq!(from_site(a.unwrap()), 500);
+        assert_eq!(from_site(b.unwrap()), 500);
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         let _ = std::fs::remove_dir_all(&dir);
     }

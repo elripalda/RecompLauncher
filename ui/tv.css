@@ -1401,3 +1401,6 @@ body.light .tv-badge.soon{color:#1a1400}
 .sv-dots i{width:.7vh;height:.7vh;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .sv-dots i.on{width:2.4vh;background:#F4F8FC}
 body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}
+
+.tv-setup .engine-progress{width:1000px;font-size:22px;text-align:left}
+.tv-engine-versions .card{font-size:20px;line-height:1.45;overflow-wrap:anywhere}
