@@ -28,10 +28,10 @@ function launcher() {
   return c;
 }
 
-// What the crash window hands ghCrashUrl as this PC's home folders.
+// What the crash window hands crashReport as this PC's home folders.
 function reportHome(c) {
-  const at = app.indexOf("if (x.dataset.x === 'ghreport')");
-  const expr = app.slice(at).match(/\bhome: (S\.\w+) \}\)/)[1];
+  const at = app.indexOf("if (x.dataset.x === 'report' && canReport)");
+  const expr = app.slice(at).match(/\bhome: (S\.\w+),/)[1];
   return vm.runInContext(expr, c);
 }
 
