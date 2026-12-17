@@ -251,6 +251,95 @@ pub fn unpack(zip_bytes: &[u8], mods: &Path) -> Result<Vec<String>, Error> {
     Ok(out)
 }
 
+/// A mod downloaded, not in the mods folder yet.
+struct Fetched {
+    pkg: Pkg,
+    dep: bool,
+    zip: Vec<u8>,
+}
+
+/// Download a mod and the mods it needs, before anything changes in the mods folder: when one of
+/// them can't be downloaded, the mods stay as they were. `get` downloads one.
+async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], get: F) -> Result<Vec<Fetched>, Error>
+where
+    F: Fn(Pkg) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
+{
+    let mut todo = vec![(full.to_string(), false)];
+    let mut got: Vec<Fetched> = vec![];
+    while let Some((name, dep)) = todo.pop() {
+        let here = dep && have.iter().any(|m| m.full == name);
+        if here || got.iter().any(|g| g.pkg.full == name) {
+            continue;
+        }
+        let Some(pkg) = all.iter().find(|p| p.full == name).cloned() else {
+            if dep {
+                continue; // a helper Thunderstore doesn't list for this game: skip it
+            }
+            return Err(Error::Msg("That mod isn't on Thunderstore anymore.".into()));
+        };
+        let zip = get(pkg.clone()).await?;
+        todo.extend(pkg.deps.iter().map(|d| (d.clone(), true)));
+        got.push(Fetched { pkg, dep, zip });
+    }
+    Ok(got)
+}
+
+/// What an install put in, and what it left behind.
+#[derive(Debug)]
+pub struct Installed {
+    pub recs: Vec<ModRec>,
+    /// Files of the older copies that nothing uses anymore, by folder. They're taken out once the
+    /// new records are saved, so a record never names files that are already gone.
+    pub old: Vec<(PathBuf, Vec<String>)>,
+}
+
+/// Install a mod and the mods it needs in `dir`. `have`: the game's mods as they are now.
+pub async fn install<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], dir: &Path, install: &Path, get: F) -> Result<Installed, Error>
+where
+    F: Fn(Pkg) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
+{
+    let got = fetch(all, full, have, get).await?;
+    let (dir, install, have) = (dir.to_path_buf(), install.to_path_buf(), have.to_vec());
+    tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
+    let place = place_of(dir, install);
+    let mut recs: Vec<ModRec> = vec![];
+    for g in got {
+        let files = match unpack(&g.zip, dir) {
+            Ok(files) => files,
+            Err(e) => {
+                // One of them can't be unpacked: the new files come out again, or they'd stay with
+                // no record.
+                let known = |f: &String| have.iter().any(|m| m.files.contains(f));
+                let new: Vec<String> = recs.iter().flat_map(|r| r.files.clone()).filter(|f| !known(f)).collect();
+                remove(dir, &new);
+                return Err(e);
+            }
+        };
+        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep, place: place.clone(), loader: Value::Null });
+    }
+    let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
+    Ok(Installed { recs, old })
+}
+
+/// The files the older copy of `new` leaves behind, and their folder: none another mod uses.
+fn left_by(new: &ModRec, recs: &[ModRec], have: &[ModRec], dir: &Path, install: &Path) -> Option<(PathBuf, Vec<String>)> {
+    let was = have.iter().find(|m| m.full == new.full)?;
+    let mut used = used_by_others(have, &new.full, &was.place);
+    used.extend(used_by_others(recs, &new.full, &was.place));
+    let gone: Vec<String> = was.leftovers(&new.files, &new.place).into_iter().filter(|f| !used.contains(f)).collect();
+    (!gone.is_empty()).then(|| (was.folder(install, dir), gone))
+}
+
+/// The files the other mods in `list` use in the folder `place`.
+pub fn used_by_others(list: &[ModRec], full: &str, place: &str) -> Vec<String> {
+    list.iter().filter(|m| m.full != full && m.shares(place)).flat_map(|m| m.files.clone()).collect()
+}
+
 /// Take a mod's files out of the mods folder.
 pub fn remove(mods: &Path, files: &[String]) {
     for f in files {
@@ -368,5 +457,72 @@ mod tests {
         assert_eq!(others(&d, &[]), vec!["cool.nrm", "pack.rtz"]);
         remove(&d, &got);
         assert!(!d.join("cool.nrm").exists());
+    }
+
+    fn pkg(name: &str, version: &str, deps: &[&str]) -> Pkg {
+        let v = serde_json::json!([{"full_name": name, "name": name, "versions": [{"version_number": version, "dependencies": deps}]}]);
+        parse(&v).remove(0)
+    }
+
+    fn zip_of(file: &str) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        z.start_file(file, zip::write::SimpleFileOptions::default()).unwrap();
+        z.write_all(b"new").unwrap();
+        z.finish().unwrap().into_inner()
+    }
+
+    /// A game folder with version 1 of A-Cool in it (cool-1.nrm), and its record.
+    fn with_cool(name: &str) -> (PathBuf, PathBuf, ModRec) {
+        let game = std::env::temp_dir().join(format!("rl-mods-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        let dir = game.join("mods");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cool-1.nrm"), b"old").unwrap();
+        let old = ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
+        (game, dir, old)
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_fails_changes_nothing() {
+        let (game, dir, old) = with_cool("dep-fails");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move {
+            if p.full == "B-Lib" {
+                return Err(Error::Msg("offline".into()));
+            }
+            Ok(zip_of("cool-2.nrm"))
+        };
+        let have = [old];
+        assert!(install(&all, "A-Cool", &have, &dir, &game, get).await.is_err());
+        assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
+        assert!(others(&dir, &have).is_empty(), "the old record still names what's there");
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_cant_be_unpacked_leaves_no_new_files() {
+        let (game, dir, old) = with_cool("dep-broken");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of("cool-2.nrm") }) };
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
+    }
+
+    #[tokio::test]
+    async fn an_update_names_the_old_files_and_leaves_them_for_after_the_save() {
+        let (game, dir, old) = with_cool("update");
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of("cool-2.nrm")) }).await.unwrap();
+        assert_eq!(done.recs[0].files, vec!["cool-2.nrm"]);
+        assert_eq!(done.old, vec![(dir.clone(), vec!["cool-1.nrm".to_string()])]);
+        assert!(dir.join("cool-1.nrm").is_file());
+    }
+
+    #[tokio::test]
+    async fn an_update_keeps_an_old_file_another_mod_uses() {
+        let (game, dir, old) = with_cool("shared");
+        let other = ModRec { full: "C-Other".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old, other], &dir, &game, |_| async { Ok(zip_of("cool-2.nrm")) }).await.unwrap();
+        assert!(done.old.is_empty());
     }
 }

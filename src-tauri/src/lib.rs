@@ -9863,66 +9863,45 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
     let list = l.mods.get(id).cloned().unwrap_or_default();
     let mine = list.iter().find(|m| m.full == full).cloned();
     let place = mine.as_ref().map(|m| m.place.clone()).unwrap_or_default();
-    let others = list.iter().filter(|m| m.full != full && m.shares(&place)).flat_map(|m| m.files.clone()).collect();
+    let others = mods::used_by_others(&list, full, &place);
     (mine, others)
 }
 
 /// Install a mod (and the mods it needs) from Thunderstore.
 #[tauri::command]
 async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mods::ModRec>> {
+    if st.running.lock().unwrap().contains_key(&id) {
+        return Err(Error::Msg("Close the game first.".into()));
+    }
     let _turn = mod_turn(&id).await;
     let (src, dir) = mod_source(&st, &id).await?;
     let install = st.lib.lock().unwrap().installed.get(&id).map(|g| g.path.clone()).ok_or_else(|| Error::Msg("Install the game first.".into()))?;
-    let place = mods::place_of(&dir, &install);
     let all = mods::list(&st.http, &st.dir, &src.community).await?;
-    let mut todo = vec![(full.clone(), false)];
-    let mut done: Vec<mods::ModRec> = vec![];
-    while let Some((name, dep)) = todo.pop() {
-        if done.iter().any(|d| d.full == name) {
-            continue;
-        }
-        let have = st.lib.lock().unwrap().mods.get(&id).map(|v| v.iter().any(|m| m.full == name)).unwrap_or(false);
-        let Some(p) = all.iter().find(|p| p.full == name) else {
-            if dep {
-                continue; // a helper Thunderstore doesn't list for this game: skip it
-            }
-            return Err(Error::Msg("That mod isn't on Thunderstore anymore.".into()));
-        };
-        if have && dep {
-            continue;
-        }
-        if !p.url.starts_with("https://thunderstore.io/") && !p.url.starts_with("https://gcdn.thunderstore.io/") {
-            return Err(Error::Msg("That mod's download isn't on Thunderstore.".into()));
-        }
-        let r = st.http.get(&p.url).timeout(std::time::Duration::from_secs(120)).send().await?;
-        if !r.status().is_success() {
-            return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
-        }
-        let bytes = r.bytes().await?.to_vec();
-        let d2 = dir.clone();
-        let files = tokio::task::spawn_blocking(move || mods::unpack(&bytes, &d2)).await.map_err(|e| Error::Msg(e.to_string()))??;
-        // Installed again (an update): what the old copy had and the new one doesn't comes out.
-        let (old, others) = mod_rec(&st, &id, &p.full);
-        if let Some(o) = &old {
-            let used = |f: &String| others.contains(f) || done.iter().any(|d| d.files.contains(f));
-            let gone: Vec<String> = o.leftovers(&files, &place).into_iter().filter(|f| !used(f)).collect();
-            mods::remove(&o.folder(&install, &dir), &gone);
-        }
-        done.push(mods::ModRec { full: p.full.clone(), name: p.name.clone(), version: p.version.clone(), files, dep, place: place.clone(), loader: Value::Null });
-        for d in &p.deps {
-            todo.push((d.clone(), true));
-        }
-    }
+    let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;
     {
         let mut l = st.lib.lock().unwrap();
         let list = l.mods.entry(id.clone()).or_default();
-        for m in &done {
-            list.retain(|x| x.full != m.full);
-            list.push(m.clone());
-        }
+        list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
+        list.extend(done.recs.iter().cloned());
     }
     st.save();
-    Ok(done)
+    for (folder, files) in &done.old {
+        mods::remove(folder, files);
+    }
+    Ok(done.recs)
+}
+
+/// One mod's zip from Thunderstore.
+async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
+    if !p.url.starts_with("https://thunderstore.io/") && !p.url.starts_with("https://gcdn.thunderstore.io/") {
+        return Err(Error::Msg("That mod's download isn't on Thunderstore.".into()));
+    }
+    let r = http.get(&p.url).timeout(std::time::Duration::from_secs(120)).send().await?;
+    if !r.status().is_success() {
+        return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
+    }
+    Ok(r.bytes().await?.to_vec())
 }
 
 #[tauri::command]
