@@ -109,6 +109,7 @@ function eventListener(name, S) {
     setTimeout: () => {}, pumpUpdates: () => {}, loadDlHist: () => {}, loadNews: () => {},
     byId: () => ({ name: 'Game' }), autoInstall: () => true, isInstallerApp: () => false,
     toast: () => {}, tf: (s) => s, unpackedText: () => '', render: () => {}, refreshState: async () => {},
+    forgetSetup: (id) => { if (S.setup) delete S.setup[id]; }, setupOpen: () => false,
   });
   vm.runInContext(src, c);
   return listener;

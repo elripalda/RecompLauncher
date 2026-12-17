@@ -3794,7 +3794,10 @@ function loadSetup(id) {
   if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
   return SETUP_READS[id];
 }
-// Its copy changed (keepSupport): a read of the old one still under way doesn't count anymore.
+// A setup open on the desktop or in Big Picture, which nothing opened by itself should replace.
+const setupOpen = () => !!(SU.el || (window.tvSetupBusy && window.tvSetupBusy()));
+// Its status is out of date (its copy changed, or the player changed it): a read still under way
+// doesn't count anymore, and the next look reads it again.
 function forgetSetup(id) {
   delete S.setup[id];
   delete SETUP_READS[id];
@@ -3946,7 +3949,7 @@ async function pickCopy(id, folder) {
   const path = typeof p === 'string' ? p : p.path;
   if (/\.(7z|zip|rar)$/i.test(path)) toast(t('Unpacking your copy…'));
   try { await invoke('set_game_copy', { id, path }); } catch (e) { fail(e); return false; }
-  delete S.setup[id];
+  forgetSetup(id);
   await loadSetup(id);
   toast(t('Got it. Press Play.'));
   return true;
@@ -4026,8 +4029,8 @@ function editionPage(id, ed, changing) {
 async function keepEdition(id, ed, gid) {
   const full = ed.rid + GAME_SEP + gid;
   try { await invoke('edition_pick', { id: full }); } catch (e) { toast(t(String((e && e.message) || e))); return ''; }
-  delete S.setup[id];
-  delete S.setup[full];
+  forgetSetup(id);
+  forgetSetup(full);
   await loadGameSets();
   S.gameSetsV = (S.gameSetsV || 0) + 1;
   if (subOf(id)) return full;
@@ -4197,7 +4200,7 @@ async function closeSetup(quiet) {
     setupClosed(id);
     if (S.setupJobs) delete S.setupJobs[id];
     SU.el.remove(); SU.el = null; SU.upd = false;
-    delete S.setup[id];
+    forgetSetup(id);
     loadSetup(id);
     render(true);
     if (S.view === 'game') refreshGame();
@@ -4212,7 +4215,7 @@ async function closeSetup(quiet) {
   SU.el = null;
   setupClosed(closingId);
   SU.upd = false;
-  if (!quiet && closingStage !== 'steps' && closingId) { delete S.setup[closingId]; loadSetup(closingId); }
+  if (!quiet && closingStage !== 'steps' && closingId) { forgetSetup(closingId); loadSetup(closingId); }
 }
 // A click beside the window or Escape: while it runs it's minimized (the setup goes on), else closed.
 function suDismiss() {
@@ -4998,7 +5001,7 @@ async function bindSet(id, k, ai, keys) {
   const o = bindingOf(id, k), a = o && o.bindings.actions[ai];
   if (!a) return;
   try { a.keys = await invoke('set_game_binding', { id, setting: k, action: a.key, keys }); } catch (e) { fail(e); }
-  delete S.setup[id];
+  forgetSetup(id);
   await loadSetup(id);
 }
 // One action's key i (a new one when i is past the last): the next key pressed.
@@ -5068,7 +5071,7 @@ document.addEventListener('keydown', (e) => {
 }, true);
 async function setGameSetting(id, k, i) {
   try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
-  delete S.setup[id];
+  forgetSetup(id);
   S.setup[id] = 'loading';
   try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
   if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true);
@@ -5854,7 +5857,7 @@ async function devCheck(id, loud) {
   // Its files can change with nothing in its record to show it.
   if (S.supAt) delete S.supAt[id];
   await renewSupport();
-  delete S.setup[id];
+  forgetSetup(id);
   loadSetup(id);
   if (loud) toast(t('Checked it again.'));
   if (S.view === 'game' && S.arg === id && S.tab === 'dev') showTab('dev');
@@ -7055,7 +7058,7 @@ async function freeUpSpace(id) {
     const freed = await invoke('free_up_space', { id });
     toast(freed ? tf('{size} freed. Your copy is in the {bin}.', { size: fmtB(freed), bin: binName() }) : tf('Your copy is in the {bin}.', { bin: binName() }));
   } catch (e) { fail(e); }
-  delete S.setup[id];
+  forgetSetup(id);
   await loadSetup(id);
   render(true);
 }
@@ -8289,13 +8292,16 @@ async function packInstalled(id, name, games, open) {
   if (from) await saveUi({ pack_from: Object.assign({}, (S.settings.ui || {}).pack_from, { [id]: from }) }, true);
   if (!from || !open || !S.easy.has(id)) return;
   await refreshState();
-  // Asked here, not through loadSetup: the game's open page may be loading it already, and that
-  // returns before the answer is in.
-  let su;
-  try { su = S.setup[from] = await invoke('game_setup', { id: from }); } catch (e) { return; }
+  // Read fresh for the copy just in: a read the game's open page started before doesn't count.
+  forgetSetup(from);
+  await loadSetup(from);
+  const su = S.setup[from];
   // Its own named inputs say whether it's set up; the install's one copy may be another game's.
   const ready = su && (su.inputs?.length ? su.inputs_ready : su.copy);
-  if (su && su.needs && !ready) setupModal(from);
+  if (!su || !su.needs || ready) return;
+  // The player may have opened another setup while this read: that one stays open.
+  if (setupOpen()) toast(tf('{name} is installed. Set it up from its page.', { name: byId(from)?.name || name }));
+  else setupModal(from);
 }
 async function startInstall(id, dir, tag, anyway) {
   // A game of a recomp that carries several: the recomp installs (once), whichever game it's from.
@@ -8533,7 +8539,7 @@ async function playGame2(id, program) {
       // Its setup step kept what it needs from the copy (prepare.keeps_copy): no copy to pick, and
       // Easy Setup's own heading says so.
       if (/^NEED_REBUILD\|kept$/.test(String(err && err.message ? err.message : err))) S.setupNote = null;
-      if (m || gone || rebuild || /^NEED_UPDATE\|/.test(String(err && err.message ? err.message : err))) { delete S.setup[id]; return setupModal(id); }
+      if (m || gone || rebuild || /^NEED_UPDATE\|/.test(String(err && err.message ? err.message : err))) { forgetSetup(id); return setupModal(id); }
       // A Python game on a PC without Python: what to install, and where.
       const py = String(err && err.message ? err.message : err).match(/^NEED_PYTHON\|(.*)$/);
       if (py) {
@@ -9917,7 +9923,7 @@ async function crashModal(p) {
     ${noReports(a) ? `<div class="known-fix no-reports" role="note"><b>${esc(t('No Reports for This Game'))}</b><span dir="auto">${esc(t('Its developer doesn\'t take reports for games run from a launcher.'))}</span></div>` : `<textarea class="field" id="c-note" rows="2" placeholder="${esc(t('What were you doing when it closed? A sentence helps the developer find it.'))}" aria-label="${esc(t('What happened'))}"></textarea>`}
     <div class="acts grid2">${evenActs([`<button type="button" class="btn" data-x="folder">${esc(t('Open its folder'))}</button>`, `<button type="button" class="btn${!fix && p.secs < 5 && !goBack && !gameOwn ? ' main' : ''}" data-x="trouble">${esc(t('Troubleshoot'))}</button>`, noReports(a) || !ours ? '' : `<button type="button" class="btn${fix || p.secs < 5 || gameOwn || goBack ? '' : ' main'}" data-x="send">${esc(t('Send it to Ripalda'))}</button>`, noReports(a) ? '' : `<button type="button" class="btn" data-x="ghreport">${esc(t('Report on GitHub'))}</button>`,
       modName ? `<button type="button" class="btn" data-x="copy">${esc(t('Copy details'))}</button>` : armProton ? `<button type="button" class="btn main" data-x="geproton">${esc(t('Install GE-Proton'))}</button>` : sac ? `<button type="button" class="btn main" data-x="sac">${esc(t('Open Windows Security'))}</button>` : otherBuild ? `<button type="button" class="btn main" data-x="pickexe">${esc(t('Set Game Executable'))}</button>` : badOpts ? `<button type="button" class="btn main" data-x="clearopts">${esc(t('Clear launch options'))}</button>` : rootFlag ? `<button type="button" class="btn main" data-x="gdr">${esc(t('Pick your game files'))}</button>` : copySetup ? `<button type="button" class="btn main" data-x="copysetup">${esc(t('Set Up Your Game Copy'))}</button>` : twoGpu ? `<button type="button" class="btn main" data-x="fastgpu">${esc(t('Use the Faster Graphics Card'))}</button>` : dotnet ? `<button type="button" class="btn main" data-x="dotnet">${esc(t('Get .NET'))}</button>` : noWrite ? `<button type="button" class="btn main" data-x="manage">${esc(t('Manage'))}</button>` : lookOn ? `<button type="button" class="btn main" data-x="nolook">${esc(t('Play Without the Shader'))}</button>` : glSetting ? `<button type="button" class="btn main" data-x="gset">${esc(t('Game settings'))}</button>` : oldCopies ? `<button type="button" class="btn main" data-x="dllaside">${esc(t('Move Them Aside'))}</button>` : madeOnly && S.easy && S.easy.has(p.id) ? `<button type="button" class="btn main" data-x="copysetup">${esc(t('Set Up Your Game Copy'))}</button>` : dllVC && !oldVulkan ? `<button type="button" class="btn main" data-x="vcredist">${esc(t('Get Visual C++'))}</button>` : dllDX ? `<button type="button" class="btn main" data-x="dxruntime">${esc(t('Get DirectX'))}</button>` : python ? `<button type="button" class="btn main" data-x="python">${esc(t('Get Python'))}</button>` : toolRan ? `<button type="button" class="btn main" data-x="pickexe">${esc(t('Set Game Executable'))}</button>` : usage ? `<button type="button" class="btn main" data-x="opts">${esc(t('Launch options'))}</button>` : goBack ? `<button type="button" class="btn main" data-x="goback">${esc(tf('Go Back to {version}', { version: goBack }))}</button>` : noReports(a) ? '' : a ? `<button type="button" class="btn${gameOwn ? ' main' : ''}" data-x="report">${esc(t('Report to the Developer'))}</button>` : `<button type="button" class="btn" data-x="copy">${esc(t('Copy details'))}</button>`, plainExit ? `<button type="button" class="btn" data-x="mine">${esc(t('I Closed It Myself'))}</button>` : '', `<button type="button" class="btn" data-x="no">${esc(t('Close'))}</button>`])}</div>`, async (x, close) => {
-    if (x.dataset.x === 'copysetup') { close(); delete S.setup[p.id]; setupModal(p.id); }
+    if (x.dataset.x === 'copysetup') { close(); forgetSetup(p.id); setupModal(p.id); }
     if (x.dataset.x === 'dllaside') { try { const moved = await invoke('dll_aside', { id: p.id }); close(); toast(moved.length ? tf('Moved aside: {files}. Press Play to try it.', { files: moved.join(', ') }) : t('Nothing needed moving.')); } catch (e) { fail(e); } }
     if (x.dataset.x === 'fastgpu') { try { await invoke('prefer_fast_gpu', { id: p.id }); close(); toast(t('It starts on the faster graphics card from now on. Press Play to try it.')); } catch (e) { fail(e); } }
     if (x.dataset.x === 'mine') {
@@ -10219,7 +10225,7 @@ function gameInfoModal({ link, info, id }) {
 const TS_FIX = {
   locate: [N_('Find Its Folder'), (id) => missingModal(id)],
   dllaside: [N_('Move Them Aside'), async (id) => { const moved = await invoke('dll_aside', { id }); toast(moved.length ? tf('Moved aside: {files}. Press Play to try it.', { files: moved.join(', ') }) : t('Nothing needed moving.')); }],
-  setup: [N_('Set Up Your Game Copy'), (id) => { delete S.setup[id]; return setupModal(id); }],
+  setup: [N_('Set Up Your Game Copy'), (id) => { forgetSetup(id); return setupModal(id); }],
   quiet: [N_('Turn It Back On'), async (id) => { const q = Object.assign({}, (S.settings.ui || {}).quiet_exits || {}); delete q[id]; await saveUi({ quiet_exits: q }, true); toast(t('The crash window shows for it again.')); }],
   setexe: [N_('Set Game Executable…'), (id) => actOn(id, 'setexe')],
   reinstall: [N_('Reinstall'), (id) => actOn(id, 'versions')],
@@ -10653,7 +10659,7 @@ async function act(el, e) {
       invoke('setup_cancel', { id }).catch(() => {});
       if (S.setupJobs) delete S.setupJobs[id];
       if (SU.el && SU.id === id) { SU.el.remove(); SU.el = null; }
-      delete S.setup[id];
+      forgetSetup(id);
       loadSetup(id);
       render(true);
       if (S.view === 'game') refreshGame();
@@ -10814,7 +10820,7 @@ async function act(el, e) {
     case 'gset': return setGameSetting(id, el.dataset.k, el.dataset.i);
     case 'bindcap': return bindAsk(id, el.dataset.k, Number(el.dataset.a), Number(el.dataset.i));
     case 'bindclear': { const o = bindingOf(id, el.dataset.k), a = o && o.bindings.actions[Number(el.dataset.a)]; if (a) bindSet(id, el.dataset.k, Number(el.dataset.a), a.keys.filter((_, j) => j !== Number(el.dataset.i))); return; }
-    case 'bindreset': { try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } delete S.setup[id]; return loadSetup(id); }
+    case 'bindreset': { try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } forgetSetup(id); return loadSetup(id); }
     case 'gadv': { await saveUi({ adv_open: Object.assign({}, (S.settings.ui || {}).adv_open || {}, { [id]: !advOpen(id) }) }, true); if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true); return; }
     case 'look': return setLook(id, el.dataset.look);
     case 'gaction': {
@@ -11559,7 +11565,7 @@ onInstall(({ payload: p }) => {
     const wasInstalled = !!S.library[id];
     const read = refreshState().then(() => { render(true); if (window.tvSoon) window.tvSoon(); });
     if (p.phase === 'done') {
-      delete S.updates[id]; delete S.mods[id]; delete S.setup[id]; loadNews();
+      delete S.updates[id]; delete S.mods[id]; forgetSetup(id); loadNews();
       // What the Updates tab knew of each release was for the build installed before (another
       // version, or Change Build to the Linux or Windows one): the tab asks again for this one.
       S.updInfo = {};
@@ -11569,7 +11575,7 @@ onInstall(({ payload: p }) => {
       if ((((S.settings.ui || {}).switch_from) || {})[id]) read.then(() => betterDone(id));
       // A game the launcher sets up: straight on to its copy, unless it already has one. Asked when
       // it's time to open it: the player may have opened another setup while this waited.
-      const busy = () => SU.el || (window.tvSetupBusy && window.tvSetupBusy());
+      const busy = setupOpen;
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.
       const auto = autoInstall();
       // Whether Easy Setup does it is the new release's to say, so it waits for the library (read).
@@ -11617,7 +11623,7 @@ T.event.listen('game', ({ payload: p }) => {
     // ReShade may have been downloaded for it, and there may be new screenshots to preview on.
     forgetLooks(p.id);
     // Its own menu may have changed its settings while it ran: read again (nothing is written).
-    if (S.setup[p.id] && S.setup[p.id] !== 'loading') { delete S.setup[p.id]; loadSetup(p.id); }
+    if (S.setup[p.id] && S.setup[p.id] !== 'loading') { forgetSetup(p.id); loadSetup(p.id); }
   }
   refreshState().then(() => render(true));
   if (p.state !== 'running' && accountId()) playSync([p.id]).then((changed) => changed && render(true));
@@ -11895,7 +11901,7 @@ function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
   else go('game', id);
-  delete S.setup[id];
+  forgetSetup(id);
   playGame(id);
 }
 T.event.listen('options-new', ({ payload }) => { if (S.cat && S.cat.apps.length) newOptsFromShortcut(String(payload)); });
