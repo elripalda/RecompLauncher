@@ -36,7 +36,7 @@ function windowOn(os) {
     refreshState: async () => { c.S.library = { ...core.library }; await c.renewSupport(); },
   });
   c.window = c;
-  vm.runInContext(`let settingsSaving = Promise.resolve(); ${['applyEasySkip', 'copyKeys', 'keepSupport', 'renewSupport', 'loadEasy', 'renewOwned', 'loadOwned', 'saveSettings'].map(fn).join('\n')} ${installHandler}`, c);
+  vm.runInContext(`let settingsSaving = Promise.resolve(), SUPPORT_READS = 0; const SETUP_READS = {}, SETUP_READ_NO = {}; ${['applyEasySkip', 'copyKeys', 'askSupport', 'forgetSetup', 'keepSupport', 'renewSupport', 'loadEasy', 'renewOwned', 'loadOwned', 'saveSettings'].map(fn).join('\n')} ${installHandler}`, c);
   return { c, core };
 }
 const asks = (core, cmd) => core.asked.filter((x) => x === cmd).length;

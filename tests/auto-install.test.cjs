@@ -75,7 +75,7 @@ test('Big Picture treats an unset Auto-Install as on', () => {
 });
 
 test('a finished Easy Setup download opens its setup only with Auto-Install on', () => {
-  assert.match(doneHandler, /su\.needs && su\.status && !su\.status\.ready && !auto\) toast\(tf\('\{name\} is installed\. Set it up from its page\.'/);
+  assert.match(doneHandler, /su\.needs && su\.status && !su\.status\.ready && \(!auto \|\| busy\(\)\)\) toast\(tf\('\{name\} is installed\. Set it up from its page\.'/);
 });
 
 test('Easy Setup starts the download without opening a file picker', () => {

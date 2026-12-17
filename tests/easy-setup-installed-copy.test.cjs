@@ -53,8 +53,8 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {},
   });
   vm.runInContext(games, c);
-  vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), 'const SETUP_READS = {};',
-    ...['applyEasySkip', 'copyKeys', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
+  vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), 'let SUPPORT_READS = 0;',
+    ...['applyEasySkip', 'copyKeys', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
   await run('refreshState()');
@@ -256,4 +256,74 @@ test('an update with nothing to build lets the next one go', async () => {
   l.c.S.updQ = ['next'];
   await l.finishInstall('odyssey', changed(l.core.disk.odyssey, { tag: 'v2', updated_at: 20 }));
   assert.deepEqual(started, ['next']);
+});
+
+// Holds the core's answers to `cmd` (those `when` picks) until the test lets each go, with the
+// answer given or else the stand-in's own.
+function holdCore(l, cmd, when = () => true) {
+  const held = [];
+  const { invoke } = l.c;
+  l.c.invoke = (c, args) => {
+    if (c !== cmd || !when(args)) return invoke(c, args);
+    return new Promise((ok) => held.push((found) => ok(found === undefined ? invoke(c, args) : found)));
+  };
+  return held;
+}
+
+test('an older read of every game doesn\'t undo the answer Check Again just read', async () => {
+  const l = await launcher({ disk: { 'local-mine': installedCopy({ says: undefined, setup: null }) } });
+  const held = holdCore(l, 'game_support', (args) => !args);
+  const everyGame = l.run('loadEasy(true)');
+  await settle();
+  l.core.disk['local-mine'] = installedCopy();
+  l.c.S.dev = {};
+  await l.run('devCheck("local-mine")');
+  held[0]({});
+  await everyGame;
+  assert.equal(l.supports('local-mine'), true);
+});
+
+test('when reading every game fails, the next look asks for each installed one', async () => {
+  const l = await launcher({ disk: { odyssey: installedCopy() } });
+  const { invoke } = l.c;
+  l.c.invoke = async (cmd, args) => { if (cmd === 'game_support' && !args) throw new Error('busy'); return invoke(cmd, args); };
+  await l.run('loadEasy(true)');
+  await l.change(() => {});
+  assert.deepEqual(l.supportAsked(), [['odyssey']]);
+  assert.equal(l.supports('odyssey'), true);
+});
+
+test('Easy Setup\'s status read from a copy that was moved meanwhile doesn\'t count', async () => {
+  const l = await launcher({ disk: { odyssey: installedCopy() } });
+  const held = holdCore(l, 'game_setup');
+  const oldRead = l.run('loadSetup("odyssey")');
+  await settle();
+  await l.change((core) => { core.disk.odyssey = changed(installedCopy({ setup: SET_UP }), { path: 'D:/Games/odyssey' }); });
+  const newRead = l.run('loadSetup("odyssey")');
+  await settle();
+  held[1]();
+  await newRead;
+  held[0](NEEDS_COPY);
+  await oldRead;
+  assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
+});
+
+test('a setup the player opened while the install was being read stays open', async () => {
+  const l = await launcher();
+  const held = holdCore(l, 'get_state');
+  await l.finishInstall('odyssey', installedCopy());
+  l.c.SU.el = {};
+  held.forEach((go) => go());
+  await settle();
+  assert.deepEqual(l.did.opened, []);
+  assert.deepEqual(l.did.toasts, ['odyssey is installed. Set it up from its page.']);
+});
+
+test('a first install holds up no update while the Library is read', async () => {
+  const l = await launcher();
+  const held = holdCore(l, 'get_state');
+  await l.finishInstall('odyssey', installedCopy());
+  assert.equal(l.c.S.afterUpd.size, 0);
+  held.forEach((go) => go());
+  await settle();
 });

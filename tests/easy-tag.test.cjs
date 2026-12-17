@@ -21,7 +21,7 @@ function context(sup, os = 'windows') {
 const loaded = (sup, os) => {
   const c = context(sup, os);
   c.invoke = async () => sup;
-  vm.runInContext(['copyKeys', 'keepSupport', 'renewSupport', 'loadEasy'].map(fn).join('\n'), c);
+  vm.runInContext(['let SUPPORT_READS = 0;', ...['copyKeys', 'keepSupport', 'renewSupport', 'askSupport', 'loadEasy'].map(fn)].join('\n'), c);
   return vm.runInContext('loadEasy(true)', c).then(() => c);
 };
 const SUP = {
