@@ -17,15 +17,16 @@ test('saving launch options refuses ones the launcher can\'t read', () => {
   assert.match(lib, /if let Some\(a\) = args \{\s*launch_options::parse\(&a\)\.map_err\(Error::Msg\)\?;/);
 });
 
-test('Play sets the player\'s variables after everyone else\'s, so theirs win', () => {
+test('Play wraps the command and sets the player\'s variables after everyone else\'s, so theirs win', () => {
   const play = lib.slice(lib.indexOf('let player = if clean'), lib.indexOf('// Recomp Achievements (test accounts)'));
   assert.ok(play.indexOf('for (k, v) in &game_env') < play.indexOf('for (k, v) in &player.env'));
   assert.match(play, /args\.extend\(player\.args\.iter\(\)\.cloned\(\)\)/);
+  assert.match(play, /if !player\.wrapper\.is_empty\(\) \{[\s\S]*?wrap_command\(cmd, &player\.wrapper\)/);
 });
 
-test('a shortcut straight to the game is only made when the launch options have no variables', () => {
+test('a shortcut straight to the game is only made when the launch options have no variables or wrapper', () => {
   const direct = lib.match(/^fn direct_start\([^]*?^}/m)[0];
-  assert.match(direct, /if !player\.env\.is_empty\(\) \{\s*return None;/);
+  assert.match(direct, /if !player\.env\.is_empty\(\) \|\| !player\.wrapper\.is_empty\(\) \{\s*return None;/);
 });
 
 test('every language has the new line', () => {

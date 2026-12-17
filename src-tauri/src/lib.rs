@@ -2814,9 +2814,9 @@ fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<Strin
     if !exe.is_file() {
         return None;
     }
-    // A shortcut can only carry arguments: variables in the launch options need the launcher.
+    // A shortcut can only carry arguments: variables or a wrapper command in the launch options need the launcher.
     let player = launch_options::parse(&g.args).ok()?;
-    if !player.env.is_empty() {
+    if !player.env.is_empty() || !player.wrapper.is_empty() {
         return None;
     }
     args.extend(player.args);
@@ -3502,6 +3502,23 @@ fn big_picture_game_monitor(_app: &AppHandle) -> Option<display::MonitorInfo> {
 
 /// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
 /// overlay and Steam Input reach the game), else here.
+/// Wraps a game command with a prefix command from launch options (e.g. `gamemoderun %command%`).
+fn wrap_command(cmd: tokio::process::Command, wrapper: &[String]) -> tokio::process::Command {
+    let Some((prog, wrap_args)) = wrapper.split_first() else {
+        return cmd;
+    };
+    let inner = cmd.as_std();
+    let mut wrapped = tokio::process::Command::new(prog);
+    wrapped.args(wrap_args).arg(inner.get_program()).args(inner.get_args());
+    for (k, v) in inner.get_envs() {
+        match v {
+            Some(v) => wrapped.env(k, v),
+            None => wrapped.env_remove(k),
+        };
+    }
+    wrapped
+}
+
 fn spawn_game(cmd: &mut tokio::process::Command, host: Option<&play_host::Host>, output: Option<&Path>, id: &str) -> std::io::Result<play_host::Game> {
     #[cfg(windows)]
     if let Some(h) = host {
@@ -3897,6 +3914,10 @@ fn start_game_with_monitor_context(
         },
         _ => tokio::process::Command::new(&exe),
     };
+    if !player.wrapper.is_empty() {
+        trail::note(format!("Play {id}: wrapper from its launch options: {}", player.wrapper[0]));
+        cmd = wrap_command(cmd, &player.wrapper);
+    }
     sysenv::clean_tokio(&mut cmd);
     // Started from a Steam shortcut: Steam's overlay goes back for the game, so Steam Link and
     // Remote Play can stream its window.
@@ -15089,6 +15110,19 @@ mod tests {
         assert_eq!(split_args(r#"--fullscreen  --data "C:\My Games\x" -v"#), vec!["--fullscreen", "--data", r"C:\My Games\x", "-v"]);
         assert_eq!(split_args("  "), Vec::<String>::new());
         assert_eq!(split_args(r#"--name """#), vec!["--name", ""]);
+    }
+
+    #[test]
+    fn wrap_command_preserves_inner_program_args_and_env() {
+        let mut inner = tokio::process::Command::new("umu-run");
+        inner.arg("/games/foo/game.exe").env("PROTONPATH", "/opt/proton");
+        let wrapped = wrap_command(inner, &["gamemoderun".into()]);
+        let std_cmd = wrapped.as_std();
+        assert_eq!(std_cmd.get_program(), std::ffi::OsStr::new("gamemoderun"));
+        let args: Vec<&std::ffi::OsStr> = std_cmd.get_args().collect();
+        assert_eq!(args, vec![std::ffi::OsStr::new("umu-run"), std::ffi::OsStr::new("/games/foo/game.exe")]);
+        let envs: Vec<(&std::ffi::OsStr, Option<&std::ffi::OsStr>)> = std_cmd.get_envs().collect();
+        assert!(envs.contains(&(std::ffi::OsStr::new("PROTONPATH"), Some(std::ffi::OsStr::new("/opt/proton")))));
     }
 
     #[test]
