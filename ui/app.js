@@ -6886,8 +6886,9 @@ async function refreshState() {
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
   S.missing = new Set(st.missing || []);
-  // The games of recomps that carry several: asked again when what's installed changes.
-  const gk = Object.values(S.library).map((g) => g.id + '@' + g.tag).sort().join('|');
+  // The games of recomps that carry several: asked again when what's installed changes, its build
+  // too (the setup file, which lists them, can be one system's build's alone).
+  const gk = Object.values(S.library).map((g) => `${g.id}@${g.tag}@${g.proton ? 'windows' : ''}`).sort().join('|');
   if (S.gameKey !== gk) { S.gameKey = gk; await loadGameSets(); S.gameSetsV = (S.gameSetsV || 0) + 1; } else expandLib();
   for (const id of Object.keys(S.library)) byId(id);
   // The core's list of jobs is the truth: one it no longer has is over (unless it was only just
@@ -9472,7 +9473,9 @@ async function renewSupport() {
   const now = copyKeys();
   const was = S.easyAll;
   keepSupport(changed.filter((id) => now[id] === at[id] && S.supAt[id] !== at[id]), found, at);
-  if (changed.some((id) => was.has(id) !== S.easyAll.has(id))) renewOwned();
+  // The player's copies are matched by the setup file, which can change with the build even when
+  // both builds have Easy Setup.
+  if (changed.some((id) => was.has(id) || S.easyAll.has(id))) renewOwned();
 }
 // Keeps the answers for these games and the copy each came from. Easy Setup's status (S.setup) was
 // read from that copy too, so it goes with the old answer.

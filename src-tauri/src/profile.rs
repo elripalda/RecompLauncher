@@ -1016,9 +1016,16 @@ fn listed_release(entry: &Value) -> &str {
 }
 
 /// The release the catalog's answer about a build's file is for: the file's own, or with no file
-/// the listed one (that release has none).
+/// the release that build comes from (that release has none). A file for every system (`launcher`)
+/// is the listed release's, so its absence is too.
 fn file_release(entry: &Value, build_os: &str) -> String {
-    catalog_file(entry, build_os).map(|f| f.release).unwrap_or_else(|| listed_release(entry).into())
+    if let Some(f) = catalog_file(entry, build_os) {
+        return f.release;
+    }
+    if entry.get("launcher").is_some_and(|v| !v.is_null()) {
+        return listed_release(entry).into();
+    }
+    crate::catalog_tag_for(entry, build_os).unwrap_or_default()
 }
 
 /// The games the catalog's copy of an installed game's file lists (`games`): the copy it kept, else
@@ -3895,6 +3902,20 @@ mod tests {
         // Its next Linux release is out, with the listed release unchanged.
         e["linux_tag"] = "v3-linux".into();
         e["launcher_for"]["linux"]["start"]["program"] = serde_json::json!(["new.sh"]);
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        assert!(copies_to_keep(&g, &e).is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_installed_linux_build_keeps_its_file_when_the_next_linux_release_has_none() {
+        let mut e = windows_only_entry();
+        e["linux_tag"] = "v2-linux".into();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        let mut g = crate::library::Installed { tag: "v2-linux".into(), ..Default::default() };
+        keep(&mut g, &e);
+        e["linux_tag"] = "v3-linux".into();
+        e["launcher_for"].as_object_mut().unwrap().remove("linux");
         assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
         assert!(copies_to_keep(&g, &e).is_none());
     }

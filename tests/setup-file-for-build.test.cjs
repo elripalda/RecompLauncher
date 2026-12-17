@@ -30,7 +30,7 @@ function windowOn(os) {
       if (cmd === 'save_settings') core.proton = args.settings.proton;
       if (cmd === 'rom_matches') return {};
       if (cmd !== 'game_support') return null;
-      const windowsBuild = { both: !!(core.library.both || {}).proton, win: os === 'windows' || core.proton };
+      const windowsBuild = { both: !!(core.library.both || {}).proton, win: os === 'windows' || core.proton, every: true };
       return Object.fromEntries(Object.entries(windowsBuild).filter(([id, on]) => on && (!args.ids || args.ids.includes(id))).map(([id]) => [id, { easy: true, tag: true }]));
     },
     refreshState: async () => { c.S.library = { ...core.library }; await c.renewSupport(); },
@@ -107,4 +107,14 @@ test('changing the installed build to the Linux one takes its Easy Setup away', 
   core.library.both = { id: 'both', tag: 'v1', proton: false };
   await c.refreshState();
   assert.equal(c.S.easy.has('both'), false);
+});
+
+test('a build changed between two with Easy Setup matches the player\'s copies again', async () => {
+  const { c, core } = windowOn('linux');
+  core.library.every = { id: 'every', tag: 'v1', proton: false };
+  await c.refreshState();
+  await c.loadEasy(true);
+  core.library.every = { id: 'every', tag: 'v1', proton: true };
+  await c.refreshState();
+  assert.equal(asks(core, 'rom_matches'), 1);
 });

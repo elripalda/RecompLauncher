@@ -2222,8 +2222,10 @@ fn support_answers(cat: &Value, installed: &HashMap<String, Installed>, proton: 
 /// installed release's own file the launcher can't read sets nothing up (Play and Easy Setup skip
 /// it): `{"problem": …}` says why, for the box to show instead. `proton`: the setting that has
 /// Linux play Windows recomps, which decides the build a first install gets. `file`: the catalog's
-/// copy of the project's file when it's for that build alone (`launcher_for`): while the game isn't
-/// installed the window reads the copy it asks for and its games from it, as from `launcher`.
+/// copy of the project's file when it's for that build alone (`launcher_for`), only while the game
+/// isn't installed: the window then reads the copy it asks for and its games from it, as from
+/// `launcher`. An installed game's come from its own release (game_sets, game_setup), and the
+/// catalog's copy can be a newer release's.
 fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Value> {
     let build_os = setup_os(g, proton, entry);
     let p = match g {
@@ -2239,7 +2241,7 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
     }
     let p = p?;
     let mut answer = support_answer(&p);
-    let own_build = profile::catalog_file(entry, build_os).filter(|f| !f.only_for.is_empty());
+    let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
         answer["file"] = f.file.clone();
     }
@@ -2468,9 +2470,12 @@ fn copies_for(cat: &Value, found: &[roms::RomFile], games: &HashMap<String, Inst
     };
     for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
         let Some(id) = a.get("id").and_then(Value::as_str) else { continue };
-        let installed = games.get(id);
-        let dir = installed.map(|g| &g.path).unwrap_or(&none);
-        let Some(need) = profile::find(dir, "", a, setup_os(installed, proton, a)).and_then(|p| p.main_copy()) else { continue };
+        // An installed game's copy is the one its own release takes, as its setup reads it.
+        let found_profile = match games.get(id) {
+            Some(g) => profile::find_for(g, a),
+            None => profile::find(&none, "", a, setup_os(None, proton, a)),
+        };
+        let Some(need) = found_profile.and_then(|p| p.main_copy()) else { continue };
         // A check that can't tell games apart (default.xex, which every game of its console has,
         // or just "a disc image"): matched by name only, unless the catalog lists its disc IDs.
         let want: Vec<String> = need.check.ids.iter().map(|i| roms::id_key(i)).filter(|i| i.len() >= 3).chain(roms::copy_ids(a)).collect();
@@ -13355,6 +13360,15 @@ mod tests {
     }
 
     #[test]
+    #[cfg(any(windows, target_os = "linux"))]
+    fn launcher_support_of_an_installed_game_gives_no_catalog_file() {
+        let windows_build = crate::library::Installed { proton: true, ..installed_at(std::path::Path::new("")) };
+        let found = super::support_for(Some(&windows_build), &file_for_windows(&["windows"]), true).unwrap();
+        assert_eq!(found["easy"], true);
+        assert!(found.get("file").is_none());
+    }
+
+    #[test]
     fn launcher_support_gives_the_file_itself_only_when_its_for_one_build() {
         let launcher = serde_json::json!({ "format": 1, "start": { "program": ["game.exe"] } });
         let found = super::support_for(None, &serde_json::json!({ "id": "game", "tag": "v1", "launcher_from": "release", "launcher": launcher }), false).unwrap();
@@ -13365,13 +13379,7 @@ mod tests {
     #[cfg(any(windows, target_os = "linux"))]
     fn a_players_copy_is_matched_by_the_file_for_the_build_they_get() {
         let d = std::env::temp_dir().join(format!("rl-launcher-for-copies-{}", std::process::id()));
-        std::fs::create_dir_all(&d).unwrap();
-        let disc = d.join("disc1.iso");
-        let mut bytes = vec![0u8; 0x440];
-        bytes[..6].copy_from_slice(b"GZ2E01");
-        bytes[0x1c..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
-        std::fs::write(&disc, bytes).unwrap();
-        let mine = crate::roms::RomFile { path: disc, system: "gc".into(), title: "disc1".into(), region: String::new(), size: 0x440 };
+        let mine = gamecube_disc(&d, b"GZ2E01");
         let matched = |systems: &[&str], proton: bool| {
             let mut entry = file_for_windows(systems);
             entry["origin"] = "gc".into();
@@ -13383,6 +13391,36 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
         assert!(windows_alone);
         assert_eq!(with_a_linux_build, cfg!(windows));
+    }
+
+    // A GameCube disc image with this disc ID, in `dir`, as the scan finds it.
+    fn gamecube_disc(dir: &std::path::Path, id: &[u8; 6]) -> crate::roms::RomFile {
+        std::fs::create_dir_all(dir).unwrap();
+        let disc = dir.join("disc1.iso");
+        let mut bytes = vec![0u8; 0x440];
+        bytes[..6].copy_from_slice(id);
+        bytes[0x1c..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        std::fs::write(&disc, bytes).unwrap();
+        crate::roms::RomFile { path: disc, system: "gc".into(), title: "disc1".into(), region: String::new(), size: 0x440 }
+    }
+
+    #[test]
+    #[cfg(any(windows, target_os = "linux"))]
+    fn an_older_install_matches_the_copy_its_own_release_takes() {
+        let d = std::env::temp_dir().join(format!("rl-launcher-for-older-copy-{}", std::process::id()));
+        let mine = gamecube_disc(&d, b"GZ2E01");
+        let mut entry = file_for_windows(&["windows"]);
+        entry["origin"] = "gc".into();
+        let v1_file = entry["launcher_for"]["windows"].clone();
+        // The list has moved on to v2, whose file takes another disc.
+        entry["tag"] = "v2".into();
+        entry["launcher_for"]["windows"]["game"]["check"]["ids"] = serde_json::json!(["GMSE"]);
+        let older = crate::library::Installed { proton: true, release_file: Some(v1_file), release_file_for: "windows".into(), ..installed_at(std::path::Path::new("")) };
+        let games = std::collections::HashMap::from([("game".to_string(), older)]);
+        let cat = serde_json::json!({ "apps": [entry] });
+        let matched = super::copies_for(&cat, std::slice::from_ref(&mine), &games, false).contains_key("game");
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(matched);
     }
 
     #[test]
