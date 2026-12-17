@@ -898,7 +898,7 @@
         "data": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
-          "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed with folders.mods."
+          "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed when folders.mods has a folder without 'if'."
         },
         "gamebanana": {
           "type": "integer",

@@ -9829,6 +9829,9 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
     }
     let _turn = mod_turn(&id).await;
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
+    if src.gamebanana == 0 {
+        return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
+    }
     let d = gamebanana::detail(&st.http, mod_id).await?;
     let file = d.files.iter().find(|f| f.id == file_id).cloned().ok_or_else(|| Error::Msg("That file isn't on the mod's page anymore.".into()))?;
     let key = format!("gb:{mod_id}");
@@ -9932,6 +9935,9 @@ async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mo
     }
     let _turn = mod_turn(&id).await;
     let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
+    if src.community.is_empty() {
+        return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
+    }
     let all = mods::list(&st.http, &st.dir, &src.community).await?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;

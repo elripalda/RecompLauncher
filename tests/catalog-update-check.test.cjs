@@ -153,6 +153,36 @@ test('Big Picture shows the new list before the update check is done', async () 
   assert.deepEqual(site.seen, ['easy setup', 'desktop', 'big picture', 'update check']);
 });
 
+// The real loadCatalog, forgetNoMods and loadMods, for a list that comes in by any road (in the
+// background, Refresh). Then the page asks for a game's mods as both pages do: with no answer yet.
+async function modsAfter(list, was) {
+  const asked = [];
+  const ctx = vm.createContext({
+    S: { cat: { updated: STAMP }, mods: was, library: {}, view: 'home' },
+    window: {},
+    ownedHere: (x) => x,
+    uniq: (x) => x,
+    invoke: async (cmd, { id }) => {
+      if (cmd === 'get_catalog') return { data: { ...list, apps: [] } };
+      asked.push(`${cmd} ${id}`);
+      return null;
+    },
+  });
+  for (const name of ['forgetNoMods', 'loadMods', 'loadCatalog']) vm.runInContext(app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0], ctx);
+  vm.runInContext(anotherListSource(), ctx);
+  await ctx.loadCatalog(false);
+  for (const id of ['none', 'some']) if (ctx.S.mods[id] === undefined) await ctx.loadMods(id);
+  return asked;
+}
+
+test('a game that had no mods is asked about again when another list comes in', async () => {
+  assert.deepEqual(await modsAfter({ updated: LATER }, { none: null, some: { installed: [] } }), ['mods_state none']);
+});
+
+test('the same list again asks for no mods', async () => {
+  assert.deepEqual(await modsAfter({ updated: STAMP }, { none: null, some: { installed: [] } }), []);
+});
+
 test('the update check for a catalog retires any older check', async () => {
   const ctx = updateCheck({});
   await vm.runInContext('afterCatalog()', ctx);

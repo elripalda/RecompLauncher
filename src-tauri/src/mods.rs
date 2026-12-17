@@ -28,8 +28,10 @@ pub fn source(p: &Profile) -> Option<Source> {
     let m = p.mods.as_ref()?;
     let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
     let (data, user) = (s("data"), s("user"));
-    // The mods folder is in its data folder, or the file names it (`folders.mods`).
-    let data_ok = ok_name(data) || (data.is_empty() && p.folders.contains_key("mods"));
+    // The mods folder is in its data folder, or the file names it (`folders.mods`). A named one that
+    // has an `if` may not be there yet, so it isn't enough on its own.
+    let named = p.folders.get("mods").is_some_and(|places| places.iter().any(|x| x.when.is_empty()));
+    let data_ok = ok_name(data) || (data.is_empty() && named);
     let loader = match s("loader") {
         "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
         "otr" => Loader::Otr,
@@ -692,6 +694,14 @@ mod tests {
     fn nrm_needs_no_data_folder_when_the_file_names_the_mods_folder() {
         let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "thunderstore": "x" } }));
         assert_eq!(source(&p).unwrap().loader, Loader::Nrm { data: String::new() });
+    }
+
+    #[test]
+    fn a_mods_folder_that_may_not_be_there_yet_doesnt_replace_data() {
+        let maybe = serde_json::json!({ "path": "{data}/mods", "if": "{data}" });
+        let with = |places: serde_json::Value| file(serde_json::json!({ "folders": { "mods": places }, "mods": { "thunderstore": "x" } }));
+        assert_eq!(source(&with(serde_json::json!([maybe.clone()]))), None);
+        assert!(source(&with(serde_json::json!([maybe, { "path": "{install}/mods" }]))).is_some());
     }
 
     #[test]

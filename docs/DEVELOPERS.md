@@ -1184,7 +1184,7 @@ GameBanana are supported, and you can name one or both.
     `cpkredir.ini`.
 
 Does your game keep mods somewhere else? Name that folder in `folders.mods`, and the launcher puts
-them there for every loader. `nrm` then needs no `data`:
+them there for every loader. `nrm` then needs no `data`, unless every folder you name has an `if`:
 
 ```json
 "folders": { "mods": [{ "path": "{data}/mods" }] },

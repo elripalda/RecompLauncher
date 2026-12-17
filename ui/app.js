@@ -6931,7 +6931,9 @@ const ENDED = {};
 async function loadCatalog(force, asked) {
   try {
     const r = await (asked || invoke('get_catalog', { force: !!force }));
+    const was = S.cat;
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
+    if (anotherList(was, S.cat)) forgetNoMods();
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);
@@ -6982,6 +6984,11 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 // Whether a list is another one than the list before it. The website stamps each list it builds
 // (`updated`), so the same list asked for again keeps its stamp. A list without one counts as another.
 const anotherList = (was, now) => !was || !now || !was.updated || was.updated !== now.updated;
+// "No mods" was the answer of the list before this one: every game that had it is asked about again.
+// A game with mods keeps its answer, so an open Mods tab doesn't blink.
+function forgetNoMods() {
+  for (const id of Object.keys(S.mods)) if (S.mods[id] === null) delete S.mods[id];
+}
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases(), was = S.cat;
   try { await loadCatalog(false); } catch (e) { return; }
