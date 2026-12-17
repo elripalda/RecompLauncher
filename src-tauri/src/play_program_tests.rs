@@ -294,6 +294,33 @@ fn a_packs_own_program_is_told_which_game_to_play() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// What a shortcut straight to Hopper runs, with these launch options.
+fn shortcut_with(tag: &str, options: &str) -> Option<Vec<String>> {
+    let d = folder(tag, &["hopper.exe"]);
+    let g = Installed { args: options.into(), ..game(&d, Some(PathBuf::from("hopper.exe"))) };
+    let mut lib = Library::default();
+    lib.installed.insert(g.id.clone(), g.clone());
+    let st = tests::app_in(&d, lib);
+    let args = direct_start(&st, "hopper", &g).map(|(_, args)| args);
+    let _ = std::fs::remove_dir_all(&d);
+    args
+}
+
+#[test]
+fn a_shortcut_carries_launch_options_that_are_only_arguments() {
+    assert_eq!(shortcut_with("shortcut-args", "%command% --fullscreen"), Some(vec!["--fullscreen".to_string()]));
+}
+
+#[test]
+fn a_shortcut_to_a_game_with_a_wrapper_goes_through_the_launcher() {
+    assert_eq!(shortcut_with("shortcut-wrapper", "gamemoderun %command% --fullscreen"), None);
+}
+
+#[test]
+fn a_shortcut_to_a_game_with_variables_goes_through_the_launcher() {
+    assert_eq!(shortcut_with("shortcut-env", "PROTON_LOG=1 %command% --fullscreen"), None);
+}
+
 /// What the player is told when the program before %command% doesn't start, for a game named Hopper.
 fn wrapper_refusal(wrapper: &str, folder: &Path, e: Option<std::io::Error>) -> String {
     let mut cmd = wrap_command(tokio::process::Command::new("hopper"), &[wrapper.to_string()]);
