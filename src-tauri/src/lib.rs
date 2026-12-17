@@ -3500,8 +3500,6 @@ fn big_picture_game_monitor(_app: &AppHandle) -> Option<display::MonitorInfo> {
     None
 }
 
-/// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
-/// overlay and Steam Input reach the game), else here.
 /// Wraps a game command with a prefix command from launch options (e.g. `gamemoderun %command%`).
 fn wrap_command(cmd: tokio::process::Command, wrapper: &[String]) -> tokio::process::Command {
     let Some((prog, wrap_args)) = wrapper.split_first() else {
@@ -3519,6 +3517,8 @@ fn wrap_command(cmd: tokio::process::Command, wrapper: &[String]) -> tokio::proc
     wrapped
 }
 
+/// The game's program started: by the copy a Steam shortcut started when it waits to (so Steam's
+/// overlay and Steam Input reach the game), else here.
 fn spawn_game(cmd: &mut tokio::process::Command, host: Option<&play_host::Host>, output: Option<&Path>, id: &str) -> std::io::Result<play_host::Game> {
     #[cfg(windows)]
     if let Some(h) = host {
