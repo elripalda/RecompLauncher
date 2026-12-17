@@ -3789,14 +3789,26 @@ function moveTabPill() {
 // ---------- setting a recomp up: the player's copy and the game's own settings ----------
 // One read at a time for each game: a second caller waits for the read under way, so whoever waits
 // finds the answer in.
-const SETUP_READS = {};
+const SETUP_READS = {}, SETUP_READ_NO = {};
 function loadSetup(id) {
   if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
   return SETUP_READS[id];
 }
+// Its copy changed (keepSupport): a read of the old one still under way doesn't count anymore.
+function forgetSetup(id) {
+  delete S.setup[id];
+  delete SETUP_READS[id];
+  SETUP_READ_NO[id] = (SETUP_READ_NO[id] || 0) + 1;
+}
 async function readSetup(id) {
+  const n = (SETUP_READ_NO[id] || 0) + 1;
+  SETUP_READ_NO[id] = n;
   S.setup[id] = 'loading';
-  try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
+  let found = null;
+  try { found = await invoke('game_setup', { id }); } catch (e) { /* not known */ }
+  // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
+  if (SETUP_READ_NO[id] !== n) return SETUP_READS[id] || loadSetup(id);
+  S.setup[id] = found;
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
@@ -9437,10 +9449,22 @@ function copyKeys() {
 // Launcher Support for every game (game_support), the core's one answer the window shows: whose
 // setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
 async function loadEasy(quiet) {
+  const n = askSupport();
+  S.supAskedAll = n;
   const at = copyKeys();
-  let found = {};
+  let found = null;
   try { found = (await invoke('game_support')) || {}; } catch (e) { /* nothing known */ }
-  keepSupport(Object.keys(Object.assign({}, S.sup, S.supAt, found, at)), found, at);
+  // A newer read of every game is under way: its answer is the one that counts.
+  if (S.supAskedAll !== n) return;
+  if (found) {
+    const ids = Object.keys(Object.assign({}, S.sup, S.supAt, found, at));
+    keepSupport(ids.filter((id) => (S.supAsked[id] || 0) < n), found, at);
+  } else {
+    // Not known isn't "nothing sets it up": with no copy marked as read, the next look asks for
+    // each installed game on its own.
+    S.supAt = {};
+    keepSupport([], {}, at);
+  }
   // A copy that changed while this was read.
   await renewSupport();
   if (!quiet) render(true);
@@ -9453,12 +9477,23 @@ async function renewSupport() {
   const at = copyKeys();
   const changed = Object.keys(Object.assign({}, S.supAt, at)).filter((id) => S.supAt[id] !== at[id]);
   if (!changed.length) return;
+  const n = askSupport(changed);
   let found;
   try { found = (await invoke('game_support', { ids: changed })) || {}; } catch (e) { return; /* asked again on the next look */ }
-  // One that changed again meanwhile is left for the read that change asks for, and one another
-  // look has already brought in stays.
+  // One that changed again meanwhile is left for the read that change asks for, and one a newer
+  // read asked for is that read's to answer (Check Again reads the same copy again).
   const now = copyKeys();
-  keepSupport(changed.filter((id) => now[id] === at[id] && S.supAt[id] !== at[id]), found, at);
+  const newest = (id) => S.supAsked[id] === n && (S.supAskedAll || 0) < n;
+  keepSupport(changed.filter((id) => now[id] === at[id] && newest(id)), found, at);
+}
+// Numbers each support read, and marks it as the newest for these games: an older answer that
+// comes back later doesn't undo a newer one.
+let SUPPORT_READS = 0;
+function askSupport(ids) {
+  SUPPORT_READS += 1;
+  S.supAsked = S.supAsked || {};
+  for (const id of ids || []) S.supAsked[id] = SUPPORT_READS;
+  return SUPPORT_READS;
 }
 // Keeps the answers for these games and the copy each came from. Easy Setup's status (S.setup) was
 // read from that copy too, so it goes with the old answer.
@@ -9466,7 +9501,7 @@ function keepSupport(ids, found, at) {
   const sup = S.sup || {}, was = S.supAt || {};
   const easy = (x) => !!(x && x.easy);
   const stale = new Set(ids.filter((id) => was[id] !== at[id] || easy(sup[id]) !== easy(found[id])));
-  for (const id of Object.keys(S.setup)) if (stale.has(parentId(id))) delete S.setup[id];
+  for (const id of Object.keys(S.setup)) if (stale.has(parentId(id))) forgetSetup(id);
   S.sup = Object.assign({}, sup);
   S.supAt = Object.assign({}, was);
   for (const id of ids) {
@@ -11532,15 +11567,16 @@ onInstall(({ payload: p }) => {
       if (S.held) delete S.held[id];
       // Switched to a better version: once it's in, the old one is offered for uninstall.
       if ((((S.settings.ui || {}).switch_from) || {})[id]) read.then(() => betterDone(id));
-      // A game the launcher sets up: straight on to its copy, unless it already has one.
-      const busy = SU.el || (window.tvSetupBusy && window.tvSetupBusy());
+      // A game the launcher sets up: straight on to its copy, unless it already has one. Asked when
+      // it's time to open it: the player may have opened another setup while this waited.
+      const busy = () => SU.el || (window.tvSetupBusy && window.tvSetupBusy());
       // Auto-Install off (Settings → Updates): nothing opens by itself; Set Up on its page starts it.
       const auto = autoInstall();
       // Whether Easy Setup does it is the new release's to say, so it waits for the library (read).
       const after = () => {
         // An update never opens the setup by itself: its files were asked for when it was first set up, and Play asks again if they're missing.
         if (S.easy.has(id) && wasInstalled) afterUpdate(id, name);
-        else if (S.easy.has(id) && !busy) loadSetup(id).then(async () => { const su = S.setup[id]; if (su && su.needs && su.status && !su.status.ready && !auto) toast(tf('{name} is installed. Set it up from its page.', { name })); else if (su && su.needs && su.status && !su.status.ready) await setupModal(id); else toast(tf('{name} is ready to play.', { name })); });
+        else if (S.easy.has(id) && !busy()) loadSetup(id).then(async () => { const su = S.setup[id]; if (su && su.needs && su.status && !su.status.ready && (!auto || busy())) toast(tf('{name} is installed. Set it up from its page.', { name })); else if (su && su.needs && su.status && !su.status.ready) await setupModal(id); else toast(tf('{name} is ready to play.', { name })); });
         else if (S.easy.has(id)) toast(tf('{name} is installed. Set it up from its page.', { name }));
         else toast(tf('{name} is ready to play.', { name }));
       };
@@ -11550,10 +11586,11 @@ onInstall(({ payload: p }) => {
         // One that builds again keeps its turn (afterUpdate).
         S.afterUpd.delete(id);
         if (wasInstalled) after();
-        else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy); else after(); }).catch(after);
+        else invoke('recomp_games').then((sets) => { const list = groupGames(id, gameList(((sets || {})[id] || {}).games)); if (list.length) packInstalled(id, name, list, auto && !busy()); else after(); }).catch(after);
       };
-      // Its turn lasts until then: the next update's download waits for this one's build.
-      S.afterUpd.add(id);
+      // An update's turn lasts until then: the next update's download waits for its build. A first
+      // install has no build to wait for, so it holds nothing up.
+      if (wasInstalled) S.afterUpd.add(id);
       read.then(next, next).then(() => pumpUpdates());
     }
     else if (p.phase === 'error' && String(p.msg || '').startsWith('PICK_BUILD|')) { S.recent = S.recent.filter((r) => r !== p); pickBuild(id, buildList(p.msg)); }
