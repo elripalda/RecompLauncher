@@ -1,16 +1,23 @@
-// Launch options read like Steam's: variables before %command%, arguments after it. Plain text
-// without %command% stays arguments, as before.
+// Launch options read like Steam's: variables and a program to start the game through before
+// %command%, arguments after it. Plain text without %command% stays arguments, as before.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const lib = fs.readFileSync(path.join(__dirname, '../src-tauri/src/lib.rs'), 'utf8');
 const dialog = app.match(/^function launchOptions\([^]*?^}/m)[0];
+const HELP = 'To set variables for the game or start it through another program, write them before %command%, like Steam: NAME=value %command% --option, or gamemoderun %command%.';
 
-test('the launch options dialog says how to set variables', () => {
-  assert.match(dialog, /t\('To set variables for the game too, write them before %command%, like Steam: NAME=value %command% --option\.'\)/);
+test('the launch options dialog says what can go before %command%', () => {
+  let html = '';
+  const field = { focus() {}, select() {}, addEventListener() {} };
+  const modal = (h) => { html = h; return {}; };
+  const context = { S: { library: { g: { name: 'Hopper' } } }, modal, $: () => field, esc: String, t: String, tf: String };
+  vm.runInNewContext(`${dialog}\nlaunchOptions('g');`, context);
+  assert.ok(html.includes(`<p>${HELP}</p>`));
 });
 
 test('saving launch options refuses ones the launcher can\'t read', () => {
@@ -31,10 +38,9 @@ test('a shortcut straight to the game is only made when the launch options have 
 
 test('every language has the new line', () => {
   const dir = path.join(__dirname, '../ui/i18n');
-  const key = 'To set variables for the game too, write them before %command%, like Steam: NAME=value %command% --option.';
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith('.json') && !['en-GB.json', 'fr-CA.json'].includes(f))) {
-    const v = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))[key];
-    assert.ok(v && v.includes('%command%') && v.includes('NAME=value'), f);
+    const v = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'))[HELP];
+    assert.ok(v && v.includes('%command%') && v.includes('NAME=value') && v.includes('gamemoderun %command%'), f);
   }
 });
 

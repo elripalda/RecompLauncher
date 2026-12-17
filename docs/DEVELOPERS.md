@@ -640,7 +640,8 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
-  come after yours, so a player's value wins.
+  come after yours, so a player's value wins. They can also start your game through another program
+  (`gamemoderun %command%`); it gets your program, arguments and variables unchanged.
 
 ```json
 "start": {

@@ -19,7 +19,7 @@ pub const COMMAND: &str = "%command%";
 
 // Why launch options can't be used. Fixed texts, so the window can translate them as they are.
 pub const TWICE: &str = "Put %command% in your launch options only once.";
-pub const NOT_VARIABLE: &str = "Before %command%, launch options can only set variables, like NAME=value.";
+pub const NOT_VARIABLE: &str = "Before %command%, launch options can set variables (NAME=value) and a program to start the game through, like gamemoderun. The game's own options go after %command%.";
 pub const BAD_NAME: &str = "A variable's name can only have letters, digits and _, and can't start with a digit.";
 pub const OWN_NAME: &str = "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.";
 /// Play, when the saved options can't be read (written by hand, or by another version).
@@ -178,7 +178,7 @@ mod tests {
     }
 
     #[test]
-    fn a_word_before_command_has_to_be_a_variable() {
+    fn a_flag_before_command_is_refused() {
         assert_eq!(parse("--fullscreen %command%").unwrap_err(), NOT_VARIABLE);
     }
 

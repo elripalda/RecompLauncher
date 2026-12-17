@@ -62,7 +62,17 @@ Yes. Windows shows that for newer apps it hasn't seen many times yet. The instal
 
 On the game's **Manage** tab, under **Launch options**. Text you type there is added after everything else when the game starts, like `--fullscreen`. Put a setting with spaces in quotes.
 
-To set environment variables too, write them before `%command%`, the way Steam does: `PROTON_LOG=1 MY_GAME_DATA="D:\My Games\data" %command% --fullscreen`. Everything before `%command%` has to be `NAME=value`; everything after it is passed to the game. Names starting with `RECOMPLAUNCHER` are the launcher's own and can't be set. Desktop shortcuts can't carry variables, so a game with variables in its launch options starts through the launcher.
+To set environment variables too, write them before `%command%`, the way Steam does: `PROTON_LOG=1 MY_GAME_DATA="D:\My Games\data" %command% --fullscreen`. Everything after `%command%` is passed to the game. Names starting with `RECOMPLAUNCHER` are the launcher's own and can't be set.
+
+To start the game through another program, write that program before `%command%` too, after any variables:
+
+- `gamemoderun %command%`
+- `mangohud %command%`
+- `gamescope -W 1920 -H 1080 -- %command%`
+
+The program has to be installed on your PC. In the Flatpak version of RecompLauncher, games start inside its sandbox, so the program has to be available in there: one installed on the PC itself isn't enough.
+
+Desktop shortcuts can't carry variables or such a program, so a game with either in its launch options starts through the launcher.
 
 ## How should I organise my ROMs?
 
