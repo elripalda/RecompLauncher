@@ -5623,8 +5623,11 @@ function buildLine(id) {
 }
 // Its setup waits for the one before it to end: the core sets up one game at a time, in the order
 // they were started (BuildLine in lib.rs), and says "queued" until its turn.
+// A game of several finds its recomp's setup too, as its window and tile do.
 function setupWaits(id) {
-  return ((S.setupJobs || {})[id] || {}).step === 'queued';
+  const jobs = S.setupJobs || {};
+  const job = jobs[id] || jobs[parentId(id)] || {};
+  return job.step === 'queued';
 }
 // The build's row on Downloads, the desktop's and Big Picture's both (one may be drawn but hidden).
 function paintBuildRow(id) {
@@ -7254,8 +7257,9 @@ async function checkUpdates(loud, byButton) {
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);
   // Never on its own to a version the site found crashing for a lot of players, nor into a game
-  // that's being uninstalled.
-  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
+  // that's being uninstalled or set up (the core turns that down: the next check updates it).
+  const settingUp = (id) => !!(S.setupJobs || {})[id];
+  const auto = Object.keys(S.updates).filter((id) => autoUpdates(id) && !S.running.has(id) && !S.jobs[id] && !settingUp(id) && !S.uninstalling.has(parentId(id)) && !(S.paused || {})[id] && !badVersion(byId(id), S.updates[id]));
   for (const id of auto) updateGame(id);
   if (auto.length) toast(updatingLine(auto));
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));

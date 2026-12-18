@@ -1223,6 +1223,11 @@ async fn install(app: AppHandle, st: State<'_, App>, id: String, dir: Option<Str
     if let Some(why) = files_busy(&st, &id) {
         return Err(Error::Msg(why.into()));
     }
+    // A setup going or waiting its turn works on the release it was started with: another release
+    // put in under it would be marked set up without being built.
+    if setup_busy(&id) {
+        return Err(Error::Msg("Finish the setup that's running first.".into()));
+    }
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut jobs = st.jobs.lock().unwrap();
