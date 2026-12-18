@@ -4684,8 +4684,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
         return Err(Error::Msg("Close the game or stop setup first.".into()));
     }
     // The window whose picks it runs with: only that one is told what its step refuses.
-    let window = window_of(&rid);
-    let mut g = with_pending(&rid, in_plain_folder(st, &rid)?);
+    let (window, mut g) = window_picks(&rid, in_plain_folder(st, &rid)?);
     let mut p = profile_of(st, &rid, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
     if let Some(pk) = &pick {
         games::scope(&mut p, &pk.game, &pk.all);
@@ -5155,24 +5154,47 @@ fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
 /// The Easy Setup window open for each game, by a number of its own. A run takes the number of the
 /// window it started under, so what its step refuses goes back only into that window's picks: one
 /// minimized (or closed and opened again) since then doesn't own them any more.
+/// Held while the window's picks are read, cleared or refused, so a window can't close (or another
+/// open) between checking which window it is and touching its picks.
 static SETUP_WINDOW: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
 static SETUP_WINDOW_NEXT: AtomicU64 = AtomicU64::new(1);
 
 fn window_opened(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
     clear_pending(rid);
     let n = SETUP_WINDOW_NEXT.fetch_add(1, Ordering::Relaxed);
-    SETUP_WINDOW.lock().unwrap().get_or_insert_with(HashMap::new).insert(rid.to_string(), n);
+    windows.get_or_insert_with(HashMap::new).insert(rid.to_string(), n);
 }
 
 fn window_closed(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
     clear_pending(rid);
-    if let Some(m) = SETUP_WINDOW.lock().unwrap().as_mut() {
+    if let Some(m) = windows.as_mut() {
         m.remove(rid);
     }
 }
 
 fn window_of(rid: &str) -> Option<u64> {
     SETUP_WINDOW.lock().unwrap().as_ref().and_then(|m| m.get(rid).copied())
+}
+
+/// `g` with the open window's picks on top, and that window's number: read together, so a run
+/// never takes one window's picks under another's number.
+fn window_picks(rid: &str, g: Installed) -> (Option<u64>, Installed) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let window = windows.as_ref().and_then(|m| m.get(rid).copied());
+    (window, with_pending(rid, g))
+}
+
+/// The refused input leaves the picks of the window the run started under, if that one is still
+/// open: checked and written as one step, so a window closing meanwhile doesn't get it back.
+fn pend_refused(rid: &str, window: Option<u64>, input: &str) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let open = windows.as_ref().and_then(|m| m.get(rid).copied());
+    if window.is_none() || open != window {
+        return;
+    }
+    pend(rid, input, None);
 }
 
 fn clear_pending(rid: &str) {
@@ -5715,10 +5737,7 @@ fn forget_refused(rid: &str, window: Option<u64>, step_said: &str, said: &str, p
     if let Some(put) = placed.get(input) {
         profile::unplace(put);
     }
-    if window.is_none() || window_of(rid) != window {
-        return;
-    }
-    pend(rid, input, None);
+    pend_refused(rid, window, input);
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -16932,6 +16951,20 @@ mod prepare_env_tests {
         refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
         let next = super::with_pending(rid, kept_with_update());
         assert_eq!(next.setup_inputs.get("update"), kept_with_update().setup_inputs.get("update"));
+    }
+
+    /// A run reads the open window's picks with that window's number, and none once it's closed.
+    #[test]
+    fn a_run_takes_the_open_windows_picks_with_its_number() {
+        let rid = "window-picks-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        let (taken, g) = super::window_picks(rid, super::Installed::default());
+        super::window_closed(rid);
+        let (after, _) = super::window_picks(rid, super::Installed::default());
+        assert_eq!(taken, window);
+        assert_eq!(g.setup_inputs.get("update"), Some(&PathBuf::from("/roms/wrong/eboot.bin")));
+        assert_eq!(after, None);
     }
 
     /// Minimized, then Easy Setup opened again while the run goes on: that's a new window, and the
