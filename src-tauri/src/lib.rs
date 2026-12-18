@@ -1818,6 +1818,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     let mut copy_stuck = false;
     let mut saves_kept = false;
     let mut saves_stuck = false;
+    let mut deleted = false;
     if delete_files {
         // A Flatpak the launcher installed from the game's bundle goes with it.
         if !cfg!(windows) && flatpak::available() {
@@ -1865,13 +1866,18 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         }
         if ok && !keep_failed {
             left = remove_game_folder(&g.path);
+            deleted = left.is_empty();
         } else if g.path.is_dir() {
             copy_stuck = keep_failed && !saves_stuck;
             kept = true;
         }
     }
-    st.lib.lock().unwrap().forget(&id);
-    st.save();
+    // Only when the launcher deleted the game's folder itself is a shortcut straight to the game
+    // broken. Kept files, a local build's, ones left behind, or a folder that wasn't there to
+    // delete (an unplugged drive) may still start it: a broken shortcut left is harmless, a
+    // working one deleted isn't.
+    let files_stay = !deleted;
+    leave_library(st, &id, files_stay);
     Ok(json!({"left": left.len(), "path": g.path, "kept": kept, "kept_copy": kept_copy, "copy_stuck": copy_stuck, "saves_kept": saves_kept, "saves_stuck": saves_stuck}))
 }
 
@@ -2744,6 +2750,7 @@ pub(crate) fn merge_mine(st: &App, cat: &Value) -> Vec<(String, String, String)>
                     l.arts.entry(new.clone()).or_insert(a);
                 }
                 l.move_play_history(&old, &new);
+                l.move_shortcut_records(&old, &new);
                 if let Some(mut g) = l.installed.remove(&old) {
                     g.id = new.clone();
                     l.put(&new, g);
@@ -2973,7 +2980,28 @@ async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) ->
     let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
     // One game of several always goes through the launcher (it picks the game, and counts its time).
     let direct = if direct_on && game_of(&st, &id).is_none() { direct_start(&st, &id, &g) } else { None };
-    Ok(shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?.to_string_lossy().into())
+    let made = shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?;
+    // Kept, so uninstalling takes it away again (and only it).
+    st.lib.lock().unwrap().note_shortcuts(&id, &made);
+    st.save();
+    Ok(made.first().map(|m| m.file.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+/// A game leaves the Library: so do the shortcuts the launcher made for it (and for its games),
+/// which can't start it any more. Only those: never one its own installer or the player made.
+/// `files_stay`: the game's files are still there, so a shortcut straight to its program still
+/// starts it and stays.
+fn leave_library(st: &App, id: &str, files_stay: bool) {
+    let made = {
+        let mut l = st.lib.lock().unwrap();
+        l.forget(id);
+        l.take_shortcuts(id)
+    };
+    st.save();
+    let n = shortcuts::remove_made(&made, files_stay);
+    if n > 0 {
+        trail::note(format!("Uninstall {id}: {n} of the launcher's shortcuts taken away"));
+    }
 }
 
 /// The program Play starts for a game whose developer doesn't say what starts it: the one the
@@ -12135,12 +12163,18 @@ fn locate_game(st: State<'_, App>, id: String, path: String) -> Res<Installed> {
     Ok(g)
 }
 
-/// Takes a game out of the Library without touching any files (its folder is gone anyway).
+/// Takes a game out of the Library without touching its files. The shortcuts the launcher made
+/// for it through the launcher go too: they can't start it any more.
 #[tauri::command(async)]
 fn forget_game(st: State<'_, App>, id: String) -> Res<()> {
-    st.lib.lock().unwrap().forget(&id);
-    st.save();
+    remove_from_library(&st, &id);
     Ok(())
+}
+
+fn remove_from_library(st: &App, id: &str) {
+    // Its files are untouched: on a drive that's unplugged now, a shortcut straight to the game
+    // works again once it's back.
+    leave_library(st, id, true);
 }
 
 #[tauri::command(async)]
@@ -16328,6 +16362,103 @@ mod tests {
         uninstall_game(&st, "g".into(), true, None).unwrap();
         assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
         assert!(st.uninstalling.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_takes_away_the_launchers_shortcuts_and_no_others() {
+        let (d, st) = one_game("shortcuts");
+        let ours = shortcuts::write_for_test(&d.join("G"), &d.join("recomplauncher"), false);
+        let installers = shortcuts::write_for_test(&d.join("G (its installer)"), &d.join("g/g"), false);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&ours));
+        uninstall_game(&st, "g".into(), false, None).unwrap();
+        assert!(!ours.file.exists());
+        assert!(installers.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_with_the_files_kept_keeps_a_shortcut_straight_to_the_game() {
+        let (d, st) = one_game("files-kept");
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), false, None).unwrap();
+        assert!(direct.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_game_from_the_library_keeps_a_direct_shortcut() {
+        // The Library's "Can't Find" window: the drive may only be unplugged, and the files back
+        // once it's in again.
+        let (d, st) = one_game("forget-direct");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        remove_from_library(&st, "g");
+        assert!(direct.file.is_file());
+        assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_game_from_the_library_takes_away_a_shortcut_through_the_launcher() {
+        let (d, st) = one_game("forget-launcher");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let ours = shortcuts::write_for_test(&d.join("G"), &d.join("recomplauncher"), false);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&ours));
+        remove_from_library(&st, "g");
+        assert!(!ours.file.exists());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_a_game_whose_folder_isnt_there_keeps_a_direct_shortcut() {
+        // An unplugged drive: the launcher deleted nothing, so the files may come back.
+        let (d, st) = one_game("unplugged-direct");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().local = false;
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(direct.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_that_deletes_the_games_folder_takes_away_a_direct_shortcut() {
+        let (d, st) = one_game("deleted-direct");
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("g"), b"game").unwrap();
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.local = false;
+            g.asset = "g.zip".into();
+            g.path = folder.clone();
+        }
+        let direct = shortcuts::write_for_test(&d.join("G"), &folder.join("g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(!folder.exists());
+        assert!(!direct.file.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_whose_folder_cant_be_reached_keeps_shortcuts_the_launcher_didnt_make() {
+        // An unplugged drive: the game's folder isn't there, but its own shortcuts into it are fine.
+        let (d, st) = one_game("unplugged");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let installers = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), false);
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(installers.file.is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
