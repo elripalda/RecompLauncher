@@ -1533,6 +1533,7 @@
     el.sheet.scrollTop = 0;
     el.scrim.classList.add('on');
     P.sheet = true;
+    P.sheetN = (P.sheetN || 0) + 1;
     requestAnimationFrame(() => el.sheet.classList.add('on'));
     // In Big Picture mode a controller moves around the sheet, from its first button.
     if (bp) { bp.sf = ''; bpLight(false); }
@@ -1854,7 +1855,6 @@
     if (!a || !a.repo) return;
     P.rels = id;
     const r = relsFor(a.repo);
-    if (r.loading) r.wait.then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
     const lib = S.library[id], droid = S.os === 'android';
     const on = relPickOn(id, r && r.list);
     // While a newer list is read, the one it had stays.
@@ -1870,13 +1870,30 @@
     };
     const body = !list ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading the releases…'))}</span></div>`
       : !list.length ? `<p class="ph-mut">${esc(r.error ? t(r.error) : t('No releases yet.'))}</p>`
-      : `<div class="ph-rels">${list.map(row).join('')}</div>`;
+      : `${r.error ? `<p class="ph-mut">${esc(t(r.error))}</p>` : ''}<div class="ph-rels">${list.map(row).join('')}</div>`;
     // The same pick as the desktop's Updates tab, as phone chips.
     const chips = relChipsNeeded(r && r.list) ? `<div class="ph-row" style="gap:8px;margin:2px 0 14px">
       <button type="button" class="ph-chip ph-press${on ? '' : ' on'}" data-act="rel-channel" data-id="${esc(id)}" data-on="">${esc(t('All Versions'))}</button>
       <button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="rel-channel" data-id="${esc(id)}" data-on="1">${esc(t('Stable Only'))}</button></div>` : '';
     sheet(`<p class="ph-eyebrow">${esc(t('Updates'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${chips}${body}`);
+    P.relsN = P.sheetN;
+    if (r.loading) redrawRelsWhenRead(id, r.wait);
   }
+  // Whether the Updates sheet of `id` is the sheet showing: not after it closed, nor once another
+  // sheet opened over it (a review being written), which a redraw would wipe.
+  const relsShowing = (id) => P.sheet && P.sheetN === P.relsN && P.rels === id;
+  // The Updates sheet drawn again once a read of its releases is in, while it's still showing.
+  function redrawRelsWhenRead(id, wait) {
+    wait.then(() => { if (relsShowing(id)) relsSheet(id); });
+  }
+  // A newer list of its releases came in the background while the sheet is open: read and shown.
+  // After app.js' own listener, which marks the copy it had as out of date (relsKey).
+  T.event.listen('releases-fresh', ({ payload }) => setTimeout(() => {
+    const a = relsShowing(P.rels) ? appOf(P.rels) : null;
+    if (!a || !payload || a.repo !== payload.repo) return;
+    const r = relsFor(a.repo);
+    if (r.loading) redrawRelsWhenRead(P.rels, r.wait);
+  }, 0));
   // A release picked from Updates. Newer than the one installed (or nothing installed): installed
   // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.
   function relPick(id, tag) {
