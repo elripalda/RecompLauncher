@@ -1891,8 +1891,10 @@
   T.event.listen('releases-fresh', ({ payload }) => setTimeout(() => {
     const a = relsShowing(P.rels) ? appOf(P.rels) : null;
     if (!a || !payload || a.repo !== payload.repo) return;
+    // The read app.js started may already be in by now: then the sheet is drawn with it at once.
     const r = relsFor(a.repo);
     if (r.loading) redrawRelsWhenRead(P.rels, r.wait);
+    else relsSheet(P.rels);
   }, 0));
   // A release picked from Updates. Newer than the one installed (or nothing installed): installed
   // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.

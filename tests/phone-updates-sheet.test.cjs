@@ -59,3 +59,34 @@ test('a list that couldn\'t be read keeps its releases and says so above them', 
   c.relsSheet(id);
   assert.match(drawn[0], /Can't reach GitHub right now\.<\/p><div class="ph-rels">.*First race\./s);
 });
+
+// The production 'releases-fresh' listener of phone.js, on the sheet above, run at once (its timer).
+function freshListener(c) {
+  const src = phone.match(/^ {2}T\.event\.listen\('releases-fresh'[^]*?^ {2}\}, 0\)\);$/m)[0];
+  let listener;
+  c.T = { event: { listen: (_, f) => { listener = f; } } };
+  c.setTimeout = (f) => f();
+  vm.runInContext(src, c);
+  return listener;
+}
+
+test('a newer list already read when the listener looks draws the open sheet again', () => {
+  const rels = { list: older };
+  const { c, drawn } = updatesSheet(rels);
+  c.relsSheet(id);
+  freshListener(c)({ payload: { repo } });
+  assert.equal(drawn.length, 2);
+});
+
+test('a newer list still being read draws the open sheet again once it is in', async () => {
+  const rels = { list: older };
+  const { c, drawn } = updatesSheet(rels);
+  c.relsSheet(id);
+  let done;
+  Object.assign(rels, { loading: true, wait: new Promise((ok) => { done = ok; }) });
+  freshListener(c)({ payload: { repo } });
+  rels.loading = false;
+  done();
+  await rels.wait;
+  assert.equal(drawn.length, 2);
+});
