@@ -794,6 +794,7 @@
  "N64 ROMs": "ROM N64",
  "Name": "Nom",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Chaque recomp porte le nom de son jeu, comme Tears of the Kingdom au lieu de TotK Recomp. Les noms que tu as donnés toi-même restent.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Chaque recomp porte le nom de son jeu, comme Tears of the Kingdom au lieu de TotK Recomp. Les noms que tu as donnés toi-même restent. Le Catalogue s'ouvre sur Jeux, et son sélecteur Afficher y choisit les noms.",
  "Needs your copy": "Votre copie est requise",
  "New": "Nouveau",
  "New IDs made": "Nouveaux identifiants créés",

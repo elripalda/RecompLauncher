@@ -794,6 +794,7 @@
  "N64 ROMs": "ROM-файлы N64",
  "Name": "Название",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Каждый рекомп называется по своей игре, например Tears of the Kingdom вместо TotK Recomp. Названия, которые вы дали сами, остаются.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Каждый рекомп называется по своей игре, например Tears of the Kingdom вместо TotK Recomp. Названия, которые вы дали сами, остаются. Каталог открывается на «Играх», а названия в нём выбирает переключатель «Показать».",
  "Needs your copy": "Нужна ваша копия",
  "New": "Новая",
  "New IDs made": "Созданы новые идентификаторы",

@@ -1578,6 +1578,7 @@
  "NVIDIA DLSS file removed.": "Το αρχείο NVIDIA DLSS αφαιρέθηκε.",
  "Name": "Όνομα",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Δώσε σε κάθε recomp το όνομα του παιχνιδιού του, π.χ. Tears of the Kingdom αντί για TotK Recomp. Τα ονόματα που έδωσες εσύ σε παιχνίδια μένουν.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Δώσε σε κάθε recomp το όνομα του παιχνιδιού του, π.χ. Tears of the Kingdom αντί για TotK Recomp. Τα ονόματα που έδωσες εσύ σε παιχνίδια μένουν. Ο Κατάλογος ανοίγει στα Παιχνίδια, και εκεί τα ονόματα τα διαλέγει ο διακόπτης Εμφάνιση.",
  "Names starting with RECOMPLAUNCHER are the launcher's own, so launch options can't set them.": "Τα ονόματα που ξεκινούν με RECOMPLAUNCHER ανήκουν στον launcher, οπότε οι επιλογές εκκίνησης δεν μπορούν να τα ορίσουν.",
  "Need a Look": "Θέλουν έλεγχο",
  "Needs Android {version} or Newer": "Χρειάζεται Android {version} ή νεότερο",

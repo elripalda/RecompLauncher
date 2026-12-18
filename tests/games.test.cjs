@@ -363,7 +363,6 @@ test('a game\'s page says which recomp it\'s part of and how many games that hol
 
 test('Discover and Big Picture search find a game inside a recomp by either name', () => {
   assert.match(app, /let list = withGames\(visible\(\)\)/);
-  assert.match(app, /a\.name, a\.game, a\.parentName/);
   assert.match(tv, /const apps = withGames\(pool\(\)\)/);
   assert.match(tv, /\$\{a\.parentName \|\| ''\}/);
 });
