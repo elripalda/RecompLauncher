@@ -1,0 +1,130 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// An installed mod with a newer version on its store: the Update button, who it asks first, and when
+// it waits. The real functions from app.js run against small stand-ins.
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const tf = (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const cool = { full: 'A-Cool', name: 'Cool', version: '1.0.0' };
+const lib = { full: 'B-Lib', name: 'Lib', version: '2.0.0', needed: true, needed_by: ['A-Cool'] };
+
+function state(over = {}) {
+  return {
+    mods: { g: { installed: [cool, lib] } },
+    modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 }, 'B-Lib': { version: '2.1.0', file: 0 } } },
+    running: new Set(), jobs: {}, setupJobs: {},
+    ...over,
+  };
+}
+
+// updateMod with what it calls written down. `answer`: the needed-mod question's answer.
+async function update(full, { S = state(), answer = true, install = async () => [{ ...cool, version: '1.1.0' }] } = {}) {
+  const did = { asked: 0, invoked: [], toasts: [], failed: [], gb: [], opened: [], updChecks: 0 };
+  const stubs = {
+    S, modBusy: {}, window: {}, tf, t: (s) => s, render() {}, inTV: () => false, gbChoose: () => null,
+    parentId: (id) => id, loadMods: async () => {},
+    loadModUpdates: async () => { did.updChecks++; },
+    okToUpdateNeeded: async () => { did.asked++; return answer; },
+    invoke: async (cmd, args) => { did.invoked.push([cmd, args]); return install(); },
+    toast: (s, bad) => did.toasts.push([s, !!bad]),
+    fail: (e) => did.failed.push(String(e)),
+    gbInstallFile: async (...a) => { did.gb.push(a); },
+    gbOpen: (...a) => { did.opened.push(a); },
+  };
+  const src = `${fn('modsBlocked')}; ${fn('updateMod')}; return updateMod;`;
+  const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  await run('g', full);
+  return did;
+}
+
+test('updating a mod the player picked installs it and says the new version', async () => {
+  const did = await update('A-Cool');
+  assert.deepEqual(did.invoked, [['mod_install', { id: 'g', full: 'A-Cool' }]]);
+  assert.deepEqual(did.toasts, [['Updated Cool to 1.1.0.', false]]);
+  assert.equal(did.asked, 0);
+});
+
+test('updating a mod another mod needs asks first', async () => {
+  const did = await update('B-Lib', { install: async () => [{ ...lib, version: '2.1.0' }] });
+  assert.equal(did.asked, 1);
+  assert.equal(did.invoked.length, 1);
+});
+
+test('saying no to the question leaves the needed mod as it is', async () => {
+  const did = await update('B-Lib', { answer: false });
+  assert.equal(did.asked, 1);
+  assert.deepEqual(did.invoked, []);
+});
+
+test('no update while the game runs, and the player is told why', async () => {
+  const did = await update('A-Cool', { S: state({ running: new Set(['g']) }) });
+  assert.deepEqual(did.invoked, []);
+  assert.deepEqual(did.toasts, [['Close the game first.', true]]);
+});
+
+test('no update while the game installs', async () => {
+  const did = await update('A-Cool', { S: state({ jobs: { g: {} } }) });
+  assert.deepEqual(did.invoked, []);
+  assert.deepEqual(did.toasts, [['Wait until the game finishes installing or setting up, then try again.', true]]);
+});
+
+test('no update while the game sets up', async () => {
+  const did = await update('A-Cool', { S: state({ setupJobs: { g: {} } }) });
+  assert.deepEqual(did.invoked, []);
+});
+
+test('a failed update says so and asks the store again, so the Update button stays', async () => {
+  const did = await update('A-Cool', { install: async () => { throw new Error('no space'); } });
+  assert.deepEqual(did.failed, ['Error: no space']);
+  assert.deepEqual(did.toasts, []);
+  assert.equal(did.updChecks, 1);
+});
+
+test('a GameBanana mod with one newer file installs that file', async () => {
+  const S = state({ mods: { g: { installed: [{ full: 'gb:7', name: 'Skin', version: '1' }] } }, modUpd: { g: { 'gb:7': { version: '2', file: 99 } } } });
+  const did = await update('gb:7', { S });
+  assert.equal(did.gb.length, 1);
+  assert.equal(did.gb[0][2], 99);
+  assert.equal(typeof did.gb[0][4], 'function');
+  assert.deepEqual(did.opened, []);
+});
+
+test('a GameBanana mod with a few newer files opens its window to pick one', async () => {
+  const S = state({ mods: { g: { installed: [{ full: 'gb:7', name: 'Skin', version: '1' }] } }, modUpd: { g: { 'gb:7': { version: '3', file: 0 } } } });
+  const did = await update('gb:7', { S });
+  assert.deepEqual(did.opened, [['g', '7']]);
+  assert.deepEqual(did.gb, []);
+});
+
+// The Installed tab's rows, drawn by the real modsYours.
+function rows(S) {
+  const stubs = { S, modBusy: {}, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id };
+  const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
+  const run = new Function(...Object.keys(stubs), `${src}; return modsYours;`)(...Object.values(stubs));
+  const btn = (p) => `<bin ${p.full}>`;
+  return run('g', S.mods.g, true, 'ts', btn);
+}
+
+test('a mod with a newer version says so and has an Update button', () => {
+  const html = rows(state({ modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } }));
+  assert.match(html, /1\.1\.0 is out/);
+  assert.match(html, /data-act="mod-update" data-id="g" data-full="A-Cool">Update</);
+  assert.doesNotMatch(html, /data-full="B-Lib">Update/);
+});
+
+test('a mod with no newer version has no Update button', () => {
+  const html = rows(state({ modUpd: {} }));
+  assert.doesNotMatch(html, /mod-update/);
+  assert.doesNotMatch(html, /is out/);
+});
+
+test('while the game runs, Update is greyed out and its tip says why', () => {
+  const html = rows(state({ running: new Set(['g']) }));
+  assert.match(html, /data-full="A-Cool" disabled title="Close the game first.">Update</);
+});
