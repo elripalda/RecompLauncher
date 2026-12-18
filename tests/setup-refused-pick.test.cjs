@@ -148,3 +148,15 @@ test('a refused file\'s reason sits in the box\'s text column, under its name, w
   assert.ok(k.includes(`<span title="${UPDATE_DIR}">CUSA00242</span>`), 'the refused folder, named, its whole path on hover');
   assert.match(k, /<p class="ss-bad" role="alert">D:\\Emulation.*as its update\.<\/p>$/);
 });
+
+test('a refused update the player\'s .nup holds shows as held by the .nup once the core says so', () => {
+  const c = context();
+  const su = ps4({ copy: '/roms/G.nup', inputs: [update({ optional: false, path: '/roms/not-an-update' })] });
+  c.S.setup.g = su;
+  const ns = {};
+  c.stepsMarkWrong('g', ns, 'WRONG_INPUT|update|That is the game, not its update.\nIts setup step stopped with code 1.');
+  // (the core dropped the refused file; the .nup's own update is what setup uses now)
+  Object.assign(su.inputs[0], { path: null, included: true });
+  assert.equal(c.stepsModel('g', su, ns).missing.length, 0);
+  assert.doesNotMatch(c.stepsView('g', su, ns, game), /ss-bad/);
+});

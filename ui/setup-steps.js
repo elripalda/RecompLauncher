@@ -26,11 +26,14 @@ function discRows(own) {
 // A file the game's setup step refused (ns.wrong) is never a row's file, wherever it came from:
 // the row is empty, so the footer asks for it and Set Up waits, and it keeps the refused file
 // (refused) only to say what was wrong with it, also once the core's answer has the row empty.
-// Choosing any other file fills the row again; removing it clears the mark (stepsAction).
+// Choosing any other file fills the row again; removing it clears the mark (stepsAction). Once the
+// core says the player's .nup holds it (included), that's what setup uses, not the refused file:
+// the row shows that instead.
 function stepsRows(id, su, ns) {
   const rows = stepsRowsGiven(id, su, ns);
   const w = ns.wrong;
-  const refused = w && rows.find((r) => r.id === w.id && (!r.path || r.path === w.path));
+  const emptied = (r) => !r.path && !r.included;
+  const refused = w && rows.find((r) => r.id === w.id && (emptied(r) || r.path === w.path));
   if (refused) Object.assign(refused, { path: '', how: '', refused: w.path });
   return rows;
 }
