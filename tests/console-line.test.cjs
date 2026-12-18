@@ -161,7 +161,32 @@ test('Big Picture\'s focused cover opens its list: it follows the cover the focu
   // The list sits in the cell right after the cover's button, where the stylesheet opens it for .f.
   assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip" role="tooltip">/);
   const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
-  assert.match(css, /\.tv-poster\.f~\.tv-con \.con-tip\{display:flex\}/);
+  assert.match(css, /\.tv-poster:not\(\.f\)~\.tv-con \.con-tip\{[^}]*clip-path:inset\(50%\)/);
+});
+
+// A cover as Big Picture's focus() sees it: its classes and nothing else.
+function fakePoster(cls) {
+  const classes = new Set(cls);
+  return { dataset: {}, closest: () => null, classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) } };
+}
+
+test('Big Picture\'s focus moves the class that opens the list from one cover to the next', () => {
+  const was = fakePoster(['tv-poster', 'f']);
+  const next = fakePoster(['tv-poster']);
+  const none = () => {};
+  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, keepInView: none, setView: () => false });
+  vm.runInContext(fnTv('focus'), c);
+  c.next = next;
+  vm.runInContext('focus(next)', c);
+  assert.ok(next.classList.contains('f'));
+  assert.ok(!was.classList.contains('f'));
+});
+
+test('The list stays in the accessibility tree: it is clipped, never display:none, so aria-describedby reads it', () => {
+  const css = (read('app.css') + read('tv.css')).replace(/\/\*[^]*?\*\//g, '');
+  const rules = css.match(/[^{}]*\.con-tip[^{}]*\{[^}]*\}/g);
+  assert.ok(rules.length >= 3);
+  for (const r of rules) assert.doesNotMatch(r, /display:none/, r);
 });
 
 test('Big Picture leaves the line off with the setting off', () => {

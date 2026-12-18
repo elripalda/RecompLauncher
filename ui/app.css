@@ -256,7 +256,8 @@ input.sw:disabled{opacity:.45;cursor:default}
 .tile .s .con-line{margin-top:0;flex:1 1 auto}
 .con-line .con-name,.tv-con .con-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .con-line .con-more{flex:none;font-weight:700;color:var(--ink)}
-.con-line .con-tip{display:none}
+/* Hidden by a clip, not display:none, so the tile's aria-describedby still reads the list. */
+.con-line .con-tip{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .con-pop{position:fixed;z-index:9000;display:flex;flex-direction:column;gap:5px;min-width:150px;max-width:300px;padding:9px 11px;border-radius:10px;background:rgba(10,16,28,.97);border:1px solid rgba(244,248,252,.16);box-shadow:0 12px 28px rgba(0,0,0,.5);color:#F4F8FC;font-size:12px;font-weight:500;white-space:nowrap;pointer-events:none}
 .con-pop .con-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
 .con-row{display:flex;align-items:center;gap:7px;min-width:0}
