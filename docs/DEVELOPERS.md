@@ -1634,6 +1634,58 @@ with its GitHub repo, and say which parts it supports. A free [developer account
 gets it reviewed faster. Already listed and adding `recomplauncher.json`? Nothing to do: the next
 release you publish carries it.
 
+## How Recommended is picked
+
+A game with two versions or more (two recomps of the same game, say) gets one Recommended version,
+on the website and in the launcher. The tag carries the reason in a few words: "Easy Setup · Most
+downloaded · 85% from players". The ranking is the same for every player. An admin can pin a
+version by hand; a pinned one shows no reason. The launcher only lists the versions a player's
+computer can run, so when the Recommended version has no build for it, the launcher marks the
+most downloaded one it can run instead.
+
+Each version gets a score out of 100:
+
+| Part | Points | How |
+| --- | --- | --- |
+| Players' rating | 45 | The players' score from their reports (0 to 100%). Under 3 reports it counts as 40%. |
+| Downloads | 30 | Against the game's most downloaded version, which gets all 30. A tenth of its downloads gets half; a hundredth or less gets 0. |
+| Easy Setup | 12 | `start`, plus the copy the player picks: `game`, or a required input of role `game` or `disc` ([Launch](#launch-plays-from-recomplauncher)) |
+| Settings in the launcher | 8 | [`settings`](#settings-what-the-player-can-change) |
+| Save backups | 3 | [`saves`](#saves) |
+| Copy check | 2 | A copy check ([`check` or `dumps`](#ids-for-each-console)) |
+
+A feature from your own `recomplauncher.json` counts in full. One that only comes from the profile
+the launcher team wrote for your game counts 70%. Only the file in your release counts (see
+[Where the file goes](#where-the-file-goes)).
+
+Three guards keep it from jumping around:
+
+- A version that 5 or more players rate under 50% is only picked when every version is.
+- A version with fewer than 5 reports never beats one with 5 or more.
+- The version Recommended now keeps it until another scores 8 more, unless players clearly rate
+  the other one higher: 50 reports or more, and at least 5 points above.
+
+Versions that aren't out yet are left out.
+
+Two examples:
+
+- **Ocarina of Time.** Longshot (99% from 4,706 reports) stayed behind Hey Listen (87% from 251),
+  because it had been scored without its Easy Setup and then led by less than 8. Now a version
+  with 50 reports or more that players rate 5 points higher takes it at once, so Longshot does.
+- **A new version.** A newer recomp with a higher rating from 4 reports can't take Recommended
+  from a version with 5 reports or more. From its 5th report it counts like the others, and still
+  needs to score 8 more than the current one (or be clearly rated higher, as above).
+
+What you can do:
+
+- Ship `recomplauncher.json` in every release, with Easy Setup (`start` and the player's copy),
+  your [`settings`](#settings-what-the-player-can-change), [`saves`](#saves) and a copy check
+  ([`check` or `dumps`](#ids-for-each-console)).
+- Keep your releases working, so players rate them well. Ratings and downloads are worth 75 of the
+  100 points; nothing else makes up for a release players can't play.
+
+Changes show on the store's next publish.
+
 ## Checking your file
 
 The launcher has tools for this. In Settings, open Developers and turn on Developer tools.
