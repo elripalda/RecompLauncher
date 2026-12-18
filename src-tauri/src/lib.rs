@@ -559,7 +559,7 @@ fn picked_by_player(tag: &str, newest: &str, fell_back: bool, store: Option<&str
 }
 
 /// The same release name, give or take a leading "v" and letter case.
-fn same_tag(a: &str, b: &str) -> bool {
+pub(crate) fn same_tag(a: &str, b: &str) -> bool {
     let n = |s: &str| s.trim().trim_start_matches(['v', 'V']).trim_start_matches('.').to_ascii_lowercase();
     !a.trim().is_empty() && n(a) == n(b)
 }
