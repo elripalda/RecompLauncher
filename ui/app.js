@@ -4777,14 +4777,19 @@ function setupFail(text) {
   const said = tf('Its setup step stopped with code {code}.', { code: coded[1] });
   return { head: coded[2] ? `${said} ${t(coded[2])}` : said, printed, step: true };
 }
-// Windows stopped the recomp's setup program from starting (setup_spawn_error in lib.rs), in the
-// player's language. '' for any other failure.
-const SETUP_UNSIGNED = N_('Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.');
-function setupBlocked(head) {
-  if (head === 'Windows Security stopped its setup program.') return t(head);
-  const unsigned = /^Smart App Control blocked (.+), this game's setup program, because it isn't signed\. /.exec(head);
-  return unsigned ? tf(SETUP_UNSIGNED, { program: unsigned[1] }) : '';
+// Windows stopped the recomp's setup program from starting: the core sends a code
+// (SETUP_BLOCKED, or SETUP_UNSIGNED|<program>; setup_spawn_error in lib.rs) and this says it.
+const SETUP_SAID = {
+  BLOCKED: N_('Windows Security stopped its setup program.'),
+  UNSIGNED: N_('Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.'),
+};
+// The code's sentence in the player's language, or with say = setupEnglish in English (for
+// Copy). '' for any other failure.
+function setupBlocked(head, say = tf) {
+  const m = /^SETUP_(BLOCKED|UNSIGNED)(?:\|(.*))?$/.exec(head);
+  return m ? say(SETUP_SAID[m[1]], { program: m[2] || '' }) : '';
 }
+const setupEnglish = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 // The error screen's text, desktop and Big Picture alike: the reason, then (when the step printed
 // anything) the last lines the core sent in a box, with Copy and Open Full Log under it.
 // `o`: the reason's class (p), the box's (tail), the buttons' row (row), and how the screen draws
@@ -4800,12 +4805,16 @@ function setupFailHtml(text, o) {
 // The desktop's Easy Setup error: its buttons go through suAct as fail-copy and fail-open.
 const SU_FAIL = { p: 'su-err', row: 'su-logb', tail: 'su-tail', button: (act, label) => `<button type="button" class="btn sm" data-su="fail-${act}">${esc(label)}</button>` };
 // What Copy puts on the clipboard, for a player who pastes it to the recomp's developer: the game,
-// its version, the PC, then the error as the core said it (in English, which they read).
+// its version, the PC, then the error as the core said it (in English, which they read). A code
+// for a block by Windows goes as its English sentence.
 function setupFailDetails(id, text) {
   const g = S.library[id] || S.library[parentId(id)] || {};
   const name = (byId(id) || {}).name || g.name || id;
   const about = [name, g.tag, OS_NAME[S.os], `RecompLauncher ${S.version}`].filter(Boolean).join(' · ');
-  return `${about}\n${text}`;
+  const [head, ...printed] = String(text || '').split('\n');
+  const said = setupBlocked(head, setupEnglish);
+  const error = said ? [said, ...printed].join('\n') : text;
+  return `${about}\n${error}`;
 }
 // Copy and Open Full Log, the same on both screens.
 async function setupFailAct(act, id, text) {
