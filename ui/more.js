@@ -306,6 +306,8 @@ async function deleteReview(id) {
   if (S.myReports && S.myReports.list) S.myReports.list = S.myReports.list.filter((x) => x.app !== id);
   toast(t('Your review is deleted.'));
   if (S.view === 'game' && S.arg === id) { refreshGame(); loadReports(id, true); }
+  // The score is the site's own sum, which the launcher can't take one review out of: ask for it again.
+  loadCounts(true);
   if (S.view === 'home' || S.view === 'discover') render(true);
   if (S.view === 'settings') render(true);
   if (window.loadMyReports) setTimeout(() => window.loadMyReports(true), 1500);

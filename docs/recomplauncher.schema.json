@@ -930,9 +930,30 @@
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
           "description": "For hmm: your folder in AppData\\Roaming that holds cpkredir.ini."
+        },
+        "starts_with": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^(?!\\.{1,2}$)[^/\\\\]*[^/\\\\\\s][^/\\\\]*$"
+          },
+          "description": "For folder: the file or folder names a mod's files start with, in any case. In each mod's download the launcher finds the shallowest folder that holds one of them and installs that folder's contents as the mod, leaving out what's beside it (screenshots, a readme). A mod with none of them, or with them in two folders at the same depth, isn't installed. Plain names only, no slashes. Without it, a download that's all one folder is installed from inside that folder.",
+          "examples": [
+            [
+              "cars"
+            ],
+            [
+              "romfs",
+              "exefs"
+            ]
+          ]
         }
       },
-      "additionalProperties": false
+      "additionalProperties": false,
+      "if": { "required": ["starts_with"] },
+      "then": { "required": ["loader"], "properties": { "loader": { "const": "folder" } } }
     },
     "actions": {
       "type": "array",
