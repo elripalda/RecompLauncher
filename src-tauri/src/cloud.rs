@@ -1534,11 +1534,12 @@ fn left_until(by: Option<std::time::Instant>, wait: std::time::Duration) -> std:
     by.map_or(wait, |by| by.saturating_duration_since(std::time::Instant::now()))
 }
 
-/// A request that has to be answered by `by`, when there is one. Safe to cut short: it only reads.
-async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<Output = Res<T>>) -> Res<T> {
-    let Some(by) = by else { return f.await };
+/// A request that has to be answered by `by`, when there is one: None when it wasn't. Safe to cut
+/// short: it only reads.
+async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<Output = T>) -> Option<T> {
+    let Some(by) = by else { return Some(f.await) };
     let left = by.saturating_duration_since(std::time::Instant::now());
-    tokio::time::timeout(left, f).await.map_err(|_| Error::Msg("No time was left before Play.".into()))?
+    tokio::time::timeout(left, f).await.ok()
 }
 
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
@@ -1728,7 +1729,11 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let (list, _) = match within(clean_by, cloud_list(&app, &id)).await {
+    let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
+        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
+        return Ok(json!({"action": "play"}));
+    };
+    let (list, _) = match listed {
         Ok(x) => x,
         Err(Error::Net(_)) => return Ok(json!({"action": "offline"})),
         Err(e) => return Err(e),
@@ -3642,10 +3647,7 @@ mod deadline_tests {
     fn a_request_still_going_at_the_deadline_is_cut_short() {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
         let by = Instant::now() + Duration::from_millis(20);
-        let slow = async {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            Ok(())
-        };
-        assert!(rt.block_on(within(Some(by), slow)).is_err());
+        let cut = rt.block_on(async { within(Some(by), tokio::time::sleep(Duration::from_secs(5))).await });
+        assert!(cut.is_none());
     }
 }
