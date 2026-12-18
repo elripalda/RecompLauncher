@@ -4840,11 +4840,13 @@ T.event.listen('setup', ({ payload }) => {
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
+    modsFreeAgain(p.id);
     onSetupFinished(p.id, !!(SU.el && SU.id === p.id) || !!document.querySelector('.tv-setup:not(.out)'));
   } else if (p.step === 'error') {
     delete S.setupJobs[p.id];
     buildLeft(p.id);
     setTimeout(nextInLine, 0);
+    modsFreeAgain(p.id);
     if (!SU.el || SU.id !== p.id) {
       toast(p.text ? setupFailShort(p.text) : t("Setup didn't finish."), true);
       render(true);
@@ -5517,18 +5519,35 @@ async function autoUpdateMods(id) {
 function autoUpdateAllMods() {
   for (const id of Object.keys(S.modUpd)) autoUpdateMods(id);
 }
+// Games that can take mod changes again (one closed, or its install or setup ended): the updates
+// found while they couldn't go in now.
+function modsFreeAgain(...ids) {
+  for (const id of ids.filter(Boolean)) autoUpdateMods(id);
+}
 // The mods updated, one after another. Stops when the game can't take mod changes anymore.
 async function autoModRun(id) {
   if (S.mods[id] === undefined) await loadMods(id);
   const done = [];
   for (const full of autoModPicks(id)) {
     if (modsBlocked(id) || modsBusyHere(id)) break;
-    modAutoTried.add(autoModKey(id, full));
-    const rec = await autoModOne(id, full);
-    if (rec) done.push(rec);
+    const key = autoModKey(id, full);
+    modAutoTried.add(key);
+    const got = await autoModOne(id, full);
+    if (got.rec) { done.push(got.rec); continue; }
+    // Turned down because the game started or got busy meanwhile: not a failure, so it goes in
+    // once the game can take it (modsFreeAgain).
+    if (modsBlocked(id) || MOD_REFUSALS.includes(got.error)) { modAutoTried.delete(key); break; }
   }
   return done;
 }
+// What the core answers when a game's mods can't change right now (mods_blocked, MODS_BUSY in lib.rs).
+const MOD_REFUSALS = [
+  'Close the game first.',
+  'Wait until the game finishes installing or setting up, then try again.',
+  'It\'s being uninstalled right now.',
+  'It\'s busy being moved or updated. Try again once that\'s done.',
+  'Wait until the mod finishes going in or coming out, then try again.',
+];
 // The installed mods with a newer version that can go in without the player.
 function autoModPicks(id) {
   const ups = S.modUpd[id] || {};
@@ -5536,8 +5555,8 @@ function autoModPicks(id) {
   const oneFile = (full) => !full.startsWith('gb:') || !!ups[full].file;
   return Object.keys(ups).filter((full) => installed.has(full) && oneFile(full) && !modAutoTried.has(autoModKey(id, full)));
 }
-// One mod's automatic update: its new record, or null when it didn't go in (the older copy stays).
-// A GameBanana mod that comes in versions would have to ask which, so it waits.
+// One mod's automatic update: { rec } with its new record, or { error } when it didn't go in (the
+// older copy stays). A GameBanana mod that comes in versions would have to ask which, so it waits.
 async function autoModOne(id, full) {
   const up = (S.modUpd[id] || {})[full];
   modBusy[full] = 'up';
@@ -5545,11 +5564,11 @@ async function autoModOne(id, full) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
   try {
-    if (full.startsWith('gb:')) return await invoke('gb_install', { id, modId: Number(full.slice(3)), fileId: up.file, variant: null });
+    if (full.startsWith('gb:')) return { rec: await invoke('gb_install', { id, modId: Number(full.slice(3)), fileId: up.file, variant: null }) };
     const got = await invoke('mod_install', { id, full, update: true });
-    return got.find((r) => r.full === full) || null;
+    return { rec: got.find((r) => r.full === full) || null };
   } catch (e) {
-    return null;
+    return { error: String(e && e.message ? e.message : e) };
   } finally {
     delete modBusy[full];
     delete modProg[full];
@@ -12100,8 +12119,9 @@ onInstall(({ payload: p }) => {
     delete S.jobs[id];
     delete DLSPD[id];
     ENDED[id] = Date.now();
-    // Over, one way or another: an update waiting its turn may go now.
+    // Over, one way or another: an update waiting its turn may go now, and its mods' updates.
     setTimeout(pumpUpdates, 0);
+    modsFreeAgain(id);
     S.recent = [p].concat(S.recent.filter((r) => r.id !== id)).slice(0, 20);
     // Read again, keeping the old list until the new one is in, so Recent doesn't blink away.
     if (p.phase === 'done') loadDlHist();
@@ -12169,6 +12189,7 @@ T.event.listen('game', ({ payload: p }) => {
     forgetLooks(p.id);
     // Its own menu may have changed its settings while it ran: read again (nothing is written).
     if (S.setup[p.id] && S.setup[p.id] !== 'loading') { forgetSetup(p.id); loadSetup(p.id); }
+    modsFreeAgain(p.id, p.game);
   }
   refreshState().then(() => render(true));
   if (p.state !== 'running' && accountId()) playSync([p.id]).then((changed) => changed && render(true));

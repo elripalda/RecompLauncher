@@ -15,8 +15,8 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const rules = [line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto'), fn(app, 'modsAutoSub')].join('\n');
 const runner = [
   fn(app, 'modsBlocked'), fn(app, 'modsBusyHere'), line('modWorkStart'), line('modWorkEnd'),
-  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'),
-  ...['autoUpdateMods', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine'].map((n) => fn(app, n)),
+  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
+  ...['autoUpdateMods', 'modsFreeAgain', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine'].map((n) => fn(app, n)),
 ].join('\n');
 
 const cool = { full: 'A-Cool', name: 'Cool', version: '1.0.0' };
@@ -44,7 +44,7 @@ function autoRun(S = state(), install) {
     invoke: async (cmd, args) => { did.invoked.push([cmd, args]); return answer(cmd, args); },
     toast: (s) => did.toasts.push(s),
   };
-  const api = new Function(...Object.keys(stubs), `${rules}; ${runner}; return { autoUpdateMods, modAutoTried, modWork: () => modWork };`)(...Object.values(stubs));
+  const api = new Function(...Object.keys(stubs), `${rules}; ${runner}; return { autoUpdateMods, modsFreeAgain, modAutoTried, modWork: () => modWork };`)(...Object.values(stubs));
   return { ...api, did };
 }
 
@@ -235,4 +235,56 @@ test('Big Picture: the page puts the switch last when the game takes mods from a
 test('both Settings pages have Update Every Game\'s Mods Automatically', () => {
   assert.match(app, /sw\('mods_auto_all', modsAutoAll\(\)/);
   assert.match(tv, /sw\('mods_auto_all', t\('Update Every Game\\'s Mods Automatically'\)/);
+});
+
+// Lets the runs started without being waited for (by the game listener) finish.
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0)); };
+
+// The window's real listener for a game starting and closing, with the automatic run behind it.
+function gameListener(S, run) {
+  let heard = null;
+  const stubs = {
+    S, T: { event: { listen: (name, f) => { heard = f; } } },
+    document: { body: { classList: { add() {}, remove() {}, toggle() {} } } },
+    crashModal() {}, enjoyAsk() {}, setTimeout() {}, forgetLooks() {}, forgetSetup() {}, loadSetup() {},
+    refreshState: async () => {}, render() {}, accountId: () => null, playSync: async () => false,
+    modsFreeAgain: run.modsFreeAgain,
+  };
+  new Function(...Object.keys(stubs), app.match(/^T\.event\.listen\('game', [^]*?^\}\);$/m)[0])(...Object.values(stubs));
+  return heard;
+}
+
+test('a game that closes starts a run for the updates found while it was running', async () => {
+  const S = state({ running: new Set(['g']), shots: {}, setup: {} });
+  const run = autoRun(S);
+  await run.autoUpdateMods('g');
+  assert.deepEqual(run.did.invoked, []);
+  gameListener(S, run)({ payload: { id: 'g', state: 'stopped', code: 0 } });
+  await settle();
+  assert.equal(run.did.invoked.length, 2);
+});
+
+test('a mod refused because the game started is not on the tried list, and goes in once the game closes', async () => {
+  const S = state({ modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  let first = true;
+  const run = autoRun(S, async () => {
+    if (!first) return [{ ...cool, version: '1.1.0' }];
+    first = false;
+    S.running.add('g');
+    throw 'Close the game first.';
+  });
+  await run.autoUpdateMods('g');
+  assert.equal(run.modAutoTried.size, 0);
+  S.running.delete('g');
+  run.modsFreeAgain('g');
+  await settle();
+  assert.equal(run.did.invoked.length, 2);
+  assert.deepEqual(run.did.toasts, ['Updated Cool to 1.1.0.']);
+});
+
+test('a refusal the core gives before the window knows the game is busy is not a failure either', async () => {
+  const S = state({ modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  const run = autoRun(S, async () => { throw 'Wait until the mod finishes going in or coming out, then try again.'; });
+  await run.autoUpdateMods('g');
+  assert.equal(run.modAutoTried.size, 0);
 });

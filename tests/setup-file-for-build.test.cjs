@@ -20,7 +20,7 @@ function windowOn(os) {
   const c = vm.createContext({
     S: { os, settings: { proton: false }, library: {}, jobs: {}, recent: [], updates: {}, mods: {}, setup: {}, afterUpd: new Set() },
     ENDED: {}, DLSPD: {}, SU: {}, setTimeout, opened: [], toasts: [],
-    t: (s) => s, tf: (s) => s, fail: (e) => { throw e; }, setClock() {}, render() {}, pumpUpdates() {}, loadDlHist() {}, loadNews() {},
+    t: (s) => s, tf: (s) => s, fail: (e) => { throw e; }, setClock() {}, render() {}, pumpUpdates() {}, modsFreeAgain() {}, loadDlHist() {}, loadNews() {},
     byId: (id) => ({ id, name: id }), ownedHere: (o) => o, autoInstall: () => true, groupGames: () => [], gameList: () => [],
     loadSetup: async (id) => { c.S.setup[id] = { needs: 'Your disc', status: { ready: false } }; },
     parentId: (id) => id, setupModal: async (id) => { c.opened.push(id); }, toast: (s) => c.toasts.push(s),
