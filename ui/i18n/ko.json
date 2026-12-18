@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "보유한 Mac 게임 사본(.app)을 선택하세요.",
+ "That Mac app is a different game.": "그 Mac 앱은 다른 게임입니다.",
  "What's In It": "포함된 기능",
  "Only": "다음만 표시",
  "Taking longer than expected": "예상보다 오래 걸리고 있습니다",
@@ -4216,5 +4218,7 @@
  "Consoles Under Names": "이름 아래 게임기",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 줄을 가리키거나 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "게임이 시작되기 전에 {wrapper}이(가) 코드 {code}(으)로 멈췄습니다. 이 게임의 실행 옵션에 지정되어 있습니다. 실행 옵션을 확인하거나, 거기서 지우고 없이 플레이하세요."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "게임이 시작되기 전에 {wrapper}이(가) 코드 {code}(으)로 멈췄습니다. 이 게임의 실행 옵션에 지정되어 있습니다. 실행 옵션을 확인하거나, 거기서 지우고 없이 플레이하세요.",
+ "Windows Blocked Its Setup Program": "Windows가 설치 프로그램을 차단했습니다",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "서명되지 않아 스마트 앱 컨트롤이 이 게임의 설치 프로그램인 {program}을(를) 차단했습니다. Windows에서는 프로그램 하나만 허용할 수 없습니다. 게임을 설정하려면 Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정에서 스마트 앱 컨트롤을 끄세요(Windows는 초기화한 뒤에만 다시 켭니다). 회사나 학교 PC라면 관리자에게 문의하세요."
 }

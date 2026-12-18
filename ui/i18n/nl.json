@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Kies je exemplaar van het Mac-spel (.app).",
+ "That Mac app is a different game.": "Die Mac-app is een ander spel.",
  "What's In It": "Wat erin zit",
  "Only": "Alleen",
  "Taking longer than expected": "Duurt langer dan verwacht",
@@ -4216,5 +4218,7 @@
  "Consoles Under Names": "Consoles onder namen",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Wijs hem aan, of ga naar de game, voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Ga naar een game voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen.",
+ "Windows Blocked Its Setup Program": "Windows heeft het installatieprogramma geblokkeerd",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Slim app-beheer heeft {program} geblokkeerd, het installatieprogramma van deze game, omdat het niet ondertekend is. Windows kan niet één programma apart toestaan: zet om de game in te stellen Slim app-beheer uit in Windows-beveiliging → App- en browserbeheer → Instellingen voor Slim app-beheer (Windows zet het pas na een reset weer aan). Op een pc van werk of school vraag je het aan wie hem beheert."
 }

@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Pilih salinan game Mac milikmu (.app).",
+ "That Mac app is a different game.": "Aplikasi Mac itu adalah game lain.",
  "What's In It": "Apa Isinya",
  "Only": "Hanya",
  "Taking longer than expected": "Memakan waktu lebih lama dari perkiraan",
@@ -4216,5 +4218,7 @@
  "Consoles Under Names": "Konsol di Bawah Nama",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Arahkan ke baris itu, atau pindah ke game-nya, untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Pindah ke sebuah game untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} berhenti dengan kode {code} sebelum game dimulai. Program ini ditulis di opsi peluncuran game ini: periksa opsinya, atau hapus dari sana untuk bermain tanpanya."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} berhenti dengan kode {code} sebelum game dimulai. Program ini ditulis di opsi peluncuran game ini: periksa opsinya, atau hapus dari sana untuk bermain tanpanya.",
+ "Windows Blocked Its Setup Program": "Windows memblokir program penyiapannya",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Smart App Control memblokir {program}, program penyiapan game ini, karena belum ditandatangani. Windows tidak bisa mengizinkan satu program saja: untuk menyiapkan game, matikan Smart App Control di Keamanan Windows → Kontrol aplikasi & browser → Pengaturan Smart App Control (Windows hanya menyalakannya lagi setelah reset). Di PC kantor atau sekolah, tanyakan kepada pengelolanya."
 }

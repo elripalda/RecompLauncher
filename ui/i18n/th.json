@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "เลือกสำเนาเกมสำหรับ Mac ของคุณ (.app)",
+ "That Mac app is a different game.": "แอป Mac นี้เป็นเกมอื่น",
  "What's In It": "มีอะไรบ้าง",
  "Only": "เฉพาะ",
  "Taking longer than expected": "ใช้เวลานานกว่าที่คาดไว้",
@@ -4216,5 +4218,7 @@
  "Consoles Under Names": "เครื่องเล่นใต้ชื่อเกม",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "บรรทัดใต้ชื่อเกมแต่ละเกมที่บอกเครื่องเล่นของเกมนั้น ชี้ที่บรรทัดหรือเลื่อนไปที่เกมเพื่อดูทุกรุ่น ทุกเวอร์ชัน หรือทุกเกมในแพ็ก ปิดอยู่ขณะที่เปิด \"ป้ายเครื่องเล่นบนปก\"",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "บรรทัดใต้ชื่อเกมแต่ละเกมที่บอกเครื่องเล่นของเกมนั้น เลื่อนไปที่เกมเพื่อดูทุกรุ่น ทุกเวอร์ชัน หรือทุกเกมในแพ็ก ปิดอยู่ขณะที่เปิด \"ป้ายเครื่องเล่นบนปก\"",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} หยุดทำงานด้วยรหัส {code} ก่อนที่เกมจะเริ่ม โปรแกรมนี้ถูกตั้งไว้ในตัวเลือกการเปิดเกมของเกมนี้ ให้ตรวจสอบตัวเลือกนั้น หรือลบออกเพื่อเล่นโดยไม่ใช้โปรแกรมนี้"
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} หยุดทำงานด้วยรหัส {code} ก่อนที่เกมจะเริ่ม โปรแกรมนี้ถูกตั้งไว้ในตัวเลือกการเปิดเกมของเกมนี้ ให้ตรวจสอบตัวเลือกนั้น หรือลบออกเพื่อเล่นโดยไม่ใช้โปรแกรมนี้",
+ "Windows Blocked Its Setup Program": "Windows บล็อกโปรแกรมตั้งค่าของเกม",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Smart App Control บล็อก {program} ซึ่งเป็นโปรแกรมตั้งค่าของเกมนี้ เพราะโปรแกรมยังไม่ได้เซ็น Windows อนุญาตเฉพาะโปรแกรมเดียวไม่ได้ หากต้องการตั้งค่าเกม ให้ปิด Smart App Control ใน ความปลอดภัยของ Windows → การควบคุมแอปและเบราว์เซอร์ → การตั้งค่า Smart App Control (Windows จะเปิดกลับเฉพาะหลังจากรีเซ็ตเท่านั้น) หากเป็นพีซีของที่ทำงานหรือโรงเรียน ให้ถามผู้ดูแลเครื่อง"
 }

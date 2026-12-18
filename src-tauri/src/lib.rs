@@ -192,6 +192,13 @@ fn is_blocked(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(225) | Some(226))
 }
 
+/// Smart App Control (or a work or school app control policy) stopped a program because it isn't
+/// signed: ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION (4551), or 4556 from an app control policy.
+/// Windows has no list of allowed programs for it: the player can only turn it off.
+fn is_unsigned_block(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(4551) | Some(4556))
+}
+
 /// The message for a file Windows Security blocked. It starts with BLOCKED| and the file's name, so
 /// the window can explain it properly.
 pub(crate) fn defender_msg(e: std::io::Error, what: &str) -> Error {
@@ -1818,6 +1825,7 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     let mut copy_stuck = false;
     let mut saves_kept = false;
     let mut saves_stuck = false;
+    let mut deleted = false;
     if delete_files {
         // A Flatpak the launcher installed from the game's bundle goes with it.
         if !cfg!(windows) && flatpak::available() {
@@ -1865,13 +1873,18 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
         }
         if ok && !keep_failed {
             left = remove_game_folder(&g.path);
+            deleted = left.is_empty();
         } else if g.path.is_dir() {
             copy_stuck = keep_failed && !saves_stuck;
             kept = true;
         }
     }
-    st.lib.lock().unwrap().forget(&id);
-    st.save();
+    // Only when the launcher deleted the game's folder itself is a shortcut straight to the game
+    // broken. Kept files, a local build's, ones left behind, or a folder that wasn't there to
+    // delete (an unplugged drive) may still start it: a broken shortcut left is harmless, a
+    // working one deleted isn't.
+    let files_stay = !deleted;
+    leave_library(st, &id, files_stay);
     Ok(json!({"left": left.len(), "path": g.path, "kept": kept, "kept_copy": kept_copy, "copy_stuck": copy_stuck, "saves_kept": saves_kept, "saves_stuck": saves_stuck}))
 }
 
@@ -2744,6 +2757,7 @@ pub(crate) fn merge_mine(st: &App, cat: &Value) -> Vec<(String, String, String)>
                     l.arts.entry(new.clone()).or_insert(a);
                 }
                 l.move_play_history(&old, &new);
+                l.move_shortcut_records(&old, &new);
                 if let Some(mut g) = l.installed.remove(&old) {
                     g.id = new.clone();
                     l.put(&new, g);
@@ -2973,7 +2987,28 @@ async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) ->
     let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
     // One game of several always goes through the launcher (it picks the game, and counts its time).
     let direct = if direct_on && game_of(&st, &id).is_none() { direct_start(&st, &id, &g) } else { None };
-    Ok(shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?.to_string_lossy().into())
+    let made = shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?;
+    // Kept, so uninstalling takes it away again (and only it).
+    st.lib.lock().unwrap().note_shortcuts(&id, &made);
+    st.save();
+    Ok(made.first().map(|m| m.file.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+/// A game leaves the Library: so do the shortcuts the launcher made for it (and for its games),
+/// which can't start it any more. Only those: never one its own installer or the player made.
+/// `files_stay`: the game's files are still there, so a shortcut straight to its program still
+/// starts it and stays.
+fn leave_library(st: &App, id: &str, files_stay: bool) {
+    let made = {
+        let mut l = st.lib.lock().unwrap();
+        l.forget(id);
+        l.take_shortcuts(id)
+    };
+    st.save();
+    let n = shortcuts::remove_made(&made, files_stay);
+    if n > 0 {
+        trail::note(format!("Uninstall {id}: {n} of the launcher's shortcuts taken away"));
+    }
 }
 
 /// The program Play starts for a game whose developer doesn't say what starts it: the one the
@@ -3772,8 +3807,10 @@ fn wrapper_error(e: &std::io::Error, cmd: &std::process::Command) -> Error {
     if e.kind() == std::io::ErrorKind::NotFound && !wrapper_found(cmd) {
         return Error::Msg(format!("WRAPPER_MISSING|{wrapper}"));
     }
+    if is_unsigned_block(e) {
+        return Error::Msg(format!("WRAPPER_UNSIGNED|{wrapper}"));
+    }
     match e.raw_os_error() {
-        Some(4551) | Some(4556) if cfg!(windows) => Error::Msg(format!("WRAPPER_UNSIGNED|{wrapper}")),
         Some(1455) if cfg!(windows) => Error::Msg(format!("WRAPPER_MEMORY|{wrapper}")),
         Some(5) if cfg!(windows) => Error::Msg(format!("WRAPPER_DENIED|{wrapper}")),
         _ => Error::Msg(format!("WRAPPER_FAILED|{wrapper}|{e}")),
@@ -4342,9 +4379,7 @@ fn start_game_with_monitor_context(
         } else if ext == "py" && e.kind() == std::io::ErrorKind::NotFound {
             // A Python game, and Python isn't on this PC (Windows' py launcher comes with it).
             Error::Msg(format!("{shown} is a Python program, and Python 3 isn't on this PC. Install it from python.org (on Windows, tick \"Add python.exe to PATH\" in its installer), then press Play again."))
-        } else if matches!(e.raw_os_error(), Some(4551) | Some(4556)) && cfg!(windows) {
-            // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION: Smart App Control (or a work or school
-            // policy) blocks programs that aren't signed. It has no list of allowed programs.
+        } else if is_unsigned_block(&e) {
             Error::Msg(format!("Smart App Control blocked {shown}, because the program isn't signed. Windows can't allow one game at a time: to play it, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it."))
         } else if e.raw_os_error() == Some(1455) && cfg!(windows) {
             // ERROR_COMMITMENT_LIMIT: memory and the page file together are full.
@@ -5059,7 +5094,8 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
             forget_refused(job.rid, job.window, &e, &said, &others_placed);
             said
         });
-        done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
+        // A setup program Windows blocked fails the same with the player's copy: not offered.
+        done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) && !setup_blocked(&e) { kept_failed(&e) } else { e })?;
     }
     if stopped() {
         return Err("Stopped.".into());
@@ -6015,6 +6051,31 @@ fn spawn_just_written(c: &mut std::process::Command) -> std::io::Result<std::pro
     c.spawn()
 }
 
+/// Windows Security blocked the recomp's setup program. A code, not a sentence: the setup window
+/// says it in the player's language (setupBlocked in app.js), and a reworded sentence here can't
+/// quietly send the player back to "That copy didn't work".
+const SETUP_BLOCKED: &str = "SETUP_BLOCKED";
+/// Smart App Control blocked the recomp's setup program: `SETUP_UNSIGNED|<program>`.
+const SETUP_UNSIGNED: &str = "SETUP_UNSIGNED|";
+
+/// Why a recomp's setup program didn't start. A block by Windows comes back as its code: every
+/// copy of the game would fail the same, so the window doesn't send the player off to try another.
+fn setup_spawn_error(e: &std::io::Error, exe: &Path) -> String {
+    if is_blocked(e) {
+        return SETUP_BLOCKED.to_string();
+    }
+    if is_unsigned_block(e) {
+        let program = exe.file_name().unwrap_or(exe.as_os_str()).to_string_lossy();
+        return format!("{SETUP_UNSIGNED}{program}");
+    }
+    format!("Couldn't run its setup program: {e}")
+}
+
+/// Whether a setup failed because Windows blocked its setup program.
+fn setup_blocked(said: &str) -> bool {
+    said == SETUP_BLOCKED || said.starts_with(SETUP_UNSIGNED)
+}
+
 /// Whether a process is left in a process group: the setup step's (process_group(0) made the
 /// step's id the group's), after the step itself ended.
 #[cfg(unix)]
@@ -6196,7 +6257,15 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     die_with_launcher(&mut c);
     // The last build's `done` files as they are now: only ones written again count as this run's.
     let done_before = DoneBefore::note(pr, install);
-    let mut child = spawn_just_written(&mut c).map_err(|e| if is_blocked(&e) { "Windows Security stopped its setup program.".to_string() } else { format!("Couldn't run its setup program: {e}") })?;
+    let started = spawn_just_written(&mut c);
+    // The system's own words, for the log: for a block by Windows the window gets only its code.
+    // The program's name only, not its folder: the log can go out with a report, and a path can
+    // carry the player's account name.
+    if let Err(e) = &started {
+        let program = exe.file_name().unwrap_or(exe.as_os_str()).to_string_lossy();
+        trail::note(format!("Setup step didn't start ({program}): {e}"));
+    }
+    let mut child = started.map_err(|e| setup_spawn_error(&e, &exe))?;
     // Started: from here it can write over the last build. (Not before: a step Windows Security
     // blocked never ran.)
     writing();
@@ -7730,7 +7799,8 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
     // is used instead of turning the player away. copy_in only looks at files of a kind the input
     // takes: a dump's romfs or exefs is full of the game's own files, none of them one, and the
     // right pick there is the dump folder around it.
-    if copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
+    let picked_mac_app = !need.check.mac_bundle_ids.is_empty() && macos::is_bundle(&copy);
+    if !picked_mac_app && copy.is_dir() && copy.parent().is_some() && profile::check_copy(&need, &copy).is_err() {
         if let Some(inner) = copy_in(&need, i, &copy).filter(|c| c != &copy) {
             copy = inner;
         } else if let Some(up) = copy.parent().filter(|u| u.parent().is_some() && profile::check_copy(&need, u).is_ok()) {
@@ -7827,6 +7897,19 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
 /// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
 /// beside the .nup it takes), or another disc of the set, is never the one.
 fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
+    if !need.check.mac_bundle_ids.is_empty() {
+        // Game.app.zip unpacks to a folder named Game.app: when that is already the app, it's
+        // the copy, and nothing is unpacked into it.
+        if macos::is_bundle(dir) && profile::check_copy(need, dir).is_ok() {
+            return Some(dir.to_path_buf());
+        }
+        // Only a folder read to the end rules out a second matching app.
+        let entries = std::fs::read_dir(dir).ok()?.collect::<Result<Vec<_>, _>>().ok()?;
+        let mut apps = entries.iter().map(|entry| entry.path())
+            .filter(|path| macos::is_bundle(path) && profile::check_copy(need, path).is_ok());
+        let app = apps.next()?;
+        return apps.next().is_none().then_some(app);
+    }
     if !dir.is_dir() || std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {
         return None;
     }
@@ -12121,12 +12204,18 @@ fn locate_game(st: State<'_, App>, id: String, path: String) -> Res<Installed> {
     Ok(g)
 }
 
-/// Takes a game out of the Library without touching any files (its folder is gone anyway).
+/// Takes a game out of the Library without touching its files. The shortcuts the launcher made
+/// for it through the launcher go too: they can't start it any more.
 #[tauri::command(async)]
 fn forget_game(st: State<'_, App>, id: String) -> Res<()> {
-    st.lib.lock().unwrap().forget(&id);
-    st.save();
+    remove_from_library(&st, &id);
     Ok(())
+}
+
+fn remove_from_library(st: &App, id: &str) {
+    // Its files are untouched: on a drive that's unplugged now, a shortcut straight to the game
+    // works again once it's back.
+    leave_library(st, id, true);
 }
 
 #[tauri::command(async)]
@@ -14251,11 +14340,12 @@ mod tests {
         let got: Vec<serde_json::Value> = vec![
             checked("build", serde_json::json!({ "nup_build_id": "d9ba7db72ffafecd07f5f5535dec05734e59bce1" })),
             checked("n64", serde_json::json!({ "n64_id": "NSM" })),
+            checked("mac", serde_json::json!({ "mac_bundle_ids": ["com.example.macgame"] })),
             checked("file", serde_json::json!({ "file": "eboot.bin" })),
             checked("xdvdfs", serde_json::json!({ "xdvdfs": "default.xex" })),
             checked("region", serde_json::json!({ "n64_region": "E" })),
         ];
-        assert_eq!(got, ["p", "p", "", "", ""]);
+        assert_eq!(got, ["p", "p", "p", "", "", ""]);
     }
 
     #[test]
@@ -15178,6 +15268,76 @@ mod tests {
         let g = Installed { path: game, ..Default::default() };
         assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, mine.clone()).unwrap(), mine);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn mac_game_profile() -> crate::profile::Profile {
+        serde_json::from_value(serde_json::json!({
+            "format": 1,
+            "start": { "program": ["g"] },
+            "inputs": [{ "id": "game", "role": "game", "label": "Your Mac game",
+                "formats": [{ "type": "folder" }],
+                "check": { "mac_bundle_ids": ["com.example.macgame"] } }],
+        })).unwrap()
+    }
+
+    fn write_mac_game(app: &Path, id: &str) {
+        let contents = app.join("Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        let mut info = plist::Dictionary::new();
+        info.insert("CFBundleIdentifier".into(), plist::Value::String(id.into()));
+        plist::Value::Dictionary(info).to_file_binary(contents.join("Info.plist")).unwrap();
+    }
+
+    #[test]
+    fn take_pick_finds_a_renamed_mac_app_in_its_parent_folder() {
+        let (d, game) = take_pick_dir("mac-parent");
+        let st = app_in(&d, Library::default());
+        let folder = d.join("Mac Games");
+        let app = folder.join("Renamed Game.app");
+        write_mac_game(&app, "com.example.macgame");
+        write_mac_game(&folder.join("Other.app"), "com.example.other");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        assert_eq!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder).unwrap(), app);
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn take_pick_does_not_replace_an_explicitly_selected_wrong_mac_app() {
+        let (d, game) = take_pick_dir("mac-wrong");
+        let st = app_in(&d, Library::default());
+        let app = d.join("Mac Games/Wrong.app");
+        write_mac_game(&app, "com.example.macgame.demo");
+        write_mac_game(&app.join("Contents/MacGame.app"), "com.example.macgame");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        let error = super::take_pick(&st, &p, p.main_input().unwrap(), &g, app).unwrap_err();
+        assert_eq!(error, "That Mac app is a different game.");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn an_unpacked_mac_app_is_its_own_copy() {
+        let (d, _) = take_pick_dir("mac-unpacked");
+        let app = d.join("Game.app");
+        write_mac_game(&app, "com.example.macgame");
+        let p = mac_game_profile();
+        let i = p.main_input().unwrap();
+        assert_eq!(super::copy_in(&i.as_copy(), i, &app), Some(app.clone()));
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn take_pick_asks_for_one_mac_app_when_the_parent_has_two_matches() {
+        let (d, game) = take_pick_dir("mac-ambiguous");
+        let st = app_in(&d, Library::default());
+        let folder = d.join("Mac Games");
+        write_mac_game(&folder.join("One.app"), "com.example.macgame");
+        write_mac_game(&folder.join("Two.app"), "com.example.macgame");
+        let p = mac_game_profile();
+        let g = Installed { path: game, ..Default::default() };
+        assert!(super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder).is_err());
+        std::fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
@@ -16243,6 +16403,103 @@ mod tests {
         uninstall_game(&st, "g".into(), true, None).unwrap();
         assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
         assert!(st.uninstalling.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_takes_away_the_launchers_shortcuts_and_no_others() {
+        let (d, st) = one_game("shortcuts");
+        let ours = shortcuts::write_for_test(&d.join("G"), &d.join("recomplauncher"), false);
+        let installers = shortcuts::write_for_test(&d.join("G (its installer)"), &d.join("g/g"), false);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&ours));
+        uninstall_game(&st, "g".into(), false, None).unwrap();
+        assert!(!ours.file.exists());
+        assert!(installers.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_with_the_files_kept_keeps_a_shortcut_straight_to_the_game() {
+        let (d, st) = one_game("files-kept");
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), false, None).unwrap();
+        assert!(direct.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_game_from_the_library_keeps_a_direct_shortcut() {
+        // The Library's "Can't Find" window: the drive may only be unplugged, and the files back
+        // once it's in again.
+        let (d, st) = one_game("forget-direct");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        remove_from_library(&st, "g");
+        assert!(direct.file.is_file());
+        assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_game_from_the_library_takes_away_a_shortcut_through_the_launcher() {
+        let (d, st) = one_game("forget-launcher");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let ours = shortcuts::write_for_test(&d.join("G"), &d.join("recomplauncher"), false);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&ours));
+        remove_from_library(&st, "g");
+        assert!(!ours.file.exists());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_a_game_whose_folder_isnt_there_keeps_a_direct_shortcut() {
+        // An unplugged drive: the launcher deleted nothing, so the files may come back.
+        let (d, st) = one_game("unplugged-direct");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        st.lib.lock().unwrap().installed.get_mut("g").unwrap().local = false;
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(direct.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_that_deletes_the_games_folder_takes_away_a_direct_shortcut() {
+        let (d, st) = one_game("deleted-direct");
+        let folder = d.join(library::folder_name("g"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("g"), b"game").unwrap();
+        {
+            let mut l = st.lib.lock().unwrap();
+            let g = l.installed.get_mut("g").unwrap();
+            g.local = false;
+            g.asset = "g.zip".into();
+            g.path = folder.clone();
+        }
+        let direct = shortcuts::write_for_test(&d.join("G"), &folder.join("g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(!folder.exists());
+        assert!(!direct.file.exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_whose_folder_cant_be_reached_keeps_shortcuts_the_launcher_didnt_make() {
+        // An unplugged drive: the game's folder isn't there, but its own shortcuts into it are fine.
+        let (d, st) = one_game("unplugged");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let installers = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), false);
+        uninstall_game(&st, "g".into(), true, None).unwrap();
+        assert!(installers.file.is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -17660,6 +17917,39 @@ mod prepare_env_tests {
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         profile::Prepare { program: vec![name.into()], ..Default::default() }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_setup_program_smart_app_control_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(4551);
+        assert_eq!(setup_spawn_error(&blocked, Path::new(r"C:\Games\Fable III\prepare.exe")), "SETUP_UNSIGNED|prepare.exe");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_setup_program_an_app_control_policy_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(4556);
+        assert_eq!(setup_spawn_error(&blocked, Path::new(r"C:\Games\Fable III\prepare.exe")), "SETUP_UNSIGNED|prepare.exe");
+    }
+
+    #[test]
+    fn a_setup_program_windows_security_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(225);
+        assert_eq!(setup_spawn_error(&blocked, Path::new("prepare.exe")), "SETUP_BLOCKED");
+    }
+
+    #[test]
+    fn a_setup_program_that_does_not_start_otherwise_gives_the_system_words() {
+        let other = std::io::Error::new(std::io::ErrorKind::Other, "no");
+        assert_eq!(setup_spawn_error(&other, Path::new("prepare.exe")), "Couldn't run its setup program: no");
+    }
+
+    #[test]
+    fn a_setup_program_windows_blocked_is_told_apart_from_other_failures() {
+        assert!(setup_blocked("SETUP_BLOCKED"));
+        assert!(setup_blocked("SETUP_UNSIGNED|prepare.exe"));
+        assert!(!setup_blocked("Couldn't run its setup program: no"));
     }
 
     #[test]

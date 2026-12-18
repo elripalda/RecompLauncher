@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Виберіть свою копію гри для Mac (.app).",
+ "That Mac app is a different game.": "Ця програма для Mac належить до іншої гри.",
  "What's In It": "Що всередині",
  "Only": "Лише",
  "Taking longer than expected": "Триває довше, ніж очікувалося",
@@ -4216,5 +4218,7 @@
  "Consoles Under Names": "Консолі під назвами",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Рядок під назвою кожної гри з її консоллю. Наведіть на нього або перейдіть до гри, щоб побачити кожне видання, версію чи гру з набору. Вимкнено, поки ввімкнено «Мітки консолей на обкладинках».",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Рядок під назвою кожної гри з її консоллю. Перейдіть до гри, щоб побачити кожне видання, версію чи гру з набору. Вимкнено, поки ввімкнено «Мітки консолей на обкладинках».",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} зупинилася з кодом {code} до запуску гри. Програму вказано в параметрах запуску цієї гри: перевір їх або прибери її звідти, щоб грати без неї."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} зупинилася з кодом {code} до запуску гри. Програму вказано в параметрах запуску цієї гри: перевір їх або прибери її звідти, щоб грати без неї.",
+ "Windows Blocked Its Setup Program": "Windows заблокувала програму налаштування",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Інтелектуальне керування програмами заблокувало {program}, програму налаштування цієї гри, бо вона не підписана. Windows не може дозволити одну окрему програму: щоб налаштувати гру, вимкни інтелектуальне керування програмами в «Безпека Windows» → «Керування програмами та браузером» → «Параметри інтелектуального керування програмами» (Windows вмикає його знову лише після скидання). На робочому чи навчальному ПК звернися до того, хто ним керує."
 }

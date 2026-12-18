@@ -1,6 +1,8 @@
 // Big Picture's Cover Flow details (Settings, Cover Flow Details): under the game in front, when you
 // last played it, for how long, your achievements in it and the room it takes, each after its own
-// icon. Icons is the default; Pill holds them in one strip. Runs tv.js's own flowCap and size asking.
+// icon. Icons is the default; Pill holds them in one strip. Above them the name every other view shows,
+// and the game it's based on when that's another name. Runs tv.js's own flowCap and size asking, with
+// games.js basedGame and app.js shownName.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,6 +11,8 @@ const vm = require('node:vm');
 
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const achJs = fs.readFileSync(path.join(__dirname, '../ui/achievements.js'), 'utf8');
+const gamesJs = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
+const appJs = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const fn = (src, name, indent = '  ') => src.match(new RegExp(`^${indent}function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const line = (src, start) => src.split('\n').find((l) => l.trimStart().startsWith(start)) + '\n';
 const upTo = (src, start, end) => { const at = src.indexOf(start); return src.slice(at, src.indexOf(end, at) + end.length) + '\n'; };
@@ -21,7 +25,7 @@ function bigPicture({ ui = {}, ach = null } = {}) {
     S: { settings: { ui }, library: {} },
     TV: { flowId: null, sizes: null },
     window: { achTV: { count: (id) => (ach && ach[id]) || null } },
-    t: (s) => s, esc: String,
+    t: (s) => s, esc: String, isPackPage: () => false,
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]),
     fmtN: String,
     fmtB: (n) => `${Math.round(n / 1e6)} MB`,
@@ -33,7 +37,9 @@ function bigPicture({ ui = {}, ach = null } = {}) {
     invoke: (cmd, args) => { asked.push([cmd, args]); return Promise.resolve(c.sizeOf(args.id)); },
     sizeOf: () => 0,
   });
-  vm.runInContext(line(tv, 'const flowDet =') + upTo(tv, 'const FACT_ICON =', '\n  };') + line(tv, 'const factIcon =')
+  vm.runInContext(line(tv, 'const htmlIn =') + fn(gamesJs, 'basedGame', '') + line(appJs, 'const htmlFill =')
+    + line(appJs, 'const gameKey =') + fn(appJs, 'ownName', '') + fn(appJs, 'shownName', '')
+    + line(tv, 'const flowDet =') + upTo(tv, 'const FACT_ICON =', '\n  };') + line(tv, 'const factIcon =')
     + fn(tv, 'flowFacts') + fn(tv, 'flowCap') + line(tv, 'const FLOWSZ =') + line(tv, 'const sizeKey =') + line(tv, 'const flowSize =') + fn(tv, 'flowSizeAsk')
     + 'Object.assign(globalThis, { flowDet, FACT_ICON, factIcon, FLOWSZ, sizeKey, flowSize });', c);
   return { c, asked, cap };
@@ -47,7 +53,7 @@ test('Icons is the default: the name, then each fact after its icon', () => {
   const { c } = bigPicture({ ach: { sonic3air: { got: 25, total: 30 } } });
   c.FLOWSZ.set(c.sizeKey(GAME), 164e6);
   const html = c.flowCap({ name: 'sonic3air', game: 'Sonic 3 & Knuckles' }, GAME);
-  assert.match(html, /^<b>Sonic 3 & Knuckles<\/b><div class="tv-flow-det">/);
+  assert.match(html, /^<b>sonic3air<\/b><span class="tv-flow-based">Based on <b>Sonic 3 & Knuckles<\/b><\/span><div class="tv-flow-det">/);
   assert.deepEqual(facts(html), ['Today', '8 h', '25 of 30', '164 MB']);
   assert.doesNotMatch(html, /<i><\/i>/);
   for (const k of ['last', 'time', 'ach', 'size']) assert.ok(html.includes(c.FACT_ICON[k]), k);
@@ -129,4 +135,47 @@ test('achievements: the count is your own, from what\'s loaded already, and only
   assert.deepEqual(plain(run('a')), { got: 0, total: 30 });
   A.allowed = false;
   assert.equal(run('a'), null);
+});
+
+// The heading and the line under it, as the Library shows a game: its name worked out by shownName
+// (what applyCover puts in a.name), with nothing in the Library so there are no facts.
+function heading(app, ui = {}) {
+  const { c } = bigPicture({ ui });
+  const a = { ...app, name: c.shownName(app) };
+  return c.flowCap(a, null).replace('<div class="tv-flow-det"></div>', '');
+}
+const ZELDA64 = { id: 'zelda64recomp', name: 'Zelda 64: Recompiled', game: 'The Legend of Zelda: Majora\'s Mask' };
+const SHIP = { id: '2ship', name: '2 Ship 2 Harkinian', game: 'The Legend of Zelda: Majora\'s Mask' };
+
+test('a recomp named apart from its game: its own name big, the game it\'s based on under it', () => {
+  assert.equal(heading(ZELDA64), '<b>Zelda 64: Recompiled</b><span class="tv-flow-based">Based on <b>The Legend of Zelda: Majora\'s Mask</b></span>');
+  // Two recomps of one game no longer read the same.
+  assert.notEqual(heading(SHIP), heading(ZELDA64));
+  assert.match(heading(SHIP), /^<b>2 Ship 2 Harkinian<\/b>/);
+});
+
+test('a recomp named after its game: the name once, no line under it', () => {
+  assert.equal(heading({ id: 'sonic3air', name: 'Sonic 3 & Knuckles', game: 'Sonic 3 & Knuckles' }), '<b>Sonic 3 & Knuckles</b>');
+});
+
+test('Show Game Names: the game\'s name big, and no line repeating it', () => {
+  assert.equal(heading(ZELDA64, { game_names: true }), '<b>The Legend of Zelda: Majora\'s Mask</b>');
+});
+
+test('a game the player renamed: their name big, the game it\'s based on under it', () => {
+  const ui = { game_names: true, names: { zelda64recomp: 'My Zelda' } };
+  assert.equal(heading(ZELDA64, ui), '<b>My Zelda</b><span class="tv-flow-based">Based on <b>The Legend of Zelda: Majora\'s Mask</b></span>');
+});
+
+test('one game of a pack is that game: its name alone, also when renamed', () => {
+  const pack = { id: 'sonicpack|sonic1', name: 'Sonic the Hedgehog', game: 'Sonic the Hedgehog', parent: 'sonicpack' };
+  assert.equal(heading(pack), '<b>Sonic the Hedgehog</b>');
+  assert.equal(heading(pack, { names: { 'sonicpack|sonic1': 'Sonic 1' } }), '<b>Sonic 1</b>');
+});
+
+test('the name and the game are escaped', () => {
+  const { c } = bigPicture();
+  c.esc = (s) => String(s).replace(/</g, '&lt;');
+  const html = c.flowCap({ name: '<i>x', game: '<i>y' }, null);
+  assert.match(html, /^<b>&lt;i>x<\/b><span class="tv-flow-based">Based on <b>&lt;i>y<\/b><\/span>/);
 });
