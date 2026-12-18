@@ -311,7 +311,7 @@ pub fn newer(added: u64, files: &[File]) -> Option<crate::mods::Upd> {
     let later: Vec<&File> = files.iter().filter(|f| f.ok && f.added > added).collect();
     let top = later.iter().max_by_key(|f| f.added)?;
     let version = if top.version.is_empty() { top.name.clone() } else { top.version.clone() };
-    let only = files.iter().filter(|f| f.ok).count() == 1;
+    let only = files.len() == 1;
     let file = if only { top.id } else { 0 };
     Some(crate::mods::Upd { version, file })
 }
@@ -590,9 +590,8 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
                 copy_dir(&root, &dest, 0)?;
                 let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
                 let db = hmm_db(user, exe_dir, mods)?;
-                // An earlier version of this mod comes off first, so nothing it had stays on.
-                hmm_disable(&db, &format!("rl_gb_{id}_"))?;
-                hmm_enable(&db, &format!("rl_gb_{id}_0"), &dest.join(&ini))
+                // An earlier version of this mod comes off, so nothing it had stays on.
+                hmm_switch(&db, &format!("rl_gb_{id}_"), &format!("rl_gb_{id}_0"), &dest.join(&ini))
             })();
             if let Err(e) = done {
                 let _ = std::fs::remove_dir_all(&dest);
@@ -617,13 +616,13 @@ fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result
         std::fs::create_dir_all(&staged)?;
         for (from, name) in files {
             std::fs::copy(from, staged.join(name)).map_err(|e| crate::defender_msg(e, name))?;
-            if !put.contains(name) {
+            if !crate::mods::has(&put, name) {
                 put.push(name.clone());
             }
         }
         crate::mods::swap_in(&staged, mods, &put)
     })();
-    let _ = std::fs::remove_dir_all(&staged);
+    crate::mods::done_with(&staged);
     done.map(|_| put)
 }
 
@@ -786,9 +785,11 @@ fn set_active(db: &mut Ini, list: &[String]) {
     }
 }
 
-/// Turn a mod on: listed in [Mods] and added to the active ones.
-pub fn hmm_enable(db_path: &Path, id: &str, mod_ini: &Path) -> Result<(), Error> {
+/// Turn a mod on, with every earlier entry of it (`prefix`) off, in one write: a failure or a stop
+/// between two writes would leave the mod off while its old folder and record stay.
+pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &Path) -> Result<(), Error> {
     let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    turn_off(&mut db, prefix);
     db.set("Mods", id, &mod_ini.display().to_string());
     let mut list = active(&db);
     if !list.iter().any(|m| m == id) {
@@ -802,14 +803,18 @@ pub fn hmm_enable(db_path: &Path, id: &str, mod_ini: &Path) -> Result<(), Error>
 /// Take the launcher's mods with this id prefix out of ModsDB.ini.
 pub fn hmm_disable(db_path: &Path, prefix: &str) -> Result<(), Error> {
     let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    turn_off(&mut db, prefix);
+    std::fs::write(db_path, db.text())?;
+    Ok(())
+}
+
+fn turn_off(db: &mut Ini, prefix: &str) {
     let keys: Vec<String> = db.0.iter().find(|(s, _)| s.eq_ignore_ascii_case("Mods")).map(|(_, kv)| kv.iter().map(|(k, _)| k.clone()).filter(|k| k.starts_with(prefix)).collect()).unwrap_or_default();
     for k in &keys {
         db.remove("Mods", k);
     }
-    let list: Vec<String> = active(&db).into_iter().filter(|m| !m.starts_with(prefix)).collect();
-    set_active(&mut db, &list);
-    std::fs::write(db_path, db.text())?;
-    Ok(())
+    let list: Vec<String> = active(db).into_iter().filter(|m| !m.starts_with(prefix)).collect();
+    set_active(db, &list);
 }
 
 #[cfg(test)]
@@ -1017,6 +1022,12 @@ mod tests {
     }
 
     #[test]
+    fn a_newer_file_beside_one_that_cant_install_here_is_for_the_player_to_pick() {
+        let u = newer(100, &[page_file(1, 100, false), page_file(2, 200, true)]).unwrap();
+        assert_eq!(u.file, 0);
+    }
+
+    #[test]
     fn with_two_newer_files_the_player_picks() {
         let u = newer(100, &[page_file(2, 200, true), page_file(3, 300, true)]).unwrap();
         assert_eq!((u.version.as_str(), u.file), ("v3", 0));
@@ -1025,6 +1036,18 @@ mod tests {
     #[test]
     fn a_newer_file_that_cant_install_from_here_is_no_update() {
         assert_eq!(newer(100, &[page_file(2, 200, false)]), None);
+    }
+
+    #[test]
+    fn an_update_in_hedge_mod_manager_switches_the_mod_over_in_one_write() {
+        let d = tmp("hmm-switch");
+        let db_path = d.join("ModsDB.ini");
+        std::fs::write(&db_path, "[Main]\nActiveModCount=\"2\"\nActiveMod0=\"theirs\"\nActiveMod1=\"rl_gb_7_0\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n").unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
+        assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
+        assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
+        assert_eq!(db.get("Mods", "theirs"), Some("C:\\x\\mod.ini"));
     }
 
     /// The files the update check keeps for mod 7 in `d`.

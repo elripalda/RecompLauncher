@@ -344,15 +344,16 @@ fn unpack_all(zips: &[&[u8]], mods: &Path) -> Result<Vec<Vec<String>>, Error> {
     let staged = staging_for(mods);
     let lists: Result<Vec<Vec<String>>, Error> = zips.iter().map(|b| stage_zip(b, &staged)).collect();
     let done = lists.and_then(|l| swap_in(&staged, mods, &each_once(&l)).map(|_| l));
-    let _ = std::fs::remove_dir_all(&staged);
+    done_with(&staged);
     done
 }
 
-/// The names in all the lists, each once (two mods can carry the same file).
+/// The names in all the lists, each once (two mods can carry the same file). Once also in another
+/// case where the system sees one file: two moves of it would take the first one's file for the old one.
 fn each_once(lists: &[Vec<String>]) -> Vec<String> {
     let mut all: Vec<String> = vec![];
     for n in lists.iter().flatten() {
-        if !all.contains(n) {
+        if !has(&all, n) {
             all.push(n.clone());
         }
     }
@@ -376,7 +377,7 @@ fn stage_zip(zip_bytes: &[u8], staged: &Path) -> Result<Vec<String>, Error> {
         }
         let mut out = std::fs::File::create(staged.join(&name)).map_err(|e| crate::defender_msg(e, &name))?;
         std::io::copy(&mut e, &mut out).map_err(|e| crate::defender_msg(e, &name))?;
-        if !names.contains(&name) {
+        if !has(&names, &name) {
             names.push(name);
         }
     }
@@ -401,7 +402,8 @@ pub fn staging_for(mods: &Path) -> PathBuf {
 const STAGING: &str = ".rl-mod-new-";
 
 /// Staging folders a run of the launcher left when it stopped partway (closed or crashed in the
-/// middle of an install). Nothing reads them, so they go.
+/// middle of an install). What they had moved is put back first; one whose old files can't go back
+/// yet stays for the next try.
 fn sweep_staging(beside: &Path) {
     let mine = format!("{STAGING}{}-", std::process::id());
     let Ok(rd) = std::fs::read_dir(beside) else { return };
@@ -410,7 +412,10 @@ fn sweep_staging(beside: &Path) {
         if !n.starts_with(STAGING) || n.starts_with(&mine) {
             continue;
         }
-        crate::trail::note(format!("Mods: took out {n}, left by an install that stopped partway"));
+        if !put_back(&e.path()) {
+            continue;
+        }
+        crate::trail::note(format!("Mods: put back and took out {n}, left by an install that stopped partway"));
         let _ = std::fs::remove_dir_all(e.path());
     }
 }
@@ -419,23 +424,37 @@ fn sweep_staging(beside: &Path) {
 /// one can't go in, the ones already in are put back as they were, so the folder never holds a mix
 /// of an older copy and a newer one.
 pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error> {
-    let old = staged.join(".old");
-    std::fs::create_dir_all(&old)?;
-    let mut done: Vec<&String> = vec![];
+    std::fs::create_dir_all(staged.join(OLD))?;
+    // What to put back if this stops partway, also when the launcher closes in the middle: the next
+    // install reads it (sweep_staging). Gone once every file is in, or all are back as they were.
+    std::fs::write(staged.join(TARGET), mods.to_string_lossy().as_bytes())?;
+    std::fs::write(staged.join(NAMES), names.join("\n"))?;
     for n in names {
-        let moved = keep_old(mods, &old, n).and_then(|_| std::fs::rename(staged.join(n), mods.join(n)));
+        let moved = keep_old(mods, &staged.join(OLD), n).and_then(|_| std::fs::rename(staged.join(n), mods.join(n)));
         if let Err(e) = moved {
-            // Its older copy may be aside already: that goes back too.
-            if old.join(n).is_file() {
-                done.push(n);
+            if put_back(staged) {
+                let _ = std::fs::remove_file(staged.join(NAMES));
             }
-            put_back(mods, &old, &done);
             return Err(crate::defender_msg(e, n));
         }
-        done.push(n);
     }
+    let _ = std::fs::remove_file(staged.join(NAMES));
     Ok(())
 }
+
+/// The staging folder, once its files are in or back: kept while it still holds an old file that
+/// couldn't go back, so the next install tries again (sweep_staging).
+pub fn done_with(staged: &Path) {
+    if staged.join(NAMES).exists() {
+        crate::trail::note(format!("Mods: kept {} to put the old files back later", staged.display()));
+        return;
+    }
+    let _ = std::fs::remove_dir_all(staged);
+}
+
+const OLD: &str = ".old";
+const TARGET: &str = ".target";
+const NAMES: &str = ".names";
 
 /// The file a new one is about to replace, moved aside to put back if a later one can't go in.
 /// Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its size
@@ -448,14 +467,35 @@ fn keep_old(mods: &Path, old: &Path, name: &str) -> std::io::Result<()> {
     Ok(())
 }
 
-fn put_back(mods: &Path, old: &Path, done: &[&String]) {
-    for n in done {
-        let was = old.join(n);
-        let back = if was.is_file() { std::fs::rename(&was, mods.join(n)) } else { std::fs::remove_file(mods.join(n)) };
-        if let Err(e) = back {
+/// Puts the mods folder named in `staged` back as it was before its swap: each old file returns,
+/// and a new file that had none goes. A name the swap didn't reach is left alone (its new file is
+/// still in `staged`). True when everything went back.
+fn put_back(staged: &Path) -> bool {
+    let (Ok(target), Ok(names)) = (std::fs::read_to_string(staged.join(TARGET)), std::fs::read_to_string(staged.join(NAMES))) else {
+        return true; // it stopped before anything moved
+    };
+    let mods = PathBuf::from(target);
+    let mut all = true;
+    for n in names.lines().filter(|n| !n.is_empty()) {
+        if let Err(e) = put_one_back(staged, &mods, n) {
             crate::trail::note(format!("Mods: couldn't put {n} back as it was ({e})"));
+            all = false;
         }
     }
+    all
+}
+
+fn put_one_back(staged: &Path, mods: &Path, n: &str) -> std::io::Result<()> {
+    let was = staged.join(OLD).join(n);
+    if was.is_file() {
+        return std::fs::rename(&was, mods.join(n));
+    }
+    // Moved in, with no older copy: it goes.
+    let moved_in = !staged.join(n).exists() && mods.join(n).is_file();
+    if moved_in {
+        return std::fs::remove_file(mods.join(n));
+    }
+    Ok(())
 }
 
 /// A mod downloaded, not in the mods folder yet.
@@ -803,6 +843,37 @@ mod tests {
         let left = game.join(format!("{STAGING}0-1"));
         std::fs::create_dir_all(left.join(".old")).unwrap();
         let _ = staging_for(&mods);
+        assert!(!left.exists());
+    }
+
+    /// A staging folder as a run that stopped in the middle of its swap leaves it: a.nrm replaced
+    /// (its old copy aside), b.nrm new and moved in, c.nrm not reached yet.
+    fn stopped_swap(name: &str) -> (PathBuf, PathBuf) {
+        let (game, mods, _) = with_cool(name);
+        let left = game.join(format!("{STAGING}0-2"));
+        std::fs::create_dir_all(left.join(OLD)).unwrap();
+        std::fs::write(left.join(OLD).join("a.nrm"), b"old").unwrap();
+        std::fs::write(mods.join("a.nrm"), b"new").unwrap();
+        std::fs::write(mods.join("b.nrm"), b"new").unwrap();
+        std::fs::write(left.join("c.nrm"), b"new").unwrap();
+        std::fs::write(left.join(TARGET), mods.to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(left.join(NAMES), "a.nrm\nb.nrm\nc.nrm").unwrap();
+        (mods, left)
+    }
+
+    #[test]
+    fn a_swap_that_stopped_partway_gets_its_old_file_back() {
+        let (mods, _) = stopped_swap("stopped-old");
+        let _ = staging_for(&mods);
+        assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_swap_that_stopped_partway_takes_out_the_new_file_it_moved_in() {
+        let (mods, left) = stopped_swap("stopped-new");
+        let _ = staging_for(&mods);
+        assert!(!mods.join("b.nrm").exists());
+        assert!(!mods.join("c.nrm").exists());
         assert!(!left.exists());
     }
 
