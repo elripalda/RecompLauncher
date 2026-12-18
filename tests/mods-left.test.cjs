@@ -65,3 +65,7 @@ test('a mod keeps its name as the store wrote it, out of Title Case', () => {
   assert.match(desktop({ ...none, installed: [GB] }), /<b data-raw>HD Pack<\/b>/);
   assert.match(bigPicture({ ...none, installed: [TS] }), /<span data-raw>Cool<\/span>/);
 });
+
+test('Big Picture: a file added by hand can be reached with a controller', () => {
+  assert.match(bigPicture({ ...none, installed: [], others: ['tweak.nrm'] }), /class="tv-item tv-static" data-f data-key="mh:tweak.nrm"/);
+});

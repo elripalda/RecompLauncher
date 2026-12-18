@@ -2330,7 +2330,7 @@
       const open = isGb(r.x) ? `data-gbmod="${esc(r.x.full.slice(3))}"` : `data-mod="${esc(r.x.full)}"`;
       return `<button type="button" class="tv-item${r.by ? ' tv-mod-sub' : ''}" data-f data-key="mi:${esc(r.x.full)}" ${open}>${pic(r.x.needed ? '' : r.x.icon)}<span class="k"><span data-raw>${esc(r.x.name)}</span><small>${esc(modLine(r))}</small></span>${pill(r.x.full)}</button>`;
     }) : [];
-    const hand = ready ? (m.others || []).map((f) => `<div class="tv-item tv-static">${pic('')}<span class="k"><span data-raw>${esc(f)}</span><small>${esc(t('Added by hand'))}</small></span></div>`) : [];
+    const hand = ready ? (m.others || []).map((f) => `<div class="tv-item tv-static" data-f data-key="mh:${esc(f)}">${pic('')}<span class="k"><span data-raw>${esc(f)}</span><small>${esc(t('Added by hand'))}</small></span></div>`) : [];
     let list = '', head;
     if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
