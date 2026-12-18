@@ -4207,5 +4207,6 @@
  "Consoles Under Names": "Consolas bajo los nombres",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Pasa el mouse por encima, o ve al juego, para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Ve a un juego para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} se detuvo con el código {code} antes de que empezara el juego. Está en las opciones de inicio de este juego: revísalas o quítalo de ahí para jugar sin él."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} se detuvo con el código {code} antes de que empezara el juego. Está en las opciones de inicio de este juego: revísalas o quítalo de ahí para jugar sin él.",
+ "Graphics card": "Tarjeta de video"
 }

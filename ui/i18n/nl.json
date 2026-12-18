@@ -4218,5 +4218,11 @@
  "Consoles Under Names": "Consoles onder namen",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Wijs hem aan, of ga naar de game, voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Ga naar een game voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen.",
+ "System requirements": "Systeemvereisten",
+ "Minimum": "Minimaal",
+ "Operating system": "Besturingssysteem",
+ "Processor": "Processor",
+ "Graphics card": "Videokaart",
+ "Memory": "Geheugen"
 }

@@ -2026,6 +2026,59 @@ function systemOldText(name, o) {
   const what = o.what === 'glibc' ? `glibc ${o.want}` : `${o.what === 'macos' ? 'macOS' : 'Windows'} ${o.want}`;
   return tf('{name} needs {what} or newer, and this PC has {have}. It may not start.', { name, what, have: o.have });
 }
+
+// System requirements: the minimum and recommended PC the game's project gives (`system` in its
+// recomplauncher.json), as the core reads them (system_requirements): from the installed release,
+// or before install from the catalog's copy of the release it would get. Shown as written and never
+// checked; "Your PC" beside them is only there for the player to compare.
+S.sysreq = {};
+S.sysreqOs = {};
+const SYSREQ_LABELS = { os: N_('Operating system'), cpu: N_('Processor'), gpu: N_('Graphics card'), ram: N_('Memory'), storage: N_('Storage') };
+const SYSREQ_ORDER = Object.keys(SYSREQ_LABELS);
+// Read again when the installed release changes: install, update, a version switch, uninstall.
+const sysReqKey = (id) => `${id}@${(S.library[id] || {}).tag || ''}`;
+function sysReqOf(id, redraw) {
+  const k = sysReqKey(id);
+  if (k in S.sysreq) return S.sysreq[k] === 'loading' ? null : S.sysreq[k];
+  S.sysreq[k] = 'loading';
+  invoke('system_requirements', { id }).catch(() => null).then((r) => { S.sysreq[k] = r || null; redraw(); });
+  return null;
+}
+// One system's table, for the desktop and Big Picture alike: a row for each key either level gives
+// (ours first, in their order, then the project's own under their names), and a column for each
+// level it gives, plus the player's processor, graphics card and memory when the launcher knows them.
+function sysReqTable(r, id) {
+  const sys = r.systems.find((s) => s.os === S.sysreqOs[id]) || r.systems[0];
+  if (!sys) return null;
+  const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
+  const keys = [...new Set(sys.minimum.concat(sys.recommended).map((l) => l.key))].sort((x, y) => rank(x) - rank(y));
+  const pc = r.pc || {};
+  const yours = { cpu: pc.cpu || '', gpu: pc.gpu || '', ram: pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '' };
+  const textOf = (lines, k) => (lines.find((l) => l.key === k) || {}).text || '';
+  const cols = [
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), on: sys.minimum.length > 0 },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), on: sys.recommended.length > 0 },
+    { label: t('Your PC'), cell: (k) => yours[k] || '', on: Object.values(yours).some(Boolean), you: true },
+  ].filter((c) => c.on);
+  const rows = keys.map((k) => ({ label: SYSREQ_LABELS[k] ? t(SYSREQ_LABELS[k]) : k, cells: cols.map((c) => c.cell(k)) }));
+  return { sys, cols, rows };
+}
+// The table as a grid, its columns sized to the levels given.
+function sysReqGrid(tb, cls) {
+  if (!tb) return '';
+  const head = tb.cols.map((c) => `<b class="sr-h${c.you ? ' you' : ''}">${esc(c.label)}</b>`).join('');
+  const body = tb.rows.map((row) => `<span class="sr-k">${esc(row.label)}</span>${row.cells.map((v, i) => `<span class="sr-v${tb.cols[i].you ? ' you' : ''}" dir="auto">${esc(v)}</span>`).join('')}`).join('');
+  return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span></span>${head}${body}</div>`;
+}
+// The desktop game page's card, above Reviews. Nothing at all for a game that gives none.
+function sysReqCard(a) {
+  const r = sysReqOf(a.id, () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); });
+  if (!r) return '';
+  const tb = sysReqTable(r, a.id);
+  const tabs = r.systems.length > 1 ? `<div class="seg sr-tabs" role="tablist" aria-label="${esc(t('System requirements'))}">${r.systems.map((s) => `<button type="button" role="tab" class="${tb && s === tb.sys ? 'on' : ''}" aria-selected="${tb && s === tb.sys}" data-act="sysreq-os" data-id="${esc(a.id)}" data-os="${esc(s.os)}">${osIcon(s.os)}${esc(OS_NAME[s.os] || s.os)}</button>`).join('')}</div>` : '';
+  const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
+  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3></div>${tabs}${sysReqGrid(tb, '')}${notes}</div>`;
+}
 const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|GB)/i); return m ? parseFloat(m[1]) * { KB: 1024, MB: 1048576, GB: 1073741824 }[m[2].toUpperCase()] : 0; };
 
 function readyCard(a) {
@@ -3611,6 +3664,7 @@ function gameBody(a) {
       ${protonHiddenNote(a, 'vc-solo')}
       ${aboutCard(a)}
       ${shotsCard(a)}
+      ${sysReqCard(a)}
       ${runsCard(a)}
       ${a.description ? `<div class="card"><h3 style="margin-bottom:12px">${esc(t('From the developer'))}</h3><div class="md">${md(a.description)}</div></div>` : ''}
       ${readmeCard(a)}
@@ -11452,6 +11506,7 @@ async function act(el, e) {
     case 'steam-remove': return steamRemoveAll();
     case 'ge-proton': return geInstall();
     case 'use-proton': return useProton(id);
+    case 'sysreq-os': S.sysreqOs[el.dataset.id] = el.dataset.os; return refreshGame();
     case 'readme': { S.readmeOpen = !S.readmeOpen; const c = el.closest('.rdm'); if (c) { c.classList.toggle('open', S.readmeOpen); el.setAttribute('aria-expanded', String(S.readmeOpen)); } return; }
     case 'run-say': return window.askRun ? window.askRun(id, (S.library[id] || {}).played_secs || 0, true) : null;
     case 'ver-go': if (S.view === 'game') return switchVersion(id); closeMenu(); return go('game', id);

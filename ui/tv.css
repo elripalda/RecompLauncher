@@ -1419,3 +1419,16 @@ body.light .tv-badge.soon{color:#1a1400}
 .sv-dots i{width:.7vh;height:.7vh;border-radius:999px;background:rgba(244,248,252,.35);transition:width .4s ease,background-color .4s ease}
 .sv-dots i.on{width:2.4vh;background:#F4F8FC}
 body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}
+
+/* System requirements in Big Picture: the desktop's table (sysReqGrid), bigger. */
+.tv-sr-tabs{margin:0 0 12px}
+.tv-tag.on{border-color:rgba(52,242,232,.7);color:var(--tvink,#F4F8FC)}
+.tv-sysreq{display:block;padding:20px 30px;max-width:1100px}
+.sr-grid.tv{display:grid;grid-template-columns:minmax(170px,auto) repeat(var(--sr-cols),minmax(0,1fr));column-gap:28px}
+.sr-grid.tv>*{padding:12px 0;border-top:1px solid rgba(var(--tvinkrgb,244,248,252),.1);min-width:0}
+.sr-grid.tv>:first-child,.sr-grid.tv>.sr-h{border-top:0}
+.sr-grid.tv .sr-h{font:700 16px Figtree,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
+.sr-grid.tv .sr-k{font-size:19px;color:var(--tvmuted,#a7b3c4)}
+.sr-grid.tv .sr-v{font-size:20px;line-height:1.4;color:var(--tvink,#F4F8FC);white-space:pre-line;overflow-wrap:anywhere}
+.sr-grid.tv .sr-v.you{color:var(--tvmuted,#a7b3c4)}
+.tv-sr-notes{margin:14px 0 0;font-size:18px;line-height:1.45;color:var(--tvmuted,#a7b3c4);white-space:pre-line;overflow-wrap:anywhere}
