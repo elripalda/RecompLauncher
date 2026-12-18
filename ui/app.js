@@ -2031,31 +2031,55 @@ function systemOldText(name, o) {
 S.sysreq = {};
 const SYSREQ_LABELS = { os: N_('Operating system'), cpu: N_('Processor'), gpu: N_('Graphics card'), ram: N_('Memory'), storage: N_('Storage') };
 const SYSREQ_ORDER = Object.keys(SYSREQ_LABELS);
-// Read again when the installed release changes: install, update, a version switch, uninstall.
-const sysReqKey = (id) => `${id}@${(S.library[id] || {}).tag || ''}`;
+// Read again when what they come from changes: the installed build (install, update, a version
+// switch, Change Build between Linux and Windows, uninstall), or before install the catalog's
+// release and the Proton setting, which pick the build Install would get.
+function sysReqKey(id) {
+  const g = S.library[id];
+  if (g) return `${id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`;
+  return `${id}@${(byId(id) || {}).tag || ''}@${S.settings.proton ? 'proton' : ''}`;
+}
+// Everyone waiting on a read is drawn again when it comes (the desktop page and Big Picture can
+// both be). A read that fails isn't kept, so the next draw asks again.
+const sysReqWaiting = {};
 function sysReqOf(id, redraw) {
   const k = sysReqKey(id);
-  if (k in S.sysreq) return S.sysreq[k] === 'loading' ? null : S.sysreq[k];
-  S.sysreq[k] = 'loading';
-  invoke('system_requirements', { id }).catch(() => null).then((r) => { S.sysreq[k] = r || null; redraw(); });
+  if (k in S.sysreq) return S.sysreq[k];
+  if (sysReqWaiting[k]) {
+    sysReqWaiting[k].add(redraw);
+    return null;
+  }
+  sysReqWaiting[k] = new Set([redraw]);
+  const got = (r) => {
+    S.sysreq[k] = r || null;
+    const waiting = sysReqWaiting[k];
+    delete sysReqWaiting[k];
+    waiting.forEach((f) => f());
+  };
+  invoke('system_requirements', { id }).then(got, () => delete sysReqWaiting[k]);
   return null;
 }
 // The free space beside Storage (install_room): on the game's drive once installed, before install
 // on the drive an install would use. Asked for anew each time the card is drawn, so it's never an
 // old figure; the card is drawn again only when the text it shows changes.
 S.sysroom = {};
-const sysRoomBusy = new Set();
-const sysRoomText = (room) => (room && room.free && room.drive ? tf('{size} free on {drive}', { size: fmtB(room.free), drive: room.drive }) : '');
+// A full drive shows as 0 B free: it's known, not missing.
+const sysRoomText = (room) => (room && room.free != null && room.drive ? tf('{size} free on {drive}', { size: fmtB(room.free) || tf(SIZE_UNITS[0], { n: fmtNum(0) }), drive: room.drive }) : '');
+// Everyone that asked while a read was out is drawn again when its answer changes the text.
+const sysRoomWaiting = {};
 function sysRoomOf(id, redraw) {
-  if (!sysRoomBusy.has(id)) {
-    sysRoomBusy.add(id);
-    invoke('install_room', { id }).catch(() => null).then((room) => {
-      sysRoomBusy.delete(id);
-      const before = sysRoomText(S.sysroom[id]);
-      S.sysroom[id] = room || null;
-      if (sysRoomText(room) !== before) redraw();
-    });
+  if (sysRoomWaiting[id]) {
+    sysRoomWaiting[id].add(redraw);
+    return S.sysroom[id] || null;
   }
+  sysRoomWaiting[id] = new Set([redraw]);
+  invoke('install_room', { id }).catch(() => null).then((room) => {
+    const waiting = sysRoomWaiting[id];
+    delete sysRoomWaiting[id];
+    const before = sysRoomText(S.sysroom[id]);
+    S.sysroom[id] = room || null;
+    if (sysRoomText(room) !== before) waiting.forEach((f) => f());
+  });
   return S.sysroom[id] || null;
 }
 // The player's own system's table, for the desktop and Big Picture alike. The core sends every
@@ -2085,10 +2109,10 @@ function sysReqTable(r, room) {
   const cols = [
     { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
     { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
-    { label: t('Your PC'), cell: (k) => yours[k] || '', pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
+    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
   ].filter((c) => c.on);
   const rows = keys.map((k) => ({
-    label: SYSREQ_LABELS[k] ? t(SYSREQ_LABELS[k]) : k,
+    label: Object.prototype.hasOwnProperty.call(SYSREQ_LABELS, k) ? t(SYSREQ_LABELS[k]) : k,
     cells: cols.map((c) => c.cell(k)),
     pills: cols.map((c) => c.pills(k)),
   }));

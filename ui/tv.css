@@ -1359,6 +1359,10 @@ body.light .tv-badge.soon{color:#1a1400}
 .sr-grid.tv .sr-h.you{color:var(--acc,#34F2E8);border-radius:14px 14px 0 0}
 .sr-grid.tv .sr-v.you.end{border-radius:0 0 14px 14px}
 .tv-sr-notes{margin:18px 0 0;padding:14px 18px;border-radius:14px;background:rgba(var(--tvinkrgb,244,248,252),.04);border:1px solid rgba(var(--tvinkrgb,244,248,252),.1);font-size:18px;line-height:1.5;color:var(--tvmuted,#a7b3c4);white-space:pre-line;overflow-wrap:anywhere}
+/* Big Picture has no pointer for the tooltip with the whole text, so nothing is cut here. */
+.sr-grid.tv .sr-v>span{display:block;-webkit-line-clamp:unset;overflow:visible}
+.tv-sysreq+.tv-sysreq{margin-top:18px}
+.tv-sysreq>.tv-sr-notes:first-child{margin:0;padding:0;background:none;border:0}
 
 /* ===== Older web engines ===================================================================
    An Android phone, TV box or emulator can have a web engine from before 2023, which can't mix

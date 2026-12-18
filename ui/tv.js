@@ -2233,7 +2233,11 @@
     if (!tb && !r.notes) return '';
     const forOs = tb && r.yours ? `<span class="tv-sr-os">${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
     const notes = r.notes ? `<p class="tv-sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
-    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3><div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}${notes}</div></section>`;
+    // The table and the notes are each a stop for the controller, so neither is taller than the
+    // screen can show at once.
+    const table = tb ? `<div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}</div>` : '';
+    const notesPanel = notes ? `<div class="tv-panel tv-sysreq" data-f data-key="g-sysreq-notes">${notes}</div>` : '';
+    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3>${table}${notesPanel}</section>`;
   }
 
   function pageGame(id) {

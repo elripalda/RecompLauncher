@@ -10,22 +10,24 @@ const constOf = (name) => app.match(new RegExp(`^const ${name} = [^]*?;$`, 'm'))
 // The System requirements card out of app.js, with the core's answer (system_requirements) given
 // as already read. Other calls (install_room) are counted and answered with `room`. The pills' words
 // (pillName, tested in system-needs.test.cjs) come along.
-function load(answer, room = null) {
+// `answer` is what the core gives for a call: by default `room` for every call.
+function load(answer, room = null, reply = () => Promise.resolve(room)) {
   const start = app.indexOf('S.sysreq = {};');
   const end = app.indexOf('const parseSize');
   assert.ok(start >= 0 && end > start);
-  const S = { library: {}, view: 'game', arg: 'g' };
+  const S = { library: {}, settings: {}, view: 'game', arg: 'g' };
   const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const tf = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
-  const fmtB = (b) => `${Math.round(b / 1073741824)} GB`;
+  // Like the launcher's: nothing for zero.
+  const fmtB = (b) => (b ? `${Math.round(b / 1073741824)} GB` : '');
   const calls = [];
-  const invoke = (cmd) => { calls.push(cmd); return Promise.resolve(room); };
+  const invoke = (cmd) => { calls.push(cmd); return reply(cmd); };
   const names = [constOf('GRAPHICS_NAMES'), constOf('WINDOWS_RELEASES'), fnOf('windowsName'), fnOf('graphicsName'), fnOf('pillName')].join('\n');
-  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
-    `${names}\n${app.slice(start, end)} return { sysReqCard, sysReqTable };`);
-  const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
+  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'SIZE_UNITS', 'fmtNum', 'byId', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
+    `${names}\n${app.slice(start, end)} return { sysReqCard, sysReqTable, sysReqGrid, sysReqOf, sysRoomOf, sysRoomText };`);
+  const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, ['{n} B'], String, () => null, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
     invoke, () => {});
-  S.sysreq['g@'] = answer;
+  if (answer !== undefined) S.sysreq['g@@'] = answer;
   return Object.assign(out, { S, calls });
 }
 const line = (key, text) => ({ key, text });
@@ -214,4 +216,82 @@ test("Your PC is tinted with the theme's accent, not a fixed colour", () => {
   assert.match(appCss, /\.sr-h\.you\{color:var\(--cyan\)/);
   assert.match(tvCss, /\.sr-grid\.tv>\.you\{background:color-mix\(in srgb,var\(--acc/);
   assert.doesNotMatch(appCss + tvCss, /body\.light[^{]*\.sr-/);
+});
+
+test('a full drive shows no free space, not nothing', () => {
+  assert.equal(load(null).sysRoomText({ free: 0, drive: 'D:' }), '0 B free on D:');
+});
+
+test("a developer's own key named like a built-in one keeps its name", () => {
+  const r = { systems: [shared([line('constructor', 'A good one')])], yours: '', pc: { os: 'Windows 11' } };
+  const tb = load(r).sysReqTable(r);
+  assert.equal(tb.rows[0].label, 'constructor');
+  assert.deepEqual(tb.rows[0].cells, ['A good one', '']);
+});
+
+test('everyone waiting on the requirements is drawn again when they come', async () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {} };
+  const card = load(undefined, null, () => Promise.resolve(r));
+  let desktop = 0, bigPicture = 0;
+  card.sysReqOf('g', () => desktop++);
+  card.sysReqOf('g', () => bigPicture++);
+  await settle();
+  assert.deepEqual([desktop, bigPicture], [1, 1]);
+  assert.equal(card.calls.filter((c) => c === 'system_requirements').length, 1);
+});
+
+test('a read that failed is asked for again', async () => {
+  const card = load(undefined, null, () => Promise.reject(new Error('busy')));
+  card.sysReqOf('g', () => {});
+  await settle();
+  card.sysReqOf('g', () => {});
+  assert.equal(card.calls.filter((c) => c === 'system_requirements').length, 2);
+});
+
+test('the requirements are read again when Change Build swaps Linux for Windows at the same release', () => {
+  const card = load(undefined, null, () => new Promise(() => {}));
+  card.S.library.g = { tag: 'v1', asset: 'game-linux.zip', proton: false };
+  card.sysReqOf('g', () => {});
+  card.S.library.g = { tag: 'v1', asset: 'game-windows.zip', proton: true };
+  card.sysReqOf('g', () => {});
+  assert.equal(card.calls.filter((c) => c === 'system_requirements').length, 2);
+});
+
+// Big Picture's block, run from tv.js with the desktop's table and grid.
+function tvBlock(r) {
+  const body = tv.match(/^ {2}function tvSysReq\(a\) \{[^]*?^ {2}\}/m)[0];
+  const card = load(r);
+  const TV = { on: true, view: 'game', arg: 'g' };
+  const make = new Function('TV', 'draw', 'sysReqOf', 'sysReqTable', 'sysRoomOf', 'sysReqGrid', 'esc', 't', 'OS_NAME', `${body}\nreturn tvSysReq;`);
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  return make(TV, () => {}, card.sysReqOf, card.sysReqTable, () => null, card.sysReqGrid, esc, (s) => s, { windows: 'Windows' })({ id: 'g' });
+}
+
+test('Big Picture shows nothing for a game that gives nothing', () => {
+  assert.equal(tvBlock(null), '');
+});
+
+test('Big Picture shows the lines and a pill in its table', () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, pills: [pill('cpu', 'avx2', '', false)] };
+  const html = tvBlock(r);
+  assert.match(html, /class="sr-grid tv/);
+  assert.match(html, /8 GB/);
+  assert.match(html, /AVX2/);
+});
+
+test("Big Picture's notes are a stop of their own, apart from the table", () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, notes: 'Beta minimums.' };
+  const html = tvBlock(r);
+  assert.equal((html.match(/data-f/g) || []).length, 2);
+  assert.match(html, /data-key="g-sysreq-notes"><p class="tv-sr-notes" dir="auto">Beta minimums\.<\/p>/);
+});
+
+test('Big Picture shows notes alone when there is no table', () => {
+  const html = tvBlock({ systems: [], yours: '', pc: {}, notes: 'Beta minimums.' });
+  assert.doesNotMatch(html, /sr-grid/);
+  assert.match(html, /Beta minimums\./);
+});
+
+test("Big Picture doesn't cut the text: it has no pointer for the tooltip", () => {
+  assert.match(tvCss, /\.sr-grid\.tv \.sr-v>span\{display:block;-webkit-line-clamp:unset/);
 });
