@@ -3664,6 +3664,10 @@ function relState(id, inst, list, x) {
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
   if (S.jobs[id] || S.running.has(id)) return '';
   const btn = (label, main) => `<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
+  // The update the page's own Update button installs: the tab takes the player to that button, so
+  // an update always starts one way (asked about a crashing release, waiting for another build).
+  const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
+  if (pageUpdate) return `<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
   if (info && info.offered === x.tag_name) return btn(t('Update'), true);
   const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
   const li = list.indexOf(x);
@@ -3786,6 +3790,16 @@ function relDrawer(id, inst, list, x, n, latest) {
   const chev = `<button type="button" class="rel-chev" data-act="rel" tabindex="-1" aria-hidden="true">${CHEV_D}</button>`;
   return `<div class="rel${open ? ' open' : ''}" data-key="${esc(key)}"><div class="rel-h">${head}<span class="rel-act">${relState(id, inst, list, x)}</span>${chev}</div>
     <div class="rel-body"${open ? '' : ' inert'}><div class="rel-in"><div class="md">${notes}</div></div></div></div>`;
+}
+// The Updates tab's Update: the page's own Update button, scrolled to, lit for a moment and focused,
+// so Enter or a click there starts it.
+function toPageUpdate() {
+  const button = $('.gp-acts [data-act="install"]');
+  if (!button) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  button.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+  button.classList.remove('upd-flash'); void button.offsetWidth; button.classList.add('upd-flash');
+  button.focus({ preventScroll: true });
 }
 // Opening or closing a drawer only flips its class, so the slide plays and the page stays put.
 function toggleRel(el) {
@@ -10833,6 +10847,7 @@ async function act(el, e) {
       if (first) first.focus({ preventScroll: true });
       return;
     }
+    case 'to-update': return toPageUpdate();
     case 'addlib': return addToLibrary(id);
     case 'libview': {
       const wide = !libWide();

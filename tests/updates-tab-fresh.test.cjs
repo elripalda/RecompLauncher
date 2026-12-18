@@ -67,6 +67,15 @@ test('an update the update check found shows in the tab with its notes', async (
   assert.match(drawer(html, 'v0.1.12'), /Faster loading\./);
 });
 
+test('the update found goes to the page\'s own Update button', async () => {
+  const { S, disk, tab } = updatesTab();
+  disk.list = newer;
+  S.updates[id] = 'v0.1.12';
+  await tab();
+  const html = await tab();
+  assert.match(drawer(html, 'v0.1.12'), /data-act="to-update"/);
+});
+
 test('a list that changed on disk is read again', async () => {
   const { S, disk, tab } = updatesTab();
   await tab();
