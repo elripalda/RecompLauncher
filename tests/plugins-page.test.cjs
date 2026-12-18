@@ -62,7 +62,11 @@ test('a plugin is uninstalled with the red bin', () => {
 test('Install From File is in For Developers, above Making a Plugin, and not by the Plugins heading', () => {
   const html = settings().draw();
   const dev = section(html, 'For Developers');
-  assert.ok(dev.indexOf('data-act="plug-add"') < dev.indexOf('Making a Plugin'));
+  const fromFile = dev.indexOf('data-act="plug-add"');
+  const guide = dev.indexOf('Making a Plugin');
+  assert.ok(fromFile >= 0, 'Install From File is missing');
+  assert.ok(guide >= 0, 'Making a Plugin is missing');
+  assert.ok(fromFile < guide);
   assert.doesNotMatch(section(html, 'Plugins'), /plug-add/);
 });
 
