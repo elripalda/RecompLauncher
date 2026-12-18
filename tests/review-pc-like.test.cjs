@@ -17,7 +17,7 @@ const base = () => ({ esc: (s) => String(s), t: (s) => s, tf: (s) => s, N_: (s) 
 
 function desktopItem() {
   const c = vm.createContext(base());
-  const src = [line(app, 'RUN_WORD'), line(app, 'REP_SYS'), fn(app, 'repSys'), line(app, 'REP_LONG'), fn(app, 'devReplies'), line(app, 'viaPx'), fn(app, 'repItem')].join('\n');
+  const src = [line(app, 'RUN_WORD'), line(app, 'REP_SYS'), fn(app, 'repSys'), line(app, 'REP_CHECK'), fn(app, 'repFixed'), line(app, 'REP_LONG'), fn(app, 'devReplies'), line(app, 'viaPx'), fn(app, 'repItem')].join('\n');
   vm.runInContext(`${src}\nglobalThis.item = repItem;`, c);
   return c.item;
 }
