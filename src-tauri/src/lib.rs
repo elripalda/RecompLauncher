@@ -16948,6 +16948,21 @@ mod prepare_env_tests {
         assert!(cleared.is_empty());
     }
 
+    /// Minimized, then opened again (setupModal and tvSetup call setup_begin), then Set Up: the
+    /// run belongs to the window it started under, so its refusal empties the row there.
+    #[test]
+    fn a_refusal_in_a_window_opened_again_after_a_minimize_empties_its_row() {
+        let rid = "refused-restored-test";
+        open_window(rid);
+        super::window_closed(rid);
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let shown = super::with_pending(rid, kept_with_update());
+        super::window_closed(rid);
+        assert!(!shown.setup_inputs.contains_key("update"));
+    }
+
     /// A setup started with no Easy Setup window (a build after an update) has no picks to clear.
     #[test]
     fn a_refusal_without_a_window_leaves_the_kept_update() {
