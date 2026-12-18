@@ -1126,8 +1126,9 @@ async function finishSwitch(id) {
   if (r.result === 'copied') { savesChanged(id); toast(tf('Your saves from {old} are here now.', words)); }
   if (r.result === 'kept') toast(tf('{name} already has saves of its own, so they\'re kept. A copy of {old}\'s saves is kept with its backups.', words));
   // The new shortcuts are made before the old ones go (move_shortcuts): if that fails, both stay.
+  // Old ones that couldn't be deleted keep the switch: the next start tries them again.
   try { await invoke('move_shortcuts', { from, to: id }); } catch (e) {
-    await setSwitch(id, null);
+    if (!String(e && e.message ? e.message : e).startsWith('SHORTCUTS_LEFT|')) await setSwitch(id, null);
     toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + errText(e), true);
     return true;
   }

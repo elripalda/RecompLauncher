@@ -3028,21 +3028,19 @@ async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usi
     let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
         .await
         .map_err(|e| Error::Msg(e.to_string()))??;
-    {
-        let mut l = st.lib.lock().unwrap();
-        l.shortcuts.remove(&from);
-        l.note_shortcuts(&to, &moved.new);
-        // Old ones that couldn't be deleted: uninstalling the old version tries again.
-        if !moved.left.is_empty() {
-            l.note_shortcuts(&from, &moved.left);
-        }
-    }
+    let all_gone = st.lib.lock().unwrap().note_moved_shortcuts(&from, &to, &moved.new, &moved.left);
     st.save();
     trail::note(format!("Shortcuts: {} of {from}'s moved to {to}, {} left", moved.new.len(), moved.left.len()));
+    // An old one still there would point at a version that's gone if its uninstall can't delete
+    // it either: the old version stays, and the next start tries the ones left again.
+    if !all_gone {
+        return Err(Error::Msg(format!("SHORTCUTS_LEFT|{OLD_SHORTCUTS_STAY}")));
+    }
     Ok(moved.new.len())
 }
 
 const GAMES_SHORTCUTS_STAY: &str = "The launcher made shortcuts for its games, and those can't move to another version.";
+const OLD_SHORTCUTS_STAY: &str = "Some of the old version's shortcuts couldn't be deleted.";
 
 /// Switching completely: the play time of the version switched from (kept when it was
 /// uninstalled) counts for the new one, as Move to It keeps it for a replaced listing.

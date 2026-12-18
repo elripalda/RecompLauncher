@@ -3994,5 +3994,6 @@
  "Cloud Save Not Checked": "Η αποθήκευση στο cloud δεν ελέγχθηκε",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Η μετάβαση από το {old} στο {name} περιμένει μέχρι να ελεγχθεί η αποθήκευση του {name} στο cloud, ώστε να μη χαθεί μια αποθήκευσή του από άλλο PC. Ξεκίνα ξανά το {name} όταν υπάρχει πρόσβαση στις αποθηκεύσεις στο cloud.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Το {old} δεν μπόρεσε να απεγκατασταθεί ακόμα, οπότε η μετάβαση ολοκληρώνεται την επόμενη φορά που θα ξεκινήσεις το {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Ο launcher έφτιαξε συντομεύσεις για τα παιχνίδια του, και αυτές δεν μπορούν να μεταφερθούν σε άλλη έκδοση."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Ο launcher έφτιαξε συντομεύσεις για τα παιχνίδια του, και αυτές δεν μπορούν να μεταφερθούν σε άλλη έκδοση.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Ορισμένες συντομεύσεις της παλιάς έκδοσης δεν μπόρεσαν να διαγραφούν."
 }

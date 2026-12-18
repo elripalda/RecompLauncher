@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Bulut kaydı kontrol edilmedi",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "{old} sürümünden {name} sürümüne geçiş, başka bir bilgisayardan gelen {name} kaydı kaçırılmasın diye {name} bulut kaydı kontrol edilene kadar bekler. Bulut kayıtlarına ulaşılabildiğinde {name} oyununu yeniden başlat.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} henüz kaldırılamadı, bu yüzden geçiş {name} oyununu bir sonraki başlatışında tamamlanır.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Başlatıcı oyunları için kısayollar oluşturdu ve bunlar başka bir sürüme taşınamaz."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Başlatıcı oyunları için kısayollar oluşturdu ve bunlar başka bir sürüme taşınamaz.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Eski sürümün bazı kısayolları silinemedi."
 }

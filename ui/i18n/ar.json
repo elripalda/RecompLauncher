@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "لم يتم التحقق من الحفظ السحابي",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "ينتظر التبديل من {old} إلى {name} حتى يتم التحقق من الحفظ السحابي لـ {name}، حتى لا يضيع حفظ له من جهاز كمبيوتر آخر. شغّل {name} مرة أخرى عندما يمكن الوصول إلى الحفظ السحابي.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "تعذّر إلغاء تثبيت {old} حتى الآن، لذا يكتمل التبديل في المرة القادمة التي تشغّل فيها {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "أنشأ المشغّل اختصارات لألعابه، ولا يمكن نقلها إلى إصدار آخر."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "أنشأ المشغّل اختصارات لألعابه، ولا يمكن نقلها إلى إصدار آخر.",
+ "Some of the old version's shortcuts couldn't be deleted.": "تعذّر حذف بعض اختصارات الإصدار القديم."
 }

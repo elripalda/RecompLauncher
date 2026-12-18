@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Dados guardados na nuvem não verificados",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "A mudança de {old} para {name} espera até os dados guardados na nuvem de {name} serem verificados, para não perder dados dele de outro PC. Abre {name} outra vez quando for possível aceder aos dados guardados na nuvem.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Ainda não foi possível desinstalar {old}, por isso a mudança termina da próxima vez que iniciares {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "O launcher criou atalhos para os jogos dele, e esses não podem passar para outra versão."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "O launcher criou atalhos para os jogos dele, e esses não podem passar para outra versão.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Não foi possível eliminar alguns atalhos da versão antiga."
 }

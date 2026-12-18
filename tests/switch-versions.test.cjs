@@ -230,6 +230,20 @@ test('cloud saves that could not be checked: Keep Both plays it and keeps the ol
   assert.equal(pending(c), undefined);
 });
 
+test('an old shortcut that can not be deleted keeps the old version and the switch', async () => {
+  const c = switching({ saves_switch: { result: 'nothing' }, move_shortcuts: new Error('SHORTCUTS_LEFT|Some of the old version\'s shortcuts couldn\'t be deleted.') });
+  assert.equal(await c.beforePlay('longshot'), true);
+  assert.ok(!commands(c).includes('uninstall'));
+  assert.equal(pending(c), 'hookshot');
+  assert.ok(c.toasts.some(([s, bad]) => bad && s === 'Hookshot stays installed: its shortcuts couldn\'t move to Longshot. Some of the old version\'s shortcuts couldn\'t be deleted.'));
+});
+
+test('shortcuts that can not be made end the switch and keep the old version', async () => {
+  const c = switching({ saves_switch: { result: 'nothing' }, move_shortcuts: new Error('The new shortcuts didn\'t show up, so the old ones stay.') });
+  assert.equal(await c.beforePlay('longshot'), true);
+  assert.equal(pending(c), undefined);
+});
+
 test('the switch waits while the old version is running', async () => {
   const c = switching({});
   c.S.running.add('hookshot');
@@ -254,6 +268,7 @@ test('every new text is in every language', () => {
     'Switching from {old} to {name} waits until {name}\'s cloud save has been checked, so a save of it from another PC isn\'t missed. Start {name} again once cloud saves can be reached.',
     '{old} couldn\'t be uninstalled yet, so switching finishes the next time you start {name}.',
     'The launcher made shortcuts for its games, and those can\'t move to another version.',
+    'Some of the old version\'s shortcuts couldn\'t be deleted.',
   ];
   const dir = path.join(__dirname, '../ui/i18n');
   const overlays = ['en-GB.json', 'fr-CA.json'];

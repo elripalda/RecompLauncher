@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Simpanan cloud belum diperiksa",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Peralihan dari {old} ke {name} menunggu sampai simpanan cloud {name} diperiksa, agar simpanannya dari PC lain tidak terlewat. Mulai {name} lagi saat simpanan cloud bisa dijangkau.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} belum bisa dicopot, jadi peralihan selesai saat kamu memulai {name} berikutnya.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher membuat pintasan untuk game-gamenya, dan pintasan itu tidak bisa dipindahkan ke versi lain."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher membuat pintasan untuk game-gamenya, dan pintasan itu tidak bisa dipindahkan ke versi lain.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Beberapa pintasan versi lama tidak bisa dihapus."
 }

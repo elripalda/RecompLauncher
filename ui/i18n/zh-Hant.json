@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "尚未檢查雲端存檔",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "從 {old} 切換到 {name} 會等到 {name} 的雲端存檔檢查完畢，以免錯過來自其他電腦的 {name} 存檔。能連上雲端存檔時，請再次啟動 {name}。",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} 暫時無法解除安裝，因此會在你下次啟動 {name} 時完成切換。",
- "The launcher made shortcuts for its games, and those can't move to another version.": "啟動器為其中的遊戲建立了捷徑，這些捷徑無法移到另一個版本。"
+ "The launcher made shortcuts for its games, and those can't move to another version.": "啟動器為其中的遊戲建立了捷徑，這些捷徑無法移到另一個版本。",
+ "Some of the old version's shortcuts couldn't be deleted.": "舊版本的部分捷徑無法刪除。"
 }

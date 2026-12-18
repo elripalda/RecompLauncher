@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Nie sprawdzono zapisu w chmurze",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Przejście z {old} na {name} czeka, aż zapis {name} w chmurze zostanie sprawdzony, aby nie przeoczyć jego zapisu z innego komputera. Uruchom {name} ponownie, gdy zapisy w chmurze będą dostępne.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Nie udało się jeszcze odinstalować {old}, więc przejście zakończy się przy następnym uruchomieniu {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher utworzył skróty do swoich gier i nie można ich przenieść do innej wersji."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher utworzył skróty do swoich gier i nie można ich przenieść do innej wersji.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Nie udało się usunąć niektórych skrótów starej wersji."
 }

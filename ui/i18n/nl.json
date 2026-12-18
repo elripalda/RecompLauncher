@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Cloudopslag niet gecontroleerd",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Overstappen van {old} naar {name} wacht tot de cloudopslag van {name} is gecontroleerd, zodat een opslag ervan van een andere pc niet wordt gemist. Start {name} opnieuw zodra de cloudopslag bereikbaar is.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} kon nog niet worden verwijderd, dus het overstappen wordt afgerond de volgende keer dat je {name} start.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "De launcher heeft snelkoppelingen voor de games gemaakt, en die kunnen niet naar een andere versie."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "De launcher heeft snelkoppelingen voor de games gemaakt, en die kunnen niet naar een andere versie.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Sommige snelkoppelingen van de oude versie konden niet worden verwijderd."
 }

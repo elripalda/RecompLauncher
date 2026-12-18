@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Облачное сохранение не проверено",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Переход с {old} на {name} ждёт, пока облачное сохранение {name} не будет проверено, чтобы не упустить его сохранение с другого ПК. Запустите {name} снова, когда облачные сохранения станут доступны.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Пока не удалось удалить {old}, поэтому переход завершится при следующем запуске {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Лаунчер создал ярлыки для его игр, и их нельзя перенести на другую версию."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Лаунчер создал ярлыки для его игр, и их нельзя перенести на другую версию.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Не удалось удалить некоторые ярлыки старой версии."
 }

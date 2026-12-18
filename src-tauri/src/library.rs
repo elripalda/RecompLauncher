@@ -665,6 +665,19 @@ impl Library {
         Some(self.shortcuts.get(id).cloned().unwrap_or_default())
     }
 
+    /// Shortcuts moved from one version to another: the new ones are the new version's, and old
+    /// ones that couldn't be deleted (`left`) stay the old version's, so uninstalling it tries
+    /// again. -> whether every old one went.
+    pub fn note_moved_shortcuts(&mut self, from: &str, to: &str, new: &[crate::shortcuts::Made], left: &[crate::shortcuts::Made]) -> bool {
+        self.shortcuts.remove(from);
+        self.note_shortcuts(to, new);
+        if left.is_empty() {
+            return true;
+        }
+        self.note_shortcuts(from, left);
+        false
+    }
+
     /// The shortcuts the launcher made for a game and for each of its games, no longer kept.
     pub fn take_shortcuts(&mut self, id: &str) -> Vec<crate::shortcuts::Made> {
         self.shortcut_ids(id).iter().flat_map(|k| self.shortcuts.remove(k).unwrap_or_default()).collect()
@@ -1484,6 +1497,25 @@ mod tests {
         let mut l = Library::default();
         l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
         assert_eq!(l.shortcuts_to_move("hookshot"), Some(vec![shortcut("/d/Hookshot.desktop", false)]));
+    }
+
+    #[test]
+    fn moved_shortcuts_become_the_new_versions() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert!(l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], &[]));
+        assert_eq!(l.shortcuts.get("hookshot"), None);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
+    }
+
+    #[test]
+    fn an_old_shortcut_left_behind_stays_the_old_versions() {
+        let mut l = Library::default();
+        let stuck = shortcut("/d/Hookshot.desktop", false);
+        l.note_shortcuts("hookshot", &[stuck.clone(), shortcut("/m/Hookshot.desktop", true)]);
+        assert!(!l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], std::slice::from_ref(&stuck)));
+        assert_eq!(l.shortcuts["hookshot"], vec![stuck]);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
     }
 
     #[test]

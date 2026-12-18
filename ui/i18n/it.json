@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "Salvataggio cloud non controllato",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Il passaggio da {old} a {name} attende che il salvataggio cloud di {name} sia controllato, così un suo salvataggio da un altro PC non va perso. Avvia di nuovo {name} quando i salvataggi cloud sono raggiungibili.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Non è stato ancora possibile disinstallare {old}, quindi il passaggio si completa la prossima volta che avvii {name}.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "Il launcher ha creato collegamenti per i suoi giochi, e questi non possono passare a un’altra versione."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Il launcher ha creato collegamenti per i suoi giochi, e questi non possono passare a un’altra versione.",
+ "Some of the old version's shortcuts couldn't be deleted.": "Non è stato possibile eliminare alcuni collegamenti della versione precedente."
 }

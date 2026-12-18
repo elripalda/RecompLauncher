@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "クラウドセーブを確認できていません",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "{old} から {name} への切り替えは、別の PC からの {name} のセーブを見逃さないよう、{name} のクラウドセーブを確認できるまで待ちます。クラウドセーブに接続できるようになったら、もう一度 {name} を起動してください。",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} はまだアンインストールできなかったため、次に {name} を起動したときに切り替えを完了します。",
- "The launcher made shortcuts for its games, and those can't move to another version.": "ランチャーがこのゲームの各タイトル用にショートカットを作成しているため、それらは別のバージョンに移せません。"
+ "The launcher made shortcuts for its games, and those can't move to another version.": "ランチャーがこのゲームの各タイトル用にショートカットを作成しているため、それらは別のバージョンに移せません。",
+ "Some of the old version's shortcuts couldn't be deleted.": "古いバージョンのショートカットの一部を削除できませんでした。"
 }

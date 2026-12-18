@@ -4245,5 +4245,6 @@
  "Cloud Save Not Checked": "클라우드 저장 데이터를 확인하지 못함",
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "{old}에서 {name}(으)로의 전환은 다른 PC에서 온 {name}의 저장 데이터를 놓치지 않도록 {name}의 클라우드 저장 데이터를 확인할 때까지 기다립니다. 클라우드 저장 데이터에 연결할 수 있을 때 {name}을(를) 다시 시작하세요.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old}을(를) 아직 제거하지 못해서, 다음에 {name}을(를) 시작할 때 전환이 완료됩니다.",
- "The launcher made shortcuts for its games, and those can't move to another version.": "런처가 이 게임들의 바로 가기를 만들었고, 그 바로 가기는 다른 버전으로 옮길 수 없습니다."
+ "The launcher made shortcuts for its games, and those can't move to another version.": "런처가 이 게임들의 바로 가기를 만들었고, 그 바로 가기는 다른 버전으로 옮길 수 없습니다.",
+ "Some of the old version's shortcuts couldn't be deleted.": "이전 버전의 바로 가기 일부를 삭제하지 못했습니다."
 }
