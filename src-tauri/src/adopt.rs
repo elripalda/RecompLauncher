@@ -935,7 +935,7 @@ pub(crate) fn move_listing_in(st: &App, cat: &Value, from: &str, to: &str) -> Re
         if let Some(x) = l.installed.get_mut(&to) {
             *x = next.clone();
         }
-        l.save(&st.dir)?;
+        st.save_held(&l)?;
     }
     crate::trail::note(format!("Moved {from} to its new listing {to}{}", if same { "" } else { " (its new release installs next)" }));
     Ok(serde_json::json!({ "id": to, "reinstall": !same, "game": next }))
@@ -1041,7 +1041,7 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     if let Some(art) = l.arts.remove(old) { l.arts.insert(new.clone(), art); }
     l.seen_versions.remove(old);
     crate::rename_id(&mut l.settings.ui, old, &new);
-    if let Err(err) = l.save(&st.dir) {
+    if let Err(err) = st.save_held(&l) {
         *l = before;
         for (from, to) in moved.iter().rev() { let _ = std::fs::rename(to, from); }
         return Err(err.into());

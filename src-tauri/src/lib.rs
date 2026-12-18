@@ -287,13 +287,27 @@ pub struct App {
 }
 
 /// Saving library.json: why it failed the last time, while it can't be saved, and whether the task
-/// that tries again is running. Its own locks, never taken while the library is.
+/// that tries again is running. Its own locks: `written` may be taken while the library's is held,
+/// never the other way round.
 #[derive(Default)]
 pub(crate) struct SaveState {
     error: Mutex<Option<String>>,
     retrying: AtomicBool,
     /// Failures so far, each counted once: the window says each one once (`n` in its notice).
     failures: AtomicU64,
+    /// Each copy of the library taken to be saved gets the next number, while the library's lock is
+    /// held, so a copy with a higher number has every change one with a lower number has.
+    taken: AtomicU64,
+    /// The newest copy written or tried. Held while writing, so copies go to disk one at a time.
+    written: Mutex<Written>,
+}
+
+/// The newest copy of the library that went to disk or failed to (`n` of SaveState::taken), and
+/// why it failed.
+#[derive(Default)]
+struct Written {
+    n: u64,
+    failed: Option<String>,
 }
 
 impl App {
@@ -305,8 +319,34 @@ impl App {
     /// save is said once, from here, for every command: the window's notice (library-unsaved), and
     /// a task that tries again until it works.
     fn try_save(&self) -> std::io::Result<()> {
-        let l = self.lib.lock().unwrap().clone();
+        let (l, n) = {
+            let l = self.lib.lock().unwrap();
+            (l.clone(), self.saving.taken.fetch_add(1, Ordering::SeqCst) + 1)
+        };
+        self.write(&l, n)
+    }
+
+    /// try_save for a caller that holds the library's lock (`l`): one that undoes its change when
+    /// it can't be saved.
+    fn save_held(&self, l: &library::Library) -> std::io::Result<()> {
+        let n = self.saving.taken.fetch_add(1, Ordering::SeqCst) + 1;
+        self.write(l, n)
+    }
+
+    /// Writes copy `n` of the library, unless a newer one went first: that one has this one's
+    /// changes, so an older copy never takes the place of a newer one on disk, and only the newest
+    /// copy's outcome counts (a retry that took its copy before a newer save failed can't say it
+    /// was saved).
+    fn write(&self, l: &library::Library, n: u64) -> std::io::Result<()> {
+        let mut written = self.saving.written.lock().unwrap();
+        if n <= written.n {
+            return match &written.failed {
+                None => Ok(()),
+                Some(why) => Err(std::io::Error::other(why.clone())),
+            };
+        }
         let saved = l.save(&self.dir);
+        *written = Written { n, failed: saved.as_ref().err().map(ToString::to_string) };
         // Not read at start: saving is refused on purpose, and libraryUnreadNotice says why.
         if l.unread {
             return saved;
@@ -341,8 +381,11 @@ impl App {
 
     /// What the window says while the library can't be saved, and where it is. Null when it can.
     fn unsaved_notice(&self) -> Value {
-        let error = self.saving.error.lock().unwrap().clone();
-        error.map(|e| json!({ "error": e, "file": self.dir.join("library.json"), "n": self.saving.failures.load(Ordering::SeqCst) })).unwrap_or(Value::Null)
+        // The number is read under the error's lock, which newly_unsaved holds while it counts, so
+        // the two belong together.
+        let error = self.saving.error.lock().unwrap();
+        let n = self.saving.failures.load(Ordering::SeqCst);
+        error.as_ref().map(|e| json!({ "error": e, "file": self.dir.join("library.json"), "n": n })).unwrap_or(Value::Null)
     }
 
     /// True when no retry task runs yet, and this one is it.
@@ -3467,7 +3510,7 @@ fn dlss_set(st: State<'_, App>, id: String, input: String, on: bool) -> Res<()> 
             g.input_stamps.remove(&input);
         }
     }
-    l.save(&st.dir)?;
+    st.save_held(&l)?;
     Ok(())
 }
 
@@ -11336,7 +11379,7 @@ fn save_settings(st: State<'_, App>, settings: Settings) -> Res<()> {
     ech::set_mode(&l.settings.hide_name);
     saves::use_chosen_device(&l.settings.ui);
     let discord_now = l.settings.discord;
-    l.save(&st.dir)?;
+    st.save_held(&l)?;
     usage::forget_unshared(&st.dir, &l.settings);
     // A library added or taken off the list: the backups of the games in it go where they belong
     // now (into the library, or the launcher's folder), each checked before the old one goes.
@@ -11361,7 +11404,7 @@ fn set_start_at_login(st: State<'_, App>, on: bool) -> Res<bool> {
     let now = autostart::set(on, &st.dir).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
     l.settings.start_at_login = now;
-    l.save(&st.dir)?;
+    st.save_held(&l)?;
     Ok(now)
 }
 
@@ -11405,7 +11448,7 @@ fn set_proxy(st: State<'_, App>, mode: String, url: String, user: String, pass: 
     l.settings.proxy_url = url.trim().to_string();
     l.settings.proxy_user = user;
     l.settings.proxy_pass = if pass.is_empty() { String::new() } else { secret::seal(&pass).unwrap_or_default() };
-    l.save(&st.dir)?;
+    st.save_held(&l)?;
     Ok(json!({ "shown": net::proxy_shown(), "has_pass": !l.settings.proxy_pass.is_empty() }))
 }
 
@@ -11435,7 +11478,7 @@ fn saves_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> {
     {
         let mut l = st.lib.lock().unwrap();
         l.settings.save_dir = to.clone();
-        l.save(&st.dir)?;
+        st.save_held(&l)?;
     }
     trail::note(format!("Saves: copies go to {} now ({moved} folders moved)", if to.is_some() { "the player's folder" } else { "each game's library" }));
     Ok(json!({ "path": cloud::shown_root(&st), "custom": to.is_some(), "moved": moved }))
@@ -11483,7 +11526,7 @@ fn screenshots_set_root(st: State<'_, App>, path: Option<String>) -> Res<Value> 
         let mut l = st.lib.lock().unwrap();
         let was = l.settings.screenshots_dir.clone();
         l.settings.screenshots_dir = to.clone();
-        if let Err(e) = l.save(&st.dir) {
+        if let Err(e) = st.save_held(&l) {
             l.settings.screenshots_dir = was;
             return Err(e.into());
         }
@@ -11607,7 +11650,7 @@ fn reset_settings(st: State<'_, App>, what: String) -> Res<Settings> {
         _ => return Err(Error::Msg("Nothing to reset.".into())),
     }
     ech::set_mode(&l.settings.hide_name);
-    l.save(&st.dir)?;
+    st.save_held(&l)?;
     Ok(l.settings.clone())
 }
 
@@ -15296,6 +15339,54 @@ mod tests {
         assert!(st.try_save().is_ok());
         assert!(st.saving.error.lock().unwrap().is_none());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Whether the library.json saved in `d` has the tray's notification as told.
+    fn saved_tray_told(d: &Path) -> bool {
+        let saved: Value = serde_json::from_slice(&std::fs::read(d.join("library.json")).unwrap()).unwrap();
+        saved["settings"]["tray_told"] == Value::Bool(true)
+    }
+
+    /// A copy of the library taken to be saved now, with its number, to be written later.
+    fn copy_for_later(st: &App) -> (Library, u64) {
+        let l = st.lib.lock().unwrap();
+        (l.clone(), st.saving.taken.fetch_add(1, Ordering::SeqCst) + 1)
+    }
+
+    #[test]
+    fn an_older_copy_never_takes_the_place_of_a_newer_one_on_disk() {
+        let d = std::env::temp_dir().join(format!("rl-unsaved-order-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let st = app_in(&d, Library::default());
+        let (old, n) = copy_for_later(&st);
+        st.lib.lock().unwrap().settings.tray_told = true;
+        st.try_save().unwrap();
+        assert!(st.write(&old, n).is_ok());
+        assert!(saved_tray_told(&d));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_older_copy_that_saves_after_a_newer_one_failed_leaves_the_failure() {
+        let (d, st) = cant_save("older");
+        let (old, n) = copy_for_later(&st);
+        assert!(st.try_save().is_err());
+        can_save_again(&d);
+        assert!(st.write(&old, n).is_err());
+        assert!(st.saving.error.lock().unwrap().is_some());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_made_while_holding_the_library_is_noted_when_it_fails() {
+        let (d, st) = cant_save("held");
+        {
+            let l = st.lib.lock().unwrap();
+            assert!(st.save_held(&l).is_err());
+        }
+        assert!(!st.unsaved_notice().is_null());
+        let _ = std::fs::remove_file(&d);
     }
 
     #[test]
