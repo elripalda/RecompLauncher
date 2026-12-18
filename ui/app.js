@@ -7294,6 +7294,13 @@ async function checkUpdates(loud, byButton) {
     S.updInfo = {};
     S.updLookedAt = Date.now();
   } catch (e) { if (loud && !byButton) fail(e); return false; }
+  // A check the player asked for fetched the games list again in the core: the window reads it, so
+  // the game's page names the release it found (Latest version) without a restart.
+  if (loud) {
+    const was = S.cat;
+    await loadCatalog(false);
+    if (anotherList(was, S.cat)) await loadEasy(true);
+  }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);

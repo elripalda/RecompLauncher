@@ -21,7 +21,7 @@ function checking(automatic = true) {
   const c = vm.createContext({
     S, updateCheckRevision: 0, invoke: () => pending, window: {},
     document: { body: { classList: { contains: () => false } } },
-    holdUpdates() {}, renderSide() {}, render() {}, toast() {},
+    holdUpdates() {}, renderSide() {}, render() {}, toast() {}, async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
     updatingLine: () => '', readyLine: () => '', badVersion: () => false,
     byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => automatic,
     updateGame: (id) => { starts.push(id); }, fail: (error) => { throw error; },

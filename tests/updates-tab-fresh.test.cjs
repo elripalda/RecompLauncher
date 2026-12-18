@@ -107,3 +107,29 @@ test('a list that can\'t be read keeps the releases it had and says so', async (
   assert.match(html, /Can&#39;t reach GitHub right now\./);
   assert.match(drawer(html, 'v0.1.11'), /First race\./);
 });
+
+// The production update check, with the core's answer and the window's helpers given by the test.
+// It records each time the window reads the games list.
+function updateCheck() {
+  const read = [];
+  const c = vm.createContext({
+    S: { library: {}, settings: {}, updates: {}, running: new Set(), jobs: {}, uninstalling: new Set(), view: 'downloads' },
+    invoke: async () => ({}), window: {}, document: { body: { classList: { contains: () => false } } },
+    stillChecked: () => true, holdUpdates: () => {}, renderSide: () => {}, render: () => {}, fail: () => {}, toast: () => {},
+    loadCatalog: async (force) => { read.push(force); }, anotherList: () => false, loadEasy: async () => {},
+  });
+  vm.runInContext(`let updateCheckRevision = 0;\n${fn('checkUpdates')}`, c);
+  return { c, read };
+}
+
+test('a check the player asked for reads the games list it fetched', async () => {
+  const { c, read } = updateCheck();
+  await c.checkUpdates(true, true);
+  assert.deepEqual(read, [false]);
+});
+
+test('a check on its own leaves the games list to its own news', async () => {
+  const { c, read } = updateCheck();
+  await c.checkUpdates(false);
+  assert.deepEqual(read, []);
+});
