@@ -321,6 +321,49 @@ pub async fn list(http: &reqwest::Client, dir: &Path, community: &str) -> Result
     }
 }
 
+/// One row of All stores: a mod from one of a game's two stores, as that store lists it.
+#[derive(Debug, Clone, Serialize)]
+pub struct Listed {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ts: Option<Pkg>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gb: Option<crate::gamebanana::Mod>,
+}
+
+/// What a row is sorted by: its place in its own store's most popular order, from (rank + 1) /
+/// (count + 1) so that a store with few mods doesn't put its last ones above a bigger store's
+/// middle; Thunderstore first on a tie (0); and when it last changed (0: not known).
+struct Sorted {
+    place: f64,
+    store: u8,
+    date: u64,
+    row: Listed,
+}
+
+/// Both stores' mods in one list. `sort` "new": the most recently changed first, a mod with no
+/// date last. Anything else: most popular first, each store keeping its own order.
+pub fn all_stores(ts: &[Pkg], gb: &[crate::gamebanana::Mod], sort: &str) -> Vec<Listed> {
+    let mut ts: Vec<&Pkg> = ts.iter().collect();
+    ts.sort_by(|a, b| b.downloads.cmp(&a.downloads));
+    let place = |rank: usize, count: usize| (rank + 1) as f64 / (count + 1) as f64;
+    let from_ts = ts.iter().enumerate().map(|(i, p)| Sorted { place: place(i, ts.len()), store: 0, date: secs_of(&p.updated), row: Listed { ts: Some((*p).clone()), gb: None } });
+    // GameBanana's list comes in its own most downloaded order already.
+    let from_gb = gb.iter().enumerate().map(|(i, m)| Sorted { place: place(i, gb.len()), store: 1, date: m.updated, row: Listed { ts: None, gb: Some(m.clone()) } });
+    let mut all: Vec<Sorted> = from_ts.chain(from_gb).collect();
+    let popular = |a: &Sorted, b: &Sorted| a.place.total_cmp(&b.place).then(a.store.cmp(&b.store));
+    if sort == "new" {
+        all.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| popular(a, b)));
+    } else {
+        all.sort_by(popular);
+    }
+    all.into_iter().map(|s| s.row).collect()
+}
+
+/// Seconds since 1970 for a date as Thunderstore writes it, or 0.
+fn secs_of(date: &str) -> u64 {
+    chrono::DateTime::parse_from_rfc3339(date).map(|d| d.timestamp().max(0) as u64).unwrap_or(0)
+}
+
 /// The files of a mod's zip that go in the mods folder: mods, texture packs, and the native
 /// library for this system. Anything else (readme, icon, manifest) stays out.
 fn wanted(name: &str) -> bool {
@@ -1349,5 +1392,45 @@ mod tests {
         let (game, dir, old) = with_cool("by-hand");
         std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
         assert!(still_there(vec![old], &game, Some(&dir)).is_empty());
+    }
+
+    /// A Thunderstore mod with this many downloads, last changed on this date.
+    fn ts_mod(name: &str, downloads: u64, updated: &str) -> Pkg {
+        Pkg { full: format!("A-{name}"), name: name.into(), owner: "A".into(), desc: String::new(), icon: String::new(), version: "1.0.0".into(), url: String::new(), page: String::new(), downloads, rating: 0, updated: updated.into(), size: 0, deps: vec![], categories: vec![], versions: vec![], dep_versions: vec![] }
+    }
+
+    /// A GameBanana mod, last changed at this second.
+    fn gb_mod(id: u64, name: &str, updated: u64) -> crate::gamebanana::Mod {
+        crate::gamebanana::Mod { id, name: name.into(), author: "B".into(), image: String::new(), likes: 0, views: 0, updated, category: String::new(), page: String::new() }
+    }
+
+    /// The names in an All stores list, in its order.
+    fn names(rows: &[Listed]) -> Vec<String> {
+        let name = |r: &Listed| r.ts.as_ref().map(|p| p.name.clone()).or_else(|| r.gb.as_ref().map(|m| m.name.clone())).unwrap_or_default();
+        rows.iter().map(name).collect()
+    }
+
+    #[test]
+    fn a_store_with_two_mods_keeps_its_second_one_below_a_big_stores_middle() {
+        let ts: Vec<Pkg> = (0..100).map(|i| ts_mod(&format!("T{i:03}"), 1000 - i, "")).collect();
+        let gb = vec![gb_mod(1, "G1", 0), gb_mod(2, "G2", 0)];
+        let order = names(&all_stores(&ts, &gb, "popular"));
+        let at = |n: &str| order.iter().position(|x| x == n).unwrap();
+        // G2's place is (1 + 1) / (2 + 1), 0.667: Thunderstore's 67th, at 67/101, comes before it, and its 68th, at 68/101, after.
+        assert!(at("T066") < at("G2") && at("G2") < at("T067"), "{order:?}");
+    }
+
+    #[test]
+    fn two_mods_with_the_same_place_put_thunderstore_first() {
+        let order = names(&all_stores(&[ts_mod("Zed", 5, "")], &[gb_mod(1, "Abe", 0)], "popular"));
+        assert_eq!(order, ["Zed", "Abe"]);
+    }
+
+    #[test]
+    fn newest_goes_by_the_date_each_store_gives_and_a_mod_with_no_date_comes_last() {
+        let ts = [ts_mod("Old", 9, "2024-01-01T00:00:00.000Z"), ts_mod("NoDate", 8, ""), ts_mod("New", 7, "2026-06-01T12:00:00Z")];
+        // 2025-01-01, between the two dated Thunderstore mods.
+        let gb = [gb_mod(1, "Mid", 1_735_689_600)];
+        assert_eq!(names(&all_stores(&ts, &gb, "new")), ["New", "Mid", "Old", "NoDate"]);
     }
 }
