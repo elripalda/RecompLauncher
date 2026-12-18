@@ -1986,7 +1986,10 @@ function readyRows(a) {
   if (S.os === 'android') return rows;
   rows.push(...systemRows(su, pc));
   if (pc.vulkan != null) rows.push({ k: t('Graphics (Vulkan)'), v: pc.vulkan, d: pc.vulkan ? t('Your graphics driver has it') : t('Update your graphics driver to get it'), fix: pc.vulkan ? '' : `<button type="button" class="btn sm" data-act="url" data-url="https://www.vulkan.org/tools#download-these-essential-development-tools">${esc(t('How'))}</button>` });
-  if (S.os !== 'macos' && (a.origin === 'x360' || (a.requires && a.requires.avx2))) rows.push({ k: t('Processor (AVX2)'), v: !!pc.avx2, d: pc.avx2 ? t('Your processor has it') : a.origin === 'x360' ? t('Xbox 360 recomps need a processor from 2013 or later') : t('It needs a processor from 2013 or later'), fix: '' });
+  // Only when its listing asks for AVX2: guessing it from the console showed a red X on recomps
+  // that run on AVX alone.
+  const wantsAvx2 = !!(a.requires && a.requires.avx2);
+  if (S.os !== 'macos' && wantsAvx2) rows.push({ k: t('Processor (AVX2)'), v: !!pc.avx2, d: pc.avx2 ? t('Your processor has it') : t('It needs a processor from 2013 or later'), fix: '' });
   // What a setup that builds or runs scripts needs (its listing's "requires" flags: build_tools,
   // clang, python).
   const needs = new Set(Object.keys(a.requires || {}).filter((k) => a.requires[k] === true));
@@ -3013,7 +3016,8 @@ function pageGame(id) {
   const wall = packWall(a);
   return `<div class="gp${a.hero || a.cover || wall.length ? '' : ' noart'}" data-gp="${esc(id)}">
     <div class="gp-amb">${pic(thumbOf(a.cover || wall[0], 160))}</div>
-    <div class="gp-hero">${wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160)}</div>` : pic(a.hero || a.cover)}<button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
+    <div class="gp-backbar"><button type="button" class="btn glass gp-back" data-act="back">${CHEV_L}${esc(t('Back'))}</button></div>
+    <div class="gp-hero">${wall.length ? `<div class="gp-wall" aria-hidden="true">${wallTiles(wall, 32, 160)}</div>` : pic(a.hero || a.cover)}</div>
     <div class="gp-top"><div class="gp-cover">${wall.length ? `<div class="gp-four" aria-hidden="true">${wallTiles(wall, 4, tileThumb())}</div>` : pic(thumbOf(a.cover))}</div>
       <div class="gp-name">${kick ? `<span class="kick">${con ? window.dropIcon('c:' + a.origin) : ''}${esc(kick)}</span>` : ''}<h1 class="${a.name.length > 34 ? 'long' : ''}">${esc(a.name)}</h1></div>
       <div class="gp-title">${gameTitle(a, id)}</div>
@@ -6796,7 +6800,7 @@ function pageSettings() {
         ${pc.vkbasalt != null ? `<div class="set-row"><div class="k"><b>vkBasalt</b><span>${esc(t('Draws shaders over games on Linux. It comes from your distro\'s packages, usually as vkbasalt.'))}</span></div>${ok(pc.vkbasalt)}</div>` : ''}
         ${pc.proton != null ? `<div class="set-row"><div class="k"><b>Proton${pc.proton ? ' · ' + esc(pc.proton) : ''}</b><span>${esc(t('Plays recomps that only have a Windows version. Steam\'s Proton, GE-Proton, umu-launcher or Wine.'))}</span></div>${ok(!!pc.proton)}</div>` : ''}
         ${pc.proton ? `<div class="set-row"><div class="k"><b>${esc(t('Wine Tools'))}</b><span>${esc(t('Winetricks and installers for the Wine prefix every Windows game here shares, for when a game says something is missing.'))}</span></div><button type="button" class="btn sm" data-act="wine-tools">${esc(t('Open'))}</button></div>` : ''}
-        ${S.os === 'macos' ? '' : `<div class="set-row"><div class="k"><b>AVX2</b><span>${esc(t('Some Xbox 360 recomps need a processor from 2013 or later.'))}</span></div>${ok(pc.avx2)}</div>`}`) : group(t('Your PC'), `<p class="set-empty">${esc(t('Loading…'))}</p>`);
+        ${S.os === 'macos' ? '' : `<div class="set-row"><div class="k"><b>AVX2</b><span>${esc(t('Some recomps need a processor from 2013 or later.'))}</span></div>${ok(pc.avx2)}</div>`}`) : group(t('Your PC'), `<p class="set-empty">${esc(t('Loading…'))}</p>`);
       break;
     case 'changelog':
       body = changelogPage();
