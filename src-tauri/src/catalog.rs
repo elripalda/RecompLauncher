@@ -1536,14 +1536,26 @@ mod tests {
         assert_eq!(r.assets.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["Game-Windows.zip", "Game-Any.zip"]);
         assert_eq!(r.assets[0].digest.as_deref(), Some(format!("sha256:{sha}").as_str()));
         assert!(super::backup_release_from(&serde_json::json!({ "version": "v1", "files": [] }), "windows").is_none());
-        // The site sends the release's own tag beside its tidy version: installed under the tag, which
-        // the catalog, the project's file and our profile are pinned to.
-        let both = serde_json::json!({ "version": "1.3.1", "tag": "v1.3.1", "files": v["files"].clone() });
-        assert_eq!(super::backup_release_from(&both, "windows").unwrap().tag_name, "v1.3.1");
-        let blank = serde_json::json!({ "version": "1.3.1", "tag": " ", "files": v["files"].clone() });
-        assert_eq!(super::backup_release_from(&blank, "windows").unwrap().tag_name, "1.3.1");
         assert!(super::backup_on(&serde_json::json!({ "backup": true })));
         assert!(!super::backup_on(&serde_json::json!({})));
+    }
+
+    fn one_backup_file() -> serde_json::Value {
+        serde_json::json!([{ "name": "Game.zip", "os": "windows", "size": 1, "sha256": "a".repeat(64), "url": "https://recomplauncher.com/api/backup.php?id=x&f=1" }])
+    }
+
+    #[test]
+    fn a_backup_release_is_named_by_its_tag() {
+        // The site sends the release's own tag beside its tidy version: installed under the tag, which
+        // the catalog, the project's file and our profile are pinned to.
+        let both = serde_json::json!({ "version": "1.3.1", "tag": "v1.3.1", "files": one_backup_file() });
+        assert_eq!(super::backup_release_from(&both, "windows").unwrap().tag_name, "v1.3.1");
+    }
+
+    #[test]
+    fn a_backup_release_without_a_tag_is_named_by_its_version() {
+        let blank = serde_json::json!({ "version": "1.3.1", "tag": " ", "files": one_backup_file() });
+        assert_eq!(super::backup_release_from(&blank, "windows").unwrap().tag_name, "1.3.1");
     }
 
     #[test]

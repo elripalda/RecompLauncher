@@ -3855,24 +3855,45 @@ mod tests {
         assert!(find(Path::new(""), "", &moved, crate::assets::os_now()).is_none());
     }
 
-    #[test]
-    fn a_release_saved_without_its_v_still_gets_what_is_pinned_to_it() {
-        // LARP from the RecompLauncher backup: installed as 1.3.1, the catalog and ours say v1.3.1.
+    // LARP from the RecompLauncher backup: installed as 1.3.1, the catalog and ours say v1.3.1.
+    fn larp_entry() -> Value {
         let start = serde_json::json!({ "program": ["bin/larp.exe"], "args": ["run", "--execute"] });
-        let e = serde_json::json!({ "tag": "v1.3.1", "ours": { "tag": "v1.3.1", "profile": { "format": 1, "start": start } } });
-        let p = find(Path::new(""), "1.3.1", &e, "windows").unwrap();
-        assert_eq!((p.origin, p.start.as_ref().map(|s| s.args.clone())), (Origin::Ours, Some(vec!["run".to_string(), "--execute".to_string()])));
+        serde_json::json!({ "tag": "v1.3.1", "ours": { "tag": "v1.3.1", "profile": { "format": 1, "start": start } } })
+    }
+
+    fn larp_args() -> Option<Vec<String>> {
+        Some(vec!["run".to_string(), "--execute".to_string()])
+    }
+
+    #[test]
+    fn a_release_saved_without_its_v_gets_ours_pinned_to_it() {
+        let p = find(Path::new(""), "1.3.1", &larp_entry(), "windows").unwrap();
+        assert_eq!((p.origin, p.start.map(|s| s.args)), (Origin::Ours, larp_args()));
+    }
+
+    #[test]
+    fn an_install_saved_without_its_v_gets_ours_pinned_to_it() {
         let g = crate::library::Installed { id: "larp".into(), tag: "1.3.1".into(), ..Default::default() };
-        assert_eq!(find_for(&g, &e).map(|p| p.origin), Some(Origin::Ours));
-        // Kept for when a newer release is out, and still used then.
-        let kept = copies_to_keep(&g, &e).unwrap();
+        assert_eq!(find_for(&g, &larp_entry()).map(|p| p.origin), Some(Origin::Ours));
+    }
+
+    #[test]
+    fn an_install_saved_without_its_v_keeps_ours_for_when_a_newer_release_is_out() {
+        let g = crate::library::Installed { id: "larp".into(), tag: "1.3.1".into(), ..Default::default() };
+        let kept = copies_to_keep(&g, &larp_entry()).unwrap();
         assert_eq!(kept.ours_file.as_ref().and_then(|o| o["tag"].as_str()), Some("v1.3.1"));
         let g = crate::library::Installed { ours_file: kept.ours_file, ..g };
         let newer = serde_json::json!({ "tag": "v1.4", "ours": { "tag": "v1.4", "profile": { "format": 1, "start": { "program": ["other.exe"] } } } });
-        assert_eq!(find_for(&g, &newer).and_then(|p| p.start).map(|s| s.args), Some(vec!["run".to_string(), "--execute".to_string()]));
-        // Another release is still another release.
-        assert!(find(Path::new(""), "1.3.0", &e, "windows").is_none());
-        // The project's own file in the catalog, for the release it was read from, too.
+        assert_eq!(find_for(&g, &newer).and_then(|p| p.start).map(|s| s.args), larp_args());
+    }
+
+    #[test]
+    fn another_release_without_a_v_is_still_another_release() {
+        assert!(find(Path::new(""), "1.3.0", &larp_entry(), "windows").is_none());
+    }
+
+    #[test]
+    fn a_release_saved_without_its_v_gets_the_projects_own_file_from_the_catalog() {
         let theirs = serde_json::json!({ "tag": "v2", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
         assert_eq!(find(Path::new(""), "2", &theirs, "windows").map(|p| p.origin), Some(Origin::Release));
     }
