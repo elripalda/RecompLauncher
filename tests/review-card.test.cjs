@@ -32,10 +32,9 @@ test('reviewed already, the card\'s button is Edit Your Review', () => {
 
 test('the card keeps the score to one line, and the rows for each answer are in All Reviews', () => {
   const card = fn(app, 'runsCard');
-  assert.match(card, /\$\{runsLine\(rep\)\}/);
+  assert.match(card, /\$\{runsLine\(a\.id\)\}/);
   assert.doesNotMatch(card, /runRows|runsSummary/);
-  assert.match(fn(app, 'runsLine'), /\$\{runBar\(sc\.r\)\}<\/div>`;/);
-  assert.match(fn(app, 'reviewsModal'), /\$\{runsSummary\(rep, pickV, only\)\}/);
+  assert.match(fn(app, 'reviewsModal'), /\$\{runsSummary\(rep, sc, pickV, only\)\}/);
 });
 
 test('in All Reviews a row narrows the list, and one nobody gave can\'t be picked', () => {
@@ -128,7 +127,7 @@ const MINE = { app: 'karpur', verdict: 'runs', note: 'Smooth', version: 'v0.4.0'
 const OTHER = { verdict: 'issues', note: 'Crackles', version: 'v0.4.0', specs: 'PC2' };
 
 test('a deleted review stays out of a cached list, and its answer counts one less', () => {
-  const S = { reports: { karpur: { counts: { runs: 5, issues: 1 }, items: [Object.assign({}, MINE), OTHER] } }, runCounts: { karpur: { runs: 5, issues: 1 } }, latestCounts: {} };
+  const S = { reports: { karpur: { counts: { runs: 5, issues: 1 }, items: [Object.assign({}, MINE), OTHER] } }, runCounts: { karpur: { runs: 5, issues: 1 } } };
   const c = goneKit(S);
   c.goneReview('karpur', MINE);
   assert.equal(S.reports.karpur.items.length, 1);
@@ -144,7 +143,7 @@ test('a deleted review stays out of a cached list, and its answer counts one les
 });
 
 test('a fresh list without the deleted review ends the hiding', () => {
-  const S = { reports: { karpur: { counts: { runs: 5 }, items: [Object.assign({}, MINE)] } }, runCounts: {}, latestCounts: {} };
+  const S = { reports: { karpur: { counts: { runs: 5 }, items: [Object.assign({}, MINE)] } }, runCounts: {} };
   const c = goneKit(S);
   c.goneReview('karpur', MINE);
   const fresh = c.keepGoneOut('karpur', { counts: { runs: 4 }, items: [OTHER] });
@@ -152,27 +151,8 @@ test('a fresh list without the deleted review ends the hiding', () => {
   assert.equal(c.reviewGone('karpur'), null);
 });
 
-test('All Reviews\' score and rows follow the version chip', () => {
-  const c = vm.createContext({});
-  vm.runInContext(`${fn(app, 'scoreFor')}\nglobalThis.scoreFor = scoreFor;`, c);
-  const all = { n: 2329 }, cur = { n: 579 };
-  const sc = { r: cur, cur: true, v: 'v3.2.0', all };
-  assert.equal(c.scoreFor(sc, true).r, cur);
-  assert.equal(c.scoreFor(sc, true).cur, true);
-  assert.equal(c.scoreFor(sc, false).r, all);
-  assert.equal(c.scoreFor(sc, false).cur, false);
-});
-
-test('This Version with too few reviews for the page\'s score still shows that version\'s rows', () => {
-  const c = vm.createContext({});
-  vm.runInContext(`${fn(app, 'scoreFor')}\nglobalThis.scoreFor = scoreFor;`, c);
-  const all = { n: 40 }, few = { n: 2 };
-  assert.equal(c.scoreFor({ r: all, cur: false, v: 'v2', l: few, all }, true).r, few);
-  assert.equal(c.scoreFor({ r: all, cur: false, v: '', l: null, all }, true).r, all);
-});
-
 test('All Reviews opens on the reviews the page\'s score is from, and redraws the score with the chip', () => {
   const m = fn(app, 'reviewsModal');
-  assert.match(m, /only = sc\.cur;/);
-  assert.match(m, /\$\('\.rva-top', s\)\.innerHTML = `\$\{runsSummary\(rep, pickV, only\)\}/);
+  assert.match(m, /only = !!\(sc && sc\.version\);/);
+  assert.match(m, /\$\('\.rva-top', s\)\.innerHTML = `\$\{runsSummary\(rep, sc, pickV, only\)\}/);
 });

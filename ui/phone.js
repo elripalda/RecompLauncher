@@ -1683,7 +1683,10 @@
   // Games the website lists: one the player added from the phone's own apps has no reviews there.
   const reviewable = (a) => !!a && !a.soon && !a.custom && !ownApp(a.id) && !(S.library[a.id] && S.library[a.id].local);
   function revLoad(a, force) {
-    if (!reviewable(a) || (!force && S.reports[a.id] !== undefined)) return;
+    if (!reviewable(a)) return;
+    // The score comes with every game's (once an hour at most), as on the desktop's game page.
+    wantCounts();
+    if (!force && S.reports[a.id] !== undefined) return;
     loadReports(a.id, force).then(soon);
   }
   // Reviews with words in them first, each kept in the order they came in: from PCs like this one,
@@ -1697,14 +1700,15 @@
     const like = x.like_this_pc ? `<span class="ph-tag acc">${esc(t('PC Like Yours'))}</span>` : '';
     return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}${like}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
-  // The score as an app store has it: this version's once three or more said, else every version's.
-  // This version's says every version's beside it, as the game page on a PC does: its count and
-  // score differ from All Reviews' and the Versions list's, which are every version's.
-  function revScore(rep) {
-    const sc = scoreOf(rep.counts, rep.latest), r = sc.r, p = r.pct('runs');
-    const what = sc.cur ? tf('This version ({v})', { v: sc.v }) : t('say it plays great');
+  // The site's player score as the game page on a PC has it (scoreNow): what it's from, the other
+  // score beside it and where it's heading.
+  function revScore(id) {
+    const s = scoreNow(id);
+    if (!s) return '';
+    const r = runTally(s.verdicts);
     const bar = ['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('');
-    return `<div class="ph-revs"><b class="${rvTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="ph-col ph-grow"><span>${esc(what)}</span><small>${esc([tn(r.n, '1 review', '{n} reviews'), sc.cur ? tf('All versions: {pct}%', { pct: sc.all.pct('runs') }) : ''].filter(Boolean).join(' · '))}</small></div></div><div class="ph-revbar">${bar}</div>`;
+    const notes = [scoreSub(s), scoreTrend(s)].filter(Boolean).join(' · ');
+    return `<div class="ph-revs" title="${esc(scoreTip(s))}"><b class="${rvTone(s.score)}">${esc(String(s.score))}</b><div class="ph-col ph-grow"><span>${esc(scoreFrom(s))}</span>${notes ? `<small>${esc(notes)}</small>` : ''}</div></div><div class="ph-revbar">${bar}</div>`;
   }
   function revSay(a) {
     if (!S.library[a.id]) return '';
@@ -1727,7 +1731,7 @@
       return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${own}<p class="ph-mut">${esc(why)}</p>${say ? `<div class="ph-row acts">${say}</div>` : ''}</div>`;
     }
     const more = items.length > 3 ? `<button type="button" class="ph-btn sec ph-press" data-act="rev-all" data-id="${id}" data-key="rall:${id}">${esc(tf('All {n} reviews', { n: fmtNum(all.n) }))}</button>` : '';
-    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(rep)}${own}${items.slice(0, 3).map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
+    return `<div class="ph-panel ph-rev" data-key="rev:${id}" data-f>${head}${revScore(a.id)}${own}${items.slice(0, 3).map(revItem).join('')}${say || more ? `<div class="ph-row acts">${say}${more}</div>` : ''}</div>`;
   }
   // Every review, narrowed to one answer by its chip.
   function revAllSheet(id, v) {
@@ -1739,7 +1743,7 @@
     const chip = (k, label, n) => `<button type="button" class="ph-chip ph-press${P.rvAll.v === k ? ' on' : ''}" data-act="rev-v" data-id="${esc(id)}" data-v="${k}"${n || !k ? '' : ' disabled'}>${esc(label)}${k ? ` · ${fmtNum(n)}` : ''}</button>`;
     const chips = chip('', t('All'), r.n) + chip('runs', t('Plays Great'), r.runs) + chip('issues', t('Has Problems'), r.issues) + chip('broken', t('Won\'t Run'), r.broken);
     const rest = r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(rep)}<div class="ph-chips ph-rvchips">${chips}</div>
+    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}${scoreNow(id) ? `<p class="ph-mut ph-revhow">${esc(t(SCORE_HOW))}</p>` : ''}<div class="ph-chips ph-rvchips">${chips}</div>
       <div class="ph-revl">${items.length ? items.map(revItem).join('') : `<p class="ph-mut">${esc(t('No reviews yet'))}</p>`}</div>${rest}
       ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}" style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
   }
@@ -3183,9 +3187,9 @@
     // On its page: what it's based on and who made it, with the play time in its own boxes below.
     const line = full ? [a.logo ? a.name : '', a.game ? tf('Based on {game}', { game: a.game }) : '', by].filter(Boolean).join(' · ')
       : [a.logo ? a.name : '', lib ? playedFor(lib) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
-    // The score players gave it, in a word: on Home and on its page.
-    const c = runTally((S.runCounts || {})[a.id]);
-    const score = c.n ? `<span class="ph-bpscore ${rvTone(c.pct('runs'))}">${esc(tf('{pct}% say it plays great', { pct: c.pct('runs') }))} · ${esc(tn(c.n, '1 review', '{n} reviews'))}</span>` : '';
+    // The player score on Home and on its page, as the desktop shows it (scoreNow).
+    const s = scoreNow(a.id);
+    const score = s ? `<span class="ph-bpscore ${rvTone(s.score)}" title="${esc(scoreTip(s))}">${esc([s.score, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;

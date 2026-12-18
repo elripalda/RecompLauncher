@@ -513,6 +513,8 @@ body.light .tv-brand svg,body.light .tv-wm,body.light .tv-about-l svg,body.light
 .tv-runs .k{font-size:14px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l{display:flex;align-items:baseline;justify-content:space-between;gap:14px}
 .tv-runs-l b{font-size:22px;color:#3ddc97}
+.tv-runs-l b.mid{color:#f5b53d}.tv-runs-l b.low{color:#ff6b6f}
+.tv-runs-how{margin:0;font-size:15px;line-height:1.35;color:var(--tvdim,#8f9cb0)}
 .tv-runs-l small{font-size:17px;color:var(--tvmuted,#a7b3c4)}
 .tv-runs.none b{font-size:19px;color:var(--tvsoft,#c9d3e0)}
 .tv-runs .rbar{height:12px}

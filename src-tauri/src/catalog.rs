@@ -660,17 +660,49 @@ pub async fn play_scores(http: &reqwest::Client, dir: &Path, force: bool) -> Res
     cached(http, &format!("{}/api/play.php?a=scores", base()), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
 }
 
-/// Of the scores, the release out now: id -> {version, runs, issues, broken}, for "This version".
-pub fn latest_counts(scores: &Value) -> Value {
+/// The one player score each recomp shows, as the site works it out (newer reports count more, a
+/// few lean toward the middle). It's the release out now's own once three or more of its players
+/// said and not every report is on it, else every version's. The window shows this as it is and
+/// works out no score itself: id -> {score, n, version, verdicts, all, cur, trend}, where `version`
+/// is "" for every version's, `all` and `cur` are the two scores it was picked from, and `trend` is
+/// the site's own word ("better", "worse") or null. A recomp with no score yet isn't in it.
+pub fn shown_scores(scores: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for (id, v) in scores.get("pc").and_then(Value::as_object).into_iter().flatten() {
-        if let Some(c) = v.get("cur").filter(|c| c.is_object()) {
-            let n = |k: &str| c.get("verdicts").and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
-            let version = c.get("version").and_then(Value::as_str).unwrap_or("");
-            out.insert(id.clone(), serde_json::json!({ "version": version, "runs": n("runs"), "issues": n("issues"), "broken": n("broken") }));
+        let site = score_part(v, "score", "");
+        if site.is_null() {
+            continue;
         }
+        let cur = v.get("cur").filter(|c| c.is_object()).map(|c| score_part(c, "score", c.get("version").and_then(Value::as_str).unwrap_or(""))).unwrap_or(Value::Null);
+        let all = score_part(v, "all", "");
+        let all = if all.is_null() { site.clone() } else { all };
+        let all_n = site["n"].as_u64().unwrap_or(0);
+        let cur_n = cur["n"].as_u64().unwrap_or(0);
+        let cur_named = cur["version"].as_str().is_some_and(|s| !s.is_empty());
+        let use_cur = cur_named && cur_n >= 3 && cur_n < all_n;
+        let mut shown = if use_cur { cur.clone() } else { site };
+        let trend = v.get("trend_word").and_then(Value::as_str).filter(|w| *w == "better" || *w == "worse");
+        if let Some(o) = shown.as_object_mut() {
+            o.insert("all".into(), all);
+            o.insert("cur".into(), cur);
+            o.insert("trend".into(), trend.map_or(Value::Null, |w| Value::String(w.into())));
+        }
+        out.insert(id.clone(), shown);
     }
     Value::Object(out)
+}
+
+/// One of the site's scores (a recomp's, or its release's) as {score, n, version, verdicts}; null
+/// when it has no score or nobody said.
+fn score_part(v: &Value, key: &str, version: &str) -> Value {
+    let Some(score) = v.get(key).and_then(Value::as_f64) else { return Value::Null };
+    let n = v.get("n").and_then(Value::as_u64).unwrap_or(0);
+    if n == 0 {
+        return Value::Null;
+    }
+    let said = |k: &str| v.get("verdicts").and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
+    let verdicts = serde_json::json!({ "runs": said("runs"), "issues": said("issues"), "broken": said("broken") });
+    serde_json::json!({ "score": score.round() as u64, "n": n, "version": version, "verdicts": verdicts })
 }
 
 /// Of the scores, the Steam Deck ones: id -> {score, n}.
@@ -2145,6 +2177,47 @@ mod tests {
         assert_eq!(cat["apps_min"][0]["android_needs"]["android"], "12");
         mark_fit(&mut cat, 34, &abis);
         assert!(cat["apps"][0].get("android_needs").is_none());
+    }
+
+    fn site_scores(game: Value) -> Value {
+        serde_json::json!({ "ok": true, "pc": { "g": game } })
+    }
+
+    #[test]
+    fn shown_score_is_the_release_out_nows_once_three_said() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21, "verdicts": { "runs": 16, "issues": 5, "broken": 0 } } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(90), Some(21), Some("1.2")));
+        assert_eq!(s["g"]["verdicts"], serde_json::json!({ "runs": 16, "issues": 5, "broken": 0 }));
+        assert_eq!((s["g"]["all"]["score"].as_u64(), s["g"]["all"]["n"].as_u64()), (Some(93), Some(170)));
+    }
+
+    #[test]
+    fn shown_score_is_every_versions_while_the_release_has_few() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 93, "all": 93, "n": 6, "verdicts": { "runs": 6 }, "cur": { "version": "0.0.9", "score": 95, "n": 1, "verdicts": { "runs": 1 } } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(93), Some(6), Some("")));
+        assert_eq!(s["g"]["cur"]["n"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn shown_score_names_no_version_when_every_report_is_on_it() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 99, "all": 99, "n": 5, "cur": { "version": "1.0", "score": 99, "n": 5 } })));
+        assert_eq!((s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(5), Some("")));
+    }
+
+    #[test]
+    fn a_recomp_without_a_score_or_reports_has_none() {
+        let s = shown_scores(&serde_json::json!({ "ok": true, "pc": { "a": { "score": null, "n": 0 }, "b": { "score": 70, "n": 0 }, "c": { "n": 4 } } }));
+        assert_eq!(s, serde_json::json!({}));
+    }
+
+    #[test]
+    fn shown_score_trend_is_the_sites_word_only() {
+        let word = |game: Value| shown_scores(&site_scores(game))["g"]["trend"].clone();
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "worse", "trend": 5 })), "worse");
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "better" })), "better");
+        // Before the site sends the word, its number says nothing.
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend": -12 })), Value::Null);
+        assert_eq!(word(serde_json::json!({ "score": 80, "n": 9, "trend_word": "sideways" })), Value::Null);
     }
 
     #[test]

@@ -3165,14 +3165,14 @@ function wantCounts() {
   setTimeout(() => loadCounts(), 0);
 }
 async function loadCounts(force) {
-  const before = JSON.stringify([S.runCounts || {}, S.deckScores || {}]);
-  const [rc, ds, lc] = await Promise.all([invoke('report_counts', { force: !!force }).catch(() => null), invoke('deck_scores', { force: !!force }).catch(() => null), invoke('latest_counts', { force: !!force }).catch(() => null)]);
+  const before = JSON.stringify([S.runCounts || {}, S.deckScores || {}, S.scores || {}]);
+  const [rc, ds, sc] = await Promise.all([invoke('report_counts', { force: !!force }).catch(() => null), invoke('deck_scores', { force: !!force }).catch(() => null), invoke('shown_scores', { force: !!force }).catch(() => null)]);
   S.runCounts = rc || S.runCounts || {};
   S.deckScores = ds || S.deckScores || {};
-  S.latestCounts = lc || S.latestCounts || {};
+  S.scores = sc || S.scores || {};
   keepGoneCounts();
   // Nothing new: the page stays as it is (no second draw of a long list).
-  if (JSON.stringify([S.runCounts, S.deckScores]) === before) return;
+  if (JSON.stringify([S.runCounts, S.deckScores, S.scores]) === before) return;
   if (S.view === 'game') refreshGame();
   else if (S.view === 'discover' && $('#dlist')) morphList($('#dlist'), discoverGrid());
   else if (S.view === 'home') render(true);
@@ -3202,12 +3202,10 @@ const lessOne = (c, at, v) => (c && at ? Object.assign({}, c, { [v]: Math.max(0,
 function goneReview(id, mine) {
   if (!mine) return;
   const rep = S.reports[id] && S.reports[id] !== 'loading' ? S.reports[id] : null;
-  const latest = (S.latestCounts || {})[id];
   (S.reviewGone || (S.reviewGone = {}))[id] = {
     until: Date.now() + GONE_MS, r: mine,
     // What the counts were with it in: anything fetched later counts it one less, at most.
-    at: { list: rep && rep.counts ? Object.assign({}, rep.counts) : null, listLatest: rep && rep.latest ? JSON.parse(JSON.stringify(rep.latest)) : null, all: Object.assign({}, (S.runCounts || {})[id] || {}),
-      latest: latest && verNorm(latest.version) === verNorm(mine.version) ? Object.assign({}, latest) : null },
+    at: { list: rep && rep.counts ? Object.assign({}, rep.counts) : null, all: Object.assign({}, (S.runCounts || {})[id] || {}) },
   };
   if (rep) S.reports[id] = keepGoneOut(id, rep);
   keepGoneCounts();
@@ -3219,20 +3217,13 @@ function keepGoneOut(id, rep) {
   const items = rep.items.filter((x) => !sameReview(x, g.r));
   // A fresh list without it: the website caught up, nothing left to hide.
   if (items.length === rep.items.length && !rep.offline) { delete S.reviewGone[id]; return rep; }
-  // This version's own counts too, when it's the version the review was about.
-  let latest = rep.latest;
-  if (latest && verNorm(latest.version) === verNorm(g.r.version)) {
-    const at = g.at.listLatest || latest;
-    latest = latest.counts ? Object.assign({}, latest, { counts: lessOne(latest.counts, at.counts || latest.counts, g.r.verdict) }) : lessOne(latest, at, g.r.verdict);
-  }
-  return Object.assign({}, rep, { items, latest, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
+  return Object.assign({}, rep, { items, counts: lessOne(rep.counts, g.at.list || rep.counts, g.r.verdict) });
 }
 function keepGoneCounts() {
   for (const id of Object.keys(S.reviewGone || {})) {
     const g = reviewGone(id);
     if (!g) continue;
     if (S.runCounts && S.runCounts[id]) S.runCounts[id] = lessOne(S.runCounts[id], g.at.all, g.r.verdict);
-    if (g.at.latest && S.latestCounts && S.latestCounts[id] && verNorm(S.latestCounts[id].version) === verNorm(g.r.version)) S.latestCounts[id] = lessOne(S.latestCounts[id], g.at.latest, g.r.verdict);
   }
 }
 Object.assign(window, { goneReview, reviewGone });
@@ -3244,17 +3235,22 @@ function runTally(c) {
 }
 // A version as players and the site write it, to tell whether two are the same ("v0.1.1" = "0.1.1").
 const verNorm = (v) => String(v || '').trim().toLowerCase().replace(/^version\s*/, '').replace(/^v(?=\d)/, '');
-const verShown = (v) => (verNorm(v) ? 'v' + verNorm(v) : '');
-// The score to show: the release out now once 3 or more of its players said, like an app store;
-// else every report, with how many the new release has so far.
-function scoreOf(all, latest) {
-  const r = runTally(all), l = latest ? runTally(latest.counts || latest) : null, v = latest ? verShown(latest.version) : '';
-  if (l && v && l.n >= 3) return { r: l, cur: true, v, all: r };
-  return { r, cur: false, v, l, all: r };
-}
+// A version as the score names it: "v1.2.2", and a name that isn't a number ("snes-unify") as it is.
+const verShown = (v) => { const n = verNorm(v); return /^\d/.test(n) ? 'v' + n : n; };
+// The player score a game shows, as the core has it from the site (catalog::shown_scores): the
+// release out now's once 3 or more of its players said, else every version's. The window works out
+// no score of its own. Null while there's none, which shows as no reviews.
+const scoreNow = (id) => { const s = (S.scores || {})[id]; return s && s.n > 0 && Number.isFinite(s.score) ? s : null; };
+// What the score is from: how many reviews, and its version when it's that release's own.
+const scoreFrom = (s) => [tn(s.n, '1 review', '{n} reviews'), verShown(s.version)].filter(Boolean).join(' · ');
+// How the site works the score out, in the score's tooltip (and under it where there's no pointer).
+const SCORE_HOW = N_('Newer reviews count more. With only a few reviews, the score leans toward the middle until more come in. Versions with no reviews don\'t count.');
+const scoreTip = (s) => `${s.score} · ${scoreFrom(s)}\n${t(SCORE_HOW)}`;
+// Where the score is heading, only in the site's own word.
+const scoreTrend = (s) => (s.trend === 'better' ? t('Getting better lately') : s.trend === 'worse' ? t('Getting worse lately') : '');
 const runBar = (r) => `<div class="rbar" aria-hidden="true">${['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('')}</div>`;
-// Enough players said it plays great: five reports or more, most of them good.
-const playsGreat = (a) => { const r = runTally((S.runCounts || {})[a.id]); return r.n >= 5 && r.pct('runs') >= 70; };
+// Enough players said it plays great: five reports or more, and a score of 80 or more (as Great on Deck).
+const playsGreat = (a) => { const s = scoreNow(a.id); return !!s && s.n >= 5 && s.score >= 80; };
 // Great on Deck: three or more Steam Deck players, and a score of 80 or more.
 const greatOnDeck = (a) => { const d = a && (S.deckScores || {})[a.id]; return !!d && Number(d.n) >= 3 && Number(d.score) >= 80; };
 const onHandheld = () => !!(S.deck || (S.handheld && S.os === 'linux'));
@@ -3325,13 +3321,11 @@ async function closeNote(id) {
 window.notesShown = notesShown;
 window.closeNote = closeNote;
 window.httpsOnly = httpsOnly;
-// The small score beside a version's name: how many say it plays great.
+// The small score beside a version's name, with what it's from.
 function runScore(id) {
-  const sc = scoreOf((S.runCounts || {})[id], (S.latestCounts || {})[id]), r = sc.r;
-  if (!r.n) return '';
-  const p = r.pct('runs');
-  const which = sc.cur ? tf('This version ({v})', { v: sc.v }) : t('All versions');
-  return `<span class="vscore ${p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low'}" title="${esc(`${which}: ${tf('{pct}% plays great', { pct: p })} · ${tn(r.n, '1 review', '{n} reviews')}`)}">${esc(tf('{pct}%', { pct: p }))}</span>`;
+  const s = scoreNow(id);
+  if (!s) return '';
+  return `<span class="vscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}"><b>${esc(String(s.score))}</b> · ${esc(scoreFrom(s))}</span>`;
 }
 // A developer's answers under a player's report, marked Developer.
 function devReplies(x) {
@@ -3377,36 +3371,43 @@ function myReviewBlock(id) {
     ${m.note ? `<p class="rep-note" dir="auto">${esc(m.note)}</p>` : ''}${devReplies(m)}</div>`;
 }
 const scoreTone = (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low');
-// What the score is of, and the other score beside it: every version's when it's this version's,
-// else how far this version has got.
-function scoreSub(sc) {
-  if (sc.cur) return tf('All versions: {pct}%', { pct: sc.all.pct('runs') });
-  if (!(sc.v && sc.l)) return '';
-  return sc.l.n ? `${sc.v}: ${tn(sc.l.n, '1 review so far', '{n} reviews so far')}` : tf('{v}: no reviews yet', { v: sc.v });
+// The other score beside it: every version's when it's this release's own, else how far the
+// release out now has got.
+function scoreSub(s) {
+  if (s.version) return tf('All versions: {score}', { score: s.all.score });
+  const cur = s.cur && verShown(s.cur.version);
+  if (!cur || s.cur.n >= s.n) return '';
+  return `${cur}: ${tn(s.cur.n, '1 review so far', '{n} reviews so far')}`;
 }
-const scoreOfWhat = (sc) => (sc.cur ? tf('This version ({v})', { v: sc.v }) : t('say it plays great'));
-// On the game page the score takes one line: the number in its color, what it's of, and one bar
+// The score's number, in its color, with how it's worked out on hover.
+const scoreBig = (s) => `<b class="runs-pct ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc(String(s.score))}</b>`;
+// The lines under it: the other score, and where it's heading.
+function scoreNotes(s, tag) {
+  const sub = scoreSub(s), trend = scoreTrend(s);
+  return `${sub ? `<${tag} class="runs-sub">${esc(sub)}</${tag}>` : ''}${trend ? `<${tag} class="runs-sub rv-trend ${esc(s.trend)}">${esc(trend)}</${tag}>` : ''}`;
+}
+// On the game page the score takes one line: the number in its color, what it's from, and one bar
 // split by answer. The rows for each answer are in All Reviews.
-function runsLine(rep) {
-  const sc = scoreOf(rep.counts, rep.latest), p = sc.r.pct('runs'), sub = scoreSub(sc);
-  return `<div class="rv-line"><b class="runs-pct ${scoreTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><div class="rv-what"><span>${esc(scoreOfWhat(sc))}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${runBar(sc.r)}</div>`;
+function runsLine(id) {
+  const s = scoreNow(id);
+  if (!s) return '';
+  return `<div class="rv-line">${scoreBig(s)}<div class="rv-what"><span>${esc(scoreFrom(s))}</span>${scoreNotes(s, 'small')}</div>${runBar(runTally(s.verdicts))}</div>`;
 }
-// The score for All Reviews' chip: this version's reviews, or every version's. Without the chip's
-// say, the numbers and rows were this version's while All Versions was picked.
-function scoreFor(sc, only) {
-  const mine = sc.cur ? sc.r : sc.l;
-  if (only && mine) return { r: mine, cur: true, v: sc.v, all: sc.all };
-  return { r: sc.all, cur: false, v: sc.v, l: mine, all: sc.all };
+// The score for All Reviews' chip: the release out now's own, or every version's.
+function scoreFor(s, only) {
+  if (only && s.cur) return Object.assign({}, s.cur, { all: s.all, cur: s.cur, trend: s.trend });
+  if (only) return s;
+  return Object.assign({}, s.all, { version: '', all: s.all, cur: s.cur, trend: s.trend });
 }
 // In All Reviews: the score big, in its color, with the rows beside it, and how many played through Proton.
-function runsSummary(rep, pickV, only) {
-  const sc = scoreFor(scoreOf(rep.counts, rep.latest), only), r = sc.r, sub = scoreSub(sc);
+function runsSummary(rep, s, pickV, only) {
   // Reviews from Linux or a Steam Deck on a Windows build: played through Proton.
   const pxc = rep.proton_counts || (rep.items || []).filter(viaPx).reduce((c, x) => Object.assign(c, { [x.verdict]: (c[x.verdict] || 0) + 1 }), {});
   const px = runTally(pxc);
   const pxLine = px.n ? `<p class="rep-px">${esc(tf('Through Proton: {great} of {all} say it plays great', { great: fmtNum(px.runs), all: fmtNum(px.n) }))}</p>` : '';
-  const p = r.pct('runs');
-  return `<div class="rv-sum"><div class="rv-score"><b class="runs-pct ${scoreTone(p)}">${esc(tf('{pct}%', { pct: p }))}</b><span>${esc(scoreOfWhat(sc))}</span>${sub ? `<p class="runs-sub">${esc(sub)}</p>` : ''}</div>${runRows(r, pickV)}</div>${pxLine}`;
+  if (!s) return `<div class="rv-sum">${runRows(runTally(rep.counts), pickV)}</div>${pxLine}`;
+  const sc = scoreFor(s, only);
+  return `<div class="rv-sum"><div class="rv-score">${scoreBig(sc)}<span>${esc(scoreFrom(sc))}</span>${scoreNotes(sc, 'p')}</div>${runRows(runTally(sc.verdicts), pickV)}</div>${pxLine}`;
 }
 function runsCard(a) {
   if (a.soon || (S.library[a.id] && S.library[a.id].local)) return '';
@@ -3430,7 +3431,7 @@ function runsCard(a) {
   // down, are in All Reviews.
   const first = items.slice(0, 3).map(repItem).join('');
   return `<div class="card runs">${head(tn(all.n, '1 review', '{n} reviews'))}
-    ${runsLine(rep)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
+    ${runsLine(a.id)}${myReviewBlock(a.id)}${first ? `<div class="reps">${first}</div>` : ''}${acts}</div>`;
 }
 // All Reviews: every review the launcher gets for a project (the site sends the newest 60), in a
 // window over its page, with the rows and This Version to narrow them (the player's own review
@@ -3442,26 +3443,27 @@ function reviewsModal(id, verdict) {
   const a = byId(id) || {};
   // A review is about the project, so the window has its name, not the game's (Show Game Names).
   const name = (a._name !== undefined ? a._name : a.name) || id;
-  const sc = scoreOf(rep.counts, rep.latest), all = sc.all, items = rep.items;
-  // It opens on the reviews the game page's score is from: this version's, once it has enough.
-  let pickV = verdict || '', only = sc.cur;
+  const sc = scoreNow(id), all = runTally(rep.counts), items = rep.items;
+  const cur = sc && sc.cur ? sc.cur.version : '';
+  // It opens on the reviews the game page's score is from: the release out now's, once it has enough.
+  let pickV = verdict || '', only = !!(sc && sc.version);
   const list = () => {
-    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(sc.v)) && (!pickV || x.verdict === pickV));
+    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(cur)) && (!pickV || x.verdict === pickV));
     if (shown.length) return shown.map(repItem).join('');
     return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
   };
-  const chips = () => (sc.v ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
+  const chips = () => (cur ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
   const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
-    <div class="rva-top">${runsSummary(rep, pickV, only)}<div class="rva-chips">${chips()}</div></div>
+    <div class="rva-top">${runsSummary(rep, sc, pickV, only)}<div class="rva-chips">${chips()}</div></div>
     <div class="rva-list reps">${list()}</div>
     <div class="rva-foot">${restNote}<button type="button" class="btn" data-url="${esc(site)}">${esc(t('On recomplauncher.com'))}</button></div>`;
   const s = modal(html, (x) => {
     if (x.dataset.x === 'v') pickV = pickV === x.dataset.v ? '' : x.dataset.v;
     else if (x.dataset.x === 'only') only = !!x.dataset.on;
     else return;
-    $('.rva-top', s).innerHTML = `${runsSummary(rep, pickV, only)}<div class="rva-chips">${chips()}</div>`;
+    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc, pickV, only)}<div class="rva-chips">${chips()}</div>`;
     const box = $('.rva-list', s);
     box.innerHTML = list();
     box.scrollTop = 0;
