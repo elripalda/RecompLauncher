@@ -502,10 +502,11 @@
   // A wide card (Continue playing, What's new).
   function card(a, key, sub) {
     const g = S.library[a.id];
+    const name = shownName(a);
     return `<button type="button" class="tv-card" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}">
-      <span class="ph">${esc(a.name)}</span>${a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : ''}
+      <span class="ph">${esc(name)}</span>${a.hero || a.cover ? `<img src="${esc(wideArt(a))}" alt="">` : ''}
       ${S.running.has(a.id) ? `<span class="tv-badge">${esc(t('Playing'))}</span>` : S.updates[a.id] ? `<span class="tv-badge">${esc(t('Update'))}</span>` : sreqBadge(a)}
-      <span class="cap"><b>${esc(a.name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
+      <span class="cap"><b>${esc(name)}</b><span>${esc(sub != null ? sub : g ? timeLine(g) : a.game || '')}</span></span></button>`;
   }
 
   // A cover, with its name under it. `wide`: the game's Grid picture instead (its background when
@@ -525,9 +526,10 @@
     // picture behind every cover, faded in and out on each move, cost a phone's graphics chip more
     // than it gave (the focus ring and the backdrop already carry the game's colour there).
     const pic = wide ? gridArt(a) || wideArt(a) : a.cover ? media(thumbOf(a.cover, 400)) : '';
-    return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(a.name)}">
-      <span class="ph">${esc(a.name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
-      <span class="tv-name">${esc(a.name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
+    const name = shownName(a);
+    return `<div class="tv-cell">${pic && !android() ? `<span class="aura${wide ? ' wide' : ''}" style="background-image:url('${cssUrl(pic)}')"></span>` : ''}<button type="button" class="tv-poster${wide ? ' wide' : coverLabelPush(a)}" data-f data-key="${key}" data-hero="${esc(a.id)}" data-go-game="${esc(a.id)}" aria-label="${esc(name)}">
+      <span class="ph">${esc(name)}</span>${pic ? `<img src="${esc(pic)}" alt="" loading="lazy" decoding="async">` : ''}${wide ? '' : coverLabel(a)}${rk}${rank ? '' : badge}${easy}${rank ? (j ? '' : move || '') : TV.view !== 'library' && !j && verGroup(a) ? `<span class="tv-vers">${svg('layers', 18)}${fmtNum(verGroup(a).list.length)}</span>` : ''}${j ? `<span class="tv-pbar"><i data-prog-bar="${esc(a.id)}" style="width:${pct(j)}%"></i></span>` : ''}</button>
+      <span class="tv-name">${esc(name)}${(devOf(a) || {}).verified ? TICK(18) : ''}</span>${sub ? `<span class="tv-sub">${esc(sub)}</span>` : ''}</div>`;
   }
 
   const btn = (key, act, label, { cls = '', icon = '', id = '', g = '' } = {}) => `<button type="button" class="tv-btn ${cls}" data-f data-key="${key}" data-tvact="${act}" data-id="${esc(id)}">${g ? glyph(g, 'tv-keyg') : icon ? svg(icon) : ''}<span>${label}</span></button>`;
@@ -1761,13 +1763,13 @@
     // "Easy Setup" is a chip of its own, before the genres.
     // Search, a console and the order narrow it further (Sort & Filter).
     const q = (TV.dq || '').trim(), org = TV.dorigin || '', srt = TV.dsort || 'popular';
-    const order = srt === 'new' ? byNew : srt === 'updated' ? byUpdated : srt === 'az' ? (x, y) => x.name.localeCompare(y.name) : srt === 'stars' ? (x, y) => (y.stars || 0) - (x.stars || 0) : byDlConsolesFirst;
+    const order = srt === 'new' ? byNew : srt === 'updated' ? byUpdated : srt === 'az' ? (x, y) => shownName(x).localeCompare(shownName(y)) : srt === 'stars' ? (x, y) => (y.stars || 0) - (x.stars || 0) : byDlConsolesFirst;
     // `ended`: the ended projects those filters would show (what "Hide ended" takes out of the list).
     const chain = (ended) => apps.filter((a) => (g === 'easy' ? easyTag(a) : g === 'mp' ? isMulti(a) : g === 'hh' ? window.greatHandheld(a) : !g || a.genre === g))
       .filter((a) => !org || onConsole(a, org))
       .filter((a) => !TV.dtag || tagsOf(a).includes(TV.dtag))
       .filter((a) => showOk(a, TV.dshow) && (!TV.dgreat || playsGreat(a)) && (!TV.ddeck || !onHandheld() || greatOnDeck(a)) && runsFits(a, runsNow()))
-      .filter((a) => !q || window.sMatch(`${a.name} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
+      .filter((a) => !q || window.sMatch(`${shownName(a)} ${a.game || ''} ${a.parentName || ''} ${a.author || ''} ${tagsOf(a).join(' ')}`, q))
       .filter((a) => (ended ? isEnded(a) : !TV.dended || !isEnded(a)));
     const byOrder = (l) => l.sort((x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || order(x, y));
     const each = byOrder(chain(false));

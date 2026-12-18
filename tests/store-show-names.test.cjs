@@ -98,3 +98,41 @@ test('turning the setting off and on again opens the store on Games, not the vie
   x.saveSettings({ ui: { game_names: true } }, true);
   assert.equal(x.byGame(), true);
 });
+
+// Big Picture's real poster() out of tv.js, on the catalog's own objects (its Catalog takes them
+// as they are, never through byId), with the name helpers above. Everything else on a poster is
+// left out: these tests read only its name.
+const TV_POSTER = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8').match(/^ {2}function poster\([^]*?^ {2}}/m)[0];
+function loadTv(ui) {
+  const oot = { id: 'oot', name: 'OoT Recomp', game: GAME, origin: 'n64', cover: '' };
+  const none = () => '';
+  const ctx = vm.createContext({
+    S: { settings: { ui }, arts: {}, library: {}, jobs: {} }, TV: { view: 'discover' },
+    index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false,
+    status: () => 'get', sreqBadge: none, easyTag: () => false, svg: none, android: () => false, gridArt: none, wideArt: none,
+    media: none, thumbOf: none, cssUrl: none, coverLabelPush: none, coverLabel: none, devOf: () => null, TICK: none, fmtNum: String, t: (x) => x,
+    esc: (x) => String(x ?? ''),
+  });
+  vm.runInContext(NAMES + TV_POSTER, ctx);
+  return Object.assign(vm.runInContext('({ S, byId, poster })', ctx), { oot });
+}
+const tvName = (x) => x.poster(x.oot, 'g:oot').match(/<span class="tv-name">([^<]*)</)[1];
+
+test('Big Picture\'s Catalog shows game names with the setting on', () => {
+  assert.equal(tvName(loadTv({ game_names: true })), GAME);
+});
+
+test('Big Picture\'s Catalog shows recomp names with the setting off', () => {
+  assert.equal(tvName(loadTv({})), 'OoT Recomp');
+});
+
+test('Big Picture\'s Catalog shows the setting\'s name whether or not the Library already renamed the recomp', () => {
+  const x = loadTv({ game_names: true });
+  x.byId('oot');
+  x.S.settings.ui = {};
+  assert.equal(tvName(x), 'OoT Recomp');
+});
+
+test('a name the player gave a recomp shows in Big Picture\'s Catalog', () => {
+  assert.equal(tvName(loadTv({ game_names: true, names: { oot: 'My Zelda' } })), 'My Zelda');
+});

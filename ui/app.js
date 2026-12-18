@@ -989,17 +989,26 @@ function ownName(a, id) {
 // A recomp's own name, whatever Show Game Names put in its place (applyCover keeps that in
 // _name). A name the player gave it still wins.
 const recompName = (a) => ownName(a, a.id) || (a._name !== undefined ? a._name : a.name);
+// The name the app shows for a recomp everywhere but the desktop Catalog (whose Show switch picks
+// the names there): the player's own, else with Show Game Names the game's own ("Tears of the
+// Kingdom", not "TotK Recomp"), else the recomp's. A pack keeps its own name: its games each show
+// theirs. Worked out from the catalog's fields, so it's the same whether applyCover already ran
+// on the object or not (Big Picture's lists take the catalog's objects as they are).
+function shownName(a, id = a.id) {
+  const own = ownName(a, id);
+  if (own) return own;
+  const gameNames = !!(S.settings.ui || {}).game_names;
+  if (gameNames && a.game && !isPackPage(a)) return a.game;
+  return a._name !== undefined ? a._name : a.name;
+}
 // A cover the player picked for a game (Change Cover) shows instead of the catalog's, and a name
 // they gave it (Rename) instead of its own.
 function applyCover(a, id) {
   if (!a) return a;
-  const ui = S.settings.ui || {};
   const gk = gameKey(a);
-  // Show Game Names: the game's own name instead of the recomp's ("Tears of the Kingdom", not
-  // "TotK Recomp"), unless the player named it themselves. A pack keeps its own name: its games
-  // each show theirs.
-  const nm = ownName(a, id) || (ui.game_names && a.game && !isPackPage(a) ? a.game : '');
-  if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
+  const nm = shownName(a, id);
+  const native = a._name !== undefined ? a._name : a.name;
+  if (nm !== native) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
   // The player's own background or logo (Customize), for this version or every one.
@@ -1466,6 +1475,8 @@ function includesBox(a) {
   return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
 function tile(a, opts = {}) {
+  // The name the app shows (shownName), or the one the desktop Catalog's Show switch picked.
+  const name = opts.name != null ? opts.name : shownName(a);
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
   // one that has to be sharp, and can still load only when it scrolls in).
   const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
@@ -1478,8 +1489,8 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(a.name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(a.name) !== a.name ? ` data-short="${esc(shortName(a.name))}" data-full="${esc(a.name)}"` : ''} title="${esc(a.name)}">${esc(a.name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
-    ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name: a.name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name: a.name }) : tf('Add {name} to your Library', { name: a.name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
 const pct = (j) => (j && j.total ? Math.min(100, Math.round((j.done / j.total) * 100)) : 0);
@@ -2704,7 +2715,7 @@ const showVer = () => !!(S.settings.ui || {}).show_versions;
 const discTile = (a) => {
   const ver = showVer() ? storeVersion(a) : null;
   const sub = a._game ? `${LAYERS}<span>${esc(a._versions > 1 ? tn(a._versions, '1 version', '{n} versions') : a.name === a.game ? originName(a.origin) : a._recomp)}</span>` : undefined;
-  return tile(a, { quick: true, ver, sub });
+  return tile(a, { quick: true, ver, sub, name: a.name });
 };
 // Opening "Ended projects" scrolls the page down with it, so the first row is in view. The box is still
 // growing, so a single smooth scroll would stop at the page's old end: this follows it frame by frame
@@ -2730,7 +2741,7 @@ function revealEnded(head) {
 function endedBoxHtml(list) {
   if (!list.length) return '';
   return `<section class="ended-box"><button type="button" class="ended-head" data-act="ended-box" aria-expanded="${!!S.endedOpen}" aria-controls="ended-body"><span>${esc(t('Ended Projects'))}</span><span class="n">${list.length}</span></button>`
-    + `<div id="ended-body" class="ended-body${S.endedOpen ? ' open' : ''}"><div class="ended-in"><div class="ended-pad"><div class="grid ended-grid" data-n="${list.length}">${list.map((a) => tile(a, { quick: true })).join('')}</div></div></div></div></section>`;
+    + `<div id="ended-body" class="ended-body${S.endedOpen ? ' open' : ''}"><div class="ended-in"><div class="ended-pad"><div class="grid ended-grid" data-n="${list.length}">${list.map((a) => tile(a, { quick: true, name: a.name })).join('')}</div></div></div></div></section>`;
 }
 
 // A Library filter whose games are all gone (the last update installed, the last copy set up,
