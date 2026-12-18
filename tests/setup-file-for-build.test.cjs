@@ -127,9 +127,15 @@ test('a newer list that changes an answer matches the player\'s copies again', a
   assert.equal(asks(core, 'rom_matches'), 1);
 });
 
-test('a newer list with the same answers matches nothing again', async () => {
+test('a newer list whose answers are the same matches the copies again, as a file\'s disc IDs can change', async () => {
   const { c, core } = windowOn('linux');
   await c.loadEasy(true);
+  await c.loadEasy(true);
+  assert.equal(asks(core, 'rom_matches'), 1);
+});
+
+test('the first read at start matches nothing again', async () => {
+  const { c, core } = windowOn('linux');
   await c.loadEasy(true);
   assert.equal(asks(core, 'rom_matches'), 0);
 });

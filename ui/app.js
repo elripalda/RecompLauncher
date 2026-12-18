@@ -9493,9 +9493,10 @@ function gameSetKey() {
   return Object.values(S.library).map((g) => `${g.id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`).sort().join('|');
 }
 // Launcher Support for every game (game_support), the core's one answer the window shows: whose
-// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll). Says whether an
-// answer read before changed: the player's copies are matched again then, as they're matched by
-// the same files (a newer list, a newer release's file).
+// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll). Every read after
+// the first comes with a newer list or the Proton switch: the player's copies are matched again
+// then, as they're matched by the same files, which can change without changing this answer (the
+// disc IDs a file takes).
 async function loadEasy(quiet) {
   const n = askSupport();
   S.supAskedAll = n;
@@ -9505,23 +9506,20 @@ async function loadEasy(quiet) {
   try { found = (await invoke('game_support')) || {}; } catch (e) { /* nothing known */ }
   // A newer read of every game is under way: its answer is the one that counts.
   if (S.supAskedAll !== n) return;
-  const before = S.supAt ? JSON.stringify(S.sup || {}) : null;
-  let moved = false;
+  const again = !!S.supAt;
   if (found) {
     const ids = Object.keys(Object.assign({}, S.sup, S.supAt, found, at));
     keepSupport(ids.filter((id) => (S.supAsked[id] || 0) < n), found, at);
-    moved = before !== null && JSON.stringify(S.sup) !== before;
-    if (moved) renewOwned();
   } else {
     // Not known isn't "nothing sets it up": with no copy marked as read, the next look asks for
     // each installed game on its own.
     S.supAt = {};
     keepSupport([], {}, at);
   }
+  if (again) renewOwned();
   // A copy that changed while this was read.
   await renewSupport();
   if (!quiet) render(true);
-  return moved;
 }
 // The same answers again, only for the games whose installed copy isn't the one theirs was read
 // from (one uninstalled goes back to the catalog's). Every refreshState comes through here, and
@@ -9530,8 +9528,8 @@ async function loadEasy(quiet) {
 async function renewSupport() {
   if (!S.supAt) return;
   if (S.supProton !== !!S.settings.proton) {
-    // The build a game not installed would get changed, so its copy is matched by that build's file.
-    if (!(await loadEasy(true))) renewOwned();
+    // The build a game not installed would get changed, and with it the file its copy is matched by.
+    await loadEasy(true);
     return;
   }
   const at = copyKeys();
