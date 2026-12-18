@@ -12283,10 +12283,10 @@ function openLinkedGame(link) {
 T.event.listen('open-game', ({ payload }) => openLinkedGame(payload));
 // Something on its way that takes a while (a Flatpak installing before its game starts).
 T.event.listen('note', ({ payload }) => toast(t(String(payload)), false, null, 9000));
-// The game started on a PC older than it says it needs: once per start, the desktop and Big Picture
-// alike.
 // The game list couldn't be saved just now: said at once, not on the next look at the state.
 T.event.listen('library-unsaved', ({ payload }) => libraryUnsaved(payload));
+// The game started on a PC older than it says it needs: once per start, the desktop and Big Picture
+// alike.
 T.event.listen('system-old', ({ payload }) => {
   const p = payload || {};
   for (const o of p.old || []) toast(systemOldText(p.name || '', o), true, null, 12000);
