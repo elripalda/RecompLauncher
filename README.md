@@ -127,7 +127,7 @@ Shipping an Android build? See [docs/ANDROID.md](docs/ANDROID.md).
 
 The full source of the launcher is here: the Rust core in `src-tauri/` and the window in `ui/`. You
 can read exactly what it does, or build it yourself with the steps in
-[docs/BUILDING.md](docs/BUILDING.md). It's licensed under the GPL v3 ([LICENSE](LICENSE)).
+[docs/BUILDING.md](docs/BUILDING.md). It's licensed under the GPL v3 ([LICENSE](LICENSE)). The save door developers copy into their Android games, [`docs/android/RecompSaveDoor.java`](docs/android/RecompSaveDoor.java), is MIT licensed.
 
 ## Stars over time
 

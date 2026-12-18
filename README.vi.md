@@ -131,7 +131,7 @@ danh sách kiểm tra để thêm hỗ trợ cho một bản recomp.
 
 Toàn bộ mã nguồn của launcher ở đây: lõi Rust trong `src-tauri/` và cửa sổ trong `ui/`. Bạn
 có thể đọc chính xác nó làm gì, hoặc tự build nó bằng các bước trong
-[docs/BUILDING.md](docs/BUILDING.md). Nó được cấp phép theo GPL v3 ([LICENSE](LICENSE)).
+[docs/BUILDING.md](docs/BUILDING.md). Nó được cấp phép theo GPL v3 ([LICENSE](LICENSE)). Riêng tệp save door mà nhà phát triển chép vào trò chơi Android của họ, [`docs/android/RecompSaveDoor.java`](docs/android/RecompSaveDoor.java), được cấp phép theo MIT.
 
 ## Số sao theo thời gian
 
