@@ -469,9 +469,9 @@ fn sweep_staging(beside: &Path) {
     }
 }
 
-/// Moves the files named from `staged` into `mods`, each replacing the one of the same name. When
-/// one can't go in, the ones already in are put back as they were, so the folder never holds a mix
-/// of an older copy and a newer one.
+/// Moves the files (or a mod's folders) named from `staged` into `mods`, each replacing the one of
+/// the same name. When one can't go in, the ones already in are put back as they were, so the
+/// folder never holds a mix of an older copy and a newer one.
 pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error> {
     std::fs::create_dir_all(staged.join(OLD))?;
     // What to put back if this stops partway, also when the launcher closes in the middle: the next
@@ -506,12 +506,12 @@ const OLD: &str = ".old";
 const TARGET: &str = ".target";
 const NAMES: &str = ".names";
 
-/// The file a new one is about to replace, moved aside to put back if a later one can't go in.
-/// Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its size
-/// again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
+/// The file (or folder) a new one is about to replace, moved aside to put back if a later one can't
+/// go in. Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its
+/// size again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
 fn keep_old(mods: &Path, old: &Path, name: &str) -> std::io::Result<()> {
     let at = mods.join(name);
-    if at.is_file() {
+    if at.exists() {
         std::fs::rename(&at, old.join(name))?;
     }
     Ok(())
@@ -540,12 +540,12 @@ fn put_back(staged: &Path) -> bool {
 /// to run again: an old file already back is never taken for a new one.
 fn put_one_back(staged: &Path, mods: &Path, n: &str) -> std::io::Result<()> {
     let new = staged.join(n);
-    let moved_in = !new.exists() && mods.join(n).is_file();
+    let moved_in = !new.exists() && mods.join(n).exists();
     if moved_in {
         std::fs::rename(mods.join(n), &new)?;
     }
     let was = staged.join(OLD).join(n);
-    if was.is_file() {
+    if was.exists() {
         return std::fs::rename(&was, mods.join(n));
     }
     Ok(())
