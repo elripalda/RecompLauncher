@@ -1,18 +1,24 @@
-//! Named Easy Setup inputs. Scope is discs/DLC/game files, three shared key types, and NVIDIA DLSS
-//! (nvidia.dlss, role runtime: a file the launcher fetches itself, approved by the maintainer).
-//! BIOS, firmware, fonts and generic shared-resource expansion are deliberately out of scope.
-use crate::{library::Installed, profile::Profile};
-use serde::{Deserialize, Serialize};
+//! Named Easy Setup inputs. Scope is discs/DLC/game files, keys picked per game, one shared key
+//! type (wiiu.common-key), NVIDIA DLSS (nvidia.dlss, role runtime: a file the launcher fetches
+//! itself, approved by the maintainer), and a file or folder only one project needs (role other),
+//! passed to it unchecked. The launcher never manages, fetches, checks or keeps BIOS, firmware or
+//! fonts across games: no new shared types.
+use crate::{library::Installed, profile::{Check, Dump, Extra, GameCopy, Profile}};
+use serde::{Deserialize, Deserializer, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, fs, path::{Component, Path, PathBuf}};
-use sha2::{Digest, Sha256};
 
+/// One file or folder Easy Setup asks for. A field this launcher doesn't know is ignored, never a
+/// reason to drop the whole manifest: a newer SDK's option must not break an older launcher.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Input {
     pub id: String,
     pub label: String,
-    /// game, disc, dlc, update, key or runtime (a file the launcher fetches itself: nvidia.dlss
-    /// only). Only affects grouping, never content verification.
+    /// A line under the label in Easy Setup: where the player finds it, what it's for.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub help: String,
+    /// game, disc, dlc, update, key, runtime (a file the launcher fetches itself: nvidia.dlss
+    /// only) or other (a file or folder only this project needs, which it checks itself). Only
+    /// affects grouping, never content verification.
     #[serde(default = "game_role")]
     pub role: String,
     #[serde(default)]
@@ -24,26 +30,222 @@ pub struct Input {
     /// Installation-relative file destination. Empty: pass {input:id} to start/prepare.
     #[serde(default)]
     pub destination: String,
+    /// How to tell it's the right game (a file in it, an ID, a build ID): checked when it's picked.
+    #[serde(default, skip_serializing_if = "Check::is_empty")]
+    pub check: Check,
+    /// Known good dumps: only an input with these is read whole on setup (CRC32, the verified badge).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dumps: Vec<Dump>,
+    /// What the folder the game reads must hold once it's placed (`default.xex`, `Media`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub contains: Vec<String>,
+    /// A folder inside the game's folder it's placed in before each start (`.` for the game's own).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub into: String,
+    /// The name a single file must have there.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A disc image the launcher unpacks on setup: "xdvdfs" or "iso9660".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub extract: String,
+    /// The one known file (an update): checked when it's picked.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sha256: String,
+    /// Made from a manifest's `game` field, not written as an input:
+    /// its label may be empty, as `game.label` could be.
+    #[serde(skip)]
+    pub lifted: bool,
 }
 fn game_role() -> String { "game".into() }
 
+/// The Switch keys older files ask for as `shared`. They are a file the player picks for that game
+/// now, like any other: nothing is kept for every game. Switch recomps take a .nup, which needs none.
+pub const SWITCH_KEYS: [&str; 2] = ["switch.prod-keys", "switch.title-keys"];
+
+/// A profile's inputs as written, with an older file's shared Switch keys read as a plain .keys
+/// file input of that game, so every path after this sees one form.
+pub fn read<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Input>, D::Error> {
+    let mut inputs = Vec::<Input>::deserialize(d)?;
+    inputs.iter_mut().for_each(Input::keys_per_game);
+    Ok(inputs)
+}
+
+impl Input {
+    fn keys_per_game(&mut self) {
+        if self.role != "key" || !SWITCH_KEYS.contains(&self.shared.as_str()) {
+            return;
+        }
+        self.shared.clear();
+        if self.formats.is_empty() {
+            self.formats = vec![Format { kind: "file".into(), extensions: vec!["keys".into()], ..Default::default() }];
+        }
+    }
+
+    /// A file or folder the player picks for this game (not the shared Wii U key, not one the
+    /// launcher fetches).
+    pub fn picked(&self) -> bool {
+        self.shared.is_empty() && self.role != "runtime"
+    }
+
+    fn takes(&self, kind: &str) -> bool {
+        self.formats.iter().any(|f| f.kind == kind)
+    }
+
+    /// A file or folder of a kind it takes (a .nup when it takes .nup files, any folder when it
+    /// takes folders). A pick that isn't one is never used, so it isn't kept either.
+    pub fn fits(&self, path: &Path) -> bool {
+        self.formats.iter().any(|f| matches(f, path))
+    }
+
+    /// Why a pick that doesn't fit is turned away. The first line is a fixed text the window
+    /// translates (app.js lists it), and the file kinds it takes go on the line after it.
+    pub fn not_its_kind(&self) -> String {
+        let extensions: Vec<String> = self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter().map(|e| format!(".{}", e.trim_start_matches('.')))).collect();
+        let head = match (extensions.is_empty(), self.takes("folder")) {
+            (false, false) => "That isn't something this game reads. It takes one of these files:",
+            (false, true) => "That isn't something this game reads. It takes a folder, or one of these files:",
+            // Any file fits it, or only a folder does: a pick of another kind is turned away before
+            // it gets here, so the general message is enough.
+            _ => return "That file or folder isn't the kind this game asks for here.".into(),
+        };
+        format!("{head}\n{}", extensions.join(", "))
+    }
+
+    /// The disc a disc box takes, by its id: `disc1` to `discN` (docs/SETUP-INPUTS.md). None for
+    /// any other input.
+    pub fn disc(&self) -> Option<u32> {
+        if self.role != "disc" {
+            return None;
+        }
+        self.id.strip_prefix("disc")?.parse().ok().filter(|n| *n > 0)
+    }
+
+    /// Whether a copy goes in this box by its disc number. All discs of an Xbox 360 or GameCube
+    /// set share one game ID, so the number the image carries is what keeps Disc 4 out of the
+    /// Disc 1 box. A box or a copy with no number takes any disc, as before.
+    pub fn takes_disc(&self, copy: &Path) -> Result<(), String> {
+        let Some(want) = self.disc() else { return Ok(()) };
+        match crate::roms::disc_number(copy) {
+            Some(have) if have != want => Err(format!("This is Disc {have}. This box needs Disc {want}.")),
+            _ => Ok(()),
+        }
+    }
+
+    /// Its rules as the player's copy of the game: the same checks, unpacking and placing the
+    /// `game` field always had, run by the same code.
+    pub fn as_copy(&self) -> GameCopy {
+        let kind = match (self.takes("file"), self.takes("folder")) {
+            (true, true) => "iso_or_folder",
+            (false, true) => "folder",
+            _ => "iso",
+        };
+        GameCopy {
+            kind: kind.into(),
+            label: self.label.clone(),
+            check: self.check.clone(),
+            dumps: self.dumps.clone(),
+            into: self.into.clone(),
+            name: self.name.clone(),
+            extract: self.extract.clone(),
+            contains: self.contains.clone(),
+            update: None,
+            takes_extras: self.role != "game",
+        }
+    }
+
+    /// Its rules as the game's update (role update): put in its folder under its name, and checked
+    /// by its SHA-256 or its name, as `game.update` always was.
+    pub fn as_extra(&self) -> Extra {
+        let accepts = match (self.takes("file"), self.takes("folder")) {
+            (true, true) => "file or folder",
+            (false, true) => "folder",
+            _ => "file",
+        };
+        Extra { into: self.into.clone(), label: self.label.clone(), accepts: accepts.into(), optional: self.optional, name: self.name.clone(), sha256: self.sha256.clone() }
+    }
+
+    /// Already where the game reads it (put there by the player, or placed before): an update in
+    /// its folder under its name, a copy whose folder holds what `contains` names. Then it doesn't
+    /// have to be picked.
+    pub fn in_place(&self, install: &Path) -> Option<PathBuf> {
+        if self.into.trim().is_empty() || install.as_os_str().is_empty() {
+            return None;
+        }
+        if self.role == "update" {
+            return self.as_extra().in_place(install);
+        }
+        crate::profile::in_place(&self.as_copy(), install)
+    }
+
+    /// The input `game` becomes: id `game`, its kind as formats, every rule kept.
+    pub fn from_copy(g: &GameCopy) -> Input {
+        let formats = match g.kind.as_str() {
+            "folder" => vec![Format::of("folder")],
+            "iso_or_folder" => vec![Format::of("file"), Format::of("folder")],
+            _ => vec![Format::of("file")],
+        };
+        Input {
+            id: "game".into(),
+            label: g.label.clone(),
+            role: "game".into(),
+            formats,
+            check: g.check.clone(),
+            dumps: g.dumps.clone(),
+            contains: g.contains.clone(),
+            into: g.into.clone(),
+            name: g.name.clone(),
+            extract: g.extract.clone(),
+            lifted: true,
+            ..Default::default()
+        }
+    }
+
+    /// The input `game.update` becomes: id `update`, role update.
+    pub fn from_extra(x: &Extra) -> Input {
+        let formats = match (x.wants_file(), x.wants_folder()) {
+            (true, true) => vec![Format::of("file"), Format::of("folder")],
+            (false, true) => vec![Format::of("folder")],
+            _ => vec![Format::of("file")],
+        };
+        Input {
+            id: "update".into(),
+            label: x.label.clone(),
+            role: "update".into(),
+            optional: x.optional,
+            formats,
+            into: x.into.clone(),
+            name: x.name.clone(),
+            sha256: x.sha256.clone(),
+            lifted: true,
+            ..Default::default()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
 pub struct Format {
     /// file or folder; a file format may constrain extensions, without claiming encryption.
     #[serde(rename = "type")]
     pub kind: String,
     #[serde(default)]
     pub extensions: Vec<String>,
-    /// IDs of shared key inputs to activate for this selected format.
+    /// IDs of inputs in this profile (any role, required or optional) shown only while a file of
+    /// this format is picked in a row that is shown itself.
     #[serde(default)]
     pub requires: Vec<String>,
+}
+
+impl Format {
+    fn of(kind: &str) -> Format {
+        Format { kind: kind.into(), ..Default::default() }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Row {
     pub id: String,
     pub label: String,
+    pub help: String,
     pub role: String,
     pub optional: bool,
     pub shared: String,
@@ -58,9 +260,12 @@ pub struct Row {
     pub off: bool,
     /// The game's release has its own file at the destination: that one is used, never replaced.
     pub ships: bool,
+    /// Not picked, and the player's .nup holds it (its update, its DLC): nothing to choose, its
+    /// {input:...} arguments are left out, and the project's setup reads it from the .nup (held).
+    pub included: bool,
 }
 
-const ROLES: [&str; 6] = ["game", "disc", "dlc", "update", "key", "runtime"];
+const ROLES: [&str; 7] = ["game", "disc", "dlc", "update", "key", "runtime", "other"];
 
 /// The roles an input can have (the schema lists the same ones).
 pub fn roles() -> &'static [&'static str] {
@@ -85,14 +290,28 @@ pub fn prepare(p: &mut Profile, dlss_applies: bool) {
             crate::trail::note(format!("Setup: an optional input this launcher doesn't know ({} {}) is skipped", i.role, i.shared));
         }
     }
-    p.inputs.retain(|i| !skip.contains(&i.id));
-    p.skipped_inputs.extend(skip);
+    leave_out(p, &skip);
 }
 
+/// Takes inputs out of a profile for this run (newer than this launcher, another game's, gone
+/// with Free Up Space). Every place that drops an input goes through here, so a format that
+/// requires one asks for it no more instead of naming an input that isn't there, and its
+/// {input:...} arguments are left out instead of read as misspelled.
+pub fn leave_out(p: &mut Profile, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    p.inputs.retain(|i| !ids.contains(&i.id));
+    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
+        f.requires.retain(|id| !ids.contains(id));
+    }
+    p.input_paths.retain(|k, _| !ids.contains(k));
+    p.skipped_inputs.extend(ids.iter().filter(|id| !p.skipped_inputs.contains(id)).cloned().collect::<Vec<_>>());
+}
+
+/// The file name of a shared key type the launcher keeps once for every game.
 pub fn key_name(shared: &str) -> Option<&'static str> {
     match shared {
-        "switch.prod-keys" => Some("prod.keys"),
-        "switch.title-keys" => Some("title.keys"),
         "wiiu.common-key" => Some("common.key"),
         _ => None,
     }
@@ -110,9 +329,6 @@ pub fn excluded(g: &Installed, path: &Path) -> bool {
         target == path || target.canonicalize().ok().zip(path.canonicalize().ok()).is_some_and(|(a, b)| a == b)
     }) || path.file_name().and_then(|s| s.to_str()).is_some_and(|s| ["prod.keys", "title.keys", "common.key"].iter().any(|n| s.eq_ignore_ascii_case(n)))
 }
-pub fn release_files(g: &Installed) -> Vec<PathBuf> {
-    g.files.iter().cloned().chain(g.input_staged.values().filter(|s| relative(s)).map(PathBuf::from)).collect()
-}
 pub fn relative(s: &str) -> bool {
     !s.is_empty() && !s.contains(['\\', ':', '{', '}']) && Path::new(s).components().all(|c| matches!(c, Component::Normal(_)))
         && !s.split('/').any(|c| c.is_empty() || c == "." || c == "..")
@@ -126,7 +342,7 @@ pub fn validate(p: &Profile) -> Result<(), String> {
     for i in p.inputs.iter().filter(|i| !(i.optional && !known(i))) {
         let dlss = i.shared == crate::dlss::SHARED;
         if !i.shared.is_empty() && i.optional && !dlss { return Err("Shared key requirements must be required or conditional, not optional features.".into()); }
-        if !id_ok(&i.id) || ["game", "legacy-update"].contains(&i.id.as_str()) && p.game.is_some() || !ids.insert(&i.id) || i.label.trim().is_empty() {
+        if !id_ok(&i.id) || ["game", "legacy-update"].contains(&i.id.as_str()) && p.game.is_some() || !ids.insert(&i.id) || i.label.trim().is_empty() && !i.lifted {
             return Err("Setup inputs need unique IDs and a label; game is reserved when the legacy game field is used.".into());
         }
         if !ROLES.contains(&i.role.as_str()) { return Err("Unknown setup input role.".into()); }
@@ -136,10 +352,15 @@ pub fn validate(p: &Profile) -> Result<(), String> {
         }
         if i.role == "runtime" && !dlss { return Err("The runtime role is only for nvidia.dlss.".into()); }
         if !dlss && !i.shared.is_empty() && (key_name(&i.shared).is_none() || i.role != "key" || !shares.insert(&i.shared)) {
-            return Err("Shared setup inputs support only switch.prod-keys, switch.title-keys, wiiu.common-key and nvidia.dlss, once each.".into());
+            return Err("Shared setup inputs support only wiiu.common-key and nvidia.dlss, once each. Switch keys are a file input of role key.".into());
         }
-        if i.role == "key" && i.shared.is_empty() { return Err("Key inputs must declare a supported shared key type.".into()); }
         if i.shared.is_empty() && i.formats.is_empty() { return Err("A game input must declare its accepted formats.".into()); }
+        // The project checks it, not the launcher: nothing that reads, unpacks or compares it. Its
+        // formats can name requires, as any input's can.
+        let checked = !i.check.is_empty() || !i.dumps.is_empty() || !i.extract.is_empty() || !i.sha256.is_empty() || !i.contains.is_empty();
+        if i.role == "other" && checked {
+            return Err("An input with role other is passed unchecked: no check, dumps, extract, sha256 or contains.".into());
+        }
         if !i.destination.is_empty() && (!relative(&i.destination) || !destinations.insert(i.destination.to_ascii_lowercase())) {
             return Err("Input destinations must be unique files inside the installation.".into());
         }
@@ -159,15 +380,25 @@ pub fn validate(p: &Profile) -> Result<(), String> {
     for i in &p.inputs {
         for f in &i.formats {
             for dep in &f.requires {
-                if !p.inputs.iter().any(|k| &k.id == dep && !k.shared.is_empty() && !k.optional && k.role == "key") {
-                    return Err("Format dependencies must name a required shared key input in this profile.".into());
+                // Any input, required or optional: requires only says when it's shown.
+                if !p.inputs.iter().any(|k| &k.id == dep) {
+                    return Err("Format dependencies must name an input in this profile.".into());
                 }
             }
         }
     }
+    if goes_round(p) { return Err("An input can't require itself, directly or through another input.".into()); }
+    // The copy is picked first: a copy only shown once another row is picked could never be reached.
+    let main = p.main_input().map(|m| m.id.as_str());
+    if p.inputs.iter().flat_map(|i| &i.formats).any(|f| f.requires.iter().any(|id| Some(id.as_str()) == main)) {
+        return Err("Format dependencies can't name the game's copy: it's always asked for.".into());
+    }
     let declarations: BTreeSet<_> = p.inputs.iter().map(|i| i.id.as_str()).chain(p.skipped_inputs.iter().map(String::as_str)).collect();
     let mut texts: Vec<&str> = p.start.iter().flat_map(|s| s.args.iter().chain(s.env.values()).map(String::as_str)).collect();
     texts.extend(p.prepare.iter().flat_map(|pr| pr.args.iter().map(String::as_str)));
+    // A game's own args are filled too, so a misspelled id there is caught like one in start.args.
+    let games = crate::games::of(p.games.as_ref(), &serde_json::Value::Null);
+    texts.extend(games.iter().flat_map(|g| g.args.iter().map(String::as_str)));
     for text in texts {
         for suffix in text.split("{input:").skip(1) {
             let id = suffix.split_once('}').map(|(id, _)| id).ok_or("Unclosed input placeholder.")?;
@@ -182,148 +413,138 @@ fn matches(f: &Format, path: &Path) -> bool {
     path.is_file() && f.kind == "file" && (f.extensions.is_empty() || path.extension().and_then(|e| e.to_str()).is_some_and(|e| f.extensions.iter().any(|x| x.eq_ignore_ascii_case(e))))
 }
 fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
-    g.setup_inputs.get(&i.id).filter(|p| i.formats.iter().any(|f| matches(f, p)))
+    g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
 }
+/// What the player's copy holds besides the base game, when the game input takes a .nup (by its
+/// extension, or by `check.nup_build_id`) and the copy is one: a project that takes a .nup reads
+/// its titles itself. Read from the package's title table only, never by its name.
+fn held(p: &Profile, g: &Installed) -> Option<crate::nup::Contents> {
+    let main = p.main_input()?;
+    let by_extension = main.formats.iter().any(|f| f.kind == "file" && f.extensions.iter().any(|e| e.eq_ignore_ascii_case("nup")));
+    if !by_extension && main.check.nup_build_id.is_empty() {
+        return None;
+    }
+    let copy = main_path(p, g)?;
+    if !copy.is_file() {
+        return None;
+    }
+    let held = crate::nup::contents_of_package(&copy)?;
+    note_held(&copy, &held);
+    Some(held)
+}
+
+/// What a .nup holds, in the trail once per package and contents. The update's version is the
+/// table's title version (393216, not the 2.0.2 players know), so it's for reading a log only.
+fn note_held(copy: &Path, held: &crate::nup::Contents) {
+    static SAID: std::sync::Mutex<Option<BTreeSet<String>>> = std::sync::Mutex::new(None);
+    let line = format!("Setup: {} holds title {:016x}, update version {:?}, {} DLC", copy.display(), held.base, held.update, held.dlc);
+    if SAID.lock().unwrap().get_or_insert_with(BTreeSet::new).insert(line.clone()) {
+        crate::trail::note(line);
+    }
+}
+
+/// Whether the .nup holds this row's file, so it isn't asked for. Never for a row the launcher places in the game's folder or checks against one
+/// known file (`into`, `destination`, `name`, `sha256`): the game reads that file, not the .nup.
+/// DLC only when the .nup has at least as many DLC titles as the profile has DLC rows: with fewer,
+/// which ones it holds can't be told from the table.
+fn from_nup(i: &Input, held: &crate::nup::Contents, dlc_rows: usize) -> bool {
+    let own_file = !i.into.trim().is_empty() || !i.destination.is_empty() || !i.name.is_empty() || !i.sha256.is_empty();
+    if !i.picked() || own_file {
+        return false;
+    }
+    match i.role.as_str() {
+        "update" => held.update.is_some(),
+        "dlc" => held.dlc > 0 && held.dlc >= dlc_rows,
+        _ => false,
+    }
+}
+/// What a format of this input names in `requires`, any of its formats.
+fn named_by<'a>(p: &'a Profile, id: &str) -> Vec<&'a str> {
+    p.inputs.iter().filter(|i| i.id == id).flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect()
+}
+
+/// An input that asks for itself, directly or through others (A requires B requires A): it would
+/// never settle whether it's shown.
+fn goes_round(p: &Profile) -> bool {
+    p.inputs.iter().any(|start| {
+        let mut seen = BTreeSet::new();
+        let mut todo = named_by(p, &start.id);
+        while let Some(id) = todo.pop() {
+            if id == start.id { return true; }
+            if seen.insert(id) { todo.extend(named_by(p, id)); }
+        }
+        false
+    })
+}
+
+/// The inputs that count now (Row::active). One no format names always counts. One a format names
+/// counts while a file of that format is picked in an input that counts itself, any input, not
+/// only the game's: an optional firmware folder can ask for the keys. Worked out from the ones
+/// that always count, outward, so a file left picked in an input nothing asks for any more asks
+/// for nothing either. validate refuses cycles, so this ends.
+fn counted<'a>(p: &'a Profile, g: &Installed) -> BTreeSet<&'a str> {
+    let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
+    let mut counted: BTreeSet<&str> = p.inputs.iter().map(|i| i.id.as_str()).filter(|id| !referenced.contains(id)).collect();
+    loop {
+        let sources = p.inputs.iter().filter(|i| counted.contains(i.id.as_str()));
+        let picks = sources.filter_map(|i| selected(i, g).map(|path| (i, path)));
+        let asked: Vec<&str> = picks.flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
+        let before = counted.len();
+        counted.extend(asked);
+        if counted.len() == before { return counted; }
+    }
+}
+
 pub fn rows(p: &Profile, g: &Installed, dir: &Path) -> Result<Vec<Row>, String> {
     validate(p)?;
-    let dependencies: BTreeSet<&str> = p.inputs.iter().filter(|i| i.shared.is_empty()).filter_map(|i| selected(i, g).map(|path| (i, path)))
-        .flat_map(|(i, path)| i.formats.iter().filter(move |f| matches(f, path)).flat_map(|f| f.requires.iter().map(String::as_str))).collect();
-    // Referenced keys are conditional; unreferenced required keys are unconditional.
-    let referenced: BTreeSet<&str> = p.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| f.requires.iter().map(String::as_str)).collect();
+    let held = held(p, g);
+    let dlc_rows = p.inputs.iter().filter(|i| i.role == "dlc" && i.picked()).count();
+    let counted = counted(p, g);
     Ok(p.inputs.iter().map(|i| {
-        let active = i.shared.is_empty() || !referenced.contains(i.id.as_str()) || dependencies.contains(i.id.as_str());
+        let active = counted.contains(i.id.as_str());
         let runtime = i.role == "runtime";
         let off = runtime && g.runtime_off.contains(&i.id);
         // The game's release has its own file there (not the launcher's copy): it's used as it is.
         let ships = runtime && !i.destination.is_empty() && g.input_staged.get(&i.id) != Some(&i.destination) && g.path.join(&i.destination).is_file();
         let path = if runtime { (!off && !ships).then(|| crate::dlss::current(dir)).flatten() }
-            else if i.shared.is_empty() { selected(i, g).cloned() } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
-        Row { id: i.id.clone(), label: i.label.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
+            else if i.shared.is_empty() { selected(i, g).cloned().or_else(|| i.in_place(&g.path)) } else if active { key_path(dir, &i.shared).filter(|p| p.is_file()) } else { None };
+        // A file picked for it wins over the one in the .nup.
+        let in_nup = if path.is_none() { held.as_ref().is_some_and(|h| from_nup(i, h, dlc_rows)) } else { false };
+        Row { id: i.id.clone(), label: i.label.clone(), help: i.help.clone(), role: i.role.clone(), optional: i.optional, shared: i.shared.clone(), active, path,
             file: !runtime && (!i.shared.is_empty() || i.formats.iter().any(|f| f.kind == "file")), folder: i.formats.iter().any(|f| f.kind == "folder"),
-            extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships }
+            extensions: i.formats.iter().flat_map(|f| f.extensions.clone()).collect(), runtime, off, ships,
+            included: in_nup }
     }).collect())
 }
 pub fn resolve(p: &Profile, g: &Installed, dir: &Path) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut paths = BTreeMap::new();
     for r in rows(p, g, dir)?.into_iter().filter(|r| r.active) {
         if let Some(path) = r.path { paths.insert(r.id, path); }
-        else if !r.optional && !r.runtime { return Err(format!("Choose {} before continuing.", r.label)); }
+        else if !r.optional && !r.runtime && !r.included { return Err(format!("Choose {} before continuing.", r.label)); }
     }
     Ok(paths)
 }
+/// The file the player picked for an input, while it's there.
+pub fn picked(g: &Installed, id: &str) -> Option<PathBuf> {
+    g.setup_inputs.get(id).filter(|p| p.exists()).cloned()
+}
+/// The player's copy of the game (the main input's file): picked and there, or already where the
+/// game reads it. What `{game}` fills in with.
+pub fn main_path(p: &Profile, g: &Installed) -> Option<PathBuf> {
+    let main = p.main_input()?;
+    picked(g, &main.id).or_else(|| main.in_place(&g.path))
+}
+/// The files `{input:<id>}` fills in with. The main one is the file the game is given for the
+/// player's copy, as `{game}` is: a .cue's first data track unless its label names .cue.
 pub fn available(p: &Profile, g: &Installed, dir: &Path) -> BTreeMap<String, PathBuf> {
-    rows(p, g, dir).unwrap_or_default().into_iter().filter(|r| r.active).filter_map(|r| Some((r.id, r.path?))).collect()
+    let mut paths: BTreeMap<String, PathBuf> = rows(p, g, dir).unwrap_or_default().into_iter().filter(|r| r.active).filter_map(|r| Some((r.id, r.path?))).collect();
+    let main = p.main_input().map(|i| i.id.clone());
+    if let Some(x) = main.and_then(|m| paths.get_mut(&m)) {
+        *x = p.handed(Some(x.as_path())).unwrap_or_else(|| x.clone());
+    }
+    paths
 }
 
-fn put(h: &mut Sha256, tag: &str, v: &[u8]) {
-    h.update(tag.as_bytes());
-    h.update((v.len() as u64).to_le_bytes());
-    h.update(v);
-}
-fn secs(t: std::time::SystemTime) -> i64 {
-    match t.duration_since(std::time::UNIX_EPOCH) {
-        Ok(d) => d.as_secs() as i64,
-        Err(e) => -(e.duration().as_secs() as i64),
-    }
-}
-fn copies(p: &Profile, g: &Installed) -> Result<Vec<PathBuf>, String> {
-    let mut out = Vec::new();
-    if p.game.is_some() {
-        out.push(g.game_copy.clone().filter(|c| c.exists()).ok_or("Choose your copy of the game first.")?);
-        if let Some(update) = p.game.as_ref().and_then(|c| c.update.as_ref()) {
-            match g.update_copy.as_ref().filter(|p| p.exists()).cloned().or_else(|| update.in_place(&g.path)) {
-                Some(path) => out.push(path),
-                None if !update.optional => return Err("Choose the game's update first.".into()),
-                None => {}
-            }
-        }
-    }
-    Ok(out)
-}
-
-/// The fingerprint setup saves and Play checks. It's made only from the player's files (each
-/// one's path, size and modified time, and the game and update copies) and prepare.version, so
-/// a new launcher or a changed profile never asks anyone to set up again; only their files or
-/// the developer's version can. Disc/DLC checksums are explicitly deferred.
-pub fn signature(p: &Profile, g: &Installed, dir: &Path) -> Result<String, String> {
-    let paths = resolve(p, g, dir)?;
-    let mut h = Sha256::new();
-    put(&mut h, "version", p.prepare.as_ref().map_or("", |x| x.version.as_str()).as_bytes());
-    for copy in copies(p, g)? {
-        put(&mut h, "copy", copy.to_string_lossy().as_bytes());
-    }
-    // Files the launcher fetches itself (DLSS) don't count: one arriving later, or a newer
-    // version, never asks for setup again.
-    for (id, path) in paths.into_iter().filter(|(id, _)| !p.inputs.iter().any(|i| &i.id == id && i.role == "runtime")) {
-        let m = path.metadata().map_err(|_| "A selected input is no longer readable.")?;
-        put(&mut h, "input", id.as_bytes());
-        put(&mut h, "path", path.to_string_lossy().as_bytes());
-        put(&mut h, "size", &m.len().to_le_bytes());
-        put(&mut h, "modified", &m.modified().map(secs).unwrap_or(0).to_le_bytes());
-    }
-    Ok(format!("v2:{}", hex::encode(h.finalize())))
-}
-
-/// Beta 48 and earlier hashed the whole profile; Beta 46 to 48 wrote `"options":[]` in prepare,
-/// Beta 45 and earlier had no options. Kept only so those fingerprints still count.
-#[derive(serde::Serialize)]
-struct OldPrepare<'a> {
-    program: &'a Vec<String>,
-    args: &'a Vec<String>,
-    label: &'a str,
-    timeout: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    options: Option<&'a Vec<crate::profile::PrepareOption>>,
-}
-pub(crate) fn signature_legacy(p: &Profile, g: &Installed, dir: &Path, with_options: bool) -> Result<String, String> {
-    let paths = resolve(p, g, dir)?;
-    let prepare = p.prepare.as_ref().map(|x| OldPrepare { program: &x.program, args: &x.args, label: &x.label, timeout: x.timeout, options: with_options.then_some(&x.options) });
-    let mut hash = Sha256::new();
-    hash.update(serde_json::to_vec(&p.inputs).map_err(|_| "Invalid inputs")?);
-    hash.update(serde_json::to_vec(&prepare).map_err(|_| "Invalid preparation")?);
-    if p.game.is_some() {
-        hash.update(serde_json::to_vec(&p.game).map_err(|_| "Invalid game copy")?);
-        for copy in copies(p, g)? {
-            hash.update(copy.to_string_lossy().as_bytes());
-        }
-    }
-    for (id, path) in paths.into_iter().filter(|(id, _)| !p.inputs.iter().any(|i| &i.id == id && i.role == "runtime")) {
-        hash.update(id.as_bytes()); hash.update(path.to_string_lossy().as_bytes());
-        let m = path.metadata().map_err(|_| "A selected input is no longer readable.")?;
-        hash.update(m.len().to_le_bytes());
-        hash.update(format!("{:?}", m.modified().ok()).as_bytes());
-    }
-    Ok(hex::encode(hash.finalize()))
-}
-
-/// The fingerprint to keep when a saved one still counts: the same v2 fingerprint, or one an
-/// older launcher saved for the same files (to be rewritten as v2). None: set up again.
-pub fn current(p: &Profile, g: &Installed, dir: &Path, stored: &str) -> Option<String> {
-    if stored.is_empty() { return None; }
-    let now = signature(p, g, dir).ok()?;
-    if stored == now { return Some(now); }
-    if stored.starts_with("v2:") { return None; }
-    [true, false].into_iter().any(|o| signature_legacy(p, g, dir, o).is_ok_and(|s| s == stored)).then_some(now)
-}
-/// Set up: the player's files are the same as at setup, and what the setup step leaves (when the
-/// profile lists it in `prepare.done`) is still there. An update keeps the setup; a build an
-/// update took away asks again.
-pub fn ready(p: &Profile, g: &Installed, dir: &Path) -> bool {
-    current(p, g, dir, &g.inputs_ready).is_some() && p.build_done(&g.path) != Some(false)
-}
-/// Every file picked for setup is still there, and the ones placed in the game's folder are the
-/// same as when they were placed (path, size, time). For putting back a setup an update emptied.
-pub fn kept_since_setup(p: &Profile, g: &Installed, dir: &Path) -> bool {
-    let Ok(rows) = rows(p, g, dir) else { return false };
-    let needed: Vec<&Row> = rows.iter().filter(|r| r.active && r.shared.is_empty() && !r.runtime && !r.optional).collect();
-    if needed.is_empty() || needed.iter().any(|r| r.path.is_none()) {
-        return false;
-    }
-    g.input_stamps.iter().all(|(id, stamp)| {
-        let Some(src) = g.setup_inputs.get(id) else { return true };
-        src.metadata().is_ok_and(|m| &format!("{}|{}|{:?}", src.display(), m.len(), m.modified().ok()) == stamp)
-    })
-}
 pub fn expand(t: &str, paths: &BTreeMap<String, PathBuf>, wine: bool) -> String {
     let mut text = t.to_string();
     for (id, path) in paths {
@@ -354,55 +575,13 @@ pub fn remove_key(p: &Profile, g: &Installed, dir: &Path, input: &str) -> Result
     Ok(())
 }
 
-/// Only validates shape; game-side decryption determines generation/title compatibility.
+/// Only validates shape; the game's own setup tells whether the key works. Wii U's common key is
+/// the one shared key type: 16 bytes, or 32 hexadecimal digits.
 fn check_key(shared: &str, bytes: &[u8]) -> Result<(), String> {
-    if shared == "wiiu.common-key" && bytes.len() == 16 { return Ok(()); }
+    if shared != "wiiu.common-key" { return Err("Unsupported shared key type.".into()); }
+    if bytes.len() == 16 { return Ok(()); }
     let text = std::str::from_utf8(bytes).map_err(|_| "That isn't a supported keys file.")?;
-    if shared == "wiiu.common-key" {
-        return if text.trim().len() == 32 && text.trim().bytes().all(|b| b.is_ascii_hexdigit()) { Ok(()) } else { Err("The common key must be 16 bytes or 32 hexadecimal digits.".into()) };
-    }
-    let lines: Vec<(&str, &str)> = text
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty() && !l.starts_with(['#', ';']))
-        .map(|l| l.split_once('=').map(|(n, v)| (n.trim(), v.trim())).unwrap_or(("", l)))
-        .collect();
-    if lines.is_empty() {
-        return Err("That keys file is empty.".into());
-    }
-    let hex = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_hexdigit());
-    // title.keys: a title ID (32 hex digits) = its key (32). prod.keys: named keys, whose values
-    // can be much longer (eticket_rsa_keypair is 1056 digits, the kek sources 34), with header_key
-    // among them, which is what a recomp's setup needs. Each one picked for the other is said so.
-    let titles = lines.iter().all(|(n, v)| n.len() == 32 && hex(n) && v.len() == 32 && hex(v));
-    let has_header = lines.iter().any(|(n, v)| n.eq_ignore_ascii_case("header_key") && v.len() == 64 && hex(v));
-    match shared {
-        "switch.title-keys" => {
-            if titles {
-                Ok(())
-            } else if has_header {
-                Err("That's prod.keys. Pick title.keys here.".into())
-            } else {
-                Err("That isn't a supported keys file.".into())
-            }
-        }
-        "switch.prod-keys" => {
-            let named = lines.iter().all(|(n, v)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && hex(v) && v.len() % 2 == 0 && v.len() <= 8192);
-            if named && has_header {
-                Ok(())
-            } else if titles {
-                Err("That's title.keys. Pick prod.keys, the file with header_key in it.".into())
-            } else if named {
-                Err("That keys file has no header_key. Dump prod.keys from your console again.".into())
-            } else {
-                Err("That isn't a supported keys file.".into())
-            }
-        }
-        _ => {
-            let ok = lines.iter().all(|(n, v)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') && [32, 64].contains(&v.len()) && hex(v));
-            if ok { Ok(()) } else { Err("That isn't a supported keys file.".into()) }
-        }
-    }
+    if text.trim().len() == 32 && text.trim().bytes().all(|b| b.is_ascii_hexdigit()) { Ok(()) } else { Err("The common key must be 16 bytes or 32 hexadecimal digits.".into()) }
 }
 pub fn import_key(dir: &Path, shared: &str, source: &Path) -> Result<(), String> {
     let target = key_path(dir, shared).ok_or("Unsupported shared key type.")?;
@@ -472,7 +651,8 @@ pub fn stage_cancellable(p: &Profile, g: &mut Installed, dir: &Path, stopped: &d
         // copied.
         // DLSS is read, never written: linked like game files where it can be.
         let link_ok = metadata.len() >= LINK_AT_LEAST || i.role == "runtime";
-        let result = if i.shared.is_empty() || i.role == "runtime" {
+        // Keys, picked for this game or shared, are a private copy only this user can read.
+        let result = if i.role != "key" {
             (if link_ok { fs::hard_link(source, &temp) } else { Err(std::io::Error::other("copy")) }).or_else(|_| {
                 use std::io::{Read, Write};
                 let mut src = fs::File::open(source)?;
@@ -515,10 +695,10 @@ mod tests {
         assert!(validate(&dlss_profile(false, serde_json::json!({}))).is_ok());
         assert!(validate(&dlss_profile(true, serde_json::json!({ "role": "key" }))).is_err());
         assert!(validate(&dlss_profile(true, serde_json::json!({ "formats": [{ "type": "file" }] }))).is_err());
-        // Runtime is only for nvidia.dlss, and keys stay required.
+        // Runtime is only for nvidia.dlss, and the shared Wii U key stays required.
         let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "x", "label": "X", "role": "runtime", "formats": [{ "type": "file" }] }] })).unwrap();
         assert!(validate(&p).is_err());
-        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "k", "label": "K", "role": "key", "shared": "switch.prod-keys", "optional": true }] })).unwrap();
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [{ "id": "k", "label": "K", "role": "key", "shared": "wiiu.common-key", "optional": true }] })).unwrap();
         assert!(validate(&p).is_err());
         // Once per profile.
         let mut twice = dlss_profile(true, serde_json::json!({}));
@@ -558,13 +738,10 @@ mod tests {
         // Not fetched yet: no row path, setup isn't blocked, the argument is left out.
         assert!(rows(&p, &g, &dir).unwrap()[0].path.is_none());
         assert!(resolve(&p, &g, &dir).is_ok());
-        let sig = signature(&p, &g, &dir).unwrap();
         let shared = dir.join("shared-runtime/nvidia.dlss/310.9.16");
         fs::create_dir_all(&shared).unwrap();
         fs::write(shared.join("nvngx_dlss.dll"), b"nvidia").unwrap();
         fs::write(dir.join("shared-runtime/nvidia.dlss/current.txt"), "310.9.16").unwrap();
-        // Arriving later doesn't ask for setup again.
-        assert_eq!(signature(&p, &g, &dir).unwrap(), sig);
         stage(&p, &mut g, &dir).unwrap();
         assert_eq!(fs::read(dir.join("nvngx_dlss.dll")).unwrap(), b"nvidia");
         assert!(excluded(&g, &dir.join("nvngx_dlss.dll")), "kept out of saves and backups");
@@ -581,158 +758,6 @@ mod tests {
         assert_eq!(fs::read(dir.join("nvngx_dlss.dll")).unwrap(), b"the game's own");
         fs::remove_dir_all(dir).unwrap();
     }
-    /// A recomp with a prepare step, a game copy and one picked file, set up.
-    fn prepared(extra: serde_json::Value) -> (Profile, Installed, PathBuf) {
-        let (_, mut g, dir) = fixture();
-        let mut v = serde_json::json!({
-            "game": { "kind": "folder", "label": "Your copy" },
-            "prepare": { "program": ["Builder.exe"], "args": ["--game={input:disc1}"], "label": "Building", "timeout": 600 },
-            "inputs": [{ "id": "disc1", "label": "Disc 1", "role": "disc", "formats": [{ "type": "file" }] }]
-        });
-        if let Some(o) = extra.as_object() { for (k, x) in o { v[k] = x.clone(); } }
-        let p: Profile = serde_json::from_value(v).unwrap();
-        let disc = dir.join("disc.iso"); fs::write(&disc, b"disc image").unwrap();
-        g.setup_inputs.insert("disc1".into(), disc);
-        let copy = dir.join("copy"); fs::create_dir_all(&copy).unwrap();
-        g.game_copy = Some(copy);
-        (p, g, dir)
-    }
-    #[test]
-    fn the_old_prepare_is_written_as_each_launcher_wrote_it() {
-        let (p, _, _) = prepared(serde_json::json!({}));
-        let x = p.prepare.as_ref().unwrap();
-        let old = |o: bool| serde_json::to_string(&OldPrepare { program: &x.program, args: &x.args, label: &x.label, timeout: x.timeout, options: o.then_some(&x.options) }).unwrap();
-        assert_eq!(old(false), r#"{"program":["Builder.exe"],"args":["--game={input:disc1}"],"label":"Building","timeout":600}"#);
-        assert_eq!(old(true), r#"{"program":["Builder.exe"],"args":["--game={input:disc1}"],"label":"Building","timeout":600,"options":[]}"#);
-        // And the profile itself now writes no empty options or version.
-        assert_eq!(serde_json::to_string(x).unwrap(), old(false));
-    }
-    #[test]
-    fn a_game_set_up_by_an_older_launcher_stays_set_up_and_is_rewritten_as_v2() {
-        for with_options in [false, true] {
-            let (p, mut g, dir) = prepared(serde_json::json!({}));
-            g.inputs_ready = signature_legacy(&p, &g, &dir, with_options).unwrap();
-            assert!(!g.inputs_ready.starts_with("v2:"));
-            assert!(ready(&p, &g, &dir), "Beta {} fingerprint", if with_options { "46-48" } else { "45" });
-            let v2 = current(&p, &g, &dir, &g.inputs_ready).unwrap();
-            assert!(v2.starts_with("v2:"));
-            assert_eq!(v2, signature(&p, &g, &dir).unwrap());
-            g.inputs_ready = v2;
-            assert!(ready(&p, &g, &dir));
-        }
-        // One that matches neither stays not set up, and a v2 one is never checked the old way.
-        let (p, mut g, dir) = prepared(serde_json::json!({}));
-        g.inputs_ready = "0".repeat(64);
-        assert!(!ready(&p, &g, &dir));
-        g.inputs_ready = format!("v2:{}", signature_legacy(&p, &g, &dir, true).unwrap());
-        assert!(!ready(&p, &g, &dir));
-        g.inputs_ready.clear();
-        assert!(!ready(&p, &g, &dir));
-    }
-    #[test]
-    fn the_v2_fingerprint_ignores_what_isnt_the_players_files() {
-        let (p, g, dir) = prepared(serde_json::json!({}));
-        let base = signature(&p, &g, &dir).unwrap();
-        let changed = [
-            serde_json::json!({ "prepare": { "program": ["Other.exe"], "args": ["--x"], "label": "New text", "timeout": 9, "options": [{ "id": "o", "label": "O", "args": ["--o"] }] } }),
-            serde_json::json!({ "game": { "kind": "folder", "label": "Pick your game folder" } }),
-            serde_json::json!({ "inputs": [{ "id": "disc1", "label": "New label", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }] }] }),
-            serde_json::json!({ "name": "Renamed", "saves": ["{install}/save"], "exit_codes": { "20": "x" }, "something_new": true }),
-        ];
-        for extra in changed {
-            let (q, _, _) = prepared(extra.clone());
-            assert_eq!(signature(&q, &g, &dir).unwrap(), base, "{extra}");
-        }
-    }
-    #[test]
-    fn only_files_and_prepare_version_go_in_the_fingerprint() {
-        // Every optional field set, against the bare profile with the same files. Hashing a new
-        // profile field breaks this.
-        let full = serde_json::json!({
-            "$schema": "x", "format": 1, "name": "N", "repo": "a/b",
-            "game": { "kind": "folder", "label": "L", "into": "game", "name": "copy", "extract": "x" },
-            "inputs": [{ "id": "disc1", "label": "L2", "role": "disc", "optional": false, "formats": [{ "type": "file", "extensions": ["iso"] }] }],
-            "prepare": { "program": ["P.exe", "P"], "args": ["--a", "--b={input:disc1}"], "label": "L3", "timeout": 1, "options": [{ "id": "o", "label": "O", "note": "n", "args": ["--o"], "os": ["windows"], "gpu": "nvidia", "license": { "name": "x", "url": "https://x" }, "default": false }] },
-            "start": { "program": ["G.exe"], "args": ["--g"], "env": { "A": "1" } },
-            "config": [{ "id": "main", "format": "ini", "file": [{ "path": "{install}/a.ini" }] }],
-            "saves": ["{install}/save"], "folders": { "data": [{ "path": "{install}" }] }, "from_boot": true, "games": [{ "id": "a", "name": "A" }],
-            "exit_codes": { "20": "x" }, "groups": [{ "id": "G" }],
-            "settings": [{ "id": "s", "label": "S", "group": "G", "choices": [{ "label": "A", "set": { "a": "1" } }], "defaults": { "a": "1" } }],
-            "actions": [{ "id": "a", "label": "A", "open": "saves" }]
-        });
-        let (bare, g, dir) = prepared(serde_json::json!({}));
-        let mut p: Profile = serde_json::from_value(full).unwrap();
-        p.windows_build = Some(true);
-        p.skipped_inputs = vec!["gone".into()];
-        p.input_paths.insert("disc1".into(), dir.join("elsewhere"));
-        p.slider_vals.insert("a".into(), "2".into());
-        assert_eq!(signature(&p, &g, &dir).unwrap(), signature(&bare, &g, &dir).unwrap());
-    }
-    #[test]
-    fn a_changed_file_copy_or_version_asks_for_setup_again() {
-        let (p, mut g, dir) = prepared(serde_json::json!({}));
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        assert!(ready(&p, &g, &dir));
-        let disc = g.setup_inputs["disc1"].clone();
-        // Its modified time.
-        let f = fs::File::options().write(true).open(&disc).unwrap();
-        f.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(120)).unwrap();
-        drop(f);
-        assert!(!ready(&p, &g, &dir));
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        // Its size.
-        fs::write(&disc, b"a longer disc image").unwrap();
-        assert!(!ready(&p, &g, &dir));
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        // Its path.
-        let moved = dir.join("moved.iso"); fs::copy(&disc, &moved).unwrap();
-        let mut h = g.clone(); h.setup_inputs.insert("disc1".into(), moved);
-        assert!(!ready(&p, &h, &dir));
-        // The game copy gone.
-        let mut h = g.clone(); h.game_copy = Some(dir.join("nowhere"));
-        assert!(!ready(&p, &h, &dir));
-        assert!(signature(&p, &h, &dir).is_err());
-        // The developer's version.
-        let (q, _, _) = prepared(serde_json::json!({ "prepare": { "program": ["Builder.exe"], "version": "2" } }));
-        assert!(ready(&p, &g, &dir));
-        assert!(!ready(&q, &g, &dir));
-        let mut h = g.clone(); h.inputs_ready = signature(&q, &g, &dir).unwrap();
-        assert!(ready(&q, &h, &dir));
-    }
-    #[test]
-    fn an_update_keeps_the_setup_unless_the_step_version_changes() {
-        let (p, mut g, dir) = prepared(serde_json::json!({}));
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        // The update: a new release, the record carried over as install() now does.
-        let updated = Installed { tag: "v0.1.1".into(), updated_at: 99, ..g.clone() };
-        assert!(ready(&p, &updated, &dir));
-        let (bumped, _, _) = prepared(serde_json::json!({ "prepare": { "program": ["Builder.exe"], "version": "2" } }));
-        assert!(!ready(&bumped, &updated, &dir));
-    }
-    #[test]
-    fn the_build_the_step_leaves_has_to_be_there() {
-        let (_, mut g, dir) = prepared(serde_json::json!({}));
-        let out = dir.join("prepared.bin");
-        let done = serde_json::json!({ "prepare": { "program": ["Builder.exe"], "done": [out.to_string_lossy()] } });
-        let (p, _, _) = prepared(done);
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        assert!(!ready(&p, &g, &dir), "its build isn't there");
-        fs::write(&out, b"built").unwrap();
-        assert!(ready(&p, &g, &dir));
-    }
-    #[test]
-    fn a_setup_an_update_emptied_is_kept_when_its_files_are_the_same() {
-        let (p, mut g, dir) = prepared(serde_json::json!({}));
-        assert!(kept_since_setup(&p, &g, &dir));
-        // A placed file that changed since it was placed: not put back.
-        let disc = g.setup_inputs["disc1"].clone();
-        g.input_stamps.insert("disc1".into(), format!("{}|1|None", disc.display()));
-        assert!(!kept_since_setup(&p, &g, &dir));
-        // A picked file that's gone: not put back either.
-        let (p, mut g, dir) = prepared(serde_json::json!({}));
-        g.setup_inputs.insert("disc1".into(), dir.join("gone.iso"));
-        assert!(!kept_since_setup(&p, &g, &dir));
-    }
     fn fixture() -> (Profile, Installed, PathBuf) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!("recomp-inputs-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
@@ -745,45 +770,451 @@ mod tests {
         (p, Installed { path: dir.clone(), ..Default::default() }, dir)
     }
     #[test]
-    fn keys_only_for_declared_selected_format_and_reused() {
+    fn an_old_shared_switch_key_is_a_keys_file_picked_for_that_game() {
+        let (p, _, dir) = fixture();
+        let keys = &p.inputs[1];
+        assert!(keys.shared.is_empty() && keys.picked());
+        assert_eq!(keys.formats.len(), 1);
+        assert_eq!(keys.formats[0].kind, "file");
+        assert_eq!(keys.formats[0].extensions, vec!["keys".to_string()]);
+        assert!(validate(&p).is_ok());
+        // A file that declared both keys (about 18 projects did) still loads as it is.
+        let both: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "shared": "switch.prod-keys", "destination": "prod.keys" },
+            { "id": "title", "label": "title.keys", "role": "key", "shared": "switch.title-keys", "destination": "title.keys" }
+        ]})).unwrap();
+        assert!(validate(&both).is_ok());
+        assert!(both.inputs.iter().all(|i| i.shared.is_empty()));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn keys_are_asked_for_only_while_a_format_that_requires_them_is_picked() {
         let (p, mut g, dir) = fixture();
         assert!(!rows(&p, &g, &dir).unwrap()[1].active);
         g.setup_inputs.insert("disc1".into(), dir.clone());
+        assert!(!rows(&p, &g, &dir).unwrap()[1].active, "a folder needs no keys");
         assert!(resolve(&p, &g, &dir).is_ok());
         let nsp = dir.join("game.NSP"); fs::write(&nsp, b"fake package").unwrap();
         g.setup_inputs.insert("disc1".into(), nsp);
+        let row = rows(&p, &g, &dir).unwrap().remove(1);
+        assert!(row.active && row.file && !row.folder && row.shared.is_empty());
+        assert_eq!(row.extensions, vec!["keys".to_string()]);
         assert!(resolve(&p, &g, &dir).unwrap_err().contains("Switch keys"));
-        let key = dir.join("source.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
-        import_key(&dir, "switch.prod-keys", &key).unwrap();
-        assert!(resolve(&p, &g, &dir).is_ok());
-        g.inputs_ready = signature(&p, &g, &dir).unwrap(); assert!(ready(&p, &g, &dir));
-        fs::remove_file(key_path(&dir, "switch.prod-keys").unwrap()).unwrap();
-        assert!(!ready(&p, &g, &dir));
         fs::remove_dir_all(dir).unwrap();
+    }
+    /// A game that is an XCI, an NSP or a NUP, whose setup reads the console's firmware folder only
+    /// for an NSP or a NUP (PokiNative's case), plus an optional file the project reads as it is.
+    fn other_profile() -> Profile {
+        serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["setup.exe"], "args": ["--game={input:game}", "--firmware={input:firmware}", "--font={input:font}"] },
+            "inputs": [
+                {"id":"game","label":"Your game","formats":[{"type":"file","extensions":["xci"]},{"type":"file","extensions":["nsp","nup"],"requires":["firmware"]}]},
+                {"id":"firmware","label":"Your console's firmware folder","help":"The folder of .nca files you dumped from your Switch.","role":"other","formats":[{"type":"folder"}]},
+                {"id":"font","label":"A font file","role":"other","optional":true,"formats":[{"type":"file","extensions":["ttf"]}]}
+            ]
+        })).unwrap()
+    }
+    fn other_row(p: &Profile, g: &Installed, dir: &Path, id: &str) -> Row {
+        rows(p, g, dir).unwrap().into_iter().find(|r| r.id == id).unwrap()
+    }
+    #[test]
+    fn an_input_with_role_other_takes_a_folder_and_is_passed_as_one_argument() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        assert!(validate(&p).is_ok());
+        let firmware = dir.join("My Firmware");
+        fs::create_dir_all(&firmware).unwrap();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        g.setup_inputs.insert("firmware".into(), firmware.clone());
+        let row = other_row(&p, &g, &dir, "firmware");
+        assert_eq!(row.help, "The folder of .nca files you dumped from your Switch.");
+        assert!(row.folder && !row.file);
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert!(args.contains(&format!("--firmware={}", firmware.display())), "{args:?}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_input_with_role_other_takes_a_file_of_its_extensions_only() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let font = dir.join("menu.TTF");
+        fs::write(&font, b"font").unwrap();
+        g.setup_inputs.insert("font".into(), font.clone());
+        assert_eq!(other_row(&p, &g, &dir, "font").path, Some(font.clone()));
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert!(args.contains(&format!("--font={}", font.display())), "{args:?}");
+        // Another kind of file, or a folder, isn't it.
+        let png = dir.join("menu.png");
+        fs::write(&png, b"png").unwrap();
+        g.setup_inputs.insert("font".into(), png);
+        assert!(other_row(&p, &g, &dir, "font").path.is_none());
+        g.setup_inputs.insert("font".into(), dir.clone());
+        assert!(other_row(&p, &g, &dir, "font").path.is_none());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_empty_input_with_role_other_leaves_its_argument_out() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let xci = dir.join("game.xci");
+        fs::write(&xci, b"cart").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert_eq!(args.len(), 1, "only --game: {args:?}");
+        assert!(resolve(&p, &g, &dir).is_ok(), "the optional font and the firmware an XCI doesn't need never hold setup back");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn requires_asks_for_an_input_with_role_other_only_for_its_format() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        // Nothing picked, or an XCI: no firmware row.
+        assert!(!other_row(&p, &g, &dir, "firmware").active);
+        let xci = dir.join("game.xci");
+        fs::write(&xci, b"cart").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(!other_row(&p, &g, &dir, "firmware").active);
+        // A firmware folder picked before stays out of an XCI's setup.
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware);
+        assert!(!available(&p, &g, &dir).contains_key("firmware"));
+        // An NSP or a NUP: asked for, and passed.
+        for name in ["game.nsp", "game.NUP"] {
+            let file = dir.join(name);
+            fs::write(&file, b"package").unwrap();
+            g.setup_inputs.insert("game".into(), file);
+            assert!(other_row(&p, &g, &dir, "firmware").active, "{name}");
+            assert!(available(&p, &g, &dir).contains_key("firmware"), "{name}");
+        }
+        // The optional one no format names is always there.
+        assert!(other_row(&p, &g, &dir, "font").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_required_input_with_role_other_holds_setup_until_it_is_there() {
+        let (_, mut g, dir) = fixture();
+        let p = other_profile();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("firmware folder"));
+        // Moved or deleted since it was picked: asked for again, as any other file is.
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware.clone());
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(&firmware).unwrap();
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("firmware folder"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_input_with_role_other_is_never_checked_by_the_launcher() {
+        let with = |extra: serde_json::Value| {
+            let mut p = other_profile();
+            let mut v = serde_json::to_value(&p.inputs[1]).unwrap();
+            for (k, x) in extra.as_object().unwrap() { v[k] = x.clone(); }
+            p.inputs[1] = serde_json::from_value(v).unwrap();
+            validate(&p)
+        };
+        assert!(with(serde_json::json!({})).is_ok());
+        assert!(with(serde_json::json!({ "check": { "file": "a.nca" } })).is_err());
+        assert!(with(serde_json::json!({ "sha256": "a".repeat(64) })).is_err());
+        assert!(with(serde_json::json!({ "contains": ["a.nca"] })).is_err());
+        assert!(with(serde_json::json!({ "extract": "iso9660" })).is_err());
+        // Its formats can name requires as any input's can, but not itself.
+        assert!(with(serde_json::json!({ "formats": [{ "type": "folder", "requires": ["font"] }] })).is_ok());
+        assert_eq!(with(serde_json::json!({ "formats": [{ "type": "folder", "requires": ["firmware"] }] })).unwrap_err(),
+            "An input can't require itself, directly or through another input.");
+        // No shared type for it: it's this project's own file.
+        assert!(with(serde_json::json!({ "shared": "switch.firmware" })).is_err());
+        // requires can name an input with role other, required or optional.
+        let mut p = other_profile();
+        p.inputs[0].formats[1].requires = vec!["firmware".into(), "font".into()];
+        assert!(validate(&p).is_ok());
+    }
+    #[test]
+    fn an_input_with_role_other_can_ask_for_another_row() {
+        // The firmware folder an NSP needs asks for the optional font only once it's picked.
+        let mut p = other_profile();
+        p.inputs[1].formats[0].requires = vec!["font".into()];
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"package").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(other_row(&p, &g, &dir, "firmware").active);
+        assert!(!other_row(&p, &g, &dir, "font").active);
+        let firmware = dir.join("fw");
+        fs::create_dir_all(&firmware).unwrap();
+        g.setup_inputs.insert("firmware".into(), firmware);
+        assert!(other_row(&p, &g, &dir, "font").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_optional_input_with_role_other_can_ask_for_the_keys() {
+        // A .nup needs no keys; the optional firmware (a folder or a .zip) does, as an XCI does.
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["keys"] }] },
+            { "id": "firmware", "label": "Your Switch's firmware", "role": "other", "optional": true,
+              "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!other_row(&p, &g, &dir, "keys").active, "a .nup alone needs no keys");
+        assert!(other_row(&p, &g, &dir, "firmware").active);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        let folder = dir.join("firmware"); fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("firmware.zip"); fs::write(&zip, b"zip").unwrap();
+        for pick in [folder, zip] {
+            g.setup_inputs.insert("firmware".into(), pick);
+            assert!(other_row(&p, &g, &dir, "keys").active);
+            assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        }
+        let keys = dir.join("prod.keys"); fs::write(&keys, b"keys").unwrap();
+        g.setup_inputs.insert("keys".into(), keys);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        // Taken away: the keys row goes again.
+        g.setup_inputs.remove("firmware");
+        assert!(!other_row(&p, &g, &dir, "keys").active);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_keys_file_is_remembered_for_its_game_only() {
+        let (p, mut g, dir) = fixture();
+        let nsp = dir.join("game.nsp"); fs::write(&nsp, b"fake package").unwrap();
+        let key = dir.join("prod.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
+        g.setup_inputs.insert("disc1".into(), nsp.clone());
+        g.setup_inputs.insert("keys".into(), key.clone());
+        assert_eq!(resolve(&p, &g, &dir).unwrap().get("keys"), Some(&key));
+        // Another game that needs keys asks again: nothing is kept for every game.
+        let other_dir = dir.join("other");
+        fs::create_dir_all(&other_dir).unwrap();
+        let mut other = Installed { path: other_dir.clone(), ..Default::default() };
+        other.setup_inputs.insert("disc1".into(), nsp);
+        assert!(resolve(&p, &other, &other_dir).unwrap_err().contains("Switch keys"));
+        // Moved or deleted since it was picked: asked for again.
+        fs::remove_file(&key).unwrap();
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("Switch keys"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn nothing_reads_or_writes_a_shared_store_for_switch_keys() {
+        let (mut p, mut g, dir) = fixture();
+        p.inputs[1].destination = "prod.keys".into();
+        // An old shared copy on this PC is never used.
+        let old = dir.join("shared-keys/switch.prod-keys/prod.keys");
+        fs::create_dir_all(old.parent().unwrap()).unwrap();
+        fs::write(&old, format!("header_key = {}", "a".repeat(64))).unwrap();
+        let nsp = dir.join("game.nsp"); fs::write(&nsp, b"data").unwrap();
+        g.setup_inputs.insert("disc1".into(), nsp);
+        assert!(rows(&p, &g, &dir).unwrap()[1].path.is_none());
+        assert!(resolve(&p, &g, &dir).is_err());
+        assert!(key_name("switch.prod-keys").is_none() && key_name("switch.title-keys").is_none());
+        assert!(import_key(&dir, "switch.prod-keys", &old).is_err());
+        // Picked and placed: the game's folder gets it, the old store is left as it was.
+        let key = dir.join("mine.keys"); fs::write(&key, b"mine").unwrap();
+        g.setup_inputs.insert("keys".into(), key);
+        stage(&p, &mut g, &dir).unwrap();
+        assert_eq!(fs::read(dir.join("prod.keys")).unwrap(), b"mine");
+        assert_eq!(fs::read_dir(dir.join("shared-keys")).unwrap().count(), 1);
+        assert!(old.is_file());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_new_file_writes_keys_as_a_plain_file_input() {
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci", "nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }], "destination": "prod.keys" },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }], "destination": "title.keys" }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(resolve(&p, &g, &dir).is_ok(), "a .nup needs no keys");
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        let mut copy = p.clone(); copy.inputs[0].formats[1].requires.clear(); copy.inputs[1].formats[0].requires.push("game".into());
+        assert_eq!(validate(&copy).unwrap_err(), "Format dependencies can't name the game's copy: it's always asked for.");
+        // A key needs formats like any file, and requires names only an input of this profile.
+        let mut bare = p.clone(); bare.inputs[1].formats.clear();
+        assert!(validate(&bare).is_err());
+        let mut unknown = p.clone(); unknown.inputs[0].formats[1].requires.push("firmware".into());
+        assert!(validate(&unknown).is_err());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    /// A .nup game whose optional firmware (a folder or a .zip) needs prod.keys, as an XCI does.
+    fn firmware_profile() -> Profile {
+        serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["keys"] }] },
+            { "id": "firmware", "label": "Your Switch's firmware", "role": "dlc", "optional": true,
+              "formats": [{ "type": "folder", "requires": ["keys"] }, { "type": "file", "extensions": ["zip"], "requires": ["keys"] }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap()
+    }
+    fn active(p: &Profile, g: &Installed, dir: &Path, id: &str) -> bool {
+        rows(p, g, dir).unwrap().into_iter().find(|r| r.id == id).unwrap().active
+    }
+    #[test]
+    fn a_firmware_pick_asks_for_the_keys_and_taking_it_away_hides_them() {
+        let p = firmware_profile();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "keys"), "a .nup alone needs no keys");
+        assert!(resolve(&p, &g, &dir).is_ok());
+        // A firmware folder, or its .zip: the keys are asked for, and hold Set Up until picked.
+        let folder = dir.join("firmware"); fs::create_dir_all(&folder).unwrap();
+        let zip = dir.join("firmware.zip"); fs::write(&zip, b"zip").unwrap();
+        for pick in [folder, zip] {
+            g.setup_inputs.insert("firmware".into(), pick);
+            assert!(active(&p, &g, &dir, "keys"));
+            assert!(resolve(&p, &g, &dir).unwrap_err().contains("prod.keys"));
+        }
+        // Taken away: the keys row goes again.
+        g.setup_inputs.remove("firmware");
+        assert!(!active(&p, &g, &dir, "keys"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_file_left_picked_in_a_row_nothing_asks_for_asks_for_nothing() {
+        // prod.keys asks for title.keys. With a .nup, prod.keys isn't asked for, so the prod.keys
+        // file picked for an XCI before doesn't bring title.keys back.
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["prod"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": ["title"] }] },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        let prod = dir.join("prod.keys"); fs::write(&prod, b"keys").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        g.setup_inputs.insert("prod".into(), prod);
+        assert!(active(&p, &g, &dir, "prod") && active(&p, &g, &dir, "title"));
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "prod") && !active(&p, &g, &dir, "title"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn leaving_out_any_inputs_of_a_valid_profile_keeps_it_valid() {
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["prod"] }, { "type": "file", "extensions": ["nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": ["title"] }] },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+            { "id": "firmware", "label": "Firmware", "role": "other", "optional": true, "formats": [{ "type": "folder", "requires": ["prod"] }] }
+        ], "start": { "program": ["game"], "args": ["{input:game}", "{input:prod}", "{input:title}", "{input:firmware}"] } })).unwrap();
+        assert_eq!(validate(&p), Ok(()));
+        let ids: Vec<String> = p.inputs.iter().map(|i| i.id.clone()).collect();
+        for mask in 0..(1u32 << ids.len()) {
+            let out: Vec<String> = ids.iter().enumerate().filter(|(n, _)| mask & (1 << n) != 0).map(|(_, id)| id.clone()).collect();
+            let mut q = p.clone();
+            leave_out(&mut q, &out);
+            assert!(q.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| &f.requires).all(|id| !out.contains(id)), "{out:?}");
+            assert_eq!(q.skipped_inputs, out);
+            // Taking out the copy makes the next input the copy, which the rule for the copy judges
+            // on its own; every other set stays valid.
+            if !out.contains(&"game".to_string()) {
+                assert_eq!(validate(&q), Ok(()), "{out:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_input_that_requires_itself_directly_or_through_another_is_refused() {
+        let with = |prod: &[&str], title: &[&str]| -> Profile {
+            serde_json::from_value(serde_json::json!({ "inputs": [
+                { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["prod"] }] },
+                { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": prod }] },
+                { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": title }] }
+            ]})).unwrap()
+        };
+        assert!(validate(&with(&["title"], &[])).is_ok());
+        let round = "An input can't require itself, directly or through another input.";
+        assert_eq!(validate(&with(&["prod"], &[])).unwrap_err(), round);
+        assert_eq!(validate(&with(&["title"], &["prod"])).unwrap_err(), round);
+    }
+    /// A game that is a .nup or an XCI, whose XCI also needs the title update and may take the DLC.
+    fn update_only_for_xci() -> Profile {
+        serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["xci"], "requires": ["update", "dlc"] }] },
+            { "id": "update", "label": "The update (.nsp)", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] },
+            { "id": "dlc", "label": "The DLC (.nsp)", "role": "dlc", "optional": true, "formats": [{ "type": "file", "extensions": ["nsp"] }] }
+        ]})).unwrap()
+    }
+    #[test]
+    fn an_xci_can_require_the_update_and_a_nup_does_not() {
+        let p = update_only_for_xci();
+        assert!(validate(&p).is_ok());
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        assert!(!active(&p, &g, &dir, "update"));
+        assert!(resolve(&p, &g, &dir).is_ok());
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        assert!(active(&p, &g, &dir, "update"));
+        assert!(resolve(&p, &g, &dir).unwrap_err().contains("The update"));
+        let update = dir.join("update.nsp"); fs::write(&update, b"nsp").unwrap();
+        g.setup_inputs.insert("update".into(), update);
+        assert!(resolve(&p, &g, &dir).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn an_optional_input_a_format_requires_is_shown_only_then_and_never_holds_setup() {
+        let p = update_only_for_xci();
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup"); fs::write(&nup, b"nup").unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        let dlc = dir.join("dlc.nsp"); fs::write(&dlc, b"dlc").unwrap();
+        g.setup_inputs.insert("dlc".into(), dlc.clone());
+        // Not shown with a .nup: a DLC picked before isn't passed.
+        assert!(!active(&p, &g, &dir, "dlc"));
+        assert!(!available(&p, &g, &dir).contains_key("dlc"));
+        let xci = dir.join("game.xci"); fs::write(&xci, b"xci").unwrap();
+        let update = dir.join("update.nsp"); fs::write(&update, b"nsp").unwrap();
+        g.setup_inputs.insert("game".into(), xci);
+        g.setup_inputs.insert("update".into(), update);
+        assert!(active(&p, &g, &dir, "dlc"));
+        assert_eq!(available(&p, &g, &dir).get("dlc"), Some(&dlc));
+        g.setup_inputs.remove("dlc");
+        assert!(resolve(&p, &g, &dir).is_ok(), "an optional row shown by requires stays optional");
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn a_skipped_input_is_taken_out_of_requires_and_the_file_still_loads() {
+        let mut p: Profile = serde_json::from_value(serde_json::json!({ "start": { "program": ["g.exe"], "args": ["--fw={input:fw}"] }, "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["fw", "keys"] }] },
+            { "id": "fw", "label": "A newer kind of file", "role": "future", "optional": true, "formats": [{ "type": "folder" }] },
+            { "id": "keys", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] }
+        ]})).unwrap();
+        prepare(&mut p, true);
+        assert_eq!(p.inputs[0].formats[0].requires, vec!["keys".to_string()]);
+        assert!(validate(&p).is_ok());
     }
     #[test]
     fn scope_and_paths_are_closed() {
         let (mut p, _, dir) = fixture();
         p.inputs[1].shared = "ps2.bios".into(); assert!(validate(&p).is_err());
+        // A Switch key named as shared after the file is read (never from a file) isn't a shared type.
+        p.inputs[1].shared = "switch.prod-keys".into(); p.inputs[1].formats.clear(); assert!(validate(&p).is_err());
         for path in ["../keys", "C:/keys", "/keys", "a/../keys", "a\\keys", "a/./keys"] { assert!(!relative(path), "{path}"); }
         assert!(check_key("switch.prod-keys", b"not keys").is_err());
         assert!(check_key("wiiu.common-key", &[0;16]).is_ok());
+        assert!(check_key("wiiu.common-key", &[0;15]).is_err());
         fs::remove_dir_all(dir).unwrap();
-    }
-
-    #[test]
-    fn a_real_prod_keys_file_is_taken_and_title_keys_in_its_place_is_named() {
-        let h64 = "a".repeat(64);
-        let prod = format!("aes_kek_generation_source = {}\nheader_key = {h64}\nmaster_kek_source_12 = {}\neticket_rsa_keypair = {}\nssl_rsa_key = {}\n", "b".repeat(32), "c".repeat(34), "d".repeat(1056), "e".repeat(512));
-        assert!(check_key("switch.prod-keys", prod.as_bytes()).is_ok());
-        let title = format!("{} = {}\n{} = {}\n", "0".repeat(32), "1".repeat(32), "2".repeat(32), "3".repeat(32));
-        assert!(check_key("switch.title-keys", title.as_bytes()).is_ok());
-        assert_eq!(check_key("switch.prod-keys", title.as_bytes()).unwrap_err(), "That's title.keys. Pick prod.keys, the file with header_key in it.");
-        assert_eq!(check_key("switch.title-keys", prod.as_bytes()).unwrap_err(), "That's prod.keys. Pick title.keys here.");
-        let no_header = format!("aes_kek_generation_source = {}\n", "b".repeat(32));
-        assert_eq!(check_key("switch.prod-keys", no_header.as_bytes()).unwrap_err(), "That keys file has no header_key. Dump prod.keys from your console again.");
-        // An odd number of digits isn't a key.
-        assert!(check_key("switch.prod-keys", format!("header_key = {h64}\nbad = {}\n", "f".repeat(33)).as_bytes()).is_err());
     }
     #[test]
     fn four_discs_three_dlc_and_optional_arguments() {
@@ -807,14 +1238,33 @@ mod tests {
         p.inputs[1].destination = "keys/private.bin".into();
         let nsp = dir.join("game.nsp"); fs::write(&nsp, b"data").unwrap(); g.setup_inputs.insert("disc1".into(), nsp);
         let key = dir.join("source.keys"); fs::write(&key, format!("header_key = {}", "a".repeat(64))).unwrap();
-        import_key(&dir, "switch.prod-keys", &key).unwrap();
+        g.setup_inputs.insert("keys".into(), key.clone());
         stage(&p, &mut g, &dir).unwrap();
         let delivered = dir.join("keys/private.bin");
         assert!(excluded(&g, &delivered));
+        // A prod.keys or title.keys in the game's folder is never save data, whoever put it there.
+        assert!(excluded(&g, &dir.join("Prod.Keys")) && excluded(&g, &dir.join("sub/title.keys")));
         fs::write(&delivered, b"changed by game").unwrap();
-        assert_ne!(fs::read(&delivered).unwrap(), fs::read(key_path(&dir, "switch.prod-keys").unwrap()).unwrap());
-        remove_key(&p, &g, &dir, "keys").unwrap();
+        assert_ne!(fs::read(&delivered).unwrap(), fs::read(&key).unwrap());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn the_wii_u_common_key_is_still_kept_once_and_removed_everywhere() {
+        let (_, mut g, dir) = fixture();
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "folder" }] },
+            { "id": "common", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key", "destination": "keys/common.key" }
+        ]})).unwrap();
+        g.setup_inputs.insert("game".into(), dir.clone());
+        assert!(resolve(&p, &g, &dir).is_err());
+        let key = dir.join("source.key"); fs::write(&key, "0".repeat(32)).unwrap();
+        import_key(&dir, "wiiu.common-key", &key).unwrap();
+        stage(&p, &mut g, &dir).unwrap();
+        let delivered = dir.join("keys/common.key");
+        assert!(delivered.is_file() && excluded(&g, &delivered));
+        remove_key(&p, &g, &dir, "common").unwrap();
         assert!(!delivered.exists()); assert!(key.exists());
+        assert!(resolve(&p, &g, &dir).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -829,19 +1279,6 @@ mod tests {
         fs::remove_file(&target).unwrap(); stage(&p, &mut g, &dir).unwrap();
         g.setup_inputs.remove("dlc"); stage(&p, &mut g, &dir).unwrap();
         assert!(!target.exists()); assert!(source.exists());
-        fs::remove_dir_all(dir).unwrap();
-    }
-    #[test]
-    fn changing_a_disc_asks_to_set_up_again() {
-        let p: Profile = serde_json::from_str(include_str!("../../docs/examples/multidisc-inputs.json")).unwrap();
-        let (_, mut g, dir) = fixture();
-        for n in 1..=4 { let path = dir.join(format!("Disc {n}.iso")); fs::write(&path, b"disc").unwrap(); g.setup_inputs.insert(format!("disc{n}"), path); }
-        g.inputs_ready = signature(&p, &g, &dir).unwrap();
-        assert!(ready(&p, &g, &dir));
-        // Another file picked for disc 2: not ready until it's set up again.
-        let other = dir.join("Disc 2 (Rev 1).iso"); fs::write(&other, b"another disc").unwrap();
-        g.setup_inputs.insert("disc2".into(), other);
-        assert!(!ready(&p, &g, &dir));
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -872,5 +1309,127 @@ mod tests {
         });
         assert!(!has_temp, "Temporary .recomplauncher-input file was not cleaned up!");
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    const BASE: u64 = 0x0100_f430_08c4_4000;
+
+    /// A Switch game that takes a .nup (or an .nsp with keys), with an update and DLC as their own
+    /// rows, the way projects that read a .nup's titles declare them. `update` is the update row.
+    fn nup_profile(update: serde_json::Value) -> Profile {
+        serde_json::from_value(serde_json::json!({ "start": { "program": ["g.exe"] },
+            "prepare": { "program": ["setup.exe"], "args": ["--game={input:game}", "--update={input:update}", "--dlc={input:dlc}"] }, "inputs": [
+            { "id": "game", "label": "Your game", "formats": [{ "type": "file", "extensions": ["nup"] }, { "type": "file", "extensions": ["nsp"], "requires": ["keys"] }] },
+            update,
+            { "id": "dlc", "label": "DLC", "role": "dlc", "optional": true, "formats": [{ "type": "file", "extensions": ["nsp"] }] },
+            { "id": "keys", "label": "Switch keys", "role": "key", "shared": "switch.prod-keys" }
+        ]})).unwrap()
+    }
+    fn update_row(optional: bool) -> serde_json::Value {
+        serde_json::json!({ "id": "update", "label": "The update", "role": "update", "optional": optional, "formats": [{ "type": "file", "extensions": ["nsp"] }] })
+    }
+    /// The game picked as a .nup holding these titles (id, version).
+    fn with_nup(titles: &[(u64, u32)]) -> (Installed, PathBuf) {
+        let (_, mut g, dir) = fixture();
+        let nup = dir.join("game.nup");
+        fs::write(&nup, crate::nup::tests::titles(titles)).unwrap();
+        g.setup_inputs.insert("game".into(), nup);
+        (g, dir)
+    }
+    fn row<'a>(rows: &'a [Row], id: &str) -> &'a Row {
+        rows.iter().find(|r| r.id == id).unwrap()
+    }
+
+    #[test]
+    fn a_nup_with_its_update_and_dlc_fills_those_rows() {
+        let p = nup_profile(update_row(true));
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 393216), (BASE + 0x1002, 0)]);
+        let rows = rows(&p, &g, &dir).unwrap();
+        let (update, dlc) = (row(&rows, "update"), row(&rows, "dlc"));
+        assert!(update.included && update.path.is_none());
+        assert!(dlc.included);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_base_only_nup_fills_nothing() {
+        let p = nup_profile(update_row(true));
+        let (g, dir) = with_nup(&[(BASE, 0)]);
+        let rows = rows(&p, &g, &dir).unwrap();
+        assert!(!row(&rows, "update").included && !row(&rows, "dlc").included);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_required_update_in_the_nup_does_not_block_and_its_argument_is_left_out() {
+        let p = nup_profile(update_row(false));
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let paths = resolve(&p, &g, &dir).unwrap();
+        assert!(!paths.contains_key("update"));
+        let args = arguments(&p.prepare.as_ref().unwrap().args, &available(&p, &g, &dir), false);
+        assert_eq!(args.len(), 1, "only --game is passed: {args:?}");
+        assert!(args[0].starts_with("--game="));
+        // Not in the .nup: still asked for.
+        let (g, dir2) = with_nup(&[(BASE, 0)]);
+        assert!(resolve(&p, &g, &dir2).is_err());
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
+    }
+
+    #[test]
+    fn a_file_picked_for_the_row_wins_over_the_nup() {
+        let p = nup_profile(update_row(true));
+        let (mut g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let file = dir.join("update.nsp");
+        fs::write(&file, b"update").unwrap();
+        g.setup_inputs.insert("update".into(), file.clone());
+        let rows = rows(&p, &g, &dir).unwrap();
+        assert_eq!(row(&rows, "update").path.as_ref(), Some(&file));
+        assert!(!row(&rows, "update").included);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_nsp_copy_or_a_game_that_takes_no_nup_fills_nothing() {
+        // The same titles in a file picked as an .nsp copy: only a game input that takes .nup counts.
+        let mut p = nup_profile(update_row(false));
+        let (mut g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        let nsp = dir.join("game.nsp");
+        fs::write(&nsp, b"PFS0").unwrap();
+        g.setup_inputs.insert("game".into(), nsp);
+        assert!(!row(&rows(&p, &g, &dir).unwrap(), "update").included);
+        let (g, dir2) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        p.inputs[0].formats.retain(|f| !f.extensions.contains(&"nup".to_string()));
+        p.inputs[0].formats.push(Format { kind: "file".into(), extensions: vec!["xci".into()], ..Default::default() });
+        assert!(!row(&rows(&p, &g, &dir2).unwrap(), "update").included);
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
+    }
+
+    #[test]
+    fn an_update_for_one_known_file_or_placed_in_the_game_is_never_claimed() {
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE, 65536)]);
+        for rule in [serde_json::json!({ "sha256": "ab".repeat(32) }), serde_json::json!({ "name": "update.nsp" }), serde_json::json!({ "into": "updates" })] {
+            let mut update = update_row(false);
+            for (k, v) in rule.as_object().unwrap() { update[k] = v.clone(); }
+            let p = nup_profile(update);
+            assert!(!row(&rows(&p, &g, &dir).unwrap(), "update").included, "{rule}");
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn several_dlc_rows_are_filled_only_when_the_nup_has_as_many_dlc() {
+        let mut p = nup_profile(update_row(true));
+        let mut dlc2 = p.inputs[2].clone();
+        dlc2.id = "dlc2".into();
+        p.inputs.insert(3, dlc2);
+        let (g, dir) = with_nup(&[(BASE, 0), (BASE + 0x1001, 0)]);
+        let rows1 = rows(&p, &g, &dir).unwrap();
+        assert!(!row(&rows1, "dlc").included && !row(&rows1, "dlc2").included, "one DLC for two rows: can't tell which");
+        let (g, dir2) = with_nup(&[(BASE, 0), (BASE + 0x1001, 0), (BASE + 0x1002, 0)]);
+        let rows2 = rows(&p, &g, &dir2).unwrap();
+        assert!(row(&rows2, "dlc").included && row(&rows2, "dlc2").included);
+        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(dir2).unwrap();
     }
 }

@@ -1,6 +1,6 @@
 name: Release builds
 
-# Pushing a version tag (v0.90.0-beta.25) builds Windows, Linux and Mac together and puts every
+# Pushing a version tag (v0.90.0-beta.25) builds Windows, Linux, Mac and Android together and puts every
 # file in a draft release for that tag. Nothing is public until the draft is published.
 # A version bump on main (src-tauri/tauri.conf.json) does the same by itself: the tag is made from
 # the new version, so a release never has to be put together by hand.
@@ -97,7 +97,7 @@ jobs:
             os: ubuntu-24.04
             bundles: deb,appimage
           - name: Mac
-            os: macos-15
+            os: macos-26
             bundles: app,dmg
 
     steps:
@@ -124,7 +124,8 @@ jobs:
             build-essential pkg-config \
             libwebkit2gtk-4.1-dev libgtk-3-dev \
             libayatana-appindicator3-dev librsvg2-dev \
-            libudev-dev libssl-dev patchelf
+            libudev-dev libssl-dev patchelf \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
 
       - name: Install npm dependencies
         run: npm ci
@@ -136,9 +137,18 @@ jobs:
         shell: bash
         # Packaging downloads Tauri's tools from GitHub, which sometimes answers 504: tried again
         # (the compiled launcher is kept, so only the packaging runs again).
+        # A Mac release is signed with RecompLauncher's Developer ID and notarized by Apple when the APPLE_
+        # secrets are set: the certificate's own identity replaces tauri.macos.conf.json's "-" (the ad-hoc
+        # signature that test builds and forks keep). Tauri reads the app-specific password as APPLE_PASSWORD.
         run: |
+          mac=()
+          if [ "$RUNNER_OS" = macOS ] && [ -n "$APPLE_CERTIFICATE" ]; then
+            mac=(--config '{"bundle":{"macOS":{"signingIdentity":null}}}')
+          else
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           for i in 1 2 3 4; do
-            npm run build -- --bundles ${{ matrix.bundles }} -- --locked 2>&1 | tee build.log && exit 0
+            npm run build -- --bundles ${{ matrix.bundles }} "${mac[@]}" -- --locked 2>&1 | tee build.log && exit 0
             grep -q "http status: 50" build.log || exit 1
             echo "GitHub download failed, trying again in $((i * 30))s"
             sleep $((i * 30))
@@ -148,6 +158,16 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           # The launcher must start on a PC without the Visual C++ runtime.
           RUSTFLAGS: ${{ runner.os == 'Windows' && '-C target-feature=+crt-static' || '' }}
+          APPLE_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE || '' }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+
+      # The AppImage carries GStreamer's plugins (bundleMediaFramework): without them it plays no sound.
+      - name: Check the AppImage carries its sound plugins
+        if: runner.os == 'Linux'
+        run: tools/check-appimage-sound.sh src-tauri/target/release/bundle/appimage/*.AppImage
 
       - name: Brand the Windows installer
         if: runner.os == 'Windows'
@@ -158,6 +178,8 @@ jobs:
 
       - name: Collect files
         shell: bash
+        env:
+          SIGNED: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' && 'yes' || '' }}
         run: |
           mkdir -p out
           b=src-tauri/target/release/bundle
@@ -165,7 +187,15 @@ jobs:
             Windows) cp "$b"/nsis/*-setup.exe out/ ;;
             Linux) cp "$b"/deb/*.deb "$b"/appimage/*.AppImage out/ ;;
             macOS)
-              codesign --verify --deep --strict "$b/macos/RecompLauncher.app"
+              app="$b/macos/RecompLauncher.app"
+              codesign --verify --deep --strict "$app"
+              # With the APPLE_ secrets, the app must carry the Developer ID signature and Apple's
+              # notarization, so macOS opens it without the "unidentified developer" warning.
+              if [ -n "$SIGNED" ]; then
+                codesign -dv --verbose=2 "$app" 2>&1 | grep "Authority=Developer ID Application"
+                spctl --assess --type execute -vv "$app"
+                xcrun stapler validate "$app"
+              fi
               cp "$b"/dmg/*.dmg out/ ;;
           esac
           ls -l out
@@ -186,9 +216,105 @@ jobs:
       artifact-name: release-Arch
       upload: true
 
+  # The Android app, signed with RecompLauncher's own key (the ANDROID_KEYSTORE_BASE64 and
+  # ANDROID_KEYSTORE_PASSWORD secrets). Android installs an update only when it's signed with the
+  # same key as the app on the phone, so a release is never signed with anything else: without the
+  # key this fails, and so does the draft.
+  android:
+    name: Build (Android)
+    needs: tag
+    if: needs.tag.outputs.go == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.TAG }}
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            src-tauri/gen/android/**/*.gradle.kts
+            src-tauri/gen/android/gradle/wrapper/gradle-wrapper.properties
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Use Google's copy of Maven Central
+        run: install -D .github/scripts/maven-mirror.gradle ~/.gradle/init.d/maven-mirror.gradle
+
+      - name: The signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::The Android signing key isn't set up (secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD)."
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "RL_ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+
+      # Android goes by versionCode, which has to go up with every release: 0.95.0-beta.1 is
+      # 9500001, 0.95.0-beta.2 is 9500002, and 0.95.0 itself 9500999 (after its betas).
+      - name: Build the APK
+        env:
+          RL_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          v="${TAG#v}"
+          code=$(python3 - "$v" <<'PY'
+          import re, sys
+          m = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)(?:-[a-z]+\.(\d+))?", sys.argv[1])
+          if not m: sys.exit(f"Can't make an Android version code from {sys.argv[1]}")
+          a, b, c, pre = m.groups()
+          pre = int(pre) if pre else 999
+          assert int(b) < 100 and int(c) < 100 and pre <= 999
+          print(int(a) * 10_000_000 + int(b) * 100_000 + int(c) * 1_000 + pre)
+          PY
+          )
+          echo "Android version code: $code"
+          export NDK_HOME="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}"
+          npx tauri android build --apk --split-per-abi --target aarch64 \
+            --config "{\"bundle\":{\"android\":{\"versionCode\":$code}}}"
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name '*arm64*.apk' | head -n1)
+          [ -n "$apk" ] || { echo "::error::No arm64 APK was built."; exit 1; }
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          # The APK says this version, and it's signed with the release key, not a debug one.
+          badging=$("$bt/aapt2" dump badging "$apk" | head -n1)
+          echo "$badging"
+          echo "$badging" | grep -q "versionCode='$code'" || { echo "::error::The APK's versionCode isn't $code."; exit 1; }
+          echo "$badging" | grep -q "versionName='$v'" || { echo "::error::The APK isn't version $v inside."; exit 1; }
+          certs=$("$bt/apksigner" verify --print-certs "$apk")
+          echo "$certs"
+          if echo "$certs" | grep -qi "CN=Android Debug"; then echo "::error::The APK is signed with a debug key."; exit 1; fi
+          mkdir -p out
+          cp "$apk" "out/RecompLauncher_${v}_arm64.apk"
+          ls -l out
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-Android
+          path: out/*
+          if-no-files-found: error
+          retention-days: 1
+
   draft:
     name: Put the files in a draft
-    needs: [tag, build, arch]
+    needs: [tag, build, arch, android]
     env:
       TAG: ${{ needs.tag.outputs.tag }}
     runs-on: ubuntu-24.04
@@ -226,19 +352,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           v="${TAG#v}"
-          # v0.90.0-beta.25 -> "RecompLauncher 0.90 Beta 25", notes from docs/PATCH-NOTES-0.90-beta-25.md
+          # v0.90.0-beta.25 -> "RecompLauncher 0.90 Beta 25", notes from patch-notes/0.90-beta-25.md
           major_minor=$(echo "$v" | cut -d. -f1-2)
           beta=$(echo "$v" | sed -n 's/.*-beta\.\([0-9]*\).*/\1/p')
           title="RecompLauncher $major_minor${beta:+ Beta $beta}"
-          notes="docs/PATCH-NOTES-$major_minor${beta:+-beta-$beta}.md"
+          notes="patch-notes/$major_minor${beta:+-beta-$beta}.md"
           # The notes file's own heading isn't repeated in the release.
           if [ -f "$notes" ]; then sed '1{/^# /d}' "$notes" | sed '/./,$!d' > body.md; else : > body.md; fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          # A draft from an earlier run of this tag is rebuilt, never made twice (the release list
+          # can lag, so it's asked a few times before a new draft is made).
+          if id=$(bash tools/release-id.sh "$TAG" 3); then
             # Only ever a draft: a published release is never changed from here.
-            if [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" != "true" ]; then
+            if [ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq .draft)" != "true" ]; then
               echo "$TAG is already published; nothing was changed." >&2
               exit 1
             fi
+            # A rebuilt draft gets this commit's title and notes too, not only its files.
+            gh release edit "$TAG" --title "$title" --notes-file body.md
             gh release upload "$TAG" out/* --clobber
           else
             gh release create "$TAG" out/* --draft --prerelease --title "$title" --notes-file body.md --verify-tag
@@ -250,6 +380,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
-            --jq ".[] | select(.tag_name == \"$TAG\") | .assets[] | \"\(.name) \(.digest // \"\")\"" \
+          id=$(bash tools/release-id.sh "$TAG") || { echo "::error::No draft for $TAG."; exit 1; }
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.assets[] | "\(.name) \(.digest // "")"' \
             | bash tools/check-release-files.sh "$TAG"

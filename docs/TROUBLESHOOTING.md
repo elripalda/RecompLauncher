@@ -4,6 +4,16 @@
 
 When a game crashes, the launcher shows a crash screen with the game's log. Use its button to send the log. It goes straight to me, and to the developer if it's their game's problem.
 
+For anything else, **Settings → Report a Problem** sends a note with the launcher's log, and the game's if you pick one.
+
+To attach the logs yourself (on Discord, GitHub or anywhere else you ask for help), use **Settings → About → Troubleshoot → Export Logs**. It saves `RecompLauncher-logs-<date>.zip` on your desktop and shows it in its folder. Inside:
+
+- `launcher-trail.log`: what the launcher did, newest at the end.
+- `launcher-and-pc.txt`: your launcher version, your PC's parts, your installed games and recent downloads.
+- `games/<game>/`: for each installed game, how the launcher last started it, what it printed, its ReShade log and the newest log it wrote itself.
+
+Logs can show folder paths, which may include your user name. Look through the zip before you post it somewhere public.
+
 If you need the files yourself, they're in the launcher's data folder:
 
 | System | Data folder |
@@ -12,6 +22,7 @@ If you need the files yourself, they're in the launcher's data folder:
 | Linux | `~/.local/share/com.recomplauncher.app` |
 | Mac | `~/Library/Application Support/com.recomplauncher.app` |
 
+- `launcher-trail.log` is the launcher's own log.
 - `game-output\` has what each game printed while it ran, one file per game.
 - `looks\<game>\ReShade.log` is there if you use Looks (screen effects) on Windows.
 - Many games also write their own log inside their install folder. Use **Open Its Folder** on the game's page.
@@ -22,7 +33,7 @@ Windows shows this for newer apps. Click **More info**, then **Run anyway**. Eac
 
 ## macOS cannot verify the developer
 
-Mac builds are ad-hoc signed, without an Apple Developer ID certificate or notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+Mac releases from 0.95 Beta 2 on are signed with RecompLauncher's Apple Developer ID and notarized by Apple, so macOS opens them normally. Older releases and test builds are ad-hoc signed, without a Developer ID certificate or notarization: macOS may block their first launch because it cannot verify the developer or check the app for malicious software.
 
 If you downloaded RecompLauncher from the project's [Releases](https://github.com/elripalda/RecompLauncher/releases) and trust that copy:
 
@@ -40,13 +51,22 @@ The Windows launcher is code-signed, and every download comes from the developer
 - Make sure you downloaded it from [Releases](https://github.com/elripalda/RecompLauncher/releases) or recomplauncher.com.
 - Tell me on Discord which antivirus it was and what it said. A screenshot helps. I report false positives to the antivirus company.
 
+## The launcher won't open on Windows
+
+If it shows a box instead of its window, the box says why:
+
+- **"RecompLauncher couldn't open its window, because Microsoft Edge WebView2 isn't installed on this PC."** Install the WebView2 Runtime from Microsoft (search for "WebView2 Runtime"), then open RecompLauncher again.
+- **"RecompLauncher couldn't start."** Report it on [GitHub](https://github.com/elripalda/RecompLauncher/issues) and attach `launcher-trail.log` from `%APPDATA%\com.recomplauncher.app`.
+
 ## A game won't start
 
-1. Check the game's page. If it says **Setup Required**, follow the Set Up steps first.
+1. Check the game's page. If it says **Setup Required**, do the steps under **How to Set Up** first.
 2. Make sure your copy of the game is the version the recomp asks for. The game's page says what it needs under **Before You Play**.
 3. Update your graphics driver.
 4. Try **Reinstall** from the game's page. Your saves stay.
 5. Still stuck? Send the log from the crash screen, or ask in the [Discord](https://discord.gg/FUzqGM2cvf).
+
+If Play says **This release is an installer**, the recomp's download is only a setup program (an `.msi` or a setup `.exe`). RecompLauncher plays recomps that come as portable files and doesn't run installers. Run its setup yourself from **Open Its Folder** on the game's page, then choose the program it installed with **Set Game Executable** in the game's Manage tab. You can also ask the recomp's developer for a zip.
 
 ## Windows recomps on Linux won't start
 
@@ -56,11 +76,15 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 
 - Check your connection, then pause and resume it from **Downloads**.
 - Make sure the drive with your Recomp Library has enough space.
-- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again.
+- Every download is checked against GitHub's checksum. If a check fails, the file is thrown away and you can try again. When the developer replaced the file under the same name a moment ago, the launcher asks GitHub again by itself and downloads the new file, checked against its new checksum.
 
 ## The launcher says it's offline
 
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
+
+If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
+
+If it keeps going Offline, send your logs (**Settings > About > Export Logs**): each time it stops asking the site, the log says what it asked for and why that failed.
 
 ## Cloud saves aren't syncing
 

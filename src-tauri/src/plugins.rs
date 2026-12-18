@@ -423,11 +423,11 @@ fn client_for(headers: &BTreeMap<String, String>) -> Res<reqwest::Client> {
             h.insert(n, v);
         }
     }
-    crate::net::with_proxy(reqwest::Client::builder())
-        .user_agent(concat!("RecompLauncher/", env!("CARGO_PKG_VERSION")))
+    // The launcher's client settings (proxy, user agent, connect timeout), with the plugin's headers
+    // and no redirects of its own.
+    crate::net::client_builder()
         .default_headers(h)
         .redirect(reqwest::redirect::Policy::none())
-        .connect_timeout(std::time::Duration::from_secs(15))
         .build()
         .map_err(|e| Error::Msg(e.to_string()))
 }
@@ -562,6 +562,10 @@ pub fn plugin_game_files(st: State<'_, App>, id: String, game: String, sub: Opti
     let dir = g.path.join(sub_folder(sub.as_deref().unwrap_or(""))?);
     let mut out = vec![];
     for e in std::fs::read_dir(&dir).map_err(|_| Error::Msg("That folder isn't there.".into()))?.flatten().take(2000) {
+        // Old files an update set aside (gone at the next start) aren't the game's.
+        if e.file_name() == crate::swap::FOLDER {
+            continue;
+        }
         let md = e.metadata().ok();
         out.push(json!({
             "name": e.file_name().to_string_lossy(),

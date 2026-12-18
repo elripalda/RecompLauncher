@@ -18,7 +18,12 @@ fn api() -> String {
 
 /// This launcher's random ID, made the first time it's needed.
 pub fn install_id(dir: &Path) -> String {
-    let f = dir.join("install.id");
+    random_id(dir, "install.id")
+}
+
+/// A random 32-character ID kept in `file` in the data folder, made the first time it's needed.
+pub fn random_id(dir: &Path, file: &str) -> String {
+    let f = dir.join(file);
     if let Ok(s) = std::fs::read_to_string(&f) {
         let s = s.trim().to_string();
         if s.len() == 32 && s.chars().all(|c| c.is_ascii_hexdigit()) {
@@ -126,7 +131,7 @@ fn mac_gpu(json: &str) -> (String, String) {
     (name, detail)
 }
 
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
 fn read_pc() -> PcInfo {
     let cpu = std::fs::read_to_string("/proc/cpuinfo").ok().and_then(|s| s.lines().find(|l| l.starts_with("model name")).and_then(|l| l.split(':').nth(1)).map(|x| x.trim().to_string())).unwrap_or_default();
     let ram_gb = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| s.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|k| k.parse::<u64>().ok())).map(|k| ((k as f64) / 1048576.0).round() as u32).unwrap_or(0);
@@ -140,9 +145,24 @@ fn read_pc() -> PcInfo {
     PcInfo { osver, cpu, cores: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(0), ram_gb, gpu, gpu_driver }
 }
 
+/// An Android phone or handheld: its maker and model, its Android version, its chip and memory,
+/// from the system's own properties (the same ones Settings > About phone shows).
+#[cfg(target_os = "android")]
+fn read_pc() -> PcInfo {
+    let prop = |k: &str| std::process::Command::new("/system/bin/getprop").arg(k).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
+    let ram_gb = std::fs::read_to_string("/proc/meminfo").ok().and_then(|s| s.lines().next().and_then(|l| l.split_whitespace().nth(1)).and_then(|k| k.parse::<u64>().ok())).map(|k| ((k as f64) / 1048576.0).round() as u32).unwrap_or(0);
+    let release = prop("ro.build.version.release");
+    let osver = if release.is_empty() { "Android".to_string() } else { format!("Android {release}") };
+    let (maker, model) = (prop("ro.product.manufacturer"), prop("ro.product.model"));
+    // "samsung SM-S921B", without the maker twice when the model already starts with it.
+    let device = if maker.is_empty() || model.to_lowercase().starts_with(&maker.to_lowercase()) { model } else { format!("{maker} {model}") };
+    let chip = [prop("ro.soc.model"), prop("ro.board.platform")].into_iter().find(|x| !x.is_empty()).unwrap_or_default();
+    PcInfo { osver, cpu: [device, chip].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" · "), cores: std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(0), ram_gb, gpu: String::new(), gpu_driver: String::new() }
+}
+
 /// The graphics card on Linux, from /sys (no tools needed): NVIDIA, then AMD, then Intel, then
 /// any other, skipping a virtual machine's. Named from the system's PCI list when it has one.
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
 fn linux_gpu() -> (String, String) {
     let rd = |p: &Path| std::fs::read_to_string(p).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut cards: Vec<(u32, String, String, String)> = vec![];
@@ -183,7 +203,7 @@ fn linux_gpu() -> (String, String) {
 }
 
 /// A card's name from the system's PCI list ("VanGogh [AMD Custom GPU 0405]" → "AMD Custom GPU 0405").
-#[cfg(all(not(windows), not(target_os = "macos")))]
+#[cfg(all(not(windows), not(target_os = "macos"), not(target_os = "android")))]
 fn pci_name(vendor: &str, device: &str) -> Option<String> {
     let list = ["/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids", "/usr/share/pci.ids"].iter().find_map(|p| std::fs::read_to_string(p).ok())?;
     pci_lookup(&list, vendor, device)
@@ -232,9 +252,12 @@ pub fn pc_info(dir: &Path) -> PcInfo {
     p
 }
 
-fn sharing(st: &App) -> bool {
-    let s = &st.lib.lock().unwrap().settings;
+fn shares(s: &crate::library::Settings) -> bool {
     s.data_asked && s.share_usage
+}
+
+fn sharing(st: &App) -> bool {
+    shares(&st.lib.lock().unwrap().settings)
 }
 
 fn token(dir: &Path) -> Option<String> {
@@ -267,6 +290,8 @@ async fn post(st: &App, a: &str, body: Value) -> Res<Value> {
 pub async fn usage_hello(app: AppHandle, lang: String, screen: String) -> Res<()> {
     let st = app.state::<App>();
     if !sharing(&st) {
+        // An older launcher kept what was waiting when sharing was turned off.
+        forget_unshared(&st.dir, &st.lib.lock().unwrap().settings);
         return Ok(());
     }
     let mark = st.dir.join("cache/hello.day");
@@ -309,24 +334,36 @@ pub struct Event {
     pub detail: String,
 }
 
-fn pending_file(st: &App) -> std::path::PathBuf {
-    st.dir.join("cache/events.json")
+fn pending_file(dir: &Path) -> std::path::PathBuf {
+    dir.join("cache/events.json")
+}
+
+/// While the player doesn't share, what's waiting is deleted: it isn't sent now, nor later when
+/// they turn sharing on again.
+pub fn forget_unshared(dir: &Path, s: &crate::library::Settings) {
+    if !shares(s) {
+        let _ = std::fs::remove_file(pending_file(dir));
+    }
 }
 
 /// A send of what's waiting is planned.
 static FLUSH_PLANNED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// What's waiting goes in one go, ten to fifteen minutes after the first of it (or with the next
-/// launch's hello, whichever is first).
+/// launch's hello, whichever is first). The wait counts time the PC slept, so the send can come
+/// soon after it wakes, before its connection is back: one that didn't get through is tried again
+/// after another wait. While the website rests (see `net`), a try doesn't reach it.
 fn plan_flush(app: &AppHandle) {
     if FLUSH_PLANNED.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(crate::net::spread(600, 0.5)).await;
+        crate::clock::wait(crate::net::spread(600, 0.5)).await;
         FLUSH_PLANNED.store(false, std::sync::atomic::Ordering::SeqCst);
-        let _ = send_pending(&app.state::<App>()).await;
+        if send_pending(&app.state::<App>()).await.is_err() {
+            plan_flush(&app);
+        }
     });
 }
 
@@ -336,7 +373,7 @@ pub async fn event(app: &AppHandle, e: Event) {
     if !sharing(&st) {
         return;
     }
-    let f = pending_file(&st);
+    let f = pending_file(&st.dir);
     let mut list: Vec<Event> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     list.push(e);
     let n = list.len();
@@ -349,7 +386,10 @@ pub async fn event(app: &AppHandle, e: Event) {
 }
 
 async fn send_pending(st: &App) -> Res<()> {
-    let f = pending_file(st);
+    // Sharing may have been turned off since this send was planned. With nothing left to send, it
+    // isn't tried again either.
+    forget_unshared(&st.dir, &st.lib.lock().unwrap().settings);
+    let f = pending_file(&st.dir);
     let list: Vec<Event> = std::fs::read(&f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
     if list.is_empty() {
         return Ok(());
@@ -369,41 +409,49 @@ pub async fn usage_event(app: AppHandle, kind: String, game: String, version: Op
     Ok(())
 }
 
-/// How a game's profile did, for the admin (only when the player allows sharing): which version of
-/// the profile (its fingerprint), the step (`files`: Easy Setup, `settings`, `start`), whether it
-/// worked, and the error in short. No paths or names.
-pub async fn profile_event(app: &AppHandle, id: &str, step: &str, ok: bool, error: &str) {
-    let st = app.state::<App>();
-    let cat = crate::cached_catalog(&st);
-    let Some(entry) = crate::catalog::app(&cat, id) else { return };
-    let hash = crate::boot::hash_of(entry);
-    if hash.is_empty() {
-        return;
-    }
-    let version = st.lib.lock().unwrap().installed.get(id).map(|g| g.tag.clone()).unwrap_or_default();
-    let detail = json!({"profile_hash": hash, "step": step, "ok": ok, "error": scrub(error)}).to_string();
-    event(app, Event { kind: "profile".into(), at: crate::library::now(), game: id.into(), version, detail, ..Default::default() }).await;
-}
-
-/// An error as it goes to the site: anything that looks like a path (or carries the player's name)
-/// left out, and short.
-fn scrub(e: &str) -> String {
+/// This PC's home folder and user name, for the window to hide in a crash report before it goes
+/// on GitHub: { forms, names }. Guessing a home folder from a path's shape misses some (Bazzite's
+/// /var/home, Wine's Z:\home, Windows' \\?\ long form), so the window gets the real ones.
+pub fn home_for_reports() -> Value {
     let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let words: Vec<String> = e
-        .split_whitespace()
-        .map(|w| if w.contains('/') || w.contains('\\') || (w.len() > 1 && w.as_bytes()[1] == b':') || (!user.is_empty() && w.to_lowercase().contains(&user.to_lowercase())) { "…".to_string() } else { w.to_string() })
-        .collect();
-    words.join(" ").chars().take(160).collect()
+    let Some(home) = dirs::home_dir() else { return json!({ "forms": [], "names": [user] }) };
+    let real = std::fs::canonicalize(&home).ok();
+    let forms = home_forms(&home.to_string_lossy(), real.as_ref().map(|p| p.to_string_lossy().to_string()).as_deref(), &user);
+    let folder = home.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let mut names = vec![user];
+    if !names.iter().any(|n| n.eq_ignore_ascii_case(&folder)) {
+        names.push(folder);
+    }
+    names.retain(|n| !n.is_empty());
+    json!({ "forms": forms, "names": names })
 }
 
-/// From the window: how an Easy Setup or a settings change went.
-#[tauri::command]
-pub async fn profile_report(app: AppHandle, id: String, step: String, ok: bool, error: Option<String>) -> Res<()> {
-    if !["files", "settings", "start"].contains(&step.as_str()) {
-        return Ok(());
+/// Every way a home folder shows up in a log: as it is, its real path (/home is a link to
+/// /var/home on Bazzite and Silverblue), Wine's view of it (Z:\home\me, and C:\users\me inside a
+/// prefix) and on Windows the \\?\ long form. Longest first, so a shorter one never cuts a longer
+/// one in half.
+fn home_forms(home: &str, real: Option<&str>, user: &str) -> Vec<String> {
+    let strip = |p: &str| p.strip_prefix(r"\\?\").unwrap_or(p).trim_end_matches(['/', '\\']).to_string();
+    let mut base = vec![strip(home)];
+    if let Some(r) = real.map(strip) {
+        base.push(r);
     }
-    profile_event(&app, &id, &step, ok, error.as_deref().unwrap_or("")).await;
-    Ok(())
+    let mut forms = vec![];
+    for b in base.into_iter().filter(|b| b.len() > 1) {
+        if b.starts_with('/') {
+            forms.push(format!("Z:{}", b.replace('/', "\\")));
+            if !user.is_empty() {
+                forms.push(format!(r"C:\users\{user}"));
+            }
+        } else if b.as_bytes().get(1) == Some(&b':') {
+            forms.push(format!(r"\\?\{b}"));
+        }
+        forms.push(b);
+    }
+    let mut seen = std::collections::HashSet::new();
+    forms.retain(|f| seen.insert(f.to_lowercase()));
+    forms.sort_by_key(|f| std::cmp::Reverse(f.len()));
+    forms
 }
 
 // ---------- "How did it run?": reports developers can act on ----------
@@ -436,7 +484,7 @@ pub fn specs_line(pc: &PcInfo) -> String {
 }
 
 /// What it's played on, as the site names it.
-fn sys_now() -> &'static str {
+pub fn sys_now() -> &'static str {
     if crate::shortcuts::is_steam_deck() {
         "deck"
     } else {
@@ -520,12 +568,30 @@ pub fn multipart(form: &ReportForm, boundary: &str) -> Vec<u8> {
     out
 }
 
-/// The game's newest log, for a report: its file name and last 2 MB.
+/// The game's newest log, for a report: its file name and last 2 MB. The site takes one file, so
+/// the session's other log (see `other_log`) goes in it too, after it.
 fn report_log(st: &App, id: &str) -> Option<(String, String)> {
     let p = crate::recent_log_path(st, id, 0)?;
     let bytes = std::fs::read(&p).ok()?;
     let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "game.log".into());
-    Some((name, log_tail(&bytes, LOG_MAX)))
+    let printed = crate::game_output_path(&st.dir, id);
+    let label = |q: &Path| if q == printed { "game-output.txt".to_string() } else { q.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "log.txt".into()) };
+    let other = crate::other_log(st, id, &p).and_then(|o| Some((label(&o), std::fs::read(&o).ok()?)));
+    let text = match other {
+        Some((other_name, other_bytes)) => two_logs((&label(&p), &bytes), (&other_name, &other_bytes)),
+        None => log_tail(&bytes, LOG_MAX),
+    };
+    Some((name, text))
+}
+
+/// Two logs in one file of at most `LOG_MAX`, each under a line naming it: the shown one first,
+/// then the other one's last quarter of that at most, and the shown one's tail in the rest.
+pub fn two_logs(shown: (&str, &[u8]), other: (&str, &[u8])) -> String {
+    let head = |name: &str| format!("=== {name} ===\n");
+    let other_text = log_tail(other.1, LOG_MAX / 4);
+    let fixed = head(shown.0).len() + 2 + head(other.0).len() + other_text.len();
+    let shown_text = log_tail(shown.1, LOG_MAX.saturating_sub(fixed));
+    format!("{}{shown_text}\n\n{}{other_text}", head(shown.0), head(other.0))
 }
 
 /// What goes with a report, shown to the player before they send it: their PC in a line, the
@@ -536,10 +602,8 @@ pub async fn report_preview(app: AppHandle, id: String) -> Res<Value> {
     let version = st.lib.lock().unwrap().installed.get(&id).map(|g| g.tag.clone()).unwrap_or_default();
     let dir = st.dir.clone();
     let pc = tokio::task::spawn_blocking(move || pc_info(&dir)).await.unwrap_or_default();
-    let log = crate::recent_log_path(&st, &id, 0).and_then(|p| {
-        let size = std::fs::metadata(&p).ok()?.len();
-        Some(json!({"name": p.file_name()?.to_string_lossy(), "size": size.min(LOG_MAX as u64)}))
-    });
+    // What report_log would send, both logs in it, so the size is the file's.
+    let log = report_log(&st, &id).map(|(name, text)| json!({"name": name, "size": text.len()}));
     let device = crate::shortcuts::handheld_name(&pc.cpu);
     Ok(json!({"specs": specs_line(&pc), "version": version, "sys": sys_now(), "log": log, "device": device}))
 }
@@ -595,39 +659,6 @@ pub fn sign_in_needed(code: u16, v: &Value) -> Option<Error> {
     Some(Error::Msg(format!("NEED_SIGNIN|{text}")))
 }
 
-/// The Coming Soon games the signed-in player asked to hear about (one email when each comes out).
-/// Empty when they aren't signed in.
-#[tauri::command]
-pub async fn notifies(app: AppHandle) -> Res<Vec<String>> {
-    let st = app.state::<App>();
-    let Some(t) = token(&st.dir) else { return Ok(vec![]) };
-    let url = pc_api();
-    let req = st.http.get(&url).query(&[("a", "notifies")]).bearer_auth(&t).header("X-RL-Token", t.as_str()).timeout(crate::net::QUICK);
-    let r = crate::net::send(req, &url, true).await?;
-    let v: Value = r.json().await.unwrap_or(Value::Null);
-    Ok(v.get("apps").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default())
-}
-
-/// Notify Me on a Coming Soon game: on (one email when it comes out) or off. The site's own words
-/// when it says no (an email that isn't confirmed yet, say).
-#[tauri::command]
-pub async fn notify(app: AppHandle, id: String, on: bool) -> Res<bool> {
-    let st = app.state::<App>();
-    let t = token(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
-    if id.is_empty() || id.len() > 120 || !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
-        return Err(Error::Msg("That isn't a recomp.".into()));
-    }
-    let url = pc_api();
-    let body = format!("a=notify&app={id}&on={}", if on { 1 } else { 0 });
-    let req = st.http.post(&url).header("Content-Type", "application/x-www-form-urlencoded").body(body).bearer_auth(&t).header("X-RL-Token", t.as_str()).timeout(crate::net::QUICK);
-    let r = crate::net::send(req, &url, true).await?;
-    let v: Value = r.json().await.unwrap_or(Value::Null);
-    if !v.get("ok").and_then(Value::as_bool).unwrap_or(false) {
-        return Err(Error::Msg(v.get("error").and_then(Value::as_str).unwrap_or("The website didn't take it. Try again later.").to_string()));
-    }
-    Ok(v.get("on").and_then(|x| x.as_bool().or_else(|| x.as_i64().map(|n| n != 0))).unwrap_or(on))
-}
-
 /// The signed-in player's reports, with what developers answered.
 #[tauri::command]
 pub async fn my_reports(app: AppHandle) -> Res<Value> {
@@ -662,6 +693,33 @@ pub async fn report_reply(app: AppHandle, id: i64, text: String) -> Res<Value> {
         return Err(Error::Msg(v.get("error").and_then(Value::as_str).unwrap_or("Your answer didn't go through. Try again later.").to_string()));
     }
     Ok(v)
+}
+
+/// The player deletes their own review of a recomp (Edit Your Review, Delete Review): the site takes
+/// back every review the account has of it, with its log and the answers on it. true when there was
+/// one to delete.
+#[tauri::command]
+pub async fn review_delete(app: AppHandle, id: String) -> Res<bool> {
+    let st = app.state::<App>();
+    let t = token(&st.dir).ok_or_else(|| Error::Msg("Sign in to delete your review.".into()))?;
+    if id.is_empty() || id.len() > 120 || !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+        return Err(Error::Msg("That isn't a recomp.".into()));
+    }
+    let url = pc_api();
+    let req = st.http.post(&url).json(&json!({"a": "feedback-delete", "id": id})).header("X-RL-Token", t).timeout(crate::net::QUICK);
+    let r = crate::net::send(req, &url, true).await?;
+    let code = r.status().as_u16();
+    let v: Value = r.json().await.unwrap_or(Value::Null);
+    if let Some(e) = sign_in_needed(code, &v) {
+        return Err(e);
+    }
+    let ok = v.get("ok").and_then(Value::as_bool).unwrap_or(false);
+    if code >= 400 || !ok {
+        return Err(Error::Msg(v.get("error").and_then(Value::as_str).unwrap_or("Your review couldn't be deleted. Try again later.").to_string()));
+    }
+    // The copy of its reviews kept on this PC has this one in it: asked again the next time.
+    let _ = std::fs::remove_file(st.dir.join("cache/reports").join(format!("{id}.json")));
+    Ok(v.get("removed").and_then(Value::as_bool).unwrap_or(false))
 }
 
 // ---------- Request a recomp: a project link the player wants in the launcher ----------
@@ -761,11 +819,68 @@ mod tests {
         assert_eq!(mac_gpu("not json"), (String::new(), String::new()));
     }
 
+    /// A data folder in which one event waits to be sent.
+    fn one_event_waiting(name: &str) -> std::path::PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-events-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        let list = vec![Event { kind: "session".into(), game: "g".into(), ..Default::default() }];
+        std::fs::write(pending_file(&d), serde_json::to_vec(&list).unwrap()).unwrap();
+        d
+    }
+
+    fn share_usage(on: bool) -> crate::library::Settings {
+        crate::library::Settings { data_asked: true, share_usage: on, ..Default::default() }
+    }
+
+    #[tokio::test]
+    async fn events_waiting_when_sharing_is_turned_off_are_never_sent() {
+        let d = one_event_waiting("send");
+        let lib = crate::library::Library { settings: share_usage(false), ..Default::default() };
+        let mut st = crate::tests::app_in(&d, lib);
+        // Nothing listens on this port, so a send would fail here and never reach the website.
+        let nowhere = reqwest::Proxy::all("http://127.0.0.1:9").unwrap();
+        st.http = reqwest::Client::builder().proxy(nowhere).build().unwrap();
+        let sent = send_pending(&st).await;
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(sent.is_ok(), "nothing to send, so nothing to try again");
+        assert!(!waiting);
+    }
+
     #[test]
-    fn profile_errors_leave_paths_out() {
-        let e = scrub("Couldn't open C:\\Users\\Ruben\\game.iso: not found at /home/ruben/x");
-        assert!(!e.contains("Users") && !e.contains("/home") && e.contains("not found"));
-        assert!(scrub(&"x ".repeat(300)).chars().count() <= 160);
+    fn turning_sharing_off_deletes_the_events_waiting() {
+        let d = one_event_waiting("off");
+        forget_unshared(&d, &share_usage(false));
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(!waiting);
+    }
+
+    #[test]
+    fn events_waiting_stay_while_sharing_is_on() {
+        let d = one_event_waiting("on");
+        forget_unshared(&d, &share_usage(true));
+        let waiting = pending_file(&d).exists();
+        let _ = std::fs::remove_dir_all(&d);
+        assert!(waiting);
+    }
+
+    #[test]
+    fn a_linux_home_comes_in_every_form_a_log_shows() {
+        let forms = home_forms("/home/ruben", Some("/var/home/ruben"), "ruben");
+        assert_eq!(forms, [r"Z:\var\home\ruben", "/var/home/ruben", r"C:\users\ruben", r"Z:\home\ruben", "/home/ruben"]);
+    }
+
+    #[test]
+    fn a_windows_home_comes_with_its_long_form() {
+        let forms = home_forms(r"C:\Users\Ruben", Some(r"\\?\C:\Users\Ruben"), "Ruben");
+        assert_eq!(forms, [r"\\?\C:\Users\Ruben", r"C:\Users\Ruben"]);
+    }
+
+    #[test]
+    fn a_home_that_is_its_real_path_is_listed_once() {
+        assert_eq!(home_forms("/Users/ruben/", Some("/Users/ruben"), "ruben"), [r"Z:\Users\ruben", r"C:\users\ruben", "/Users/ruben"]);
     }
 
     #[test]
@@ -822,6 +937,21 @@ mod tests {
         assert!(tail.ends_with(&format!("line {} of the game's log\n", n - 1)));
         // A short one goes whole; nothing that isn't text gets through.
         assert_eq!(log_tail(b"ok\0fine\n", LOG_MAX), "ok fine\n");
+    }
+
+    #[test]
+    fn both_logs_go_in_the_one_file_under_the_limit() {
+        let lines = |what: &str| (0..120_000).map(|n| format!("{what} line {n}\n")).collect::<String>().into_bytes();
+        let (own, printed) = (lines("own"), lines("printed"));
+        let text = two_logs(("game.log", &own), ("game-output.txt", &printed));
+        assert!(text.len() <= LOG_MAX, "{}", text.len());
+        let (a, b) = (text.find("=== game.log ===\n").unwrap(), text.find("=== game-output.txt ===\n").unwrap());
+        assert_eq!(a, 0);
+        assert!(b > a);
+        assert!(text[..b].ends_with("own line 119999\n\n\n"));
+        assert!(text.ends_with("printed line 119999\n"));
+        // Short ones go whole.
+        assert_eq!(two_logs(("a.log", b"one\n"), ("b.log", b"two\n")), "=== a.log ===\none\n\n\n=== b.log ===\ntwo\n");
     }
 
     #[test]

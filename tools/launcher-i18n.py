@@ -4,15 +4,17 @@
   python3 tools/launcher-i18n.py              how much of each language is done
   python3 tools/launcher-i18n.py --strings    every English text, as JSON (plural ones marked)
   python3 tools/launcher-i18n.py --missing de the texts German doesn't have yet, as JSON
-  python3 tools/launcher-i18n.py --check      checks every language file: valid JSON, the same
-                                              {placeholders}, the right number of plural forms,
+  python3 tools/launcher-i18n.py --check      checks every language file: valid JSON, no text missing or twice,
+                                              the same {placeholders}, the right number of plural forms,
                                               and texts the launcher no longer uses
 
 The English comes from t('…'), tf('…'), tn(n, '…', '…') and N_('…') in ui/*.js, elements marked
 data-t in ui/*.html, the looks in ui/looks.json and the fixed messages the core shows (Rust string
 literals given back as errors). A translation goes in ui/i18n/<code>.json as {"English": "text"}.
 Texts with {n} in them take one form per count in Polish, Russian and Ukrainian
-("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form.
+("one|few|many") and Arabic ("two|few|many|other"); other languages give a single form. Polish,
+Russian and Ukrainian give a single form only for the texts in tools/i18n-single-form.json: labels
+whose words don't change with the count ("Disc {n}", "Covers ({n})").
 """
 import html.parser
 import json
@@ -22,10 +24,13 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UI = os.path.join(ROOT, 'ui')
-CODES = ['en-GB', 'es', 'es-419', 'fr', 'fr-CA', 'pt', 'pt-BR', 'it', 'de', 'nl', 'pl', 'tr', 'ru', 'uk',
+CODES = ['en-GB', 'es', 'es-419', 'fr', 'fr-CA', 'pt', 'pt-BR', 'it', 'de', 'nl', 'pl', 'tr', 'el', 'ru', 'uk',
          'vi', 'id', 'th', 'ar', 'ja', 'zh-Hans', 'zh-Hant', 'ko']
 BASE = {'en-GB': 'en', 'es-419': 'es', 'fr-CA': 'fr', 'pt-BR': 'pt'}
 FORMS = {'pl': 3, 'ru': 3, 'uk': 3, 'ar': 4}
+# Counted texts that read right with one form in any language. Reviewed: add a text only when its
+# words don't agree with the count, so "{n} gier" as one form still gets caught.
+SINGLE_FORM = os.path.join(ROOT, 'tools', 'i18n-single-form.json')
 
 LIT = r"""('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*")"""
 
@@ -40,6 +45,11 @@ def from_js(text, out, plural):
     for m in re.finditer(r'(?<![\w.$])(?:t|tf|N_)\(\s*' + LIT, text):
         out.add(unquote(m.group(1)))
     for m in re.finditer(r'(?<![\w.$])tn\([^\n]*?,\s*' + LIT + r'\s*,\s*' + LIT + r'\s*\)', text):
+        out.add(unquote(m.group(1)))
+        out.add(unquote(m.group(2)))
+    # t(on ? 'One text' : 'Another'): both are shown, though neither comes first in the call. Only in
+    # the first argument: a ternary among tf()'s values picks a value, not a text.
+    for m in re.finditer(r'(?<![\w.$])(?:t|tf)\([^?()\n,{]*\?\s*' + LIT + r'\s*:\s*' + LIT, text):
         out.add(unquote(m.group(1)))
         out.add(unquote(m.group(2)))
 
@@ -106,45 +116,101 @@ def strings():
     return sorted(out), plural
 
 
-def load(code):
+def load(code, twice=None):
     p = os.path.join(UI, 'i18n', code + '.json')
     if not os.path.exists(p):
         return {}
-    return json.load(open(p, encoding='utf-8'))
+
+    def pairs(kv):
+        # The last copy of a repeated text wins, as with plain json.load; twice collects the repeats.
+        if twice is not None:
+            seen = set()
+            for k, _ in kv:
+                if k in seen:
+                    twice.append(k)
+                seen.add(k)
+        return dict(kv)
+    return json.load(open(p, encoding='utf-8'), object_pairs_hook=pairs)
 
 
 def holes(s):
     return sorted(set(re.findall(r'\{(\w+)\}', s)))
 
 
+def coded(en):
+    """The code in front of a coded core message (PICK_EXE|…, NEED_COPY|…), or None.
+
+    The UI matches these codes (app.js: /^PICK_EXE\\|/), so a translation must keep the code and
+    every bar. A text like 'Light|theme' only has context after the bar and translates as one form.
+    """
+    prefix = en.split('|')[0]
+    if '|' in en and re.fullmatch(r'[A-Z][A-Z_]*', prefix):
+        return prefix
+    return None
+
+
+def missing(code, d, eng):
+    """The texts a language shows in English because its file doesn't have them.
+
+    en-GB only lists the words spelled differently and reads the rest as English; fr-CA, es-419
+    and pt-BR read what they don't have from fr, es and pt. A language without a file isn't
+    checked. An empty translation counts as missing: i18n.js shows the English for it.
+    """
+    base = BASE.get(code)
+    if base == 'en' or not os.path.exists(os.path.join(UI, 'i18n', code + '.json')):
+        return []
+    if base:
+        d = {**load(base), **d}
+    return [en for en in eng if not d.get(en)]
+
+
 def check():
     eng, plural = strings()
     have = set(eng)
+    single = set(json.load(open(SINGLE_FORM, encoding='utf-8')))
     bad = 0
     for code in CODES:
         try:
-            d = load(code)
+            twice = []
+            d = load(code, twice)
         except ValueError as e:
             print(f'{code}: not valid JSON: {e}')
             bad += 1
             continue
+        for en in twice:
+            print(f'{code}: in the file twice: {en!r}')
+            bad += 1
         base = BASE.get(code, code)
+        for en in missing(code, d, eng):
+            print(f'{code}: missing: {en!r}')
+            bad += 1
         for en, tr in d.items():
             if not isinstance(tr, str):
                 print(f'{code}: not text: {en!r}')
                 bad += 1
                 continue
+            # A text the launcher doesn't show anymore can't show wrong: it's only listed.
             if en not in have:
                 print(f'{code}: no longer used: {en!r}')
+                continue
             parts = tr.split('|')
             want = FORMS.get(base, 1) if en in plural else 1
-            if '|' in en:
+            code_prefix = coded(en)
+            if code_prefix:
                 want = len(en.split('|'))
-            if len(parts) != want and not (en in plural and base == 'ar' and len(parts) == 1):
+            if code_prefix and parts[0] != code_prefix:
+                print(f'{code}: starts {parts[0]!r}, wants {code_prefix!r}: {en!r} -> {tr!r}')
+                bad += 1
+            # One form is fine when the sentence doesn't agree with the count ("Disc {n}",
+            # "Updates ready: {n}"): pickForm leaves a text without bars as it is. Only the reviewed
+            # texts in SINGLE_FORM get that (Arabic, as before, for any text).
+            one_ok = en in plural and len(parts) == 1 and (base == 'ar' or en in single)
+            if len(parts) != want and not one_ok:
                 print(f'{code}: {len(parts)} forms, wants {want}: {en!r} -> {tr!r}')
                 bad += 1
             for p in parts:
-                if holes(p) != holes(en) and not (en in plural and holes(p) == []):
+                # A form can say the count in its words and leave {n} out (Arabic's dual).
+                if holes(p) != holes(en) and not (en in plural and holes(p) == [h for h in holes(en) if h != 'n']):
                     print(f'{code}: placeholders {holes(p)} vs {holes(en)}: {en!r} -> {tr!r}')
                     bad += 1
     return bad

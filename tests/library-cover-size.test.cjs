@@ -25,14 +25,14 @@ function library(dpr = 1) {
     clearTimeout: id => timers.delete(id),
     invoke: async (_, args) => { saved.push(args.settings.ui.tile); }, fail: error => { throw error; },
     libList: () => [{ a, saved: true }], t: value => value,
-    status: () => '', isSaved: () => false, turnkey: () => false,
+    status: () => '', isSaved: () => false, turnkey: () => false, easyTag: () => false,
     verGroup: () => null, greatOnDeck: () => false, projectState: () => null,
     render: () => { html = vm.runInContext('libraryGrid()', c); draws.push(html); }
   });
-  for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'tileThumb', 'media', 'pic', 'libTile', 'libWide', 'saveUi']) {
+  for (const name of ['esc', 'webUrl', 'THUMB_RE', 'THUMB_W', 'thumbW', 'thumbOf', 'tileThumb', 'media', 'pic', 'libTile', 'libWide', 'saveUi', 'showVer']) {
     vm.runInContext(app.match(new RegExp(`^const ${name} = .*`, 'm'))[0], c);
   }
-  vm.runInContext(fn('coverLabel') + fn('coverLabelPush') + fn('poster') + fn('libraryGrid') + 'let settingsSaving = Promise.resolve();' + fn('saveSettings'), c);
+  vm.runInContext(fn('coverLabel') + fn('coverLabelPush') + fn('poster') + fn('libraryGrid') + 'let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn('applyEasySkip') + fn('saveSettings'), c);
   // Only the tile's button wrapper is omitted; its image URL comes from the real poster renderer.
   vm.runInContext('const tile = (a, o) => poster(a, o.mine, o.inst, o.wide, o.w);', c);
   const start = app.indexOf('let qTimer, tileTimer;');

@@ -26,8 +26,15 @@ pub const RELEASES_FRESH: u64 = 6 * 3600;
 pub const COUNTS_FRESH: u64 = 3600;
 
 /// The list has been asked for once since the launcher opened: after that it comes from disk,
-/// whatever its age, until the player presses Refresh.
+/// whatever its age, until the player presses Refresh, a push or the half-hourly look asks again.
 static LIST_ASKED: AtomicBool = AtomicBool::new(false);
+
+/// One download of the list at a time. On a slow connection it takes a minute or more, and
+/// whatever else wants it meanwhile (Refresh, a push, the half-hourly look, the site coming back)
+/// waits for that one, then finds the copy it saved: one that's fresh enough is used as it is, and
+/// asking again is a few bytes when nothing changed. Two downloads side by side would each take
+/// twice as long.
+static LIST_TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Release {
@@ -69,7 +76,7 @@ fn age_of(p: &Path) -> Option<u64> {
     Some(SystemTime::now().duration_since(m).unwrap_or_default().as_secs())
 }
 
-fn save(p: &Path, v: &Value) {
+pub(crate) fn save(p: &Path, v: &Value) {
     if let Some(d) = p.parent() {
         let _ = std::fs::create_dir_all(d);
     }
@@ -79,7 +86,7 @@ fn save(p: &Path, v: &Value) {
     }
 }
 
-fn load(p: &Path) -> Option<Value> {
+pub(crate) fn load(p: &Path) -> Option<Value> {
     serde_json::from_slice(&std::fs::read(p).ok()?).ok()
 }
 
@@ -106,8 +113,15 @@ fn touch(file: &Path) {
 
 /// Asks the site for a JSON file. With `file` (the copy on disk), only if it changed: None means
 /// it didn't (304), and the copy on disk is still right.
-async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: bool, file: Option<&Path>) -> Result<Option<(Value, reqwest::header::HeaderMap)>, Error> {
-    let mut rb = http.get(url).timeout(wait);
+/// `token`: the player's sign-in, for a list only some accounts may see.
+/// `wait`: how long the answer has to begin, and how long it may then go without a byte. While it
+/// keeps coming it's read to the end (up to net::MOST): a timeout for the whole request cut the
+/// list off on slow connections, so it never came and the launcher went Offline.
+async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: bool, file: Option<&Path>, token: Option<&str>) -> Result<Option<(Value, reqwest::header::HeaderMap)>, Error> {
+    let mut rb = http.get(url).timeout(crate::net::MOST);
+    if let Some(t) = token {
+        rb = rb.bearer_auth(t).header("X-RL-Token", t);
+    }
     if let Some(f) = file.filter(|f| f.is_file()) {
         let (etag, modified) = load_tag(f);
         if let Some(e) = etag {
@@ -117,19 +131,31 @@ async fn get_json(http: &reqwest::Client, url: &str, wait: Duration, player: boo
             rb = rb.header(reqwest::header::IF_MODIFIED_SINCE, m);
         }
     }
-    let r = crate::net::send(rb, url, player).await?;
+    let normal: &[u16] = if url.contains(ANDROID_LIST) { &[403] } else { &[] };
+    let r = crate::net::send_starting_within(rb, url, player, normal, wait).await?;
     if r.status() == reqwest::StatusCode::NOT_MODIFIED && file.map(|f| f.is_file()).unwrap_or(false) {
         return Ok(None);
+    }
+    // The Android list while Android is hidden on the website: only testers get it.
+    if r.status() == reqwest::StatusCode::FORBIDDEN && url.contains(ANDROID_LIST) {
+        return Err(Error::Msg(if token.is_some() { NOT_TESTER } else { SIGN_IN_TESTER }.into()));
     }
     if !r.status().is_success() {
         return Err(Error::Net(format!("{} answered {}", host_of(url), r.status().as_u16())));
     }
     let headers = r.headers().clone();
-    match r.json::<Value>().await {
+    let body = match crate::net::body(r, wait).await {
+        Ok(b) => b,
+        Err(cut) => {
+            crate::net::bad_answer(url, &cut.why());
+            return Err(cut.error(url));
+        }
+    };
+    match serde_json::from_slice::<Value>(&body) {
         Ok(v) => Ok(Some((v, headers))),
-        Err(e) => {
-            crate::net::bad_answer(url);
-            Err(e.into())
+        Err(_) => {
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
+            Err(Error::Net(format!("{} sent something unexpected.", host_of(url))))
         }
     }
 }
@@ -158,13 +184,19 @@ fn on_disk(file: &Path, check: fn(&Value) -> bool) -> Option<Fetched> {
 /// The copy on disk when it's younger than `fresh` seconds; otherwise the site is asked, and the
 /// copy on disk (any age) is used when it can't be reached. A site that's resting isn't asked.
 async fn cached(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wait: Duration, player: bool, check: fn(&Value) -> bool) -> Result<Fetched, Error> {
+    cached_as(http, url, file, fresh, wait, player, check, None).await
+}
+
+/// `cached`, signed in as the player (`token`).
+#[allow(clippy::too_many_arguments)]
+async fn cached_as(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wait: Duration, player: bool, check: fn(&Value) -> bool, token: Option<&str>) -> Result<Fetched, Error> {
     let have = on_disk(&file, check);
     if let Some(h) = &have {
         if h.age < fresh || crate::net::resting(url, player) {
             return Ok(Fetched { archived: h.archived, data: h.data.clone(), offline: h.age >= fresh, age: h.age });
         }
     }
-    match get_json(http, url, wait, player, have.as_ref().map(|_| file.as_path())).await {
+    match get_json(http, url, wait, player, have.as_ref().map(|_| file.as_path()), token).await {
         // Unchanged since the copy on disk: a 304 of a few bytes instead of the whole file.
         Ok(None) => {
             touch(&file);
@@ -174,12 +206,14 @@ async fn cached(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wa
             }
         }
         Ok(Some((v, headers))) if check(&v) => {
+            let v = if url.contains(ANDROID_LIST) { android_view(v) } else { v };
+            let v = if is_forgejo_releases(url) { keep_stable(http, url, v, wait, player).await } else { v };
             save(&file, &v);
             save_tag_from(&file, &headers);
             Ok(Fetched { archived: None, data: v, offline: false, age: 0 })
         }
         Ok(Some(_)) => {
-            crate::net::bad_answer(url);
+            crate::net::bad_answer(url, crate::net::NOT_ASKED);
             have.map(|h| Fetched { offline: true, ..h }).ok_or_else(|| Error::Net(format!("{} sent something unexpected", host_of(url))))
         }
         Err(e) => match have {
@@ -189,8 +223,166 @@ async fn cached(http: &reqwest::Client, url: &str, file: PathBuf, fresh: u64, wa
     }
 }
 
+// The list on disk keeps the same name on Android: a launcher only ever reads one of the two.
 fn list_file(dir: &Path) -> PathBuf {
     dir.join("cache/pc-catalog.json")
+}
+
+/// The website's Android list: the same shape as `pc-catalog.json`, with each game's Android
+/// download (`assets.android`, `android_tag` and the rest; see the site's docs/backend/18-android.md).
+const ANDROID_LIST: &str = "/api/pc.php?a=android";
+const SIGN_IN_TESTER: &str = "Android games are only open to testers for now. Sign in with your tester account.";
+const NOT_TESTER: &str = "Android games are only open to testers for now, and this account isn't one.";
+
+/// Where the list comes from: Android reads its own.
+fn list_url() -> String {
+    if cfg!(target_os = "android") {
+        format!("{}{ANDROID_LIST}", base())
+    } else {
+        format!("{}/pc-catalog.json", base())
+    }
+}
+
+/// The Android list as the launcher reads it: each game's release, version and size are its Android
+/// app's (`android_tag`, `android_version`, `android_size`), which can differ from its PC release.
+/// Installed games are then up to date or not by the same rules as on PC.
+fn android_view(mut v: Value) -> Value {
+    for key in ["apps", "apps_min"] {
+        let Some(list) = v.get_mut(key).and_then(Value::as_array_mut) else { continue };
+        for e in list.iter_mut().filter_map(Value::as_object_mut) {
+            for (from, to) in [("android_tag", "tag"), ("android_version", "version"), ("android_size", "size")] {
+                if let Some(x) = e.get(from).and_then(Value::as_str).filter(|x| !x.is_empty()).map(String::from) {
+                    e.insert(to.into(), Value::String(x));
+                }
+            }
+            let text = |k: &str| e.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+            if let Some(x) = release_version(&text("android_tag"), &text("android_version")) {
+                e.insert("version".into(), Value::String(x));
+            }
+        }
+    }
+    v
+}
+
+/// `android_version` is the version name inside the APK, which a developer can forget to bump: one
+/// game's v1.6 release held an APK still named "0.1.0-spike", so its Big Picture page (the installed
+/// release) and its phone page (the APK's name) told two different versions. When the name isn't part
+/// of the release's tag, the release's tag is the version (its number, as the list gives versions).
+fn release_version(tag: &str, ver: &str) -> Option<String> {
+    let key = |s: &str| s.trim().trim_start_matches(['v', 'V']).to_lowercase();
+    let (t, v) = (key(tag), key(ver));
+    if v.is_empty() || !t.chars().any(|c| c.is_ascii_digit()) || t.contains(&v) {
+        return None;
+    }
+    Some(tag.trim().trim_start_matches(['v', 'V']).to_string())
+}
+
+/// The game's APK in its release: the file the list's pattern names.
+pub fn android_asset<'a>(list: &'a [Asset], pattern: &str) -> Option<&'a Asset> {
+    let apk = |a: &&Asset| a.name.to_ascii_lowercase().ends_with(".apk");
+    list.iter().filter(apk).find(|a| crate::assets::wild(pattern, &a.name))
+}
+
+/// Why a downloaded APK isn't the one the list checked (`read`: what Android says is in it), or
+/// None when it is: the same package name, and the same signing certificate (SHA-256, lower-case
+/// hex). What the list doesn't say isn't checked.
+pub fn apk_mismatch(read: &Value, pkg: &str, sig: &str) -> Option<String> {
+    let got_pkg = read.get("pkg").and_then(Value::as_str).unwrap_or("");
+    if !pkg.is_empty() && got_pkg != pkg {
+        return Some(format!("the file is {got_pkg}, the list says {pkg}"));
+    }
+    let sigs: Vec<String> = read.get("sigs").and_then(Value::as_str).unwrap_or("").split(',').map(|x| x.trim().to_ascii_lowercase()).filter(|x| !x.is_empty()).collect();
+    // A file Android named no signer for is never taken as the developer's: it's turned down too,
+    // with a note that says so (the trail of a phone whose Android didn't read it showed "signed by ,").
+    if !sig.is_empty() && sigs.is_empty() {
+        return Some(format!("Android didn't say who signed the file, the list says {sig}"));
+    }
+    if !sig.is_empty() && !sigs.iter().any(|x| x == &sig.to_ascii_lowercase()) {
+        return Some(format!("signed by {}, the list says {sig}", sigs.join(",")));
+    }
+    None
+}
+
+/// The Android version a level of Android's API is known by ("11" for 30), as players know it.
+pub fn android_name(sdk: i64) -> String {
+    match sdk {
+        21 => "5.0".into(),
+        22 => "5.1".into(),
+        23 => "6".into(),
+        24 => "7".into(),
+        25 => "7.1".into(),
+        26 => "8".into(),
+        27 => "8.1".into(),
+        28 => "9".into(),
+        29 => "10".into(),
+        30 => "11".into(),
+        31 => "12".into(),
+        32 => "12L".into(),
+        ..=20 => "5".into(),
+        // 33 is Android 13, and each Android since has been one level up.
+        n => (n - 20).to_string(),
+    }
+}
+
+/// Why this phone can't run a game's Android app, or None when it can: the oldest Android the app
+/// says it runs on (`android_min_sdk`, read from its manifest by the website) against the phone's
+/// (`sdk`), and the processor types it has native code for (`android_abis`; none: it has no native
+/// code) against the phone's (`abis`, best first). Android itself won't install it otherwise: an
+/// app made for a newer Android can't even be read, and the phone had downloaded the whole game
+/// before it said "That file isn't an Android app". `{"android": "11"}` or `{"abi": true}`.
+pub fn android_needs(entry: &Value, sdk: i64, abis: &[String]) -> Option<Value> {
+    let min = entry.get("android_min_sdk").and_then(Value::as_i64).unwrap_or(0);
+    if sdk > 0 && min > sdk {
+        return Some(serde_json::json!({ "android": android_name(min) }));
+    }
+    let made_for: Vec<&str> = entry.get("android_abis").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if !abis.is_empty() && !made_for.is_empty() && !made_for.iter().any(|m| abis.iter().any(|a| a == m)) {
+        return Some(serde_json::json!({ "abi": true }));
+    }
+    None
+}
+
+/// The words a player is told when Install is pressed on a game `android_needs` says no to (the
+/// page shows its own, with the version).
+pub const ANDROID_TOO_OLD: &str = "This game needs a newer version of Android than this phone has.";
+pub const ANDROID_WRONG_CHIP: &str = "This game isn't made for this phone's kind of processor.";
+
+/// Each Android game this phone can't run says so (`android_needs`), for the window to show in
+/// place of Install. Only on Android, where the list is the phone's own; the same entries on a PC
+/// are left as they are.
+fn mark_phone_fit(cat: &mut Value) {
+    #[cfg(target_os = "android")]
+    if let Some((sdk, abis)) = crate::android::phone() {
+        mark_fit(cat, sdk, &abis);
+    }
+    #[cfg(not(target_os = "android"))]
+    let _ = cat;
+}
+
+#[cfg_attr(not(any(target_os = "android", test)), allow(dead_code))]
+fn mark_fit(cat: &mut Value, sdk: i64, abis: &[String]) {
+    for key in ["apps", "apps_min"] {
+        let Some(list) = cat.get_mut(key).and_then(Value::as_array_mut) else { continue };
+        for e in list.iter_mut() {
+            match android_needs(e, sdk, abis) {
+                Some(why) => e["android_needs"] = why,
+                None => {
+                    if let Some(o) = e.as_object_mut() {
+                        o.remove("android_needs");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The sign-in sent with the list: only Android's needs it (testers only while Android is hidden).
+fn list_token(dir: &Path) -> Option<String> {
+    if cfg!(target_os = "android") {
+        crate::cloud::token(dir)
+    } else {
+        None
+    }
 }
 
 fn list_ok(v: &Value) -> bool {
@@ -207,26 +399,52 @@ pub async fn catalog(http: &reqwest::Client, dir: &Path, force: bool) -> Result<
     }
     LIST_ASKED.store(true, Ordering::Relaxed);
     let fresh = if force { 0 } else { LIST_FRESH };
-    let mut f = cached(http, &format!("{}/pc-catalog.json", base()), list_file(dir), fresh, crate::net::LONGER, force, list_ok).await?;
+    let mut f = ask_list(http, dir, fresh, force).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
+}
+
+/// The list from the site, or the copy on disk (see `cached`), in its turn (LIST_TURN).
+async fn ask_list(http: &reqwest::Client, dir: &Path, fresh: u64, player: bool) -> Result<Fetched, Error> {
+    let _turn = LIST_TURN.lock().await;
+    cached_as(http, &list_url(), list_file(dir), fresh, crate::net::LONGER, player, list_ok, list_token(dir).as_deref()).await
 }
 
 /// For the window as it opens: the copy on disk straight away (None when there isn't one), and
 /// whether it's old enough to be asked for again in the background.
 pub fn catalog_now(dir: &Path) -> Option<(Fetched, bool)> {
     let f = on_disk(&list_file(dir), list_ok)?;
-    // Decided once per launch: after this, the list is only asked for again by Refresh or a push.
+    // Decided once per launch: after this, the list is only asked for again by Refresh, a push or
+    // the half-hourly look while the launcher stays open.
     let stale = f.age >= LIST_FRESH && !LIST_ASKED.swap(true, Ordering::Relaxed);
     Some((Fetched { data: with_mine(dir, f.data), ..f }, stale))
+}
+
+/// The list on disk, as it is (nothing asked, nothing marked).
+pub fn list_on_disk(dir: &Path) -> Option<Value> {
+    on_disk(&list_file(dir), list_ok).map(|f| f.data)
 }
 
 /// The list asked for again in the background (not the player's doing).
 pub async fn catalog_refresh(http: &reqwest::Client, dir: &Path) -> Result<Fetched, Error> {
     LIST_ASKED.store(true, Ordering::Relaxed);
-    let mut f = cached(http, &format!("{}/pc-catalog.json", base()), list_file(dir), 0, crate::net::LONGER, false, list_ok).await?;
+    let mut f = ask_list(http, dir, 0, false).await?;
     f.data = with_mine(dir, f.data);
     Ok(f)
+}
+
+// ---------- PC Discovery (Android) ----------
+
+/// The PC list on a phone, for PC Discovery (a switch in the phone's Settings): the recomps that
+/// play on a computer, to look through and save. Kept in its own file, never mixed into the
+/// phone's own list (what it installs and updates by), and asked for at most once an hour.
+fn pc_list_file(dir: &Path) -> PathBuf {
+    dir.join("cache/pc-discovery.json")
+}
+
+pub async fn pc_list(http: &reqwest::Client, dir: &Path, force: bool) -> Result<Fetched, Error> {
+    let fresh = if force { 0 } else { LIST_FRESH };
+    cached(http, &format!("{}/pc-catalog.json", base()), pc_list_file(dir), fresh, crate::net::LONGER, force, list_ok).await
 }
 
 // ---------- recomps the player added by their GitHub link ----------
@@ -260,10 +478,10 @@ pub fn save_mine(dir: &Path, list: &[Value]) -> std::io::Result<()> {
 pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
     take_newer(&mut cat, env!("CARGO_PKG_VERSION"));
     mark_hosts(&mut cat);
-    crate::boot::from_catalog(&mut cat);
+    mark_phone_fit(&mut cat);
     let list = mine(dir);
     if list.is_empty() {
-        return with_repo_profiles(dir, with_known_project_status(dir, cat));
+        return with_known_project_status(dir, cat);
     }
     if !cat.is_object() {
         cat = serde_json::json!({ "apps": [] });
@@ -278,7 +496,7 @@ pub fn with_mine(dir: &Path, mut cat: Value) -> Value {
             apps.push(e);
         }
     }
-    with_repo_profiles(dir, with_known_project_status(dir, cat))
+    with_known_project_status(dir, cat)
 }
 
 /// owner/repo from a GitHub link (or "owner/repo" itself), or gitlab:group/project from a GitLab
@@ -624,6 +842,32 @@ pub async fn reports(http: &reqwest::Client, dir: &Path, id: &str, force: bool) 
     cached(http, &format!("{}/api/pc.php?a=feedback&id={id}", base()), dir.join("cache/reports").join(format!("{id}.json")), fresh, crate::net::QUICK, true, |v| v.get("counts").map(Value::is_object).unwrap_or(false)).await
 }
 
+/// How many people want a recomp: everyone who saved it (Add to Library, signed in) or is waiting for
+/// its Notify Me email, each account once. The website's own number for the Save button on its page,
+/// shown on the launcher's game page beside Notify Me and Add to Library. Kept 10 minutes: the site
+/// keeps it 2 (5 at Cloudflare), and a count this size doesn't need to be newer.
+pub async fn interest(http: &reqwest::Client, dir: &Path, id: &str) -> Result<Fetched, Error> {
+    if id.is_empty() || id.len() > 120 || !id.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) {
+        return Err(Error::Msg("That isn't a recomp.".into()));
+    }
+    let url = format!("{}/api/pc.php?a=interest&id={id}", base());
+    cached(http, &url, dir.join("cache/interest").join(format!("{id}.json")), INTEREST_FRESH, crate::net::QUICK, true, interest_ok).await
+}
+
+/// How long one recomp's count of who wants it is kept before it's asked for again (seconds).
+pub const INTEREST_FRESH: u64 = 600;
+
+/// An answer that carries the count, a whole number. Anything else isn't kept, so a bad answer never
+/// replaces a good one on disk. (A website from before the count answers 400, Unknown request.)
+fn interest_ok(v: &Value) -> bool {
+    v.get("n").map(Value::is_u64).unwrap_or(false)
+}
+
+/// The count in an answer `interest_ok` took (0 for anything else).
+pub fn interest_n(v: &Value) -> u64 {
+    v.get("n").and_then(Value::as_u64).unwrap_or(0)
+}
+
 /// How a release's files were checked before the store offered them (ClamAV on the website's server,
 /// or VirusTotal): for Downloads, beside each finished download. Kept an hour.
 /// `force`: asked again (a release still being checked, which turns Verified once the team okays it).
@@ -759,6 +1003,47 @@ pub(crate) fn releases_url(repo: &str) -> String {
 /// A Forgejo server's release list for one project (its newest 30, drafts and pre-releases too).
 fn forgejo_releases_url(origin: &str, owner: &str, name: &str) -> String {
     format!("{origin}/api/v1/repos/{owner}/{name}/releases?limit=30")
+}
+
+fn is_forgejo_releases(url: &str) -> bool {
+    url.contains("/api/v1/repos/") && url.ends_with("/releases?limit=30")
+}
+
+/// How many older pages of 30 `keep_stable` reads at most, as the site does (`RS_REL_MORE_PAGES`).
+const STABLE_MORE_PAGES: u32 = 5;
+
+/// A project that puts out many pre-releases (Longshot's nightlies, several a day) pushes its last
+/// real release out of the newest 30, and the Versions list then had no stable release to pick.
+/// When the newest 30 (`list`, read from `url`) hold none that's neither a draft nor a pre-release,
+/// older pages are read until one turns up, and that release is added at the end, where its date
+/// puts it. A shorter list is every release there is. The site does the same for the lists it
+/// passes on (gh.php, gl.php, fj.php); this is for the ones the launcher reads itself: a Forgejo
+/// server, and GitHub while the site can't be reached.
+async fn keep_stable(http: &reqwest::Client, url: &str, mut list: Value, wait: Duration, player: bool) -> Value {
+    let stable = |r: &Value| !r.get("draft").and_then(Value::as_bool).unwrap_or(false) && !r.get("prerelease").and_then(Value::as_bool).unwrap_or(false);
+    let Some(have) = list.as_array() else { return list };
+    if have.len() < 30 || have.iter().any(stable) {
+        return list;
+    }
+    for n in 2..=STABLE_MORE_PAGES + 1 {
+        let page = format!("{url}&page={n}");
+        let rb = http.get(&page).header("Accept", "application/json").timeout(wait);
+        let Ok(r) = crate::net::send(rb, &page, player).await else { break };
+        if !r.status().is_success() {
+            break;
+        }
+        let Ok(Value::Array(more)) = r.json::<Value>().await else { break };
+        if let Some(found) = more.iter().find(|r| stable(r)) {
+            if let Some(a) = list.as_array_mut() {
+                a.push(found.clone());
+            }
+            break;
+        }
+        if more.len() < 30 {
+            break;
+        }
+    }
+    list
 }
 
 /// Many GitLab projects put their downloads in the release notes (files uploaded to the project,
@@ -1020,11 +1305,22 @@ fn github_status_file(dir: &Path, repo: &str) -> PathBuf {
     dir.join("cache/github-repositories").join(format!("{}.json", repo.to_ascii_lowercase().replace('/', "__")))
 }
 
+/// What each project's file on disk said, read once per launch: the catalog is put together
+/// several times as the window opens, and a file per game each time added up. Written here too
+/// when a new answer is saved.
+static ARCHIVED_SEEN: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<PathBuf, Option<bool>>>> = std::sync::LazyLock::new(Default::default);
+
 fn github_archived_on_disk(dir: &Path, repo: &str) -> Option<bool> {
     if !repo_ok(repo) || site_only(repo) {
         return None;
     }
-    load(&github_status_file(dir, repo))?.get("archived")?.as_bool()
+    let file = github_status_file(dir, repo);
+    if let Some(seen) = ARCHIVED_SEEN.lock().unwrap_or_else(|e| e.into_inner()).get(&file) {
+        return *seen;
+    }
+    let read = load(&file).and_then(|v| v.get("archived")?.as_bool());
+    ARCHIVED_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(file, read);
+    read
 }
 
 fn with_known_project_status(dir: &Path, mut cat: Value) -> Value {
@@ -1051,7 +1347,9 @@ async fn github_archived(http: &reqwest::Client, dir: &Path, repo: &str, api: &s
             return None;
         }
         let archived = v.get("archived")?.as_bool()?;
-        save(&github_status_file(dir, repo), &serde_json::json!({"archived": archived}));
+        let file = github_status_file(dir, repo);
+        save(&file, &serde_json::json!({"archived": archived}));
+        ARCHIVED_SEEN.lock().unwrap_or_else(|e| e.into_inner()).insert(file, Some(archived));
         Some(archived)
     };
     read.await.or_else(|| github_archived_on_disk(dir, repo))
@@ -1084,6 +1382,7 @@ async fn from_github_at(http: &reqwest::Client, dir: &Path, repo: &str, api: &st
     if !v.is_array() {
         return Err(Error::Net("GitHub sent something unexpected".into()));
     }
+    let v = keep_stable(http, &url, v, crate::net::QUICK, true).await;
     let file = releases_file(dir, repo);
     save(&file, &v);
     // Not the site's copy: its tag no longer goes with it.
@@ -1134,94 +1433,6 @@ pub async fn releases_within(http: &reqwest::Client, dir: &Path, repo: &str, sec
     Ok(with_gitlab(Some(http), dir, repo, f).await)
 }
 
-// ---------- a Forgejo project's own recomplauncher.json ----------
-
-/// A Forgejo project's recomplauncher.json, read from its repo (the catalog can't carry it for
-/// these): the same file a developer would put in their release, used the same way until one is.
-fn repo_profile_url(origin: &str, owner: &str, name: &str) -> String {
-    format!("{origin}/api/v1/repos/{owner}/{name}/raw/recomplauncher.json")
-}
-
-fn repo_profile_file(dir: &Path, repo: &str) -> PathBuf {
-    dir.join("cache/repo-profiles").join(format!("{}.json", repo.replace(':', "_").replace('/', "__")))
-}
-
-/// A file worth keeping: a format 1 profile. A project without one is kept as `{"none": true}`,
-/// so it isn't asked for again until the copy is old.
-fn profile_ok(v: &Value) -> bool {
-    v.get("format").and_then(Value::as_u64) == Some(1)
-}
-
-/// The repo's file as kept on disk, if it is one.
-pub fn repo_profile_on_disk(dir: &Path, repo: &str) -> Option<Value> {
-    load(&repo_profile_file(dir, repo)).filter(profile_ok)
-}
-
-/// Asked again only when the copy on disk is older than the release info's six hours, or missing
-/// (`force`: asked now, as for an install). True when what's kept changed.
-pub async fn repo_profile(http: &reqwest::Client, dir: &Path, repo: &str, force: bool) -> bool {
-    let Some((server, owner, name)) = forgejo_parts(repo).filter(|_| repo_ok(repo)) else { return false };
-    let file = repo_profile_file(dir, repo);
-    if !force && age_of(&file).is_some_and(|a| a < RELEASES_FRESH) {
-        return false;
-    }
-    let url = repo_profile_url(&format!("https://{server}"), owner, name);
-    let Some(got) = fetch_profile(http, &url).await else { return false };
-    if load(&file).as_ref() == Some(&got) {
-        touch(&file);
-        return false;
-    }
-    save(&file, &got);
-    true
-}
-
-/// The file at `url`: the profile, `{"none": true}` when the project has none (404), or None when
-/// the server couldn't be asked (the copy on disk stays). No token is sent.
-async fn fetch_profile(http: &reqwest::Client, url: &str) -> Option<Value> {
-    let r = crate::net::send(http.get(url).timeout(crate::net::QUICK), url, false).await.ok()?;
-    if r.status() == reqwest::StatusCode::NOT_FOUND {
-        return Some(serde_json::json!({ "none": true }));
-    }
-    if !r.status().is_success() {
-        return None;
-    }
-    let v: Value = r.json().await.ok()?;
-    Some(if profile_ok(&v) { v } else { serde_json::json!({ "none": true }) })
-}
-
-/// Forgejo entries without the catalog's own "launcher" get the one from their repo, kept on disk,
-/// marked as the project's ("launcher_from": "repo").
-fn with_repo_profiles(dir: &Path, mut cat: Value) -> Value {
-    for a in cat.get_mut("apps").and_then(Value::as_array_mut).into_iter().flatten() {
-        if a.get("launcher").is_some() {
-            continue;
-        }
-        let Some(repo) = a.get("repo").and_then(Value::as_str).filter(|r| is_forgejo(r)).map(str::to_string) else { continue };
-        if let Some(p) = repo_profile_on_disk(dir, &repo) {
-            a["launcher"] = p;
-            a["launcher_from"] = Value::String("repo".into());
-        }
-    }
-    cat
-}
-
-/// The Forgejo projects in the list whose file isn't on disk yet or is old (`force`: all of them).
-pub fn repo_profiles_due(dir: &Path, cat: &Value, force: bool) -> Vec<String> {
-    let mut out: Vec<String> = vec![];
-    for a in cat.get("apps").and_then(Value::as_array).into_iter().flatten() {
-        let from_repo = a.get("launcher_from").and_then(Value::as_str) == Some("repo");
-        if a.get("launcher").is_some() && !from_repo {
-            continue;
-        }
-        let Some(repo) = a.get("repo").and_then(Value::as_str).filter(|r| is_forgejo(r) && repo_ok(r)) else { continue };
-        let fresh = age_of(&repo_profile_file(dir, repo)).is_some_and(|x| x < RELEASES_FRESH);
-        if (force || !fresh) && !out.iter().any(|r| r == repo) {
-            out.push(repo.to_string());
-        }
-    }
-    out
-}
-
 /// A recomp's releases as kept on disk (any age), without asking anyone.
 pub fn releases_on_disk(dir: &Path, repo: &str) -> Option<Fetched> {
     if !repo_ok(repo) {
@@ -1248,7 +1459,8 @@ pub fn latest(rels: &[Release]) -> Option<&Release> {
 /// pre-release, the newest of all. Never one older than what they have (a beta of the next
 /// version is newer than the last stable one).
 pub fn latest_for<'a>(rels: &'a [Release], installed: &str) -> Option<&'a Release> {
-    let cur = rels.iter().find(|r| r.tag_name == installed);
+    // An imported game's tag can lack the release's "v": it's still the release it's on.
+    let cur = rels.iter().find(|r| crate::same_tag(&r.tag_name, installed));
     let pick = if cur.map(|r| r.prerelease).unwrap_or(false) { rels.iter().find(|r| !r.draft) } else { latest(rels) }?;
     if let (Some(c), Some(new), Some(old)) = (cur, pick.published_at.as_deref(), cur.and_then(|r| r.published_at.as_deref())) {
         if new < old {
@@ -1258,9 +1470,50 @@ pub fn latest_for<'a>(rels: &'a [Release], installed: &str) -> Option<&'a Releas
     Some(pick)
 }
 
+/// `newest`, or when it has no build for this PC (a pre-release of only the tools the game builds
+/// with), the newest release after it that has one: a stable one unless `newest` is a pre-release.
+/// Install and the update check both take this one.
+pub fn with_build<'a>(rels: &'a [Release], newest: &'a Release, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    if builds(newest) {
+        return Some(newest);
+    }
+    rels.iter().filter(|r| !r.draft && (!r.prerelease || newest.prerelease)).find(|r| builds(r))
+}
+
+/// The release to update an installed one to (`latest_for`) that has a build for this PC. The
+/// newest with a build can be older than the installed one: then none.
+pub fn update_for<'a>(rels: &'a [Release], installed: &str, builds: impl Fn(&Release) -> bool) -> Option<&'a Release> {
+    let r = with_build(rels, latest_for(rels, installed)?, builds)?;
+    let cur = rels.iter().position(|x| crate::same_tag(&x.tag_name, installed));
+    let at = rels.iter().position(|x| std::ptr::eq(x, r));
+    let older = matches!((cur, at), (Some(c), Some(i)) if i > c);
+    (!older).then_some(r)
+}
+
 /// One app's entry in the catalog, by id.
 pub fn app<'a>(cat: &'a Value, id: &str) -> Option<&'a Value> {
     cat.get("apps")?.as_array()?.iter().find(|a| a.get("id").and_then(Value::as_str) == Some(id))
+}
+
+/// The picture of a kind (cover, hero, logo, icon) a recomp shows from its catalog entry, the same
+/// pick as ui/app.js pickArt: the project's own (project_<kind>, the look its developer gave it on
+/// their website page) first, else the game's. `game_only` (Show Game Names): the game's only, to
+/// match the names. A picture at the same address as developer_avatar is left out: a safety net
+/// only, the catalog itself takes old avatar icons out.
+pub fn art_url<'a>(entry: &'a Value, kind: &str, game_only: bool) -> &'a str {
+    let field = |k: &str| -> &'a str { entry.get(k).and_then(Value::as_str).unwrap_or("") };
+    let avatar = field("developer_avatar");
+    let not_avatar = |u: &'a str| if u == avatar { "" } else { u };
+    let game = not_avatar(field(kind));
+    if game_only {
+        return game;
+    }
+    let project = not_avatar(field(&format!("project_{kind}")));
+    if project.is_empty() {
+        game
+    } else {
+        project
+    }
 }
 
 #[cfg(test)]
@@ -1297,6 +1550,22 @@ mod tests {
         assert_eq!(super::trend_fresh(None, "2026-11-14"), 0);
         assert!(super::trend_ok(&chart));
         assert!(!super::trend_ok(&serde_json::json!({ "ok": false, "entries": [] })));
+    }
+
+    #[test]
+    fn interest_answer_is_a_whole_number() {
+        assert!(super::interest_ok(&serde_json::json!({ "ok": true, "n": 3412 })));
+        assert!(super::interest_ok(&serde_json::json!({ "ok": true, "n": 0 })));
+        assert!(!super::interest_ok(&serde_json::json!({ "ok": false, "error": "Unknown request." })));
+        assert!(!super::interest_ok(&serde_json::json!({ "ok": true, "n": "12" })));
+        assert!(!super::interest_ok(&serde_json::json!({ "ok": true, "n": -3 })));
+    }
+
+    #[test]
+    fn interest_count_is_zero_without_one() {
+        assert_eq!(super::interest_n(&serde_json::json!({ "ok": true, "n": 3412 })), 3412);
+        assert_eq!(super::interest_n(&serde_json::json!({ "ok": true })), 0);
+        assert_eq!(super::interest_n(&serde_json::Value::Null), 0);
     }
 
     #[test]
@@ -1421,6 +1690,33 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_recomp_shows_its_project_art_first() {
+        let a = serde_json::json!({ "icon": "/game.png", "project_icon": "/project.png" });
+        assert_eq!(art_url(&a, "icon", false), "/project.png");
+    }
+
+    #[test]
+    fn missing_project_art_falls_back_to_the_games() {
+        let a = serde_json::json!({ "cover": "/game.jpg", "project_cover": "", "hero": "/hero.jpg" });
+        assert_eq!(art_url(&a, "cover", false), "/game.jpg");
+        assert_eq!(art_url(&a, "hero", false), "/hero.jpg");
+        assert_eq!(art_url(&a, "logo", false), "");
+    }
+
+    #[test]
+    fn show_game_names_shows_the_games_art_only() {
+        let a = serde_json::json!({ "cover": "/game.jpg", "project_cover": "/project.jpg" });
+        assert_eq!(art_url(&a, "cover", true), "/game.jpg");
+    }
+
+    #[test]
+    fn the_developers_picture_is_never_a_recomps_icon() {
+        let a = serde_json::json!({ "icon": "https://avatars.example/dev.png", "project_icon": "https://avatars.example/dev.png", "developer_avatar": "https://avatars.example/dev.png" });
+        assert_eq!(art_url(&a, "icon", false), "");
+        assert_eq!(art_url(&a, "icon", true), "");
+    }
 
     #[test]
     fn a_forgejo_entry_gets_its_repo_the_launchers_way() {
@@ -1618,46 +1914,53 @@ mod tests {
         seen.join().unwrap();
     }
 
+    /// Longshot's case: 30 and more nightlies since the last stable release. The list keeps the
+    /// newest 30 and gets that stable release added at the end, read from the pages after them.
     #[test]
-    fn a_forgejo_projects_setup_file_is_read_from_its_repo() {
+    fn a_stable_release_past_the_newest_30_is_kept() {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        let page = |from: usize, n: usize, stable: Option<&str>| {
+            let mut v: Vec<Value> = (0..n).map(|i| serde_json::json!({"tag_name": format!("nightly-{}", from - i), "prerelease": true, "draft": false})).collect();
+            if let Some(t) = stable {
+                v.push(serde_json::json!({"tag_name": "v9-draft", "prerelease": false, "draft": true}));
+                v.push(serde_json::json!({"tag_name": t, "prerelease": false, "draft": false}));
+                v.push(serde_json::json!({"tag_name": "v3.1.1", "prerelease": false, "draft": false}));
+            }
+            Value::Array(v).to_string()
+        };
+        let pages = [page(1077, 30, None), page(1047, 30, None), page(1017, 5, Some("v3.2.0"))];
+        let seen = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..3 {
+                let (mut c, _) = l.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                let at = if req.contains("page=3") { 2 } else if req.contains("page=2") { 1 } else { 0 };
+                let body = &pages[at];
+                let resp = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = c.write_all(resp.as_bytes());
+                asked.push(req);
+            }
+            asked
+        });
+        let dir = std::env::temp_dir().join(format!("rl-keep-stable-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let url = forgejo_releases_url(&origin, "MagicBeanDev", "Longshot");
         let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
-        let http = reqwest::Client::new();
-        let (origin, seen) = answer_once("200 OK", r#"{"format":1,"game":{"kind":"iso_or_folder","label":"Your copy"},"start":{"program":["Hopper.AppImage"]}}"#);
-        let url = repo_profile_url(&origin, "Studio", "Hopper");
-        let got = rt.block_on(fetch_profile(&http, &url)).unwrap();
-        let req = seen.join().unwrap();
-        assert!(req.starts_with("get /api/v1/repos/studio/hopper/raw/recomplauncher.json http/1.1"), "{req}");
-        assert!(!req.contains("authorization") && !req.contains("cookie"), "{req}");
-        assert_eq!(got["format"], 1);
-        // None in the project: kept as such, so it isn't asked again until the copy is old.
-        let (origin, seen) = answer_once("404 Not Found", r#"{"message":"not found"}"#);
-        let none = rt.block_on(fetch_profile(&http, &repo_profile_url(&origin, "Studio", "Hopper"))).unwrap();
-        seen.join().unwrap();
-        assert_eq!(none, serde_json::json!({"none": true}));
-        assert!(!profile_ok(&none));
-    }
-
-    #[test]
-    fn a_forgejo_entry_gets_its_projects_setup_file_from_disk() {
-        let dir = std::env::temp_dir().join(format!("rl-repo-profile-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let repo = "forgejo:git.example.dev/Studio/Hopper";
-        save(&repo_profile_file(&dir, repo), &serde_json::json!({"format": 1, "game": {"kind": "iso_or_folder"}}));
-        let cat = serde_json::json!({"apps": [
-            {"id": "hopper", "host": "forgejo", "repo": "git.example.dev/Studio/Hopper"},
-            {"id": "own", "host": "forgejo", "repo": "git.example.dev/Studio/Hopper", "launcher": {"format": 1}},
-            {"id": "gh", "repo": "owner/game"},
-        ]});
-        let cat = with_mine(&dir, cat);
-        assert_eq!(cat["apps"][0]["launcher"]["game"]["kind"], "iso_or_folder");
-        assert_eq!(cat["apps"][0]["launcher_from"], "repo");
-        // The catalog's own file stays the catalog's; a GitHub entry gets nothing.
-        assert!(cat["apps"][1].get("launcher_from").is_none());
-        assert!(cat["apps"][2].get("launcher").is_none());
-        // Just read: not due again (unless the player refreshes).
-        assert!(repo_profiles_due(&dir, &cat, false).is_empty());
-        assert_eq!(repo_profiles_due(&dir, &cat, true), vec![repo.to_string()]);
-        let _ = std::fs::remove_dir_all(&dir);
+        let f = rt.block_on(cached(&reqwest::Client::new(), &url, dir.join("r.json"), 0, Duration::from_secs(5), true, Value::is_array)).unwrap();
+        let asked = seen.join().unwrap();
+        assert_eq!(asked.len(), 3, "{asked:?}");
+        assert!(asked[1].contains("releases?limit=30&page=2") && asked[2].contains("releases?limit=30&page=3"), "{asked:?}");
+        let list = f.data.as_array().unwrap();
+        assert_eq!(list.len(), 31);
+        assert_eq!(list[0]["tag_name"], "nightly-1077");
+        assert_eq!(list[30]["tag_name"], "v3.2.0");
+        // Kept on disk that way too, so the list read from there has it.
+        assert_eq!(on_disk(&dir.join("r.json"), Value::is_array).unwrap().data.as_array().unwrap().len(), 31);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1743,6 +2046,108 @@ mod tests {
     }
 
     #[test]
+    fn android_list_for_testers_only() {
+        use std::io::{Read, Write};
+        // A site that keeps the Android list from anyone without a tester's sign-in.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten().take(3) {
+                let mut c = c;
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let req = String::from_utf8_lossy(&buf[..n]).to_lowercase();
+                let resp = if req.contains("x-rl-token: tester") {
+                    let body = r#"{"apps":[{"id":"a","assets":{"android":"a.apk"}}],"platform":"android"}"#;
+                    format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+                } else {
+                    "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_string()
+                };
+                let _ = c.write_all(resp.as_bytes());
+            }
+        });
+        let dir = std::env::temp_dir().join(format!("rl-android-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        let http = reqwest::Client::new();
+        let url = format!("{site}{ANDROID_LIST}");
+        let ask = |token: Option<&str>| rt.block_on(cached_as(&http, &url, dir.join("list.json"), 0, Duration::from_secs(5), true, list_ok, token));
+        let msg = |r: Result<Fetched, Error>| match r { Err(Error::Msg(m)) => m, other => panic!("expected a message, got {:?}", other.map(|f| f.data)) };
+        assert_eq!(msg(ask(None)), SIGN_IN_TESTER);
+        assert_eq!(msg(ask(Some("someone"))), NOT_TESTER);
+        let ok = ask(Some("tester")).unwrap();
+        assert_eq!(ok.data["apps"][0]["assets"]["android"], "a.apk");
+        // The PC launcher reads the PC list, with no sign-in sent.
+        assert!(list_url().ends_with("/pc-catalog.json"));
+        assert!(list_token(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn android_games_read_as_their_android_app() {
+        // Each game's release and version are its APK's.
+        let v = android_view(serde_json::json!({ "apps": [
+            { "id": "a", "tag": "v2.0", "version": "2.0", "android_tag": "v1.9-android", "android_version": "1.9" },
+            { "id": "b", "tag": "v1", "version": "1" } ],
+            "apps_min": [{ "id": "c", "tag": "", "android_tag": "c1" }] }));
+        assert_eq!((v["apps"][0]["tag"].as_str(), v["apps"][0]["version"].as_str()), (Some("v1.9-android"), Some("1.9")));
+        assert_eq!((v["apps"][1]["tag"].as_str(), v["apps"][1]["version"].as_str()), (Some("v1"), Some("1")));
+        assert_eq!(v["apps_min"][0]["tag"], "c1");
+        // The APK's size, and the release's number when the APK's own version name is out of step.
+        let v = android_view(serde_json::json!({ "apps": [
+            { "id": "s", "tag": "v1.6", "version": "1.6", "size": "8 MB", "android_tag": "v1.6", "android_version": "0.1.0-spike", "android_size": "124 MB" },
+            { "id": "r", "tag": "nightly", "version": "2.1", "android_tag": "nightly", "android_version": "2.1" },
+            { "id": "n", "tag": "v3.0", "version": "3.0", "android_tag": "v3.0", "android_version": "" },
+            { "id": "p", "tag": "v3.0", "version": "3.0", "size": "40 MB" } ] }));
+        assert_eq!((v["apps"][0]["version"].as_str(), v["apps"][0]["size"].as_str()), (Some("1.6"), Some("124 MB")));
+        assert_eq!(v["apps"][1]["version"], "2.1");
+        assert_eq!(v["apps"][2]["version"], "3.0");
+        assert_eq!((v["apps"][3]["version"].as_str(), v["apps"][3]["size"].as_str()), (Some("3.0"), Some("40 MB")));
+        // The APK the pattern names, never another file.
+        let a = |n: &str| Asset { name: n.into(), size: 1, digest: None, browser_download_url: format!("https://x/{n}"), url: None };
+        let files = [a("Game-1.9-windows.zip"), a("Game-1.9-arm64.apk"), a("Game-1.9-x86.apk")];
+        assert_eq!(android_asset(&files, "Game-*-arm64.apk").map(|x| x.name.as_str()), Some("Game-1.9-arm64.apk"));
+        assert!(android_asset(&files, "Game-*-windows.zip").is_none());
+        // The downloaded app against the list: package and signing certificate.
+        let read = serde_json::json!({ "pkg": "com.dev.game", "sigs": "AB12,cd34" });
+        assert_eq!(apk_mismatch(&read, "com.dev.game", "ab12"), None);
+        assert_eq!(apk_mismatch(&read, "com.dev.game", "CD34"), None);
+        assert_eq!(apk_mismatch(&read, "", ""), None);
+        assert!(apk_mismatch(&read, "com.other", "ab12").is_some());
+        assert!(apk_mismatch(&read, "com.dev.game", "ffff").is_some());
+        // No signer read: still turned down, and the note says why.
+        let unread = serde_json::json!({ "pkg": "com.dev.game", "sigs": "" });
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", "ab12").as_deref(), Some("Android didn't say who signed the file, the list says ab12"));
+        assert_eq!(apk_mismatch(&unread, "com.dev.game", ""), None);
+    }
+
+    #[test]
+    fn android_games_this_phone_cant_run() {
+        let abis = vec!["arm64-v8a".to_string(), "armeabi-v7a".to_string()];
+        let game = |min: i64, made: Value| serde_json::json!({ "id": "g", "android_min_sdk": min, "android_abis": made });
+        // An app for Android 11 on an Android 10 phone (the Galaxy S9 report), and on Android 11.
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 29, &abis), Some(serde_json::json!({ "android": "11" })));
+        assert_eq!(android_needs(&game(30, serde_json::json!(["arm64-v8a"])), 30, &abis), None);
+        // No native code, or code for one of the phone's processor types: fine. Only x86: not.
+        assert_eq!(android_needs(&game(24, serde_json::json!([])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["armeabi-v7a"])), 29, &abis), None);
+        assert_eq!(android_needs(&game(24, serde_json::json!(["x86_64"])), 29, &abis), Some(serde_json::json!({ "abi": true })));
+        // Not known (an old list, or Android didn't say): nothing is held back.
+        assert_eq!(android_needs(&serde_json::json!({ "id": "g" }), 29, &abis), None);
+        assert_eq!(android_needs(&game(30, serde_json::json!(["x86_64"])), 0, &[]), None);
+        // Names players know.
+        assert_eq!((android_name(29), android_name(32), android_name(33), android_name(36), android_name(21)), ("10".into(), "12L".into(), "13".into(), "16".into(), "5.0".into()));
+        // Marked on the list, and taken off again once the phone can (an Android update).
+        let mut cat = serde_json::json!({ "apps": [game(30, serde_json::json!([])), game(21, serde_json::json!([]))], "apps_min": [game(31, serde_json::json!([]))] });
+        mark_fit(&mut cat, 29, &abis);
+        assert_eq!(cat["apps"][0]["android_needs"]["android"], "11");
+        assert!(cat["apps"][1].get("android_needs").is_none());
+        assert_eq!(cat["apps_min"][0]["android_needs"]["android"], "12");
+        mark_fit(&mut cat, 34, &abis);
+        assert!(cat["apps"][0].get("android_needs").is_none());
+    }
+
+    #[test]
     fn deck_scores_and_team_notes() {
         let scores = serde_json::json!({ "ok": true, "pc": {
             "a": { "score": 90, "n": 10, "sys": { "windows": { "score": 92, "n": 8 }, "deck": { "score": 85, "n": 3 } } },
@@ -1771,17 +2176,167 @@ mod tests {
     }
 }
 
-/// A recomp that needs things on the PC before it plays (Python, build tools, a long first build),
-/// going by the copy of the list on disk: true until the player has said it's set up.
-pub fn needs_setup_first(dir: &Path, id: &str, ui: &Value) -> bool {
-    let done = ui.get("setup_ok").and_then(|o| o.get(id)).and_then(Value::as_bool).unwrap_or(false);
-    if done {
-        return false;
+#[cfg(test)]
+mod slow_list_tests {
+    //! The list on a slow connection: read for as long as it keeps coming, given up when it stops.
+    use super::*;
+    use serde_json::json;
+    use std::io::{Read, Write};
+    use std::sync::atomic::AtomicUsize;
+    use std::sync::Arc;
+    use std::time::Instant;
+
+    const CHILD: &str = "RL_TEST_SLOW_LIST";
+
+    /// Runs the test by itself in a new process; true when it ran there and passed. What these tests
+    /// change is the whole process's: the site's rest, the list's turn and RL_API.
+    fn isolated(name: &str) -> bool {
+        if std::env::var(CHILD).as_deref() == Ok(name) {
+            return false;
+        }
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", &format!("catalog::slow_list_tests::{name}"), "--nocapture"])
+            .env(CHILD, name)
+            .output()
+            .unwrap();
+        let said = format!("{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success(), "{said}");
+        // A name that matched no test would pass without running anything.
+        assert!(said.contains("1 passed"), "{said}");
+        true
     }
-    load(&list_file(dir))
-        .and_then(|c| c.get("apps").and_then(Value::as_array).and_then(|a| a.iter().find(|x| x.get("id").and_then(Value::as_str) == Some(id)).cloned()))
-        .and_then(|a| a.get("setup_required").and_then(Value::as_bool))
-        .unwrap_or(false)
+
+    /// A list of `n` games, the way the site sends it.
+    fn list(n: usize) -> String {
+        let apps: Vec<Value> = (0..n).map(|i| json!({"id": format!("game-{i}"), "name": format!("Game {i}")})).collect();
+        json!({ "apps": apps }).to_string()
+    }
+
+    /// A site on this PC that sends `body` in `parts` pieces, `gap` apart. With `stop`, it sends only
+    /// that many pieces and then nothing, with the connection held open. Counts what it was asked.
+    fn slow_site(body: String, parts: usize, gap: Duration, stop: Option<usize>) -> (String, Arc<AtomicUsize>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        let asked = Arc::new(AtomicUsize::new(0));
+        let counted = asked.clone();
+        std::thread::spawn(move || {
+            for c in l.incoming().flatten().take(4) {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let body = body.clone();
+                std::thread::spawn(move || answer_slowly(c, &body, parts, gap, stop));
+            }
+        });
+        (site, asked)
+    }
+
+    fn answer_slowly(mut c: std::net::TcpStream, body: &str, parts: usize, gap: Duration, stop: Option<usize>) {
+        let mut request = [0u8; 4096];
+        let _ = c.read(&mut request);
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", body.len());
+        if c.write_all(head.as_bytes()).is_err() {
+            return;
+        }
+        let size = body.len().div_ceil(parts);
+        for (i, piece) in body.as_bytes().chunks(size).enumerate() {
+            if stop == Some(i) {
+                std::thread::sleep(Duration::from_secs(10));
+                return;
+            }
+            std::thread::sleep(gap);
+            if c.write_all(piece).is_err() {
+                return;
+            }
+        }
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("rl-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn client() -> reqwest::Client {
+        reqwest::Client::builder().no_proxy().build().unwrap()
+    }
+
+    fn runtime() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap()
+    }
+
+    #[test]
+    fn a_list_still_coming_is_read_to_the_end() {
+        // Fifteen pieces 200 ms apart: the whole of it takes three times as long as the answer has to
+        // begin, and it never goes quiet for that long, so all of it is read.
+        let (site, _) = slow_site(list(3000), 15, Duration::from_millis(200), None);
+        let dir = temp("slow-list");
+        let url = format!("{site}/pc-catalog.json");
+        let f = runtime().block_on(cached(&client(), &url, dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(!f.offline);
+        assert_eq!(f.data["apps"].as_array().map(Vec::len), Some(3000));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_list_that_stops_coming_is_given_up() {
+        if isolated("a_list_that_stops_coming_is_given_up") {
+            return;
+        }
+        // Half of it, then nothing: given up once it's been quiet for as long as it had to begin.
+        let (site, _) = slow_site(list(3000), 10, Duration::from_millis(50), Some(5));
+        let dir = temp("stopped-list");
+        let file = dir.join("list.json");
+        save(&file, &json!({"apps": [{"id": "kept"}]}));
+        let url = format!("{site}/pc-catalog.json");
+        let started = Instant::now();
+        let f = runtime().block_on(cached(&client(), &url, file, 0, Duration::from_secs(1), true, list_ok)).unwrap();
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        // The copy on disk, and the site rests a while, as after any trouble.
+        assert!(f.offline);
+        assert_eq!(f.data["apps"][0]["id"], "kept");
+        assert!(crate::net::wait_left(&url) > 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_answer_that_never_begins_is_given_up_in_time() {
+        if isolated("an_answer_that_never_begins_is_given_up_in_time") {
+            return;
+        }
+        // A site that takes the connection and says nothing. The whole answer may take minutes
+        // while it comes, but it has to begin within its wait.
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let site = format!("http://{}", l.local_addr().unwrap());
+        std::thread::spawn(move || {
+            let held: Vec<_> = l.incoming().flatten().take(1).collect();
+            std::thread::sleep(Duration::from_secs(10));
+            drop(held);
+        });
+        let dir = temp("silent-list");
+        let started = Instant::now();
+        let got = runtime().block_on(cached(&client(), &format!("{site}/pc-catalog.json"), dir.join("list.json"), 0, Duration::from_secs(1), true, list_ok));
+        assert!(started.elapsed() < Duration::from_secs(5), "{:?}", started.elapsed());
+        let Err(Error::Net(msg)) = got else { panic!("expected a network error, got {:?}", got.map(|f| f.data)) };
+        assert!(msg.contains("took too long"), "{msg}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn two_asks_at_once_download_the_list_once() {
+        if isolated("two_asks_at_once_download_the_list_once") {
+            return;
+        }
+        // A new PC with no list yet: the window and something else both want it as it opens.
+        let (site, asked) = slow_site(list(500), 4, Duration::from_millis(100), None);
+        std::env::set_var("RL_API", &site);
+        let dir = temp("list-once");
+        let http = client();
+        let (a, b) = runtime().block_on(async { tokio::join!(catalog(&http, &dir, false), catalog(&http, &dir, false)) });
+        assert_eq!(a.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(b.unwrap().data["apps"].as_array().map(Vec::len), Some(500));
+        assert_eq!(asked.load(Ordering::SeqCst), 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
 
 #[cfg(test)]

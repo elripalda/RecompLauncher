@@ -43,6 +43,12 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         clang_runtime();
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
+        empty_pthread();
+        // unrar is C++ built against the NDK's libc++, which Android doesn't have on the phone:
+        // it goes into the launcher's library, or the app stops at start (length_error not found).
+        android_cxx();
+    }
     tauri_build::build()
 }
 
@@ -59,6 +65,32 @@ fn clang_runtime() {
     }
 }
 
+/// unrar_sys always links libpthread, but Android has its threads in libc and no libpthread at
+/// all, so the link fails. An empty libpthread.a lets it through; the real calls come from libc.
+fn empty_pthread() {
+    let Ok(out) = std::env::var("OUT_DIR") else { return };
+    let dir = std::path::Path::new(&out).join("android-pthread");
+    let _ = std::fs::create_dir_all(&dir);
+    if std::fs::write(dir.join("libpthread.a"), b"!<arch>\n").is_ok() {
+        println!("cargo:rustc-link-search=native={}", dir.display());
+    }
+}
+
+/// Links the NDK's static libc++ (and libc++abi), found where the NDK's own clang keeps them.
+fn android_cxx() {
+    let cc = cc::Build::new().get_compiler();
+    let out = std::process::Command::new(cc.path()).arg("-print-file-name=libc++_static.a").output();
+    let path = out.ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+    let Some(dir) = path.as_deref().map(std::path::Path::new).filter(|p| p.is_file()).and_then(|p| p.parent()) else {
+        println!("cargo:warning=the NDK's libc++_static.a wasn't found; the app may stop at start");
+        return;
+    };
+    // Handed to the linker as files (not as static libraries Rust bundles into the rlib, which
+    // brings in Rust's own runtime a second time: rust_eh_personality defined twice).
+    println!("cargo:rustc-link-arg={}", dir.join("libc++_static.a").display());
+    println!("cargo:rustc-link-arg={}", dir.join("libc++abi.a").display());
+}
+
 /// unrar_sys's C++ sources, in Cargo's download folder.
 fn unrar_src() -> Option<std::path::PathBuf> {
     let home = std::env::var_os("CARGO_HOME").map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".cargo")))?;
@@ -68,12 +100,12 @@ fn unrar_src() -> Option<std::path::PathBuf> {
     })
 }
 
-/// The data the program carries (the shipped game profiles, each language's text), stored
+/// The data the program carries (each language's text), stored
 /// compressed: a smaller program.
 fn pack() {
     use std::io::Write;
     let out = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    let mut files = vec![("boot/boot-profiles.json".to_string(), "boot-profiles.json.z".to_string())];
+    let mut files = vec![];
     for e in std::fs::read_dir("../ui/i18n").unwrap().flatten() {
         let n = e.file_name().to_string_lossy().to_string();
         if n.ends_with(".json") {

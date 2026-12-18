@@ -10,7 +10,7 @@ pending_record=$(cat "$pending" 2>/dev/null)
 
 # The launcher's own trail (launcher-trail.log), in its format, so a problem report shows it.
 # The player hears about a failed update from update-pending.json on the next start instead.
-note() { printf '%s UTC  AppImage update: %s\n' "$(date -u +%H:%M:%S)" "$1" >> "$trail"; }
+note() { printf '%s UTC  AppImage update: %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S')" "$1" >> "$trail"; }
 cleanup() { rm -rf -- "$work"; }
 restore_record() {
     [ -n "$pending_record" ] || return

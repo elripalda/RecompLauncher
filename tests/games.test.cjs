@@ -20,6 +20,8 @@ function ctx(extra = {}) {
     S: { library: {}, gameSets: {}, os: 'windows', running: new Set(), settings: { ui: {} } },
     window: {}, invoke: async () => ({}), t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)), esc: (s) => String(s),
   }, extra));
+  // The game's own picture of a kind, as app.js reads it (whatever shows over it).
+  vm.runInContext(`${app.match(/^const ART_KINDS = .*$/m)[0]}\n${fn(app, 'gameArt')}`, c);
   vm.runInContext(games, c);
   return c;
 }
@@ -54,6 +56,62 @@ test('each game is its own app with its own art, falling back to the recomp', ()
   assert.equal(vm.runInContext("subOf('solo')", c), null);
 });
 
+test('a game from another console than its release shows its own', () => {
+  const c = ctx();
+  const d3 = { id: 'nsd3recomp', name: 'D3', origin: 'ps4', games: [
+    { id: 'switch', name: 'Switch copy', origin: 'switch' },
+    { id: 'ps4', name: 'PS4 copy' },
+  ] };
+  c.ids = new Map([['nsd3recomp', d3]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('nsd3recomp--switch').origin, 'switch');
+  assert.equal(c.ids.get('nsd3recomp--ps4').origin, 'ps4', 'none of its own: the release\'s');
+  // Installed: the core's list (the developer's file) carries it as "console".
+  const c2 = ctx();
+  c2.d3 = Object.assign({}, d3, { games: undefined });
+  assert.equal(vm.runInContext("childApp(d3, { id: 'switch', name: 'Switch copy', console: 'switch' }).origin", c2), 'switch');
+});
+
+test('a game with its own cover doesn\'t take the recomp\'s project cover', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', Object.assign({}, COG, { project_cover: '/cog-p.jpg', project_hero: '/cogh-p.jpg' })]]);
+  vm.runInContext('addGameApps(ids)', c);
+  const g1 = c.ids.get('cogbox--gow1'), g3 = c.ids.get('cogbox--gow3');
+  assert.equal(g1.cover, '/g1.jpg');
+  assert.equal(g1.project_cover, '', 'every game of the series would show the same cover');
+  assert.equal(g1.project_hero, '/cogh-p.jpg', 'no hero of its own: the recomp\'s look');
+  assert.equal(g3.project_cover, '/cog-p.jpg', 'no cover of its own: the recomp\'s look');
+});
+
+test('a game\'s own project picture comes with it', () => {
+  const c = ctx();
+  const box = Object.assign({}, COG, { games: COG.games.map((g) => (g.id === 'gow1' ? Object.assign({}, g, { project_cover: '/g1-p.jpg' }) : g)) });
+  c.ids = new Map([['cogbox', box]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow1').project_cover, '/g1-p.jpg');
+});
+
+test('an installed series shows the art the catalog has now, not the art it had at start', () => {
+  // The core's list of an installed recomp's games is read as the window opens; covers added on the
+  // website later come with the catalog, and showed as the recomp's cover for every game until a restart.
+  const c = ctx();
+  install(c);
+  c.S.gameSets.cogbox.games = COG.games.map((g) => ({ id: g.id, name: g.name, args: g.args }));
+  const now = Object.assign({}, COG, { games: COG.games.map((g) => Object.assign({}, g, { cover: '/' + g.id + '.jpg' })) });
+  c.ids = new Map([['cogbox', now]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow3').cover, '/gow3.jpg');
+  assert.equal(c.ids.get('cogbox--gow3').project_cover, '');
+  assert.equal(c.ids.get('cogbox--gow1').menuPick, false, 'what plays is still the core\'s list');
+});
+
+test('a game takes the recomp\'s game picture, not one the player set for the recomp', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', Object.assign({}, COG, { hero: 'local:C:/c/mine.jpg', _hero: '/cogh.jpg' })]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow1').hero, '/cogh.jpg');
+});
+
 test('one install shows as a tile for each game, with its own play time', () => {
   const c = ctx();
   install(c);
@@ -74,6 +132,120 @@ test('one install shows as a tile for each game, with its own play time', () => 
   assert.equal(c.S.library['cogbox--gow3'].tag, 'v2');
 });
 
+test('original game playtime includes removed recomps and keeps each version visible', () => {
+  const first = { id: 'hookshot', title: 'ocarina' };
+  const second = { id: 'longshot', title: 'ocarina' };
+  const bundle = { ...COG, title: 'ocarina' };
+  const c = ctx({
+    first, second, bundle,
+    index: () => ({ titles: new Map([['ocarina', { every: [first, second, bundle] }]]) }),
+    playedFor: (play) => play?.played_secs || 0,
+  });
+  install(c);
+  c.S.library.hookshot = { played_secs: 3600, last_played: 100 };
+  c.S.removedPlayHistory = { longshot: { played_secs: 3600, last_played: 200 } };
+  assert.equal(vm.runInContext('gamePlaytime(first).played_secs', c), 7200);
+  assert.equal(vm.runInContext('gamePlaytime(second).last_played', c), 200);
+  assert.equal(vm.runInContext('gamePlaytime(bundle).played_secs', c), 100);
+  assert.equal(vm.runInContext('JSON.stringify(playtimeRows(second, gamePlaytime(second)))', c),
+    JSON.stringify([['Total game playtime', 7200], ['This recomp', 3600]]));
+  c.S.library.longshot = { played_secs: 3900, last_played: 300 };
+  assert.equal(vm.runInContext('gamePlaytime(first).played_secs', c), 7500);
+});
+
+function ocarina() {
+  const first = { id: 'hookshot', title: 'ocarina' };
+  const second = { id: 'longshot', title: 'ocarina' };
+  const c = ctx({
+    first, second,
+    index: () => ({ titles: new Map([['ocarina', { every: [first, second] }]]) }),
+    playedFor: (play) => play?.played_secs || 0,
+  });
+  c.S.library.hookshot = { played_secs: 600, last_played: 100 };
+  return c;
+}
+
+test('signed in, the original game shows the account total over all its PCs', () => {
+  const c = ocarina();
+  c.S.cloudPlay = { games: { hookshot: { secs: 900, last: 300 } }, titles: { ocarina: { secs: 1500, last: 300 } } };
+  assert.equal(vm.runInContext('gamePlaytime(first).played_secs', c), 1500);
+  assert.equal(vm.runInContext('gamePlaytime(first).last_played', c), 300);
+});
+
+test('signed in, a recomp shows its own total over all PCs', () => {
+  const c = ocarina();
+  c.S.cloudPlay = { games: { hookshot: { secs: 900, last: 300 } }, titles: {} };
+  assert.equal(vm.runInContext('recompPlaytime("hookshot").played_secs', c), 900);
+});
+
+test('a session the account has not heard about yet still counts', () => {
+  const c = ocarina();
+  c.S.cloudPlay = { games: { hookshot: { secs: 300, last: 50 } }, titles: { ocarina: { secs: 300, last: 50 } } };
+  assert.equal(vm.runInContext('gamePlaytime(first).played_secs', c), 600);
+  assert.equal(vm.runInContext('recompPlaytime("hookshot").last_played', c), 100);
+});
+
+test('signed out, playtime is this PC\'s own', () => {
+  const c = ocarina();
+  c.S.cloudPlay = null;
+  assert.equal(vm.runInContext('gamePlaytime(first).played_secs', c), 600);
+});
+
+// A session start this many days ago.
+const daysAgo = (days) => Math.floor(Date.now() / 1000) - days * 86400;
+const stats = (c, own) => {
+  c.own = own;
+  return vm.runInContext('playStats("hookshot", own)', c);
+};
+
+test('signed in, the play time card has every PC\'s recent sessions, each once', () => {
+  const c = ctx();
+  const mine = [daysAgo(2), 60], other = [daysAgo(1), 90];
+  c.S.cloudPlay = { games: { hookshot: { count: 2, longest: 90, recent: [mine, other] } }, titles: {} };
+  assert.deepEqual(JSON.parse(JSON.stringify(stats(c, [mine]).recent)), [mine, other]);
+});
+
+test('signed in, sessions and longest are the account\'s, older sessions included', () => {
+  const c = ctx();
+  c.S.cloudPlay = { games: { hookshot: { count: 40, longest: 7200, recent: [[daysAgo(1), 90]] } }, titles: {} };
+  const s = stats(c, [[daysAgo(1), 90]]);
+  assert.equal(s.count, 40);
+  assert.equal(s.longest, 7200);
+});
+
+test('a session the account has not heard about yet is still on the card', () => {
+  const c = ctx();
+  const old = [daysAgo(3), 60], fresh = [daysAgo(0), 3000];
+  c.S.cloudPlay = { games: { hookshot: { count: 1, longest: 60, recent: [old] } }, titles: {} };
+  const s = stats(c, [old, fresh]);
+  assert.equal(s.count, 2);
+  assert.equal(s.longest, 3000);
+  assert.equal(s.recent.length, 2);
+});
+
+test('signed out, the card is this PC\'s own: every session counted, the last month drawn', () => {
+  const c = ctx();
+  c.S.cloudPlay = null;
+  const s = stats(c, [[daysAgo(90), 5000], [daysAgo(1), 60]]);
+  assert.equal(s.count, 2);
+  assert.equal(s.longest, 5000);
+  assert.equal(s.recent.length, 1);
+});
+
+test('bad sessions and numbers from the website are left off the card', () => {
+  const c = ctx();
+  const good = [daysAgo(1), 60];
+  c.S.cloudPlay = { games: { hookshot: { count: 'lots', longest: -5, recent: [good, ['x', 5], [50], [0, 30], [daysAgo(1), -1], 'no'] } }, titles: {} };
+  const s = stats(c, []);
+  assert.deepEqual(JSON.parse(JSON.stringify(s)), { recent: [good], count: 1, longest: 60 });
+});
+
+test('a game played only on another PC shows the account time', () => {
+  const c = ocarina();
+  c.S.cloudPlay = { games: { longshot: { secs: 120, last: 400 } }, titles: {} };
+  assert.equal(vm.runInContext('recompPlaytime("longshot").played_secs', c), 120);
+});
+
 test('updates and removal go to the one install; playing, setup and achievements go by the game', () => {
   const c = ctx();
   install(c);
@@ -81,7 +253,7 @@ test('updates and removal go to the one install; playing, setup and achievements
   vm.runInContext('addGameApps(ids); expandLib()', c);
   const ask = (cmd, id) => vm.runInContext(`gameArgs(${JSON.stringify(cmd)}, { id: ${JSON.stringify(id)} }).id`, c);
   for (const cmd of ['install', 'uninstall', 'check_updates', 'open_folder', 'set_game_options', 'stop', 'mods_state']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox', cmd);
-  for (const cmd of ['play', 'game_setup', 'setup_inputs_run', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
+  for (const cmd of ['play', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game']) assert.equal(ask(cmd, 'cogbox--gow1'), 'cogbox--gow1', cmd);
   // Saves: the game's own when it declares them, else the recomp's shared ones.
   assert.equal(ask('saves_info', 'cogbox--gow2'), 'cogbox--gow2');
   assert.equal(ask('saves_info', 'cogbox--gow1'), 'cogbox');
@@ -96,7 +268,8 @@ test('the tile line and the recomp\'s page: setup, menu pick, part of, and even 
   vm.runInContext('addGameApps(ids); expandLib()', c);
   c.byId = (id) => c.ids.get(id);
   c.tile = (a) => `[${a.id}]`;
-  vm.runInContext(fn(app, 'gameTileLine') + fn(app, 'partOfLine') + fn(app, 'includesBox'), c);
+  c.LAYERS = '';
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine') + fn(app, 'includesBox'), c);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow2'))", c), /Set Up/);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gowj'))", c), /Pick the game in its menu/);
   assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow1'))", c), /Part of COGBox/);
@@ -113,10 +286,242 @@ test('the tile line and the recomp\'s page: setup, menu pick, part of, and even 
   assert.equal(vm.runInContext("includesBox(byId('cogbox--gow1'))", c), '');
 });
 
+test('with Easy Setup skipped, a game that has options of its own is picked in the recomp\'s menu', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids)', c);
+  c.byId = (id) => c.ids.get(id);
+  c.LAYERS = '';
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: true } };
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'gameTileLine') + fn(app, 'partOfLine'), c);
+  assert.match(vm.runInContext("gameTileLine(byId('cogbox--gow1'))", c), /Pick the game in its menu/);
+  assert.match(vm.runInContext("partOfLine(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
+});
+
+test('Big Picture\'s game page says the same as the tiles about the recomp\'s menu', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids)', c);
+  c.byId = (id) => c.ids.get(id);
+  const tvPartOf = tv.match(/^ {2}function tvPartOf\([^]*?^ {2}}/m)[0];
+  vm.runInContext(fn(app, 'picksInMenu') + tvPartOf, c);
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
+  const on = vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c);
+  assert.match(on, /Part of COGBox · 4 games/);
+  assert.doesNotMatch(on, /Pick the game in its menu/);
+  c.S.gameSets.cogbox.own = true;
+  assert.match(vm.runInContext("tvPartOf(byId('cogbox--gow1'))", c), /Pick the game in its menu when it starts/);
+  assert.equal(vm.runInContext("tvPartOf(byId('cogbox'))", c), '');
+});
+
+test('skipping Easy Setup or picking a program asks a recomp\'s games again, and only a recomp\'s with several', async () => {
+  let asked = 0;
+  const c = ctx({ invoke: async () => { asked++; return { cogbox: { games: COG.games, ready: {}, own: true } }; } });
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
+  vm.runInContext(fn(app, 'packRoadChanged'), c);
+  await vm.runInContext("packRoadChanged('cogbox')", c);
+  assert.equal(asked, 1);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+  await vm.runInContext("packRoadChanged('solo')", c);
+  assert.equal(asked, 1, 'a recomp of one game has no list to ask for');
+});
+
+// Discover's catalog: COGBox with its four games, and a recomp of one game.
+function discoverCtx(hidden = []) {
+  const c = ctx({ isHidden: (id) => hidden.includes(id) });
+  c.ids = new Map([['cogbox', COG], ['solo', { id: 'solo', name: 'Solo' }]]);
+  vm.runInContext('addGameApps(ids)', c);
+  c.byId = (id) => c.ids.get(id);
+  c.list = [COG, c.ids.get('solo')];
+  return c;
+}
+
+test('Discover lists a recomp that carries several games as its games', () => {
+  const c = discoverCtx();
+  assert.equal(vm.runInContext('withGames(list).map((a) => a.id).join()', c), 'cogbox--gow1,cogbox--gow2,cogbox--gow3,cogbox--gowj,solo');
+});
+
+test('a game hidden from Discover is left out, and the others stay', () => {
+  const c = discoverCtx(['cogbox--gow2']);
+  assert.equal(vm.runInContext('withGames(list).map((a) => a.id).join()', c), 'cogbox--gow1,cogbox--gow3,cogbox--gowj,solo');
+});
+
+test('Discover counts a recomp\'s games as one recomp', () => {
+  const c = discoverCtx();
+  assert.equal(vm.runInContext('recompsIn(withGames(list))', c), 2);
+});
+
+test('a game\'s page says which recomp it\'s part of and how many games that holds', () => {
+  const c = discoverCtx();
+  c.LAYERS = '';
+  vm.runInContext(fn(app, 'picksInMenu') + fn(app, 'partOfLine'), c);
+  const pill = vm.runInContext("partOfLine(byId('cogbox--gow1'))", c);
+  assert.match(pill, /class="ver-pill part-pill"/);
+  assert.match(pill, /Part of COGBox/);
+  assert.match(pill, /4 games/);
+});
+
+test('Discover and Big Picture search find a game inside a recomp by either name', () => {
+  assert.match(app, /let list = withGames\(visible\(\)\)/);
+  assert.match(tv, /const apps = withGames\(pool\(\)\)/);
+  assert.match(tv, /\$\{a\.parentName \|\| ''\}/);
+});
+
 test('Big Picture lists each game on its own and shows the recomp\'s games on its page', () => {
   assert.match(tv, /const installed = \(\) => libRecs\(\)/);
   assert.match(tv, /Includes \{n\} Games/);
   assert.match(tv, /data-go-game="\$\{esc\(a\.parent\)\}"/);
-  assert.match(app, /const played = libRecs\(\)/);
+  assert.match(app, /const played = jumpRecs\(\)/);
   assert.match(app, /let list = libRecs\(\)\.map/);
+});
+
+test('Home\'s rows list a recomp\'s games; the banner and the weekly chart keep the recomp', () => {
+  const home = fn(app, 'pageHome');
+  assert.match(home, /const games = withGames\(pool\);/);
+  for (const row of ['games.filter(easyTag)', 'recentlyUpdated(games)', 'games.filter((a) => a.dev', '[...games].sort(byNew)']) assert.ok(home.includes(row), row);
+  assert.match(home, /trendShelf\(pool\)/);
+  assert.match(tv, /const games = withGames\(pool\(\)\);/);
+  assert.match(tv, /recentlyUpdated\(games\)/);
+  assert.match(tv, /const trend = trendList\(pool\(\)\);/);
+});
+
+test('a game of a recomp Easy Setup does is set up as its recomp is', () => {
+  const c = discoverCtx();
+  c.S.easy = new Set(['cogbox']);
+  vm.runInContext(`${app.match(/^const needsSetup = .*$/m)[0]}\n${app.match(/^const feedsCopy = .*$/m)[0]}\n${app.match(/^const turnkey = .*$/m)[0]}`, c);
+  assert.equal(vm.runInContext("turnkey(byId('cogbox--gow1'))", c), true);
+  assert.equal(vm.runInContext("turnkey(byId('solo'))", c), false);
+});
+
+test('a game inside a recomp of several joins its game\'s versions, by full id or by name', () => {
+  const idx = fn(app, 'index');
+  assert.match(idx, /const named = packGames\.filter\(\(c\) => !\(ti\.pc \|\| \[\]\)\.includes\(c\.id\) && sfold\(c\.name\) === sfold\(ti\.name\)\);/);
+  assert.match(idx, /for \(const c of \[\.\.\.listed, \.\.\.named\]\) c\.title = ti\.id;/);
+});
+
+test('in the versions menu, a version from a recomp of several says which and how many games it holds', () => {
+  const c = discoverCtx();
+  vm.runInContext(fn(app, 'packLine'), c);
+  assert.equal(vm.runInContext("packLine(byId('cogbox--gow2'))", c), 'Part of COGBox · 4 games');
+  assert.equal(vm.runInContext("packLine(byId('solo'))", c), '');
+  assert.match(fn(app, 'verRow'), /packTag\(v\)/);
+  assert.match(tv, /packLine\(v\), S\.library\[v\.id\]/);
+});
+
+test('installing a recomp of several games doesn\'t put all of them in Jump back in', () => {
+  const c = ctx();
+  install(c);
+  c.ids = new Map([['cogbox', COG]]);
+  vm.runInContext('addGameApps(ids); expandLib()', c);
+  const jump = () => vm.runInContext('jumpRecs().map((g) => g.id).sort().join()', c);
+  // gow2 was played: it and the other recomp, not the unplayed games.
+  assert.equal(jump(), 'cogbox--gow2,other');
+  // None played yet: the one it was installed from, else its first.
+  c.S.library['cogbox--gow2'].last_played = 0;
+  assert.equal(jump(), 'cogbox--gow1,other');
+  c.S.settings.ui.pack_from = { cogbox: 'cogbox--gow3' };
+  assert.equal(jump(), 'cogbox--gow3,other');
+  // The Library itself still has every game.
+  assert.equal(vm.runInContext('libRecs().length', c), 5);
+});
+
+test('a recomp of several games asks before its first install, then says where its games went', () => {
+  const start = fn(app, 'startInstall');
+  assert.match(start, /const from = subOf\(id\) \? id : '';\n\s+id = parentId\(id\);/);
+  assert.match(start, /if \(dir === undefined && !S\.library\[id\] && !tag && !anyway && pack\.length\) \{\n\s+if \(!\(await confirmPack\(id, pack\)\)\) return;/);
+  // Asked before where it goes, so it's asked once.
+  assert.ok(start.indexOf('confirmPack(') < start.indexOf('locationModal('));
+  assert.match(fn(app, 'confirmPack'), /tf\('Install \{name\}\?', \{ name \}\)/);
+  assert.match(app, /else invoke\('recomp_games'\)\.then\(\(sets\) => \{ const list = groupGames\(id, gameList\(/);
+  const done = fn(app, 'packInstalled');
+  assert.match(done, /Its \{n\} games are in your Library/);
+  assert.match(done, /setupModal\(from\)/);
+});
+
+test('a game\'s page doesn\'t show its recomp\'s game info as its own', () => {
+  const c = ctx();
+  c.ids = new Map([['cogbox', Object.assign({}, COG, { about: { summary: 'Judgment' } })]]);
+  vm.runInContext('addGameApps(ids)', c);
+  assert.equal(c.ids.get('cogbox--gow1').about, undefined);
+  assert.equal(c.ids.get('cogbox').about.summary, 'Judgment');
+});
+
+test('the install dialog shows a game\'s own cover, never its recomp\'s repeated', () => {
+  const confirm = fn(app, 'confirmPack');
+  assert.match(confirm, /const c = catalogArt\(g, 'cover'\); return `<li>\$\{c \? pic\(thumbOf\(c, 160\)/);
+  assert.match(confirm, /: '<span class="ph"><\/span>'/);
+  assert.doesNotMatch(confirm, /byId\(id \+ GAME_SEP/);
+});
+
+test('a release that carries several games: its page\'s main button chooses one of them', () => {
+  const app2 = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+  const c = ctx();
+  vm.runInContext(`${app2.match(/^function isPackPage\(a\) .*$/m)[0]}`, c);
+  c.cog = COG;
+  assert.equal(vm.runInContext('isPackPage(cog)', c), true);
+  assert.equal(vm.runInContext("isPackPage(Object.assign({}, cog, { parent: 'x' }))", c), false, 'a game\'s own page keeps its buttons');
+  assert.equal(vm.runInContext("isPackPage({ id: 'solo', name: 'Solo' })", c), false);
+  // The button, and where it goes: the games below it.
+  assert.match(app2, /b\('main', 'pick-game', esc\(has \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
+  assert.match(app2, /case 'pick-game': \{\n\s+const box = document.getElementById\('gp-includes'\)/);
+  assert.match(tv, /btn\(key, 'pickgame', esc\(S\.library\[id\] \? t\('Installed · Choose a Game'\) : t\('Choose a Game'\)\)/);
+});
+
+
+// The handlers that change who sets a pack up, with the core stubbed: what it was asked, and the
+// pack's game list it answers with (`own` on, as Play then sends no game's options).
+function roadCtx(fails = '') {
+  const asked = [];
+  const invoke = async (cmd, args) => {
+    asked.push(cmd);
+    if (cmd === fails) throw new Error('no');
+    if (cmd === 'recomp_games') return { cogbox: { games: COG.games, ready: {}, own: true } };
+    if (cmd === 'game_setup') return null;
+    return { id: args.id, name: 'COGBox', mode: cmd === 'set_setup_mode' ? args.mode : undefined };
+  };
+  const c = ctx({ invoke, applyEasySkip: () => {}, saveUi: async () => {}, askEasyOff: async () => true, pickFile: async () => '/g/cogbox/mine.exe', programFilters: () => [] });
+  c.S.library = { cogbox: { id: 'cogbox', name: 'COGBox', path: '/g/cogbox' } };
+  c.S.gameSets = { cogbox: { games: COG.games, ready: {}, own: false } };
+  c.S.easy = new Set(['cogbox']);
+  c.S.setup = {};
+  vm.runInContext(['packRoadChanged', 'setEasySkip', 'chooseProgram', 'keepProgram', 'forgetProgram'].map((n) => fn(app, n)).join('\n'), c);
+  return { c, asked };
+}
+
+test('skipping Easy Setup on a pack asks its games again, and they\'re picked in its menu', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("setEasySkip('cogbox', true)", c);
+  assert.deepEqual(asked.slice(0, 2), ['set_setup_mode', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('Set Game Executable on a pack asks its games again', async () => {
+  const { c, asked } = roadCtx();
+  assert.equal(await vm.runInContext("chooseProgram('cogbox')", c), true);
+  assert.ok(asked.includes('set_exe'));
+  assert.ok(asked.indexOf('recomp_games') > asked.indexOf('set_exe'));
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('the program picked when the launcher can\'t tell asks a pack\'s games again', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("keepProgram('cogbox', '/g/cogbox/mine.exe')", c);
+  assert.deepEqual(asked, ['set_exe', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('Use Default on a pack asks its games again', async () => {
+  const { c, asked } = roadCtx();
+  await vm.runInContext("forgetProgram('cogbox')", c);
+  assert.deepEqual(asked, ['forget_program', 'recomp_games']);
+  assert.equal(c.S.gameSets.cogbox.own, true);
+});
+
+test('a change the core refuses leaves a pack\'s games as they were', async () => {
+  for (const [cmd, call] of [['set_setup_mode', "setEasySkip('cogbox', true)"], ['set_exe', "keepProgram('cogbox', '/g/cogbox/mine.exe')"], ['forget_program', "forgetProgram('cogbox')"]]) {
+    const { c, asked } = roadCtx(cmd);
+    await assert.rejects(vm.runInContext(call, c));
+    assert.ok(!asked.includes('recomp_games'), cmd);
+    assert.equal(c.S.gameSets.cogbox.own, false, cmd);
+  }
 });

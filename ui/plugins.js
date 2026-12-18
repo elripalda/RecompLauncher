@@ -6,7 +6,9 @@
 'use strict';
 
 S.plugins = { all_off: false, plugins: [] };
-const PLUG_NOTE = N_('Plugins add pages and tools made by other people. Each one runs walled off from the rest of the launcher, can only do what it asked for when you installed it, and asks you before it downloads or installs anything and the first time it connects to a site.');
+// The owner's words say "mod stores, pages and tools": mod stores come back into it once a plugin
+// can add one.
+const PLUG_NOTE = N_('Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
 const PERM_WORDS = {
   'library.read': N_('See the games in your Library'),
   'library.add': N_('Add folders to your Library (asks you each time)'),
@@ -302,23 +304,44 @@ function permLines(m) {
   return lines;
 }
 
+// The plugins whose "What It Can Do" is open, for this window's life: closed at first.
+const plugCanOpen = new Set();
+// A plugin's "What It Can Do": a button that folds the list open and shut in place.
+function plugCanFold(m) {
+  const open = plugCanOpen.has(m.id);
+  const chev = '<svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const btn = `<button type="button" class="plug-can" data-act="plug-can" data-id="${esc(m.id)}" aria-expanded="${open}" aria-controls="plug-can-${esc(m.id)}">${esc(t('What It Can Do'))}${chev}</button>`;
+  return `${btn}<ul class="plug-perms" id="plug-can-${esc(m.id)}"${open ? '' : ' hidden'}>${permLines(m).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`;
+}
+
 window.pluginSettings = (group, row, sw) => {
   const list = S.plugins.plugins;
-  const head = `<button type="button" class="btn sm main" data-act="plug-add">${esc(t('Install From File…'))}</button>`;
   const cards = list.map((p) => {
     const m = p.manifest;
     const by = [m.version && tf('Version {v}', { v: m.version }), m.author && tf('by {name}', { name: m.author })].filter(Boolean).join(' · ');
     const sites = (p.sites || []).map((h) => `<span class="plug-chip">${esc(h)}<button type="button" class="chip-x" data-act="plug-forget" data-id="${esc(m.id)}" data-k="${esc(h)}" aria-label="${esc(tf('Stop always allowing {site}', { site: h }))}">×</button></span>`).join('');
     return `<div class="set-row plug-row"><div class="plug-ic-big">${plugIcon(m, m.icon)}</div><div class="k"><b>${esc(m.name)}</b><span>${esc(by)}</span>${m.description ? `<span>${esc(m.description)}</span>` : ''}
-        <ul class="plug-perms">${permLines(m).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button><button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button></div>` : ''}</div>
+        ${plugCanFold(m)}${sites ? `<div class="plug-sites"><span>${esc(t('Always allowed:'))}</span>${sites}</div>` : ''}${plugCan(m, 'install') ? `<div class="plug-dl"><span>${esc(tf('Downloads go to {folder}', { folder: plugPrefs(m).folder }))}</span><button type="button" class="btn sm" data-act="plug-dir" data-id="${esc(m.id)}">${esc(t('Change…'))}</button><button type="button" class="btn sm" data-act="plug-ask" data-id="${esc(m.id)}">${esc(plugNoAsk(m.id) ? t('Ask Before Each Download') : t('Don\'t Ask Each Time'))}</button></div>` : ''}</div>
       <span class="acts">${m.settings && p.enabled && !S.plugins.all_off ? `<button type="button" class="btn sm" data-act="plug-settings" data-id="${esc(m.id)}">${esc(t('Settings'))}</button>` : ''}${m.page && p.enabled && !S.plugins.all_off ? `<button type="button" class="btn sm" data-go="plug:${esc(m.id)}">${esc(t('Open'))}</button>` : ''}
-        <button type="button" class="icon-btn" data-act="plug-remove" data-id="${esc(m.id)}" aria-label="${esc(tf('Uninstall {name}', { name: m.name }))}" title="${esc(t('Uninstall'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+        <button type="button" class="icon-btn red-bin" data-act="plug-remove" data-id="${esc(m.id)}" aria-label="${esc(tf('Uninstall {name}', { name: m.name }))}" title="${esc(t('Uninstall'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
         <button type="button" class="switch" role="switch" aria-checked="${!!p.enabled}" aria-label="${esc(tf('Turn on {name}', { name: m.name }))}" data-act="plug-enable" data-id="${esc(m.id)}"></button></span></div>`;
   }).join('');
-  return group(t('Plugins'), `<p class="set-note">${esc(t(PLUG_NOTE))}</p>` + (cards || `<p class="set-foot">${esc(t('No plugins yet. Install one from its .rlplugin file.'))}</p>`), head)
-    + group(t('Safety'), row(t('Turn Off Every Plugin'), t('Stops all plugins at once, without uninstalling them.'), sw('all_off', S.plugins.all_off, t('Turn Off Every Plugin'), 'plug-alloff'))
-      + row(t('Making a Plugin'), t('The developer guide shows how plugins are made and what they can ask for.'), `<button type="button" class="btn sm" data-url="https://github.com/elripalda/RecompLauncher/blob/main/docs/PLUGINS.md">${esc(t('Read the Guide'))}</button>`));
+  const fromFile = `<button type="button" class="btn sm" data-act="plug-add">${esc(t('Install From File…'))}</button>`;
+  const guide = `<button type="button" class="btn sm" data-url="https://github.com/elripalda/RecompLauncher/blob/main/docs/PLUGINS.md">${esc(t('Read the Guide'))}</button>`;
+  return group(t('Plugins'), `<p class="set-note">${esc(t(PLUG_NOTE))}</p>` + (cards || `<p class="set-foot">${esc(t('No plugins yet. Install one from its .rlplugin file.'))}</p>`))
+    + group(t('Safety'), row(t('Turn Off Every Plugin'), t('Stops all plugins at once, without uninstalling them.'), sw('all_off', S.plugins.all_off, t('Turn Off Every Plugin'), 'plug-alloff')))
+    + group(t('For Developers'), row(t('Install From File'), t('A plugin you have as a .rlplugin file.'), fromFile)
+      + row(t('Making a Plugin'), t('The developer guide shows how plugins are made and what they can ask for.'), guide));
 };
+
+// Opens or shuts one plugin's "What It Can Do" where it is, with no redraw.
+function plugCanToggle(el, id) {
+  const open = !plugCanOpen.has(id);
+  if (open) plugCanOpen.add(id); else plugCanOpen.delete(id);
+  el.setAttribute('aria-expanded', String(open));
+  const list = document.getElementById(el.getAttribute('aria-controls'));
+  if (list) list.hidden = !open;
+}
 
 async function installPlugin() {
   const p = await pickFile({ title: t('A plugin file'), directory: false, multiple: false, filters: [{ name: t('RecompLauncher plugins'), extensions: ['rlplugin', 'zip'] }] }).catch(fail);
@@ -367,6 +390,7 @@ document.addEventListener('click', async (e) => {
     switch (el.dataset.act) {
       case 'plug-add': return installPlugin();
       case 'plug-remove': return removePlugin(id);
+      case 'plug-can': return plugCanToggle(el, id);
       case 'plug-enable': { const p = S.plugins.plugins.find((x) => x.manifest.id === id); await invoke('plugin_enable', { id, on: !(p && p.enabled) }); return loadPlugins(); }
       case 'plug-alloff': await invoke('plugin_all_off', { off: !S.plugins.all_off }); return loadPlugins();
       case 'plug-forget': await invoke('plugin_forget_site', { id, host: el.dataset.k }); return loadPlugins();

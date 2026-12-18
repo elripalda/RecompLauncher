@@ -13,7 +13,7 @@ function fixture(ui = {}, remote = {}) {
   const c = vm.createContext({
     S, byId: (id) => ({ id, title: id }), index: () => ({ titles: new Map() }), forOS: () => true,
     saveUi: async (patch) => Object.assign(S.settings.ui, patch),
-    setInterval: () => {}, render: () => {}, toast: () => {}, tf: (text) => text,
+    setInterval: () => {}, addEventListener: () => {}, render: () => {}, toast: () => {}, tf: (text) => text,
     invoke: async (command, args) => {
       if (command === 'library_pull') return { saved: Object.entries(remote).map(([id, at]) => ({ id, at })) };
       assert.equal(command, 'library_push');

@@ -6,10 +6,15 @@ use serde_json::{json, Value};
 /// Consoles by the words people use for them: (id, name, words).
 pub const CONSOLES: &[(&str, &str, &[&str])] = &[
     ("n64", "Nintendo 64", &["nintendo 64", "n64"]),
+    ("atari2600", "Atari 2600", &["atari 2600", "atari2600", "atari vcs", "atari vcs 2600", "vcs", "2600"]),
     ("x360", "Xbox 360", &["xbox 360", "xbox360", "x360"]),
+    // Before Xbox: at the same spot, the first in this list wins ("Xbox Series X" isn't the original Xbox).
+    ("xseries", "Xbox Series X|S", &["xbox series x|s", "xbox series x/s", "xbox series x", "xbox series s", "xbox series", "series x|s"]),
+    ("xone", "Xbox One", &["xbox one"]),
     ("xbox", "Xbox", &["original xbox", "xbox"]),
     ("ps3", "PlayStation 3", &["playstation 3", "ps3"]),
     ("ps2", "PlayStation 2", &["playstation 2", "ps2"]),
+    ("vita", "PS Vita", &["playstation vita", "ps vita", "psvita"]),
     ("ps1", "PlayStation", &["playstation 1", "playstation one", "psx", "ps1", "playstation"]),
     ("psp", "PSP", &["playstation portable", "psp"]),
     ("wiiu", "Wii U", &["wii u", "wiiu"]),
@@ -26,6 +31,9 @@ pub const CONSOLES: &[(&str, &str, &[&str])] = &[
     ("genesis", "Sega Genesis", &["mega drive", "megadrive", "genesis"]),
     ("saturn", "Sega Saturn", &["sega saturn", "saturn"]),
     ("dc", "Dreamcast", &["dreamcast"]),
+    ("pce", "TurboGrafx-16", &["turbografx 16", "turbografx cd", "turbografx", "pc engine", "pcengine"]),
+    // Phone games: only words about where the game came from, since a PC port often has an Android build too.
+    ("mobile", "Mobile", &["j2me", "java me", "nokia", "n gage", "iphone game", "ipad version", "ios game", "ios version", "android game", "android version", "phone game", "mobile game"]),
     ("pc", "PC", &["ms-dos", "dos game", "windows game"]),
 ];
 
@@ -48,20 +56,38 @@ fn has_word(text: &str, word: &str) -> bool {
 
 /// The console a repo's words point at: topics first, then its description, then its README.
 pub fn console_of(topics: &[String], description: &str, readme: &str) -> Option<&'static str> {
-    let topics = topics.iter().map(|t| t.replace('-', " ")).collect::<Vec<_>>().join(" , ").to_lowercase();
+    let topic_list = topics.iter().map(|t| t.replace('-', " ").to_lowercase()).collect::<Vec<_>>();
+    let topics = topic_list.join(" , ");
     let readme_top: String = readme.chars().take(3000).collect();
     // Words that mean other things in a sentence count only as topics.
-    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis"];
+    let unsure = ["switch", "switch 2", "switch2", "saturn", "genesis", "pc engine", "ios version", "android version"];
+    // A number (a Ryzen 5 2600) and an abbreviation (a version control system) count only as a
+    // whole topic: "gta-vcs" is a GTA game and "ryzen-2600" a processor.
+    let whole_topic_only = ["vcs", "2600"];
+    // Where a whole topic equal to `w` starts in the joined topics.
+    let whole_topic_at = |w: &str| {
+        let mut at = 0;
+        for t in &topic_list {
+            if t == w {
+                return Some(at);
+            }
+            at += t.len() + " , ".len();
+        }
+        None
+    };
     for (n, text) in [topics, description.to_lowercase(), readme_top.to_lowercase()].into_iter().enumerate() {
         // The earliest mention wins ("a PS2 game, also on GameCube" is a PS2 recomp).
         let mut best: Option<(usize, &str)> = None;
         for (id, _, words) in CONSOLES {
             for w in *words {
-                if n > 0 && unsure.contains(w) {
-                    continue;
-                }
-                if has_word(&text, w) {
-                    let at = text.find(w).unwrap_or(usize::MAX);
+                let found = if whole_topic_only.contains(w) {
+                    if n == 0 { whole_topic_at(w) } else { None }
+                } else if n > 0 && unsure.contains(w) {
+                    None
+                } else {
+                    has_word(&text, w).then(|| text.find(w).unwrap_or(usize::MAX))
+                };
+                if let Some(at) = found {
                     if best.map(|(b, _)| at < b).unwrap_or(true) {
                         best = Some((at, id));
                     }
@@ -363,7 +389,49 @@ mod tests {
         assert_eq!(console_of(&[], "", "Runs games natively"), None);
         assert_eq!(console_of(&[], "Wii U and Wii", ""), Some("wiiu"));
         assert_eq!(console_of(&[], "Dreamcast games", ""), Some("dc"));
+        assert_eq!(console_of(&[], "GTA VI from your own Xbox Series X files", ""), Some("xseries"));
+        assert_eq!(console_of(&["xbox-series-x".into()], "", ""), Some("xseries"));
+        assert_eq!(console_of(&[], "OnRush (Xbox One) PC port", ""), Some("xone"));
+        assert_eq!(console_of(&[], "Original Xbox recomp", ""), Some("xbox"));
+        assert_eq!(console_of(&[], "Soul Sacrifice Delta from the PS Vita", ""), Some("vita"));
+        assert_eq!(console_of(&[], "A PlayStation Vita game", ""), Some("vita"));
+        assert_eq!(console_of(&[], "A PlayStation game", ""), Some("ps1"));
+        assert_eq!(console_of(&[], "Ys Book I & II from the TurboGrafx-CD", ""), Some("pce"));
+        assert_eq!(console_of(&["pc-engine".into()], "", ""), Some("pce"));
+        assert_eq!(console_of(&[], "A rewrite of the PC engine", ""), None);
+        assert_eq!(console_of(&[], "Bounce, the 2002 Nokia Java phone game", ""), Some("mobile"));
+        assert_eq!(console_of(&[], "Builds for Windows, Linux and Android", ""), None);
+        assert_eq!(console_of(&[], "A PC port of Doom. iOS version planned", ""), None);
+        assert_eq!(console_of(&["ios-version".into()], "", ""), Some("mobile"));
         assert_eq!(console_of(&[], "a snes game", ""), Some("snes"));
+        assert_eq!(console_of(&[], "Atari 2600 recomp", ""), Some("atari2600"));
+        assert_eq!(console_of(&["atari-2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&[], "Atari VCS homebrew", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_number_or_vcs_in_a_sentence_is_not_an_atari_2600() {
+        assert_eq!(console_of(&[], "A PC port. Tested on a Ryzen 5 2600", ""), None);
+        assert_eq!(console_of(&[], "", "Clone it with your VCS of choice"), None);
+    }
+
+    #[test]
+    fn a_2600_or_vcs_topic_is_an_atari_2600() {
+        assert_eq!(console_of(&["2600".into()], "", ""), Some("atari2600"));
+        assert_eq!(console_of(&["vcs".into()], "", ""), Some("atari2600"));
+    }
+
+    #[test]
+    fn a_2600_or_vcs_inside_a_longer_topic_is_not_an_atari_2600() {
+        let gta = ["gta-vcs".into(), "playstation-2".into(), "ps2".into()];
+        assert_eq!(console_of(&gta, "", ""), Some("ps2"));
+        assert_eq!(console_of(&["ryzen-2600".into()], "", ""), None);
+    }
+
+    #[test]
+    fn other_unsure_words_still_count_inside_a_longer_topic() {
+        assert_eq!(console_of(&["switch-homebrew".into()], "", ""), Some("switch"));
+        assert_eq!(console_of(&["sega-genesis".into()], "", ""), Some("genesis"));
     }
 
     #[test]

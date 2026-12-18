@@ -26,6 +26,9 @@ pub fn os_now() -> &'static str {
         "windows"
     } else if cfg!(target_os = "macos") {
         "macos"
+    } else if cfg!(target_os = "android") {
+        // Android games are APKs (assets.android in the Android catalog), never the Linux builds.
+        "android"
     } else {
         "linux"
     }
@@ -83,13 +86,14 @@ const OS_WORDS: [(&str, &[&str]); 3] = [
     ("linux", &["linux", "appimage", "ubuntu", "debian", "steamdeck", "deck", "x86_64"]),
     ("macos", &["macos", "mac", "osx", "darwin", "apple", "dmg", "universal"]),
 ];
-const ARM: [&str; 3] = ["arm64", "aarch64", "arm"];
+const ARM64: [&str; 3] = ["arm64", "aarch64", "arm"];
+const ARM32: [&str; 7] = ["armhf", "armhfp", "armel", "armv6", "armv7", "armv7l", "armv7hl"];
 const X64: [&str; 5] = ["x64", "x86_64", "amd64", "win64", "64bit"];
 
 /// What kind of file it is, by its ending, and whether this system can use it as a build.
 pub fn kind(name: &str) -> Option<&'static str> {
     let n = name.to_lowercase();
-    for (end, k) in [(".tar.gz", "tar.gz"), (".tgz", "tar.gz"), (".tar.xz", "tar.xz"), (".zip", "zip"), (".7z", "7z"), (".rar", "rar"), (".appimage", "appimage"), (".exe", "exe"), (".msi", "msi"), (".dmg", "dmg")] {
+    for (end, k) in [(".tar.gz", "tar.gz"), (".tgz", "tar.gz"), (".tar.xz", "tar.xz"), (".txz", "tar.xz"), (".tar.zst", "tar.zst"), (".tzst", "tar.zst"), (".zip", "zip"), (".7z", "7z"), (".rar", "rar"), (".appimage", "appimage"), (".exe", "exe"), (".msi", "msi"), (".dmg", "dmg")] {
         if n.ends_with(end) {
             return Some(k);
         }
@@ -100,7 +104,7 @@ pub fn kind(name: &str) -> Option<&'static str> {
 fn usable(os: &str, k: &str) -> bool {
     match os {
         "windows" => matches!(k, "zip" | "7z" | "rar" | "exe" | "msi"),
-        "linux" => matches!(k, "appimage" | "tar.gz" | "zip" | "7z" | "rar"),
+        "linux" => matches!(k, "appimage" | "tar.gz" | "tar.xz" | "tar.zst" | "zip" | "7z" | "rar"),
         "macos" => matches!(k, "zip" | "dmg" | "rar" | "7z"),
         _ => false,
     }
@@ -111,7 +115,7 @@ fn usable(os: &str, k: &str) -> bool {
 fn usable_file(os: &str, name: &str) -> bool {
     match kind(name) {
         Some(k) if usable(os, k) => true,
-        Some("tar.gz" | "tar.xz") if os == "windows" => words(name).iter().any(|w| matches!(w.as_str(), "windows" | "win" | "win64" | "win32")),
+        Some("tar.gz" | "tar.xz" | "tar.zst") if os == "windows" => words(name).iter().any(|w| matches!(w.as_str(), "windows" | "win" | "win64" | "win32")),
         _ => false,
     }
 }
@@ -125,10 +129,46 @@ fn not_a_build(name: &str) -> bool {
         || dependency(&n, &w)
 }
 
+/// A release's file named for one of the game's tools (Game-shader-translator-linux.tar.gz,
+/// Game-server-linux.zip, GameModTool-windows.zip): never the game's build, by the same words as a
+/// tool program (install::tool_word). A word every build of the release has is the game's own name,
+/// so a game called Shader Quest, or Hactool, still installs.
+fn tool_build(name: &str, assets: &[Asset]) -> bool {
+    let builds: Vec<Vec<String>> = assets.iter().filter(|a| kind(&a.name).is_some() && !not_a_build(&a.name)).map(|a| words(&a.name)).collect();
+    let shared = |w: &String| builds.iter().all(|b| b.contains(w));
+    words(name).iter().any(|w| crate::install::tool_word(w) && !shared(w))
+}
+
+/// The files a build is guessed from when no list pattern names one: every file but the tools'.
+fn guessable(assets: &[Asset]) -> Vec<&Asset> {
+    assets.iter().filter(|a| !tool_build(&a.name, assets)).collect()
+}
+
+/// What a list's pattern matches, less the tools' files when the game's is among them: one
+/// pattern can match both (armagetronad-*.win32.exe matches the dedicated server too). A pattern
+/// that matches only a tool's file (a patch, a compiler) is used as it is.
+fn named<'a>(assets: &'a [Asset], p: &str) -> Vec<&'a Asset> {
+    let all = matching(assets, p);
+    let games: Vec<&Asset> = all.iter().copied().filter(|a| !tool_build(&a.name, assets)).collect();
+    if games.is_empty() {
+        return all;
+    }
+    games
+}
+
 /// A compiler, SDK or library a release keeps for building the game (a "deps" mirror):
-/// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip.
+/// llvm-mingw-20261006-ucrt-x86_64.zip, SDL3-devel-3.4.18-mingw.tar.gz, FidelityFX-SDK-v2.4.0.zip,
+/// cmake-4.4.4-windows-x86_64.zip, ninja-linux.zip, LLVM-23.1.3-Linux-X64.tar.xz.
 fn dependency(n: &str, w: &[String]) -> bool {
-    ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-"].iter().any(|p| n.starts_with(p))
+    const TOOLS: [&str; 10] = ["llvm-mingw", "mingw-w64", "msys2-", "w64devkit", "vulkansdk", "vulkan-sdk", "fidelityfx-sdk", "dxsdk", "winlibs-", "clang+llvm-"];
+    // By the tools' own names only, so games named ninja-something or cmake-something still
+    // count: LLVM's and CMake's builds are <tool>-<version>, Ninja's ninja-linux/win/mac.
+    let versioned = |tool: &str| n.strip_prefix(tool).is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
+    let ninja = n.strip_prefix("ninja-").is_some_and(|rest| ["linux", "win", "mac"].iter().any(|s| rest.starts_with(s)));
+    TOOLS.iter().any(|p| n.starts_with(p))
+        || versioned("llvm-")
+        || versioned("cmake-")
+        || ninja
         || w.iter().any(|x| matches!(x.as_str(), "devel" | "toolchain" | "toolchains"))
 }
 
@@ -155,9 +195,12 @@ fn for_other_platform(name: &str) -> bool {
 fn other_arch(name: &str, arch: &str) -> bool {
     let w = words(name);
     let has = |list: &[&str]| w.iter().any(|x| list.contains(&x.as_str()));
+    if has(&ARM32) {
+        return true;
+    }
     match arch {
-        "arm64" => has(&X64) && !has(&ARM),
-        _ => has(&ARM) && !has(&X64),
+        "arm64" => has(&X64) && !has(&ARM64),
+        _ => has(&ARM64) && !has(&X64),
     }
 }
 
@@ -182,7 +225,7 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
             s += 50;
         }
     }
-    let mine: &[&str] = if arch == "arm64" { &ARM } else { &X64 };
+    let mine: &[&str] = if arch == "arm64" { &ARM64 } else { &X64 };
     if w.iter().any(|x| mine.contains(&x.as_str())) {
         s += 20;
     }
@@ -193,13 +236,19 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     if w.iter().any(|x| matches!(x.as_str(), "setup" | "installer" | "install")) {
         s -= 15;
     }
+    // Some releases ship a playtest build beside the public one for the same system: the public
+    // one is the build, and the playtest one stays below it in the list for a player who wants it.
+    // A release with only a playtest build still installs it.
+    if w.iter().any(|x| x == "playtest") {
+        s -= 5;
+    }
     s += match (os, k) {
         ("windows", "zip") => 12,
         ("windows", "7z") => 10,
         ("windows", "exe") => 6,
         ("windows", "msi") => 2,
         ("linux", "appimage") => 14,
-        ("linux", "tar.gz") => 12,
+        ("linux", "tar.gz" | "tar.xz" | "tar.zst") => 12,
         ("linux", "zip") => 8,
         ("macos", "zip") => 12,
         // Below a ZIP even when the disk image's name says more (arm64): a ZIP keeps the app as it is.
@@ -217,29 +266,79 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     s + 1000
 }
 
+/// A list's pattern naming only builds for another processor is ignored, as in `pick`.
+fn pool<'a>(assets: &'a [Asset], arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
+    let Some(p) = pattern.filter(|p| !p.trim().is_empty()) else {
+        return guessable(assets);
+    };
+    let named = named(assets, p);
+    let only_other_arch = !named.is_empty() && named.iter().all(|a| other_arch(&a.name, arch));
+    if only_other_arch {
+        return guessable(assets);
+    }
+    named
+}
+
 /// The build for this PC, or None when the release has none.
 /// Builds of one release that are equally good for this PC and differ only in what they're for (one
 /// per region, say: Game-JP and Game-US). The player picks; one alone needs no choice.
 pub fn choices<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool: Vec<&Asset> = match pattern.filter(|p| !p.trim().is_empty()) {
-        Some(p) => matching(assets, p),
-        None => assets.iter().collect(),
-    };
+    let pool = pool(assets, arch, pattern);
     let best = pool.iter().map(|a| score(&a.name, os, arch)).max().unwrap_or(i32::MIN);
     if best <= 0 {
         return vec![];
     }
-    pool.into_iter().filter(|a| score(&a.name, os, arch) == best).collect()
+    without_copies(pool.into_iter().filter(|a| score(&a.name, os, arch) == best).collect())
+}
+
+/// A release's name for a file, less its version: Game-1.2.0-x86_64.AppImage and
+/// Game-x86_64.AppImage both read game-x86-64.appimage.
+pub(crate) fn unversioned(name: &str) -> String {
+    name.split(['-', '_', ' ']).filter(|w| !is_version(w)).collect::<Vec<_>>().join("-").to_lowercase()
+}
+
+/// A part of a file's name that is its version: 1.5.4, v2, 20261116.
+fn is_version(part: &str) -> bool {
+    let part = part.strip_prefix(['v', 'V']).unwrap_or(part);
+    part.chars().any(|c| c.is_ascii_digit()) && part.chars().all(|c| c.is_ascii_digit() || c == '.')
+}
+
+fn names_a_version(name: &str) -> bool {
+    name.split(['-', '_', ' ']).any(is_version)
+}
+
+/// The same file uploaded twice, once by a name without the version for releases/latest/download
+/// links (Theme-Park-World-1.5.4-x86_64.AppImage and Theme-Park-World-x86_64.AppImage): one build,
+/// not two to choose between. GitHub's SHA-256 says so; an older upload without one, the same size
+/// and the same name but the version.
+fn same_file(a: &Asset, b: &Asset) -> bool {
+    if let (Some(x), Some(y)) = (&a.digest, &b.digest) {
+        return x == y;
+    }
+    let one_unversioned = names_a_version(&a.name) != names_a_version(&b.name);
+    a.size == b.size && one_unversioned && unversioned(&a.name) == unversioned(&b.name)
+}
+
+/// One of each file uploaded under two names, the one whose name says its version kept.
+fn without_copies(list: Vec<&Asset>) -> Vec<&Asset> {
+    let mut out: Vec<&Asset> = Vec::new();
+    for a in list {
+        let Some(i) = out.iter().position(|b| same_file(a, b)) else {
+            out.push(a);
+            continue;
+        };
+        if a.name.len() > out[i].name.len() {
+            out[i] = a;
+        }
+    }
+    out
 }
 
 /// Every build of a release that can run here, best first: every format (an AppImage and a plain
 /// folder, a portable zip and an installer) and 32-bit builds too. A game server is left out unless
 /// it's all there is. With a pattern from the list, only what it matches.
 pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool: Vec<&Asset> = match pattern.filter(|p| !p.trim().is_empty()) {
-        Some(p) => matching(assets, p),
-        None => assets.iter().collect(),
-    };
+    let pool = pool(assets, arch, pattern);
     let mut v: Vec<(i32, &Asset)> = pool.into_iter().map(|a| (score(&a.name, os, arch), a)).filter(|(s, _)| *s != i32::MIN).collect();
     let server = |a: &Asset| words(&a.name).iter().any(|x| matches!(x.as_str(), "server" | "dedicated" | "srv"));
     if v.iter().any(|(_, a)| !server(a)) {
@@ -267,7 +366,7 @@ pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&s
         v.retain(|(_, a)| says_os(&a.name, os));
     }
     v.sort_by(|x, y| y.0.cmp(&x.0).then_with(|| x.1.name.cmp(&y.1.name)));
-    v.into_iter().map(|(_, a)| a).collect()
+    without_copies(v.into_iter().map(|(_, a)| a).collect())
 }
 
 /// Does the file's name (or its kind: a .exe, an AppImage, a .dmg) say it's for `os`?
@@ -299,6 +398,36 @@ pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     let had = words(before);
     // Of equally close names, the first (lists come best first).
     list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
+}
+
+/// How many kinds of build `all` has, 32-bit or not alike: a 32-bit copy alone isn't worth asking
+/// about (Change Build has it).
+pub fn forms(all: &[&Asset], os: &str) -> usize {
+    all.iter().map(|a| describe(&a.name, os).trim_start_matches("32-Bit ").to_lowercase()).collect::<std::collections::HashSet<_>>().len()
+}
+
+/// Whether the player chose `had` over the usual pick of the release it came from (`old`): a
+/// playtest or 32-bit build they picked by hand. A build the launcher chose itself (the only one
+/// there was) isn't theirs to keep. False when that release has no usual pick to compare with.
+pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>, had: &str) -> bool {
+    pick(old, os, arch, pattern).is_some_and(|a| a.name != had)
+}
+
+/// The build an update installs for a player who had `had`, or None for the usual pick.
+/// It follows what they had when there's a choice to follow: several builds fit equally
+/// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
+/// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
+/// Their build again (the same name but the version) first; else of the same kind, the closest name.
+pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
+    let had_bare = unversioned(had);
+    let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
+    if choices < 2 && forms < 2 && !(by_hand && again.is_some()) {
+        return None;
+    }
+    again.or_else(|| {
+        let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
+        most_like(if same.is_empty() { all } else { &same }, had)
+    })
 }
 
 /// The files a list's name pattern means in this release. A name with no wildcards that isn't
@@ -344,13 +473,14 @@ fn same_shape(a: &str, b: &str) -> bool {
 
 pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Option<&'a Asset> {
     if let Some(p) = pattern.filter(|p| !p.trim().is_empty()) {
-        let named = matching(assets, p);
-        let best = named
+        let named = named(assets, p);
+        let usable: Vec<&Asset> = named
             .iter()
             .copied()
             .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
             .filter(|a| usable_file(os, &a.name))
-            .max_by_key(|a| score(&a.name, os, arch).max(0));
+            .collect();
+        let best = best_by(usable, |a| score(&a.name, os, arch).max(0));
         if best.is_some() {
             return best;
         }
@@ -362,12 +492,16 @@ pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>
             return None;
         }
     }
-    assets
-        .iter()
-        .map(|a| (score(&a.name, os, arch), a))
-        .filter(|(s, _)| *s > 0)
-        .max_by_key(|(s, _)| *s)
-        .map(|(_, a)| a)
+    let builds: Vec<&Asset> = guessable(assets).into_iter().filter(|a| score(&a.name, os, arch) > 0).collect();
+    best_by(builds, |a| score(&a.name, os, arch))
+}
+
+/// The best-scoring file, the last of equals, as ever. A file uploaded twice counts once, by its
+/// versioned name (without_copies), so pick, choices and all_for name the same copy.
+fn best_by<'a>(list: Vec<&'a Asset>, key: impl Fn(&Asset) -> i32) -> Option<&'a Asset> {
+    let top = list.iter().map(|a| key(a)).max()?;
+    let tied: Vec<&Asset> = list.into_iter().filter(|a| key(a) == top).collect();
+    without_copies(tied).into_iter().last()
 }
 
 #[cfg(test)]
@@ -385,6 +519,91 @@ mod tests {
         // Still nothing for this system when no name is alike.
         let rel = [a("Other-1.0-linux.AppImage")];
         assert!(pick(&rel, "windows", "x64", Some("Game.Setup-*-windows.zip")).is_none());
+    }
+
+    fn release(names: &[&str]) -> Vec<Asset> {
+        names.iter().map(|n| Asset { name: (*n).into(), size: 1, digest: None, browser_download_url: String::new(), url: None }).collect()
+    }
+
+    #[test]
+    fn a_tool_archive_isnt_the_games_build() {
+        let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn a_mod_tool_beside_the_game_isnt_its_build() {
+        let rel = release(&["Harbor-1.0-windows-x64.zip", "HarborModTool-1.0-windows-x64.zip"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-1.0-windows-x64.zip"));
+    }
+
+    #[test]
+    fn a_game_named_like_a_tool_still_installs() {
+        let rel = release(&["Hactool-1.0-windows-x64.zip", "Hactool-1.0-linux-x64.tar.gz"]);
+        let got = pick(&rel, "windows", "x64", None).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Hactool-1.0-windows-x64.zip"));
+    }
+
+    #[test]
+    fn a_server_archive_isnt_the_games_build() {
+        let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-server-linux-x64.zip"]);
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn a_tool_archive_isnt_offered_as_a_choice() {
+        let rel = release(&["Harbor-1.0-linux-x64.tar.gz", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
+        let names: Vec<&str> = all_for(&rel, "linux", "x64", None).iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Harbor-1.0-linux-x64.tar.gz"]);
+    }
+
+    #[test]
+    fn a_tool_word_in_the_games_own_name_still_counts_as_the_build() {
+        let rel = release(&["Shader-Quest-1.0-windows-x64.zip", "Shader-Quest-1.0-linux-x64.tar.gz"]);
+        assert_eq!(pick(&rel, "linux", "x64", None).map(|a| a.name.as_str()), Some("Shader-Quest-1.0-linux-x64.tar.gz"));
+    }
+
+    #[test]
+    fn a_catalog_pattern_naming_a_tool_archive_is_still_used() {
+        let rel = release(&["Harbor-1.0-windows-x64.zip", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
+        let got = pick(&rel, "linux", "x64", Some("Harbor-*-shader-translator-linux-x64.tar.gz")).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-1.0-shader-translator-linux-x64.tar.gz"));
+    }
+
+    #[test]
+    fn a_catalog_pattern_matching_the_game_and_its_server_picks_the_game() {
+        let rel = release(&["armagetronad-0.2.9.3.1.win32.exe", "armagetronad-dedicated-0.2.9.3.1.win32.exe"]);
+        let got = pick(&rel, "windows", "x64", Some("armagetronad-*.win32.exe")).map(|a| a.name.as_str());
+        assert_eq!(got, Some("armagetronad-0.2.9.3.1.win32.exe"));
+    }
+
+    #[test]
+    fn a_catalog_pattern_matching_the_game_and_its_server_offers_only_the_game() {
+        let rel = release(&["armagetronad-0.2.9.3.1.win32.exe", "armagetronad-dedicated-0.2.9.3.1.win32.exe"]);
+        let names: Vec<&str> = all_for(&rel, "windows", "x64", Some("armagetronad-*.win32.exe")).iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["armagetronad-0.2.9.3.1.win32.exe"]);
+    }
+
+    #[test]
+    fn a_catalog_pattern_matching_the_game_and_its_translator_picks_the_game() {
+        let rel = release(&["Harbor-1.0-linux-x64.tar.gz", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
+        let got = pick(&rel, "linux", "x64", Some("Harbor-*linux-x64.tar.gz")).map(|a| a.name.as_str());
+        assert_eq!(got, Some("Harbor-1.0-linux-x64.tar.gz"));
+    }
+
+    #[test]
+    fn a_catalog_pattern_matching_the_game_and_its_translator_offers_only_the_game() {
+        let rel = release(&["Harbor-1.0-linux-x64.tar.gz", "Harbor-1.0-shader-translator-linux-x64.tar.gz"]);
+        let names: Vec<&str> = all_for(&rel, "linux", "x64", Some("Harbor-*linux-x64.tar.gz")).iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["Harbor-1.0-linux-x64.tar.gz"]);
+    }
+
+    #[test]
+    fn a_catalog_pattern_naming_only_a_patch_still_picks_it() {
+        let rel = release(&["PGR4-1.0-patch.zip"]);
+        let got = pick(&rel, "windows", "x64", Some("PGR4-*-patch.zip")).map(|a| a.name.as_str());
+        assert_eq!(got, Some("PGR4-1.0-patch.zip"));
     }
 
     #[test]
@@ -430,8 +649,165 @@ mod tests {
         assert!(pick(&[a("Game-windows.rar"), a("Game-linux.tar.gz")], "macos", "arm64", None).is_none());
     }
 
+    // Mega Man X5 Recompiled v1.0.4's files: a public and a playtest build for each system.
+    fn x5_1_0_4() -> Vec<Asset> {
+        release(&[
+            "MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip",
+            "MegaManX5Recomp-v1.0.4-windows-x64.zip",
+        ])
+    }
+
+    fn names<'a>(list: &[&'a Asset]) -> Vec<&'a str> {
+        list.iter().map(|a| a.name.as_str()).collect()
+    }
+
+    #[test]
+    fn playtest_is_a_word_of_its_own_in_a_file_name() {
+        for n in ["Game-v1.0-playtest-windows-x64.zip", "Game_playtest_windows.zip", "Game.playtest.windows.zip"] {
+            assert!(words(n).iter().any(|w| w == "playtest"), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_plain_windows_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["MegaManX5Recomp-v1.0.4-windows-x64.zip"]);
+    }
+
+    #[test]
+    fn the_plain_linux_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage"]);
+    }
+
+    #[test]
+    fn a_lone_playtest_build_is_still_picked() {
+        let rel = release(&["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        let rel = release(&["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).map(|a| a.name.as_str()), Some("OpenRA-playtest-20261026-x64.exe"));
+    }
+
+    #[test]
+    fn every_build_lists_the_playtest_one_after_the_plain_one() {
+        let rel = x5_1_0_4();
+        let windows = ["MegaManX5Recomp-v1.0.4-windows-x64.zip", "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip"];
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), windows);
+        let linux = ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage", "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage"];
+        assert_eq!(names(&all_for(&rel, "linux", "x64", None)), linux);
+    }
+
+    /// A release with a plain and a playtest build of one kind (both portable).
+    fn plain_and_playtest(v: &str) -> Vec<Asset> {
+        release(&[&format!("Game-v{v}-playtest-windows-x64.zip"), &format!("Game-v{v}-windows-x64.zip")])
+    }
+
+    /// The build an update from `old` to `new` installs on Windows x64 for a player who had
+    /// `had`, as install decides it.
+    fn update_from(old: &[Asset], new: &[Asset], had: &str) -> String {
+        let (os, arch) = ("windows", "x64");
+        let all = all_for(new, os, arch, None);
+        let choices = choices(new, os, arch, None).len();
+        let by_hand = picked_by_hand(old, os, arch, None, had);
+        let usual = pick(new, os, arch, None).unwrap();
+        for_update(&all, choices, forms(&all, os), by_hand, had, os).unwrap_or(usual).name.clone()
+    }
+
+    #[test]
+    fn an_update_keeps_the_playtest_build_the_player_had() {
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-playtest-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_the_plain_build_the_player_had() {
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn a_playtest_build_that_was_the_only_one_isnt_kept() {
+        // The launcher installed the playtest build itself, the only one; the next release has a plain one too.
+        let old = release(&["Game-v1.0.3-playtest-windows-x64.zip"]);
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&old, &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_a_32_bit_build_picked_by_hand() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-x64-windows.zip"), &format!("Game-v{v}-i686-windows.zip")]);
+        let had = "Game-v1.0.3-i686-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-i686-windows.zip");
+        let had = "Game-v1.0.3-x64-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-x64-windows.zip");
+    }
+
+    #[test]
+    fn an_update_takes_the_same_build_over_a_longer_variant() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-windows-x64-vulkan.zip"), &format!("Game-v{v}-windows-x64.zip")]);
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+        let had = "Game-v1.0.3-windows-x64-vulkan.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64-vulkan.zip");
+    }
+
     fn a(n: &str) -> Asset {
         Asset { name: n.into(), size: 1, digest: None, browser_download_url: String::new(), url: None }
+    }
+
+    fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
+        Asset { name: n.into(), size, digest: digest.map(String::from), browser_download_url: String::new(), url: None }
+    }
+
+    /// tpw-recomp v1.5.4: each AppImage and the Mac zip twice, once without the version.
+    fn tpw_1_5_4() -> Vec<Asset> {
+        vec![
+            file("Theme-Park-World-1.5.4-aarch64.AppImage", 142739976, Some("sha256:aa")),
+            file("Theme-Park-World-1.5.4-x86_64.AppImage", 161954296, Some("sha256:bb")),
+            file("Theme-Park-World-1.5.4.zip", 40083153, Some("sha256:cc")),
+            file("Theme-Park-World-aarch64.AppImage", 142739976, Some("sha256:aa")),
+            file("Theme-Park-World-x86_64.AppImage", 161954296, Some("sha256:bb")),
+            file("Theme-Park-World.zip", 40083153, Some("sha256:cc")),
+        ]
+    }
+
+    #[test]
+    fn the_same_file_under_two_names_is_one_build() {
+        let rel = tpw_1_5_4();
+        let names = |v: Vec<&Asset>| v.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(choices(&rel, "linux", "x64", None)), ["Theme-Park-World-1.5.4-x86_64.AppImage"]);
+        assert_eq!(names(all_for(&rel, "linux", "x64", None)), ["Theme-Park-World-1.5.4-x86_64.AppImage"]);
+        assert_eq!(names(all_for(&rel, "linux", "arm64", None)), ["Theme-Park-World-1.5.4-aarch64.AppImage"]);
+        assert_eq!(names(choices(&rel, "macos", "arm64", None)), ["Theme-Park-World-1.5.4.zip"]);
+        // The file installed is the same copy the choices name, whichever comes last in the list.
+        let mut reversed = rel.clone();
+        reversed.reverse();
+        assert_eq!(pick(&rel, "linux", "x64", None).unwrap().name, "Theme-Park-World-1.5.4-x86_64.AppImage");
+        assert_eq!(pick(&reversed, "linux", "x64", None).unwrap().name, "Theme-Park-World-1.5.4-x86_64.AppImage");
+        assert_eq!(pick(&rel, "macos", "arm64", Some("Theme-Park-World*.zip")).unwrap().name, "Theme-Park-World-1.5.4.zip");
+    }
+
+    #[test]
+    fn an_upload_without_a_digest_is_a_copy_by_its_size_and_name() {
+        let rel = [file("Game-2.0-x86_64.AppImage", 500, None), file("Game-x86_64.AppImage", 500, None)];
+        assert_eq!(all_for(&rel, "linux", "x64", None).len(), 1);
+        assert_eq!(choices(&rel, "linux", "x64", None)[0].name, "Game-2.0-x86_64.AppImage");
+    }
+
+    #[test]
+    fn different_files_stay_choices() {
+        // Two versions of the same size, both named: not a copy of each other.
+        let rel = [file("Game-1.0-linux.tar.gz", 500, None), file("Game-1.1-linux.tar.gz", 500, None)];
+        assert_eq!(all_for(&rel, "linux", "x64", None).len(), 2);
+        // The same names, but GitHub's SHA-256 says the bytes differ.
+        let rel = [file("Game-2.0-x86_64.AppImage", 500, Some("sha256:aa")), file("Game-x86_64.AppImage", 500, Some("sha256:bb"))];
+        assert_eq!(all_for(&rel, "linux", "x64", None).len(), 2);
+        // The same size, without the version, but another name.
+        let rel = [file("Game-JP-x86_64.AppImage", 500, None), file("Game-US-2.0-x86_64.AppImage", 500, None)];
+        assert_eq!(all_for(&rel, "linux", "x64", None).len(), 2);
     }
 
     #[test]
@@ -539,6 +915,30 @@ mod tests {
         assert!(pick(&[a("Game-windows-mingw.zip")], "windows", "x64", None).is_some());
     }
 
+    // Forza Horizon 1 ReImagined's llvm-mirror pre-release holds only the tools it builds with.
+    #[test]
+    fn cmake_ninja_and_llvm_builds_are_never_the_game() {
+        let names = ["cmake-4.4.4-windows-x86_64.zip", "cmake-4.4.4-linux-x86_64.tar.gz", "ninja-linux.zip", "clang+llvm-23.1.3-x86_64-pc-windows-msvc.tar.xz", "LLVM-23.1.3-Linux-X64.tar.xz"];
+        let rel: Vec<Asset> = names.iter().map(|n| a(n)).collect();
+        assert!(pick(&rel, "windows", "x64", None).is_none());
+        assert!(pick(&rel, "linux", "x64", None).is_none());
+    }
+
+    #[test]
+    fn a_game_named_llvm_something_is_still_the_game() {
+        assert!(pick(&[a("llvm-quest-v1.0-windows-x64.zip")], "windows", "x64", None).is_some());
+    }
+
+    #[test]
+    fn a_game_named_ninja_something_is_still_the_game() {
+        assert!(pick(&[a("ninja-gaiden-ii-windows-x64.zip")], "windows", "x64", None).is_some());
+    }
+
+    #[test]
+    fn a_game_named_cmake_something_is_still_the_game() {
+        assert!(pick(&[a("cmake-quest-v1.0-windows-x64.zip")], "windows", "x64", None).is_some());
+    }
+
     #[test]
     fn wildcards() {
         assert!(wild("Zelda64Recompiled-*-Windows.zip", "Zelda64Recompiled-v1.2.2-Windows.zip"));
@@ -597,5 +997,33 @@ mod tests {
         assert_eq!(pick(&r, "windows", "x64", Some("nectar-windows.zip")).unwrap().name, "nectar-windows.zip");
         let r = [a("UnleashedRecomp-Windows.zip"), a("UnleashedRecomp-Flatpak.zip")];
         assert_eq!(pick(&r, "linux", "x64", Some("UnleashedRecomp-Flatpak.zip")).unwrap().name, "UnleashedRecomp-Flatpak.zip");
+    }
+
+    fn ja2_0_22_1() -> Vec<Asset> {
+        ["aarch64.AppImage", "android.apk", "armhf.AppImage", "macos.dmg", "win-mingw64-cross.zip", "win-msvc64-142.zip", "x86-64.AppImage"]
+            .iter()
+            .map(|end| a(&format!("ja2-stracciatella_0.22.1-git+11e9430_{end}")))
+            .collect()
+    }
+
+    const JA2_ARMHF: &str = "ja2-stracciatella_*-git+11e9430_armhf.AppImage";
+
+    #[test]
+    fn a_list_naming_the_armhf_build_installs_the_pcs_build() {
+        let rel = ja2_0_22_1();
+        assert_eq!(pick(&rel, "linux", "x64", Some(JA2_ARMHF)).unwrap().name, "ja2-stracciatella_0.22.1-git+11e9430_x86-64.AppImage");
+    }
+
+    #[test]
+    fn a_list_naming_the_armhf_build_installs_the_arm64_build_on_arm64() {
+        let rel = ja2_0_22_1();
+        assert_eq!(pick(&rel, "linux", "arm64", Some(JA2_ARMHF)).unwrap().name, "ja2-stracciatella_0.22.1-git+11e9430_aarch64.AppImage");
+    }
+
+    #[test]
+    fn change_build_lists_the_pcs_build_when_the_list_names_the_armhf_one() {
+        let rel = ja2_0_22_1();
+        let names: Vec<&str> = all_for(&rel, "linux", "x64", Some(JA2_ARMHF)).iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["ja2-stracciatella_0.22.1-git+11e9430_x86-64.AppImage"]);
     }
 }

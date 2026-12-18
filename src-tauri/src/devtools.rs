@@ -11,7 +11,10 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "inputs", "requires", "min", "games"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
+/// Written by manifests from before, and ignored: what a release's own manifest describes is the
+/// release, so it never has to tell an older launcher what to leave out.
+const IGNORED_KEYS: &[&str] = &["requires", "min"];
 
 fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
@@ -55,19 +58,97 @@ fn game_in(dir: &Path, raw: Option<&Value>, name: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The manifest in today's SDK, for the developer to copy into their release: `game` (and its
+/// `update`) as the inputs `game` and `update`, first in the list, `{game}` written as
+/// `{input:game}`, and what's ignored now left out (`prepare.version`, `prepare.timeout`,
+/// `requires`, `min`). None when it's in today's SDK already.
+pub fn converted(raw: &Value) -> Option<Value> {
+    let mut v = raw.clone();
+    let o = v.as_object_mut()?;
+    let mut changed = false;
+    for k in IGNORED_KEYS {
+        changed |= o.remove(*k).is_some();
+    }
+    if let Some(pr) = o.get_mut("prepare").and_then(Value::as_object_mut) {
+        for k in ["version", "timeout"] {
+            changed |= pr.remove(k).is_some();
+        }
+    }
+    let Some(game) = o.remove("game") else { return changed.then_some(v) };
+    let g: profile::GameCopy = serde_json::from_value(game).ok()?;
+    let mut lifted = vec![crate::inputs::Input::from_copy(&g)];
+    if let Some(up) = g.update.as_ref() {
+        lifted.push(crate::inputs::Input::from_extra(up));
+    }
+    let own: Vec<Value> = o.get("inputs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let taken = |id: &str| own.iter().any(|i| i.get("id").and_then(Value::as_str) == Some(id));
+    let mut list: Vec<Value> = lifted.iter().filter(|i| !taken(&i.id)).map(input_json).collect();
+    list.extend(own);
+    for (k, x) in o.iter_mut() {
+        name_main_input(k, x);
+    }
+    o.insert("inputs".into(), Value::Array(list));
+    Some(v)
+}
+
+/// An input as a developer writes it: what isn't its default left out.
+fn input_json(i: &crate::inputs::Input) -> Value {
+    let mut v = serde_json::to_value(i).unwrap_or(Value::Null);
+    let Some(o) = v.as_object_mut() else { return v };
+    let default = |k: &str, x: &Value| match x {
+        Value::Null => true,
+        Value::Bool(b) => !b,
+        Value::String(s) => s.is_empty() || (k == "role" && s == "game"),
+        Value::Array(a) => a.is_empty(),
+        Value::Object(m) => m.is_empty(),
+        _ => false,
+    };
+    // Its check as written: only what it checks.
+    if let Some(c) = o.get_mut("check").and_then(Value::as_object_mut) {
+        c.retain(|k, x| !default(k, x));
+    }
+    o.retain(|k, x| k == "id" || k == "label" || !default(k, x));
+    // Formats as written: `extensions` and `requires` only when they say something.
+    if let Some(list) = o.get_mut("formats").and_then(Value::as_array_mut) {
+        for f in list.iter_mut().filter_map(Value::as_object_mut) {
+            f.retain(|_, x| !x.as_array().is_some_and(|a| a.is_empty()));
+        }
+    }
+    v
+}
+
+/// `{game}` in every text but the inputs, as `{input:game}`: the same file, by its input's name.
+fn name_main_input(key: &str, v: &mut Value) {
+    if key == "inputs" {
+        return;
+    }
+    match v {
+        Value::String(s) if s.contains("{game}") => *s = s.replace("{game}", "{input:game}"),
+        Value::Array(list) => list.iter_mut().for_each(|x| name_main_input("", x)),
+        Value::Object(m) => m.iter_mut().for_each(|(k, x)| name_main_input(k, x)),
+        _ => {}
+    }
+}
+
 fn read_raw(dir: &Path) -> Option<Value> {
     profile::release_profile(dir).map(|p| p.raw)
-        .or_else(|| std::fs::read(dir.join(FILE)).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()))
+        .or_else(|| std::fs::read(dir.join(FILE)).ok().and_then(|b| profile::parse_json_bytes(&b)))
 }
 
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
 fn program_in(dir: &Path, p: Option<&profile::Profile>, name: &str) -> Option<PathBuf> {
     if let Some(start) = p.and_then(|p| p.start.as_ref()) {
-        if let Some(found) = start.program.iter().map(|x| PathBuf::from(profile::fill(x, dir, None))).find(|x| dir.join(x).is_file()) {
-            return Some(found);
+        if let Some((i, _)) = listed_here(dir, &start.program) {
+            return Some(PathBuf::from(profile::fill(&start.program[i], dir, None)));
         }
     }
     install::find_exe(dir, crate::assets::os_now(), &[name])
+}
+
+/// Which of a `program` list runs from this folder on this PC, and its place in the list.
+fn listed_here(dir: &Path, program: &[String]) -> Option<(usize, PathBuf)> {
+    let filled: Vec<String> = program.iter().map(|x| profile::fill(x, dir, None)).collect();
+    profile::listed_program(dir, &filled, cfg!(windows))
 }
 
 /// Add a build from a folder on this PC. It shows in the Library like any game, marked as a local
@@ -83,12 +164,74 @@ pub fn dev_add(st: State<'_, App>, path: String) -> Res<Installed> {
 #[tauri::command(async)]
 pub fn add_any(st: State<'_, App>, path: String) -> Res<Installed> {
     let p = PathBuf::from(&path);
+    #[cfg(target_os = "linux")]
+    if p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("appimage")) {
+        return add_appimage(&st, &p);
+    }
     if p.is_file() {
         let dir = p.parent().map(Path::to_path_buf).ok_or_else(|| Error::Msg("That file has no folder.".into()))?;
         let rel = p.file_name().map(PathBuf::from);
         return add_folder(&st, dir.to_string_lossy().to_string(), rel, "own");
     }
     add_folder(&st, path, None, "own")
+}
+
+/// The player's own AppImage, on Linux: unpacked into the Recomp Library (see plain::bring_in) as
+/// a game of its own, or as the newer version of one brought in the same way before (the launcher
+/// doesn't update games it doesn't know, so this is how they update). Not added when it won't unpack.
+#[cfg(target_os = "linux")]
+fn add_appimage(st: &App, image: &Path) -> Res<Installed> {
+    let key = crate::plain::image_key(image);
+    let earlier = st.lib.lock().unwrap().installed.values().find(|g| g.local && !key.is_empty() && g.from_appimage == key).map(|g| g.id.clone());
+    let id = match &earlier {
+        Some(id) => id.clone(),
+        None => add_image_record(st, image)?,
+    };
+    match crate::plain::bring_in(st, &id, image) {
+        Ok(b) => crate::plain::tell(&b),
+        Err(e) => {
+            if earlier.is_none() {
+                st.lib.lock().unwrap().forget(&id);
+                st.save();
+            }
+            return Err(e);
+        }
+    }
+    st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("It isn't installed.".into()))
+}
+
+/// A new game of the player's own for their AppImage, before it's unpacked: named by its embedded
+/// recomplauncher.json, else by the AppImage's own name. Never another game the player added from
+/// the same folder (Downloads holds many).
+#[cfg(target_os = "linux")]
+fn add_image_record(st: &App, image: &Path) -> Res<String> {
+    let dir = image.parent().map(Path::to_path_buf).ok_or_else(|| Error::Msg("That file has no folder.".into()))?;
+    let raw: Option<Value> = crate::appimage::manifest(image).ok().and_then(|b| profile::parse_json_bytes(&b));
+    let said = |k: &str| raw.as_ref().and_then(|v| v.get(k)).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(String::from);
+    let name = said("name").unwrap_or_else(|| crate::plain::image_title(image));
+    let mut l = st.lib.lock().unwrap();
+    let base = format!("own-{}", slug(&name));
+    let mut id = base.clone();
+    let mut n = 2;
+    while l.installed.contains_key(&id) {
+        id = format!("{base}-{n}");
+        n += 1;
+    }
+    let g = Installed {
+        id: id.clone(),
+        name,
+        game: said("game").unwrap_or_default(),
+        repo: said("repo").unwrap_or_default(),
+        tag: "own".into(),
+        path: dir,
+        exe: image.file_name().map(PathBuf::from),
+        installed_at: now(),
+        updated_at: now(),
+        local: true,
+        ..Default::default()
+    };
+    l.put(&id, g);
+    Ok(id)
 }
 
 /// `tag`: "local" for a developer's build, "own" for a game the player added themselves.
@@ -147,7 +290,8 @@ pub struct Item {
 
 #[derive(Serialize)]
 pub struct Report {
-    /// Where the launcher's profile for it comes from: "folder", "catalog", "built-in" or "none".
+    /// Where the launcher's profile for it comes from: "appimage", "folder", "release" (the
+    /// catalog's copy of the release's own file), "ours" (our profile for the game) or "none".
     source: &'static str,
     file: String,
     has_file: bool,
@@ -162,10 +306,10 @@ pub struct Report {
     /// What the setup can do besides: "settings", "verify" (known dumps), "inputs" (more than one
     /// file), "saves" (says where it saves).
     caps: Vec<&'static str>,
-    /// Who looks after this setup, as the catalog says: "project", "launcher", "community", or
-    /// "unconfirmed" when nobody has said.
-    owner: &'static str,
     items: Vec<Item>,
+    /// The file in today's SDK, when it isn't yet (see `converted`), to copy into the release.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    converted: Option<String>,
 }
 
 /// The setup's flow and what it can do, read from the profile as it is (no new fields needed).
@@ -187,16 +331,6 @@ fn summary(p: &profile::Profile) -> (&'static str, Vec<&'static str>) {
     (flow, caps)
 }
 
-/// Who maintains a game's setup, from the catalog's "maintained_by". Only the catalog says it, so
-/// where a profile came from never counts as a promise from the project.
-pub fn owner(entry: &Value) -> &'static str {
-    match entry.get("maintained_by").and_then(Value::as_str).unwrap_or("") {
-        "project" | "official" => "project",
-        "launcher" => "launcher",
-        "community" => "community",
-        _ => "unconfirmed",
-    }
-}
 
 fn ok(text: impl Into<String>) -> Item {
     Item { level: "ok", text: text.into(), detail: String::new() }
@@ -217,17 +351,29 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     let embedded = profile::release_profile(&dir).filter(|p| p.embedded);
     let mut items = vec![];
     let mut error = String::new();
+    let mut conv: Option<String> = None;
     let mut prof: Option<profile::Profile> = None;
     let has_file = file.is_file() || embedded.is_some();
     if has_file {
         let text = embedded.as_ref().map(|p| Ok(p.raw.to_string())).unwrap_or_else(|| std::fs::read_to_string(&file));
         match text {
             Err(e) => error = format!("It can't be read: {e}"),
-            Ok(text) => match serde_json::from_str::<Value>(&text) {
+            Ok(text) => match serde_json::from_slice::<Value>(profile::without_bom(text.as_bytes())) {
                 Err(e) => error = format!("It isn't valid JSON: {e}."),
                 Ok(v) => {
+                    conv = converted(&v).and_then(|c| serde_json::to_string_pretty(&c).ok());
+                    if v.get("game").is_some() {
+                        items.push(warn("\"game\" is read as the input \"game\"", "Named inputs are the one way to ask for files now, with every option game had, and RecompLauncher 1.0 stops reading game. Your file in today's format is below: use it in your next release."));
+                    }
                     if let Some(o) = v.as_object() {
-                        let unknown: Vec<&String> = o.keys().filter(|k| !TOP_KEYS.contains(&k.as_str())).collect();
+                        let unknown: Vec<&String> = o.keys().filter(|k| !TOP_KEYS.contains(&k.as_str()) && !IGNORED_KEYS.contains(&k.as_str())).collect();
+                        let old: Vec<&String> = o.keys().filter(|k| IGNORED_KEYS.contains(&k.as_str())).collect();
+                        if !old.is_empty() {
+                            items.push(warn(
+                                format!("Ignored: {}", old.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")),
+                                "The launcher reads the recomplauncher.json in your release, so it never has to say which launcher it needs. You can delete them.",
+                            ));
+                        }
                         if !unknown.is_empty() {
                             items.push(warn(
                                 format!("Not part of the format: {}", unknown.iter().map(|k| format!("\"{k}\"")).collect::<Vec<_>>().join(", ")),
@@ -238,18 +384,27 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                         if let Some(list) = o.get("games") {
                             match crate::games::check(list) {
                                 Err(why) => items.push(err("\"games\" can't be used as it is", why)),
-                                Ok(()) => match list.as_array().map(Vec::len).unwrap_or(0) {
-                                    0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
-                                    n => items.push(ok(format!("Carries {n} games, each with its own tile"))),
-                                },
+                                Ok(()) => {
+                                    let all: Vec<crate::games::Game> = serde_json::from_value(list.clone()).unwrap_or_default();
+                                    // An edition_of that doesn't fit: left out, the rest is used.
+                                    for why in crate::games::edition_problems(&all) {
+                                        items.push(warn("An edition_of is left out", why));
+                                    }
+                                    let groups = crate::games::of(Some(list), &serde_json::Value::Null).iter().filter(|g| g.edition_of.is_empty()).count();
+                                    match all.len() {
+                                        0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
+                                        n if groups == 1 => items.push(ok(format!("One game in {n} editions: players pick theirs in Easy Setup"))),
+                                        _ => items.push(ok(format!("Carries {groups} games, each with its own tile"))),
+                                    }
+                                }
                             }
                         }
                     } else {
                         error = "The file has to be one JSON object, in { }.".into();
                     }
                     if error.is_empty() {
-                        match serde_json::from_value::<profile::Profile>(v.clone()) {
-                            Err(e) => error = format!("It doesn't fit the format: {e}."),
+                        match read_profile(&v, &dir) {
+                            Err(e) => error = e,
                             Ok(p) => prof = Some(p),
                         }
                     }
@@ -260,13 +415,14 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     // What's actually used: embedded metadata, the folder file, then catalog/built-in.
     let cat = crate::cached_catalog(&st);
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
-    let used = profile::find(&dir, &g.repo, &entry);
-    let source = match (&prof, &used) {
-        (Some(p), Some(_)) if p.format == 1 => if embedded.is_some() { "appimage" } else { "folder" },
-        (_, Some(_)) if entry.get("launcher_from").and_then(Value::as_str) == Some("repo") => "repo",
-        (_, Some(_)) if entry.get("launcher").is_some() => "catalog",
-        (_, Some(_)) => "built-in",
-        _ => "none",
+    let used = profile::find_for(&g, &entry);
+    // Where it comes from is find's own answer (profile::Origin): the catalog's copy of the
+    // release's own file, or our profile turned on for the game.
+    let source = match used.as_ref().map(|p| p.origin) {
+        Some(profile::Origin::Folder) => if embedded.is_some() { "appimage" } else { "folder" },
+        Some(profile::Origin::Release) => "release",
+        Some(profile::Origin::Ours) => "ours",
+        Some(profile::Origin::None) | None => "none",
     };
     let mut level = 0u8;
     if let Some(p) = prof.as_ref() {
@@ -283,14 +439,57 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
         ));
     } else if let Some(p) = used.as_ref() {
         items.push(warn(
-            if source == "catalog" { "Using the file from recomplauncher.com" } else { "Using the file built into the launcher" },
+            if source == "release" { "Using your release's file, as recomplauncher.com read it" } else { "Using RecompLauncher's profile for this game" },
             "A recomplauncher.json in your release takes its place.",
         ));
         level = check_profile(p, &dir, &g, &mut items);
     }
     let location = embedded.map(|p| p.location).unwrap_or_else(|| file.display().to_string());
     let (flow, caps) = prof.as_ref().filter(|p| p.format == 1).or(used.as_ref()).map(summary).unwrap_or(("", vec![]));
-    Ok(Report { source, file: location, has_file, error, level, flow, caps, owner: owner(&entry), items })
+    Ok(Report { source, file: location, has_file, error, level, flow, caps, items, converted: conv })
+}
+
+/// What "game.check" lets the launcher do with the player's copy.
+fn check_item(c: &profile::Check) -> Item {
+    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() {
+        return warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders.");
+    }
+    // Every PlayStation game folder has these, so without title IDs the folder is found only by
+    // its title, and that often has an edition or subtitle the game's name doesn't.
+    let file_name = c.file.rsplit(['/', '\\']).next().unwrap_or("");
+    let shared = file_name.eq_ignore_ascii_case("eboot.bin") || file_name.eq_ignore_ascii_case("param.sfo");
+    if shared && c.ids.is_empty() {
+        return warn(
+            "\"game.check\" lists no title IDs",
+            format!("Every PlayStation game has {file_name}, so the launcher finds the player's folder only by its title, which can have an edition or subtitle your game's name doesn't. Add \"ids\" with each region's title ID, like [\"CUSA00242\"]."),
+        );
+    }
+    ok("Checks the player's copy and finds it in their folders")
+}
+
+/// The developer's file as Play reads it: an AppImage unpacked at install is gone, so a program
+/// named `….AppImage` starts its AppRun (profile::to_apprun). Checked as written, such a file said
+/// none of its programs was in the folder.
+fn read_profile(v: &Value, dir: &Path) -> Result<profile::Profile, String> {
+    let mut p = serde_json::from_value::<profile::Profile>(v.clone()).map_err(|e| format!("It doesn't fit the format: {e}."))?;
+    profile::to_apprun(&mut p, dir);
+    Ok(p)
+}
+
+/// A program the profile names inside an unpacked AppImage instead of the AppImage itself, which
+/// starts its AppRun. The launcher gives it the AppImage's library folders, APPDIR and OWD, but not
+/// the rest of what that AppRun sets up, so a game that worked as an AppImage can stop at once
+/// (mkw-recomp's `mkw`: libvpx.so.6 not found). Nothing for the AppRun itself or a plain folder.
+fn inside_appimage_item(field: &str, program: &Path, dir: &Path) -> Option<Item> {
+    if program.file_name().is_some_and(|n| n == "AppRun") {
+        return None;
+    }
+    crate::appimage_root(program, dir)?;
+    let name = program.strip_prefix(dir).unwrap_or(program).display().to_string();
+    Some(warn(
+        format!("\"{field}\" starts {name} inside your AppImage, not its AppRun"),
+        "It gets your AppImage's library folders, APPDIR and OWD, but nothing else your AppRun sets up. Name the AppImage itself (MyGame-x86_64.AppImage) so it starts through AppRun, unless your program runs on its own, with an rpath like $ORIGIN/lib for its libraries.",
+    ))
 }
 
 /// The checks, top to bottom in the order of the developer guide. Gives back the level reached.
@@ -306,9 +505,11 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
-        Some(s) => match s.program.iter().find(|x| dir.join(profile::fill(x, dir, None)).is_file()) {
-            Some(x) => {
+        Some(s) => match listed_here(dir, &s.program) {
+            Some((i, path)) => {
+                let x = &s.program[i];
                 items.push(ok(format!("Play starts {x}{}", if s.args.is_empty() { String::new() } else { format!(" {}", s.args.join(" ")) })));
+                items.extend(inside_appimage_item("start.program", &path, dir));
                 level = 1;
             }
             None => items.push(err(format!("None of \"start.program\" is in this folder: {}", s.program.join(", ")), "The paths start from the top of your release, next to recomplauncher.json.")),
@@ -331,18 +532,13 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         } else {
             items.push(ok(format!("Asks for: {}", gc.label)));
         }
-        let c = &gc.check;
-        if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() {
-            items.push(warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders."));
-        } else {
-            items.push(ok("Checks the player's copy and finds it in their folders"));
-        }
+        items.push(check_item(&gc.check));
         for d in &gc.dumps {
             if d.size == 0 || d.crc32.trim().is_empty() {
                 items.push(warn(format!("The \"{}\" dump needs both \"size\" and \"crc32\"", d.name), "Take them from Redump."));
             }
         }
-        match g.game_copy.as_ref() {
+        match g.setup_inputs.get("game") {
             Some(c) => items.push(ok(format!("Your copy: {}", c.display()))),
             None => items.push(warn("No copy set up yet", "Use Set up from the game's page to try the setup screen with your own disc.")),
         }
@@ -357,6 +553,12 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         ));
     }
     for t in &p.saves {
+        // Backups and cloud saves match a * in the last part only: one earlier never matches, so
+        // the folder would never be "there yet" and nothing would ever be copied.
+        if star_before_last(t) {
+            items.push(star_err(t));
+            continue;
+        }
         let f = crate::saves::resolve_for(t, &g);
         let shown = if t.contains('*') { f.parent().map(Path::to_path_buf).unwrap_or(f.clone()) } else { f.clone() };
         if shown.exists() {
@@ -460,6 +662,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         match pr.program_in(dir) {
             Some(x) => {
                 items.push(ok(format!("Setup step: {}", x.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())));
+                items.extend(inside_appimage_item("prepare.program", &x, dir));
                 if level >= 2 {
                     level = 3;
                 }
@@ -468,20 +671,119 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         }
         items.extend(option_items(&pr.options));
         items.extend(version_item(&pr.version));
+        items.extend(done_item(p));
+        let bad: Vec<&str> = pr.env.keys().filter(|k| !profile::env_name_ok(k)).map(String::as_str).collect();
+        if !bad.is_empty() {
+            items.push(warn(format!("Left out of \"prepare.env\": {}", bad.join(", ")),
+                "Names are letters, digits and _. The launcher's own RECOMPLAUNCHER_ ones and system ones like PATH and TEMP can't be set: the step gets a temp folder of its own."));
+        }
+        items.extend(keeps_copy_items(p, dir));
     }
+    items.extend(system_item(p));
+    items.extend(saves_folder_items(p));
+    items.extend(outside_item(p));
     level
 }
 
-/// prepare.version: changing it is how a json asks players who set up already to run it again.
+/// `system`: values the launcher can't read as a version, or a graphics API it doesn't know. Those
+/// are ignored, so the PC is never checked against them.
+fn system_item(p: &profile::Profile) -> Option<Item> {
+    let bad = crate::sysneeds::bad_values(p.system.as_ref()?);
+    if bad.is_empty() {
+        return None;
+    }
+    Some(warn(
+        format!("Not read in \"system\": {}", bad.join(", ")),
+        format!("Versions are numbers with dots (\"10\", \"2.35\", \"1.3\"), and graphics APIs are {}. Linux builds give glibc, not a version.", crate::sysneeds::GRAPHICS.join(", ")),
+    ))
+}
+
+/// A step that builds the game from the player's copy, without `prepare.done`: the launcher can't
+/// tell the build is there, so it can't keep the game set up after an update, or use a build the
+/// player already has. Only then: a step that only fetches extras needs no list. A keeps_copy
+/// step gets its own, more exact warning from keeps_copy_items.
+fn done_item(p: &profile::Profile) -> Option<Item> {
+    let pr = p.prepare.as_ref()?;
+    let from_copy = p.game.is_some() || !p.inputs.is_empty();
+    if !from_copy || !pr.done.is_empty() || pr.keeps_copy {
+        return None;
+    }
+    Some(warn(
+        "No \"prepare.done\"",
+        "List a file your step always leaves, like \"{data}/build/game.pak\": the launcher then knows the game is built, keeps it set up after an update, and can use a build the player already has.",
+    ))
+}
+
+/// A `*` in a part of the path before the last one ("{documents}/Game/*/saves").
+fn star_before_last(path: &str) -> bool {
+    let path = path.trim().replace('\\', "/");
+    let Some((head, _last)) = path.trim_end_matches('/').rsplit_once('/') else { return false };
+    head.contains('*')
+}
+
+fn star_err(path: &str) -> Item {
+    err(format!("Saves: a * only works in the last part of the path ({})", path.trim()), "List the folder above it instead, e.g. {data}/saves.")
+}
+
+/// folders.saves with a `*` before its last part: the same mistake as in "saves".
+fn saves_folder_items(p: &profile::Profile) -> Vec<Item> {
+    let Some(places) = p.folders.get("saves") else { return vec![] };
+    places.iter().filter(|f| star_before_last(&f.path)).map(|f| star_err(&f.path)).collect()
+}
+
+/// The places outside the game's folder a profile has the game write to (saves, settings, builds,
+/// the folders it passes): an error. What's there is left behind when the game moves or is
+/// uninstalled, and backups miss it; everything in `{install}` or `{data}` goes with the game.
+fn outside_item(p: &profile::Profile) -> Option<Item> {
+    const OUTSIDE: [&str; 5] = ["{home}", "{local}", "{config}", "{documents}", "{appdata}"];
+    let mut written: Vec<&str> = p.saves.iter().map(String::as_str).collect();
+    written.extend(p.config.iter().flat_map(|c| c.file.iter().map(|f| f.path.as_str())));
+    written.extend(p.folders.values().flatten().map(|f| f.path.as_str()));
+    if let Some(s) = p.start.as_ref() {
+        written.extend(s.args.iter().chain(s.env.values()).map(String::as_str));
+    }
+    if let Some(pr) = p.prepare.as_ref() {
+        written.extend(pr.args.iter().chain(pr.env.values()).chain(pr.done.iter()).map(String::as_str));
+    }
+    // A ".." part climbs out of {install} or {data} ("{data}/../logs"), so it counts as outside too.
+    let climbs = |w: &str| w.split(['/', '\\']).any(|part| part == "..");
+    let mut outside: Vec<&str> = written.into_iter().filter(|w| climbs(w) || OUTSIDE.iter().any(|o| w.contains(o))).collect();
+    outside.sort();
+    outside.dedup();
+    if outside.is_empty() {
+        return None;
+    }
+    Some(err(
+        format!("Writes outside {{install}} and {{data}}: {}", outside.join(", ")),
+        "Keep saves, settings, caches and builds in {data} (or {install}): they then move, back up and uninstall with the game. Players' saves already elsewhere are fine to keep reading.",
+    ))
+}
+
+/// prepare.keeps_copy: run again without the copy, leaving out the arguments with {input:game} in them.
+/// Only what would make that run go wrong, or never happen, is said; nothing stops the game.
+fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
+    let Some(pr) = p.prepare.as_ref().filter(|pr| pr.keeps_copy) else { return vec![] };
+    let mut out = vec![];
+    // "--game", "{input:game}": leaving out "{input:game}" alone would hand --game the next
+    // argument. Older files write the same copy as "{game}".
+    if pr.args.iter().any(|a| a == "{input:game}" || a == "{game}") {
+        out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
+    }
+    if p.build_home(dir).is_none() {
+        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as \"folders.game\" (in a list, the first entry whose \"if\" exists; not the game's own folder). Without it, players are asked for their copy again."));
+    }
+    if pr.done.is_empty() {
+        out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
+    }
+    out
+}
+
+/// prepare.version: ignored now. Every new release builds again by itself.
 fn version_item(v: &str) -> Option<Item> {
     if v.is_empty() {
         return None;
     }
-    Some(if v.trim() != v {
-        warn(format!("\"prepare.version\" is \"{v}\" with spaces around it"), "Spaces count too: take them out so it doesn't change by accident.")
-    } else {
-        ok(format!("Setup step version: {v}. Changing it asks everyone who set up already to run setup again"))
-    })
+    Some(warn("Ignored: \"prepare.version\"", "Every new release of your game builds again by itself, so there's nothing to bump. You can delete it."))
 }
 
 /// What's wrong with a setup step's options (prepare.options), in plain words, or what's fine.
@@ -521,8 +823,9 @@ fn option_items(opts: &[profile::PrepareOption]) -> Vec<Item> {
         }
         if bad.is_empty() {
             let when = [(!o.os.is_empty()).then(|| o.os.join(", ")), (!o.gpu.is_empty()).then(|| format!("{} cards", o.gpu))].into_iter().flatten().collect::<Vec<_>>().join(", ");
-            let lic = if o.license.is_some() { ", starts off: the player accepts its license" } else { ", starts on" };
-            items.push(ok(format!("Setup option: {name}{}{lic}", if when.is_empty() { String::new() } else { format!(" (only on {when})") })));
+            let lic = if o.license.is_some() { ", starts off: the player accepts its license" } else if o.start_on == Some(false) { ", starts off" } else { ", starts on" };
+            let req = if o.required { ", required: setup waits until it's ticked" } else { "" };
+            items.push(ok(format!("Setup option: {name}{}{lic}{req}", if when.is_empty() { String::new() } else { format!(" (only on {when})") })));
         } else {
             items.push(err(format!("Setup option \"{name}\": {}", bad.join("; ")), "See prepare.options in the developer guide."));
         }
@@ -563,6 +866,116 @@ pub fn is_local(st: &App, id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
+    /// A game folder that is an unpacked AppImage like mkw-recomp's: AppRun with the program beside it.
+    fn unpacked(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-devtools-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("AppRun"), "#!/bin/sh\n").unwrap();
+        std::fs::write(d.join("mkw"), "").unwrap();
+        d
+    }
+
+    #[test]
+    fn a_program_named_inside_an_unpacked_appimage_is_a_warning() {
+        let d = unpacked("inside");
+        let item = super::inside_appimage_item("start.program", &d.join("mkw"), &d).unwrap();
+        assert_eq!(item.level, "warn");
+        assert_eq!(item.text, "\"start.program\" starts mkw inside your AppImage, not its AppRun");
+    }
+
+    #[test]
+    fn an_appimages_apprun_is_no_warning() {
+        let d = unpacked("apprun");
+        assert!(super::inside_appimage_item("start.program", &d.join("AppRun"), &d).is_none());
+    }
+
+    #[test]
+    fn a_profile_naming_its_unpacked_appimage_is_checked_as_its_apprun() {
+        let d = unpacked("named-appimage");
+        let v = serde_json::json!({ "format": 1, "start": { "program": ["MyGame-x86_64.AppImage"] } });
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
+        assert!(said.contains(&"ok: Play starts AppRun".to_string()), "{said:?}");
+        assert!(!said.iter().any(|s| s.starts_with("err:") || s.contains("inside your AppImage")), "{said:?}");
+    }
+
+    #[test]
+    fn a_program_in_a_plain_folder_is_no_warning() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-plain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("game"), "").unwrap();
+        assert!(super::inside_appimage_item("start.program", &d.join("game"), &d).is_none());
+    }
+
+    // Backups match a * in the last part only, so one earlier is an error, not "play once first".
+    #[test]
+    fn a_star_before_the_last_part_of_a_saves_path_is_an_error() {
+        let d = std::env::temp_dir().join(format!("rl-devtools-star-{}", std::process::id()));
+        let v = serde_json::json!({
+            "format": 1,
+            "saves": ["{documents}/afrorecomp/*/4E4D07D8", "{data}/saves/*.sav"],
+            "folders": { "saves": [{ "path": "{data}/*/saves" }] }
+        });
+        let p = super::read_profile(&v, &d).unwrap();
+        let mut items = vec![];
+        super::check_profile(&p, &d, &crate::library::Installed { path: d.clone(), ..Default::default() }, &mut items);
+        let said: Vec<String> = items.iter().map(|i| format!("{}: {}", i.level, i.text)).collect();
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({documents}/afrorecomp/*/4E4D07D8)".to_string()), "{said:?}");
+        assert!(said.contains(&"err: Saves: a * only works in the last part of the path ({data}/*/saves)".to_string()), "{said:?}");
+        assert!(!said.iter().any(|s| s.contains("4E4D07D8") && s.contains("isn't there yet")), "{said:?}");
+        // A * in the last part is fine: not there yet, as any other saves path.
+        assert!(said.iter().any(|s| s.starts_with("warn: Saves: ") && s.contains("*.sav")), "{said:?}");
+    }
+
+    #[test]
+    fn only_a_star_before_the_last_part_counts() {
+        assert!(super::star_before_last("{documents}/afrorecomp/*/4E4D07D8"));
+        assert!(super::star_before_last("{local}\\Game\\*\\saves\\"));
+        assert!(!super::star_before_last("{data}/saves/*.sav"));
+        assert!(!super::star_before_last("{data}/saves"));
+    }
+
+    #[test]
+    fn keeps_copy_says_what_would_stop_a_build_without_the_copy() {
+        let p: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["Builder.exe"], "args": ["--game", "{game}"], "keeps_copy": true },
+            "start": { "program": ["Builder.exe"] }
+        })).unwrap();
+        let items = super::keeps_copy_items(&p, &std::env::temp_dir().join("x"));
+        let said: Vec<&str> = items.iter().map(|i| i.text.as_str()).collect();
+        assert_eq!(items.len(), 3, "{said:?}");
+        assert!(items.iter().all(|i| i.level == "warn"));
+        let fine: crate::profile::Profile = serde_json::from_value(serde_json::json!({
+            "prepare": { "program": ["Builder.exe"], "args": ["--game={game}"], "done": ["{install}/Game/game"], "keeps_copy": true },
+            "start": { "program": ["Builder.exe"] },
+            "folders": { "game": [{ "path": "{install}/Game" }] }
+        })).unwrap();
+        assert!(super::keeps_copy_items(&fine, &std::env::temp_dir().join("x")).is_empty());
+    }
+
+    #[test]
+    fn keeps_copy_warns_when_input_game_is_an_argument_of_its_own() {
+        let with_args = |args: serde_json::Value| -> crate::profile::Profile {
+            serde_json::from_value(serde_json::json!({
+                "prepare": { "program": ["Builder.exe"], "args": args, "done": ["{install}/Game/game"], "keeps_copy": true },
+                "start": { "program": ["Builder.exe"] },
+                "folders": { "game": [{ "path": "{install}/Game" }] }
+            })).unwrap()
+        };
+        let dir = std::env::temp_dir().join("x");
+        let split = super::keeps_copy_items(&with_args(serde_json::json!(["--game", "{input:game}"])), &dir);
+        assert_eq!(split.len(), 1);
+        assert!(split[0].text.contains("argument of its own"), "{}", split[0].text);
+        let joined = super::keeps_copy_items(&with_args(serde_json::json!(["--game={input:game}"])), &dir);
+        assert!(joined.is_empty());
+    }
+
     #[test]
     fn setup_options_are_checked_in_plain_words() {
         let p: crate::profile::Prepare = serde_json::from_str(r#"{"program":["Builder.exe"],"options":[
@@ -580,10 +993,161 @@ mod tests {
     }
 
     #[test]
-    fn the_setup_steps_version_is_named_in_the_check() {
+    fn a_required_setup_option_is_named_as_required() {
+        let p: crate::profile::Prepare = serde_json::from_str(r#"{"program":["Builder.exe"],"options":[
+            {"id":"vs","label":"Build tools","args":["--vs"],"required":true,"license":{"name":"VS","url":"https://example.com/vs"}}]}"#).unwrap();
+        let items = super::option_items(&p.options);
+        assert!(items[0].text.contains("starts off") && items[0].text.contains("required"), "{}", items[0].text);
+    }
+
+    fn profile(json: &str) -> crate::profile::Profile {
+        serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn a_step_building_from_the_copy_without_done_is_warned() {
+        let p = profile(r#"{"format":1,"game":{"kind":"iso"},"prepare":{"program":["Builder.exe"],"args":["{game}"]}}"#);
+        let item = super::done_item(&p).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("prepare.done"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_step_with_done_or_without_a_copy_is_left_alone() {
+        let with_done = profile(r#"{"format":1,"game":{"kind":"iso"},"prepare":{"program":["Builder.exe"],"done":["{data}/build/game.pak"]}}"#);
+        assert!(super::done_item(&with_done).is_none());
+        let extras_only = profile(r#"{"format":1,"prepare":{"program":["Fetcher.exe"]}}"#);
+        assert!(super::done_item(&extras_only).is_none());
+        let no_step = profile(r#"{"format":1,"game":{"kind":"iso"}}"#);
+        assert!(super::done_item(&no_step).is_none());
+    }
+
+    #[test]
+    fn writing_outside_the_game_folder_is_an_error() {
+        let p = profile(r#"{"format":1,"saves":["{local}/Game/saves","{data}/saves"],
+            "prepare":{"program":["Builder.exe"],"args":["--out","{home}/Games/Game"],"env":{"CACHE":"{data}/cache"}}}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert_eq!(item.level, "err");
+        assert!(item.text.contains("{local}/Game/saves") && item.text.contains("{home}/Games/Game"), "{}", item.text);
+        assert!(!item.text.contains("{data}/"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_path_that_climbs_out_with_dot_dot_is_outside() {
+        let p = profile(r#"{"format":1,"saves":["{data}/../logs","{data}/saves"],"start":{"program":["g.exe"],"args":["--root","{install}/.."]}}"#);
+        let item = super::outside_item(&p).unwrap();
+        assert_eq!(item.level, "err");
+        assert!(item.text.contains("{data}/../logs") && item.text.contains("{install}/.."), "{}", item.text);
+        assert!(!item.text.contains("{data}/saves"), "{}", item.text);
+    }
+
+    #[test]
+    fn writing_only_in_install_and_data_is_fine() {
+        let p = profile(r#"{"format":1,"saves":["{data}/saves","{install}/settings.toml"],"start":{"program":["g.exe"],"args":["--data","{data}"]}}"#);
+        assert!(super::outside_item(&p).is_none());
+    }
+
+    #[test]
+    fn a_system_value_the_launcher_cant_read_is_named() {
+        let p: crate::profile::Profile = serde_json::from_str(r#"{"format":1,"system":{"linux":{"glibc":"latest","graphics":{"vulkan":"1.3"}}}}"#).unwrap();
+        let item = super::system_item(&p).unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("system.linux.glibc"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_system_part_that_reads_well_is_left_alone() {
+        let p: crate::profile::Profile = serde_json::from_str(r#"{"format":1,"system":{"windows":{"version":"10","graphics":{"d3d12":"12_0"}},"linux":{"glibc":"2.35"}}}"#).unwrap();
+        assert!(super::system_item(&p).is_none());
+        let none: crate::profile::Profile = serde_json::from_str(r#"{"format":1}"#).unwrap();
+        assert!(super::system_item(&none).is_none());
+    }
+
+    #[test]
+    fn a_playstation_check_without_title_ids_is_warned() {
+        let c = crate::profile::Check { file: "eboot.bin".into(), ..Default::default() };
+        let item = super::check_item(&c);
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("no title IDs"), "{}", item.text);
+    }
+
+    #[test]
+    fn a_ps3_check_by_its_usrdir_eboot_without_title_ids_is_warned() {
+        let c = crate::profile::Check { file: "USRDIR/EBOOT.BIN".into(), ..Default::default() };
+        assert!(super::check_item(&c).detail.contains("EBOOT.BIN"));
+    }
+
+    #[test]
+    fn a_playstation_check_with_title_ids_is_fine() {
+        let c = crate::profile::Check { file: "eboot.bin".into(), ids: vec!["CUSA00242".into()], ..Default::default() };
+        assert_eq!(super::check_item(&c).level, "ok");
+    }
+
+    #[test]
+    fn a_check_by_a_games_own_file_needs_no_ids() {
+        let c = crate::profile::Check { file: "data/sanctuary.pak".into(), ..Default::default() };
+        assert_eq!(super::check_item(&c).level, "ok");
+    }
+
+    #[test]
+    fn the_setup_steps_version_is_said_to_be_ignored() {
         assert!(super::version_item("").is_none());
-        assert!(super::version_item("2").unwrap().text.contains("run setup again"));
-        assert!(super::version_item(" 2").unwrap().text.contains("spaces"));
+        let item = super::version_item("2").unwrap();
+        assert_eq!(item.level, "warn");
+        assert!(item.text.contains("Ignored"));
+    }
+
+    /// Every developer manifest (`RL_CORPUS`, kept out of the repository), converted, reads as the
+    /// same profile: the same inputs with the same rules, and the same start and setup step.
+    #[test]
+    fn the_corpus_converts_to_the_same_profile() {
+        let Some(root) = std::env::var_os("RL_CORPUS").map(PathBuf::from) else { return };
+        let mut n = 0;
+        for e in std::fs::read_dir(root.join("manifests")).unwrap().flatten() {
+            let what = e.file_name().to_string_lossy().to_string();
+            let Ok(raw) = serde_json::from_slice::<Value>(&std::fs::read(e.path()).unwrap()) else { continue };
+            let Ok(mut before) = serde_json::from_value::<profile::Profile>(raw.clone()) else { continue };
+            let Some(v) = super::converted(&raw) else { continue };
+            let after: profile::Profile = serde_json::from_value(v).unwrap_or_else(|e| panic!("{what}: {e}"));
+            before.lift_game();
+            assert!(after.game.is_none(), "{what}");
+            let rules = |p: &profile::Profile| p.inputs.iter().map(|i| serde_json::json!([i.id, serde_json::to_value(i.as_copy()).unwrap(), serde_json::to_value(i.as_extra()).unwrap()])).collect::<Vec<_>>();
+            assert_eq!(rules(&after), rules(&before), "{what}: the inputs changed");
+            let start = |p: &profile::Profile| serde_json::to_string(&p.start).unwrap().replace("{game}", "{input:game}");
+            assert_eq!(start(&after), start(&before), "{what}: start changed");
+            let args = |p: &profile::Profile| p.prepare.as_ref().map(|x| x.args.join(" ").replace("{game}", "{input:game}"));
+            assert_eq!(args(&after), args(&before), "{what}: the setup step changed");
+            assert_eq!(crate::inputs::validate(&after).is_ok(), crate::inputs::validate(&before).is_ok(), "{what}");
+            n += 1;
+        }
+        assert!(n >= 170, "only {n} converted");
+    }
+
+    #[test]
+    fn game_is_converted_to_inputs_for_the_developer() {
+        let raw = serde_json::json!({
+            "format": 1, "requires": ["start"], "min": "0.90.0-beta.27",
+            "game": { "kind": "iso_or_folder", "label": "Your disc", "check": { "iso9660": "SLUS_206.51" }, "update": { "into": "update", "label": "The update", "optional": true } },
+            "inputs": [{ "id": "dlc", "label": "DLC", "role": "dlc", "optional": true, "formats": [{ "type": "file" }] }],
+            "prepare": { "program": ["b.exe"], "args": ["--game={game}"], "version": "3", "timeout": 600 },
+            "start": { "program": ["g.exe"], "args": ["--rom", "{game}"] }
+        });
+        let v = super::converted(&raw).unwrap();
+        for gone in ["game", "requires", "min"] {
+            assert!(v.get(gone).is_none(), "{gone}");
+        }
+        assert!(v["prepare"].get("version").is_none() && v["prepare"].get("timeout").is_none());
+        assert_eq!(v["prepare"]["args"], serde_json::json!(["--game={input:game}"]));
+        assert_eq!(v["start"]["args"], serde_json::json!(["--rom", "{input:game}"]));
+        let ids: Vec<&str> = v["inputs"].as_array().unwrap().iter().filter_map(|i| i["id"].as_str()).collect();
+        assert_eq!(ids, ["game", "update", "dlc"]);
+        assert_eq!(v["inputs"][0], serde_json::json!({ "id": "game", "label": "Your disc", "formats": [{ "type": "file" }, { "type": "folder" }], "check": { "iso9660": "SLUS_206.51" } }));
+        assert_eq!(v["inputs"][1], serde_json::json!({ "id": "update", "label": "The update", "role": "update", "optional": true, "formats": [{ "type": "file" }], "into": "update" }));
+        // It reads as a profile that checks out.
+        let p: profile::Profile = serde_json::from_value(v).unwrap();
+        assert!(crate::inputs::validate(&p).is_ok());
+        // Already in today's SDK: nothing to suggest.
+        assert!(super::converted(&serde_json::json!({ "format": 1, "start": { "program": ["g"] } })).is_none());
     }
 
     use super::*;
@@ -620,17 +1184,21 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
     }
 
     #[test]
-    fn the_launchers_features_are_the_schemas() {
+    fn requires_and_min_are_the_stores_not_the_sdks() {
+        // They were the store's old catalog profiles' (gone); a developer's manifest
+        // ships in its own release, so it never says which launcher it needs.
         let s = schema();
-        let listed: std::collections::BTreeSet<&str> = s["definitions"]["launcherFeature"]["enum"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
-        let ours: std::collections::BTreeSet<&str> = crate::boot::FEATURES.iter().copied().collect();
-        assert_eq!(listed, ours, "boot.rs FEATURES and the schema's launcherFeature differ");
+        for k in IGNORED_KEYS {
+            assert!(s["properties"].get(*k).is_none(), "{k} is still in the schema");
+            assert!(!TOP_KEYS.contains(k));
+        }
+        assert!(s["definitions"].get("launcherFeature").is_none());
     }
 
     #[test]
@@ -638,9 +1206,12 @@ mod tests {
         let s = schema();
         let input = &s["properties"]["inputs"]["items"]["properties"];
         let list = |v: &Value| v["enum"].as_array().unwrap().iter().filter_map(Value::as_str).map(str::to_string).collect::<std::collections::BTreeSet<_>>();
-        let shared: std::collections::BTreeSet<String> = ["switch.prod-keys", "switch.title-keys", "wiiu.common-key"]
+        // The shared types this launcher keeps, plus the Switch keys older files still write (read
+        // as a file picked per game), so those files keep passing the schema.
+        let shared: std::collections::BTreeSet<String> = ["wiiu.common-key"]
             .iter()
             .filter(|k| crate::inputs::key_name(k).is_some())
+            .chain(crate::inputs::SWITCH_KEYS.iter())
             .map(|k| k.to_string())
             .chain([crate::dlss::SHARED.to_string()])
             .collect();
@@ -651,7 +1222,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 5] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "slider_vals"];
+        const INTERNAL: [&str; 6] = ["input_paths", "skipped_inputs", "windows_build", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];
@@ -675,13 +1246,5 @@ mod tests {
             assert!(!INTERNAL.contains(&name), "{name} is on the internal list but a developer can write it");
             assert!(props.contains_key(&shown), "Profile.{name} isn't in docs/recomplauncher.schema.json");
         }
-    }
-
-    #[test]
-    fn owner_comes_only_from_the_catalog() {
-        assert_eq!(owner(&serde_json::json!({"maintained_by": "project"})), "project");
-        assert_eq!(owner(&serde_json::json!({"maintained_by": "community"})), "community");
-        assert_eq!(owner(&serde_json::json!({"launcher": {}})), "unconfirmed");
-        assert_eq!(owner(&Value::Null), "unconfirmed");
     }
 }

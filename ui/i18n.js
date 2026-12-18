@@ -1,11 +1,12 @@
-// The launcher in the player's language: the same 24 as recomplauncher.com, the same way.
+// The launcher in the player's language: the 24 of recomplauncher.com, the same way, plus Greek.
+// The site has no Greek yet, so words it translates (Home info boxes) show as typed for Greek players.
 // Every English text in the window goes through t(), tf() or tn(); i18n/<code>.json holds a
 // language's {"English": "translation"}. tools/launcher-i18n.py lists what's left to translate.
 (() => {
   'use strict';
   const LANGS = [['en', 'English (US)'], ['en-GB', 'English (UK)'], ['es', 'Español (España)'], ['es-419', 'Español (Latinoamérica)'],
     ['fr', 'Français (France)'], ['fr-CA', 'Français (Canada)'], ['pt', 'Português (Portugal)'], ['pt-BR', 'Português (Brasil)'],
-    ['it', 'Italiano'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['uk', 'Українська'],
+    ['it', 'Italiano'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['tr', 'Türkçe'], ['el', 'Ελληνικά'], ['ru', 'Русский'], ['uk', 'Українська'],
     ['vi', 'Tiếng Việt'], ['id', 'Bahasa Indonesia'], ['th', 'ไทย'], ['ar', 'العربية'], ['ja', '日本語'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['ko', '한국어']];
   const CODES = LANGS.map((l) => l[0]);
   // A regional language shows its base language's text where it has none of its own.
@@ -13,7 +14,10 @@
   let lang = 'en';
   let dict = {};
   const has = (s) => Object.prototype.hasOwnProperty.call(dict, s) && dict[s];
-  const t = (s) => (s == null ? '' : has(s) ? dict[s] : s);
+  // A launcher text with what a program printed under it, on lines of its own: the text is
+  // translated, and the program's words stay as it printed them.
+  const firstLine = (s) => { const nl = s.indexOf('\n'); return nl > 0 && has(s.slice(0, nl)) ? dict[s.slice(0, nl)] + s.slice(nl) : s; };
+  const t = (s) => (s == null ? '' : has(s) ? dict[s] : typeof s === 'string' ? firstLine(s) : s);
   // English in a table that t() is given later.
   const N_ = (s) => s;
   const locale = () => (lang === 'ar' ? 'ar-u-nu-latn' : lang);
