@@ -4683,7 +4683,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
         return Err(Error::Msg("Close the game or stop setup first.".into()));
     }
-    let mut g = with_pending(&rid, in_plain_folder(st, &rid)?);
+    // The window whose picks it runs with: only that one is told what its step refuses.
+    let (window, mut g) = window_picks(&rid, in_plain_folder(st, &rid)?);
     let mut p = profile_of(st, &rid, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
     if let Some(pk) = &pick {
         games::scope(&mut p, &pk.game, &pk.all);
@@ -4734,7 +4735,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         };
-        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir };
+        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window };
         let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
         // Stopped while it waited: it never ran, so there's nothing to say.
         let result = turn.wait_turn(&waiting, &stopped).then(|| setup_work(&job, &mut g, &emit, &stopped));
@@ -4772,6 +4773,8 @@ struct SetupJob<'a> {
     p: &'a profile::Profile,
     from_kept: bool,
     dir: &'a Path,
+    /// The Easy Setup window it started under (window_of), if one was open.
+    window: Option<u64>,
 }
 
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
@@ -4837,7 +4840,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         // asks for the copy.
         let done = done.map_err(|e| {
             let said = named_wrong(e.clone(), p);
-            forget_refused(job.rid, &e, &said, &others_placed);
+            forget_refused(job.rid, job.window, &e, &said, &others_placed);
             said
         });
         done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
@@ -5148,6 +5151,52 @@ fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
     all.get_or_insert_with(HashMap::new).entry(rid.to_string()).or_default().insert(input.to_string(), path);
 }
 
+/// The Easy Setup window open for each game, by a number of its own. A run takes the number of the
+/// window it started under, so what its step refuses goes back only into that window's picks: one
+/// minimized (or closed and opened again) since then doesn't own them any more.
+/// Held while the window's picks are read, cleared or refused, so a window can't close (or another
+/// open) between checking which window it is and touching its picks.
+static SETUP_WINDOW: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+static SETUP_WINDOW_NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn window_opened(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
+    clear_pending(rid);
+    let n = SETUP_WINDOW_NEXT.fetch_add(1, Ordering::Relaxed);
+    windows.get_or_insert_with(HashMap::new).insert(rid.to_string(), n);
+}
+
+fn window_closed(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
+    clear_pending(rid);
+    if let Some(m) = windows.as_mut() {
+        m.remove(rid);
+    }
+}
+
+fn window_of(rid: &str) -> Option<u64> {
+    SETUP_WINDOW.lock().unwrap().as_ref().and_then(|m| m.get(rid).copied())
+}
+
+/// `g` with the open window's picks on top, and that window's number: read together, so a run
+/// never takes one window's picks under another's number.
+fn window_picks(rid: &str, g: Installed) -> (Option<u64>, Installed) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let window = windows.as_ref().and_then(|m| m.get(rid).copied());
+    (window, with_pending(rid, g))
+}
+
+/// The refused input leaves the picks of the window the run started under, if that one is still
+/// open: checked and written as one step, so a window closing meanwhile doesn't get it back.
+fn pend_refused(rid: &str, window: Option<u64>, input: &str) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let open = windows.as_ref().and_then(|m| m.get(rid).copied());
+    if window.is_none() || open != window {
+        return;
+    }
+    pend(rid, input, None);
+}
+
 fn clear_pending(rid: &str) {
     if let Some(m) = WINDOW_COPY.lock().unwrap().as_mut() {
         m.remove(rid);
@@ -5188,14 +5237,14 @@ fn setup_record_id(st: &App, id: &str) -> String {
 /// Easy Setup's window opened: it starts from how the game is set up now.
 #[tauri::command(async)]
 fn setup_begin(st: State<'_, App>, id: String) {
-    clear_pending(&setup_record_id(&st, &id));
+    window_opened(&setup_record_id(&st, &id));
 }
 
-/// Easy Setup's window closed: what was picked in it and not set up goes. A run still going keeps
-/// its own picks, and keeps them only if it works.
+/// Easy Setup's window closed or minimized: what was picked in it and not set up goes. A run still
+/// going keeps its own picks, and keeps them only if it works.
 #[tauri::command(async)]
 fn setup_end(st: State<'_, App>, id: String) {
-    clear_pending(&setup_record_id(&st, &id));
+    window_closed(&setup_record_id(&st, &id));
 }
 
 fn human_size(b: u64) -> String {
@@ -5676,16 +5725,19 @@ fn named_wrong(e: String, p: &profile::Profile) -> String {
 /// setup that worked kept stays until another one works.
 /// `step_said` is the step's own failure, with the input's real id; `said` is it after named_wrong,
 /// which drops ids that aren't a file the player picks (a shared key).
-fn forget_refused(rid: &str, step_said: &str, said: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+/// `window` is the Easy Setup window the run started under (window_of). Once it's gone (minimized,
+/// closed, opened again), nothing shows the refusal or asks about it, so the picks aren't touched:
+/// a later setup would read the cleared file as one the player removed, and keep the game without it.
+fn forget_refused(rid: &str, window: Option<u64>, step_said: &str, said: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
     if !said.starts_with(WRONG_INPUT) {
         return;
     }
     let Some(rest) = step_said.strip_prefix(WRONG_INPUT) else { return };
     let input = rest.split('|').next().unwrap_or("");
-    pend(rid, input, None);
     if let Some(put) = placed.get(input) {
         profile::unplace(put);
     }
+    pend_refused(rid, window, input);
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -16799,32 +16851,41 @@ mod prepare_env_tests {
         ]})).unwrap()
     }
 
-    /// Forgets what the step refused, as setup_work does with what the step printed.
-    fn refuse(rid: &str, p: &profile::Profile, input: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+    /// Forgets what the step refused, as setup_work does with what the step printed, for a run
+    /// started under `window` (window_of when it began).
+    fn refuse(rid: &str, window: Option<u64>, p: &profile::Profile, input: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
         let step_said = super::wrong_input(input, "Not that one.", "Stopped.");
         let said = super::named_wrong(step_said.clone(), p);
-        super::forget_refused(rid, &step_said, &said, placed);
+        super::forget_refused(rid, window, &step_said, &said, placed);
+    }
+
+    /// An Easy Setup window opened for the game: the window a run started now belongs to.
+    fn open_window(rid: &str) -> Option<u64> {
+        super::window_opened(rid);
+        super::window_of(rid)
     }
 
     #[test]
     fn a_refused_add_on_leaves_the_window_picks() {
         let rid = "refused-add-on-test";
+        let window = open_window(rid);
         super::pend(rid, "update", Some(PathBuf::from("/roms/CUSA00242-patch/eboot.bin")));
-        refuse(rid, &refusing_profile(), "update", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
         let g = super::with_pending(rid, super::Installed::default());
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("update"));
     }
 
     #[test]
     fn a_refused_copy_leaves_the_window_picks_under_its_own_id() {
         let rid = "refused-copy-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/CUSA00242"));
-        refuse(rid, &refusing_profile(), "base", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "base", &BTreeMap::new());
         let cleared = super::cleared_in_window(rid);
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert_eq!(cleared, vec!["base".to_string()]);
         assert!(!g.setup_inputs.contains_key("base"));
     }
@@ -16836,36 +16897,126 @@ mod prepare_env_tests {
         let mut p: profile::Profile = serde_json::from_value(serde_json::json!({ "game": { "label": "Your game", "kind": "folder" } })).unwrap();
         p.lift_game();
         let rid = "refused-game-block-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/CUSA00242"));
-        refuse(rid, &p, "game", &BTreeMap::new());
+        refuse(rid, window, &p, "game", &BTreeMap::new());
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("game"));
     }
 
     #[test]
     fn a_refused_input_named_game_that_isnt_the_copy_leaves_only_itself() {
         let rid = "refused-named-game-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/Game"));
         kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/menu.bin"));
-        refuse(rid, &refusing_profile(), "game", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "game", &BTreeMap::new());
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("game"));
         assert_eq!(g.setup_inputs.get("base"), Some(&PathBuf::from("/roms/Game")));
+    }
+
+    /// The game as it was set up before: an update kept by a setup that worked.
+    fn kept_with_update() -> super::Installed {
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("update".into(), PathBuf::from("/roms/CUSA00242-patch/eboot.bin"));
+        kept
+    }
+
+    /// Set Up pressed in the window, which stays open: the refused update leaves its picks, so the
+    /// row is empty and asks for another file.
+    #[test]
+    fn a_refusal_in_the_open_window_empties_its_row() {
+        let rid = "refused-foreground-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let shown = super::with_pending(rid, kept_with_update());
+        super::window_closed(rid);
+        assert!(!shown.setup_inputs.contains_key("update"));
+    }
+
+    /// Minimized mid-run: the window's picks go (setup_end) and the run goes on. Its refusal leaves
+    /// nothing behind, so the next setup (a build after an update, Play) keeps the update it had.
+    #[test]
+    fn a_refusal_after_the_window_was_minimized_leaves_the_kept_update() {
+        let rid = "refused-minimized-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        super::window_closed(rid);
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let next = super::with_pending(rid, kept_with_update());
+        assert_eq!(next.setup_inputs.get("update"), kept_with_update().setup_inputs.get("update"));
+    }
+
+    /// A run reads the open window's picks with that window's number, and none once it's closed.
+    #[test]
+    fn a_run_takes_the_open_windows_picks_with_its_number() {
+        let rid = "window-picks-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        let (taken, g) = super::window_picks(rid, super::Installed::default());
+        super::window_closed(rid);
+        let (after, _) = super::window_picks(rid, super::Installed::default());
+        assert_eq!(taken, window);
+        assert_eq!(g.setup_inputs.get("update"), Some(&PathBuf::from("/roms/wrong/eboot.bin")));
+        assert_eq!(after, None);
+    }
+
+    /// Minimized, then Easy Setup opened again while the run goes on: that's a new window, and the
+    /// run's refusal doesn't write into its picks.
+    #[test]
+    fn a_refusal_leaves_a_window_opened_after_the_run_began_alone() {
+        let rid = "refused-reopened-test";
+        let window = open_window(rid);
+        super::window_closed(rid);
+        open_window(rid);
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let cleared = super::cleared_in_window(rid);
+        super::window_closed(rid);
+        assert!(cleared.is_empty());
+    }
+
+    /// Minimized, then opened again (setupModal and tvSetup call setup_begin), then Set Up: the
+    /// run belongs to the window it started under, so its refusal empties the row there.
+    #[test]
+    fn a_refusal_in_a_window_opened_again_after_a_minimize_empties_its_row() {
+        let rid = "refused-restored-test";
+        open_window(rid);
+        super::window_closed(rid);
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let shown = super::with_pending(rid, kept_with_update());
+        super::window_closed(rid);
+        assert!(!shown.setup_inputs.contains_key("update"));
+    }
+
+    /// A setup started with no Easy Setup window (a build after an update) has no picks to clear.
+    #[test]
+    fn a_refusal_without_a_window_leaves_the_kept_update() {
+        let rid = "refused-no-window-test";
+        refuse(rid, None, &refusing_profile(), "update", &BTreeMap::new());
+        let next = super::with_pending(rid, kept_with_update());
+        assert_eq!(next.setup_inputs.get("update"), kept_with_update().setup_inputs.get("update"));
     }
 
     #[test]
     fn a_shared_key_named_by_the_step_stays() {
         let rid = "refused-shared-key-test";
-        refuse(rid, &refusing_profile(), "common", &BTreeMap::new());
+        let window = open_window(rid);
+        refuse(rid, window, &refusing_profile(), "common", &BTreeMap::new());
         let cleared = super::cleared_in_window(rid);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(cleared.is_empty());
     }
 
+    /// Taken out of the game's folder whatever window there is: the next setup puts in the file
+    /// the game keeps.
     #[test]
     fn a_refused_update_placed_in_the_game_folder_is_taken_out_and_its_own_file_stays() {
         let d = std::env::temp_dir().join(format!("rl-refused-placed-{}", std::process::id()));
@@ -16877,8 +17028,7 @@ mod prepare_env_tests {
         let placed = super::place_others(&p, &g).unwrap();
         assert!(d.join("inst/patch/eboot.bin").is_file());
         let rid = "refused-placed-test";
-        refuse(rid, &p, "update", &placed);
-        super::clear_pending(rid);
+        refuse(rid, None, &p, "update", &placed);
         let in_place = p.inputs.iter().find(|i| i.id == "update").unwrap().in_place(&g.path);
         let source_kept = d.join("dl/eboot.bin").is_file();
         let _ = std::fs::remove_dir_all(&d);
