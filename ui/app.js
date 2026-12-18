@@ -8984,16 +8984,25 @@ function libraryUnreadNotice(f) {
 }
 
 // library.json couldn't be saved (App::try_save in lib.rs). Each failure is said once: at once by the
-// library-unsaved event, or from the state for a window opened since. `n` tells failures apart, so
-// a state read from before the event doesn't say it twice.
+// library-unsaved event, or from the state for a window opened since. `n` counts failures up, so a
+// state read from before the event, or one older than it, doesn't say it again. The first look at
+// the state comes before the player's language is in: what it brings waits for it (langIsIn).
 function libraryUnsaved(f) {
-  if (!f || f.n === S.libraryUnsavedSeen) return;
+  if (!f || f.n <= (S.libraryUnsavedSeen || 0)) return;
+  if (!S.langLoaded) { S.libraryUnsavedLater = f; return; }
   S.libraryUnsavedSeen = f.n;
   libraryUnsavedNotice(f);
 }
+// The player's language is in (start): a notice that came before it is said now, in it.
+function langIsIn() {
+  S.langLoaded = true;
+  libraryUnsaved(S.libraryUnsavedLater);
+}
 // The same on the desktop and in Big Picture (ask shows Big Picture's own sheet), with where the list
-// is on a line of its own.
+// is on a line of its own. A question already open in Big Picture is answered first: its sheet is
+// the only one, and the notice would take its place.
 function libraryUnsavedNotice(f) {
+  if (inTV() && window.tvSheetOpen && window.tvSheetOpen()) { setTimeout(() => libraryUnsavedNotice(f), 1000); return; }
   const title = t('Your Game List Couldn\'t Be Saved');
   const said = tf('RecompLauncher couldn\'t save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.', { error: f.error });
   const body = `<p>${esc(said)}</p><p>${esc(t('The list is here:'))}<br><code>${esc(f.file)}</code></p>`;
@@ -12383,6 +12392,7 @@ function pageError(what, e) {
   const lang = (S.settings.ui || {}).lang;
   await loadLang(lang && lang !== 'auto' ? lang : systemLang());
   tDom();
+  langIsIn();
   if ((S.settings.ui || {}).start_page === 'library' && Object.keys(S.library).length) S.view = 'library';
   else if ((S.settings.ui || {}).start_page === 'discover') S.view = 'discover';
   // The Library's sort, as the player left it.
