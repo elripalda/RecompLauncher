@@ -4,7 +4,7 @@
   python3 tools/launcher-i18n.py              how much of each language is done
   python3 tools/launcher-i18n.py --strings    every English text, as JSON (plural ones marked)
   python3 tools/launcher-i18n.py --missing de the texts German doesn't have yet, as JSON
-  python3 tools/launcher-i18n.py --check      checks every language file: valid JSON, no text twice,
+  python3 tools/launcher-i18n.py --check      checks every language file: valid JSON, no text missing or twice,
                                               the same {placeholders}, the right number of plural forms,
                                               and texts the launcher no longer uses
 
@@ -45,6 +45,11 @@ def from_js(text, out, plural):
     for m in re.finditer(r'(?<![\w.$])(?:t|tf|N_)\(\s*' + LIT, text):
         out.add(unquote(m.group(1)))
     for m in re.finditer(r'(?<![\w.$])tn\([^\n]*?,\s*' + LIT + r'\s*,\s*' + LIT + r'\s*\)', text):
+        out.add(unquote(m.group(1)))
+        out.add(unquote(m.group(2)))
+    # t(on ? 'One text' : 'Another'): both are shown, though neither comes first in the call. Only in
+    # the first argument: a ternary among tf()'s values picks a value, not a text.
+    for m in re.finditer(r'(?<![\w.$])(?:t|tf)\([^?()\n,{]*\?\s*' + LIT + r'\s*:\s*' + LIT, text):
         out.add(unquote(m.group(1)))
         out.add(unquote(m.group(2)))
 
@@ -144,6 +149,21 @@ def coded(en):
     return None
 
 
+def missing(code, d, eng):
+    """The texts a language shows in English because its file doesn't have them.
+
+    en-GB only lists the words spelled differently and reads the rest as English; fr-CA, es-419
+    and pt-BR read what they don't have from fr, es and pt. A language without a file isn't
+    checked. An empty translation counts as missing: i18n.js shows the English for it.
+    """
+    base = BASE.get(code)
+    if base == 'en' or not os.path.exists(os.path.join(UI, 'i18n', code + '.json')):
+        return []
+    if base:
+        d = {**load(base), **d}
+    return [en for en in eng if not d.get(en)]
+
+
 def check():
     eng, plural = strings()
     have = set(eng)
@@ -161,6 +181,9 @@ def check():
             print(f'{code}: in the file twice: {en!r}')
             bad += 1
         base = BASE.get(code, code)
+        for en in missing(code, d, eng):
+            print(f'{code}: missing: {en!r}')
+            bad += 1
         for en, tr in d.items():
             if not isinstance(tr, str):
                 print(f'{code}: not text: {en!r}')
