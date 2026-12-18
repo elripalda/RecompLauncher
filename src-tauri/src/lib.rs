@@ -4836,6 +4836,9 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         // A file the step said is wrong is asked for again; anything else built from what it kept
         // asks for the copy.
         let done = done.map_err(|e| named_wrong(e, p));
+        if let Err(e) = &done {
+            forget_refused(job.rid, p, e);
+        }
         done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
     }
     if stopped() {
@@ -5660,6 +5663,18 @@ fn named_wrong(e: String, p: &profile::Profile) -> String {
     }
     let main = p.main_input().is_some_and(|m| m.id == id);
     wrong_input(if main { "game" } else { id }, reason, failed)
+}
+
+/// The file a setup step said is wrong leaves the window's picks, so nothing counts it as given:
+/// not the window's rows, not a disc found in the player's folders filling that box again, and not
+/// the next Set Up. What a setup that worked kept stays until another one works.
+fn forget_refused(rid: &str, p: &profile::Profile, e: &str) {
+    let Some(rest) = e.strip_prefix(WRONG_INPUT) else { return };
+    let id = rest.split('|').next().unwrap_or("");
+    // The copy is said as `game` (its box): its own id is the main input's.
+    let main = p.main_input().map(|m| m.id.as_str());
+    let input = if id == "game" { main.unwrap_or(id) } else { id };
+    pend(rid, input, None);
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -16713,6 +16728,38 @@ mod prepare_env_tests {
         assert_eq!(super::named_wrong(super::wrong_input("typo", "x", failed), &p), failed);
         assert_eq!(super::named_wrong(super::wrong_input("common", "x", failed), &p), failed);
         assert_eq!(super::named_wrong(failed.to_string(), &p), failed);
+    }
+
+    #[test]
+    fn a_refused_add_on_leaves_the_window_picks() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "base", "label": "Your game", "formats": [{ "type": "folder" }] },
+            { "id": "update", "label": "Update", "role": "update", "optional": true, "formats": [{ "type": "folder" }] }
+        ]})).unwrap();
+        let rid = "refused-add-on-test";
+        super::pend(rid, "update", Some(PathBuf::from("/roms/CUSA00242-patch")));
+        let failed = super::named_wrong(super::wrong_input("update", "Not the update.", "Stopped."), &p);
+        super::forget_refused(rid, &p, &failed);
+        let g = super::with_pending(rid, super::Installed::default());
+        super::clear_pending(rid);
+        assert!(!g.setup_inputs.contains_key("update"));
+    }
+
+    #[test]
+    fn a_refused_copy_leaves_the_window_picks_under_its_own_id() {
+        let p: profile::Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "base", "label": "Your game", "formats": [{ "type": "folder" }] }
+        ]})).unwrap();
+        let rid = "refused-copy-test";
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/CUSA00242"));
+        let failed = super::named_wrong(super::wrong_input("base", "That's the update.", "Stopped."), &p);
+        super::forget_refused(rid, &p, &failed);
+        let cleared = super::cleared_in_window(rid);
+        let g = super::with_pending(rid, kept);
+        super::clear_pending(rid);
+        assert_eq!(cleared, vec!["base".to_string()]);
+        assert!(!g.setup_inputs.contains_key("base"));
     }
 }
 
