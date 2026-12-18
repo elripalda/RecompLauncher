@@ -55,7 +55,7 @@ function ctx(ui = {}) {
 const run = (code, vars, ui) => vm.runInContext(code, Object.assign(ctx(ui), vars));
 // A tile's text in order (name, console line, its own line), tags dropped.
 const lineOf = (html, cls) => {
-  const m = html.match(new RegExp(`<span class="${cls}[^"]*">([^]*?)(?:<span class="con-tip"|<span class="s"|</span></button>|$)`));
+  const m = html.match(new RegExp(`<span class="${cls}[^"]*"[^>]*>([^]*?)(?:<span class="con-tip"|<span class="s"|</span></button>|$)`));
   return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
 };
 
@@ -108,7 +108,7 @@ test('a pack\'s own tile names its games where a tile says what it is based on',
 
 test('the Games view shows the game\'s name, then the console line, with no based-on line', () => {
   const html = run('discTile(zelda)', { zelda });
-  assert.match(html, /<span class="s"><span class="con-line has-tip">/);
+  assert.match(html, /<span class="s"><span class="con-line has-tip" id="con-\d+">/);
   assert.doesNotMatch(html, /<disc>|<layers>/);
   assert.equal((html.match(/class="con-line/g) || []).length, 1);
 });
@@ -159,11 +159,47 @@ test('Big Picture puts the console line between a cover\'s name and its own line
 test('Big Picture\'s focused cover opens its list: it follows the cover the focus ring is on', () => {
   const html = tvPoster(pack);
   // The list sits in the cell right after the cover's button, where the stylesheet opens it for .f.
-  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip">[^]*<span class="con-tip" role="tooltip">/);
+  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip" id="con-\d+">[^]*<span class="con-tip" role="tooltip">/);
   const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
   assert.match(css, /\.tv-poster\.f~\.tv-con \.con-tip\{display:flex\}/);
 });
 
 test('Big Picture leaves the line off with the setting off', () => {
   assert.doesNotMatch(tvPoster(d3, { hide_tile_consoles: true }), /tv-con/);
+});
+
+test('a long list stops at eight rows and says how many more', () => {
+  const big = { id: 'big', name: 'Big Pack', origin: 'ps2', games: Array.from({ length: 12 }, (_, i) => ({ id: `g${i}`, name: `Game ${i}` })) };
+  const html = run('tile(big, {})', { big });
+  assert.equal((html.match(/<span class="con-row">/g) || []).length, 8);
+  assert.match(html, /<span class="con-row con-rest">\+4<\/span>/);
+  assert.match(html, /Pack · 12 games/);
+});
+
+test('a pack\'s game in two editions lists both consoles, and the pack still counts one game', () => {
+  const both = Object.assign({}, gh2x, { _consoles: ['x360', 'ps2'] });
+  const c = ctx();
+  c.byId = (id) => ({ 'gh--gh1': gh1, 'gh--gh2x': both }[id]);
+  const html = vm.runInContext('tile(pack, {})', Object.assign(c, { pack }));
+  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
+  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360', 'Guitar Hero II (Xbox 360) / PlayStation 2']);
+  assert.match(html, /Pack · 2 games/);
+});
+
+test('a tile\'s button is described by its console line, for screen readers', () => {
+  const html = run('tile(d3, {})', { d3 });
+  const id = html.match(/<span class="con-line has-tip" id="([^"]+)"/)[1];
+  assert.match(html, new RegExp(`class="tile-b"[^>]*aria-describedby="${id}"`));
+});
+
+test('two tiles of the same game on one page get their own ids', () => {
+  const c = Object.assign(ctx(), { d3 });
+  const ids = [vm.runInContext('tile(d3, {})', c), vm.runInContext('tile(d3, {})', c)].map((h) => h.match(/aria-describedby="([^"]+)"/)[1]);
+  assert.notEqual(ids[0], ids[1]);
+});
+
+test('Big Picture\'s cover is described by its console line', () => {
+  const html = tvPoster(d3);
+  const id = html.match(/<span class="tv-con has-tip" id="([^"]+)"/)[1];
+  assert.match(html, new RegExp(`class="tv-poster[^"]*"[^>]*aria-describedby="${id}"`));
 });

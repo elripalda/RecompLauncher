@@ -113,7 +113,7 @@ function loadTv(ui) {
     index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false,
     status: () => 'get', sreqBadge: none, easyTag: () => false, svg: none, android: () => false, gridArt: none, wideArt: none,
     media: none, thumbOf: none, cssUrl: none, coverLabelPush: none, coverLabel: none, devOf: () => null, TICK: none, fmtNum: String, t: (x) => x,
-    esc: (x) => String(x ?? ''), consoleLine: () => '',
+    esc: (x) => String(x ?? ''), consoleLine: () => '', newConId: () => 'con-1',
   });
   vm.runInContext(NAMES + TV_POSTER, ctx);
   return Object.assign(vm.runInContext('({ S, byId, poster })', ctx), { oot });

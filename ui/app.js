@@ -1505,9 +1505,16 @@ function conPopShow(line) {
   pop.style.left = Math.max(8, r.left - 6) + 'px';
   pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
 }
+// The console line with a list on the tile that has keyboard or controller focus, if any.
+function focusedConLine() {
+  const b = document.activeElement && document.activeElement.closest && document.activeElement.closest('.tile-b');
+  return b && b.querySelector('.con-line.has-tip');
+}
 document.addEventListener('mouseover', (e) => conPopShow(e.target.closest && e.target.closest('.tile .con-line.has-tip')));
-document.addEventListener('focusin', (e) => { const b = e.target.closest && e.target.closest('.tile-b'); conPopShow(b && b.querySelector('.con-line.has-tip')); });
-document.addEventListener('scroll', () => conPopShow(null), true);
+document.addEventListener('focusin', () => conPopShow(focusedConLine()));
+// Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
+// focuses a tile before it scrolls the tile into view).
+document.addEventListener('scroll', () => conPopShow(focusedConLine()), true);
 function tile(a, opts = {}) {
   // The name the app shows (shownName), or the one the desktop Catalog's Show switch picked.
   const name = opts.name != null ? opts.name : shownName(a);
@@ -1516,7 +1523,8 @@ function tile(a, opts = {}) {
   const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
   // The console line goes under the name; in the Catalog's Games view it is the tile's line itself
   // (the tile already is the game, so there's no game it's based on).
-  const con = consoleLine(a);
+  const conId = newConId();
+  const con = consoleLine(a, 'con-line', conId);
   const conIsLine = !!con && !!a._game;
   const sub = conIsLine ? con : opts.sub != null ? opts.sub : a.parent ? gameTileLine(a) : tileBasedOn(a, !!con);
   const vt = (devOf(a) || {}).verified;
@@ -1527,7 +1535,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
