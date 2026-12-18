@@ -6344,11 +6344,9 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
                 }
                 let said = said.text();
                 trail::note(format!("Setup step ended well without its done files; it said last: {}", said.replace('\n', " | ")));
-                let unfinished = with_said(HANDOFF_UNFINISHED, &said);
-                if let Some((id, reason)) = wrong_said.take() {
-                    return Err(wrong_input(&id, &reason, &unfinished));
-                }
-                return Err(unfinished);
+                // A wrong-input line counts only with a non-zero exit (docs/SETUP-INPUTS.md): a
+                // step that ended well keeps the player's pick.
+                return Err(with_said(HANDOFF_UNFINISHED, &said));
             }
             let said = said.text();
             let code = s.code().map(|c| c.to_string()).unwrap_or_else(|| "a signal".into());
@@ -6377,11 +6375,12 @@ fn done_within(pr: &profile::Prepare, install: &Path, grace: std::time::Duration
         if pr.done_in(install) != Some(false) {
             return Ok(true);
         }
-        if Instant::now() >= until {
-            return Ok(false);
-        }
+        // Before the deadline: Stop pressed during the last wait is still a stop.
         if stopped() {
             return Err("Stopped.".into());
+        }
+        if Instant::now() >= until {
+            return Ok(false);
         }
         std::thread::sleep(DONE_LOOK_EVERY);
         between();
@@ -17240,14 +17239,23 @@ mod prepare_env_tests {
     }
 
     #[test]
-    fn a_step_that_ends_well_saying_an_input_is_wrong_without_its_done_files_names_it() {
+    fn a_step_that_ends_well_saying_an_input_is_wrong_without_its_done_files_keeps_the_pick() {
         let dir = fresh_dir("wrong-input");
         let pr = ends_well(&dir, "wrong-input game The file is not a disc image", "rem", ":");
         let res = run_with_grace(&dir, &pr, 1);
         let _ = std::fs::remove_dir_all(&dir);
         let e = res.unwrap_err();
-        assert_eq!(e.lines().next(), Some("WRONG_INPUT|game|The file is not a disc image"));
-        assert_eq!(e.lines().nth(1), Some(HANDOFF_UNFINISHED));
+        assert_eq!(e.lines().next(), Some(HANDOFF_UNFINISHED));
+        assert!(!e.lines().any(|l| l.starts_with("WRONG_INPUT|")), "no input refused on exit 0: {e}");
+    }
+
+    #[test]
+    fn stop_pressed_when_the_done_files_wait_runs_out_is_a_stop() {
+        let dir = fresh_dir("stopped-at-deadline");
+        let pr = ends_well(&dir, "building", "rem", ":");
+        let res = done_within(&pr, &dir, std::time::Duration::ZERO, &|| true, &mut || {});
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(res, Err("Stopped.".to_string()));
     }
 
     // A builder out of the step's group writes the done file two seconds after the step ended: the
