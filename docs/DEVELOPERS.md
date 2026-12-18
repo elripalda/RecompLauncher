@@ -1001,14 +1001,21 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page lists these under System requirements, in its **Also needs** list. The card shows
-only what your `recomplauncher.json` says: drivers, runtimes or build tools your game needs belong
-in your README or your setup steps. The launcher checks the system's version and glibc against the player's PC: when the PC is older, the
-list shows it in red and the player is told when they press Play. A line the table below already
-shows (an `os` line, or a `gpu` line naming the same API) is left out of the list, unless the PC
-is older. The game still starts, since the PC may manage anyway. The
-graphics version is only shown. A Windows build played through Proton on Linux is checked against
+The game's page shows these in its System requirements table (below) as pills: the build's
+`version` (or `glibc`) in the Operating system row and each `graphics` API in the Graphics card
+row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
+PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
+The launcher checks the system's version and glibc, and for Vulkan only that a Vulkan driver is
+there (its version can't be read). Other APIs, like a Direct3D feature level, show with no mark.
+When the system is older, the player is also told when they press Play. The game still starts,
+since the PC may manage anyway. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
+
+The page names them as players know them: `"10.0.19041"` shows as "Windows 10 2004" (a build the
+launcher doesn't know as "Windows 10 (build 19041)"), and `"d3d11": "11_0"` as "Direct3D 11".
+
+The card shows only what your `recomplauncher.json` says: drivers, runtimes or build tools your
+game needs belong in your README or your setup steps.
 
 #### System requirements: a minimum and a recommended PC
 
@@ -1030,15 +1037,20 @@ processor, graphics card, memory and free space beside them:
   system their build is for (on Linux with the Windows build through Proton, the Windows lines),
   or the shared ones when that system has none of its own: a player on Windows never sees what
   you wrote for macOS.
-- Nothing of it is checked against the player's PC, and it never stops an install or Play. The
-  launcher keeps no list of graphics cards or processors, so name the ones you know work and the
-  player compares them with their own. The `version`, `glibc` and `graphics` above are what the
-  launcher checks.
+- The text is never checked against the player's PC, and nothing here stops an install or Play.
+  The launcher keeps no list of graphics cards or processors, so name the ones you know work and
+  the player compares them with their own. What it checks are the pills: the `version`, `glibc`
+  and `graphics` above, and `cpu_features`.
+- `cpu_features` in a level lists instruction sets the processor needs; only `"avx2"` for now.
+  It shows as a pill in the Processor row under that level, and under Your PC with a tick or a
+  cross for the player's processor (no mark on a processor that isn't x86-64). Free text can't be
+  checked, so give it here as well as in `cpu`: `"cpu_features": ["avx2"]`.
 - Copy what your README says. Leave out a line you have nothing to say about. Where you give
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
-  `recommended` or `notes`, there's no table: the card shows only its Also needs list, or
-  nothing when the file has no `system` either.
+  `recommended` or `notes`, the table has only the pills' rows (a `version` and `graphics`
+  give Operating system and Graphics card), or there's no card when there's nothing for the
+  player's system.
 
 A minimum only:
 
@@ -1068,6 +1080,7 @@ A minimum and a recommended PC:
   },
   "recommended": {
     "cpu": "AMD Ryzen 5 5600X",
+    "cpu_features": ["avx2"],
     "gpu": "AMD Radeon RX 6700 XT",
     "ram": "32 GB",
     "vram": "12 GB"

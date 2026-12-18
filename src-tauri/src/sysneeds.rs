@@ -4,8 +4,9 @@
 //! PC is too old. It never stops the game: the developer may be wrong, or the PC may manage.
 //!
 //! It can also give a minimum and a recommended PC (`minimum`, `recommended`), shared by every
-//! system or a system's own, for the game's page. Those are only shown, as the developer wrote
-//! them: nothing of them is checked against the PC (requirements).
+//! system or a system's own, for the game's page. Their text is only shown, as the developer wrote
+//! it. What can be checked (the system's version, glibc, the graphics API, `cpu_features`) is shown
+//! as pills, each marked for this PC when the launcher can tell (requirements, check_pills).
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -161,6 +162,11 @@ pub fn os_version() -> Option<String> {
 /// the order it shows them. Any other key is shown after them under its own name.
 const LEVEL_KEYS: [&str; 5] = ["os", "cpu", "gpu", "ram", "storage"];
 
+/// The processor features a level can ask for in `cpu_features`, the only part of a level the
+/// launcher checks: free text can't be checked, and an instruction set the build was compiled for
+/// can. Only AVX2 for now; any other name is left out (the developer tools name it).
+pub const CPU_FEATURES: [&str; 1] = ["avx2"];
+
 /// How much of a line, and of the notes, the page shows: the rest is cut, with an ellipsis, so a
 /// long text can't push the rest of the page away.
 pub const LINE_MAX: usize = 200;
@@ -181,9 +187,27 @@ pub struct Requirements {
     /// `system.notes`, for every system.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notes: String,
-    /// This PC as the launcher knows it, shown beside them for the player to compare. Nothing is
-    /// compared or marked.
+    /// This PC as the launcher knows it, shown beside them for the player to compare.
     pub pc: YourPc,
+    /// What the player's build asks for that can be checked, shown as pills in the table's rows:
+    /// its system's version or glibc, its graphics API and the processor's `cpu_features`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub pills: Vec<Pill>,
+}
+
+/// One need shown as a pill: in its row ("os", "cpu" or "gpu") and level ("minimum" or
+/// "recommended"), and again in the Your PC column, marked by `have`.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Pill {
+    pub row: &'static str,
+    pub level: &'static str,
+    /// "windows", "macos", "glibc", a processor feature ("avx2") or a graphics API ("vulkan").
+    pub what: String,
+    /// The oldest version, as written; empty for a processor feature.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    /// Whether this PC has it (check_pills): None when the launcher can't tell.
+    pub have: Option<bool>,
 }
 
 /// The player's system, processor, graphics card and memory (usage::PcInfo); empty or None when not
@@ -238,21 +262,128 @@ fn level_lines(shared: Option<&Value>, own: Option<&Value>) -> Vec<Line> {
             continue;
         };
         for (k, v) in map {
-            keys.insert(k.trim().to_string(), as_written(v, LINE_MAX));
+            let k = k.trim();
+            // Checked, not shown as text: it's a pill (level_features).
+            if k == "cpu_features" {
+                continue;
+            }
+            keys.insert(k.to_string(), as_written(v, LINE_MAX));
         }
     }
     keys.retain(|_, v| !v.is_empty());
-    let known = LEVEL_KEYS.iter().filter_map(|k| keys.get(*k).map(|v| Line { key: k.to_string(), text: v.clone() }));
-    let other = keys.iter().filter(|(k, _)| !LEVEL_KEYS.contains(&k.as_str())).map(|(k, v)| Line { key: k.clone(), text: v.clone() });
+    let line = |k: &str, v: &String| Line { key: k.to_string(), text: v.clone() };
+    let known = LEVEL_KEYS.iter().filter_map(|k| keys.get(*k).map(|v| line(k, v)));
+    let other = keys.iter().filter(|(k, _)| !LEVEL_KEYS.contains(&k.as_str())).map(|(k, v)| line(k, v));
     known.chain(other).collect()
 }
 
-/// The game's minimum and recommended PC for its page, only shown, never checked. `build_os` is the
-/// system the player's build is for (Windows for the Windows build through Proton): `yours` names
-/// the lines the launcher shows for it. None when the file gives neither level nor notes.
+/// The names in a `cpu_features` list the launcher knows (CPU_FEATURES), lower case, each once.
+fn known_features(v: &Value) -> Vec<String> {
+    let names = v.as_array().map(|a| a.iter().filter_map(Value::as_str).collect::<Vec<_>>()).unwrap_or_default();
+    let mut out: Vec<String> = vec![];
+    for name in names {
+        let name = name.trim().to_ascii_lowercase();
+        if CPU_FEATURES.contains(&name.as_str()) && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// A level's `cpu_features` the launcher knows, the system's own list in place of the shared one.
+fn level_features(shared: Option<&Value>, own: Option<&Value>) -> Vec<String> {
+    let list = |level: Option<&Value>| level.and_then(|l| l.get("cpu_features")).map(known_features);
+    list(own).or_else(|| list(shared)).unwrap_or_default()
+}
+
+/// The pills for a build for `build_os`: its system's version (glibc for Linux) and graphics APIs
+/// as minimum needs, and the processor features each level asks for. Not checked yet (have: None).
+fn pills_for(needs: &SystemNeeds, build_os: &str) -> Vec<Pill> {
+    let part = needs.for_build(build_os);
+    let pill = |row, level, what: &str, version: &str| Pill { row, level, what: what.to_string(), version: version.trim().to_string(), have: None };
+    let mut out = vec![];
+    if let Some(p) = part {
+        let os_what = if build_os == "linux" { "glibc" } else { build_os };
+        let os_version = if build_os == "linux" { &p.glibc } else { &p.version };
+        if !os_version.trim().is_empty() {
+            out.push(pill("os", "minimum", os_what, os_version));
+        }
+        for (api, version) in &p.graphics {
+            out.push(pill("gpu", "minimum", api, version));
+        }
+    }
+    let own_min = part.and_then(|p| p.minimum.as_ref());
+    let own_rec = part.and_then(|p| p.recommended.as_ref());
+    for f in level_features(needs.minimum.as_ref(), own_min) {
+        out.push(pill("cpu", "minimum", &f, ""));
+    }
+    for f in level_features(needs.recommended.as_ref(), own_rec) {
+        out.push(pill("cpu", "recommended", &f, ""));
+    }
+    out
+}
+
+/// What the launcher knows about this PC, for check_pills. A None is something it can't tell.
+pub struct PcFacts<'a> {
+    /// The PC's system: "windows", "linux" or "macos".
+    pub os: &'a str,
+    /// Windows' ("10.0.22631") or macOS's ("14.5") version.
+    pub os_version: Option<&'a str>,
+    pub glibc: Option<&'a str>,
+    /// Whether a Vulkan driver is there; its version isn't known.
+    pub vulkan: Option<bool>,
+    /// Whether the processor has a feature (pc_has).
+    pub feature: &'a dyn Fn(&str) -> Option<bool>,
+}
+
+/// Marks each pill for this PC: Some(true) when it has it, Some(false) when it doesn't, None when
+/// the launcher can't tell (a Direct3D level, a system the build isn't played on, like a Windows
+/// build through Proton, or a version it can't read). Vulkan counts as there when its driver is.
+pub fn check_pills(pills: &mut [Pill], pc: &PcFacts) {
+    for p in pills.iter_mut() {
+        p.have = match p.row {
+            "cpu" => (pc.feature)(&p.what),
+            "gpu" if p.what == "vulkan" => pc.vulkan,
+            "os" => os_has(p, pc),
+            _ => None,
+        };
+    }
+}
+
+fn os_has(p: &Pill, pc: &PcFacts) -> Option<bool> {
+    match p.what.as_str() {
+        "glibc" if pc.os == "linux" => pc.glibc.map(|have| at_least(have, &p.version)),
+        "windows" if pc.os == "windows" => pc.os_version.map(|have| windows_at_least(have, &p.version)),
+        "macos" if pc.os == "macos" => pc.os_version.map(|have| at_least(have, &p.version)),
+        _ => None,
+    }
+}
+
+/// Whether this PC's processor has a feature of CPU_FEATURES. None on a processor that isn't
+/// x86-64, where the x86 instruction sets don't apply the same way.
+pub fn pc_has(feature: &str) -> Option<bool> {
+    #[cfg(target_arch = "x86_64")]
+    {
+        return match feature {
+            "avx2" => Some(std::arch::is_x86_feature_detected!("avx2")),
+            _ => None,
+        };
+    }
+    #[allow(unreachable_code)]
+    {
+        let _ = feature;
+        None
+    }
+}
+
+/// The game's minimum and recommended PC for its page, as written, and its pills (pills_for), not
+/// yet checked (check_pills). `build_os` is the system the player's build is for (Windows for the
+/// Windows build through Proton): `yours` names the lines the launcher shows for it. None when the
+/// file gives no level, notes or anything for a pill.
 pub fn requirements(needs: &SystemNeeds, build_os: &str) -> Option<Requirements> {
     let notes = needs.notes.as_ref().map(|n| as_written(n, NOTES_MAX)).unwrap_or_default();
-    let mut out = Requirements { systems: vec![], yours: String::new(), notes, pc: YourPc::default() };
+    let pills = pills_for(needs, build_os);
+    let mut out = Requirements { systems: vec![], yours: String::new(), notes, pc: YourPc::default(), pills };
     let shared_min = level_lines(needs.minimum.as_ref(), None);
     let shared_rec = level_lines(needs.recommended.as_ref(), None);
     if !shared_min.is_empty() || !shared_rec.is_empty() {
@@ -273,7 +404,7 @@ pub fn requirements(needs: &SystemNeeds, build_os: &str) -> Option<Requirements>
     if out.systems.iter().any(|s| s.os == build_os) {
         out.yours = build_os.to_string();
     }
-    (!out.systems.is_empty() || !out.notes.is_empty()).then_some(out)
+    (!out.systems.is_empty() || !out.notes.is_empty() || !out.pills.is_empty()).then_some(out)
 }
 
 /// Values in `system` that don't read as a version, and graphics APIs it doesn't know: for the
@@ -322,6 +453,10 @@ pub fn level_notes(s: &SystemNeeds) -> Vec<String> {
                 continue;
             };
             for (k, v) in map {
+                if k.trim() == "cpu_features" {
+                    out.extend(feature_notes(&format!("{at}.{name}.cpu_features"), v));
+                    continue;
+                }
                 if !v.is_string() {
                     out.push(format!("{at}.{name}.{k} isn't text"));
                 }
@@ -329,6 +464,14 @@ pub fn level_notes(s: &SystemNeeds) -> Vec<String> {
         }
     }
     out
+}
+
+/// A `cpu_features` list that isn't one, and names in it the launcher doesn't check.
+fn feature_notes(at: &str, v: &Value) -> Vec<String> {
+    let Some(list) = v.as_array() else { return vec![format!("{at} isn't a list")] };
+    let known = CPU_FEATURES.join(", ");
+    let unknown = list.iter().filter(|n| !n.as_str().is_some_and(|n| CPU_FEATURES.contains(&n.trim().to_ascii_lowercase().as_str())));
+    unknown.map(|n| format!("{at}: {n} isn't checked (only {known})")).collect()
 }
 
 #[cfg(test)]
@@ -419,8 +562,8 @@ mod tests {
     #[test]
     fn nothing_declared_means_no_list() {
         assert!(requirements(&needs("{}"), "windows").is_none());
-        // Only today's versions and graphics API: those stay in Before you play, there's no list.
-        assert!(requirements(&needs(r#"{"windows":{"version":"10","graphics":{"vulkan":"1.3"}}}"#), "windows").is_none());
+        // Only a version or graphics for another system: nothing for this build.
+        assert!(requirements(&needs(r#"{"macos":{"version":"13","graphics":{"metal":"3"}}}"#), "windows").is_none());
         // Empty levels and empty values give nothing to show either.
         assert!(requirements(&needs(r#"{"minimum":{},"recommended":{"ram":""},"notes":""}"#), "windows").is_none());
     }
@@ -496,8 +639,8 @@ mod tests {
 
     #[test]
     fn values_that_arent_text_are_shown_as_written() {
-        let r = requirements(&needs(r#"{"minimum":{"ram":8,"cpu_features":["avx2","fma"]}}"#), "windows").unwrap();
-        assert_eq!(lines(&r.systems[0].minimum), [("ram", "8"), ("cpu_features", r#"["avx2","fma"]"#)]);
+        let r = requirements(&needs(r#"{"minimum":{"ram":8,"threads":[4]}}"#), "windows").unwrap();
+        assert_eq!(lines(&r.systems[0].minimum), [("ram", "8"), ("threads", "[4]")]);
     }
 
     #[test]
@@ -546,5 +689,101 @@ mod tests {
     #[test]
     fn a_key_of_the_projects_own_written_as_text_gets_no_note() {
         assert!(level_notes(&needs(r#"{"minimum":{"vram":"2 GB"},"windows":{"recommended":{"Visual C++":"2022"}}}"#)).is_empty());
+    }
+
+    fn pills(json: &str, os: &str) -> Vec<(&'static str, &'static str, String, String)> {
+        let r = requirements(&needs(json), os).unwrap();
+        r.pills.into_iter().map(|p| (p.row, p.level, p.what, p.version)).collect()
+    }
+    fn p(row: &'static str, level: &'static str, what: &str, version: &str) -> (&'static str, &'static str, String, String) {
+        (row, level, what.to_string(), version.to_string())
+    }
+
+    #[test]
+    fn cpu_features_are_pills_not_lines() {
+        let r = requirements(&needs(r#"{"minimum":{"cpu":"Intel 4th gen","cpu_features":["avx2"]}}"#), "windows").unwrap();
+        assert_eq!(lines(&r.systems[0].minimum), [("cpu", "Intel 4th gen")]);
+        assert_eq!(pills(r#"{"minimum":{"cpu_features":["AVX2"]}}"#, "windows"), [p("cpu", "minimum", "avx2", "")]);
+    }
+
+    #[test]
+    fn a_cpu_feature_the_launcher_doesnt_check_is_left_out() {
+        assert_eq!(pills(r#"{"minimum":{"cpu_features":["fma","avx2","avx2"]}}"#, "windows"), [p("cpu", "minimum", "avx2", "")]);
+    }
+
+    #[test]
+    fn a_recommended_cpu_feature_is_a_recommended_pill() {
+        assert_eq!(pills(r#"{"recommended":{"cpu_features":["avx2"]}}"#, "windows"), [p("cpu", "recommended", "avx2", "")]);
+    }
+
+    #[test]
+    fn a_systems_own_cpu_features_take_the_place_of_the_shared_ones() {
+        let json = r#"{"macos":{"minimum":{"cpu_features":[]}},"minimum":{"cpu_features":["avx2"]}}"#;
+        assert!(requirements(&needs(json), "macos").is_none());
+        assert_eq!(pills(json, "windows"), [p("cpu", "minimum", "avx2", "")]);
+    }
+
+    #[test]
+    fn the_builds_version_and_graphics_are_minimum_pills() {
+        let json = r#"{"windows":{"version":"10.0.19041","graphics":{"vulkan":"1.3","d3d12":"12_0"}},"linux":{"glibc":"2.35"}}"#;
+        assert_eq!(pills(json, "windows"), [p("os", "minimum", "windows", "10.0.19041"), p("gpu", "minimum", "d3d12", "12_0"), p("gpu", "minimum", "vulkan", "1.3")]);
+        assert_eq!(pills(json, "linux"), [p("os", "minimum", "glibc", "2.35")]);
+    }
+
+    #[test]
+    fn only_a_version_and_graphics_still_give_the_page_something() {
+        let r = requirements(&needs(r#"{"windows":{"version":"10","graphics":{"d3d11":"11_0"}}}"#), "windows").unwrap();
+        assert!(r.systems.is_empty());
+        assert_eq!(r.pills.len(), 2);
+    }
+
+    fn marks(json: &str, build_os: &str, pc: &PcFacts) -> Vec<(String, Option<bool>)> {
+        let mut r = requirements(&needs(json), build_os).unwrap();
+        check_pills(&mut r.pills, pc);
+        r.pills.into_iter().map(|p| (p.what, p.have)).collect()
+    }
+    const LAS: &str = r#"{"windows":{"version":"10.0.19041","graphics":{"vulkan":"1.3","d3d12":"12_0"}},"minimum":{"cpu_features":["avx2"]}}"#;
+
+    #[test]
+    fn an_old_pc_without_avx2_is_marked_missing_and_its_vulkan_had() {
+        let no_avx2 = |_: &str| Some(false);
+        let pc = PcFacts { os: "windows", os_version: Some("10.0.17763"), glibc: None, vulkan: Some(true), feature: &no_avx2 };
+        let want = [("windows", Some(false)), ("d3d12", None), ("vulkan", Some(true)), ("avx2", Some(false))];
+        assert_eq!(marks(LAS, "windows", &pc), want.map(|(w, h)| (w.to_string(), h)));
+    }
+
+    #[test]
+    fn a_new_pc_has_everything_it_can_tell() {
+        let has_avx2 = |_: &str| Some(true);
+        let pc = PcFacts { os: "windows", os_version: Some("10.0.26100"), glibc: None, vulkan: Some(true), feature: &has_avx2 };
+        let want = [("windows", Some(true)), ("d3d12", None), ("vulkan", Some(true)), ("avx2", Some(true))];
+        assert_eq!(marks(LAS, "windows", &pc), want.map(|(w, h)| (w.to_string(), h)));
+    }
+
+    #[test]
+    fn what_the_launcher_cant_tell_has_no_mark() {
+        let f = |_: &str| None;
+        let pc = PcFacts { os: "windows", os_version: None, glibc: None, vulkan: None, feature: &f };
+        assert!(marks(LAS, "windows", &pc).iter().all(|(_, h)| h.is_none()));
+    }
+
+    #[test]
+    fn a_windows_build_through_proton_gets_no_windows_mark() {
+        let f = |_: &str| Some(true);
+        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.39"), vulkan: Some(true), feature: &f };
+        assert_eq!(marks(r#"{"windows":{"version":"10"}}"#, "windows", &pc), [("windows".to_string(), None)]);
+    }
+
+    #[test]
+    fn an_old_glibc_is_marked_missing() {
+        let f = |_: &str| None;
+        let pc = PcFacts { os: "linux", os_version: None, glibc: Some("2.31"), vulkan: None, feature: &f };
+        assert_eq!(marks(r#"{"linux":{"glibc":"2.35"}}"#, "linux", &pc), [("glibc".to_string(), Some(false))]);
+    }
+
+    #[test]
+    fn the_developer_tools_name_cpu_features_the_launcher_doesnt_check() {
+        let notes = level_notes(&needs(r#"{"minimum":{"cpu_features":["avx2","fma"]},"windows":{"recommended":{"cpu_features":"avx2"}}}"#));
+        assert_eq!(notes, ["system.minimum.cpu_features: \"fma\" isn't checked (only avx2)", "system.windows.recommended.cpu_features isn't a list"]);
     }
 }

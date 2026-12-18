@@ -380,19 +380,34 @@ pub fn pc_check() -> PcCheck {
     {
         c.vcredist = Some(crate::win::has_vcredist());
         c.vcredist_old = crate::win::vcredist_version().filter(|&(a, b, _)| a == 14 && b < 44).map(|(a, b, d)| format!("{a}.{b}.{d}"));
-        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        c.vulkan = Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
         c.build_tools = Some(crate::win::has_build_tools());
         c.clang = Some(crate::win::has_clang());
         c.python = Some(crate::win::python_version().unwrap_or_default());
     }
+    c.vulkan = has_vulkan();
     #[cfg(target_os = "linux")]
     {
-        c.vulkan = Some(["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"].iter().any(|p| Path::new(p).exists()));
         c.vkbasalt = Some(crate::looks::vkbasalt_installed());
         c.proton = Some(crate::proton::runner().map(|r| r.name()).unwrap_or_default());
     }
     c
+}
+
+/// Whether a Vulkan driver is there (its loader library), on Windows and Linux; None elsewhere.
+/// Its version isn't known.
+pub fn has_vulkan() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        return Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let libs = ["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"];
+        return Some(libs.iter().any(|p| Path::new(p).exists()));
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
 #[cfg(test)]
