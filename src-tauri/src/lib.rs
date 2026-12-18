@@ -917,6 +917,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         args: prev.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
         auto_update: prev.as_ref().map(|p| p.auto_update).unwrap_or(false),
         rebuild_after_update: prev.as_ref().map(|p| p.rebuild_after_update).unwrap_or(false),
+        mods_auto: prev.as_ref().is_some_and(|p| p.mods_auto),
         local: false,
         look: prev.as_ref().map(|p| p.look.clone()).unwrap_or_default(),
         look_amount: prev.as_ref().map(|p| p.look_amount).unwrap_or(50),
@@ -3506,6 +3507,24 @@ impl Drop for Starting {
         STARTING.lock().unwrap().retain(|x| x != &self.0);
     }
 }
+/// Marks the game as on its way, or None when it's starting or running already. Refused while a
+/// mod goes in or comes out (an automatic update, say): that changes the files the game reads as it
+/// starts. Asked once the mark is on: a mod that takes its turn from now on sees it (mods_blocked),
+/// and one that took it already is seen here.
+fn mark_starting(st: &App, id: &str) -> Res<Option<Starting>> {
+    let starting = {
+        let mut s = STARTING.lock().unwrap();
+        if s.iter().any(|x| x == id) || st.running.lock().unwrap().contains_key(id) {
+            return Ok(None);
+        }
+        s.push(id.to_string());
+        Starting(id.to_string())
+    };
+    if mods_busy_under(id) {
+        return Err(Error::Msg(MODS_BUSY.into()));
+    }
+    Ok(Some(starting))
+}
 // Each start of a game has its own number. When it closes, it only tidies up after itself: Play
 // pressed again while the last one is still closing must not lose the new one.
 static RUNS: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
@@ -3706,14 +3725,7 @@ fn start_game_with_monitor_context(
     if let Some(why) = files_busy(&st, id) {
         return Err(Error::Msg(why.into()));
     }
-    let _starting = {
-        let mut s = STARTING.lock().unwrap();
-        if s.iter().any(|x| x == id) || st.running.lock().unwrap().contains_key(id) {
-            return Ok(());
-        }
-        s.push(id.to_string());
-        Starting(id.to_string())
-    };
+    let Some(_starting) = mark_starting(&st, id)? else { return Ok(()) };
     let g = in_plain_folder(&st, id)?;
     // Skip Easy Setup: the program the player picked (Game Executable), or else the release's own,
     // with its launch options. The setup file's command line is for its own program, so neither
@@ -6248,9 +6260,9 @@ pub(crate) fn player_sets_up(st: &App, id: &str) -> bool {
     }
 }
 
-/// The player's own launch options and automatic updates for a game.
+/// The player's own launch options and automatic updates for a game and its mods.
 #[tauri::command(async)]
-fn set_game_options(st: State<'_, App>, id: String, args: Option<String>, auto_update: Option<bool>, rebuild_after_update: Option<bool>) -> Res<Installed> {
+fn set_game_options(st: State<'_, App>, id: String, args: Option<String>, auto_update: Option<bool>, rebuild_after_update: Option<bool>, mods_auto: Option<bool>) -> Res<Installed> {
     let g = {
         let mut l = st.lib.lock().unwrap();
         let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
@@ -6266,6 +6278,9 @@ fn set_game_options(st: State<'_, App>, id: String, args: Option<String>, auto_u
         }
         if let Some(r) = rebuild_after_update {
             g.rebuild_after_update = r;
+        }
+        if let Some(m) = mods_auto {
+            g.mods_auto = m;
         }
         g.clone()
     };
@@ -10304,6 +10319,11 @@ fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
     }
     // A game in a recomp with several installs with the recomp, under the recomp's id.
     let recomp = recomp_of(st, id);
+    // Play was pressed and the game is on its way (STARTING holds the recomp's id).
+    let starting = STARTING.lock().unwrap().iter().any(|k| k == id || *k == recomp);
+    if starting {
+        return Some("Close the game first.");
+    }
     let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
     if installing || mods_setup_busy(id, &recomp) {
         return Some("Wait until the game finishes installing or setting up, then try again.");
@@ -15725,6 +15745,38 @@ mod tests {
         assert_eq!(mods_blocked(&st, "g"), Some(MOVING));
         drop(moving);
         assert_eq!(mods_blocked(&st, "g"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A library with one game, `id`, for the tests that mark it as starting: STARTING is shared by
+    /// every test, so each of those has a game of its own.
+    fn one_game_named(id: &str) -> (PathBuf, App) {
+        let d = std::env::temp_dir().join(format!("rl-starting-{id}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut lib = Library::default();
+        lib.installed.insert(id.into(), Installed { id: id.into(), name: "G".into(), path: d.join(id), local: true, ..Default::default() });
+        (d.clone(), app_in(&d, lib))
+    }
+
+    #[tokio::test]
+    async fn play_waits_while_a_mod_of_the_game_goes_in() {
+        let (d, st) = one_game_named("play-mod-busy");
+        let turn = mod_turn("play-mod-busy").await;
+        let Err(Error::Msg(why)) = mark_starting(&st, "play-mod-busy") else { panic!("Play wasn't refused") };
+        assert_eq!(why, MODS_BUSY);
+        assert!(!STARTING.lock().unwrap().iter().any(|x| x == "play-mod-busy"));
+        drop(turn);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_games_mods_wait_while_it_starts() {
+        let (d, st) = one_game_named("mods-wait-start");
+        let starting = mark_starting(&st, "mods-wait-start").unwrap().unwrap();
+        assert_eq!(mods_blocked(&st, "mods-wait-start"), Some("Close the game first."));
+        drop(starting);
+        assert_eq!(mods_blocked(&st, "mods-wait-start"), None);
         let _ = std::fs::remove_dir_all(&d);
     }
 
