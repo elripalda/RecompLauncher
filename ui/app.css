@@ -3702,3 +3702,7 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}
 .sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+/* Also needs: what the game needs from the PC besides the table, as Ready to Play listed it. */
+.sr-also{margin-top:18px}
+.sr-also h4{margin:0;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.sr-also h4+.set-row{padding-top:10px}

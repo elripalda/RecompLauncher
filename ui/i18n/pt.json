@@ -4227,5 +4227,6 @@
  "Graphics card": "Placa gráfica",
  "Memory": "Memória",
  "{size} free on {drive}": "{size} livres em {drive}",
- "Not stated by the developer": "Não indicado pelo programador"
+ "Not stated by the developer": "Não indicado pelo programador",
+ "Also needs": "Também precisa de"
 }

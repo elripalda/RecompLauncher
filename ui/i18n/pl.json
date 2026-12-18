@@ -4227,5 +4227,6 @@
  "Graphics card": "Karta graficzna",
  "Memory": "Pamięć RAM",
  "{size} free on {drive}": "{size} wolnego miejsca na {drive}",
- "Not stated by the developer": "Twórca tego nie podał"
+ "Not stated by the developer": "Twórca tego nie podał",
+ "Also needs": "Wymaga też"
 }

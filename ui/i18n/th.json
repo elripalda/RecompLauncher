@@ -4227,5 +4227,6 @@
  "Graphics card": "การ์ดจอ",
  "Memory": "หน่วยความจำ",
  "{size} free on {drive}": "ว่าง {size} บน {drive}",
- "Not stated by the developer": "ผู้พัฒนาไม่ได้ระบุ"
+ "Not stated by the developer": "ผู้พัฒนาไม่ได้ระบุ",
+ "Also needs": "ต้องมีเพิ่มเติม"
 }

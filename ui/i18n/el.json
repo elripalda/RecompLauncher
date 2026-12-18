@@ -3976,5 +3976,6 @@
  "Graphics card": "Κάρτα γραφικών",
  "Memory": "Μνήμη",
  "{size} free on {drive}": "{size} ελεύθερα στο {drive}",
- "Not stated by the developer": "Δεν το αναφέρει ο δημιουργός"
+ "Not stated by the developer": "Δεν το αναφέρει ο δημιουργός",
+ "Also needs": "Χρειάζεται επίσης"
 }

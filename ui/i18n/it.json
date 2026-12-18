@@ -4227,5 +4227,6 @@
  "Graphics card": "Scheda video",
  "Memory": "Memoria",
  "{size} free on {drive}": "{size} liberi su {drive}",
- "Not stated by the developer": "Non indicato dallo sviluppatore"
+ "Not stated by the developer": "Non indicato dallo sviluppatore",
+ "Also needs": "Serve anche"
 }

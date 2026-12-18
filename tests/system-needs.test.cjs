@@ -45,6 +45,28 @@ test('a Windows build through Proton on Linux shows no Windows version row', () 
   assert.deepEqual(rowsFor('linux')({ system: { version: '11' } }, {}), []);
 });
 
+test('an OS line the table already shows is left out when this PC is new enough', () => {
+  const su = { system: { version: '10' }, system_old: [] };
+  assert.deepEqual(rowsFor('windows')(su, { os_version: '10.0.22631' }, { os: true }), []);
+});
+
+test('an OS line the table already shows stays when this PC is older, with its warning', () => {
+  const su = { system: { glibc: '2.35' }, system_old: [{ what: 'glibc', want: '2.35', have: '2.31' }] };
+  const [row] = rowsFor('linux')(su, { glibc: '2.31' }, { os: true });
+  assert.equal(row.v, false);
+});
+
+test("a graphics API the table's Graphics card line names is left out", () => {
+  const su = { system: { graphics: { vulkan: '1.3', d3d12: '12_0' } } };
+  const rows = rowsFor('windows')(su, {}, { gpu: 'Any card with Vulkan 1.3' });
+  assert.deepEqual(rows.map((r) => r.k), ['Graphics: Direct3D 12 12_0']);
+});
+
+test('Also needs has no Room on the drive row: the table shows the free space', () => {
+  assert.doesNotMatch(fn(app, 'alsoNeedsRows'), /Room on the drive/);
+  assert.doesNotMatch(app, /t\('Room on the drive'\)/);
+});
+
 test('no system part, no rows', () => {
   assert.deepEqual(rowsFor('linux')({}, {}), []);
   assert.deepEqual(rowsFor('linux')(undefined, {}), []);
@@ -56,8 +78,11 @@ test('starting on an older PC says what it needs and what the PC has', () => {
 });
 
 test('the rows are in the list both views show, and the start message has one listener', () => {
-  assert.match(fn(app, 'readyRows'), /rows\.push\(\.\.\.systemRows\(su, pc\)\);/);
-  assert.match(tv, /const checks = readyRows\(a\);/);
+  // Under System requirements (Also needs), on the desktop card and in Big Picture's block.
+  assert.match(fn(app, 'alsoNeedsRows'), /rows\.push\(\.\.\.systemRows\(S\.setup\[a\.id\], pc, cover\)\);/);
+  assert.doesNotMatch(fn(app, 'readyRows'), /systemRows/);
+  assert.match(fn(app, 'sysReqCard'), /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);
+  assert.match(tv, /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);
   assert.match(app, /T\.event\.listen\('system-old', /);
   assert.doesNotMatch(tv, /listen\('system-old'/);
 });

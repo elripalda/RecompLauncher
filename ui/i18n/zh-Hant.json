@@ -4227,5 +4227,6 @@
  "Graphics card": "顯示卡",
  "Memory": "記憶體",
  "{size} free on {drive}": "{drive} 上可用 {size}",
- "Not stated by the developer": "開發者未註明"
+ "Not stated by the developer": "開發者未註明",
+ "Also needs": "另外需要"
 }

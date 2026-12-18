@@ -4227,5 +4227,6 @@
  "Graphics card": "Ekran kartı",
  "Memory": "Bellek",
  "{size} free on {drive}": "{drive} üzerinde {size} boş",
- "Not stated by the developer": "Geliştirici belirtmemiş"
+ "Not stated by the developer": "Geliştirici belirtmemiş",
+ "Also needs": "Ayrıca gerekenler"
 }

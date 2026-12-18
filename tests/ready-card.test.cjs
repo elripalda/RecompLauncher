@@ -84,7 +84,7 @@ function card({ owned, su, library = {} }) {
     missLine: () => '', otherFileRows: () => [], systemRows: () => [], copyGoneText: () => '',
   });
   const okMark = app.match(/^const okMark = [^]*?\);$/m)[0];
-  vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + ['copyState', 'readyRows', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
+  vm.runInContext(line('feedsCopy') + '\n' + okMark + '\n' + line('checkRow') + '\n' + ['copyState', 'readyRows', 'readyCard'].map((n) => fn(app, n)).join('\n') + '\nthis.readyRows = readyRows; this.readyCard = readyCard;', c);
   const a = { id: 'sky', name: 'Sky' };
   return { rows: Array.from(c.readyRows(a)), html: c.readyCard(a) };
 }

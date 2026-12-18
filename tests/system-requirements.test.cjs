@@ -6,8 +6,9 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js'), appCss = read('app.css'), tvCss = read('tv.css');
 
 // The System requirements card out of app.js, with the core's answer (system_requirements) given
-// as already read. Other calls (install_room) are counted and answered with `room`.
-function load(answer, room = null) {
+// as already read. Other calls (install_room) are counted and answered with `room`. `also` stands in
+// for alsoNeedsRows (tested in system-needs.test.cjs), and `cover` keeps what the card passed it.
+function load(answer, room = null, also = []) {
   const start = app.indexOf('S.sysreq = {};');
   const end = app.indexOf('const parseSize');
   assert.ok(start >= 0 && end > start);
@@ -17,12 +18,15 @@ function load(answer, room = null) {
   const fmtB = (b) => `${Math.round(b / 1073741824)} GB`;
   const calls = [];
   const invoke = (cmd) => { calls.push(cmd); return Promise.resolve(room); };
-  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
-    `${app.slice(start, end)} return { sysReqCard, sysReqTable };`);
+  const seen = {};
+  const alsoNeedsRows = (a, cover) => { seen.cover = cover; return also; };
+  const okMark = (v) => `<i class="mark" data-v="${v}"></i>`;
+  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame', 'alsoNeedsRows', 'okMark',
+    `${app.slice(start, end)} return { sysReqCard, sysReqTable, sysReqCover };`);
   const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
-    invoke, () => {});
+    invoke, () => {}, alsoNeedsRows, okMark);
   S.sysreq['g@'] = answer;
-  return Object.assign(out, { S, calls });
+  return Object.assign(out, { S, calls, seen });
 }
 const line = (key, text) => ({ key, text });
 const pc = { os: 'Windows 11 Pro 23H2', cpu: 'Intel Core i7-12700K', gpu: 'NVIDIA GeForce RTX 3070', ram_gb: 16 };
@@ -135,6 +139,49 @@ test('a value keeps its whole text as a tooltip, since a long one is cut short o
 test('notes go under the table', () => {
   const r = { systems: [shared([line('ram', '8 GB')])], yours: '', notes: 'Tested on a Steam Deck.', pc: {} };
   assert.match(load(r).sysReqCard({ id: 'g' }), /<p class="sr-notes" dir="auto">Tested on a Steam Deck.<\/p><\/div>$/);
+});
+
+const vcRow = { k: 'Visual C++ runtime', v: false, d: 'Almost every Windows recomp needs it', fix: '<button type="button" class="btn sm main" data-act="vcredist">Get it</button>' };
+
+test('a game that declares nothing but needs the Visual C++ runtime still has the card, with only the list', () => {
+  const html = load(null, null, [vcRow]).sysReqCard({ id: 'g' });
+  assert.match(html, /<h4>Also needs<\/h4>/);
+  assert.doesNotMatch(html, /sr-grid|sr-os/);
+});
+
+test('an Also needs row keeps its state and its button', () => {
+  const html = load(null, null, [vcRow]).sysReqCard({ id: 'g' });
+  assert.match(html, /<b>Visual C\+\+ runtime<\/b><span>Almost every Windows recomp needs it<\/span><\/div><div class="acts"><button[^>]*data-act="vcredist">Get it<\/button><\/div>/);
+});
+
+test('a row that is fine gets its tick, with no button', () => {
+  const html = load(null, null, [{ k: 'Graphics (Vulkan)', v: true, d: 'Your graphics driver has it', fix: '' }]).sysReqCard({ id: 'g' });
+  assert.match(html, /<div class="acts"><i class="mark" data-v="true"><\/i><\/div>/);
+});
+
+test('the list goes under the table and the notes', () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', notes: 'Note.', pc: {} };
+  const html = load(r, null, [vcRow]).sysReqCard({ id: 'g' });
+  assert.ok(html.indexOf('sr-grid') < html.indexOf('sr-notes'));
+  assert.ok(html.indexOf('sr-notes') < html.indexOf('sr-also'));
+});
+
+test('the list is told what the table already shows', () => {
+  const r = { systems: [shared([line('os', 'Windows 10'), line('gpu', 'Vulkan 1.3 card')])], yours: '', pc: {} };
+  const card = load(r);
+  card.sysReqCard({ id: 'g' });
+  assert.deepEqual({ ...card.seen.cover }, { os: true, gpu: 'Vulkan 1.3 card' });
+});
+
+test('with no table the list is told nothing is covered', () => {
+  const card = load(null, null, [vcRow]);
+  card.sysReqCard({ id: 'g' });
+  assert.deepEqual({ ...card.seen.cover }, {});
+});
+
+test('Big Picture lists the same rows under its table', () => {
+  assert.match(tv, /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);
+  assert.match(tv, /<div class="tv-sr-also"><h4>/);
 });
 
 test('Big Picture shows the same table', () => {

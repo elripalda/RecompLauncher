@@ -1904,8 +1904,8 @@ const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg 
   : v === null ? `<span class="mark maybe" title="${esc(t('Not sure'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Not sure'))}"><path d="M7 12h10"/></svg></span>`
     : `<span class="mark no" title="${esc(t('Missing'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Missing'))}"><path d="M12 7v6M12 17h.01"/></svg></span>`);
 
-// Before playing: is everything this recomp needs here? Your copy of the game, the graphics
-// driver, the processor, the Windows runtime, and room on the drive.
+// Before playing: are the game's own files here? Your copy of the game and its other files. What
+// it needs from the PC is under System requirements (alsoNeedsRows).
 // Everything found for a game (its discs, update and extra content), loaded once per scan.
 async function loadCopies(id) {
   S.copyFiles = S.copyFiles || {};
@@ -1952,7 +1952,7 @@ function cutRow() {
   return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: '' };
 }
 function readyRows(a) {
-  const id = a.id, g = S.library[id], pc = S.pc || {}, rows = [];
+  const id = a.id, g = S.library[id], rows = [];
   const own = S.owned[id], su = S.setup[id];
   // A self-managed install doesn't need the player's copy or its update: Play just starts their
   // executable.
@@ -1981,10 +1981,20 @@ function readyRows(a) {
   }
   if (su && su.needs && askCopy) rows.push(...otherFileRows(su));
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
+  return rows;
+}
+// What the game needs from the PC besides its own files, for the System requirements card's "Also
+// needs" list (Ready to Play keeps only the game's files): what its build says it needs
+// (systemRows), the graphics driver, the processor, and what its setup or the game installs on
+// Windows. Each row as Ready to Play had it: its state, and its button while something's missing.
+// `cover` is what the card's table already says (sysReqCover), so a line isn't shown twice. Room
+// on the drive isn't here: the table's Storage row has this PC's free space beside it.
+function alsoNeedsRows(a, cover) {
+  const pc = S.pc || {}, rows = [];
   // Android: what a PC needs for a game (its graphics driver, processor, runtimes, drive) says
   // nothing about a phone. Android itself refuses an app the device can't run.
   if (S.os === 'android') return rows;
-  rows.push(...systemRows(su, pc));
+  rows.push(...systemRows(S.setup[a.id], pc, cover));
   if (pc.vulkan != null) rows.push({ k: t('Graphics (Vulkan)'), v: pc.vulkan, d: pc.vulkan ? t('Your graphics driver has it') : t('Update your graphics driver to get it'), fix: pc.vulkan ? '' : `<button type="button" class="btn sm" data-act="url" data-url="https://www.vulkan.org/tools#download-these-essential-development-tools">${esc(t('How'))}</button>` });
   // Only when its listing asks for AVX2: guessing it from the console showed a red X on recomps
   // that run on AVX alone.
@@ -1997,11 +2007,6 @@ function readyRows(a) {
   if (needs.has('clang') && pc.clang != null) rows.push({ k: t('Clang'), v: pc.clang, d: pc.clang ? t('Installed') : t('In the Visual Studio Installer, tick "C++ Clang tools for Windows" under Individual components'), fix: pc.clang ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://learn.microsoft.com/cpp/build/clang-support-msbuild">${esc(t('How'))}</button>` });
   if (needs.has('python') && pc.python != null) { const v = pc.python || '', ok = /^3\.(1\d|[2-9]\d)/.test(v); rows.push({ k: t('Python 3.10 or newer'), v: ok, d: ok ? tf('Python {version}', { version: v }) : v ? tf('Python {version} is too old', { version: v }) : t('Its setup runs Python scripts'), fix: ok ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://www.python.org/downloads/windows/">${esc(t('Get it'))}</button>` }); }
   if (pc.vcredist != null) { const old = pc.vcredist && pc.vcredist_old; rows.push({ k: t('Visual C++ runtime'), v: pc.vcredist && !old, d: old ? tf('Out of date ({version}). Newer recomps need a newer one.', { version: pc.vcredist_old }) : pc.vcredist ? t('Installed') : t('Almost every Windows recomp needs it'), fix: pc.vcredist && !old ? '' : `<button type="button" class="btn sm main" data-act="vcredist">${esc(old ? t('Update It') : t('Get it'))}</button>` }); }
-  if (!g && a.size) {
-    const lib = (S.libs || []).find((l) => l.default);
-    const need = (a.requires && Number(a.requires.disk_gb) > 0 ? Number(a.requires.disk_gb) * 1073741824 : 0) || parseSize(a.size) * 3;
-    if (lib && lib.free != null && need) rows.push({ k: t('Room on the drive'), v: lib.free > need, d: tf('{free} free in {path}', { free: fmtB(lib.free), path: lib.path }), fix: '' });
-  }
   return rows;
 }
 // The graphics APIs `system.*.graphics` names, as players know them.
@@ -2009,18 +2014,28 @@ const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12
 // What the installed build says it needs from the PC (`system` in its recomplauncher.json). The
 // system's version and glibc are checked (in red when this PC is older; the game still starts);
 // the graphics API is only shown. Nothing when the PC can't tell its own version.
-function systemRows(su, pc) {
+// `cover` (sysReqCover) is what the System requirements table already shows, so nothing is said
+// twice: the system and glibc lines are left out when the table has an Operating system row and
+// this PC isn't older (the row plus Your PC say it all; a PC that is older still gets its
+// warning, which the table never gives), and a graphics API line is left out when the table's
+// Graphics card row names that API.
+function systemRows(su, pc, cover = {}) {
   const need = su && su.system;
   if (!need) return [];
   const old = (what) => (su.system_old || []).find((o) => o.what === what);
   const rows = [];
-  const row = (label, have, o) => rows.push({ k: tf('{what} or newer', { what: label }), v: have ? !o : null,
-    d: o ? tf('This PC has {version}. The game may not start.', { version: o.have }) : have ? tf('This PC has {version}', { version: have }) : '', fix: '' });
+  const row = (label, have, o) => {
+    if (cover.os && !o) return;
+    rows.push({ k: tf('{what} or newer', { what: label }), v: have ? !o : null,
+      d: o ? tf('This PC has {version}. The game may not start.', { version: o.have }) : have ? tf('This PC has {version}', { version: have }) : '', fix: '' });
+  };
   const osName = { windows: 'Windows', macos: 'macOS' }[S.os];
   if (need.version && osName) row(`${osName} ${need.version}`, pc.os_version, old(S.os));
   if (need.glibc && S.os === 'linux') row(`glibc ${need.glibc}`, pc.glibc, old('glibc'));
   for (const [api, version] of Object.entries(need.graphics || {})) {
-    rows.push({ k: tf('Graphics: {api} {version}', { api: GRAPHICS_NAMES[api] || api, version }), v: null, d: t('Your graphics card and its driver need to support it'), fix: '' });
+    const name = GRAPHICS_NAMES[api] || api;
+    if ((cover.gpu || '').toLowerCase().includes(name.toLowerCase())) continue;
+    rows.push({ k: tf('Graphics: {api} {version}', { api: name, version }), v: null, d: t('Your graphics card and its driver need to support it'), fix: '' });
   }
   return rows;
 }
@@ -2107,28 +2122,42 @@ function sysReqGrid(tb, cls) {
   }).join('');
   return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
 }
-// The desktop game page's card, above Reviews. Nothing at all for a game that gives nothing for
-// this player's system.
+// What the table already shows, for systemRows not to say it twice: whether it has an Operating
+// system row, and the text of its Graphics card row.
+function sysReqCover(tb) {
+  if (!tb) return {};
+  const lines = tb.sys.minimum.concat(tb.sys.recommended);
+  return { os: lines.some((l) => l.key === 'os'), gpu: lines.filter((l) => l.key === 'gpu').map((l) => l.text).join(' ') };
+}
+// One row of Ready to Play or of Also needs: its name and state, and its button while it's missing.
+const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
+// The desktop game page's card, above Reviews: the table for this player's system, the project's
+// notes, and what the game also needs from the PC (alsoNeedsRows). Shown when it has the table or
+// the list, so a game that declares no minimum but needs the Visual C++ runtime still has it.
 function sysReqCard(a) {
   const redraw = () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); };
   const r = sysReqOf(a.id, redraw);
-  if (!r) return '';
-  const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
-  if (!tb && !r.notes) return '';
-  const forOs = r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
-  const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
-  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}</div>`;
+  const tb = r ? sysReqTable(r, sysRoomOf(a.id, redraw)) : null;
+  const also = alsoNeedsRows(a, sysReqCover(tb));
+  const notesText = r ? r.notes : '';
+  if (!tb && !notesText && !also.length) return '';
+  const forOs = tb && r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
+  const notes = notesText ? `<p class="sr-notes" dir="auto">${esc(notesText)}</p>` : '';
+  const list = also.length ? `<div class="sr-also"><h4>${esc(t('Also needs'))}</h4>${also.map(checkRow).join('')}</div>` : '';
+  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}${list}</div>`;
 }
 const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|GB)/i); return m ? parseFloat(m[1]) * { KB: 1024, MB: 1048576, GB: 1073741824 }[m[2].toUpperCase()] : 0; };
 
 function readyCard(a) {
+  // Only the game's own files: what it needs from the PC is under System requirements. A game with
+  // no files to ask for has no card.
   const rows = readyRows(a);
   if (!rows.length) return '';
   // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
   // it), unless it's a copy found on this PC.
   const bad = rows.filter((r) => r.v === false || r.todo).length;
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
-    ${rows.map((r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`).join('')}</div>`;
+    ${rows.map(checkRow).join('')}</div>`;
 }
 
 // Play time from the sessions the launcher counted, on every PC of the account when signed in:
@@ -3581,13 +3610,14 @@ function gameRail(a) {
   ].filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
   // Who made it is under the title; adding it somewhere, its project page and reporting are in the
-  // "…" menu. Overview has what it needs to play, and what the launcher can do for it.
-  const overview = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  // The facts come first, then what the recomp adds (Overview), then the rest.
+  // "…" menu. On Overview the column opens on whether its files are here (Ready to Play) and what
+  // the launcher can do for it (Launcher Support, with the site's card between them), then the
+  // facts and what the recomp adds.
+  const lead = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
   const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
-  return `<div class="stack"><div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+  return `<div class="stack">${lead}<div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
-    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}${overview}
+    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}
     </div>`;
 }
 // The recomp's README from its GitHub or its Forgejo server, folded away under its heading until

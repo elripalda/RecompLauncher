@@ -4227,5 +4227,6 @@
  "Graphics card": "Відеокарта",
  "Memory": "Оперативна пам’ять",
  "{size} free on {drive}": "{size} вільно на {drive}",
- "Not stated by the developer": "Розробник не вказав"
+ "Not stated by the developer": "Розробник не вказав",
+ "Also needs": "Також потрібно"
 }

@@ -4227,5 +4227,6 @@
  "Graphics card": "بطاقة الرسومات",
  "Memory": "الذاكرة",
  "{size} free on {drive}": "{size} متاحة على {drive}",
- "Not stated by the developer": "لم يذكره المطوّر"
+ "Not stated by the developer": "لم يذكره المطوّر",
+ "Also needs": "يحتاج أيضًا"
 }
