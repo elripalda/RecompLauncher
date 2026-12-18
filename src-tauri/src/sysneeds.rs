@@ -395,8 +395,9 @@ pub fn requirements(needs: &SystemNeeds, build_os: &str) -> Option<Requirements>
         let Some(part) = part.as_ref().filter(|p| p.minimum.is_some() || p.recommended.is_some()) else { continue };
         let minimum = level_lines(needs.minimum.as_ref(), part.minimum.as_ref());
         let recommended = level_lines(needs.recommended.as_ref(), part.recommended.as_ref());
+        // Kept when it empties the shared lines: a system that blanks them needs none of them.
         let same = minimum == shared_min && recommended == shared_rec;
-        if same || (minimum.is_empty() && recommended.is_empty()) {
+        if same {
             continue;
         }
         out.systems.push(SystemReqs { os: os.to_string(), minimum, recommended });
@@ -604,7 +605,7 @@ mod tests {
 
     #[test]
     fn the_windows_build_through_proton_gets_the_windows_lines() {
-        // On Linux with only a Windows build, the core asks for "windows" (catalog_build_os).
+        // On Linux with only a Windows build, the core asks for "windows" (os_for).
         let n = needs(r#"{"windows":{"minimum":{"os":"Windows 10"}},"linux":{"minimum":{"os":"SteamOS"}}}"#);
         let r = requirements(&n, "windows").unwrap();
         let yours = r.systems.iter().find(|s| s.os == r.yours).unwrap();
@@ -617,6 +618,14 @@ mod tests {
         let n = needs(r#"{"macos":{"minimum":{"cpu":"Apple M1"}}}"#);
         let r = requirements(&n, "windows").unwrap();
         assert!(!r.systems.iter().any(|s| s.os == r.yours));
+    }
+
+    #[test]
+    fn a_system_that_blanks_the_shared_lines_shows_none_of_them() {
+        let n = needs(r#"{"minimum":{"cpu":"Intel"},"macos":{"minimum":{"cpu":""}}}"#);
+        let r = requirements(&n, "macos").unwrap();
+        let yours = r.systems.iter().find(|s| s.os == r.yours).unwrap();
+        assert!(yours.minimum.is_empty());
     }
 
     #[test]

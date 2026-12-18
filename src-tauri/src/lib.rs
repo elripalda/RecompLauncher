@@ -7634,20 +7634,33 @@ fn system_needs(p: &profile::Profile, g: &Installed) -> Option<(sysneeds::OsNeed
 /// file gives none, and on Android (a PC's needs say nothing about a phone).
 #[tauri::command(async)]
 fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requirements> {
-    if assets::os_now() == "android" {
+    if cfg!(target_os = "android") {
         return None;
     }
     // One game of a recomp that carries several: the recomp's file says it for all of them.
     let id = games::split(&id).map(|(recomp, _)| recomp.to_string()).unwrap_or(id);
     let installed = st.lib.lock().unwrap().installed.get(&id).cloned();
     let mut req = match installed {
-        Some(g) => sysneeds::requirements(&profile_of(&st, &id, &g)?.system?, build_os(&g))?,
+        Some(g) => {
+            let p = profile_of(&st, &id, &g)?;
+            // Only the developer's word: not a `system` from the profile we keep for a recomp.
+            let ours = p.origin == profile::Origin::Ours || p.ours_parts.iter().any(|k| k == "system");
+            if ours {
+                return None;
+            }
+            sysneeds::requirements(&p.system?, build_os(&g))?
+        }
         None => {
             let cat = cached_catalog(&st);
             let entry = catalog::app(&cat, &id)?;
-            let os = catalog_build_os(entry);
-            // The file of the release the catalog lists: the one an install would get.
+            // The build Install would get, Proton setting and all.
+            let os = os_for(&st, entry, &id);
+            // The file of the release the catalog lists: the one an install would get, read only
+            // in a format this launcher reads, as it would be once installed.
             let file = profile::catalog_file_at(entry, "", os)?.file;
+            if file.get("format").and_then(Value::as_u64) != Some(1) {
+                return None;
+            }
             let needs: sysneeds::SystemNeeds = serde_json::from_value(file.get("system")?.clone()).ok()?;
             sysneeds::requirements(&needs, os)?
         }
@@ -7688,17 +7701,6 @@ fn install_room(st: State<'_, App>, id: String) -> Option<Room> {
     };
     let free = manage::free_space(&place)?;
     Some(Room { free, drive: manage::drive_of(&place) })
-}
-
-/// The system whose build an install would get: this PC's own, or on Linux the Windows build
-/// through Proton when the catalog lists none for Linux.
-fn catalog_build_os(entry: &Value) -> &'static str {
-    let here = assets::os_now();
-    let listed: Vec<&str> = entry.get("systems").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    if here == "linux" && listed.contains(&"windows") && !listed.contains(&"linux") {
-        return "windows";
-    }
-    here
 }
 
 /// Free Up Space: the player's files go to the Recycle Bin (the trash on Linux and macOS), once

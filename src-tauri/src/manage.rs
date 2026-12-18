@@ -42,6 +42,8 @@ fn mount_point(p: &Path) -> Option<PathBuf> {
     while !here.exists() {
         here = here.parent()?.to_path_buf();
     }
+    // A library folder can be a link to another drive (an SD card): go up from where it points.
+    here = fs::canonicalize(&here).ok()?;
     let dev = fs::metadata(&here).ok()?.dev();
     while let Some(up) = here.parent() {
         let same = fs::metadata(up).is_ok_and(|m| m.dev() == dev);
