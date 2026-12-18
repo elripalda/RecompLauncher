@@ -1497,11 +1497,13 @@ function tileBasedOn(a, conShown) {
 function conPopShow(line) {
   let pop = document.getElementById('con-pop');
   const tip = line && line.querySelector('.con-tip');
-  if (!tip) { if (pop) pop.remove(); return; }
+  // A focused tile scrolled off the screen closes its list, and opens it again when it's back.
+  const r = tip ? line.getBoundingClientRect() : null;
+  const off = !r || r.bottom < 0 || r.top > innerHeight;
+  if (off) { if (pop) pop.remove(); return; }
   if (!pop) { pop = document.createElement('div'); pop.id = 'con-pop'; pop.className = 'con-pop'; pop.setAttribute('role', 'tooltip'); }
   pop.innerHTML = tip.innerHTML;
   document.body.append(pop);
-  const r = line.getBoundingClientRect();
   pop.style.left = Math.max(8, r.left - 6) + 'px';
   pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
 }
@@ -1510,7 +1512,8 @@ function focusedConLine() {
   const b = document.activeElement && document.activeElement.closest && document.activeElement.closest('.tile-b');
   return b && b.querySelector('.con-line.has-tip');
 }
-document.addEventListener('mouseover', (e) => conPopShow(e.target.closest && e.target.closest('.tile .con-line.has-tip')));
+// Off a tile's line, the focused tile (if any) keeps its list.
+document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest('.tile .con-line.has-tip')) || focusedConLine()));
 document.addEventListener('focusin', () => conPopShow(focusedConLine()));
 // Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
 // focuses a tile before it scrolls the tile into view).
