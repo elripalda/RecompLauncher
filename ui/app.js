@@ -5311,10 +5311,18 @@ async function loadMods(id, force) {
 // Which of a game's installed mods have a newer version, by `full` ({ version, file }). Asked once
 // per game and kept, so drawing the page never asks again; `force` after an update or the game
 // update check. The core keeps the stores' answers for an hour (Thunderstore) or six (GameBanana).
+const modUpdAsk = {};
 async function loadModUpdates(id, force) {
   if (!force && S.modUpd[id] !== undefined) return;
   if (!S.modUpd[id]) S.modUpd[id] = {};
-  try { S.modUpd[id] = (await invoke('mods_updates', { id })) || {}; } catch (e) { return; }
+  // Only the newest answer counts: one that asked before an update and answers after it would
+  // bring that mod's Update button back.
+  const ask = (modUpdAsk[id] || 0) + 1;
+  modUpdAsk[id] = ask;
+  let got;
+  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { return; }
+  if (modUpdAsk[id] !== ask) return;
+  S.modUpd[id] = got;
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
@@ -5329,6 +5337,11 @@ function modsBlocked(id) {
   if (S.running.has(id)) return t('Close the game first.');
   if (S.jobs[rid] || setup[id] || setup[rid]) return t('Wait until the game finishes installing or setting up, then try again.');
   return '';
+}
+// A mod of the game is going in, being updated or coming out. Update waits: removing one mod can
+// take out another, and that one's update would put it back as one the player picked.
+function modsBusyHere(id) {
+  return ((S.mods[id] || {}).installed || []).some((x) => modBusy[x.full]);
 }
 async function loadModList(id) {
   if (S.modList[id]) return;
@@ -5345,6 +5358,8 @@ async function installMod(id, full) {
   catch (e) { fail(e); }
   delete modBusy[full];
   await loadMods(id, true);
+  // A mod installed again from Browse is the newest: an answer from before it went in is out of date.
+  loadModUpdates(id, true);
 }
 async function removeMod(id, full) {
   modBusy[full] = 'out';
@@ -5357,6 +5372,7 @@ async function removeMod(id, full) {
   } catch (e) { fail(e); }
   delete modBusy[full];
   await loadMods(id, true);
+  loadModUpdates(id, true);
 }
 // Update an installed mod. One another mod needs asks first. A GameBanana mod with one newer file
 // installs it; with more, its files show (its window, or a list in Big Picture) so the player picks.
@@ -5364,7 +5380,7 @@ async function removeMod(id, full) {
 async function updateMod(id, full) {
   const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full);
   const up = (S.modUpd[id] || {})[full];
-  if (!rec || !up || modBusy[full]) return;
+  if (!rec || !up || modsBusyHere(id)) return;
   // Big Picture's Update can be picked while the game runs: say why nothing happens.
   const why = modsBlocked(id);
   if (why) return toast(why, true);
@@ -5471,7 +5487,7 @@ function modsYours(id, m, inst, src, btn) {
   // installs or sets up, Update can't be pressed and its tip says why.
   const why = modsBlocked(id);
   const newNote = (x) => (modNewer(id, x.full) ? ` · <em class="mod-new">${esc(tf('{v} is out', { v: modNewer(id, x.full) }))}</em>` : '');
-  const upBtn = (x) => (modNewer(id, x.full) && !modBusy[x.full] ? `<button type="button" class="btn sm main" data-act="mod-update" data-id="${esc(id)}" data-full="${esc(x.full)}"${why ? ` disabled title="${esc(why)}"` : ''}>${esc(t('Update'))}</button>` : '');
+  const upBtn = (x) => (modNewer(id, x.full) && !modsBusyHere(id) ? `<button type="button" class="btn sm main" data-act="mod-update" data-id="${esc(id)}" data-full="${esc(x.full)}"${why ? ` disabled title="${esc(why)}"` : ''}>${esc(t('Update'))}</button>` : '');
   const row = (r) => `<div class="set-row mod-row${r.by ? ' mod-sub' : ''}"><div class="mod-left">${modPic(r.x.needed ? '' : r.x.icon)}<div class="k"><b data-raw>${esc(r.x.name)}</b><span>${esc(modLine(r))}${newNote(r.x)}</span></div></div><div class="mod-acts">${upBtn(r.x)}${btn({ full: r.x.full, name: r.x.name })}</div></div>`;
   const hand = (f) => `<div class="set-row mod-row"><div class="mod-left">${modPic('')}<div class="k"><b data-raw>${esc(f)}</b><span>${esc(t('Added by hand'))}</span></div></div></div>`;
   const rows = modsInOrder(m).map(row).join('') + (m.others || []).map(hand).join('');

@@ -37,7 +37,7 @@ async function update(full, { S = state(), answer = true, install = async () => 
     gbInstallFile: async (...a) => { did.gb.push(a); },
     gbOpen: (...a) => { did.opened.push(a); },
   };
-  const src = `${fn('modsBlocked')}; ${fn('updateMod')}; return updateMod;`;
+  const src = `${fn('modsBlocked')}; ${fn('modsBusyHere')}; ${fn('updateMod')}; return updateMod;`;
   const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   await run('g', full);
   return did;
@@ -77,6 +77,7 @@ test('no update while the game installs', async () => {
 test('no update while the game sets up', async () => {
   const did = await update('A-Cool', { S: state({ setupJobs: { g: {} } }) });
   assert.deepEqual(did.invoked, []);
+  assert.deepEqual(did.toasts, [['Wait until the game finishes installing or setting up, then try again.', true]]);
 });
 
 test('a failed update says so and asks the store again, so the Update button stays', async () => {
@@ -103,9 +104,9 @@ test('a GameBanana mod with a few newer files opens its window to pick one', asy
 });
 
 // The Installed tab's rows, drawn by the real modsYours.
-function rows(S) {
-  const stubs = { S, modBusy: {}, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id };
-  const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
+function rows(S, modBusy = {}) {
+  const stubs = { S, modBusy, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id };
+  const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsBusyHere'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
   const run = new Function(...Object.keys(stubs), `${src}; return modsYours;`)(...Object.values(stubs));
   const btn = (p) => `<bin ${p.full}>`;
   return run('g', S.mods.g, true, 'ts', btn);
@@ -127,4 +128,31 @@ test('a mod with no newer version has no Update button', () => {
 test('while the game runs, Update is greyed out and its tip says why', () => {
   const html = rows(state({ running: new Set(['g']) }));
   assert.match(html, /data-full="A-Cool" disabled title="Close the game first.">Update</);
+});
+
+test('while another mod of the game comes out, no mod shows Update', () => {
+  // Taking out Cool can take out Lib, and updating Lib then would put it back as the player's.
+  const html = rows(state(), { 'A-Cool': 'out' });
+  assert.doesNotMatch(html, /mod-update/);
+});
+
+// The real loadModUpdates; each mods_updates call waits until the test answers it.
+function updatesLoader(S) {
+  const pending = [];
+  const stubs = { S, window: {}, refreshGame() {}, invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const src = `${line('modUpdAsk')}; ${fn('loadModUpdates')}; return loadModUpdates;`;
+  const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  return { load, pending };
+}
+
+test('an answer that asked before an update and comes after it is not used', async () => {
+  const S = { modUpd: {}, view: 'library' };
+  const { load, pending } = updatesLoader(S);
+  const early = load('g', true);
+  const late = load('g', true);
+  pending[1]({});
+  await late;
+  pending[0]({ 'A-Cool': { version: '1.1.0', file: 0 } });
+  await early;
+  assert.deepEqual(S.modUpd.g, {});
 });
