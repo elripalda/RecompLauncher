@@ -198,8 +198,9 @@ These workarounds keep coming up. Each one breaks something for players, so a re
   many recomps need something the file can't say yet, open an issue.
 - **A step that works on one system only, without saying so.** A `.bat` setup step, say, with no
   Linux program listed while you ship a Linux build. List a program for every system you ship in
-  `start.program` and `prepare.program`; when something really works on one system only, say so
-  in your README.
+  `start.program` and `prepare.program` (`["Setup.cmd", "setup.sh"]`): each system runs the one
+  made for it, so one zip can carry them all. When something really works on one system only, say
+  so in your README.
 
 ## Where the file goes
 
@@ -212,7 +213,8 @@ The launcher uses the first one it finds:
 3. **The catalog's copy of your release's file.** recomplauncher.com reads the file in each of your
    releases and carries it, so players see what your game does before they download it. It's
    used for exactly that release: an older install that shipped without a file never gets a
-   newer release's.
+   newer release's. With the file in only some systems' downloads (the Windows zip, say), it counts
+   for those builds alone, so put it in every one of them.
 
 A file only in your repo (on GitHub, GitLab, Forgejo or anywhere else) is never read: ship it in
 your release. Only your release's file is credited to your project ("From the project" in Launcher
@@ -225,7 +227,15 @@ the archive by hand each time. A release made by hand forgets the file or ships 
 For a game whose project won't ship a file (it declined, or it no longer updates), the store can
 turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
 release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
-never anything you wrote. Launcher Support marks those parts as RecompLauncher's.
+never anything you wrote. Launcher Support marks those parts as RecompLauncher's. Its mods part
+(`mods`, and where mods go in `folders.mods`) is the game's, not one build's, so a player on another
+release keeps the Mods tab; the rest of it stays with its release. Ours' mods folder comes only
+with ours' `mods`: when your file has `mods` of its own, your loader decides where mods go. If a
+release of yours can't load mods, say so in its own file, and ours stays out of that release:
+
+```json
+{ "format": 1, "mods": false }
+```
 
 The Easy Setup tag (and the Easy Setup filter and rows) shows on a game the launcher sets up from
 your own file, or from a profile the store turned on by hand for it. A game still set up from an
@@ -427,7 +437,8 @@ What the player sees:
 That's one of two roads, and the only one that reads this file's setup. A player can also turn
 Easy Setup off for your game (Skip Easy Setup). Then Play runs your release's program, or the one
 they picked under Manage → Game Executable, with their launch options, and nothing else: no copy,
-no `prepare`, no `start.args`. Your own launcher window, if you have one, does the rest:
+no `prepare`, no `start.args`, and in a release with several games no game's `args`, whichever
+game they pressed Play on. Your own launcher window, if you have one, does the rest:
 
 ```json
 "start": { "program": ["bin/game.exe"], "args": ["--iso", "{input:game}"] }
@@ -535,6 +546,7 @@ case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 | Wii U | The title ID of a `.wua` (16 hex digits, `00050000…`) | `"00050000101C9400"` | Cemu's game list (not read from `.wux` or `.wud`) |
 | Switch, Switch 2 | The title ID, and `nup_build_id` for one exact build | `"0100F2C0115B6000"` | An extracted game's `exefs/main.npdm`, an NSP's ticket, or the title ID in brackets in an XCI's or `.nup`'s file name (`[0100…]`, `[04…]` for Switch 2) |
 | N64 | The cartridge's 4-letter game code; `n64_id` instead takes only its 2-letter cartridge ID | `"NSME"` (`n64_id`: `"SM"`) | The ROM header, at 0x3B |
+| 3DS | The title ID (16 hex digits, `00040000…`) | `"0004000000030100"` | The header of the `.3ds`, `.cci`, `.cxi` or `.cia` |
 | DS, Game Boy Advance | The 4-letter game code with its region letter | `"ACVE"`, `"BPEE"` | The ROM header of the `.nds` or `.gba` |
 | PlayStation, PS2 | The disc's serial | `"SLUS-21501"` | `SYSTEM.CNF` on the disc (the `BOOT` line), or the case |
 | PS3 | The title ID (`BL…`/`BC…` for discs, `NP…` for PSN games) | `"BLUS30443"` | `PARAM.SFO` in the game folder, usually also the folder's name |
@@ -542,11 +554,11 @@ case don't matter (`"SLUS-21501"` and `"slus21501"` are the same).
 | PS5 | The title ID | `"PPSA21559"` | `sce_sys/param.json` |
 | Xbox 360 | The title ID (8 hex digits) | `"4D5307FA"` | The header of the `default.xex` on the disc or in the folder |
 
-Not read yet: original Xbox, 3DS, NES, SNES, Genesis and the other cartridge consoles in
+Not read yet: original Xbox, NES, SNES, Genesis and the other cartridge consoles in
 [GAME-SCANNER.md](GAME-SCANNER.md). Use `dumps` for those; an `ids` the launcher can't read off
 the copy isn't checked.
 
-A disc image, then an extracted PS4 game with every region, then an Xbox 360 disc:
+A disc image, then an extracted PS4 game with every region, then an Xbox 360 disc, then a 3DS copy:
 
 ```json
 { "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
@@ -561,6 +573,11 @@ A disc image, then an extracted PS4 game with every region, then an Xbox 360 dis
 ```json
 { "id": "game", "label": "Your disc image (.iso)", "formats": [{ "type": "file", "extensions": ["iso"] }],
   "check": { "ids": ["4D5307E6"] } }
+```
+
+```json
+{ "id": "game", "label": "Your 3DS ROM (.3ds, .cci, .cxi or .cia)", "formats": [{ "type": "file", "extensions": ["3ds", "cci", "cxi", "cia"] }],
+  "check": { "ids": ["0004000000030100"] } }
 ```
 
 The same check is how the launcher finds copies in the player's folders, so a disc image named
@@ -625,18 +642,34 @@ with role `update`. The launcher asks for it with the copy and puts it in your f
 
 ### `start`
 
-- `program`: paths inside your release, tried in order. The first one that exists runs.
+- `program`: paths inside your release. Of those in it, the first made for the player's system runs:
+  a `.exe`, `.cmd` or `.bat` on Windows, any other (a `.sh`, an AppImage, a Mac app) on Linux and
+  Mac. With none for their system, the first one there runs (through Proton on Linux).
 - `args`: always passed. Players can add their own launch options after yours.
 - `env`: environment variables for your game, written as names and values. Paths fill in like
   everywhere else. Names are letters, digits and `_`; system ones like `PATH` can't be set.
   Players can set their own variables in their launch options (`NAME=value %command%`); theirs
-  come after yours, so a player's value wins.
+  come after yours, so a player's value wins. They can also start your game through another program
+  (`gamemoderun %command%`); it gets your program, arguments and variables unchanged.
 
 ```json
 "start": {
   "program": ["MyRecomp.exe"],
   "args": ["--iso", "{input:game}"],
   "env": { "MYRECOMP_DATA": "{data}" }
+}
+```
+
+A Windows build that needs one of Microsoft's own DLLs where Proton's built-in copy falls short
+(like `d3dcompiler_47.dll`, whose built-in copy can't compile every shader) ships that DLL next to
+its program, if Microsoft lets it be passed on, and tells Proton to load it with
+`WINEDLLOVERRIDES`. Windows ignores the variable. The launcher doesn't install DLLs into the
+Proton prefix for a game.
+
+```json
+"start": {
+  "program": ["MyRecomp.exe"],
+  "env": { "WINEDLLOVERRIDES": "d3dcompiler_47=n,b" }
 }
 ```
 
@@ -821,12 +854,33 @@ The launcher copies the files while your game is closed: before it plays and aft
 from it. Releases of RecompLauncher are signed with its own key, so a door never opens for a build
 someone else signed.
 
-### `games`: several games in one release
+### `games`: several games, or one game for several consoles
 
-A release that carries a whole series lists its games. Players see each one as a game of its own:
-in the Catalog, search and Home, with its own page (a "Part of" pill leads to the release's page) and
-its own tile in the Library and Big Picture, with its own play time, achievements, pins and
-shortcuts. Installing, updating and removing stay one thing for the whole release.
+`games` lists what your release plays. What players see depends on its shape:
+
+| Your list | Players see | Example |
+| --- | --- | --- |
+| No list, or one entry | One game, as without `games` | A recomp of one game |
+| Different games | A **pack**: each game is a game of its own | A whole series in one release |
+| One game's copies for different consoles, joined with `edition_of` | **One game in several editions**: the player picks the edition they own | The same game from a Switch copy or a PS4 copy |
+| Both: different games, one of them in editions | A pack, with that one game in editions | A series where one game also runs from another console's copy |
+
+Two entries are editions only when they're the same game from different consoles' copies. Different
+games (a sequel, a spin-off, a remaster with its own story) are a pack, even when they share a
+console or an engine.
+
+**A pack: several games in one release.** Players see each game as a game of its own: in the
+Catalog, search and Home, with its own page (a "Part of" pill leads to the release's page) and its
+own tile in the Library and Big Picture, with its own play time, achievements, pins and shortcuts.
+Installing, updating and removing stay one thing for the whole release.
+
+The release's own page lists its games under **Includes**. Its main button reads **Install** until
+the release is installed, then **Installed · Choose a Game**. The release keeps its own name, even
+with Show Game Names on (each game still shows its game's name), and Big Picture shows that name as
+text rather than a logo. A release with no cover or hero of its own (on the RecompLauncher website,
+or as project art) shows its games' covers instead. Its page shows an About only when the website
+sets one for the release, never a Wikipedia article, which would be about one of its games; each game
+has its own About on its page.
 
 ```json
 "games": [
@@ -835,30 +889,96 @@ shortcuts. Installing, updating and removing stay one thing for the whole releas
 ]
 ```
 
+**One game in several editions.** List each console's copy as an entry, give every entry its own
+`console`, and name the first entry in the others' `edition_of`:
+
+```json
+"games": [
+  { "id": "switch", "name": "My Game", "console": "switch", "args": ["--game={input:switch}"], "inputs": ["switch"], "saves": ["{data}/switch/saves"] },
+  { "id": "ps4", "name": "My Game: Complete Edition", "console": "ps4", "args": ["--game={input:ps4}"], "inputs": ["ps4"], "saves": ["{data}/ps4/saves"], "edition_of": "switch" }
+]
+```
+
+This release is one game, not a pack: one tile, one page under your release's name. Until the player
+picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
+Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+
+**A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
+games, and the first one has a Switch and a PS4 edition:
+
+```json
+"games": [
+  { "id": "one", "name": "My Game", "console": "switch", "args": ["--game=one", "--rom={input:one-switch}"], "inputs": ["one-switch"] },
+  { "id": "oneps4", "name": "My Game: Complete Edition", "console": "ps4", "args": ["--game=one", "--rom={input:one-ps4}"], "inputs": ["one-ps4"], "edition_of": "one" },
+  { "id": "two", "name": "My Game 2", "args": ["--game=two", "--rom={input:two}"], "inputs": ["two"] }
+]
+```
+
+Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Each entry's keys:
+
 - `id`: 1 to 16 of `a-z` and `0-9`, unique in your release. The game's full id is
   `<recomp id>--<id>`, used for its achievements, play time and links
-  (`recomplauncher://game/<recomp id>--<id>`).
+  (`recomplauncher://game/<recomp id>--<id>`). Once players have it, keep each id: a changed id
+  is a new game to them. When recomplauncher.com already lists your games, use the ids it shows.
 - `name`: shown on its tile.
 - `args`: added after `start.args` when this game is played. Without them Play opens your own
   menu, and the tile says to pick the game there. They can carry this game's files with
-  `{input:id}`, as `start.args` can; an argument whose file isn't chosen is left out:
+  `{input:id}`, and the [paths](#paths) like `{data}` and `{install}`, as `start.args` can; an
+  argument whose file isn't chosen is left out. With Easy Setup skipped none of them are added,
+  as `start.args` aren't: Play opens your own menu, and the tiles say to pick the game there:
 
   ```json
-  { "id": "blue", "name": "Pokémon Blue", "args": ["--game=blue", "--rom={input:rom-blue}"], "inputs": ["rom-blue"] }
+  { "id": "blue", "name": "Pokémon Blue", "args": ["--game=blue", "--rom={input:rom-blue}", "--saves={data}/blue"], "inputs": ["rom-blue"] }
   ```
+
+  When Play opens your own menu, the launcher can't tell which game is picked there. Before Play
+  it brings down every game's newer cloud save that needs no question, and after the session it
+  copies and syncs the saves of every game (only the ones that changed get a new copy), so give
+  each game its own `saves`. The session's play time counts for the release, not for the tile
+  pressed, and no achievements session is opened.
 - `title_id` (Xbox 360): this game's title id. Only its own unlock file, `<title_id>.toml`, is read.
 - `inputs`: the ids of the setup inputs this game needs. Inputs no game lists are shared by all.
   Easy Setup for a game asks only for its own and the shared ones.
 - `saves`: where this game keeps its own saves, like the top-level `saves`. Without it, the
   release's saves are shared by its games.
-- `console`: this game's console, only when it isn't the release's, like a Switch copy and a PS4
-  copy in one release: `"switch"`, `"ps4"`, `"n64"`, `"x360"` and so on, the short names
-  recomplauncher.com uses. Shown on its tile and page. Without it the game shows the release's.
+- `console`: this game's console when it isn't the release's: `"switch"`, `"ps4"`, `"n64"`,
+  `"x360"` and so on, the short names recomplauncher.com uses. Shown on its tile and page. Without
+  it the game shows the release's. Every edition of a game needs its own, the first one too.
+- `edition_of`: the `id` of the entry this one is another edition of, when it's the same game for
+  another console. See [Editions](#editions-one-game-for-several-consoles) below.
 
-With one game or none, the release shows as one game, as before. When your release has no list,
-the one on recomplauncher.com is used. Before anyone installs your release, the launcher only has
-that list to go on: ask for your games to be listed there (with their art), or the release shows
-as one game until it's installed. Launchers older than 0.90 Beta 36 skip it and show one tile.
+With one game or none, the release shows as one game, as before. Put the list in your own file:
+recomplauncher.com reads it from your release, and the launcher uses that list. While a release
+has no list, recomplauncher.com may keep one for it, but only as a stopgap. That list can't make
+a game an edition of another (`edition_of` counts only in your own file), and it can fall behind
+your releases. Launchers older than 0.90 Beta 36 skip the list and show one tile.
+
+#### Editions: one game for several consoles
+
+How a game in editions plays, whether it's the whole release or one game of a pack:
+
+- **Picking.** Easy Setup's first page asks "Which Edition Do You Have?", with each edition's art,
+  console and name. Easy Setup then asks only for that edition's `inputs` (and the shared ones).
+- **Playing.** Play runs the picked edition's `args`. The game wears that edition: its art, its
+  console, and "Based on" its `name`. The page keeps your release's name.
+- **One at a time.** The player plays one edition. Change Edition in the game's "…" menu (and its
+  Options in Big Picture) switches, and Easy Setup asks for the new one's files. Once the new
+  edition is set up, the old one's setup and its files are dropped: a copy the launcher kept inside
+  the game folder moves to Game Copies first, and one elsewhere stays where it is. Saves and play
+  time stay, so give each edition its own `saves` when their saves differ.
+- **Shared setup.** A `prepare` step and `inputs` that no entry lists are the release's, shared by
+  every edition. An edition is only ready once it was set up itself: another edition's setup doesn't
+  count for it.
+- **Steam and shortcuts.** One shortcut for the game; it plays the picked edition.
+
+The rules: the first entry (the lead) has no `edition_of`, every other edition names the lead (not
+another edition), and each edition has its own `console`, a different one each. The lead's id
+stands for the whole game: the launcher keeps the player's pick under it. Once the game is out, keep
+that id: don't rename or drop the first entry, and add new editions after it. An `edition_of` that
+doesn't fit (an id that isn't in your list, a missing `console`, two editions for the same console)
+is left out, and its entry shows as a game of its own; the developer tools say why. Only
+your own list groups editions, never the one on recomplauncher.com. Launchers older than 0.95 Beta 2
+show each edition as a game of its own.
 
 ### `system`: what your game needs from the PC
 
@@ -1054,28 +1174,42 @@ alone.
 
 ### `mods`
 
-The game's page has a Mods tab when the launcher knows where your mods live. It lists the most
-popular ones, installs them with a click and takes them out again. Thunderstore and GameBanana are
-supported. Zelda 64: Recompiled, Banjo: Recompiled, Unleashed Recompiled, Marathon Recompiled and
-the Ship of Harkinian family are built in, so leave this out for those.
+Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
+lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
+GameBanana are supported, and you can name one or both in `stores`.
 
 ```json
 "mods": {
-  "thunderstore": "your-community",
-  "data": "YourRecomp",
-  "gamebanana": 12345,
-  "loader": "nrm"
+  "stores": { "thunderstore": "your-community", "gamebanana": 12345 },
+  "loader": "nrm",
+  "data": "YourRecomp"
 }
 ```
 
-- `thunderstore` and `data`: your community on thunderstore.io and the name of your data folder
-  (in `AppData\Local` on Windows, `~/.config` on Linux). Mods go in its `mods` folder, or in the
-  game's own `mods` folder when `portable.txt` is next to it.
-- `gamebanana` and `loader`: your game's id from its GameBanana address and how your game reads
-  mods. `nrm` puts `.nrm` files in the same mods folder as above (it needs `data`). `otr` puts
-  `.otr` and `.o2r` files in a `mods` folder next to your executable. `hmm` is for Hedge Mod Manager
-  mods with a `mod.ini`: they're copied next to your executable and switched on in `ModsDB.ini`, and
-  `user` names your folder in `AppData\Roaming` that holds `cpkredir.ini`.
+- `stores`: each store your game has a page on, by its name. The launcher skips names it doesn't
+  know.
+  - `thunderstore`: your community on thunderstore.io. It's for games that read `.nrm` mods.
+  - `gamebanana`: your game's id from its GameBanana address. It needs `loader`.
+- `loader`: how your game reads mods, and where they go:
+  - `nrm`: `.nrm` files in the `mods` folder of your data folder, which `data` names (in
+    `AppData\Local` on Windows, `~/.config` on Linux), or in the game's own `mods` folder when
+    `portable.txt` is next to it.
+  - `otr`: `.otr` and `.o2r` files in a `mods` folder next to your executable.
+  - `hmm`: Hedge Mod Manager mods with a `mod.ini`, in a `mods` folder next to your executable.
+    They're switched on in `ModsDB.ini`, and `user` names your folder in `AppData\Roaming` that holds
+    `cpkredir.ini`.
+
+Does your game keep mods somewhere else? Name that folder in `folders.mods`, and the launcher puts
+them there for every loader. `nrm` then needs no `data`, unless every folder you name has an `if`:
+
+```json
+"folders": { "mods": [{ "path": "{data}/mods" }] },
+"mods": { "stores": { "gamebanana": 12345 }, "loader": "nrm" }
+```
+
+Without a store in `stores` there's no Mods tab. A mods folder can still have its own button: see the
+next section. When a release of yours drops a store, players can still take out the mods they
+installed from it.
 
 Only files that passed GameBanana's virus scan, and come as a zip, 7z or rar, can be installed from
 the launcher. For the rest, the player gets a link to the mod's page.
@@ -1095,7 +1229,8 @@ the launcher. For the rest, the player gets a link to the mod's page.
   from `{data}`: the folder next to the exe isn't the one it reads.
 - `exit_codes`: when your game exits with one of these, the player sees your message instead of
   a crash report. `"ok"` instead of a message: that's how your game closes when it's quit
-  normally, so it isn't shown as a crash.
+  normally, so it isn't shown as a crash. On Linux and Mac, a game a signal ended has the code a
+  shell gives it, 128 and the signal's number (`"139"` for a segmentation fault).
 
 ```json
 "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page.", "1": "ok" }
@@ -1117,7 +1252,8 @@ disc or building a cache, give the launcher a way to run it without a window:
 ```
 
 It runs on the setup screen as "Getting the extras", after the copy is checked and before the
-settings are written. It runs again whenever the player changes their copy.
+settings are written. It runs again whenever the player changes their copy. Its `program` is
+picked as in [`start`](#start): the first one made for the player's system.
 
 - The step runs with no window and never asks anything or waits for input: everything it needs
   comes from its arguments and environment.
@@ -1143,7 +1279,8 @@ settings are written. It runs again whenever the player changes their copy.
 - **A file the player picked that's wrong:** print `wrong-input <id> <reason>` (the input's id,
   then why, in plain words) and exit with a code other than 0. Easy Setup goes back to that row,
   marks it wrong with your reason, keeps the other picks and lets the player choose again; without
-  the line, the failure shows as above. Checking what you're given is your job: the launcher
+  the line, the failure shows as above. The refused file leaves the row, so setup waits until the
+  player chooses another (or removes it, for an optional input). Checking what you're given is your job: the launcher
   passes most files as they are (an input with role `other` always), so refuse a wrong one this
   way rather than failing later on.
 
@@ -1221,7 +1358,7 @@ settings are written. It runs again whenever the player changes their copy.
   its build counts as set up. If one goes missing, the player is asked to set up again. List one your build always
   leaves, like `["{install}/YourGame/game.pak"]`.
 - `"keeps_copy": true` (optional): your step keeps what it needs from the copy in your build folder
-  (the first `folders.game`) and can run again from there without it, like an update that rebuilds
+  (its `folders.game`: of a list, the first entry whose `if` exists) and can run again from there without it, like an update that rebuilds
   from what the first build unpacked. Then a player who deleted their copy to save space isn't
   asked for it again: when a new release is installed, or a file of `done` is missing, Play builds
   the game again from what you kept, and Easy Setup runs the step the same way when no copy is picked. The
@@ -1372,6 +1509,9 @@ recomp can do is carry on the same way.
   you still have one, and quitting. A player in Big Picture mode may have no keyboard in reach.
 - **Quit cleanly.** When your game closes, the launcher backs up the save straight away. A "Quit"
   in your menu means a controller player never needs a keyboard to get back to their library.
+  The launcher's Close Game is the fallback: it ends your game and every program it started (a
+  launcher window of yours, a start script, Proton). On Linux and macOS your game leads a process
+  group of its own; on Windows it runs in a job.
 - **Read `RECOMPLAUNCHER_MODE`.** Starting full screen in `bigpicture` and windowed in `desktop` is
   what most players expect.
 - **Use `{pad}` or `RECOMPLAUNCHER_PAD`** to default your button prompts to the player's
@@ -1493,6 +1633,58 @@ Recomps on recomplauncher.com are in the launcher. If yours isn't there yet, [su
 with its GitHub repo, and say which parts it supports. A free [developer account](https://recomplauncher.com/developers?signup=1)
 gets it reviewed faster. Already listed and adding `recomplauncher.json`? Nothing to do: the next
 release you publish carries it.
+
+## How Recommended is picked
+
+A game with two versions or more (two recomps of the same game, say) gets one Recommended version,
+on the website and in the launcher. The tag carries the reason in a few words: "Easy Setup · Most
+downloaded · 85% from players". The ranking is the same for every player. An admin can pin a
+version by hand; a pinned one shows no reason. The launcher only lists the versions a player's
+computer can run, so when the Recommended version has no build for it, the launcher marks the
+most downloaded one it can run instead.
+
+Each version gets a score out of 100:
+
+| Part | Points | How |
+| --- | --- | --- |
+| Players' rating | 45 | The players' score from their reports (0 to 100%). Under 3 reports it counts as 40%. |
+| Downloads | 30 | Against the game's most downloaded version, which gets all 30. A tenth of its downloads gets half; a hundredth or less gets 0. |
+| Easy Setup | 12 | `start`, plus the copy the player picks: `game`, or a required input of role `game` or `disc` ([Launch](#launch-plays-from-recomplauncher)) |
+| Settings in the launcher | 8 | [`settings`](#settings-what-the-player-can-change) |
+| Save backups | 3 | [`saves`](#saves) |
+| Copy check | 2 | A copy check ([`check` or `dumps`](#ids-for-each-console)) |
+
+A feature from your own `recomplauncher.json` counts in full. One that only comes from the profile
+the launcher team wrote for your game counts 70%. Only the file in your release counts (see
+[Where the file goes](#where-the-file-goes)).
+
+Three guards keep it from jumping around:
+
+- A version that 5 or more players rate under 50% is only picked when every version is.
+- A version with fewer than 5 reports never beats one with 5 or more.
+- The version Recommended now keeps it until another scores 8 more, unless players clearly rate
+  the other one higher: 50 reports or more, and at least 5 points above.
+
+Versions that aren't out yet are left out.
+
+Two examples:
+
+- **Ocarina of Time.** Longshot (99% from 4,706 reports) stayed behind Hey Listen (87% from 251),
+  because it had been scored without its Easy Setup and then led by less than 8. Now a version
+  with 50 reports or more that players rate 5 points higher takes it at once, so Longshot does.
+- **A new version.** A newer recomp with a higher rating from 4 reports can't take Recommended
+  from a version with 5 reports or more. From its 5th report it counts like the others, and still
+  needs to score 8 more than the current one (or be clearly rated higher, as above).
+
+What you can do:
+
+- Ship `recomplauncher.json` in every release, with Easy Setup (`start` and the player's copy),
+  your [`settings`](#settings-what-the-player-can-change), [`saves`](#saves) and a copy check
+  ([`check` or `dumps`](#ids-for-each-console)).
+- Keep your releases working, so players rate them well. Ratings and downloads are worth 75 of the
+  100 points; nothing else makes up for a release players can't play.
+
+Changes show on the store's next publish.
 
 ## Checking your file
 

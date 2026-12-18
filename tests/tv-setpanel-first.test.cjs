@@ -11,7 +11,7 @@ const body = tv.match(/^ {2}function setPanel\(el\) \{[\s\S]*?^ {2}\}$/m)[0];
 
 test('anything outside the list stands for the first setting', () => {
   const guard = body.split('\n').slice(0, 6).join('\n');
-  assert.match(guard, /if \(!el\.closest\('\.tv-setwrap \.tv-list'\)\) el = \$\('\.tv-setwrap \.tv-list \[data-f\]', root\) \|\| el;/);
+  assert.match(guard, /if \(!el\.closest\('\.tv-setwrap \.tv-list'\)\) el = \$\('\.tv-setwrap \.tv-list \[data-f\]', stage\(\) \|\| root\) \|\| el;/);
   // Before anything is read from it.
   assert.ok(body.indexOf("el.closest('.tv-setwrap .tv-list')") < body.indexOf('el.dataset.gset'));
 });

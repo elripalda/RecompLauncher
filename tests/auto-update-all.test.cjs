@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
-const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m]
+const helpersSrc = [/^const autoInstall = .*$/m, /^const autoUpdateAll = .*$/m, /^const autoUpSkipped = .*$/m, /^const modsAutoAll = .*$/m]
   .map((re) => app.match(re)[0]).join('\n') + '\n' + fn(app, 'autoUpdates') + '\n' + fn(app, 'toggleAutoUpdate');
 
 function settingsContext(settings) {
@@ -22,7 +22,7 @@ function settingsContext(settings) {
     SET_SECTIONS: [['updates', 'Updates']], SET_ICONS: {}, DL_LIMITS: [0],
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
   });
   c.window = c;
@@ -64,6 +64,26 @@ test('Big Picture shows the same Update All Games Automatically switch', () => {
   assert.match(c.pageSettings(), /data-toggle="auto_update_all" data-sw="0"><span class="k">Update All Games Automatically/);
   c.S.settings.auto_update_all = true;
   assert.match(c.pageSettings(), /data-toggle="auto_update_all" data-sw="1"><span class="k">Update All Games Automatically/);
+});
+
+test('Update Every Game\'s Mods Automatically is off for settings saved before the switch existed', () => {
+  const c = settingsContext({});
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  assert.match(c.pageSettings(), /aria-checked="false" aria-label="Update Every Game's Mods Automatically" data-act="toggle" data-k="mods_auto_all"/);
+});
+
+test('Update Every Game\'s Mods Automatically shows as on once the player turns it on', () => {
+  const c = settingsContext({ mods_auto_all: true });
+  vm.runInContext(fn(app, 'pageSettings'), c);
+  assert.match(c.pageSettings(), /aria-checked="true" aria-label="Update Every Game's Mods Automatically" data-act="toggle" data-k="mods_auto_all"/);
+});
+
+test('Big Picture shows the same Update Every Game\'s Mods Automatically switch', () => {
+  const c = settingsContext({});
+  vm.runInContext(fn(tv, 'pageSettings', '  '), c);
+  assert.match(c.pageSettings(), /data-toggle="mods_auto_all" data-sw="0"><span class="k">Update Every Game's Mods Automatically/);
+  c.S.settings.mods_auto_all = true;
+  assert.match(c.pageSettings(), /data-toggle="mods_auto_all" data-sw="1"><span class="k">Update Every Game's Mods Automatically/);
 });
 
 test('a game updates by itself with only its own switch on', () => {
@@ -155,7 +175,7 @@ test('turning the Settings switch on starts the updates already waiting', async 
   c.render = () => {};
   c.fail = (error) => { throw error; };
   c.checkUpdates = () => { checks += 1; };
-  vm.runInContext('let settingsSaving = Promise.resolve();' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
   const toggle = { dataset: { act: 'toggle', k: 'auto_update_all' } };
   await c.act(toggle);
   await c.act(toggle);
@@ -182,7 +202,7 @@ function updateCheckContext(uninstalling) {
   c.S.view = 'downloads'; c.updateCheckRevision = 0;
   c.invoke = async () => ({ a: 'v2', b: 'v2' });
   c.parentId = (id) => id; c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
-  c.renderSide = () => {}; c.render = () => {}; c.toast = () => {};
+  c.renderSide = () => {}; c.checkModUpdates = () => {}; c.render = () => {}; c.toast = () => {};
   c.updatingLine = () => ''; c.readyLine = () => '';
   c.started = [];
   c.startInstall = async (id) => { c.started.push(id); };

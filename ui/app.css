@@ -15,6 +15,9 @@
   --fill:rgba(244,248,252,.035);--fill2:rgba(244,248,252,.065);--fill3:rgba(244,248,252,.11);
   --switch-off:var(--fill3);--switch-knob:var(--ink);--switch-knob-shadow:none;
   --grad:#34F2E8;
+  /* What a window dims the page behind it with: the theme's deepest colour, as r,g,b so each
+     backdrop sets its own strength. */
+  --shade:3,6,12;
   /* A faint grain laid over big gradients and blurred art: it breaks up the colour steps an 8-bit
      screen shows in them (the webviews have no 10-bit or HDR output). One shared 256 px tile of
      blue noise (fine, without clumps), lifting and darkening by about the same amount on dark
@@ -23,7 +26,7 @@
   --r:12px;--r-xs:4px;--r-s:6px;--r-m:8px;--r-l:12px;--ease:cubic-bezier(.2,.8,.2,1);
   --side-w:248px;
 }
-body.oled{--bg:#000;--bg2:#000;--side:#000;--card:#0b0b0d;--card2:#131316;--card3:#1b1b1f}
+body.oled{--bg:#000;--bg2:#000;--side:#000;--card:#0b0b0d;--card2:#131316;--card3:#1b1b1f;--shade:0,0,0}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 html,body{height:100%;margin:0;overflow:hidden}
@@ -180,6 +183,17 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .switch::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--switch-knob);box-shadow:var(--switch-knob-shadow);transition:transform .25s var(--ease),background .2s}
 .switch[aria-checked=true]{background:var(--cyan);box-shadow:none}
 .switch[aria-checked=true]::after{transform:translateX(20px);background:var(--bg)}
+/* A real checkbox drawn as a switch, for forms that read .checked: it looks like .switch and keeps the
+   keys, label clicks and change events a checkbox has. */
+input.sw{appearance:none;-webkit-appearance:none;position:relative;width:46px;height:26px;margin:0;flex:none;border-radius:99px;background:var(--switch-off);box-shadow:inset 0 0 0 1px var(--line3);cursor:pointer;transition:background .2s}
+input.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:var(--switch-knob);box-shadow:var(--switch-knob-shadow);transition:transform .25s var(--ease),background .2s}
+input.sw:checked{background:var(--cyan);box-shadow:none}
+input.sw:checked::after{transform:translateX(20px);background:var(--bg)}
+input.sw:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+input.sw:disabled{opacity:.45;cursor:default}
+/* The words first and the switch at the end of the row, like the settings rows. */
+.sw-row{display:flex;align-items:center;justify-content:space-between;gap:14px;cursor:pointer}
+.sw-row>span{flex:1;min-width:0}
 .toggle{height:42px;padding:0 8px 0 16px;border-radius:21px;display:inline-flex;align-items:center;gap:10px;font:600 13.5px Figtree,sans-serif;background:var(--card);border:1px solid var(--line2);white-space:nowrap;color:var(--muted);transition:color .2s,border-color .2s}
 .toggle:hover{color:var(--ink);border-color:var(--line3)}
 .toggle[aria-checked=true]{color:var(--ink)}
@@ -231,6 +245,27 @@ body.isl-on main::after{content:'';display:block;height:84px}
 .tile .s .disc{flex:none;opacity:.8}
 .tile .s>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .tile .s.tver{font-variant-numeric:tabular-nums}
+/* The console line under a tile's name: a dot per console (overlapping a little), the first one's
+   name (it shrinks) and "+N" (it never does); a pack's own tile has a hollow dot. Its list opens as
+   one floating box (#con-pop), since a tile clips what spills out of it. */
+.con-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.con-dot.pack{background:transparent;box-shadow:inset 0 0 0 1.5px currentColor}
+.con-dots{display:inline-flex;align-items:center;flex:none}
+.con-dots .con-dot+.con-dot{margin-left:-3px;box-shadow:0 0 0 1.5px var(--bg)}
+.tile .con-line{display:flex;align-items:center;gap:6px;min-width:0;margin-top:-6px;font-size:12px;font-weight:600;color:var(--dim);position:relative;z-index:1}
+.tile .s .con-line{margin-top:0;flex:1 1 auto}
+.con-line .con-name,.tv-con .con-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.con-line .con-more{flex:none;font-weight:700;color:var(--ink)}
+/* Hidden by a clip, not display:none, so the tile's aria-describedby still reads the list. */
+.con-line .con-tip{position:absolute;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.con-pop{position:fixed;z-index:9000;display:flex;flex-direction:column;gap:5px;min-width:150px;max-width:300px;padding:9px 11px;border-radius:10px;background:rgba(10,16,28,.97);border:1px solid rgba(244,248,252,.16);box-shadow:0 12px 28px rgba(0,0,0,.5);color:#F4F8FC;font-size:12px;font-weight:500;white-space:nowrap;pointer-events:none}
+.con-pop .con-head{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+.con-row{display:flex;align-items:center;gap:7px;min-width:0}
+.con-row b{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+.con-row small{opacity:.6;font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
+.con-row.con-rest{opacity:.7;font-weight:700}
+body.light .con-pop{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}
+body.nonames .tile .con-line{display:none}
 .badge{position:absolute;height:24px;padding:0 9px;border-radius:8px;display:flex;align-items:center;gap:5px;font:700 11px Figtree,sans-serif;letter-spacing:.01em;z-index:2}
 .badge.tr{top:9px;right:9px;color:var(--bg);background:var(--cyan)}
 .badge.tl{top:9px;left:9px;color:var(--ink);background:rgba(6,11,21,.72);backdrop-filter:blur(8px);border:1px solid rgba(244,248,252,.14)}
@@ -405,6 +440,11 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
    scrolling page holds it, so it never covers the page or catches clicks outside the button. */
 .gp-backbar{position:sticky;top:0;height:0;z-index:5}
 .gp-back{position:absolute;top:50px;left:40px}
+/* A pack with no picture of its own: its games' covers, dim, behind its page, and four as its cover. */
+.gp-wall{position:absolute;inset:-4px;display:grid;grid-template-columns:repeat(8,1fr);gap:6px;opacity:.3;-webkit-mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent);mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent)}
+.gp-wall i,.gp-four i{display:block;background-size:cover;background-position:center}
+.gp-wall i{aspect-ratio:2/3;border-radius:8px}
+.gp-four{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:2px;width:100%;height:100%}
 /* The header: the name takes the whole width above, so it stays on one line (two for long ones);
    what it's based on, its developer and tags share the row below with the buttons. When the
    buttons would leave the details too little room, they go on a row of their own. */
@@ -434,6 +474,10 @@ body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,r
 .gp-includes.inc-flash .inc-grid{animation:inc-flash 1.2s ease-out}
 @keyframes inc-flash{0%{box-shadow:0 0 0 0 var(--cyan);border-radius:14px}30%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cyan) 45%,transparent);border-radius:14px}100%{box-shadow:0 0 0 14px transparent;border-radius:14px}}
 @media (prefers-reduced-motion:reduce){.gp-includes.inc-flash .inc-grid{animation:none}}
+/* The Updates tab's Update took the player to the page's own Update button: it lights up once. */
+.gp-acts .btn.upd-flash{animation:upd-flash 1.2s ease-out}
+@keyframes upd-flash{0%{box-shadow:0 0 0 0 var(--cyan)}30%{box-shadow:0 0 0 6px color-mix(in srgb,var(--cyan) 45%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+@media (prefers-reduced-motion:reduce){.gp-acts .btn.upd-flash{animation:none}}
 .inc-grid{grid-template-columns:repeat(var(--inc-cols,4),minmax(0,200px));justify-content:start}
 @media (max-width:1060px){.gp-includes{padding:0 28px}}
 .tile .s .tl-setup{color:var(--cyan);font-weight:700}
@@ -608,6 +652,10 @@ body.light .known-fix b{color:#127a45}
 .about-game p{margin:0 0 12px;color:#d3d9e2;line-height:1.65}
 .about-game p.src{margin:6px 0 0;font-size:13px;color:var(--dim)}
 .card.rels{padding:6px}
+/* The channel chips sit on top of the drawers, aligned with a drawer title's left edge. */
+.rels .rep-filter{display:flex;gap:6px;padding:8px 10px 4px}
+.rels .rep-filter .chip{height:30px;padding:0 12px;font-size:12.5px}
+.rels .rep-filter+.rel{border-top:0}
 .rel{border-top:1px solid var(--line)}
 .rel:first-child{border-top:0}
 .rel-h{display:flex;align-items:center;gap:10px;padding-right:10px;border-radius:14px;transition:background-color .15s}
@@ -657,15 +705,6 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .prog .track.busy i{width:35%!important;animation:busy 1.1s ease-in-out infinite alternate}
 @keyframes busy{from{transform:translateX(-10%)}to{transform:translateX(200%)}}
 .prog .lbl{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);gap:12px}
-.mods{display:flex;flex-direction:column}
-.mod{display:flex;align-items:center;gap:14px;padding:12px 0;border-bottom:1px solid var(--line)}
-.mod:last-child{border-bottom:0}
-.mod img,.mod .ph{width:52px;height:52px;border-radius:12px;object-fit:cover;flex:none;background:var(--card3)}
-.mod .mid{display:flex;flex-direction:column;min-width:0;flex:1}
-.mod .mid b{font-size:15px}
-.mod .mid small{font-size:12px;color:var(--dim)}
-.mod .mid span{font-size:13px;color:var(--muted)}
-.mod .acts{display:flex;gap:8px;flex:none}
 .card-h .field{max-width:260px;height:38px;padding:0 14px}
 .shots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
 .shot{background:var(--card2);border-radius:12px;overflow:hidden;aspect-ratio:16/9}
@@ -719,7 +758,7 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .menu .ck{margin-left:auto;color:var(--cyan)}
 .menu .m-dot{margin-left:auto;flex:none;width:9px;height:9px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px rgba(52,242,232,.7)}
 .menu hr{border:0;height:1px;background:var(--line2);margin:5px 6px}
-.scrim{position:fixed;inset:0;z-index:200;background:rgba(3,6,12,.62);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
+.scrim,.su-flying{position:fixed;inset:0;z-index:200;background:rgba(var(--shade),.78);display:grid;place-items:center;backdrop-filter:blur(8px);animation:fadeIn .2s ease;padding:24px}
 .scrim .modal{animation:modalIn .3s var(--ease)}
 @keyframes fadeIn{from{opacity:0}}
 @keyframes modalIn{from{opacity:0;transform:translateY(16px) scale(.97)}}
@@ -746,7 +785,7 @@ button.prog.su-prog:focus-visible,.prog.su-prog:focus-visible{outline:2px solid 
 .about-thanks h3{margin:0 0 8px;font:700 12px/1.2 Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#FFC94A}
 .about-thanks p{margin:0;display:flex;flex-wrap:wrap;justify-content:center;gap:6px 14px;font-weight:600;color:#FFE3A3;max-height:132px;overflow:auto}
 body.light .about-thanks{background:rgba(154,107,0,.06);border-color:rgba(154,107,0,.25)}body.light .about-thanks h3{color:#9A6B00}body.light .about-thanks p{color:#6E4C00}
-.viewer{position:fixed;inset:0;z-index:220;background:rgba(3,6,12,.95);backdrop-filter:blur(8px);display:flex;flex-direction:column;animation:fadeIn .2s ease}
+.viewer{position:fixed;inset:0;z-index:220;background:rgba(var(--shade),.95);backdrop-filter:blur(8px);display:flex;flex-direction:column;animation:fadeIn .2s ease}
 .viewer.out{animation:fadeOut .18s ease forwards}
 @keyframes fadeOut{to{opacity:0}}
 .v-top{height:56px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px 0 24px;font-size:14px}
@@ -783,6 +822,15 @@ body.light .about-thanks{background:rgba(154,107,0,.06);border-color:rgba(154,10
 .su-r p{margin:0;color:var(--muted)}
 .su-x{position:absolute;right:14px;top:14px;z-index:2;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
 .su-x:hover{background:var(--fill2);color:var(--ink)}
+/* Minimize, beside the X while a setup runs: its dash dips on hover, as the window will. */
+.su-min{right:56px}
+.su-min svg{transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
+.su-min:hover svg,.su-min:focus-visible svg{transform:translateY(4px)}
+.su-min:active svg{transform:translateY(6px) scaleX(.8)}
+body.still .su-min svg{transition:none}
+.upd-head.has-min{padding-right:76px}
+/* A minimized setup window on its way into Downloads: seen, but out of the way. */
+.su-flying{pointer-events:none}
 .found{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:rgba(52,242,232,.07);border:1px solid rgba(52,242,232,.25);font-size:13.5px}
 .found svg{color:var(--cyan);flex:none}
 .found .k{flex:1;min-width:0}.found .k b{display:block}.found .k span{color:var(--muted);display:block}
@@ -820,6 +868,10 @@ body.light .pick .fmt,body.light .ready .set-row .k .fmt{background:rgba(20,120,
 .upd-opt .k{flex:1;min-width:0}
 .upd-opt b{font-size:14.5px}
 .upd-opt .sub{display:block;font-size:12.5px;color:var(--dim);margin-top:2px}
+/* Build Again After Updates: a setting, not a choice the update asks, so a plain row with no box. */
+.upd-auto{border:0;padding:2px 2px 0;border-radius:0;gap:10px}
+.upd-auto b{font-size:13px}
+.upd-auto .sub{font-size:11.5px;line-height:1.35;margin-top:0}
 .upd-new{font:700 10.5px Figtree,sans-serif;letter-spacing:.1em;text-transform:uppercase;color:var(--cyan);background:rgba(52,242,232,.12);padding:2px 7px;border-radius:6px;margin-left:8px;vertical-align:2px}
 .upd .su-bar{margin-top:0;background:var(--card3)}
 .upd-prog{display:flex;justify-content:space-between;font-size:12.5px;color:var(--dim);margin-top:-6px}
@@ -905,12 +957,18 @@ body.light .ss-src.prev{color:#1f5f99}
 /* Remove keeps its place while the row is empty, so the buttons beside it stay put. */
 .ss-row .acts .rm{min-width:34px;width:34px;padding:0}
 .ss-row:not(.on) .rm{visibility:hidden}
+/* A refused file can be removed, so setup can go on without it. */
+.ss-row.bad .rm{visibility:visible}
 /* A project's help line under a row's label, and the file its setup step said is wrong. */
 .ss-row .ss-help{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .ss-bad{font-size:12px;font-weight:600;color:var(--bad);overflow-wrap:anywhere}
 .ss-row.bad .st{border:0;background:rgba(255,122,122,.14);color:var(--bad)}
 .ss-box.bad{border-color:rgba(255,122,122,.45);background:rgba(255,122,122,.06)}
 .ss-box.bad .ss-ic{background:rgba(255,122,122,.16);color:var(--bad)}
+/* A refused file's reason sits under its name, in the box's first row, which grows with it: a long
+   reason, or a path in it with no spaces, wraps anywhere and never runs over the lines around it. */
+.ss-box .k .ss-bad{margin:2px 0 0;line-height:1.35;color:var(--bad)}
+.ss-row .line>span:not(.ss-src):not(.fmts){min-width:0;overflow-wrap:anywhere}
 .ss-opts{display:flex;flex-direction:column;flex:none}
 .ss-opts .su-opt{padding:10px 0}
 .ss-opts .su-opt.off{opacity:.5;cursor:default}
@@ -932,6 +990,9 @@ body.light .ss-src.prev{color:#1f5f99}
 .ss-foot .btn.ghost{visibility:hidden}
 @media(max-width:1060px){.su-in.ss-in{grid-template-columns:1fr;grid-template-rows:180px minmax(0,1fr);height:min(760px,90vh)}.ss-in .su-stage{min-height:0}.ss-in .su-media{width:170px;margin-bottom:30px}.ss-in .su-drop b,.ss-in .su-drop span{display:none}.ss-in .drive{bottom:26px;left:20%;right:20%}.ss-in .ni-disc-summary{bottom:5px;font-size:12px}}
 @media(max-width:600px){.su-r.ss{padding:20px 18px}.ss-box .acts .btn{min-width:0}.ss-row{flex-wrap:wrap}.ss-row .acts{margin-left:38px}}
+/* A short, narrow window (the smallest is 560x400) has no room for the game's art above the steps:
+   it goes, so the box and its reason can be seen. Its buttons choose the file as before. */
+@media(max-width:1060px) and (max-height:560px){.su-in.ss-in{grid-template-rows:minmax(0,1fr)}.ss-in .su-stage{display:none}}
 
 /* ---------- moving in ---------- */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}
@@ -1145,19 +1206,28 @@ body.first-run #app{display:none}
 @media (max-width:900px){.oob-langs{grid-template-columns:repeat(3,minmax(0,1fr))}.oob-three{grid-template-columns:1fr}.oob-covers{grid-template-columns:repeat(3,94px)}}
 
 /* ---------- GameBanana ---------- */
-.mod-src{display:flex;justify-content:center}
+.mods-tabs{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.mods-tabs h3{margin:0}
+.seg.mod-src{display:inline-flex;margin:4px 0 2px}
+.mod-subh{margin:14px 0 6px}
+.mod-open{all:unset;cursor:pointer;box-sizing:border-box;border-radius:10px}
+.mod-left{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
+.mod-open:hover b{color:var(--cyan)}
+.mod-open:focus-visible{outline:2px solid var(--cyan);outline-offset:3px}
+/* The file icon stays under the picture, so it shows when the picture can't load. */
+.mod-pic{position:relative;width:64px;height:36px;border-radius:8px;flex:none;display:grid;place-items:center;overflow:hidden;background:var(--fill2);color:var(--dim)}
+.mod-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mod-acts{display:flex;align-items:center;gap:8px;flex:none}
+.set-row .k .mod-desc{color:var(--muted)}
+.set-row .k .mod-new{font-style:normal;font-weight:600;color:var(--cyan)}
+.mod-likes{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-style:normal;font-weight:600;color:var(--muted)}
+.mod-likes svg{color:#ff7aa8}
+.set-row.mod-sub{position:relative;padding-left:40px}
+.set-row.mod-sub::before{content:"";position:absolute;left:18px;top:0;height:50%;width:12px;border-left:2px solid var(--line2);border-bottom:2px solid var(--line2);border-bottom-left-radius:6px}
+.icon-btn.red-bin{color:var(--bad)}
+.icon-btn.red-bin:hover{color:#fff;background:color-mix(in srgb,var(--bad) 75%,transparent)}
 .gb-ctl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:flex-end}
 .gb-ctl .field{width:220px}
-.gb-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-.gb-mod{display:flex;flex-direction:column;gap:4px;padding:8px 8px 12px;border-radius:16px;background:var(--card2);border:1px solid var(--line);text-align:left;transition:border-color .15s,transform .15s}
-.gb-mod:hover{border-color:var(--line3);transform:translateY(-2px)}
-.gb-img{position:relative;display:block;aspect-ratio:16/9;border-radius:11px;overflow:hidden;background:var(--card3);margin-bottom:6px}
-.gb-img img{width:100%;height:100%;object-fit:cover}
-.gb-have{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 9px;border-radius:12px;background:rgba(8,14,26,.75);backdrop-filter:blur(8px);color:var(--cyan);font-style:normal;font-size:11.5px;font-weight:700}
-.gb-mod b{padding:0 4px;font-size:14.5px}
-.gb-mod small{padding:0 4px;color:var(--dim);font-size:12px}
-.gb-likes{display:inline-flex;align-items:center;gap:5px;padding:0 4px;color:var(--muted);font-size:12px;font-weight:600}
-.gb-likes svg{color:#ff7aa8}
 .gb-more{display:flex;justify-content:center;margin-top:14px}
 .modal.gb-modal{width:min(760px,94vw)}
 .gb-hero{aspect-ratio:16/9;border-radius:16px;overflow:hidden;background:var(--card3)}
@@ -1172,7 +1242,6 @@ body.first-run #app{display:none}
 .gb-text{margin:10px 0 0;max-height:180px;overflow:auto;white-space:pre-line;font-size:14px}
 .gb-files-h{margin:16px 0 0;font-size:15px}
 .gb-files .set-row:last-child{border-bottom:0}
-@media (max-width:1180px){.gb-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .gb-variants{display:grid;gap:8px;margin:14px 0 4px}.gb-variants .btn{justify-content:flex-start}
 
 /* ===== 0.8: the 2.0 site look ==========================================================
@@ -1198,12 +1267,11 @@ body.first-run #app{display:none}
 .sl-arrows button{background:rgba(6,11,21,.8)}
 .toast,.isl{background:var(--card2)}
 .menu{background:var(--card2);border-radius:14px}
-.scrim{background:rgba(3,6,12,.78)}
 .topbar.solid{background:rgba(11,18,32,.97)}
 .slider{border-radius:20px}
 .poster{border-radius:12px}
 .lk-split i{background:rgba(8,14,26,.85)}
-.lk-tag,.gb-have{background:rgba(8,14,26,.88)}
+.lk-tag{background:rgba(8,14,26,.88)}
 ::selection{background:#34F2E8;color:#06121A}
 
 /* The logo follows the theme: the standard one in Dark, all white in OLED, all black in Light. */
@@ -1309,11 +1377,25 @@ body.light .dev-json{background:rgba(0,0,0,.05)}
 .gp.noart .gp-cover{display:none}
 .oob-win{position:absolute;top:6px;right:4px}
 
-/* Out of sight: nothing moves until the window is back. The hero also rests when another window
+/* Out of sight: nothing loops until the window is back. The hero also rests when another window
    is in front of the launcher, so an unfocused/covered window doesn't keep drawing its zoom.
-   Animations that end are put at their end meanwhile (settleAnims in app.js). */
-body.away *,body.away *::before,body.away *::after,body.unfocused *,body.unfocused *::before,body.unfocused *::after,body.idle *,body.idle *::before,body.idle *::after{animation-play-state:paused!important}
-body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
+   A looping animation is held to one round: one that has been going for a while stops at once,
+   one that has only just started finishes its round. One that runs once (a page, a toast or a
+   cover coming in) is left alone and plays as it would: paused, a page drawn meanwhile waited on
+   its first frame, invisible, until the window was back; shortened to nothing, one drawn just
+   before the launcher woke showed whole and then faded in again once its timing came back. The
+   big slow backdrops are held where they are instead, so they don't jump when the launcher rests
+   and again when it's back. Styles alone do this: WebKit keeps every animation the page's script
+   touches (even just listing them), with the part of the page it was on, until a late clean-up,
+   so ending them from script made memory grow with each page drawn while the launcher rested. */
+body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.away :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after,body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.unfocused :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after,body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::before,body.idle :not(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c)::after{animation-iteration-count:1!important}
+body.away :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.unfocused :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c),body.idle :is(.tv-ambient i,.oob-aurora i,.tv-boot .aurora i,.ph-wall .c){animation-play-state:paused!important}
+body.away .slide>.bg,body.unfocused .slide>.bg,body.idle .slide>.bg{transition:none}
+/* Something that shows work going on (a download or setup bar, a spinner, a page still loading)
+   keeps moving in a window that's merely behind others: held to one round, an install looked stuck
+   while the player waited in another app. Not while a game is running, so the launcher draws
+   nothing behind it, and not while minimized, where nobody sees it. */
+body:is(.unfocused,.idle):not(.away,.playing) :is(.spinr,.prog .track.busy i,.isl .ln.busy,.dl-checkall .btn.busy svg,.toast.checking .spin,.ghost .ph,.tile.ghost .poster,.waiting .bar,.sb-spin,.sb-bob,.tv-chk.is-busy svg,.tv-boot .load i){animation-iteration-count:infinite!important}
 
 /* ---------- 0.9: account and cloud saves ---------- */
 .acc-pic{display:inline-block;flex:none;border-radius:50%;object-fit:cover;background:var(--card2)}
@@ -1322,6 +1404,8 @@ body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 .acc-hero{display:flex;gap:16px;align-items:flex-start;padding:14px 0 6px}.acc-hero svg{flex:none;width:30px;height:30px;color:var(--cyan);margin-top:2px}
 .acc-hero b{display:block;font-size:16px;margin-bottom:4px}.acc-hero span{color:var(--muted);font-size:14px;line-height:1.5}
 .acc-acts{margin:10px 0 12px}
+.set-group>.acc-acts{margin:0}
+.set-group>.card>.acc-me{padding:14px 0}
 .acc-me{display:flex;gap:14px;align-items:center;padding:14px 0 6px}.acc-me b{display:block;font-size:17px}.acc-me span{color:var(--muted);font-size:13.5px}
 /* Gamer profiles (player-card.js). The player's picture in their ring: the ring fills with their
    level, is one colour, two colours in quarters, or a picture frame around the face. */
@@ -1335,7 +1419,7 @@ body.away .slide>.bg,body.unfocused .slide>.bg{transition:none}
 /* Their card: the calling card behind (or its two colours), always dark so the words read on any
    art and in the light theme too; their numbers under it. Every line is a whole number of pixels
    high, so the card and what's under it sit on whole pixels and labels stay centred in their boxes. */
-.pf-card{margin:14px 0 4px;border-radius:var(--r-l);overflow:hidden;border:1px solid var(--line2)}
+.pf-card{border-radius:var(--r-l);overflow:hidden;border:1px solid var(--line2)}
 .pf-hero{position:relative;background:linear-gradient(135deg,var(--t1,#16233a),var(--t2,#0f1829));color:#F4F8FC}
 .pf-hero-art{position:absolute;inset:0;background-size:cover}
 .pf-hero-art::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(8,13,22,.9),rgba(8,13,22,.7) 55%,rgba(8,13,22,.45))}
@@ -1540,8 +1624,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .rv-foot-r{display:flex;gap:8px;margin-left:auto}
 .rv-foot-r .btn.main{min-width:130px}
 @media (max-width:560px){.rv-picks{grid-template-columns:1fr}.rv-pick{flex-direction:row;align-items:center}.rv-ic{margin:0}}
-.ask-log{display:flex;gap:10px;align-items:flex-start;font-size:13px;cursor:pointer;margin-top:2px}
-.ask-log input{width:17px;height:17px;flex:none;margin-top:1px;accent-color:var(--cyan)}
+.ask-log{font-size:13px;margin-top:2px}
 .ask-log span{display:flex;flex-direction:column;gap:1px}
 .ask-log small{color:var(--dim);font-size:12px}
 .ask-specs{font-size:12px;color:var(--dim);line-height:1.4;overflow-wrap:anywhere}
@@ -1567,7 +1650,7 @@ body.light .acc-lv i::before{background:#D9A21B}
 .wn-card li.more{color:var(--dim)}.wn-card li.more::before{background:var(--dim)}
 .wn-bot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 12px 18px;border-top:1px solid var(--line);background:var(--bg2)}
 .wn-chk{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--muted);cursor:pointer}
-.wn-chk input{width:16px;height:16px;margin:0;accent-color:var(--cyan)}
+.wn-chk input.sw{width:34px;height:20px}.wn-chk input.sw::after{width:14px;height:14px}.wn-chk input.sw:checked::after{transform:translateX(14px)}
 @media (prefers-reduced-motion:reduce){.wn-card{animation:none;transition:none}}
 .upd .prog{margin:14px 0 6px;min-width:0}
 /* 0.9.2: recomps you already have */
@@ -1577,7 +1660,6 @@ body.light .acc-lv i::before{background:#D9A21B}
 .adopt-l{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;flex:1;min-width:0;cursor:pointer}
 .adopt-row:hover{border-color:var(--line2)}
 .adopt-row.have{opacity:.6}.adopt-row.have .adopt-l{cursor:default}
-.adopt-row input{width:18px;height:18px;accent-color:var(--cyan)}
 .adopt-row img,.adopt-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}
 .adopt-k{display:flex;flex-direction:column;gap:2px;min-width:0}
 .adopt-k b{font-size:14.5px}
@@ -1595,7 +1677,6 @@ body.light .acc-lv i::before{background:#D9A21B}
 .mig-list{display:flex;flex-direction:column;gap:8px;max-height:46vh;overflow:auto;margin:10px 0 6px;padding-right:4px}
 .mig-row{display:grid;grid-template-columns:auto 44px minmax(0,1fr);align-items:center;gap:14px;padding:10px 14px;border-radius:14px;background:var(--fill);border:1px solid var(--line);cursor:pointer}
 .mig-row:hover{border-color:var(--line2)}
-.mig-row input{width:18px;height:18px;accent-color:var(--cyan)}
 .mig-row img,.mig-row .ph{width:44px;height:58px;border-radius:8px;object-fit:cover;background:var(--fill3)}
 .mig-wait{margin:12px 0}
 .mig-what{display:flex;flex-direction:column;gap:2px}
@@ -1624,7 +1705,10 @@ body.light .acc-lv i::before{background:#D9A21B}
 .blocks i.on{background:linear-gradient(180deg,#5af7ef,#26c4bd);box-shadow:0 0 10px -2px rgba(52,242,232,.45)}
 .mc.cloud .blocks i.on{background:linear-gradient(180deg,#a9c8ff,#5f8fe0);box-shadow:0 0 10px -2px rgba(143,184,255,.4)}
 .slots{display:flex;flex-direction:column;gap:8px}
-.slot{display:flex;align-items:center;gap:8px;padding-right:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background-color .15s;animation:rise .38s var(--ease) both;animation-delay:calc(min(var(--i),12) * 22ms)}
+/* Each row rises in once, then lets go of the animation (backwards, not both): one that kept its last
+   frame kept every row on a layer of its own, so a long list was that many layers to move on every
+   frame of a scroll. */
+.slot{display:flex;align-items:center;gap:8px;padding-right:12px;border-radius:18px;background:var(--card);border:1px solid var(--line);transition:border-color .15s,background-color .15s;animation:rise .38s var(--ease) backwards;animation-delay:calc(min(var(--i),12) * 22ms)}
 .slot:hover{border-color:var(--line2);background:var(--card2)}
 .slot-main{flex:1;min-width:0;display:flex;align-items:center;gap:16px;padding:12px 8px 12px 12px;border-radius:18px;text-align:left}
 .slot-main:focus-visible{outline:2px solid var(--cyan);outline-offset:-2px}
@@ -1644,6 +1728,20 @@ body.light .acc-lv i::before{background:#D9A21B}
 .slot-main.mini .slot-art{width:40px;height:40px;border-radius:10px;opacity:.75}
 .slot-main.mini b{font-size:14px}
 @media (max-width:900px){.mcs{grid-template-columns:1fr}.slot .tag{display:none}}
+/* The Saves page while its list is read (account.js savesWait): bars the size of what goes there. */
+.waiting .bar{display:block;height:12px;width:40%;border-radius:6px;background:var(--fill2);animation:ghostPulse 1.4s ease-in-out infinite}
+.waiting .mc-top>div>.bar{width:55%;height:14px;margin-top:6px}
+.waiting .mc-top>.bar{flex:none;width:72px;height:24px;border-radius:8px}
+.waiting .mc>.bar{width:46%;height:10px;margin:5px 0 4px}
+.waiting .set-row .k{flex:1}
+.waiting .set-row .k .bar{width:min(380px,60%);height:10px;margin-top:5px}
+.waiting .set-row .k .bar+.bar{width:min(620px,92%)}
+.waiting .set-row .k .bar+.bar+.bar{width:min(480px,70%)}
+.waiting .shelf-h .bar{width:90px;height:18px;margin:3px 0}
+.waiting .slot{pointer-events:none}
+.waiting .slot-txt .bar{width:min(260px,40%);height:13px;margin:2px 0}
+.waiting .slot-txt .bar+.bar{width:min(170px,26%);height:11px}
+@media (prefers-reduced-motion:reduce){.waiting .bar{animation:none}}
 
 /* ---------- Downloads page ---------- */
 /* The Downloads page's numbers: boxes side by side (the game page has its own strip, .gstrip). */
@@ -1879,6 +1977,7 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .rep-none{margin:14px 0 0}
 @media (max-width:760px){.rv-sum{grid-template-columns:1fr;gap:14px}}
 .rep-pxtag{flex:none;height:22px;display:inline-flex;align-items:center;padding:0 8px;border-radius:7px;font-size:11.5px;font-weight:700;color:var(--muted);background:var(--fill2);border:1px solid var(--line2)}
+.rep-pxtag.rep-like{color:var(--cyan);background:rgba(52,242,232,.1);border-color:rgba(52,242,232,.32)}
 .rep-px{margin:2px 0 0;font-size:13px;color:var(--muted)}
 .rverdict{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:700}
 .rverdict i{width:8px;height:8px;border-radius:50%}
@@ -2099,6 +2198,7 @@ body.light .slide, body.light .gp-hero, body.light .sl-in, body.light .gp-amb, b
 body.light :is(.tag.complete,.tag.ok,.known-fix b,.gp-note.complete b,.oob-pick .oob-rec,.ca-pick em,.sup-ok,.ach-verdict.yes,.ach-grp code.yes,.ach-rep.fixed,.pick-newer,.set-row .k .svp-set){color:var(--ok)}
 body.light :is(.vtick,.vpill,.follow-btn.on){color:var(--cyan)}
 body.light .vpill{background:rgba(7,117,112,.08);box-shadow:inset 0 0 0 1px rgba(7,117,112,.3)}
+body.light .rep-pxtag.rep-like{background:rgba(7,117,112,.08);border-color:rgba(7,117,112,.3)}
 body.light .follow-btn.on{border-color:rgba(7,117,112,.35);background:rgba(7,117,112,.08)}
 /* Fills in the darker warning and error colours take paper-coloured words and icons. */
 body.light :is(.btn.main.bad,.dev-item.warn svg,.dev-item.err svg,.scan-pill.bad i){color:var(--paper)}
@@ -2126,7 +2226,7 @@ body.light .btn.main, body.light .chip.main{color:var(--paper)}
 /* The dark theme's hover is a brighter cyan, which white words can't be read on. */
 body.light .btn.main:not(.warn,.easy):hover, body.light .chip.main:hover{background:var(--cyan-h);border-color:var(--cyan-h);box-shadow:0 10px 26px -10px rgba(7,117,112,.5)}
 body.light .topbar.solid{background:rgba(236,238,242,.85)}
-body.light .scrim{background:rgba(14,22,38,.35)}
+body.light .scrim,body.light .su-flying{background:rgba(14,22,38,.35)}
 body.light .poster, body.light .tile-size{box-shadow:0 4px 16px rgba(14,22,38,.10)}
 body.light .slide .btn.main, body.light .gp-hero .btn.main{color:#06121A}
 body.light .slide{--bg:#0B1220;--bg2:#08101c}
@@ -2208,12 +2308,14 @@ body.light .setup-steps li::marker{color:#b38900}
 .ts-view:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 /* Wide tiles: the game's art blurred and dark, its logo in the middle. */
 #llist.wide .grid{grid-template-columns:repeat(auto-fill,minmax(calc(var(--tile,168) * 1.7px),1fr))}
-.poster.wide{aspect-ratio:2/1;isolation:isolate}
+/* The Grid picture's own shape (920x430), so it shows whole; the blurred art fills any shape. */
+.poster.wide{aspect-ratio:920/430;isolation:isolate}
 .poster.wide .wbg{position:absolute;inset:-12%;width:124%;height:124%;object-fit:cover;filter:blur(10px) saturate(1.15);transform:translateZ(0)}
 .poster.wide .wshade{position:absolute;inset:0;background:var(--noise),radial-gradient(120% 90% at 50% 50%,rgba(6,10,20,.25),rgba(6,10,20,.72)),linear-gradient(180deg,rgba(6,10,20,0) 40%,rgba(6,10,20,.55))}
 .poster.wide .wlogo{position:absolute;left:12%;right:12%;top:16%;bottom:16%;width:76%;height:68%;object-fit:contain;filter:drop-shadow(0 6px 18px rgba(0,0,0,.55))}
 .poster.wide .wname{position:absolute;inset:0;display:grid;place-items:center;padding:12px 18px;text-align:center;font:800 semi-expanded clamp(15px, calc(var(--tile,168) * .11px), 26px)/1.1 Archivo,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);text-wrap:balance}
 .poster.wide .ph{background:var(--card2)}
+.poster.wide .wgrid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Lists that scroll inside a dropdown or panel use the launcher's own thin scrollbar, not the system's. */
 .dropmenu,.menu,.modal,.fb-list,.fb-side{scrollbar-width:auto}
@@ -2223,7 +2325,7 @@ body.light .setup-steps li::marker{color:#b38900}
 .dropmenu::-webkit-scrollbar-thumb:hover{background-color:rgba(244,248,252,.28)}
 body.light .dropmenu::-webkit-scrollbar-thumb{background-color:rgba(14,22,38,.18)}
 /* Wide tiles: the hover glow and the play button sit on the wide tile itself. */
-#llist.wide .qpw,#llist.wide .tile .glow{aspect-ratio:2/1}
+#llist.wide .qpw,#llist.wide .tile .glow{aspect-ratio:920/430}
 #llist.wide .tile .glow{left:4%;right:4%;top:6%}
 /* The cover size control stays at the bottom right, over the covers. */
 .tile-size{z-index:120}
@@ -2289,6 +2391,11 @@ button.choice:hover,button.choice:focus-visible{border-color:var(--cyan)}
 .plug-ic-big{width:44px;height:44px;border-radius:12px;background:var(--fill2);display:grid;place-items:center;flex:none;color:var(--muted)}
 .plug-ic-big .plug-ic,.plug-ic-big svg{width:26px;height:26px}
 .plug-perms{margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--dim);display:grid;gap:3px}
+.plug-perms[hidden]{display:none}
+.plug-can{display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:0;border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.plug-can:hover{color:var(--ink)}
+.plug-can .chev{color:var(--dim);transition:transform .2s var(--ease)}
+.plug-can[aria-expanded="true"] .chev{transform:rotate(180deg)}
 .modal .plug-perms{color:var(--muted);font-size:14px}
 .plug-sites{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;font-size:12.5px;color:var(--dim)}
 .plug-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 10px;border-radius:99px;background:var(--fill2);color:var(--muted)}
@@ -2392,12 +2499,11 @@ button.choice:hover,button.choice:focus-visible{border-color:var(--cyan)}
 #main.scrolling>*,#main.scrolling .viewport>.track{pointer-events:none}
 /* Big grids: tiles out of view aren't drawn at all until they scroll in. */
 #main .grid>.tile{content-visibility:auto;contain-intrinsic-size:auto 320px;overflow-clip-margin:24px}
-/* A shelf's tiles out of view aren't drawn either. The first one stays drawn: it gives the
-   track its height, so the page doesn't change size as the rest come in. */
-#main .shelf .track>.tile:not(:first-child){content-visibility:auto;contain-intrinsic-size:auto 0px;overflow-clip-margin:24px}
+/* A shelf's tiles are always drawn. Skipped until they scrolled in, each row came in one cover at
+   a time and flickered as Home scrolled, and a shelf holds 24 at most. */
 /* Where the clip can't be widened (Linux's web view has no overflow-clip-margin), the tile being
    pointed at is drawn without it, so its lift and glow aren't cut off at the edges. */
-@supports not (overflow-clip-margin:24px){#main .grid>.tile:is(:hover,:focus-within,.on),#main .shelf .track>.tile:is(:hover,:focus-within,.on){content-visibility:visible}}
+@supports not (overflow-clip-margin:24px){#main .grid>.tile:is(:hover,:focus-within,.on){content-visibility:visible}}
 /* While a game runs, nothing in the launcher moves. */
 body.playing *,body.playing *::before,body.playing *::after{animation-duration:0s!important;animation-delay:0s!important;animation-iteration-count:1!important}
 
@@ -2428,8 +2534,7 @@ body.playing *,body.playing *::before,body.playing *::after{animation-duration:0
 .cz-tabs button{text-align:center}
 .cz-body{min-height:440px;transition:opacity .15s}
 .cz-body.busy{opacity:.55;pointer-events:none}
-.cz-every{display:flex;align-items:center;gap:10px;margin:14px 0 0;font-size:14px;color:var(--dim);cursor:pointer}
-.cz-every input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--cyan)}
+.cz-every{margin:14px 0 0;font-size:14px;color:var(--dim)}
 .cz-art{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:20px}
 .cz-stage{position:relative;height:360px;border-radius:16px;background:var(--bg2);border:1px solid var(--line2);overflow:hidden;cursor:grab;touch-action:none;outline:none}
 .cz-stage:active{cursor:grabbing}
@@ -2493,7 +2598,8 @@ body.linux .oob-aurora i{filter:none;mix-blend-mode:normal}
    core busy while the launcher just sat there, so its picture stands still. A new slide fades in
    as before, but its words and cover no longer fly in: those repainted the whole hero for most of
    a second every 8 seconds. The big soft shadows under the hero and the covers are blurred again
-   on every frame of a scroll, so they go too; the thin edges stay. */
+   on every frame of a scroll, so they go too; the thin edges stay. Pages come in without their
+   entrance as well (playEntrance in app.js). */
 body.cpu-draw .slide>.bg{transform:none;transition:none}
 body.cpu-draw .slide.on .sl-in>*,body.cpu-draw .slide.on .sl-cover{animation:none}
 body.cpu-draw .slider{box-shadow:none}
@@ -2980,8 +3086,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 .achp-terms summary{cursor:pointer;font-weight:700}
 .achp-terms div{margin-top:8px;color:var(--muted)}
 .achp-terms p{margin:0 0 6px}
-.achp-check{flex-direction:row!important;align-items:center;gap:10px!important;font-weight:600!important;cursor:pointer}
-.achp-check input{width:18px;height:18px;accent-color:var(--cyan)}
+.achp-check{flex-direction:row!important;align-items:center;gap:14px!important;font-weight:600!important;cursor:pointer}
 .achp-send{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .achp-err{color:var(--bad);font-weight:600;font-size:13.5px}
 .achp-wait{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:22px 24px}
@@ -3000,7 +3105,7 @@ body.light .ach-type.t-win{color:#9a6b00}body.light .ach-type.t-progression{colo
 /* The update window: over the dimmed app, never closed by a click outside. A banner with the
    version it goes from and to, the notes as they're written in the middle (they scroll), and one
    flat bar at the bottom whose Update Now becomes the download's progress. */
-.upd-start{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--noise),rgba(3,6,12,.78);backdrop-filter:blur(8px);animation:updIn .25s ease}
+.upd-start{position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:var(--noise),rgba(var(--shade),.78);backdrop-filter:blur(8px);animation:updIn .25s ease}
 @keyframes updIn{from{opacity:0}to{opacity:1}}
 /* Wider on big screens (half the window's width, up to 1100px), never narrower than it was
    (820px, or the screen less a margin). From 1440p up everything in it is a little bigger too;
@@ -3135,7 +3240,7 @@ body.light .badge.rank{background:#fff;color:#0C1420}body.light .badge.rank.top{
 .runs .rep-filter{display:flex;gap:6px;margin:12px 0 0}
 .runs .rep-filter .chip{height:30px;padding:0 12px;font-size:12.5px}
 .runs .rep-filter .chip.on{color:var(--ink);background:var(--fill2,rgba(255,255,255,.08));border-color:var(--line3)}
-.loc-ask{display:flex;align-items:center;gap:8px;margin:12px 0 0;font-size:13px;color:var(--muted);cursor:pointer}
+.loc-ask{margin:12px 0 0;font-size:13px;color:var(--muted)}
 
 /* Console Labels on Covers: the console's strip across the top of a cover (the site's PNG), over
    the art, or pushing it down when the site says so. */
@@ -3362,7 +3467,7 @@ body.light .gp-name .kick{text-shadow:none}
 /* ---- Pop-ups: one shape, one ring ---- */
 .modal{border-radius:var(--r-l);border-color:var(--line)}
 .modal .field,.modal input[type=text],.modal input[type=url],.modal input[type=email],.modal textarea,.modal .acts .btn{border-radius:var(--r-m)}
-.modal .field:focus-visible,.modal input:focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
+.modal .field:focus-visible,.modal input:not(.sw):focus-visible,.modal textarea:focus-visible,.bigsearch input:focus-visible{outline:none;border-color:var(--cyan);box-shadow:none}
 
 /* ---- Achievements page: flat panels, no glow, no icon tiles ---- */
 .achp-demo{border-radius:var(--r-m)}
@@ -3556,3 +3661,16 @@ body.anb-fixed #tv,body.anb-fixed #phone{top:var(--anh,0px)}
 body.anb-fixed #anbar.anb-phone{padding-right:46px}
 #anbar.anb-phone .anb-msg{white-space:normal;flex:1 1 70%;font-size:13.5px;line-height:1.35}
 #anbar.anb-phone .anb-x{position:absolute;right:8px;top:calc(var(--anb-pt,0px) + 6px)}
+
+/* A game in several editions: Easy Setup's first page, which one the player has (app.js editionPage). */
+.ed-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:4px 0}
+.ed-card{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;padding:10px;border-radius:14px;background:var(--fill2);border:1px solid var(--line);transition:border-color .15s,background .15s}
+.ed-card:hover,.ed-card:focus-visible{border-color:var(--cyan);background:color-mix(in srgb,var(--cyan) 12%,transparent)}
+.ed-card img{width:64px;aspect-ratio:2/3;object-fit:cover;border-radius:6px;flex:none}
+.ed-card span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.ed-card b{font-size:15px}
+.ed-card small{font-size:12.5px;color:var(--muted);line-height:1.3}
+.ed-card em{font-style:normal;font-size:11px;font-weight:700;color:var(--cyan);text-transform:uppercase;letter-spacing:.04em}
+.ed-card.cur{cursor:default;opacity:.7}
+.su-r .ed-note{font-size:13px}
+.su-r .ed-warn{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);color:var(--ink);font-size:13px;line-height:1.45}

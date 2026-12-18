@@ -36,27 +36,9 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
         return;
     }
     let mut g = g.clone();
-    // How the catalog's profile starts it changed since the last Play (a fixed start program, say):
-    // the program is picked again by it. The player's own pick, saves and settings stay.
-    let hash = {
-        let cat = crate::cached_catalog(st);
-        crate::catalog::app(&cat, id).map(crate::boot::start_hash_of).unwrap_or_default()
-    };
-    let new_profile = !hash.is_empty() && hash != g.boot_hash;
-    if new_profile {
-        if !g.boot_hash.is_empty() && g.exe_rules != u8::MAX {
-            crate::trail::note(format!("Play {id}: its profile changed, its program is picked again"));
-            g.exe_rules = 0;
-        }
-        g.boot_hash = hash.clone();
-        if let Some(r) = st.lib.lock().unwrap().installed.get_mut(id) {
-            r.boot_hash = hash;
-        }
-        st.save();
-    }
     // Left on something that can't start (a disc image or an archive picked by mistake): picked
     // again, or asked.
-    if g.exe.as_ref().map(|e| crate::not_a_program(e).is_some()).unwrap_or(false) {
+    if g.exe.as_ref().is_some_and(|e| crate::not_a_program(&g.path.join(e)).is_some()) {
         crate::trail::note(format!("Play {id}: its program was set to a file that can't start, picked again"));
         g.exe = None;
         g.exe_rules = 0;
@@ -72,9 +54,8 @@ pub fn look_again(st: &App, id: &str, g: &Installed) {
     // engine (CTR Nitro-Fueled, BotW Native), and "Crash" in a game's name doesn't read as a crash
     // handler. One outside its folder, or one the player picked, stays.
     let outside = g.exe.as_ref().map(|e| e.is_absolute()).unwrap_or(false);
-    let boot = crate::boot::of(&st.dir, id);
     if !outside && g.exe_rules != u8::MAX {
-        if let Some(e) = boot.as_ref().and_then(|b| b.start_in(&g.path)).or_else(|| install::find_game_exe(&g.path, os, &nr)) {
+        if let Some(e) = install::find_game_exe(&g.path, os, &nr) {
             // Launch options were for the program it started before (a path to the game's files
             // for its engine, say): its launcher doesn't take them.
             if g.exe.as_ref().map(|old| *old != e).unwrap_or(false) {

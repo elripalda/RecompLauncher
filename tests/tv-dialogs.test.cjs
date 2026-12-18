@@ -141,6 +141,7 @@ function bigPicture({ desktop = true } = {}) {
     MutationObserver: class { observe() {} },
     getComputedStyle: () => ({ visibility: 'visible', overflowX: 'visible', overflowY: 'visible' }),
     performance: { now: () => 1000 }, calm: () => true, setTimeout: () => {}, requestAnimationFrame: () => {},
+    saverClose: () => false, // no screensaver up
   });
   if (desktop) vm.runInContext(appJs.slice(deskStart, deskEnd), ctx);
   vm.runInContext(tvJs.slice(tvStart, tvEnd), ctx);
