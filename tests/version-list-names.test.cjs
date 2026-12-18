@@ -15,6 +15,7 @@ const slice = (from, to) => {
   return app.slice(start, end);
 };
 const NAMES = slice('// The pictures Customize changes', '// The developer behind a recomp');
+const PICK_WHY = app.match(/^const pickWhy = .*$/m)[0] + '\n';
 const VER_ROW = app.match(/^function verRow\([^]*?^}/m)[0];
 const PICK_VERSION = tv.match(/^ {2}function pickVersion\([^]*?^ {2}}/m)[0];
 const GAME = 'Pokémon Legends: Z-A';
@@ -32,7 +33,7 @@ function load(ui) {
     osIcon: none, verIcon: none, pic: none, fmtN: String, playedFor: none, TICK: none, t: (x) => x, tf: (x) => x,
     esc: (x) => String(x ?? ''), sheet: (title, items) => { shown.sheet = items; }, $: () => null, root: null,
   });
-  vm.runInContext(NAMES + VER_ROW + PICK_VERSION, ctx);
+  vm.runInContext(NAMES + PICK_WHY + VER_ROW + PICK_VERSION, ctx);
   const x = vm.runInContext('({ S, byId, verRow, pickVersion })', ctx);
   // The Library and game pages have both versions through byId by the time the list opens.
   x.byId('hex');

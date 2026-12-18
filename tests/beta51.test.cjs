@@ -21,11 +21,6 @@ test('cards show only Easy Setup and the versions count', () => {
   assert.match(tv, /\$\{deckChip\}\$\{stChip\}/);
 });
 
-test("the recommended version says why, in one line", () => {
-  assert.match(fn(app, 'verRow'), /rec && g\.why \? `<small class="v-why" title="\$\{esc\(g\.why\)\}">/);
-  assert.match(tv, /v\.id === g\.pick \? \(g\.why \? `\$\{t\('Recommended'\)\}: \$\{g\.why\}` : t\('Recommended'\)\)/);
-});
-
 test('the score follows the release out now once 3 of its players said, like an app store', () => {
   const c = vm.createContext({});
   vm.runInContext(fn(app, 'runTally') + line(app, 'verNorm') + '\n' + line(app, 'verShown') + '\n' + fn(app, 'scoreOf') + '\nglobalThis.verNorm = verNorm;', c);

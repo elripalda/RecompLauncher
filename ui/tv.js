@@ -2755,11 +2755,12 @@
   function pickVersion(id) {
     const a = byId(id), g = verGroup(a);
     if (!g) return;
+    const why = pickWhy(g);
     const items = g.list.map((v) => ({
       // The project's name, not the game's: the list is there to tell the versions apart.
       label: recompName(v),
       // Why the site recommends it, on the Recommended line.
-      sub: [v.id === g.pick ? (g.why ? `${t('Recommended')}: ${g.why}` : t('Recommended')) : '', packLine(v), S.library[v.id] ? t('Installed') : '', v.author, v.adds, v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : ''].filter(Boolean).join(' · '),
+      sub: [v.id === g.pick ? (why ? `${t('Recommended')}: ${why}` : t('Recommended')) : '', packLine(v), S.library[v.id] ? t('Installed') : '', v.author, v.adds, v.downloads ? tf('{n} downloads', { n: fmtN(v.downloads) }) : ''].filter(Boolean).join(' · '),
       icon: v.id === id ? 'check' : 'layers',
       run: () => {
         if (v.id === TV.arg) return;
