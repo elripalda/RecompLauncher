@@ -40,6 +40,15 @@ The Windows default is a short folder near the top of the drive because some gam
 
 It backs up a game's saves before every update. You can also back up, restore and turn on cloud saves per game from the game's **Saves** tab.
 
+## What happens when I install another version of a game I have?
+
+Installing another version of the same game (another recomp of it, or the one **A Better Version Is Out** suggests) asks once: **Switch Completely** or **Keep Both**. An update of the version you have never asks.
+
+- **Keep Both** installs the new version next to the old one. Play either.
+- **Switch Completely** waits until you first start the new version. Then your saves from the old one come along, unless the new one already has saves of its own (from the cloud on another PC, say): those are never written over. The shortcuts the launcher made for the old version move to the new one, and the old version is uninstalled. Its folder is deleted once a copy of its saves is kept (a folder the launcher didn't make stays where it is), and its play time counts for the new one.
+
+If the old version's saves or shortcuts can't come along, it stays installed. If its folder isn't there (its drive is unplugged), nothing is switched until it's back.
+
 ## Does it collect data?
 
 Only if you say yes. The first time you open it, the launcher asks whether to share anonymous usage stats: when it's open and which recomps are being played, under a random ID that isn't linked to you. You can change it any time in **Settings > General**.

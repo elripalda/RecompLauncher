@@ -22,7 +22,8 @@ test('the desktop uninstall keeps a copy of the saves unless its switch is turne
   const u = fn(app, 'confirmUninstall');
   assert.match(u, /<input type="checkbox" class="sw" role="switch" id="u-keep" checked>/);
   assert.match(u, /keep = !!\(\$\('#u-keep', s\) \|\| \{\}\)\.checked/);
-  assert.match(u, /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
+  assert.match(u, /await uninstallNow\(id, del, keep\);/);
+  assert.match(fn(app, 'uninstallNow'), /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
 });
 
 test('the desktop keep-saves tick is off while the folder stays', () => {
@@ -31,7 +32,7 @@ test('the desktop keep-saves tick is off while the folder stays', () => {
 });
 
 test('the desktop says where the saves went, or why the folder stayed', () => {
-  const u = fn(app, 'confirmUninstall');
+  const u = fn(app, 'uninstallNow');
   assert.match(u, /if \(r\.saves_kept\) toast\(t\('A copy of its saves is kept\./);
   assert.match(u, /else if \(del && r\.kept && r\.saves_stuck\) toast\(/);
 });
@@ -68,8 +69,9 @@ test('a game being uninstalled says so, ahead of anything else it could show', (
 });
 
 test('the desktop uninstall runs once, however many times it is pressed', () => {
-  const u = fn(app, 'confirmUninstall');
-  assert.match(u, /if \(!g \|\| S\.uninstalling\.has\(id\)\) return;/);
+  assert.match(fn(app, 'confirmUninstall'), /if \(!g \|\| S\.uninstalling\.has\(id\)\) return;/);
+  const u = fn(app, 'uninstallNow');
+  assert.match(u, /if \(!g \|\| S\.uninstalling\.has\(id\)\) return null;/);
   assert.match(u, /S\.uninstalling\.add\(id\);\n\s+render\(true\);\n\s+let r = \{\};\n\s+try \{ r = \(await invoke\('uninstall'/);
   assert.match(u, /catch \(err\) \{ S\.uninstalling\.delete\(id\);/);
 });

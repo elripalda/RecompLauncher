@@ -1035,8 +1035,103 @@ async function ask(title, text, buttons, cards, tvHead) {
     new MutationObserver((m, o) => { if (!box.isConnected) { o.disconnect(); res(picked); } }).observe(document.body, { childList: true });
   });
 }
+// ---------- switching completely to another version ----------
+// Installing a version of a game while another one is installed asks once: switch to it
+// completely, or keep both. Every way in asks the same (Install, a chosen release, A Better
+// Version Is Out), on the desktop and in Big Picture. An update never asks. A switch waits in
+// switch_completely ({new id: old id}) until the new one's first start, so the old one stays until
+// the new one is installed and set up.
+const switchFrom = (id) => ((S.settings.ui || {}).switch_completely || {})[id] || null;
+async function setSwitch(id, from) {
+  const all = Object.assign({}, (S.settings.ui || {}).switch_completely || {});
+  if (from) all[id] = from;
+  else delete all[id];
+  await saveUi({ switch_completely: all }, true);
+}
+// What the question says Switch Completely does to the old version's folder.
+function switchFolderText(g, words) {
+  if (ownFolder(g)) return tf('{old}\'s folder is deleted once a copy of its saves is kept.', words);
+  return tf('{old}\'s folder stays where it is: {path}', Object.assign({ path: g.path }, words));
+}
+// false: the player closed the question, so nothing installs. prefer: the version to switch from
+// (the one A Better Version Is Out was on); otherwise the one played last.
+async function askSwitch(id, prefer) {
+  const a = byId(id);
+  const lastPlayed = (x, y) => (S.library[y.id].last_played || 0) - (S.library[x.id].last_played || 0);
+  const others = a ? otherInstalled(a).sort(lastPlayed) : [];
+  const old = others.find((v) => v.id === prefer) || others[0];
+  if (!old) return true;
+  // Two versions of one game: with Show Game Names on, their shown names would read the same.
+  const words = { old: recompName(old), name: recompName(a) };
+  const noSaves = (verGroup(a) || {}).saves === 'no';
+  const how = noSaves ? tf('Switch Completely: the first time you start {name}, the launcher\'s shortcuts for {old} move to it and {old} is uninstalled. Its saves don\'t work in {name}.', words)
+    : tf('Switch Completely: the first time you start {name}, your saves from {old} come along, unless {name} already has saves of its own, which are kept. The launcher\'s shortcuts for {old} move to {name}, and {old} is uninstalled.', words);
+  const folder = switchFolderText(S.library[old.id], words);
+  const both = t('Keep Both: play either one.');
+  const title = tf('Switch from {old} to {name}?', words);
+  const lines = [how, folder, both];
+  const head = `<h3>${esc(title)}</h3>${lines.map((l) => `<p class="tv-sreq-p">${esc(l)}</p>`).join('')}`;
+  const v = await ask(title, lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+    [{ label: t('Keep both'), sub: tf('{name} installs next to {old}', words), v: 'both', focus: true },
+      { label: t('Switch completely'), sub: noSaves ? tf('{old} is uninstalled', words) : tf('Saves come along, then {old} is uninstalled', words), v: 'switch', main: true },
+      { label: t('Cancel'), v: null, last: true }], false, head);
+  if (v == null) return false;
+  await setSwitch(id, v === 'switch' ? old.id : null);
+  return true;
+}
+// The old version's folder isn't there (an unplugged drive): nothing is switched. The player
+// waits for it, or plays this one and keeps both. -> whether to start the game.
+async function switchMissing(id, words) {
+  const v = await ask(tf('Can\'t Find {name}', { name: words.old }), `<p>${esc(tf('Switching from {old} to {name} waits until {old}\'s folder is back. Plug in its drive and start {name} again.', words))}</p>`,
+    [{ label: t('Not Now'), sub: tf('{name} doesn\'t start yet', words), v: null, focus: true },
+      { label: t('Keep both'), sub: tf('{name} starts, and {old} stays', words), v: 'both', main: true }]);
+  if (v !== 'both') return false;
+  await setSwitch(id, null);
+  return true;
+}
+// The first start after switching completely: the saves come along (unless the catalog says they
+// don't work in this version), the shortcuts move, then the old version is uninstalled the way
+// Uninstall does it, and its play time counts for this one. When its saves or shortcuts can't come
+// along, it stays, so nothing is lost with it. false: don't start.
+async function finishSwitch(id) {
+  const from = switchFrom(id);
+  const old = S.library[from];
+  // Uninstalled by the player since: nothing left to switch from.
+  if (!old) { await setSwitch(id, null); return true; }
+  const words = { old: recompName(byId(from) || old), name: recompName(byId(id) || S.library[id]) };
+  if (S.running.has(from)) { toast(tf('{old} is still running, so switching to {name} waits until you start {name} again.', words), true); return true; }
+  const bring = (verGroup(byId(id)) || {}).saves !== 'no';
+  let r;
+  try { r = await invoke('saves_switch', { id, from, bring }); } catch (e) {
+    await setSwitch(id, null);
+    toast(tf('{old} stays installed: its saves couldn\'t come along.', words) + ' ' + errText(e), true);
+    return true;
+  }
+  if (r.result === 'missing') return switchMissing(id, words);
+  if (r.result === 'copied') { savesChanged(id); toast(tf('Your saves from {old} are here now.', words)); }
+  if (r.result === 'kept') toast(tf('{name} already has saves of its own, so they\'re kept. A copy of {old}\'s saves is kept with its backups.', words));
+  // The new shortcuts are made before the old ones go (move_shortcuts): if that fails, both stay.
+  try { await invoke('move_shortcuts', { from, to: id }); } catch (e) {
+    await setSwitch(id, null);
+    toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + errText(e), true);
+    return true;
+  }
+  await setSwitch(id, null);
+  const done = await uninstallNow(from, ownFolder(old), true);
+  if (!done) return true;
+  try { await invoke('take_play_time', { from, to: id }); } catch (e) { fail(e); }
+  await refreshState();
+  if (window.tvRefresh) window.tvRefresh();
+  toast(tf('You\'re on {name} now.', words));
+  return true;
+}
+// An error as the player reads it: without its code, in their language.
+const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
   if (!(await beforeCloudPlay(id))) return false;
+  // Switching completely, as the player said when it was installed. After the cloud check, so a
+  // save of this version that came back from the cloud is there to be kept.
+  if (switchFrom(id)) return finishSwitch(id);
   const title = saveShareTitle(id);
   if (!title || !saveShareOn(title)) return true;
   let offer;
