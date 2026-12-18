@@ -13,7 +13,7 @@ const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0
 // A function inside tv.js's or phone.js's closure, two spaces in.
 const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 
-const CONSTS = ['verNorm', 'verShown', 'scoreNow', 'scoreFrom', 'SCORE_HOW', 'scoreTip', 'scoreTrend', 'scoreTone', 'scoreBig', 'runBar', 'playsGreat'];
+const CONSTS = ['verNorm', 'verShown', 'scoreNow', 'scoreFrom', 'SCORE_HOW', 'scoreTip', 'scoreTrend', 'scoreTone', 'scoreOf100', 'scoreBig', 'runBar', 'playsGreat'];
 const FNS = ['runTally', 'scoreSub', 'scoreNotes', 'runsLine', 'scoreFor', 'runScore', 'runRows', 'runsSummary'];
 
 function kit(scores) {
@@ -37,7 +37,7 @@ const ALL = { score: 64, n: 4, version: '', verdicts: { runs: 1, issues: 3, brok
 test('a release\'s own score says how many reviews it\'s from and which version', () => {
   const c = kit({ g: CUR });
   const html = c.runsLine('g');
-  assert.match(html, /<b class="runs-pct good"[^>]*>90<\/b>/);
+  assert.match(html, /<b class="runs-pct good"[^>]*>90<span class="of100">\/100<\/span><\/b>/);
   assert.match(html, /<span>21 reviews · v1\.2\.2<\/span>/);
   assert.match(html, /All versions: 93/);
 });
@@ -45,7 +45,7 @@ test('a release\'s own score says how many reviews it\'s from and which version'
 test('every version\'s score names no version, and says how far the release out now has got', () => {
   const c = kit({ g: ALL });
   const html = c.runsLine('g');
-  assert.match(html, />64<\/b>/);
+  assert.match(html, />64<span class="of100">\/100<\/span><\/b>/);
   assert.match(html, /<span>4 reviews<\/span>/);
   assert.match(html, /v0\.5\.0: 1 review so far/);
   assert.doesNotMatch(html, /All versions/);
@@ -54,15 +54,15 @@ test('every version\'s score names no version, and says how far the release out 
 test('the score\'s tooltip says what it\'s from and how it\'s worked out', () => {
   const c = kit({ g: CUR });
   const tip = c.scoreTip(c.scoreNow('g'));
-  assert.equal(tip, `90 · 21 reviews · v1.2.2\n${c.SCORE_HOW}`);
+  assert.equal(tip, `90/100 · 21 reviews · v1.2.2\n${c.SCORE_HOW}`);
   assert.match(c.SCORE_HOW, /Newer reviews count more\..*leans toward the middle.*Versions with no reviews don't count\./);
-  assert.match(c.runsLine('g'), /title="90 · 21 reviews · v1\.2\.2\nNewer reviews count more\./);
+  assert.match(c.runsLine('g'), /title="90\/100 · 21 reviews · v1\.2\.2\nNewer reviews count more\./);
 });
 
 test('the versions list badge carries the number, the reviews and the version', () => {
   const c = kit({ g: CUR, h: ALL });
-  assert.match(c.runScore('g'), /<span class="vscore good" title="[^"]+"><b>90<\/b> · 21 reviews · v1\.2\.2<\/span>/);
-  assert.match(c.runScore('h'), /<span class="vscore mid" title="[^"]+"><b>64<\/b> · 4 reviews<\/span>/);
+  assert.match(c.runScore('g'), /<span class="vscore good" title="[^"]+"><b>90\/100<\/b> · 21 reviews · v1\.2\.2<\/span>/);
+  assert.match(c.runScore('h'), /<span class="vscore mid" title="[^"]+"><b>64\/100<\/b> · 4 reviews<\/span>/);
 });
 
 test('a game without a score shows no score anywhere, and no reviews in Big Picture', () => {
@@ -94,10 +94,10 @@ test('the site\'s word for the trend shows on the desktop, in Big Picture and on
 test('Big Picture and the phone show the same score and reviews as the desktop', () => {
   const c = kit({ g: CUR });
   const big = c.tvRuns({ id: 'g' });
-  assert.match(big, /<b class="good">90<\/b><small>21 reviews · v1\.2\.2 · All versions: 93<\/small>/);
+  assert.match(big, /<b class="good">90<span class="of100">\/100<\/span><\/b><small>21 reviews · v1\.2\.2 · All versions: 93<\/small>/);
   // No pointer to hover there, so how it's worked out is said under it.
   assert.match(big, /<p class="tv-runs-how">Newer reviews count more\./);
-  assert.match(c.revScore('g'), /<b class="good">90<\/b><div class="ph-col ph-grow"><span>21 reviews · v1\.2\.2<\/span><small>All versions: 93<\/small>/);
+  assert.match(c.revScore('g'), /<b class="good">90<span class="of100">\/100<\/span><\/b><div class="ph-col ph-grow"><span>21 reviews · v1\.2\.2<\/span><small>All versions: 93<\/small>/);
 });
 
 test('All Reviews\' chip picks the release\'s own score or every version\'s', () => {
@@ -108,7 +108,7 @@ test('All Reviews\' chip picks the release\'s own score or every version\'s', ()
   // This Version on a release with one review shows that one, as the site scores it.
   const few = c.scoreFor(c.scoreNow('h'), true);
   assert.equal(`${few.score} ${few.n} ${few.version}`, '70 1 0.5.0');
-  assert.match(c.runsSummary({ items: [] }, c.scoreNow('g'), '', false), />93<\/b><span>170 reviews<\/span>/);
+  assert.match(c.runsSummary({ items: [] }, c.scoreNow('g'), '', false), />93<span class="of100">\/100<\/span><\/b><span>170 reviews<\/span>/);
 });
 
 test('a version that isn\'t a number is named as it is', () => {

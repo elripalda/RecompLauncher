@@ -3245,7 +3245,7 @@ const scoreNow = (id) => { const s = (S.scores || {})[id]; return s && s.n > 0 &
 const scoreFrom = (s) => [tn(s.n, '1 review', '{n} reviews'), verShown(s.version)].filter(Boolean).join(' · ');
 // How the site works the score out, in the score's tooltip (and under it where there's no pointer).
 const SCORE_HOW = N_('Newer reviews count more. With only a few reviews, the score leans toward the middle until more come in. Versions with no reviews don\'t count.');
-const scoreTip = (s) => `${s.score} · ${scoreFrom(s)}\n${t(SCORE_HOW)}`;
+const scoreTip = (s) => `${s.score}/100 · ${scoreFrom(s)}\n${t(SCORE_HOW)}`;
 // Where the score is heading, only in the site's own word.
 const scoreTrend = (s) => (s.trend === 'better' ? t('Getting better lately') : s.trend === 'worse' ? t('Getting worse lately') : '');
 const runBar = (r) => `<div class="rbar" aria-hidden="true">${['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('')}</div>`;
@@ -3325,7 +3325,7 @@ window.httpsOnly = httpsOnly;
 function runScore(id) {
   const s = scoreNow(id);
   if (!s) return '';
-  return `<span class="vscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}"><b>${esc(String(s.score))}</b> · ${esc(scoreFrom(s))}</span>`;
+  return `<span class="vscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}"><b>${esc(`${s.score}/100`)}</b> · ${esc(scoreFrom(s))}</span>`;
 }
 // A developer's answers under a player's report, marked Developer.
 function devReplies(x) {
@@ -3380,7 +3380,9 @@ function scoreSub(s) {
   return `${cur}: ${tn(s.cur.n, '1 review so far', '{n} reviews so far')}`;
 }
 // The score's number, in its color, with how it's worked out on hover.
-const scoreBig = (s) => `<b class="runs-pct ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc(String(s.score))}</b>`;
+// The number as the site shows it: big, with a smaller "/100" after it (site.js pr-score).
+const scoreOf100 = (s) => `${esc(String(s.score))}<span class="of100">/100</span>`;
+const scoreBig = (s) => `<b class="runs-pct ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${scoreOf100(s)}</b>`;
 // The lines under it: the other score, and where it's heading.
 function scoreNotes(s, tag) {
   const sub = scoreSub(s), trend = scoreTrend(s);

@@ -1708,7 +1708,7 @@
     const r = runTally(s.verdicts);
     const bar = ['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('');
     const notes = [scoreSub(s), scoreTrend(s)].filter(Boolean).join(' · ');
-    return `<div class="ph-revs" title="${esc(scoreTip(s))}"><b class="${rvTone(s.score)}">${esc(String(s.score))}</b><div class="ph-col ph-grow"><span>${esc(scoreFrom(s))}</span>${notes ? `<small>${esc(notes)}</small>` : ''}</div></div><div class="ph-revbar">${bar}</div>`;
+    return `<div class="ph-revs" title="${esc(scoreTip(s))}"><b class="${rvTone(s.score)}">${scoreOf100(s)}</b><div class="ph-col ph-grow"><span>${esc(scoreFrom(s))}</span>${notes ? `<small>${esc(notes)}</small>` : ''}</div></div><div class="ph-revbar">${bar}</div>`;
   }
   function revSay(a) {
     if (!S.library[a.id]) return '';
@@ -3189,7 +3189,7 @@
       : [a.logo ? a.name : '', lib ? playedFor(lib) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
     // The player score on Home and on its page, as the desktop shows it (scoreNow).
     const s = scoreNow(a.id);
-    const score = s ? `<span class="ph-bpscore ${rvTone(s.score)}" title="${esc(scoreTip(s))}">${esc([s.score, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
+    const score = s ? `<span class="ph-bpscore ${rvTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;
