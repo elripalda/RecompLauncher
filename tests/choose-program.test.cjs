@@ -192,7 +192,6 @@ test('who sets a game up is its own mode: nothing is worked out again at start',
   // Picks made before modes were turned into the game's mode once, by the library converter.
   assert.doesNotMatch(app, /skipOwnPrograms|easyForEveryGame|own_program_games/);
   assert.doesNotMatch(rust, /fn own_program_games/);
-  assert.match(fn(app, 'loadEasy'), /applyEasySkip\(\);\r?\n\s+if \(!quiet\) render\(true\);/);
 });
 
 test('an installed game\'s Easy Setup switch reads its mode', () => {

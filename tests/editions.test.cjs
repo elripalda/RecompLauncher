@@ -27,6 +27,7 @@ function ctx() {
   const c = vm.createContext({
     S: { library: {}, gameSets: {}, os: 'windows', running: new Set(), settings: { ui: {} } },
     window: {}, invoke: async () => ({}), t: (s) => s, esc: (s) => String(s),
+    forgetSetup: (id) => { if (c.S.setup) delete c.S.setup[id]; },
   });
   vm.runInContext(`${app.match(/^const ART_KINDS = .*$/m)[0]}\n${fn(app, 'gameArt')}`, c);
   vm.runInContext('const htmlFill = (s, v) => s.replace(/\\{(\\w+)\\}/g, (m, k) => v[k]);', c);

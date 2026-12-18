@@ -116,7 +116,7 @@ function desktop() {
     suDrive: { start() {}, stop() { c.driveStopped = true; } },
     document: { activeElement: null },
     CHECK: '', XMARK: '', MINMARK: '',
-    ask: () => Promise.resolve(c.answer), loadSetup: () => {},
+    ask: () => Promise.resolve(c.answer), loadSetup: () => {}, forgetSetup: (id) => { if (c.S && c.S.setup) delete c.S.setup[id]; },
     $: (sel, r) => {
       if (sel === '.modal') return box;
       if (sel === '.steps') return box.html.includes('class="steps"') ? {} : null;

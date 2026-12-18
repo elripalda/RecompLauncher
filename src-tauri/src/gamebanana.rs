@@ -18,7 +18,7 @@ use std::time::Duration;
 
 const API: &str = "https://gamebanana.com/apiv11";
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Loader {
     /// N64: Recompiled: the data folder's name (as in mods::Source).
@@ -26,6 +26,25 @@ pub enum Loader {
     Otr,
     /// The game's user folder's name (in AppData\Roaming on Windows).
     Hmm { user: String },
+}
+
+impl Loader {
+    /// As a mod's record keeps it.
+    pub fn record(&self) -> Value {
+        serde_json::to_value(self).unwrap_or(Value::Null)
+    }
+
+    /// From a mod's record. None: not kept, or one this launcher doesn't know.
+    pub fn from_record(v: &Value) -> Option<Loader> {
+        Loader::deserialize(v).ok()
+    }
+
+    /// Whether both keep their mods in the same ModsDB.ini. Two user folders can: a portable game
+    /// keeps its own beside it.
+    pub fn same_list(&self, other: &Loader, exe_dir: &Path) -> bool {
+        let (Loader::Hmm { user: a }, Loader::Hmm { user: b }) = (self, other) else { return self == other };
+        a == b || hmm_db_now(a, exe_dir).is_some_and(|db| hmm_db_now(b, exe_dir) == Some(db))
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -540,7 +559,7 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
             if picked.is_empty() {
                 return Err(Error::Msg("This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.".into()));
             }
-            if let Some((_, f)) = picked.iter().find(|(_, f)| mods.join(f).exists() && !owned.contains(f)) {
+            if let Some((_, f)) = picked.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
                 return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
             }
             let mut out = vec![];
@@ -590,10 +609,10 @@ pub fn install(loader: &Loader, unpacked: &Path, install: &Path, exe_dir: &Path,
     }
 }
 
-/// Take a mod out again. `keep` is what other mods use: those files stay.
-pub fn remove(loader: &Loader, install: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) {
-    let mods = mods_dir(loader, install, exe_dir);
-    for f in files.iter().filter(|f| !keep.contains(f)) {
+/// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
+/// go. `keep` is what other mods use: those files stay.
+pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) {
+    for f in files.iter().filter(|f| !crate::mods::has(keep, f)) {
         if let Some(d) = f.strip_prefix("dir:") {
             if !d.is_empty() && !d.contains(['/', '\\']) && d != "." && d != ".." {
                 let _ = std::fs::remove_dir_all(mods.join(d));
@@ -602,7 +621,7 @@ pub fn remove(loader: &Loader, install: &Path, exe_dir: &Path, id: u64, files: &
             let _ = std::fs::remove_file(mods.join(f));
         }
     }
-    if let Loader::Hmm { user } = loader {
+    if let Some(Loader::Hmm { user }) = loader {
         let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(db) = hmm_db_now(user, exe_dir) {
             let _ = hmm_disable(&db, &format!("rl_gb_{id}_"));
@@ -862,7 +881,7 @@ mod tests {
         // Another mod with the same file can't overwrite it.
         assert!(install(&Loader::Otr, &un, &game, &game, "HD Pack", 6, &[], None).is_err());
         assert!(install(&Loader::Otr, &un, &game, &game, "HD Pack", 5, &f, None).is_ok());
-        remove(&Loader::Otr, &game, &game, 5, &f, &[]);
+        remove(Some(&Loader::Otr), &game.join("mods"), &game, 5, &f, &[]);
         assert!(!game.join("mods/hd.o2r").exists());
         // hmm: no mod.ini, no install
         let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };
@@ -881,7 +900,7 @@ mod tests {
         assert_eq!(db.get("Main", "ActiveMod0"), Some("theirs"));
         assert_eq!(db.get("Main", "ActiveMod1"), Some("rl_gb_7_0"));
         assert!(db.get("Mods", "rl_gb_7_0").unwrap().ends_with("mod.ini"));
-        remove(&hmm, &game, &game, 7, &f, &[]);
+        remove(Some(&hmm), &game.join("mods"), &game, 7, &f, &[]);
         assert!(!game.join("mods/Hatsune Miku over Chip").exists());
         let db = Ini::parse(&std::fs::read_to_string(game.join("hmm/ModsDB.ini")).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("1"));
@@ -908,15 +927,44 @@ mod tests {
         let f2 = install(&hmm, &un, &game, &game, "Colors", 9, &f, Some("Pack / Blue")).unwrap();
         let db = Ini::parse(&std::fs::read_to_string(game.join("mods/ModsDB.ini")).unwrap());
         assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
-        remove(&hmm, &game, &game, 9, &f2, &[]);
+        remove(Some(&hmm), &game.join("mods"), &game, 9, &f2, &[]);
         // Taking a mod out doesn't make any files.
         let bare = d.join("bare");
         std::fs::create_dir_all(&bare).unwrap();
         std::fs::write(bare.join("portable.txt"), b"").unwrap();
-        remove(&hmm, &bare, &bare, 1, &["dir:x".into()], &[]);
+        remove(Some(&hmm), &bare.join("mods"), &bare, 1, &["dir:x".into()], &[]);
         assert!(!bare.join("cpkredir.ini").exists());
         // A byte order mark doesn't hide the first section.
         assert_eq!(Ini::parse("\u{feff}[Main]\nA=\"1\"\n").get("Main", "A"), Some("1"));
+    }
+
+    #[test]
+    fn a_loader_comes_back_from_its_record() {
+        let hmm = Loader::Hmm { user: "UnleashedRecomp".into() };
+        assert_eq!(Loader::from_record(&hmm.record()), Some(hmm));
+        assert_eq!(Loader::from_record(&serde_json::json!({"kind": "folder"})), None);
+        assert_eq!(Loader::from_record(&Value::Null), None);
+    }
+
+    #[test]
+    fn two_user_folders_share_a_portable_games_list() {
+        let d = tmp("same-list");
+        let (old, new) = (Loader::Hmm { user: "rl-old".into() }, Loader::Hmm { user: "rl-new".into() });
+        assert!(!old.same_list(&new, &d));
+        std::fs::write(d.join("portable.txt"), b"").unwrap();
+        hmm_db("rl-new", &d).unwrap();
+        assert!(old.same_list(&new, &d));
+        assert!(!old.same_list(&Loader::Otr, &d));
+    }
+
+    #[test]
+    fn a_mod_with_an_unknown_loader_still_comes_out() {
+        let d = tmp("unknown");
+        std::fs::create_dir_all(d.join("mods/Cool")).unwrap();
+        std::fs::write(d.join("mods/shared.bin"), b"x").unwrap();
+        remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]);
+        assert!(!d.join("mods/Cool").exists());
+        assert!(d.join("mods/shared.bin").is_file());
     }
 
     #[test]

@@ -8,7 +8,7 @@ const tv = read('tv.js');
 
 // The core's answer (game_setup's status) is the one rule for Set up against Play.
 const src = app.slice(app.indexOf('// Easy Setup\'s answer for a game, worked out by the core'), app.indexOf('// Turnkey:'));
-const load = (S) => new Function('S', 'tf', 'byId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => null);
+const load = (S) => new Function('S', 'tf', 'byId', 'parentId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => null, (id) => id);
 
 test('a game built from its copy is not asked to set up again when the copy is gone', () => {
   const S = { easy: new Set(['hookshot']), setup: { hookshot: { needs: 'Your copy', copy: null, status: { ready: true, reason: 'built' } } } };
