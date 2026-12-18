@@ -4217,6 +4217,5 @@
  "Consoles Under Names": "名称下显示主机",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款游戏名称下用一行显示其主机。指向该行或移到游戏上，可查看每个版本或合集中的每款游戏。开启“封面主机标签”时此项关闭。",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款游戏名称下用一行显示其主机。移到游戏上，可查看每个版本或合集中的每款游戏。开启“封面主机标签”时此项关闭。",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在游戏启动前以代码 {code} 停止了。它写在此游戏的启动选项里：请检查启动选项，或从中删除它，不用它来玩。",
- "The new shortcuts didn't show up, so the old ones stay.": "新的快捷方式没有出现，所以保留旧的快捷方式。"
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在游戏启动前以代码 {code} 停止了。它写在此游戏的启动选项里：请检查启动选项，或从中删除它，不用它来玩。"
 }

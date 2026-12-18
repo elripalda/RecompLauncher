@@ -1870,7 +1870,10 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
             kept = true;
         }
     }
-    leave_library(st, &id);
+    // Its files still there (kept, a local build's, or not all of them could go): a shortcut
+    // straight to the game still starts it, so that one stays.
+    let files_stay = !delete_files || kept || !left.is_empty();
+    leave_library(st, &id, files_stay);
     Ok(json!({"left": left.len(), "path": g.path, "kept": kept, "kept_copy": kept_copy, "copy_stuck": copy_stuck, "saves_kept": saves_kept, "saves_stuck": saves_stuck}))
 }
 
@@ -2962,73 +2965,36 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
 
 // ---------- shortcuts and Steam ----------
 
-/// What a game's desktop or app menu shortcut is made of: its name, its icon, and the program it
-/// starts straight away (None: through the launcher).
-struct ShortcutParts {
-    name: String,
-    icon: Option<PathBuf>,
-    direct: Option<(PathBuf, Vec<String>)>,
-}
-
-async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
-    let g = installed_or_game(st, id)?;
+#[tauri::command]
+async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) -> Res<String> {
+    let g = installed_or_game(&st, &id)?;
     // The player's icon (Customize) or the list's, else the game's program.
-    let icon = game_art(st, id, &g).await.icon;
-    let name = shown_name(st, id, &g).await;
+    let icon = game_art(&st, &id, &g).await.icon;
+    let name = shown_name(&st, &id, &g).await;
     // Straight to the game unless the player asked for shortcuts through the launcher (Settings),
     // or the game can only be started by the launcher for now.
     let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
     // One game of several always goes through the launcher (it picks the game, and counts its time).
-    let direct = if direct_on && game_of(st, id).is_none() { direct_start(st, id, &g) } else { None };
-    Ok(ShortcutParts { name, icon, direct })
-}
-
-fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool) -> Result<Vec<shortcuts::Made>, Error> {
-    let direct = p.direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice()));
-    shortcuts::desktop_shortcut(id, &p.name, p.icon.as_deref(), direct, menu)
-}
-
-#[tauri::command]
-async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) -> Res<String> {
-    let parts = shortcut_parts(&st, &id).await?;
-    let made = make_shortcut(&id, &parts, menu.unwrap_or(false))?;
+    let direct = if direct_on && game_of(&st, &id).is_none() { direct_start(&st, &id, &g) } else { None };
+    let made = shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?;
     // Kept, so uninstalling takes it away again (and only it).
     st.lib.lock().unwrap().note_shortcuts(&id, &made);
     st.save();
     Ok(made.first().map(|m| m.file.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
-/// Switching completely to another version of a game: the shortcuts the launcher made for the
-/// old one (desktop, app menu) become the new one's, in the same places. The new ones are made
-/// before the old ones go (shortcuts::move_made). -> how many the new one has now.
-#[tauri::command]
-async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usize> {
-    let parts = shortcut_parts(&st, &to).await?;
-    let old = st.lib.lock().unwrap().shortcuts.get(&from).cloned().unwrap_or_default();
-    if old.is_empty() {
-        return Ok(0);
-    }
-    let new = shortcuts::move_made(&old, |menu| make_shortcut(&to, &parts, menu))?;
-    {
-        let mut l = st.lib.lock().unwrap();
-        l.shortcuts.remove(&from);
-        l.note_shortcuts(&to, &new);
-    }
-    st.save();
-    trail::note(format!("Shortcuts: {} of {from}'s moved to {to}", new.len()));
-    Ok(new.len())
-}
-
 /// A game leaves the Library: so do the shortcuts the launcher made for it (and for its games),
-/// which can't start it any more. Only those: never one its own installer made.
-fn leave_library(st: &App, id: &str) {
+/// which can't start it any more. Only those: never one its own installer or the player made.
+/// `files_stay`: the game's files are still there, so a shortcut straight to its program still
+/// starts it and stays.
+fn leave_library(st: &App, id: &str, files_stay: bool) {
     let made = {
         let mut l = st.lib.lock().unwrap();
         l.forget(id);
         l.take_shortcuts(id)
     };
     st.save();
-    let n = shortcuts::remove_made(&made);
+    let n = shortcuts::remove_made(&made, files_stay);
     if n > 0 {
         trail::note(format!("Uninstall {id}: {n} of the launcher's shortcuts taken away"));
     }
@@ -12132,8 +12098,14 @@ fn locate_game(st: State<'_, App>, id: String, path: String) -> Res<Installed> {
 /// shortcuts the launcher made for it go too: they can't start it any more.
 #[tauri::command(async)]
 fn forget_game(st: State<'_, App>, id: String) -> Res<()> {
-    leave_library(&st, &id);
+    remove_from_library(&st, &id);
     Ok(())
+}
+
+fn remove_from_library(st: &App, id: &str) {
+    // Its folder found again after all (the drive is back): a shortcut straight to it still works.
+    let files_stay = st.lib.lock().unwrap().installed.get(id).is_some_and(|g| g.path.is_dir());
+    leave_library(st, id, files_stay);
 }
 
 #[tauri::command(async)]
@@ -13456,7 +13428,7 @@ pub fn run() {
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
-            desktop_shortcut, move_shortcuts, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
+            desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
             mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
@@ -16256,15 +16228,37 @@ mod tests {
     #[test]
     fn uninstalling_takes_away_the_launchers_shortcuts_and_no_others() {
         let (d, st) = one_game("shortcuts");
-        std::fs::create_dir_all(d.join("desktop")).unwrap();
-        let ours = d.join("desktop/G.desktop");
-        let installers = d.join("desktop/G (its installer).desktop");
-        std::fs::write(&ours, "Exec=recomplauncher --play g").unwrap();
-        std::fs::write(&installers, format!("Exec={}", d.join("g/g").display())).unwrap();
-        st.lib.lock().unwrap().note_shortcuts("g", &[shortcuts::Made { file: ours.clone(), menu: false }]);
+        let ours = shortcuts::write_for_test(&d.join("G"), &d.join("recomplauncher"), false);
+        let installers = shortcuts::write_for_test(&d.join("G (its installer)"), &d.join("g/g"), false);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&ours));
         uninstall_game(&st, "g".into(), false, None).unwrap();
-        assert!(!ours.exists());
-        assert!(installers.is_file());
+        assert!(!ours.file.exists());
+        assert!(installers.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn uninstalling_with_the_files_kept_keeps_a_shortcut_straight_to_the_game() {
+        let (d, st) = one_game("files-kept");
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        uninstall_game(&st, "g".into(), false, None).unwrap();
+        assert!(direct.file.is_file());
+        assert!(st.lib.lock().unwrap().shortcuts.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_game_from_the_library_takes_away_its_shortcuts() {
+        // The Library's "Can't Find" window: its folder is gone, so its shortcuts can't start it.
+        let (d, st) = one_game("forget");
+        std::fs::remove_dir_all(d.join("g")).unwrap();
+        let direct = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), true);
+        st.lib.lock().unwrap().note_shortcuts("g", std::slice::from_ref(&direct));
+        remove_from_library(&st, "g");
+        assert!(!direct.file.exists());
+        assert!(!st.lib.lock().unwrap().installed.contains_key("g"));
         assert!(st.lib.lock().unwrap().shortcuts.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -16274,11 +16268,9 @@ mod tests {
         // An unplugged drive: the game's folder isn't there, but its own shortcuts into it are fine.
         let (d, st) = one_game("unplugged");
         std::fs::remove_dir_all(d.join("g")).unwrap();
-        std::fs::create_dir_all(d.join("desktop")).unwrap();
-        let installers = d.join("desktop/G.desktop");
-        std::fs::write(&installers, format!("Exec={}", d.join("g/g").display())).unwrap();
+        let installers = shortcuts::write_for_test(&d.join("G"), &d.join("g/g"), false);
         uninstall_game(&st, "g".into(), true, None).unwrap();
-        assert!(installers.is_file());
+        assert!(installers.file.is_file());
         let _ = std::fs::remove_dir_all(&d);
     }
 

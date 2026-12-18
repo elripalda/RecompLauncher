@@ -4217,6 +4217,5 @@
  "Consoles Under Names": "Consoles sob os nomes",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Uma linha sob o nome de cada jogo com o console dele. Passe o mouse por cima, ou vá até o jogo, para ver cada edição, versão ou jogo de um pack. Desligado enquanto \"Etiquetas de Console nas Capas\" estiver ligado.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Uma linha sob o nome de cada jogo com o console dele. Vá até um jogo para ver cada edição, versão ou jogo de um pack. Desligado enquanto \"Etiquetas de Console nas Capas\" estiver ligado.",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} parou com o código {code} antes de o jogo começar. Ele está nas opções de inicialização deste jogo: confira-as ou remova-o de lá para jogar sem ele.",
- "The new shortcuts didn't show up, so the old ones stay.": "Os novos atalhos não apareceram, então os antigos continuam."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} parou com o código {code} antes de o jogo começar. Ele está nas opções de inicialização deste jogo: confira-as ou remova-o de lá para jogar sem ele."
 }

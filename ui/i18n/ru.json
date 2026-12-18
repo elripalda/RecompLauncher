@@ -4217,6 +4217,5 @@
  "Consoles Under Names": "Консоли под названиями",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Строка под названием каждой игры с её консолью. Наведите на неё или перейдите к игре, чтобы увидеть каждое издание, версию или игру из набора. Выключено, пока включено «Метки консолей на обложках».",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Строка под названием каждой игры с её консолью. Перейдите к игре, чтобы увидеть каждое издание, версию или игру из набора. Выключено, пока включено «Метки консолей на обложках».",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} остановилась с кодом {code} до запуска игры. Программа указана в параметрах запуска этой игры: проверьте их или уберите её оттуда, чтобы играть без неё.",
- "The new shortcuts didn't show up, so the old ones stay.": "Новые ярлыки не появились, поэтому старые остаются."
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} остановилась с кодом {code} до запуска игры. Программа указана в параметрах запуска этой игры: проверьте их или уберите её оттуда, чтобы играть без неё."
 }
