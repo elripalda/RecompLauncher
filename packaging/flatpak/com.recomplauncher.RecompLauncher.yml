@@ -48,6 +48,18 @@ modules:
   # (git submodule add https://github.com/flathub/shared-modules).
   - shared-modules/libayatana-appindicator/libayatana-appindicator-gtk3.json
 
+  # The achievements toast in the top right corner on Wayland (src-tauri/src/layer_shell.rs).
+  - name: gtk-layer-shell
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=false
+      - -Dvapi=false
+    sources:
+      - type: git
+        url: https://github.com/wmww/gtk-layer-shell.git
+        tag: v0.10.1
+        commit: fd88ba666c18ff65ea786bf7b2e270d840030817
+
   - name: recomplauncher
     buildsystem: simple
     build-commands:
