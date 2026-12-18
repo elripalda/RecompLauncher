@@ -282,6 +282,18 @@ pub struct App {
     looked: Mutex<HashSet<String>>,
     /// Started by a shortcut (`--play`): no window, and the launcher closes with the game.
     headless: AtomicBool,
+    /// Whether library.json could be saved the last time (see `try_save`).
+    saving: SaveState,
+}
+
+/// Saving library.json: why it failed the last time, while it can't be saved, and whether the task
+/// that tries again is running. Its own locks, never taken while the library is.
+#[derive(Default)]
+pub(crate) struct SaveState {
+    error: Mutex<Option<String>>,
+    retrying: AtomicBool,
+    /// Failures so far, each counted once: the window says each one once (`n` in its notice).
+    failures: AtomicU64,
 }
 
 impl App {
@@ -289,9 +301,82 @@ impl App {
         let _ = self.try_save();
     }
 
+    /// Writes the whole library, so every save is also a retry of one that failed before. A failed
+    /// save is said once, from here, for every command: the window's notice (library-unsaved), and
+    /// a task that tries again until it works.
     fn try_save(&self) -> std::io::Result<()> {
         let l = self.lib.lock().unwrap().clone();
-        l.save(&self.dir)
+        let saved = l.save(&self.dir);
+        // Not read at start: saving is refused on purpose, and libraryUnreadNotice says why.
+        if l.unread {
+            return saved;
+        }
+        match &saved {
+            Ok(()) => *self.saving.error.lock().unwrap() = None,
+            Err(e) => self.not_saved(e),
+        }
+        saved
+    }
+
+    fn not_saved(&self, e: &std::io::Error) {
+        if !self.newly_unsaved(e) {
+            return;
+        }
+        trail::note(format!("The library couldn't be saved ({e}). Trying again every 30 seconds."));
+        if let Some(app) = net::app() {
+            let _ = app.emit("library-unsaved", self.unsaved_notice());
+        }
+        self.start_retrying();
+    }
+
+    /// Notes why it can't be saved. True only the first time, not for each retry that fails too.
+    fn newly_unsaved(&self, e: &std::io::Error) -> bool {
+        let mut was = self.saving.error.lock().unwrap();
+        let first = was.is_none();
+        *was = Some(e.to_string());
+        if first {
+            self.saving.failures.fetch_add(1, Ordering::SeqCst);
+        }
+        first
+    }
+
+    /// What the window says while the library can't be saved, and where it is. Null when it can.
+    fn unsaved_notice(&self) -> Value {
+        let error = self.saving.error.lock().unwrap().clone();
+        error.map(|e| json!({ "error": e, "file": self.dir.join("library.json"), "n": self.saving.failures.load(Ordering::SeqCst) })).unwrap_or(Value::Null)
+    }
+
+    /// One task at a time tries again every 30 seconds, until a save works.
+    fn start_retrying(&self) {
+        if !self.claim_retrying() {
+            return;
+        }
+        let Some(app) = net::app().cloned() else {
+            self.saving.retrying.store(false, Ordering::SeqCst);
+            return;
+        };
+        std::thread::spawn(move || keep_saving(&app.state::<App>(), std::time::Duration::from_secs(30)));
+    }
+
+    /// True when no retry task runs yet, and this one is it.
+    fn claim_retrying(&self) -> bool {
+        !self.saving.retrying.swap(true, Ordering::SeqCst)
+    }
+}
+
+/// Tries to save every `every` until it works. A save that failed again right as this one stopped
+/// starts the next task, so a failure is never left without one.
+fn keep_saving(st: &App, every: std::time::Duration) {
+    loop {
+        std::thread::sleep(every);
+        if st.try_save().is_ok() {
+            break;
+        }
+    }
+    trail::note("The library could be saved again.");
+    st.saving.retrying.store(false, Ordering::SeqCst);
+    if st.saving.error.lock().unwrap().is_some() {
+        st.start_retrying();
     }
 }
 
@@ -11104,6 +11189,8 @@ fn state_of(st: &App) -> Value {
     // are looked at without the lock too: one on a drive that's gone can take seconds to answer.
     let folders: Vec<(String, PathBuf)> = st.lib.lock().unwrap().installed.values().map(|g| (g.id.clone(), g.path.clone())).collect();
     let missing: Vec<String> = folders.into_iter().filter(|(id, p)| !p.is_dir() && !moving.contains(id)).map(|(id, _)| id).collect();
+    // Read before the library is locked: its lock is never taken while the library is (SaveState).
+    let unsaved = st.unsaved_notice();
     let l = st.lib.lock().unwrap();
     let mut running: Vec<String> = st.running.lock().unwrap().keys().cloned().collect();
     // And the game being played in each, when it's one of several (its full id).
@@ -11144,6 +11231,8 @@ fn state_of(st: &App) -> Value {
         // library.json couldn't be read as the launcher started: the window says why the Library
         // is empty, and where the list is.
         "libraryUnread": l.unread_notice(&st.dir),
+        // library.json can't be saved right now: for a window opened since the library-unsaved event.
+        "librarySave": unsaved,
         // Hidden in a crash report before it goes on GitHub.
         "home": usage::home_for_reports(),
     })
@@ -12812,6 +12901,7 @@ pub fn run() {
                 overlay_open: AtomicBool::new(false),
                 looked: Mutex::new(HashSet::new()),
                 headless: AtomicBool::new(play.is_some()),
+                saving: SaveState::default(),
             });
             // Achievements: what the website said about this account last time.
             ach::init(&app.state::<App>().dir);
@@ -13104,6 +13194,11 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } => update_launch::note_quitting(),
                 tauri::RunEvent::Exit => {
                     stop_setups();
+                    // A library that couldn't be saved gets one more try, or what changed since is lost.
+                    let st = app.state::<App>();
+                    if !st.unsaved_notice().is_null() {
+                        let _ = st.try_save();
+                    }
                     pads::stop();
                     ping::close(app);
                     // Last, so the window shows until the launcher is really going.
@@ -15165,6 +15260,92 @@ mod tests {
         assert!(state["libraryUnread"].is_null());
     }
 
+    /// A launcher folder that's a file: library.json can't be saved in it.
+    fn cant_save(name: &str) -> (PathBuf, App) {
+        let d = std::env::temp_dir().join(format!("rl-unsaved-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_file(&d);
+        std::fs::write(&d, b"not a folder").unwrap();
+        (d.clone(), app_in(&d, Library::default()))
+    }
+
+    /// The launcher folder made a folder again, so saving works.
+    fn can_save_again(d: &Path) {
+        std::fs::remove_file(d).unwrap();
+        std::fs::create_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_failed_save_is_noted_and_one_that_works_clears_it() {
+        let (d, st) = cant_save("noted");
+        assert!(st.try_save().is_err());
+        assert!(st.saving.error.lock().unwrap().is_some());
+        can_save_again(&d);
+        assert!(st.try_save().is_ok());
+        assert!(st.saving.error.lock().unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failure_is_new_once_not_on_each_failed_retry() {
+        let (d, st) = cant_save("once");
+        let e = std::io::Error::other("full");
+        assert!(st.newly_unsaved(&e));
+        assert!(!st.newly_unsaved(&e));
+        *st.saving.error.lock().unwrap() = None;
+        assert!(st.newly_unsaved(&e));
+        let _ = std::fs::remove_file(&d);
+    }
+
+    #[test]
+    fn the_window_hears_while_the_game_list_cant_be_saved() {
+        let (d, st) = cant_save("state");
+        let _ = st.try_save();
+        let state = super::state_of(&st);
+        assert!(state["librarySave"]["error"].is_string());
+        assert_eq!(state["librarySave"]["file"], serde_json::json!(d.join("library.json")));
+        can_save_again(&d);
+        let _ = st.try_save();
+        assert!(super::state_of(&st)["librarySave"].is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_list_not_read_at_start_isnt_said_as_unsaved() {
+        let d = std::env::temp_dir().join(format!("rl-unsaved-unread-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("library.json"), b"{").unwrap();
+        let st = app_in(&d, Library { unread: true, ..Default::default() });
+        assert!(st.try_save().is_err());
+        assert!(st.unsaved_notice().is_null());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn only_one_retry_task_runs_at_a_time() {
+        let (d, st) = cant_save("one-task");
+        assert!(st.claim_retrying());
+        assert!(!st.claim_retrying());
+        let _ = std::fs::remove_file(&d);
+    }
+
+    #[test]
+    fn the_retry_task_stops_once_a_save_works() {
+        let (d, st) = cant_save("retry");
+        let _ = st.try_save();
+        assert!(st.claim_retrying());
+        std::thread::scope(|s| {
+            let task = s.spawn(|| super::keep_saving(&st, std::time::Duration::from_millis(10)));
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            can_save_again(&d);
+            task.join().unwrap();
+        });
+        assert!(st.unsaved_notice().is_null());
+        assert!(!st.saving.retrying.load(Ordering::SeqCst));
+        assert!(d.join("library.json").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn a_game_with_a_copy_and_named_inputs_is_ready_after_its_setup() {
         let (d, game) = take_pick_dir("kept");
@@ -15636,6 +15817,7 @@ mod tests {
             overlay_open: AtomicBool::new(false),
             looked: Mutex::new(HashSet::new()),
             headless: AtomicBool::new(false),
+            saving: SaveState::default(),
         }
     }
 
