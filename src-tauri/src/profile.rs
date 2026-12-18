@@ -425,11 +425,13 @@ impl Extra {
     }
 
     /// Puts it where the game reads it: a file as a hard link (or a copy on another drive), a
-    /// folder's contents the same way. What's already there stays.
-    pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<()> {
-        let Some(dir) = self.dir(install) else { return Ok(()) };
+    /// folder's contents the same way. What's already there stays. Answers what it put there, so a
+    /// file its setup step then refuses can be taken out again (unplace).
+    pub fn place(&self, install: &Path, from: &Path) -> std::io::Result<Vec<PathBuf>> {
+        let mut placed = Vec::new();
+        let Some(dir) = self.dir(install) else { return Ok(placed) };
         if dir == from {
-            return Ok(());
+            return Ok(placed);
         }
         std::fs::create_dir_all(&dir)?;
         let items: Vec<PathBuf> = if from.is_dir() { std::fs::read_dir(from)?.flatten().map(|e| e.path()).collect() } else { vec![from.to_path_buf()] };
@@ -456,8 +458,17 @@ impl Extra {
             } else if std::fs::hard_link(&f, &to).is_err() {
                 copy_checked(&f, &to)?;
             }
+            placed.push(to);
         }
-        Ok(())
+        Ok(placed)
+    }
+}
+
+/// Takes out what `Extra::place` put in the game's folder: its links and the files it linked or
+/// copied, never what a link points at.
+pub fn unplace(placed: &[PathBuf]) {
+    for p in placed {
+        let _ = remove_link(p);
     }
 }
 
