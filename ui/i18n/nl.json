@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} vrijgespeelde prestaties staan op deze pc en wachten om naar je profiel te gaan.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} vrijgespeelde prestaties staan op deze pc, maar de website kent deze game nog niet, dus staan ze niet op je profiel.",
  "{ready} of {total} ready": "{ready} van {total} klaar",
- "Choose another file for {name}, or remove it.": "Kies een ander bestand voor {name} of verwijder het."
+ "Choose another file for {name}, or remove it.": "Kies een ander bestand voor {name} of verwijder het.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen."
 }

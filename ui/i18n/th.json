@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "การปลดล็อก {n} รายการบันทึกอยู่ในพีซีเครื่องนี้ และรอส่งไปยังโปรไฟล์ของคุณ",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "การปลดล็อก {n} รายการบันทึกอยู่ในพีซีเครื่องนี้ แต่เว็บไซต์ยังไม่รู้จักเกมนี้ จึงยังไม่อยู่ในโปรไฟล์ของคุณ",
  "{ready} of {total} ready": "พร้อมแล้ว {ready} จาก {total}",
- "Choose another file for {name}, or remove it.": "เลือกไฟล์อื่นสำหรับ {name} หรือเอาออก"
+ "Choose another file for {name}, or remove it.": "เลือกไฟล์อื่นสำหรับ {name} หรือเอาออก",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} หยุดทำงานด้วยรหัส {code} ก่อนที่เกมจะเริ่ม โปรแกรมนี้ถูกตั้งไว้ในตัวเลือกการเปิดเกมของเกมนี้ ให้ตรวจสอบตัวเลือกนั้น หรือลบออกเพื่อเล่นโดยไม่ใช้โปรแกรมนี้"
 }

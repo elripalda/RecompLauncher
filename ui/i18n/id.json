@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} pencapaian tersimpan di PC ini dan menunggu masuk ke profilmu.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} pencapaian tersimpan di PC ini, tapi situs web belum mengenal game ini, jadi belum ada di profilmu.",
  "{ready} of {total} ready": "{ready} dari {total} siap",
- "Choose another file for {name}, or remove it.": "Pilih file lain untuk {name}, atau hapus."
+ "Choose another file for {name}, or remove it.": "Pilih file lain untuk {name}, atau hapus.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} berhenti dengan kode {code} sebelum game dimulai. Program ini ditulis di opsi peluncuran game ini: periksa opsinya, atau hapus dari sana untuk bermain tanpanya."
 }

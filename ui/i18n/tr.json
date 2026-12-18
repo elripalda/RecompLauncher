@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı ve profilinize ulaşmayı bekliyor.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı, ama web sitesi bu oyunu henüz tanımıyor, bu yüzden profilinizde değiller.",
  "{ready} of {total} ready": "{ready} / {total} hazır",
- "Choose another file for {name}, or remove it.": "{name} için başka bir dosya seç ya da kaldır."
+ "Choose another file for {name}, or remove it.": "{name} için başka bir dosya seç ya da kaldır.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper}, oyun başlamadan önce {code} koduyla durdu. Bu oyunun başlatma seçeneklerinde yazıyor: onları kontrol edin ya da onsuz oynamak için oradan kaldırın."
 }

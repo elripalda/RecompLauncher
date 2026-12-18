@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} 件の実績解除がこの PC に保存され、プロフィールへの反映を待っています。",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 件の実績解除がこの PC に保存されていますが、Web サイトがまだこのゲームを知らないため、プロフィールには載っていません。",
  "{ready} of {total} ready": "{total} 個中 {ready} 個準備完了",
- "Choose another file for {name}, or remove it.": "{name} に別のファイルを選ぶか、外してください。"
+ "Choose another file for {name}, or remove it.": "{name} に別のファイルを選ぶか、外してください。",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} はゲームが始まる前にコード {code} で停止しました。このゲームの起動オプションで指定されています。起動オプションを確認するか、そこから削除して {wrapper} なしでプレイしてください。"
 }

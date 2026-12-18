@@ -3938,5 +3938,6 @@
  "Choose project…": "Διάλεξε project…",
  "{name} is in your Start menu.": "Το {name} είναι στο μενού Έναρξη.",
  "{name} is in your app menu.": "Το {name} είναι στο μενού εφαρμογών σου.",
- "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το."
+ "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "Το {wrapper} σταμάτησε με κωδικό {code} πριν ξεκινήσει το παιχνίδι. Είναι ορισμένο στις επιλογές εκκίνησης αυτού του παιχνιδιού: έλεγξέ τες ή αφαίρεσέ το από εκεί για να παίξεις χωρίς αυτό."
 }

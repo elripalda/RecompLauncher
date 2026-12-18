@@ -4189,5 +4189,6 @@
  "{name} is saved. Sign in to find it on your PC too.": "Đã lưu {name}. Đăng nhập để tìm thấy nó trên PC của bạn nữa.",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} thành tựu đã lưu trên PC này và đang chờ lên hồ sơ của bạn.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} thành tựu đã lưu trên PC này, nhưng trang web chưa biết trò chơi này nên chúng chưa có trên hồ sơ của bạn.",
- "Choose another file for {name}, or remove it.": "Chọn tệp khác cho {name}, hoặc gỡ nó ra."
+ "Choose another file for {name}, or remove it.": "Chọn tệp khác cho {name}, hoặc gỡ nó ra.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} đã dừng với mã {code} trước khi trò chơi bắt đầu. Chương trình này nằm trong tùy chọn khởi chạy của trò chơi: hãy kiểm tra chúng, hoặc xóa nó khỏi đó để chơi mà không có nó."
 }

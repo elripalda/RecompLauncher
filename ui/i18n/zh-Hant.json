@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} 項解鎖已儲存在這台電腦上，正在等待同步到你的個人檔案。",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 項解鎖已儲存在這台電腦上，但網站還不認得這款遊戲，所以它們不在你的個人檔案中。",
  "{ready} of {total} ready": "{ready}/{total} 已就緒",
- "Choose another file for {name}, or remove it.": "為 {name} 選擇另一個檔案，或將其移除。"
+ "Choose another file for {name}, or remove it.": "為 {name} 選擇另一個檔案，或將其移除。",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在遊戲啟動前以代碼 {code} 停止了。它寫在此遊戲的啟動選項裡：請檢查啟動選項，或從中移除它，不用它來玩。"
 }

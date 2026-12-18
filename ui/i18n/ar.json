@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "إنجازان محفوظان على هذا الكمبيوتر وينتظران الوصول إلى ملفك الشخصي.|{n} إنجازات محفوظة على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.|{n} إنجازًا محفوظًا على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.|{n} إنجاز محفوظ على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "إنجازان محفوظان على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليسا في ملفك الشخصي.|{n} إنجازات محفوظة على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.|{n} إنجازًا محفوظًا على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.|{n} إنجاز محفوظ على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.",
  "{ready} of {total} ready": "{ready} من {total} جاهزة",
- "Choose another file for {name}, or remove it.": "اختر ملفًا آخر لـ {name} أو أزله."
+ "Choose another file for {name}, or remove it.": "اختر ملفًا آخر لـ {name} أو أزله.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "توقف {wrapper} بالرمز {code} قبل أن تبدأ اللعبة. وهو محدد في خيارات تشغيل هذه اللعبة: تحقق منها، أو أزله من هناك لتلعب بدونه."
 }

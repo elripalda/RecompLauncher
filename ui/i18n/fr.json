@@ -4189,5 +4189,6 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} déblocages sont enregistrés sur ce PC et attendent d'arriver sur votre profil.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} déblocages sont enregistrés sur ce PC, mais le site ne connaît pas encore ce jeu, ils ne sont donc pas sur votre profil.",
  "{ready} of {total} ready": "{ready} sur {total} prêts",
- "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le."
+ "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le.",
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} s'est arrêté avec le code {code} avant le démarrage du jeu. Il figure dans les options de lancement de ce jeu : vérifiez-les, ou retirez-le de ces options pour jouer sans lui."
 }
