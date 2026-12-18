@@ -2269,7 +2269,7 @@
       devOf(a) ? btn('g-follow', 'follow', esc(follows().includes(devOf(a).slug) ? t('Following') : t('Follow')), { id, icon: follows().includes(devOf(a).slug) ? 'check' : 'user' }) : '',
       verGroup(a) ? btn('g-vers', 'versions', esc(tn(verGroup(a).list.length, '1 version', '{n} versions')), { id, icon: 'layers' }) : '',
       g ? btn('g-shots', 'shots', esc(t('Screenshots')), { id, icon: 'shot' }) : '',
-      g && (su || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
+      g && (hasSettings(id) || looksHere()) ? btn('g-set', 'gsettings', esc(t('Game settings')), { id, icon: 'gear' }) : '',
       g && modsOk ? btn('g-mods', 'mods', esc(t('Mods')), { id, icon: 'puzzle' }) : '',
       // Setup Options is in the X sheet: while its project has a new option, Options says so.
       btn('g-more', 'more', esc(t('Options')) + (g && canSetUpAgain(id) && newPrepOpts(su).length ? `<b class="tv-new">${esc(t('New option'))}</b>` : ''), { id, g: 'x' }),
@@ -2317,7 +2317,8 @@
     if (m === undefined) loadMods(id);
     const ready = m && m !== 'loading';
     const both = ready && m.community && m.gamebanana;
-    const src = ready && m.community && (!m.gamebanana || (S.modSrc[id] || 'ts') === 'ts') ? 'ts' : 'gb';
+    const left = ready ? m.installed || [] : [];
+    const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? (modBusy[full] === 'in' ? (modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…')) : t('Removing…')) : have.has(full) ? t('Installed') : t('Install'))}</span>`;
     let mine = [], list = '', head;
@@ -2328,6 +2329,10 @@
       mine = ((ready && m.installed) || []).filter((x) => !String(x.full).startsWith('gb:')).map((x) => item({ full: x.full, name: x.name, owner: '', desc: tf('Version {v}', { v: x.version }) + (x.dep ? ' · ' + t('another mod needs it') : ''), icon: (ml.list.find((p) => p.full === x.full) || {}).icon }, 'mi:' + x.full));
       list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map((p) => item(p, 'mo:' + p.full)).join('');
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
+    } else if (!src) {
+      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : t('Loading the mods…');
+      list = left.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
+      head = '';
     } else {
       const g = gbState(id);
       if (ready && !g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
@@ -2336,10 +2341,14 @@
       list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map((x) => item(x, 'go:' + x.id)).join('');
       head = t('From GameBanana. Mods are turned on when they install.');
     }
+    // Mods left from a store the game no longer names: they can still come out.
+    const isGb = (x) => String(x.full).startsWith('gb:');
+    const stray = both ? [] : left.filter((x) => (isGb(x) ? 'gb' : 'ts') !== src);
+    mine = mine.concat(stray.map((x) => `<button type="button" class="tv-item" data-f data-key="ml:${esc(x.full)}" ${isGb(x) ? `data-gbmod="${esc(x.full.slice(3))}"` : `data-mod="${esc(x.full)}"`}><span class="ph sq"></span><span class="k">${esc(x.name)}<small>${esc(tf('Version {v}', { v: x.version }))}</small></span>${pill(x.full)}</button>`));
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: mods', { name: a.name }), head)}
         ${mine.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.join('')}</div>` : ''}
-        <h3 class="tv-subh">${esc(t('Most popular'))}</h3>
+        ${src ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
         <div class="tv-list">${list}</div>`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
   }
@@ -2595,7 +2604,7 @@
       ...(byId(id) && !byId(id).custom ? [window.isHidden(id) ? { label: t('Show in Catalog'), sub: t('It shows in the Catalog and on Home again'), icon: 'search', run: async () => { closeSheet(); await window.unhideGame(id); draw(true); } } : { label: t('Hide from Catalog'), sub: t('It won\'t show in the Catalog or on Home'), icon: 'stop', run: async () => { closeSheet(); await window.hideGame(id); draw(true); } }] : []),
       ...(g ? [
         { gap: true, label: t('Saves'), sub: t('Back them up, or restore an older one'), icon: 'save', run: () => go('gsaves', id) },
-        ...((S.setup[id] && S.setup[id] !== 'loading') || looksHere() ? [{ label: t('Game settings'), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
+        ...(hasSettings(id) || looksHere() ? [{ label: t('Game settings'), sub: t('Its own settings, and shaders'), icon: 'gear', run: () => go('gsettings', id) }] : []),
         { label: t('Screenshots'), icon: 'shot', run: async () => { await loadAllShots(); go('shots', id); } },
         ...(S.mods[id] && S.mods[id] !== 'loading' ? [{ label: t('Mods'), icon: 'puzzle', run: () => go('mods', id) }] : []),
         ...(S.running.has(id) ? [{ label: t('Close the game'), sub: t('Anything you haven\'t saved is lost'), icon: 'stop', run: () => invoke('stop', { id }) }] : []),

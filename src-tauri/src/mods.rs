@@ -3,6 +3,8 @@
 //! mod's files (.nrm, texture packs, and the library for this system) in the game's mods folder and
 //! remembers them, so they can be taken out again.
 
+use crate::gamebanana::Loader;
+use crate::profile::Profile;
 use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -10,40 +12,81 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Where a game's mods come from and where they go.
-#[derive(Debug, Clone, Serialize)]
+/// Where a game's mods come from and how it reads them.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Source {
-    /// The Thunderstore community, as in thunderstore.io/c/<community>.
+    /// The Thunderstore community, as in thunderstore.io/c/<community>. Empty for none.
     pub community: String,
-    /// The recomp's data folder name (in AppData\Local on Windows, ~/.config on Linux).
-    pub data: String,
+    /// The game's id on GameBanana. 0 for none.
+    pub gamebanana: u64,
+    pub loader: Loader,
 }
 
-/// Recomps known to take Thunderstore mods. The catalog can name others with
-/// `"mods": {"thunderstore": "...", "data": "..."}`.
-pub fn source(id: &str, entry: &Value) -> Option<Source> {
-    if let Some(m) = entry.get("mods") {
-        let c = m.get("thunderstore").and_then(Value::as_str).unwrap_or("");
-        let d = m.get("data").and_then(Value::as_str).unwrap_or("");
-        if ok_name(c) && ok_name(d) {
-            return Some(Source { community: c.into(), data: d.into() });
-        }
+/// What a game's recomplauncher.json says in `mods`. None when it names no mod store, or says
+/// something this launcher doesn't know.
+pub fn source(p: &Profile) -> Option<Source> {
+    let m = p.mods.as_ref()?;
+    // A loader this launcher can't read isn't a missing one: the mods would go in as nrm.
+    if m.get("loader").is_some_and(|l| !l.is_string()) {
+        return None;
     }
-    let (c, d) = match id {
-        "zelda64recomp" => ("zelda-64-recompiled", "Zelda64Recompiled"),
-        "banjorecomp" => ("banjo-recompiled", "BanjoRecompiled"),
+    let s = |k: &str| m.get(k).and_then(Value::as_str).unwrap_or("");
+    let (data, user) = (s("data"), s("user"));
+    // The mods folder is in its data folder, or the file names it (`folders.mods`). A named one that
+    // has an `if` may not be there yet, so it isn't enough on its own.
+    let named = p.folders.get("mods").is_some_and(|places| places.iter().any(|x| x.when.is_empty()));
+    let data_ok = ok_name(data) || (data.is_empty() && named);
+    let loader = match s("loader") {
+        "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
+        "otr" => Loader::Otr,
+        "hmm" if ok_name(user) => Loader::Hmm { user: user.into() },
         _ => return None,
     };
-    Some(Source { community: c.into(), data: d.into() })
+    // What's installed from Thunderstore is .nrm mods.
+    let takes_nrm = matches!(loader, Loader::Nrm { .. });
+    // The stores sit in their own `stores`, by name: a new store never shares a key with a setting.
+    let store = |k: &str| m.get("stores").and_then(|st| st.get(k));
+    let community = store("thunderstore").and_then(Value::as_str).filter(|c| takes_nrm && ok_name(c)).unwrap_or("").to_string();
+    let gamebanana = store("gamebanana").and_then(Value::as_u64).filter(|_| !s("loader").is_empty()).unwrap_or(0);
+    if community.is_empty() && gamebanana == 0 {
+        return None;
+    }
+    Some(Source { community, gamebanana, loader })
+}
+
+/// The folder a game's mods go in: the one its file names (`folders.mods`), else where games that
+/// read mods this way keep them. None when neither says.
+pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> Option<PathBuf> {
+    if let Some(dir) = p.folder("mods", install) {
+        return Some(dir);
+    }
+    match loader {
+        Loader::Nrm { data } if data.is_empty() => None,
+        Loader::Nrm { data } => Some(mods_dir(install, data)),
+        Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
+    }
+}
+
+/// The mods still in their folder: ones deleted by hand no longer count. `now`: where the game's
+/// mods go now, when its file says.
+pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>) -> Vec<ModRec> {
+    let here = |m: &ModRec| {
+        let Some(dir) = m.home(install, now) else { return false };
+        m.files.iter().any(|f| match f.strip_prefix("dir:") {
+            Some(d) => dir.join(d).is_dir(),
+            None => dir.join(f).is_file(),
+        })
+    };
+    recs.into_iter().filter(here).collect()
 }
 
 fn ok_name(s: &str) -> bool {
     !s.is_empty() && s.len() < 80 && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_ .".contains(c)) && !s.contains("..")
 }
 
-/// The game's mods folder: beside the game when it runs portable (portable.txt), otherwise in
+/// Where an N64: Recompiled game keeps its mods: beside it when it runs portable (portable.txt), else in
 /// its data folder.
-pub fn mods_dir(game: &Path, data: &str) -> PathBuf {
+fn mods_dir(game: &Path, data: &str) -> PathBuf {
     if game.join("portable.txt").is_file() {
         return game.join("mods");
     }
@@ -89,6 +132,67 @@ pub struct ModRec {
     /// Put in because another mod needed it.
     #[serde(default)]
     pub dep: bool,
+    /// The folder it went in, as a template (`{install}/mods`, `{local}/Zelda64Recompiled/mods`), so
+    /// it's still found after the game moves or starts keeping its mods somewhere else. Empty in
+    /// records from before this was kept: those are where the game's mods go now.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub place: String,
+    /// How the game reads it (gamebanana::Loader). Kept as written: one this launcher doesn't know,
+    /// from a newer one, must not make the whole library unreadable. Null for Thunderstore mods.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub loader: Value,
+}
+
+impl ModRec {
+    /// The folder it's in, for the game in `install`. `now`: where the game's mods go now.
+    pub fn folder(&self, install: &Path, now: &Path) -> PathBuf {
+        if self.place.is_empty() {
+            return now.to_path_buf();
+        }
+        crate::saves::resolve(&self.place, install)
+    }
+
+    /// `folder`, for a game whose file may no longer say where its mods go. None: nothing says.
+    pub fn home(&self, install: &Path, now: Option<&Path>) -> Option<PathBuf> {
+        if self.place.is_empty() {
+            return now.map(Path::to_path_buf);
+        }
+        Some(self.folder(install, install))
+    }
+
+    /// Whether a mod in `place` shares this one's folder. One that doesn't say counts as sharing it,
+    /// so a file both might use is never taken out.
+    pub fn shares(&self, place: &str) -> bool {
+        self.place.is_empty() || place.is_empty() || self.place == place
+    }
+
+    /// What to take out once this mod was installed again as `files` in `place`: the files the new
+    /// copy doesn't have, or all of them when the new copy went in another folder.
+    pub fn leftovers(&self, files: &[String], place: &str) -> Vec<String> {
+        let same = self.shares(place);
+        self.files.iter().filter(|f| !same || !has(files, f)).cloned().collect()
+    }
+}
+
+/// Whether `list` has the file `name`. Windows and macOS take `Cool.nrm` and `cool.nrm` for the same
+/// file, so there an update that only changes the case replaced the old one. On Linux they're two.
+pub fn has(list: &[String], name: &str) -> bool {
+    has_name(list, name, cfg!(any(windows, target_os = "macos")))
+}
+
+fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
+    if !any_case {
+        return list.iter().any(|f| f == name);
+    }
+    let low = name.to_lowercase();
+    list.iter().any(|f| f.to_lowercase() == low)
+}
+
+/// A mods folder as a record keeps it. Empty when it's under none of the known places: a full path
+/// would point at the wrong folder after a move.
+pub fn place_of(dir: &Path, install: &Path) -> String {
+    let t = crate::saves::templatize(dir, install);
+    if t.starts_with('{') { t } else { String::new() }
 }
 
 fn tidy(s: &str) -> String {
@@ -184,11 +288,12 @@ fn wanted(name: &str) -> bool {
     n.ends_with(".nrm") || n.ends_with(".rtz") || n.ends_with(lib)
 }
 
-/// Put a downloaded mod zip's files in the mods folder. Returns the file names.
-pub fn unpack(zip_bytes: &[u8], mods: &Path) -> Result<Vec<String>, Error> {
+/// Put a downloaded mod zip's files in the mods folder, adding each name to `put` as it goes in, so
+/// whoever called it knows what's there when a later file fails.
+fn unpack(zip_bytes: &[u8], mods: &Path, put: &mut Vec<String>) -> Result<(), Error> {
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| Error::Msg(format!("Couldn't open the mod: {e}")))?;
     std::fs::create_dir_all(mods)?;
-    let mut out = vec![];
+    let before = put.len();
     for i in 0..z.len() {
         let mut e = z.by_index(i).map_err(|e| Error::Msg(format!("Couldn't read the mod: {e}")))?;
         if e.is_dir() {
@@ -200,16 +305,114 @@ pub fn unpack(zip_bytes: &[u8], mods: &Path) -> Result<Vec<String>, Error> {
         }
         let mut buf = vec![];
         e.read_to_end(&mut buf)?;
-        let dest = mods.join(&name);
-        let tmp = mods.join(format!(".{name}.part"));
-        std::fs::write(&tmp, &buf)?;
-        std::fs::rename(&tmp, &dest).map_err(|e| crate::defender_msg(e, &name))?;
-        out.push(name);
+        write_file(mods, &name, &buf)?;
+        put.push(name);
     }
-    if out.is_empty() {
+    if put.len() == before {
         return Err(Error::Msg("This mod has no files the game reads by itself. Its page says how to set it up.".into()));
     }
-    Ok(out)
+    Ok(())
+}
+
+/// Written beside its place first, so the game never sees half a file.
+fn write_file(mods: &Path, name: &str, bytes: &[u8]) -> Result<(), Error> {
+    let tmp = mods.join(format!(".{name}.part"));
+    let done = std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, mods.join(name)));
+    if done.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    done.map_err(|e| crate::defender_msg(e, name))
+}
+
+/// A mod downloaded, not in the mods folder yet.
+struct Fetched {
+    pkg: Pkg,
+    dep: bool,
+    zip: Vec<u8>,
+}
+
+/// Download a mod and the mods it needs, before anything changes in the mods folder: when one of
+/// them can't be downloaded, the mods stay as they were. `get` downloads one.
+async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], place: &str, get: F) -> Result<Vec<Fetched>, Error>
+where
+    F: Fn(Pkg) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
+{
+    let mut todo = vec![(full.to_string(), false)];
+    let mut got: Vec<Fetched> = vec![];
+    while let Some((name, dep)) = todo.pop() {
+        // One in a folder the game no longer reads is downloaded again, for the folder it reads now.
+        let here = dep && have.iter().any(|m| m.full == name && m.shares(place));
+        if here || got.iter().any(|g| g.pkg.full == name) {
+            continue;
+        }
+        let Some(pkg) = all.iter().find(|p| p.full == name).cloned() else {
+            if dep {
+                continue; // a helper Thunderstore doesn't list for this game: skip it
+            }
+            return Err(Error::Msg("That mod isn't on Thunderstore anymore.".into()));
+        };
+        let zip = get(pkg.clone()).await?;
+        todo.extend(pkg.deps.iter().map(|d| (d.clone(), true)));
+        got.push(Fetched { pkg, dep, zip });
+    }
+    Ok(got)
+}
+
+/// What an install put in, and what it left behind.
+#[derive(Debug)]
+pub struct Installed {
+    pub recs: Vec<ModRec>,
+    /// Files of the older copies that nothing uses anymore, by folder. They're taken out once the
+    /// new records are saved, so a record never names files that are already gone.
+    pub old: Vec<(PathBuf, Vec<String>)>,
+}
+
+/// Install a mod and the mods it needs in `dir`. `have`: the game's mods as they are now.
+pub async fn install<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], dir: &Path, install: &Path, get: F) -> Result<Installed, Error>
+where
+    F: Fn(Pkg) -> Fut,
+    Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
+{
+    let got = fetch(all, full, have, &place_of(dir, install), get).await?;
+    let (dir, install, have) = (dir.to_path_buf(), install.to_path_buf(), have.to_vec());
+    tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?
+}
+
+fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
+    let place = place_of(dir, install);
+    let mut recs: Vec<ModRec> = vec![];
+    let mut put: Vec<String> = vec![];
+    for g in got {
+        let before = put.len();
+        if let Err(e) = unpack(&g.zip, dir, &mut put) {
+            // The new files come out again, or they'd stay with no record.
+            let known: Vec<String> = have.iter().filter(|m| m.shares(&place)).flat_map(|m| m.files.clone()).collect();
+            let new: Vec<String> = put.into_iter().filter(|f| !has(&known, f)).collect();
+            remove(dir, &new);
+            return Err(e);
+        }
+        let files = put[before..].to_vec();
+        // One the player picked stays theirs, also when another mod needs it.
+        let picked = have.iter().any(|m| m.full == g.pkg.full && !m.dep);
+        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep && !picked, place: place.clone(), loader: Value::Null });
+    }
+    let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
+    Ok(Installed { recs, old })
+}
+
+/// The files the older copy of `new` leaves behind, and their folder: none another mod uses.
+fn left_by(new: &ModRec, recs: &[ModRec], have: &[ModRec], dir: &Path, install: &Path) -> Option<(PathBuf, Vec<String>)> {
+    let was = have.iter().find(|m| m.full == new.full)?;
+    let mut used = used_by_others(have, &new.full, &was.place);
+    used.extend(used_by_others(recs, &new.full, &was.place));
+    let gone: Vec<String> = was.leftovers(&new.files, &new.place).into_iter().filter(|f| !has(&used, f)).collect();
+    (!gone.is_empty()).then(|| (was.folder(install, dir), gone))
+}
+
+/// The files the other mods in `list` use in the folder `place`.
+pub fn used_by_others(list: &[ModRec], full: &str, place: &str) -> Vec<String> {
+    list.iter().filter(|m| m.full != full && m.shares(place)).flat_map(|m| m.files.clone()).collect()
 }
 
 /// Take a mod's files out of the mods folder.
@@ -227,13 +430,13 @@ fn ok_file(f: &str) -> bool {
 
 /// Mods in the folder the launcher didn't put there (added by hand).
 pub fn others(mods: &Path, known: &[ModRec]) -> Vec<String> {
-    let mine: Vec<&String> = known.iter().flat_map(|m| m.files.iter()).collect();
+    let mine: Vec<String> = known.iter().flat_map(|m| m.files.clone()).collect();
     let mut out: Vec<String> = std::fs::read_dir(mods)
         .into_iter()
         .flatten()
         .flatten()
         .map(|e| e.file_name().to_string_lossy().to_string())
-        .filter(|n| (n.to_lowercase().ends_with(".nrm") || n.to_lowercase().ends_with(".rtz")) && !mine.contains(&n))
+        .filter(|n| (n.to_lowercase().ends_with(".nrm") || n.to_lowercase().ends_with(".rtz")) && !has(&mine, n))
         .collect();
     out.sort();
     out
@@ -244,14 +447,44 @@ mod tests {
     use super::*;
     use std::io::Write;
 
+    fn rec(place: &str, files: &[&str]) -> ModRec {
+        ModRec { full: "gb:1".into(), name: "Cool".into(), version: "1".into(), files: files.iter().map(|f| f.to_string()).collect(), dep: false, place: place.into(), loader: Value::Null }
+    }
+
     #[test]
-    fn known_games_and_catalog_override() {
-        assert_eq!(source("zelda64recomp", &Value::Null).unwrap().community, "zelda-64-recompiled");
-        assert!(source("fifa", &Value::Null).is_none());
-        let e = serde_json::json!({"mods": {"thunderstore": "dk64-recompiled", "data": "DK64Recompiled"}});
-        assert_eq!(source("dk64", &e).unwrap().data, "DK64Recompiled");
-        let bad = serde_json::json!({"mods": {"thunderstore": "../x", "data": "a"}});
-        assert!(source("dk64", &bad).is_none());
+    fn a_record_without_a_place_is_where_mods_go_now() {
+        let old: ModRec = serde_json::from_str(r#"{"full":"gb:1","name":"Cool","version":"1","files":["a.o2r"]}"#).unwrap();
+        assert_eq!(old.folder(Path::new("/games/x"), Path::new("/games/x/mods")), Path::new("/games/x/mods"));
+    }
+
+    #[test]
+    fn a_place_follows_the_game_when_it_moves() {
+        let (from, to) = (std::env::temp_dir().join("rl-a"), std::env::temp_dir().join("rl-b"));
+        let r = rec(&place_of(&from.join("bin").join("mods"), &from), &["a.o2r"]);
+        assert_eq!(r.place, "{install}/bin/mods");
+        assert_eq!(r.folder(&to, &to.join("elsewhere")), to.join("bin").join("mods"));
+    }
+
+    #[test]
+    fn a_data_folder_place_comes_back_the_same() {
+        let install = std::env::temp_dir().join("rl-a");
+        let dir = mods_dir(&install, "Zelda64Recompiled");
+        let r = rec(&place_of(&dir, &install), &["a.nrm"]);
+        assert!(r.place.starts_with('{'), "{}", r.place);
+        assert_eq!(r.folder(&install, Path::new("/other")), dir);
+    }
+
+    #[test]
+    fn installing_again_leaves_only_the_old_files_behind() {
+        let files = vec!["b.o2r".to_string()];
+        assert_eq!(rec("{install}/mods", &["a.o2r", "b.o2r"]).leftovers(&files, "{install}/mods"), vec!["a.o2r"]);
+        assert_eq!(rec("", &["a.o2r", "b.o2r"]).leftovers(&files, "{install}/mods"), vec!["a.o2r"]);
+    }
+
+    #[test]
+    fn installing_again_in_another_folder_leaves_the_whole_old_copy_behind() {
+        let files = vec!["b.o2r".to_string()];
+        assert_eq!(rec("{install}/mods", &["a.o2r", "b.o2r"]).leftovers(&files, "{data}/mods"), vec!["a.o2r", "b.o2r"]);
     }
 
     #[test]
@@ -282,12 +515,266 @@ mod tests {
         }
         let d = std::env::temp_dir().join(format!("rl-mods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let mut got = unpack(buf.get_ref(), &d).unwrap();
+        let mut got = vec![];
+        unpack(buf.get_ref(), &d, &mut got).unwrap();
         got.sort();
         assert_eq!(got, vec!["cool.nrm", "pack.rtz"]);
         assert!(d.join("cool.nrm").is_file());
         assert_eq!(others(&d, &[]), vec!["cool.nrm", "pack.rtz"]);
         remove(&d, &got);
         assert!(!d.join("cool.nrm").exists());
+    }
+
+    fn pkg(name: &str, version: &str, deps: &[&str]) -> Pkg {
+        let v = serde_json::json!([{"full_name": name, "name": name, "versions": [{"version_number": version, "dependencies": deps}]}]);
+        parse(&v).remove(0)
+    }
+
+    fn zip_of(files: &[&str]) -> Vec<u8> {
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        for f in files {
+            z.start_file(*f, zip::write::SimpleFileOptions::default()).unwrap();
+            z.write_all(b"new").unwrap();
+        }
+        z.finish().unwrap().into_inner()
+    }
+
+    /// A game folder with version 1 of A-Cool in it (cool-1.nrm), and its record.
+    fn with_cool(name: &str) -> (PathBuf, PathBuf, ModRec) {
+        let game = std::env::temp_dir().join(format!("rl-mods-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&game);
+        let dir = game.join("mods");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cool-1.nrm"), b"old").unwrap();
+        let old = ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
+        (game, dir, old)
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_fails_changes_nothing() {
+        let (game, dir, old) = with_cool("dep-fails");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move {
+            if p.full == "B-Lib" {
+                return Err(Error::Msg("offline".into()));
+            }
+            Ok(zip_of(&["cool-2.nrm"]))
+        };
+        let have = [old];
+        assert!(install(&all, "A-Cool", &have, &dir, &game, get).await.is_err());
+        assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
+        assert!(others(&dir, &have).is_empty(), "the old record still names what's there");
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_cant_be_unpacked_leaves_no_new_files() {
+        let (game, dir, old) = with_cool("dep-broken");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
+    }
+
+    #[tokio::test]
+    async fn an_update_names_the_old_files_and_leaves_them_for_after_the_save() {
+        let (game, dir, old) = with_cool("update");
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        assert_eq!(done.recs[0].files, vec!["cool-2.nrm"]);
+        assert_eq!(done.old, vec![(dir.clone(), vec!["cool-1.nrm".to_string()])]);
+        assert!(dir.join("cool-1.nrm").is_file());
+    }
+
+    /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
+    async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
+        let (game, dir, _) = with_cool(name);
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
+        install(&all, "A-Cool", &[lib], &dir, &game, get).await.unwrap().recs
+    }
+
+    #[tokio::test]
+    async fn a_mod_it_needs_goes_in_again_when_its_in_a_folder_the_game_no_longer_reads() {
+        let lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/old-mods", &["lib.nrm"]) };
+        assert_eq!(cool_with("dep-moved", lib).await.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_mod_it_needs_that_is_there_isnt_downloaded_again() {
+        let lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/mods", &["lib.nrm"]) };
+        assert_eq!(cool_with("dep-there", lib).await.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_mod_the_player_picked_stays_theirs_when_another_needs_it() {
+        let lib = ModRec { full: "B-Lib".into(), dep: false, ..rec("{install}/old-mods", &["lib.nrm"]) };
+        assert!(cool_with("dep-picked", lib).await.iter().all(|m| !m.dep));
+    }
+
+    #[tokio::test]
+    async fn an_update_keeps_an_old_file_another_mod_uses() {
+        let (game, dir, old) = with_cool("shared");
+        let other = ModRec { full: "C-Other".into(), ..rec("{install}/mods", &["cool-1.nrm"]) };
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old, other], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        assert!(done.old.is_empty());
+    }
+
+    #[test]
+    fn a_name_in_another_case_is_the_same_file_only_where_the_system_says_so() {
+        let list = vec!["Cool.nrm".to_string()];
+        assert!(has_name(&list, "cool.nrm", true));
+        assert!(!has_name(&list, "cool.nrm", false));
+        assert!(!has_name(&list, "other.nrm", true));
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[tokio::test]
+    async fn an_update_that_only_changes_the_case_keeps_the_new_file() {
+        let (game, dir, old) = with_cool("case");
+        let all = [pkg("A-Cool", "2", &[])];
+        let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["Cool-1.nrm"])) }).await.unwrap();
+        assert!(done.old.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_mod_that_fails_halfway_leaves_nothing_new() {
+        let (game, dir, old) = with_cool("halfway");
+        // A folder in the way: the zip's second file can't be put there.
+        std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
+        let all = [pkg("A-Cool", "2", &[])];
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        let mut left: Vec<String> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        left.sort();
+        assert_eq!(left, vec!["b.nrm", "cool-1.nrm"]);
+    }
+
+    #[tokio::test]
+    async fn a_record_in_another_folder_doesnt_keep_a_half_installed_file() {
+        let (game, dir, old) = with_cool("other-folder");
+        let old = ModRec { place: "{data}/mods".into(), files: vec!["a.nrm".into()], ..old };
+        std::fs::create_dir_all(dir.join("b.nrm").join("x")).unwrap();
+        let all = [pkg("A-Cool", "2", &[])];
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["a.nrm", "b.nrm"])) }).await.is_err());
+        assert!(!dir.join("a.nrm").exists());
+    }
+
+    /// A game's setup file as the launcher reads it.
+    fn file(v: serde_json::Value) -> Profile {
+        serde_json::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn the_games_file_names_its_mod_stores() {
+        let p = file(serde_json::json!({ "mods": { "data": "DK64Recompiled", "loader": "nrm", "stores": { "thunderstore": "dk64-recompiled", "gamebanana": 12 } } }));
+        let s = source(&p).unwrap();
+        assert_eq!((s.community.as_str(), s.gamebanana), ("dk64-recompiled", 12));
+        assert_eq!(s.loader, Loader::Nrm { data: "DK64Recompiled".into() });
+    }
+
+    #[test]
+    fn a_file_without_a_mod_store_has_no_source() {
+        for mods in [serde_json::json!({}), serde_json::json!({ "loader": "otr" }), serde_json::json!({ "stores": { "thunderstore": "x" } })] {
+            assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
+        }
+        assert_eq!(source(&Profile::default()), None);
+    }
+
+    #[test]
+    fn stores_named_beside_the_settings_arent_read() {
+        let p = file(serde_json::json!({ "mods": { "loader": "hmm", "user": "NSMBU", "gamebanana": 6391 } }));
+        assert_eq!(source(&p), None);
+    }
+
+    #[test]
+    fn a_store_this_launcher_doesnt_know_leaves_the_others() {
+        let p = file(serde_json::json!({ "mods": { "loader": "otr", "stores": { "modio": "x", "gamebanana": 5 } } }));
+        assert_eq!(source(&p).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn thunderstore_is_only_for_nrm_mods() {
+        let p = file(serde_json::json!({ "mods": { "loader": "otr", "stores": { "thunderstore": "x", "gamebanana": 5 } } }));
+        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 5, loader: Loader::Otr });
+    }
+
+    #[test]
+    fn thunderstore_needs_no_loader() {
+        let p = file(serde_json::json!({ "mods": { "data": "Y", "stores": { "thunderstore": "x" } } }));
+        assert_eq!(source(&p).unwrap().community, "x");
+    }
+
+    #[test]
+    fn a_loader_that_cant_be_read_isnt_taken_for_nrm() {
+        let p = file(serde_json::json!({ "mods": { "data": "Y", "loader": { "kind": "otr" }, "stores": { "thunderstore": "x" } } }));
+        assert_eq!(source(&p), None);
+    }
+
+    #[test]
+    fn names_that_leave_their_folder_are_refused() {
+        for mods in [serde_json::json!({ "data": "../y", "stores": { "thunderstore": "x" } }), serde_json::json!({ "loader": "hmm", "user": "../y", "stores": { "gamebanana": 5 } })] {
+            assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
+        }
+    }
+
+    #[test]
+    fn a_mistake_in_mods_costs_only_the_mods() {
+        for mods in [serde_json::json!("nope"), serde_json::json!([1]), serde_json::json!({ "loader": ["otr"], "stores": { "gamebanana": "5" } }), serde_json::json!({ "loader": "newer", "stores": { "gamebanana": 5 } })] {
+            let p = file(serde_json::json!({ "start": { "program": ["Game.exe"] }, "game": {}, "mods": mods.clone() }));
+            assert!(p.easy_setup(), "{mods}");
+            assert_eq!(source(&p), None, "{mods}");
+        }
+    }
+
+    #[test]
+    fn the_folder_the_file_names_comes_first_for_every_loader() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{install}/user/mods" }] } }));
+        let game = std::env::temp_dir().join("rl-a");
+        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }] {
+            assert_eq!(folder(&p, &loader, &game, &game.join("bin")).unwrap(), PathBuf::from(format!("{}/user/mods", game.display())));
+        }
+    }
+
+    #[test]
+    fn without_one_its_where_the_loader_keeps_them() {
+        let (p, game) = (Profile::default(), std::env::temp_dir().join("rl-a"));
+        assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
+        assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
+        assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
+    }
+
+    #[test]
+    fn nrm_needs_no_data_folder_when_the_file_names_the_mods_folder() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "thunderstore": "x" } } }));
+        assert_eq!(source(&p).unwrap().loader, Loader::Nrm { data: String::new() });
+    }
+
+    #[test]
+    fn a_mods_folder_that_may_not_be_there_yet_doesnt_replace_data() {
+        let maybe = serde_json::json!({ "path": "{data}/mods", "if": "{data}" });
+        let with = |places: serde_json::Value| file(serde_json::json!({ "folders": { "mods": places }, "mods": { "stores": { "thunderstore": "x" } } }));
+        assert_eq!(source(&with(serde_json::json!([maybe.clone()]))), None);
+        assert!(source(&with(serde_json::json!([maybe, { "path": "{install}/mods" }]))).is_some());
+    }
+
+    #[test]
+    fn a_mod_is_still_found_when_the_files_folder_changed() {
+        let (game, dir, old) = with_cool("still");
+        assert_eq!(still_there(vec![old], &game, Some(&dir.join("elsewhere"))).len(), 1);
+    }
+
+    #[test]
+    fn a_mod_with_no_place_counts_only_while_the_file_says_where() {
+        let (game, dir, old) = with_cool("no-place");
+        let old = ModRec { place: String::new(), ..old };
+        assert_eq!(still_there(vec![old.clone()], &game, Some(&dir)).len(), 1);
+        assert!(still_there(vec![old], &game, None).is_empty());
+    }
+
+    #[test]
+    fn a_mod_deleted_by_hand_no_longer_counts() {
+        let (game, dir, old) = with_cool("by-hand");
+        std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
+        assert!(still_there(vec![old], &game, Some(&dir)).is_empty());
     }
 }

@@ -1259,6 +1259,18 @@ mod tests {
     }
 
     #[test]
+    fn a_mod_read_in_a_way_this_launcher_does_not_know_keeps_every_mod() {
+        let v = serde_json::json!({"mods": {"x": [
+            {"full": "gb:1", "name": "New", "version": "1", "files": ["dir:New"], "place": "{install}/mods", "loader": {"kind": "from-a-newer-launcher", "names": ["cars"]}},
+            {"full": "gb:2", "name": "Old", "version": "1", "files": ["a.o2r"]}
+        ]}});
+        let l: Library = serde_json::from_value(v).unwrap();
+        assert_eq!(l.mods["x"].len(), 2);
+        // Written back as it was, for the launcher that does know it.
+        assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
+    }
+
+    #[test]
     fn reinstall_restores_saved_play_history() {
         let mut l = Library::default();
         let mut g = Installed { id: "series".into(), played_secs: 90, last_played: 200, sessions: vec![[110, 90]], ..Default::default() };

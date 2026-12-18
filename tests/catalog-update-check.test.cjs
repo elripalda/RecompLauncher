@@ -153,6 +153,36 @@ test('Big Picture shows the new list before the update check is done', async () 
   assert.deepEqual(site.seen, ['easy setup', 'desktop', 'big picture', 'update check']);
 });
 
+// The real loadCatalog, forgetNoMods and loadMods, for a list that comes in by any road (in the
+// background, Refresh). Then the page asks for a game's mods as both pages do: with no answer yet.
+async function modsAfter(list, was) {
+  const asked = [];
+  const ctx = vm.createContext({
+    S: { cat: { updated: STAMP }, mods: was, library: {}, view: 'home' },
+    window: {},
+    ownedHere: (x) => x,
+    uniq: (x) => x,
+    invoke: async (cmd, { id }) => {
+      if (cmd === 'get_catalog') return { data: { ...list, apps: [] } };
+      asked.push(`${cmd} ${id}`);
+      return null;
+    },
+  });
+  for (const name of ['forgetNoMods', 'loadMods', 'loadCatalog']) vm.runInContext(app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0], ctx);
+  vm.runInContext(anotherListSource(), ctx);
+  await ctx.loadCatalog(false);
+  for (const id of ['none', 'some']) if (ctx.S.mods[id] === undefined) await ctx.loadMods(id);
+  return asked;
+}
+
+test('a game that had no mods is asked about again when another list comes in', async () => {
+  assert.deepEqual(await modsAfter({ updated: LATER }, { none: null, some: { installed: [] } }), ['mods_state none']);
+});
+
+test('the same list again asks for no mods', async () => {
+  assert.deepEqual(await modsAfter({ updated: STAMP }, { none: null, some: { installed: [] } }), []);
+});
+
 test('the update check for a catalog retires any older check', async () => {
   const ctx = updateCheck({});
   await vm.runInContext('afterCatalog()', ctx);
@@ -188,4 +218,28 @@ test('the store moving the Linux or Mac release changes the approved releases', 
   assert.notEqual(linux, before);
   list.g = { ...list.g, macos_tag: 'v0.5.0-mac.1' };
   assert.notEqual(vm.runInContext('approvedReleases()', ctx), linux);
+});
+
+// The real refreshGame, up to where it starts drawing. `mods`: the open game's answer. The games it
+// asks about.
+function modsAskedByOpenPage(mods) {
+  const asked = [];
+  const ctx = vm.createContext({
+    S: { view: 'game', arg: 'g', library: {}, setup: {}, mods: { g: mods } },
+    $: () => ({ dataset: { gp: 'g' } }),
+    byId: () => ({ id: 'g' }),
+    loadMods: (id) => asked.push(id),
+    gameTabs: () => { throw new Error('drawing'); },
+  });
+  vm.runInContext(app.match(/^function refreshGame\([^]*?^}/m)[0], ctx);
+  assert.throws(() => ctx.refreshGame(), /drawing/);
+  return asked;
+}
+
+test('the open game page asks for its mods again once their answer was let go', () => {
+  assert.deepEqual(modsAskedByOpenPage(undefined), ['g']);
+});
+
+test('the open game page keeps the answer it has', () => {
+  assert.deepEqual(modsAskedByOpenPage(null), []);
 });

@@ -1160,28 +1160,42 @@ alone.
 
 ### `mods`
 
-The game's page has a Mods tab when the launcher knows where your mods live. It lists the most
-popular ones, installs them with a click and takes them out again. Thunderstore and GameBanana are
-supported. Zelda 64: Recompiled, Banjo: Recompiled, Unleashed Recompiled, Marathon Recompiled and
-the Ship of Harkinian family are built in, so leave this out for those.
+Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
+lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
+GameBanana are supported, and you can name one or both in `stores`.
 
 ```json
 "mods": {
-  "thunderstore": "your-community",
-  "data": "YourRecomp",
-  "gamebanana": 12345,
-  "loader": "nrm"
+  "stores": { "thunderstore": "your-community", "gamebanana": 12345 },
+  "loader": "nrm",
+  "data": "YourRecomp"
 }
 ```
 
-- `thunderstore` and `data`: your community on thunderstore.io and the name of your data folder
-  (in `AppData\Local` on Windows, `~/.config` on Linux). Mods go in its `mods` folder, or in the
-  game's own `mods` folder when `portable.txt` is next to it.
-- `gamebanana` and `loader`: your game's id from its GameBanana address and how your game reads
-  mods. `nrm` puts `.nrm` files in the same mods folder as above (it needs `data`). `otr` puts
-  `.otr` and `.o2r` files in a `mods` folder next to your executable. `hmm` is for Hedge Mod Manager
-  mods with a `mod.ini`: they're copied next to your executable and switched on in `ModsDB.ini`, and
-  `user` names your folder in `AppData\Roaming` that holds `cpkredir.ini`.
+- `stores`: each store your game has a page on, by its name. The launcher skips names it doesn't
+  know.
+  - `thunderstore`: your community on thunderstore.io. It's for games that read `.nrm` mods.
+  - `gamebanana`: your game's id from its GameBanana address. It needs `loader`.
+- `loader`: how your game reads mods, and where they go:
+  - `nrm`: `.nrm` files in the `mods` folder of your data folder, which `data` names (in
+    `AppData\Local` on Windows, `~/.config` on Linux), or in the game's own `mods` folder when
+    `portable.txt` is next to it.
+  - `otr`: `.otr` and `.o2r` files in a `mods` folder next to your executable.
+  - `hmm`: Hedge Mod Manager mods with a `mod.ini`, in a `mods` folder next to your executable.
+    They're switched on in `ModsDB.ini`, and `user` names your folder in `AppData\Roaming` that holds
+    `cpkredir.ini`.
+
+Does your game keep mods somewhere else? Name that folder in `folders.mods`, and the launcher puts
+them there for every loader. `nrm` then needs no `data`, unless every folder you name has an `if`:
+
+```json
+"folders": { "mods": [{ "path": "{data}/mods" }] },
+"mods": { "stores": { "gamebanana": 12345 }, "loader": "nrm" }
+```
+
+Without a store in `stores` there's no Mods tab. A mods folder can still have its own button: see the
+next section. When a release of yours drops a store, players can still take out the mods they
+installed from it.
 
 Only files that passed GameBanana's virus scan, and come as a zip, 7z or rar, can be installed from
 the launcher. For the rest, the player gets a link to the mod's page.
