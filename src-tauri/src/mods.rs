@@ -335,22 +335,34 @@ fn wanted(name: &str) -> bool {
     n.ends_with(".nrm") || n.ends_with(".rtz") || n.ends_with(lib)
 }
 
-/// Put a downloaded mod zip's files in the mods folder, adding their names to `put` once they're all
-/// in. The whole zip is unpacked beside the folder first; when that or a later step fails, the mods
-/// folder is as it was (an older copy's files included) and `put` is unchanged.
-fn unpack(zip_bytes: &[u8], mods: &Path, put: &mut Vec<String>) -> Result<(), Error> {
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| Error::Msg(format!("Couldn't open the mod: {e}")))?;
+/// Put downloaded mod zips' files in the mods folder: the names from each zip, in the same order.
+/// Every zip is unpacked beside the folder first, then all their files move in together. When a step
+/// fails, the mods folder is as it was, older copies' files included: an update that needs a mod
+/// that can't go in leaves the mod updated nowhere.
+fn unpack_all(zips: &[&[u8]], mods: &Path) -> Result<Vec<Vec<String>>, Error> {
     std::fs::create_dir_all(mods)?;
     let staged = staging_for(mods);
-    let done = stage_zip(&mut z, &staged).and_then(|names| swap_in(&staged, mods, &names).map(|_| names));
+    let lists: Result<Vec<Vec<String>>, Error> = zips.iter().map(|b| stage_zip(b, &staged)).collect();
+    let done = lists.and_then(|l| swap_in(&staged, mods, &each_once(&l)).map(|_| l));
     let _ = std::fs::remove_dir_all(&staged);
-    put.extend(done?);
-    Ok(())
+    done
+}
+
+/// The names in all the lists, each once (two mods can carry the same file).
+fn each_once(lists: &[Vec<String>]) -> Vec<String> {
+    let mut all: Vec<String> = vec![];
+    for n in lists.iter().flatten() {
+        if !all.contains(n) {
+            all.push(n.clone());
+        }
+    }
+    all
 }
 
 /// The mod's files from the zip, written to `staged`. Their names, or an error when it has none the
 /// game reads.
-fn stage_zip(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, staged: &Path) -> Result<Vec<String>, Error> {
+fn stage_zip(zip_bytes: &[u8], staged: &Path) -> Result<Vec<String>, Error> {
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(zip_bytes)).map_err(|e| Error::Msg(format!("Couldn't open the mod: {e}")))?;
     std::fs::create_dir_all(staged)?;
     let mut names: Vec<String> = vec![];
     for i in 0..z.len() {
@@ -375,11 +387,32 @@ fn stage_zip(z: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, staged: &Path) -> 
 }
 
 /// A folder for a mod's new files, beside `mods` so they move in on the same drive. Not inside it:
-/// the game reads what's in there.
+/// the game reads what's in there. Beside the folder the mods really are in, when `mods` links to
+/// one on another drive.
 pub fn staging_for(mods: &Path) -> PathBuf {
     let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
-    let name = format!(".rl-mod-new-{}-{n}", std::process::id());
-    mods.parent().map_or_else(|| mods.join(&name), |p| p.join(&name))
+    let name = format!("{STAGING}{}-{n}", std::process::id());
+    let real = std::fs::canonicalize(mods).unwrap_or_else(|_| mods.to_path_buf());
+    let beside = real.parent().unwrap_or(&real).to_path_buf();
+    sweep_staging(&beside);
+    beside.join(name)
+}
+
+const STAGING: &str = ".rl-mod-new-";
+
+/// Staging folders a run of the launcher left when it stopped partway (closed or crashed in the
+/// middle of an install). Nothing reads them, so they go.
+fn sweep_staging(beside: &Path) {
+    let mine = format!("{STAGING}{}-", std::process::id());
+    let Ok(rd) = std::fs::read_dir(beside) else { return };
+    for e in rd.flatten() {
+        let n = e.file_name().to_string_lossy().to_string();
+        if !n.starts_with(STAGING) || n.starts_with(&mine) {
+            continue;
+        }
+        crate::trail::note(format!("Mods: took out {n}, left by an install that stopped partway"));
+        let _ = std::fs::remove_dir_all(e.path());
+    }
 }
 
 /// Moves the files named from `staged` into `mods`, each replacing the one of the same name. When
@@ -536,18 +569,10 @@ pub fn forget(list: &mut Vec<ModRec>, gone: &[String]) {
 
 fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
     let place = place_of(dir, install);
+    let zips: Vec<&[u8]> = got.iter().map(|g| g.zip.as_slice()).collect();
+    let lists = unpack_all(&zips, dir)?;
     let mut recs: Vec<ModRec> = vec![];
-    let mut put: Vec<String> = vec![];
-    for g in got {
-        let before = put.len();
-        if let Err(e) = unpack(&g.zip, dir, &mut put) {
-            // The new files come out again, or they'd stay with no record.
-            let known: Vec<String> = have.iter().filter(|m| m.shares(&place)).flat_map(|m| m.files.clone()).collect();
-            let new: Vec<String> = put.into_iter().filter(|f| !has(&known, f)).collect();
-            remove(dir, &new);
-            return Err(e);
-        }
-        let files = put[before..].to_vec();
+    for (g, files) in got.into_iter().zip(lists) {
         // A new copy of an installed mod (an update) stays what it was: one the player picked stays
         // theirs, also when another mod needs it, and a needed one stays needed, by the same mods.
         // `link` adds the ones from this install.
@@ -677,8 +702,7 @@ mod tests {
         }
         let d = std::env::temp_dir().join(format!("rl-mods-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
-        let mut got = vec![];
-        unpack(buf.get_ref(), &d, &mut got).unwrap();
+        let mut got = unpack_all(&[buf.get_ref()], &d).unwrap().concat();
         got.sort();
         assert_eq!(got, vec!["cool.nrm", "pack.rtz"]);
         assert!(d.join("cool.nrm").is_file());
@@ -735,6 +759,56 @@ mod tests {
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
+    }
+
+    /// Version 1 of A-Cool as cool.nrm, a name its update keeps, and its record.
+    fn with_cool_same_name(name: &str) -> (PathBuf, PathBuf, ModRec) {
+        let (game, dir, _) = with_cool(name);
+        std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
+        std::fs::write(dir.join("cool.nrm"), b"old").unwrap();
+        let old = ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &["cool.nrm"]) };
+        (game, dir, old)
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_cant_be_unpacked_keeps_the_old_file_of_the_same_name() {
+        let (game, dir, old) = with_cool_same_name("same-name-broken");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool.nrm"]) }) };
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
+    }
+
+    #[tokio::test]
+    async fn an_update_whose_dependency_cant_move_in_puts_the_old_file_back() {
+        let (game, dir, old) = with_cool_same_name("same-name-stuck");
+        // A folder in the way of the needed mod's file.
+        std::fs::create_dir_all(dir.join("lib.nrm").join("x")).unwrap();
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool.nrm" }])) };
+        assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
+        assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_staging_folder_left_by_an_earlier_run_is_taken_out() {
+        let (game, mods, _) = with_cool("sweep");
+        // Not this process's: no process id is ever 0.
+        let left = game.join(format!("{STAGING}0-1"));
+        std::fs::create_dir_all(left.join(".old")).unwrap();
+        let _ = staging_for(&mods);
+        assert!(!left.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_mods_folder_that_links_elsewhere_stages_beside_the_real_one() {
+        let (game, _, _) = with_cool("linked");
+        let (elsewhere, real_mods, _) = with_cool("linked-real");
+        let link = game.join("linked-mods");
+        std::os::unix::fs::symlink(&real_mods, &link).unwrap();
+        let real = std::fs::canonicalize(&elsewhere).unwrap();
+        assert_eq!(staging_for(&link).parent(), Some(real.as_path()));
     }
 
     #[tokio::test]

@@ -273,25 +273,37 @@ pub async fn detail(http: &reqwest::Client, id: u64) -> Result<Detail, Error> {
 const UPDATE_CHECK_SECS: u64 = 6 * 3600;
 
 /// A mod's files for the update check: kept for six hours in `dir`/cache/gamebanana-updates, so
-/// opening the Mods tab again doesn't ask GameBanana again. None when it didn't answer (also kept
-/// for six hours, so a mod that's gone isn't asked about every time).
+/// opening the Mods tab again doesn't ask GameBanana again. None when it didn't answer; that isn't
+/// kept, so being offline once doesn't hide an update for hours.
 pub async fn files_for_updates(http: &reqwest::Client, dir: &Path, id: u64) -> Option<Vec<File>> {
-    let file = dir.join("cache/gamebanana-updates").join(format!("{id}.json"));
+    let file = update_check_file(dir, id);
     let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
     if age.is_some_and(|a| a < UPDATE_CHECK_SECS) {
-        if let Some(kept) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Option<Vec<File>>>(&b).ok()) {
-            return kept;
+        if let Some(kept) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Vec<File>>(&b).ok()) {
+            return Some(kept);
         }
     }
-    let got = detail(http, id).await.ok().map(|d| d.files);
+    let got = detail(http, id).await.ok()?.files;
     let _ = std::fs::create_dir_all(file.parent().unwrap_or(dir));
     let _ = std::fs::write(&file, serde_json::to_vec(&got).unwrap_or_default());
-    got
+    Some(got)
+}
+
+/// Where the update check keeps a mod's files.
+fn update_check_file(dir: &Path, id: u64) -> PathBuf {
+    dir.join("cache/gamebanana-updates").join(format!("{id}.json"))
+}
+
+/// The next update check asks GameBanana again: after an install the files kept may be out of date
+/// (the one installed, or one taken off the page).
+pub fn forget_update_check(dir: &Path, id: u64) {
+    let _ = std::fs::remove_file(update_check_file(dir, id));
 }
 
 /// The update for an installed mod whose file went up at `added`: the newest file added after it
-/// that installs from here. `file` names it when it's the only newer one; with more (a lite and a
-/// full one, say) the player picks. None for records that don't say when (`added` 0).
+/// that installs from here. `file` names it when it's the page's only file, so it replaced the one
+/// installed. With others there the player picks: a newer file can be another kind of the mod (a
+/// full one beside the lite one installed). None for records that don't say when (`added` 0).
 pub fn newer(added: u64, files: &[File]) -> Option<crate::mods::Upd> {
     if added == 0 {
         return None;
@@ -299,7 +311,8 @@ pub fn newer(added: u64, files: &[File]) -> Option<crate::mods::Upd> {
     let later: Vec<&File> = files.iter().filter(|f| f.ok && f.added > added).collect();
     let top = later.iter().max_by_key(|f| f.added)?;
     let version = if top.version.is_empty() { top.name.clone() } else { top.version.clone() };
-    let file = if later.len() == 1 { top.id } else { 0 };
+    let only = files.iter().filter(|f| f.ok).count() == 1;
+    let file = if only { top.id } else { 0 };
     Some(crate::mods::Upd { version, file })
 }
 
@@ -992,9 +1005,15 @@ mod tests {
     }
 
     #[test]
-    fn one_newer_file_is_the_update_to_install() {
-        let u = newer(100, &[page_file(1, 100, true), page_file(2, 200, true)]).unwrap();
+    fn a_newer_file_that_replaced_the_one_installed_is_the_update_to_install() {
+        let u = newer(100, &[page_file(2, 200, true)]).unwrap();
         assert_eq!((u.version.as_str(), u.file), ("v2", 2));
+    }
+
+    #[test]
+    fn a_newer_file_beside_the_one_installed_is_for_the_player_to_pick() {
+        let u = newer(100, &[page_file(1, 100, true), page_file(2, 200, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v2", 0));
     }
 
     #[test]
@@ -1006,6 +1025,29 @@ mod tests {
     #[test]
     fn a_newer_file_that_cant_install_from_here_is_no_update() {
         assert_eq!(newer(100, &[page_file(2, 200, false)]), None);
+    }
+
+    /// The files the update check keeps for mod 7 in `d`.
+    fn keep_for_update_check(d: &Path, files: &[File]) {
+        let f = update_check_file(d, 7);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, serde_json::to_vec(files).unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_update_check_reads_the_files_it_kept() {
+        let d = tmp("upd-kept");
+        keep_for_update_check(&d, &[page_file(2, 200, true)]);
+        let got = files_for_updates(&reqwest::Client::new(), &d, 7).await.unwrap();
+        assert_eq!(got[0].id, 2);
+    }
+
+    #[test]
+    fn after_an_install_the_update_check_asks_again() {
+        let d = tmp("upd-forget");
+        keep_for_update_check(&d, &[page_file(2, 200, true)]);
+        forget_update_check(&d, 7);
+        assert!(!update_check_file(&d, 7).exists());
     }
 
     #[test]

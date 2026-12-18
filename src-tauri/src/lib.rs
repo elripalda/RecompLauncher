@@ -10086,6 +10086,9 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // However this goes, the update check asks GameBanana again: the file installed may have been
+    // the update, or it may be gone from the page.
+    gamebanana::forget_update_check(&st.dir, mod_id);
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
     if src.gamebanana == 0 {
         return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
@@ -10179,7 +10182,10 @@ fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
     if st.running.lock().unwrap().contains_key(id) {
         return Some("Close the game first.");
     }
-    if st.jobs.lock().unwrap().contains_key(id) || setup_busy(id) {
+    // A game in a recomp with several installs with the recomp, under the recomp's id.
+    let recomp = games::split(id).map_or(id, |(r, _)| r);
+    let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || k == recomp);
+    if installing || setup_busy(id) {
         return Some("Wait until the game finishes installing or setting up, then try again.");
     }
     files_busy(st, id)
