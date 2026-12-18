@@ -2942,7 +2942,7 @@
     // A game in several editions asks which one the player has first, as the desktop's window does.
     const ed = editionsFor(id);
     if (ed && !shownEditionId(ed.rid, ed.lead)) return tvEdition(id, ed, false);
-    if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
+    if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
     const su = S.setup[id];
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();

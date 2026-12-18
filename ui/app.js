@@ -4102,7 +4102,7 @@ async function setupModal(id) {
   const ed = editionsFor(id);
   if (ed && !shownEditionId(ed.rid, ed.lead)) return editionPage(id, ed, false);
   closeEditionPage();
-  if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
+  if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
   const su = S.setup[id];
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
@@ -5072,8 +5072,7 @@ document.addEventListener('keydown', (e) => {
 async function setGameSetting(id, k, i) {
   try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
   forgetSetup(id);
-  S.setup[id] = 'loading';
-  try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
+  await loadSetup(id);
   if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true);
   if (window.tvRefresh) window.tvRefresh();
 }
