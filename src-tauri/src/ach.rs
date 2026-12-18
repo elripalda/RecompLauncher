@@ -827,7 +827,7 @@ pub fn end(app: &AppHandle, game: &str) {
 // ---------- the channel ----------
 
 #[cfg(windows)]
-type Listener = tokio::net::windows::named_pipe::NamedPipeServer;
+type Listener = Pipe;
 #[cfg(all(unix, not(target_os = "android")))]
 type Listener = tokio::net::UnixListener;
 #[cfg(target_os = "android")]
@@ -841,8 +841,54 @@ const NEVER_CONNECTED_SECS: u64 = 15 * 60;
 #[cfg(windows)]
 fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<String>)> {
     let name = format!(r"\\.\pipe\RecompLauncher-{session}");
-    let server = tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).max_instances(2).create(&name)?;
-    Ok((name, server, None))
+    Ok((name.clone(), Pipe::open(name)?, None))
+}
+
+/// Windows: the game's pipe, with two instances always waiting for it. A game whose runtime
+/// looks at a path before opening it (Godot's FileAccess.open calls GetFileAttributesW, as a
+/// file-exists check does) connects to an instance with that look and leaves at once. With one
+/// instance waiting, the open right after it found none, and every try after went the same way.
+/// With two, the open takes the other one.
+#[cfg(windows)]
+struct Pipe {
+    name: String,
+    /// Both are waited for, so whichever one a client lands on is seen and replaced at once.
+    waiting: [tokio::net::windows::named_pipe::NamedPipeServer; 2],
+}
+
+#[cfg(windows)]
+impl Pipe {
+    fn open(name: String) -> std::io::Result<Pipe> {
+        let waiting = [Self::instance(&name, true)?, Self::instance(&name, false)?];
+        Ok(Pipe { name, waiting })
+    }
+
+    /// No limit on instances: one that's dropped stays open until its cancelled read or wait has
+    /// finished, so a tight limit turned the next one away (all pipe instances are busy). There are
+    /// only ever as many as clients have come, and first_pipe_instance keeps the name ours.
+    fn instance(name: &str, first: bool) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+        tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(first).create(name)
+    }
+
+    /// The next connection. A new instance waits in its place before it's handed over, so a game
+    /// that reconnects while it's read still finds two.
+    async fn next(&mut self) -> std::io::Result<tokio::net::windows::named_pipe::NamedPipeServer> {
+        loop {
+            let (i, r) = tokio::select! {
+                r = self.waiting[0].connect() => (0, r),
+                r = self.waiting[1].connect() => (1, r),
+            };
+            let fresh = Self::instance(&self.name, false)?;
+            let conn = std::mem::replace(&mut self.waiting[i], fresh);
+            match r {
+                Ok(()) => return Ok(conn),
+                // Its client came and went before it was waited for: a look while nothing waited
+                // (before the first wait, or while a connection was read). Passed over.
+                Err(e) if e.raw_os_error() == Some(windows::Win32::Foundation::ERROR_NO_DATA.0 as i32) => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    }
 }
 
 /// Android: a port on this device only, any free one, and a key for this start.
@@ -895,23 +941,14 @@ fn open_channel(session: &str) -> std::io::Result<(String, Listener, Option<Stri
 async fn serve(app: AppHandle, game: String, listener: Listener, mut stop: tokio::sync::oneshot::Receiver<()>) {
     #[cfg(windows)]
     {
-        let mut server = listener;
+        let mut pipe = listener;
         loop {
-            tokio::select! {
-                r = server.connect() => { if r.is_err() { break; } }
+            let conn = tokio::select! {
+                r = pipe.next() => match r { Ok(c) => c, Err(_) => return },
                 _ = &mut stop => return,
-            }
-            let pipe = server;
-            // A new instance for a reconnect, before this one is read.
-            let sid = live(|m| m.get(&game).map(|l| l.session.clone()));
-            let Some(sid) = sid else { return };
-            let next = tokio::net::windows::named_pipe::ServerOptions::new().max_instances(2).create(format!(r"\\.\pipe\RecompLauncher-{sid}"));
-            if !talk(&app, &game, pipe, &mut stop).await {
+            };
+            if !talk(&app, &game, conn, &mut stop).await {
                 return;
-            }
-            match next {
-                Ok(n) => server = n,
-                Err(_) => return,
             }
         }
     }
@@ -3978,6 +4015,63 @@ mod tests {
             assert_eq!(serde_json::from_slice::<Value>(&b).unwrap()["id"], 3);
             client.await.unwrap();
             let _ = std::fs::remove_file(&name);
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_pipe_takes_a_game_that_looks_at_it_first() {
+        // The next message from the launcher's side that fits.
+        async fn until(rx: &mut tokio::sync::mpsc::UnboundedReceiver<Value>, fits: impl Fn(&Value) -> bool) -> Value {
+            loop {
+                let v = rx.recv().await.unwrap();
+                if fits(&v) {
+                    return v;
+                }
+            }
+        }
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(async {
+            use tokio::io::AsyncWriteExt;
+            use tokio::net::windows::named_pipe::ClientOptions;
+            let (name, mut pipe, key) = open_channel(&new_session_id()).unwrap();
+            assert!(key.is_none());
+            // Godot's FileAccess.open looks at the path first: on a pipe this connects and leaves.
+            let path = windows::core::HSTRING::from(name.as_str());
+            let look = || {
+                let _ = unsafe { windows::Win32::Storage::FileSystem::GetFileAttributesW(&path) };
+            };
+            // The game can start before the launcher first waits for it.
+            look();
+            let mut game = ClientOptions::new().open(&name).expect("an instance still waits after the look");
+            game.write_all(b"{\"t\":\"hello\",\"sdk\":1}\n").await.unwrap();
+            // The launcher's side, as serve has it: it waits, reads a connection's lines until the
+            // connection goes, and waits again.
+            let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<Value>();
+            tokio::spawn(async move {
+                loop {
+                    tx.send(json!({"waiting": true})).unwrap();
+                    let mut r = tokio::io::BufReader::new(pipe.next().await.unwrap());
+                    loop {
+                        let mut b = Vec::new();
+                        // A pipe whose client left can read as an error rather than an end.
+                        if !matches!(read_line(&mut r, &mut b).await, Ok(n) if n > 0) {
+                            break;
+                        }
+                        tx.send(serde_json::from_slice(&b).unwrap()).unwrap();
+                    }
+                    tx.send(json!({"gone": true})).unwrap();
+                }
+            });
+            assert_eq!(until(&mut rx, |v| v["t"] == "hello").await["sdk"], 1);
+            // The game goes, and once the launcher waits again it comes back, looking first again.
+            drop(game);
+            until(&mut rx, |v| v["gone"] == true).await;
+            until(&mut rx, |v| v["waiting"] == true).await;
+            look();
+            let mut again = ClientOptions::new().open(&name).expect("an instance waits for a reconnect");
+            again.write_all(b"{\"t\":\"hello\",\"sdk\":2}\n").await.unwrap();
+            assert_eq!(until(&mut rx, |v| v["t"] == "hello").await["sdk"], 2);
         });
     }
 
