@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "遊戲沒有回應。",
  "The game isn't connected.": "遊戲未連線。",
  "The game was removed during setup.": "遊戲在設定過程中被移除了。",
+ "The game was updated during setup. Set it up again.": "遊戲在設定過程中更新了。請重新設定。",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "遊戲的資料夾有自己的 ReShade 設定，因此啟動器的著色器已關閉。若要使用著色器，請將 ReShade 從資料夾中移除。",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "此遊戲的雲端存檔已暫停：它的存檔資料夾太大，無法尋找。請在「存檔位置」中選擇它的存檔資料夾以重新開啟。",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "遊玩後無法複製你的存檔，所以它沒有上傳到雲端。請確認存放副本的磁碟有空間且可以寫入（「開啟備份」會顯示它們的位置），然後再試一次。",

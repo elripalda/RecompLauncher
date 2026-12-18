@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "Oyun yanıt vermedi.",
  "The game isn't connected.": "Oyun bağlı değil.",
  "The game was removed during setup.": "Oyun kurulum sırasında kaldırıldı.",
+ "The game was updated during setup. Set it up again.": "Oyun kurulum sırasında güncellendi. Yeniden kurun.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Oyunun klasöründe kendi ReShade ayarları var, bu yüzden başlatıcının shader'ı kapalı. Shader kullanmak için ReShade'i klasörden çıkarın.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Bu oyunun bulut kayıtları duraklatıldı: kayıt klasörü, içinde arama yapmak için fazla büyük. Yeniden açmak için Kaydettiği yer bölümünden kayıt klasörünü seçin.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Oynadıktan sonra kaydın kopyalanamadı, bu yüzden buluta gitmedi. Kopyalarının gittiği sürücüde yer olduğundan ve yazılabildiğinden emin olun (Yedekleri aç nerede olduklarını gösterir), sonra yeniden deneyin.",

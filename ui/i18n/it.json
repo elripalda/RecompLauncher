@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "Il gioco non ha risposto.",
  "The game isn't connected.": "Il gioco non è connesso.",
  "The game was removed during setup.": "Il gioco è stato rimosso durante la configurazione.",
+ "The game was updated during setup. Set it up again.": "Il gioco è stato aggiornato durante la configurazione. Configuralo di nuovo.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "La cartella del gioco ha le sue impostazioni ReShade, quindi lo shader del launcher è disattivato. Togli ReShade dalla cartella per usare gli shader.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "I salvataggi nel cloud di questo gioco sono in pausa: la sua cartella dei salvataggi è troppo grande per cercarci dentro. Scegli la sua cartella dei salvataggi in Dove salva per riattivarli.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Non è stato possibile copiare il salvataggio dopo la partita, quindi non è andato nel cloud. Controlla che sull'unità delle sue copie ci sia spazio e che si possa scrivere (Apri i backup mostra dove sono), poi riprova.",

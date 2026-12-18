@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "De game reageerde niet.",
  "The game isn't connected.": "De game is niet verbonden.",
  "The game was removed during setup.": "De game is tijdens de installatie verwijderd.",
+ "The game was updated during setup. Set it up again.": "De game is tijdens de installatie bijgewerkt. Stel hem opnieuw in.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "De map van de game heeft eigen ReShade-instellingen, dus de shader van de launcher staat uit. Haal ReShade uit de map om shaders te gebruiken.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Opslaan in de cloud is gepauzeerd voor deze game: de opslagmap is te groot om te doorzoeken. Kies de opslagmap bij Waar hij opslaat om het weer aan te zetten.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Je opgeslagen game kon na het spelen niet worden gekopieerd, dus hij is niet naar de cloud gegaan. Controleer of de schijf waar de kopieën op komen ruimte heeft en of erop kan worden geschreven (Back-ups openen laat zien waar ze staan) en probeer het opnieuw.",

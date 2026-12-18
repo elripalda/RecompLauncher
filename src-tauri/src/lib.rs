@@ -4809,7 +4809,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     x.setup_inputs = g.setup_inputs.clone();
     x.unpacked_from = g.unpacked_from.clone();
     x.freed_inputs.retain(|id| !g.setup_inputs.contains_key(id));
-    let tag = x.tag.clone();
+    let tag = release_set_up(&x.tag, &g.tag)?;
     match job.sub {
         Some(s) => {
             let own = x.games.entry(s.to_string()).or_default();
@@ -4837,6 +4837,18 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         (true, false) => "Your files are set up.".to_string(),
     };
     Ok((verified, text))
+}
+
+/// The release a setup that worked is marked with: the one it started on. An update that put
+/// another release in meanwhile (one already downloading when the setup started, say) means this
+/// run set up the release before it, so the new one isn't marked as set up. The same release spelled
+/// another way meanwhile (retag) is the one it set up, marked as it's spelled now.
+fn release_set_up(installed_now: &str, started_on: &str) -> Result<String, String> {
+    let same = installed_now == started_on || same_tag(installed_now, started_on);
+    if !same {
+        return Err("The game was updated during setup. Set it up again.".into());
+    }
+    Ok(installed_now.to_string())
 }
 
 /// Marks the game's build as cut short (or not), saved straight away.

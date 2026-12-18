@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "Игра не ответила.",
  "The game isn't connected.": "Игра не подключена.",
  "The game was removed during setup.": "Игра была удалена во время настройки.",
+ "The game was updated during setup. Set it up again.": "Игра была обновлена во время настройки. Настройте её заново.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "В папке игры есть свои настройки ReShade, поэтому шейдер лаунчера выключен. Уберите ReShade из папки, чтобы пользоваться шейдерами.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Облачные сохранения для этой игры приостановлены: папка сохранений слишком большая, чтобы искать в ней. Выберите папку сохранений в разделе «Где сохраняется», чтобы снова их включить.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Не удалось скопировать сохранение после игры, поэтому оно не попало в облако. Убедитесь, что на диске для его копий есть место и на него можно записывать («Открыть резервные копии» покажет, где они), и попробуйте снова.",

@@ -281,3 +281,23 @@ fn cancelling_a_waiting_setup_takes_it_out_of_the_line() {
     drop(building);
     assert!(next.wait_turn(&|| {}, &|| false));
 }
+
+/// A setup marks the release it started on as set up.
+#[test]
+fn a_setup_marks_the_release_it_started_on() {
+    assert_eq!(release_set_up("v2", "v2"), Ok("v2".to_string()));
+}
+
+/// An update that put another release in during setup (one already downloading when it started):
+/// the new release isn't marked set up, and the player is told to set it up again.
+#[test]
+fn a_release_put_in_during_setup_isnt_marked_set_up() {
+    let got = release_set_up("v3", "v2");
+    assert_eq!(got, Err("The game was updated during setup. Set it up again.".to_string()));
+}
+
+/// The same release spelled another way meanwhile is still the one it set up.
+#[test]
+fn a_release_spelled_another_way_is_still_the_one_set_up() {
+    assert_eq!(release_set_up("v1.0.0", "1.0.0"), Ok("v1.0.0".to_string()));
+}

@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "Trò chơi không phản hồi.",
  "The game isn't connected.": "Trò chơi chưa kết nối.",
  "The game was removed during setup.": "Trò chơi đã bị gỡ trong khi thiết lập.",
+ "The game was updated during setup. Set it up again.": "Trò chơi đã được cập nhật trong khi thiết lập. Hãy thiết lập lại.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Thư mục của trò chơi có cài đặt ReShade riêng, nên shader của trình khởi chạy đang tắt. Hãy lấy ReShade ra khỏi thư mục để dùng shader.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Dữ liệu lưu đám mây của trò chơi này đang tạm dừng: thư mục lưu quá lớn để tìm. Hãy chọn thư mục lưu ở mục Nơi lưu để bật lại.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Không sao chép được dữ liệu lưu sau khi bạn chơi, nên nó chưa được đưa lên đám mây. Hãy kiểm tra ổ đĩa chứa các bản sao còn chỗ trống và ghi được (Mở bản sao lưu cho biết chúng ở đâu), rồi thử lại.",
