@@ -4593,7 +4593,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     }
     // The other discs the window showed as found in the player's folders, each in its own box.
     let roms = st.lib.lock().unwrap().roms.clone();
-    for (input, found) in found_discs(&roms, &p, &g) {
+    for (input, found) in found_discs(&roms, &p, &g, &cleared_in_window(&rid)) {
         let Some(i) = p.inputs.iter().find(|i| i.id == input) else { continue };
         if let Ok(taken) = take_pick(st, &p, i, &g, found) {
             g.setup_inputs.insert(input, taken);
@@ -5005,6 +5005,13 @@ fn with_pending(rid: &str, mut g: Installed) -> Installed {
         };
     }
     g
+}
+
+/// The inputs the player emptied in the game's open Easy Setup window.
+fn cleared_in_window(rid: &str) -> Vec<String> {
+    let all = PENDING.lock().unwrap();
+    let Some(picks) = all.as_ref().and_then(|m| m.get(rid)) else { return vec![] };
+    picks.iter().filter(|(_, v)| v.is_none()).map(|(k, _)| k.clone()).collect()
 }
 
 fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
@@ -7010,7 +7017,7 @@ fn game_setup(app: AppHandle, st: State<'_, App>, id: String) -> Option<Setup> {
     // The copy in the window's box asks for the files its format names, before Set Up keeps it.
     let rows = inputs::rows(&p, &with_window_copy(&id, &p, g.clone()), &st.dir).unwrap_or_default();
     let roms = st.lib.lock().unwrap().roms.clone();
-    let found = found_discs(&roms, &p, &g);
+    let found = found_discs(&roms, &p, &g, &cleared_in_window(&id));
     Some(Setup {
         found,
         inputs: rows.into_iter().filter(|r| main.as_ref().map_or(true, |m| m.id != r.id)).collect(),
@@ -7261,11 +7268,13 @@ fn take_pick(st: &App, p: &profile::Profile, i: &inputs::Input, g: &Installed, p
 /// The discs found in the player's folders for a game's empty disc boxes after the first (the
 /// first is the copy box, which copies_for fills): one with the box's ID that says it's that
 /// box's disc, so each disc goes in its own box. A disc that doesn't say its number is never
-/// placed by itself: it could be any disc of the set.
-fn found_discs(found: &[roms::RomFile], p: &profile::Profile, g: &Installed) -> BTreeMap<String, PathBuf> {
+/// placed by itself: it could be any disc of the set. A box whose file is gone counts as empty;
+/// one the player emptied in the window (`cleared`) stays empty.
+fn found_discs(found: &[roms::RomFile], p: &profile::Profile, g: &Installed, cleared: &[String]) -> BTreeMap<String, PathBuf> {
     let main = p.main_input().map(|m| m.id.as_str());
-    let empty: Vec<&inputs::Input> = p.inputs.iter().filter(|i| i.disc().is_some() && Some(i.id.as_str()) != main && !g.setup_inputs.contains_key(&i.id)).collect();
-    let mut out = BTreeMap::new();
+    let filled = |i: &inputs::Input| g.setup_inputs.get(&i.id).is_some_and(|f| f.exists());
+    let empty: Vec<&inputs::Input> = p.inputs.iter().filter(|i| i.disc().is_some() && Some(i.id.as_str()) != main && !filled(i) && !cleared.contains(&i.id)).collect();
+    let mut out: BTreeMap<String, PathBuf> = BTreeMap::new();
     if empty.is_empty() {
         return out;
     }
@@ -7287,7 +7296,9 @@ fn found_discs(found: &[roms::RomFile], p: &profile::Profile, g: &Installed) -> 
     for i in empty {
         let ids = box_ids(i);
         let need = i.as_copy();
-        let hit = numbered.iter().find(|(path, id, n)| Some(*n) == i.disc() && ids.iter().any(|w| id.starts_with(w.as_str())) && profile::check_copy(&need, path).is_ok());
+        // One file fills one box, as a pick by hand does: a disc placed already is passed over.
+        let fits = |path: &PathBuf, id: &str, n: u32| Some(n) == i.disc() && ids.iter().any(|w| id.starts_with(w.as_str())) && i.fits(path) && profile::check_copy(&need, path).is_ok();
+        let hit = numbered.iter().find(|(path, id, n)| !out.values().any(|v| v == *path) && fits(path, id, *n));
         if let Some((path, _, _)) = hit {
             out.insert(i.id.clone(), (*path).clone());
         }
@@ -7333,7 +7344,7 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
 
 /// The game in an unpacked folder: the folder itself or one inside it, or its biggest file of a
 /// kind the input takes that passes the copy's checks. A bigger file of another kind (an .xci
-/// beside the .nup it takes) is never the one.
+/// beside the .nup it takes), or another disc of the set, is never the one.
 fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
     if !dir.is_dir() || std::fs::read_dir(dir).map(|mut d| d.next().is_none()).unwrap_or(true) {
         return None;
@@ -7344,7 +7355,7 @@ fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<Pa
     for _ in 0..4 {
         let mut next = vec![];
         for d in &level {
-            if need.kind != "iso" && profile::check_copy(need, d).is_ok() {
+            if need.kind != "iso" && profile::check_copy(need, d).is_ok() && i.takes_disc(d).is_ok() {
                 return Some(d.clone());
             }
             for e in std::fs::read_dir(d).into_iter().flatten().flatten() {
@@ -7353,7 +7364,7 @@ fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<Pa
                     next.push(p);
                 } else if need.kind != "folder" {
                     let ext = p.extension().map(|x| x.to_string_lossy().to_lowercase()).unwrap_or_default();
-                    if junk.contains(&ext.as_str()) || !i.fits(&p) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() {
+                    if junk.contains(&ext.as_str()) || !i.fits(&p) || profile::packed(need, &p).is_some() || profile::check_copy(need, &p).is_err() || i.takes_disc(&p).is_err() {
                         continue;
                     }
                     let size = e.metadata().map(|m| m.len()).unwrap_or(0);
@@ -14152,7 +14163,7 @@ mod tests {
         let mut found = four_x360_discs(&d);
         found.reverse();
         let g = Installed { path: game, ..Default::default() };
-        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &[]);
         let _ = std::fs::remove_dir_all(&d);
         // Disc 1 is the copy box's, which copies_for fills.
         let want: BTreeMap<String, PathBuf> = (2..=4).map(|n| (format!("disc{n}"), d.join(format!("Long Voyage (Disk {n}).iso")))).collect();
@@ -14172,10 +14183,80 @@ mod tests {
         found.extend(four_x360_discs(&d));
         found.rotate_left(1);
         let g = Installed { path: game, ..Default::default() };
-        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &[]);
         let _ = std::fs::remove_dir_all(&d);
         let want: BTreeMap<String, PathBuf> = (2..=4).map(|n| (format!("disc{n}"), d.join(format!("Long Voyage (Disk {n}).iso")))).collect();
         assert_eq!(boxes, want);
+    }
+
+    #[test]
+    fn a_box_whose_disc_is_gone_takes_the_found_one() {
+        let (d, game) = take_pick_dir("found-gone");
+        let found = four_x360_discs(&d);
+        let mut g = Installed { path: game, ..Default::default() };
+        g.setup_inputs.insert("disc2".into(), d.join("moved away.iso"));
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &[]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(boxes.get("disc2"), Some(&d.join("Long Voyage (Disk 2).iso")));
+    }
+
+    #[test]
+    fn a_box_emptied_in_the_window_isnt_filled_again() {
+        let (d, game) = take_pick_dir("found-cleared");
+        let found = four_x360_discs(&d);
+        let g = Installed { path: game, ..Default::default() };
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &["disc3".to_string()]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(boxes.keys().collect::<Vec<_>>(), ["disc2", "disc4"]);
+    }
+
+    #[test]
+    fn a_found_disc_of_a_kind_the_box_doesnt_take_is_passed_over() {
+        let (d, game) = take_pick_dir("found-kind");
+        let found: Vec<roms::RomFile> = ["Tide Runner (Disc 2).gcm", "Tide Runner (Disc 2).iso"]
+            .iter()
+            .map(|name| {
+                let path = d.join(name);
+                std::fs::write(&path, roms::tests::gc_disc(b"GTRE01", 1)).unwrap();
+                roms::RomFile { title: String::new(), system: "gc".into(), size: 1, path, region: String::new() }
+            })
+            .collect();
+        let g = Installed { path: game, ..Default::default() };
+        let boxes = found_discs(&found, &discs_game("GTRE01", 2), &g, &[]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(boxes.get("disc2"), Some(&d.join("Tide Runner (Disc 2).iso")));
+    }
+
+    #[test]
+    fn one_found_disc_fills_one_box() {
+        let (d, game) = take_pick_dir("found-once");
+        let found = four_x360_discs(&d);
+        // Two boxes whose ids both read as Disc 2.
+        let mut file = discs_game_file("4D5307FA", 2);
+        let second = serde_json::json!({ "id": "disc02", "label": "Disc 2 again", "role": "disc", "formats": [{ "type": "file", "extensions": ["iso"] }], "check": { "ids": ["4D5307FA"] } });
+        file["inputs"].as_array_mut().unwrap().push(second);
+        let p: crate::profile::Profile = serde_json::from_value(file).unwrap();
+        let g = Installed { path: game, ..Default::default() };
+        let boxes = found_discs(&found, &p, &g, &[]);
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(boxes.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_of_discs_picked_for_disc_1_takes_disc_1_over_a_bigger_disc_2() {
+        let (d, game) = take_pick_dir("folder-of-discs");
+        let st = app_in(&d, Library::default());
+        let folder = d.join("Long Voyage");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Disc 1.iso"), roms::tests::x360_iso(&roms::tests::xex_disc_of(0x4D53_07FA, 1, 2))).unwrap();
+        let mut bigger = roms::tests::x360_iso(&roms::tests::xex_disc_of(0x4D53_07FA, 2, 2));
+        bigger.extend(vec![0u8; 4096]);
+        std::fs::write(folder.join("Disc 2.iso"), bigger).unwrap();
+        let p = discs_game("4D5307FA", 2);
+        let g = Installed { path: game, ..Default::default() };
+        let taken = super::take_pick(&st, &p, p.main_input().unwrap(), &g, folder.clone());
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(taken.unwrap(), folder.join("Disc 1.iso"));
     }
 
     #[test]
@@ -14184,7 +14265,7 @@ mod tests {
         let found = four_x360_discs(&d);
         let mut g = Installed { path: game, ..Default::default() };
         g.setup_inputs.insert("disc3".into(), d.join("Long Voyage (Disk 3).iso"));
-        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &[]);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(boxes.keys().collect::<Vec<_>>(), ["disc2", "disc4"]);
     }
@@ -14196,7 +14277,7 @@ mod tests {
         std::fs::write(&path, roms::tests::x360_iso(&roms::tests::xex_disc_of(0x4D53_07FA, 0, 0))).unwrap();
         let found = vec![roms::RomFile { title: "Long Voyage".into(), system: "x360".into(), size: 1, path, region: String::new() }];
         let g = Installed { path: game, ..Default::default() };
-        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g, &[]);
         let _ = std::fs::remove_dir_all(&d);
         assert!(boxes.is_empty());
     }
@@ -14212,7 +14293,7 @@ mod tests {
             })
             .collect();
         let g = Installed { path: game, ..Default::default() };
-        let boxes = found_discs(&found, &discs_game("GTRE01", 2), &g);
+        let boxes = found_discs(&found, &discs_game("GTRE01", 2), &g, &[]);
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(boxes.get("disc2"), Some(&d.join("Tide Runner (Disc 2).iso")));
     }
