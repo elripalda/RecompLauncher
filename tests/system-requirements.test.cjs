@@ -43,7 +43,7 @@ test('a game that gives no requirements has no card', () => {
 test("our keys get our labels and a key of the project's own keeps its name, after ours", () => {
   const r = { systems: [shared([line('vram', '2 GB'), line('ram', '8 GB'), line('os', 'Windows 10')])], yours: '', pc: {} };
   const tb = load(r).sysReqTable(r);
-  assert.deepEqual(tb.rows.map((x) => x.label), ['Operating system', 'Memory', 'vram']);
+  assert.deepEqual(tb.rows.map((x) => x.label), ['Operating System', 'Memory', 'vram']);
 });
 
 test('a column only for the levels the game gives', () => {
@@ -174,7 +174,7 @@ test('under Your PC a pill the launcher cannot tell is grey, with no mark', () =
 test('pills alone give the table their rows and the Minimum column', () => {
   const r = { systems: [], yours: '', pc: {}, pills: [pill('os', 'windows', '10', true), pill('gpu', 'd3d11', '11_0', null)] };
   const tb = load(r).sysReqTable(r);
-  assert.deepEqual(tb.rows.map((x) => x.label), ['Operating system', 'Graphics card']);
+  assert.deepEqual(tb.rows.map((x) => x.label), ['Operating System', 'Graphics Card']);
   assert.deepEqual(tb.cols.map((c) => c.label), ['Minimum', 'Your PC']);
 });
 

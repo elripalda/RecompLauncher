@@ -2029,7 +2029,7 @@ function systemOldText(name, o) {
 // or before install from the catalog's copy of the release it would get. Shown as written and never
 // checked; "Your PC" beside them is only there for the player to compare.
 S.sysreq = {};
-const SYSREQ_LABELS = { os: N_('Operating system'), cpu: N_('Processor'), gpu: N_('Graphics card'), ram: N_('Memory'), storage: N_('Storage') };
+const SYSREQ_LABELS = { os: N_('Operating System'), cpu: N_('Processor'), gpu: N_('Graphics Card'), ram: N_('Memory'), storage: N_('Storage') };
 const SYSREQ_ORDER = Object.keys(SYSREQ_LABELS);
 // Read again when what they come from changes: the installed build (install, update, a version
 // switch, Change Build between Linux and Windows, uninstall), or before install the catalog's
@@ -2167,7 +2167,7 @@ function sysReqCard(a) {
   if (!tb && !r.notes) return '';
   const forOs = tb && r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
   const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
-  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}</div>`;
+  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System Requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}</div>`;
 }
 const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|GB)/i); return m ? parseFloat(m[1]) * { KB: 1024, MB: 1048576, GB: 1073741824 }[m[2].toUpperCase()] : 0; };
 

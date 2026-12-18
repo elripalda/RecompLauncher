@@ -1004,8 +1004,8 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page shows these in its System requirements table (below) as pills: the build's
-`version` (or `glibc`) in the Operating system row and each `graphics` API in the Graphics card
+The game's page shows these in its System Requirements table (below) as pills: the build's
+`version` (or `glibc`) in the Operating System row and each `graphics` API in the Graphics Card
 row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
 PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
 The launcher checks the system's version and glibc, and for Vulkan only that a Vulkan driver is
@@ -1022,7 +1022,7 @@ game needs belong in your README or your setup steps.
 
 #### System requirements: a minimum and a recommended PC
 
-Give a minimum and a recommended PC, and the game's page shows them as **System requirements**,
+Give a minimum and a recommended PC, and the game's page shows them as **System Requirements**,
 before and after install, on the desktop and in Big Picture mode, with the player's own system,
 processor, graphics card, memory and free space beside them:
 
@@ -1052,7 +1052,7 @@ processor, graphics card, memory and free space beside them:
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
   `recommended` or `notes`, the table has only the pills' rows (a `version` and `graphics`
-  give Operating system and Graphics card), or there's no card when there's nothing for the
+  give Operating System and Graphics Card), or there's no card when there's nothing for the
   player's system.
 
 A minimum only:

@@ -2237,7 +2237,7 @@
     // screen can show at once.
     const table = tb ? `<div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}</div>` : '';
     const notesPanel = notes ? `<div class="tv-panel tv-sysreq" data-f data-key="g-sysreq-notes">${notes}</div>` : '';
-    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3>${table}${notesPanel}</section>`;
+    return `<section class="tv-block"><h3>${esc(t('System Requirements'))}${forOs}</h3>${table}${notesPanel}</section>`;
   }
 
   function pageGame(id) {
