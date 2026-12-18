@@ -436,7 +436,20 @@ body.oled .slide::after{background:var(--noise),linear-gradient(90deg,#000 0%,rg
 .gp-hero>img.soft{filter:blur(14px) saturate(1.2);width:calc(100% + 56px);height:calc(100% + 56px);margin:-28px 0 0 -28px}
 .gp-hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(11,18,32,.45) 0%,rgba(11,18,32,0) 28%)}
 body.oled .gp-hero::after{background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,0) 28%)}
-.gp-back{position:absolute;top:50px;left:40px;z-index:3}
+/* Back stays in its corner while the page scrolls: a zero-height bar that sticks to the top of the
+   scrolling page holds it, so it never covers the page or catches clicks outside the button. */
+.gp-backbar{position:sticky;top:0;height:0;z-index:5}
+.gp-back{position:absolute;top:50px;left:40px}
+/* Once the page scrolls, the window's top strip turns solid and Back moves into its empty left end,
+   so it covers no part of the page. It sits above the strip to take its own clicks; it isn't inside
+   the strip's drag region, so the rest of the strip still drags the window. The id outranks the
+   light theme's dark pill for the hero, so the strip's Back follows the theme. */
+.topbar.solid~#main .gp-backbar{z-index:21}
+.topbar.solid~#main .gp-back.btn.glass{top:4px;height:34px;padding:0 13px;border-radius:10px;font-size:13px;background:var(--card2);color:var(--ink);border-color:var(--line2)}
+.topbar.solid~#main .gp-back.btn.glass:hover{background:var(--card3);border-color:var(--line3)}
+/* The page stops taking the pointer while it scrolls (#main.scrolling); Back still does, so a
+   player can leave mid-scroll. */
+#main.scrolling .gp-back{pointer-events:auto}
 /* A pack with no picture of its own: its games' covers, dim, behind its page, and four as its cover. */
 .gp-wall{position:absolute;inset:-4px;display:grid;grid-template-columns:repeat(8,1fr);gap:6px;opacity:.3;-webkit-mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent);mask-image:linear-gradient(180deg,#000 30%,rgba(0,0,0,.55) 65%,transparent)}
 .gp-wall i,.gp-four i{display:block;background-size:cover;background-position:center}
@@ -2231,7 +2244,7 @@ body.light .btn.glass{background:rgba(247,248,250,.78);color:var(--ink);border-c
 body.light .btn.glass:hover{background:var(--paper)}
 body.light .slide .btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
 body.light .modal{box-shadow:0 30px 80px -20px rgba(14,22,38,.35)}
-body.light .gp-hero .btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
+body.light .gp-back.btn.glass{background:rgba(8,14,26,.82);color:#F4F8FC;border-color:rgba(244,248,252,.14)}
 body.light .blurb{color:var(--muted)}
 body.light .md, body.light .about-game p, body.light .logbox{color:var(--ink)}
 body.light .offline-pill, body.light .offline, body.light .slot .tag.wait{color:#8a5a00}
