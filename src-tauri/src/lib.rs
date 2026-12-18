@@ -4294,17 +4294,14 @@ fn start_game_with_monitor_context(
         };
         // The launch options' wrapper ended before the game ever ran: its code is the wrapper's, so
         // it's said as that, and isn't the game's crash.
-        let wrapper_failed = game_seen.as_ref().is_some_and(|w| w.wrapper_failed(code));
-        if wrapper_failed {
-            trail::note(format!("{id}: its wrapper {wrapper} stopped with code {} before the game started", code.unwrap_or_default()));
-        }
+        let mut wrapper_failed = game_seen.as_ref().is_some_and(|w| w.wrapper_failed(code));
         // Some games start through a small program that opens the game and closes (a launcher, an
         // updater): it's still being played while a program from its folder runs. Play time, and
         // the game showing as running, last until the last one closes. Only when what was started
         // closed within a few minutes: that's a hand-off, not a game that was played and quit.
+        let mut waited = false;
         if !stopped && start.elapsed().as_secs() < 180 {
             let dir = handoff_dir.clone();
-            let mut waited = false;
             // macOS can't look in the folder, so there the game's own group says it runs on.
             let runs_on = |d: PathBuf, t: Arc<game_tree::Tree>| move || still_running_in(&d) || t.runs_on();
             while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking(runs_on(dir.clone(), tree.clone())).await.unwrap_or(false) {
@@ -4324,14 +4321,19 @@ fn start_game_with_monitor_context(
                 }
             }
         }
+        // A program from the game's folder ran on after the wrapper ended: the game did run.
+        wrapper_failed &= !waited;
+        if wrapper_failed {
+            trail::note(format!("{id}: its wrapper {wrapper} stopped with code {} before the game started", code.unwrap_or_default()));
+        }
         let secs = start.elapsed().as_secs();
         let st = app2.state::<App>();
         // From the game closing to its save copied, the status above Play says so, not an "Up to
         // date" the session may have made untrue. Said before the window hears the game stopped.
         let after_step = (secs >= 5).then(|| cloud::after_play_step(&app2, &save_id));
         // A game that closes with the same code every time it's quit normally (its profile or the
-        // catalog says which): that's a normal close, not a crash.
-        let code = code.map(|c| if quit_code(prof.as_ref(), c) { 0 } else { c });
+        // catalog says which): that's a normal close, not a crash. A wrapper's code is its own.
+        let code = code.map(|c| if !wrapper_failed && quit_code(prof.as_ref(), c) { 0 } else { c });
         // A wrapper that failed never ran the game, so it says nothing about the look's way in.
         if let Some(route) = look_route.filter(|_| !wrapper_failed) {
             looks::after_run(&st.dir, &id, route, secs, code);
