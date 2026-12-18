@@ -40,7 +40,7 @@ const S = {
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
-  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, modTab: {}, modUpd: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
+  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, allSt: {}, modSrc: {}, modTab: {}, modUpd: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
   lib: { sel: null, filter: 'all', sort: 'played' },
@@ -5609,12 +5609,26 @@ function gbChoose() {
     return list[i] || null;
   };
 }
-// The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or the one the player
-// picked when the game has both. '' when the game no longer names one: only its installed mods are left.
+// The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or, when the game has
+// both, the one the player picked, else both in one list ('all'). '' when the game no longer names
+// one: only its installed mods are left.
 function modStore(id, m) {
-  if (m.community && m.gamebanana) return S.modSrc[id] || 'ts';
-  return m.community ? 'ts' : m.gamebanana ? 'gb' : '';
+  if (!(m.community && m.gamebanana)) return m.community ? 'ts' : m.gamebanana ? 'gb' : '';
+  const picked = S.modSrc[id] || 'all';
+  // GameBanana has more mods than All stores takes: a pick of it falls back to the first store.
+  return picked === 'all' && allState(id).tooMany ? 'ts' : picked;
 }
+// What the store switch offers, in its order: All stores first, unless GameBanana has too many.
+function modStoreChoices(id, m) {
+  if (!(m.community && m.gamebanana)) return [];
+  return allState(id).tooMany ? ['ts', 'gb'] : ['all', 'ts', 'gb'];
+}
+// The store after the one shown, for Big Picture's X.
+function modStoreNext(id, m) {
+  const list = modStoreChoices(id, m);
+  return list[(list.indexOf(modStore(id, m)) + 1) % list.length];
+}
+const modStoreName = (src) => (src === 'all' ? t('All Stores') : src === 'ts' ? 'Thunderstore' : 'GameBanana');
 // The installed mods in the order both Mods pages show them: each mod right after the one that
 // needs it, then needed mods whose mod isn't installed or isn't known (records from before the
 // launcher kept who needs what). `by`: the name of the mod it's in for.
@@ -5696,16 +5710,80 @@ function modsAutoRow(id) {
 // The Browse tab: the store's mods, every store as the same rows with a small picture.
 function modsBrowse(a, m, btn) {
   const id = a.id, src = modStore(id, m);
-  const pick = m.community && m.gamebanana ? `<div class="seg mod-src" role="radiogroup" aria-label="${esc(t('Where mods come from'))}"><button type="button" role="radio" aria-checked="${src === 'ts'}" data-act="mod-src" data-id="${esc(id)}" data-v="ts">Thunderstore</button><button type="button" role="radio" aria-checked="${src === 'gb'}" data-act="mod-src" data-id="${esc(id)}" data-v="gb">GameBanana</button></div>` : '';
+  const choice = (v) => `<button type="button" role="radio" aria-checked="${src === v}" data-act="mod-src" data-id="${esc(id)}" data-v="${v}">${esc(modStoreName(v))}</button>`;
+  const choices = modStoreChoices(id, m);
+  const pick = choices.length ? `<div class="seg mod-src" role="radiogroup" aria-label="${esc(t('Where mods come from'))}">${choices.map(choice).join('')}</div>` : '';
+  if (src === 'all') return pick + allList(a, m, btn);
   return pick + (src === 'ts' ? tsList(a, m, btn) : gbList(a, m, btn));
+}
+// A Thunderstore mod's row. `on`: the store's name, when the list has more than one store.
+function tsRow(p, btn, on) {
+  const page = `<button type="button" class="btn sm icon" data-act="url" data-url="${esc(p.page)}" title="${esc(t('Its page'))}" aria-label="${esc(t('Its page'))}">${modIcon(MI.web)}</button>`;
+  const line = tf('By {who} · {n} downloads · v{v}', { who: p.owner, n: fmtN(p.downloads), v: p.version }) + (on ? ' · ' + tf('on {store}', { store: on }) : '');
+  return `<div class="set-row mod-row"><div class="mod-left">${modPic(p.icon)}<div class="k"><b data-raw>${esc(p.name)}</b><span>${esc(line)}</span><span class="mod-desc">${esc(p.desc)}</span></div></div><div class="mod-acts">${page}${btn(p)}</div></div>`;
+}
+// A GameBanana mod's row: it installs from its own window, where the player picks the file.
+function gbRow(id, x, have, btn, on) {
+  const heart = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z"/></svg>';
+  const full = 'gb:' + x.id;
+  const act = modBusy[full] || have.has(full) ? btn({ full, name: x.name }) : `<button type="button" class="btn sm main" data-act="gb-open" data-id="${esc(id)}" data-mod="${x.id}">${esc(t('Install'))}</button>`;
+  const store = on ? ' · ' + esc(tf('on {store}', { store: on })) : '';
+  return `<div class="set-row mod-row"><button type="button" class="mod-left mod-open" data-act="gb-open" data-id="${esc(id)}" data-mod="${x.id}">${modPic(x.image)}<span class="k"><b data-raw>${esc(x.name)}</b><span>${esc(tf('By {who}', { who: x.author }))}${x.category ? ' · ' + esc(x.category) : ''}${store}<i class="mod-likes">${heart}${esc(fmtN(x.likes))}</i></span></span></button><div class="mod-acts">${act}</div></div>`;
+}
+// ---------- both stores in one list ----------
+function allState(id) {
+  if (!S.allSt[id]) S.allSt[id] = { sort: 'popular', rows: null, loading: false, error: '', tooMany: false };
+  return S.allSt[id];
+}
+// Both stores' mods in the order picked, from the core. It answers nothing (null) when GameBanana
+// has more than All stores takes, and the switch then goes without it.
+async function allLoad(id) {
+  const st = allState(id);
+  const busy = st.loading;
+  st.loading = true; st.error = '';
+  // The sort picked and the loading line show at once, also while an answer is on its way (that
+  // answer then asks again for the sort picked since).
+  modsRedraw(id);
+  if (window.tvRefresh) window.tvRefresh();
+  if (busy) return;
+  const sort = st.sort;
+  try {
+    const rows = await invoke('mods_all', { id, sort });
+    st.rows = rows || [];
+    st.tooMany = rows === null;
+  } catch (e) { st.error = String(e && e.message ? e.message : e); }
+  st.loading = false;
+  // A sort picked while this one was on its way.
+  if (sort !== st.sort && !st.error) return allLoad(id);
+  modsRedraw(id);
+  if (window.tvRefresh) window.tvRefresh();
+}
+// What a search looks in, as each store's own search does.
+const allWords = (r) => (r.ts ? [r.ts.name, r.ts.owner, r.ts.desc, ...(r.ts.categories || [])] : [r.gb.name, r.gb.author, r.gb.category]).join(' ');
+function allList(a, m, btn) {
+  const id = a.id, st = allState(id);
+  if (!st.rows && !st.loading && !st.error) allLoad(id);
+  const have = new Set((m.installed || []).map((x) => x.full));
+  const q = S.modQ.trim();
+  const rows = (st.rows || []).filter((r) => !q || sMatch(allWords(r), q)).slice(0, 60);
+  const row = (r) => (r.ts ? tsRow(r.ts, btn, 'Thunderstore') : gbRow(id, r.gb, have, btn, 'GameBanana'));
+  const sorts = [['popular', t('Popular')], ['new', t('Newest')]];
+  const sortBtn = ([k, n]) => `<button type="button" role="radio" aria-checked="${st.sort === k}" data-act="all-sort" data-id="${esc(id)}" data-v="${k}">${esc(n)}</button>`;
+  const body = st.error ? `<p class="err" style="margin:0">${esc(t(st.error))} <button type="button" class="btn sm" data-act="all-retry" data-id="${esc(id)}">${esc(t('Try again'))}</button></p>`
+    : !st.rows || st.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>`
+      : rows.length ? rows.map(row).join('') : `<p class="muted" style="margin:0">${esc(t('Nothing matches.'))}</p>`;
+  return `<div class="sec-h mod-subh"><h3>${esc(t('From GameBanana and Thunderstore'))}</h3>
+      <div class="gb-ctl"><div class="seg" role="radiogroup" aria-label="${esc(t('Sort'))}">${sorts.map(sortBtn).join('')}</div>
+      <input class="field" type="search" placeholder="${esc(t('Search mods'))}" value="${esc(S.modQ)}" data-modq aria-label="${esc(t('Search mods'))}"></div></div>
+    ${body}
+    <p class="muted" style="margin:14px 0 0;font-size:13px">${esc(t('Mods come from GameBanana and Thunderstore, made by the community. Files from GameBanana can be installed only if they passed its virus scan.'))}</p>`;
 }
 function tsList(a, m, btn) {
   const id = a.id, ml = S.modList[id];
   if (!ml) loadModList(id);
   const q = S.modQ.trim();
   const list = ml && ml.list ? ml.list.filter((p) => !q || sMatch([p.name, p.owner, p.desc, ...(p.categories || [])].join(' '), q)).slice(0, 60) : [];
-  const page = (p) => `<button type="button" class="btn sm icon" data-act="url" data-url="${esc(p.page)}" title="${esc(t('Its page'))}" aria-label="${esc(t('Its page'))}">${modIcon(MI.web)}</button>`;
-  const row = (p) => `<div class="set-row mod-row"><div class="mod-left">${modPic(p.icon)}<div class="k"><b data-raw>${esc(p.name)}</b><span>${esc(tf('By {who} · {n} downloads · v{v}', { who: p.owner, n: fmtN(p.downloads), v: p.version }))}</span><span class="mod-desc">${esc(p.desc)}</span></div></div><div class="mod-acts">${page(p)}${btn(p)}</div></div>`;
+  const row = (p) => tsRow(p, btn, '');
   return `<div class="sec-h mod-subh"><h3>${esc(t('From Thunderstore'))}</h3><input class="field" type="search" placeholder="${esc(t('Search mods'))}" value="${esc(S.modQ)}" data-modq aria-label="${esc(t('Search mods'))}"></div>
       ${!ml || ml.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="err" style="margin:0">${esc(t(ml.error))}</p>`
         : list.length ? list.map(row).join('') : `<p class="muted" style="margin:0">${esc(t('Nothing matches.'))}</p>`}
@@ -5721,7 +5799,7 @@ async function gbLoad(id, more) {
   if (g.loading) return;
   g.loading = true; g.error = '';
   if (!more) { g.page = 0; g.mods = []; }
-  gbRedraw(id);
+  modsRedraw(id);
   const ask = { sort: g.sort, q: g.q };
   try {
     const r = await invoke('gb_mods', { id, sort: g.sort, page: g.page + 1, q: g.q });
@@ -5733,29 +5811,28 @@ async function gbLoad(id, more) {
     g.done = !r.mods.length || g.mods.length >= r.total;
   } catch (e) { g.error = String(e && e.message ? e.message : e); }
   g.loading = false;
-  gbRedraw(id);
+  modsRedraw(id);
   if (window.tvRefresh) window.tvRefresh();
 }
-// Redraw the Mods tab without losing a search that's being typed.
-function gbRedraw(id) {
+// Redraw the Mods tab without losing a search that's being typed, in either store's box.
+function modsRedraw(id) {
   if (!(S.view === 'game' && S.arg === id && S.tab === 'mods')) return;
-  const f = document.activeElement, typing = f && f.matches && f.matches('[data-gbq]') ? [f.selectionStart, f.selectionEnd] : null;
+  const f = document.activeElement;
+  const box = f && f.matches ? ['[data-gbq]', '[data-modq]'].find((q) => f.matches(q)) : null;
+  const typing = box ? [f.selectionStart, f.selectionEnd] : null;
   refreshGame();
-  if (typing) { const n = $('[data-gbq]'); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(typing[0], typing[1]); } catch (e) { /* fine */ } } }
+  if (!typing) return;
+  const n = $(box);
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  try { n.setSelectionRange(typing[0], typing[1]); } catch (e) { /* fine */ }
 }
 function gbList(a, m, btn) {
   const id = a.id, g = gbState(id);
   if (!g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
   const have = new Set((m.installed || []).map((x) => x.full));
   const sorts = [['popular', t('Popular')], ['new', t('Newest')], ['liked', t('Most liked')]];
-  const heart = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7-4.4-9.5-9A5.5 5.5 0 0 1 12 6a5.5 5.5 0 0 1 9.5 6c-2.5 4.6-9.5 9-9.5 9z"/></svg>';
-  // A GameBanana mod installs from its own window, where the player picks the file.
-  const act = (x) => {
-    const full = 'gb:' + x.id;
-    if (modBusy[full] || have.has(full)) return btn({ full, name: x.name });
-    return `<button type="button" class="btn sm main" data-act="gb-open" data-id="${esc(id)}" data-mod="${x.id}">${esc(t('Install'))}</button>`;
-  };
-  const row = (x) => `<div class="set-row mod-row"><button type="button" class="mod-left mod-open" data-act="gb-open" data-id="${esc(id)}" data-mod="${x.id}">${modPic(x.image)}<span class="k"><b data-raw>${esc(x.name)}</b><span>${esc(tf('By {who}', { who: x.author }))}${x.category ? ' · ' + esc(x.category) : ''}<i class="mod-likes">${heart}${esc(fmtN(x.likes))}</i></span></span></button><div class="mod-acts">${act(x)}</div></div>`;
+  const row = (x) => gbRow(id, x, have, btn, '');
   return `<div class="sec-h mod-subh"><h3>${esc(t('From GameBanana'))}</h3>
       <div class="gb-ctl"><div class="seg" role="radiogroup" aria-label="${esc(t('Sort'))}">${sorts.map(([k, n]) => `<button type="button" role="radio" aria-checked="${g.sort === k && !g.q}" data-act="gb-sort" data-id="${esc(id)}" data-v="${k}">${esc(n)}</button>`).join('')}</div>
       <input class="field" type="search" placeholder="${esc(t('Search GameBanana'))}" value="${esc(g.q)}" data-gbq="${esc(id)}" aria-label="${esc(t('Search GameBanana'))}"></div></div>
@@ -11409,6 +11486,8 @@ async function act(el, e) {
     case 'mod-install': return installMod(id, el.dataset.full);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
     case 'mod-tab': S.modTab[id] = el.dataset.v; return refreshGame();
+    case 'all-sort': allState(id).sort = el.dataset.v; return allLoad(id);
+    case 'all-retry': return allLoad(id);
     case 'gb-sort': { const g = gbState(id); g.sort = el.dataset.v; g.q = ''; return gbLoad(id); }
     case 'gb-more': return gbLoad(id, true);
     case 'gb-retry': return gbLoad(id);

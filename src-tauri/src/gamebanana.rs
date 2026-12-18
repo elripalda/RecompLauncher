@@ -125,17 +125,79 @@ pub async fn list(http: &reqwest::Client, game: u64, sort: &str, page: u32, q: &
             "liked" => "Generic_MostLiked",
             _ => "Generic_MostDownloaded",
         };
-        format!("{API}/Mod/Index?_nPerpage=30&_aFilters[Generic_Game]={game}&_sSort={sort}&_nPage={}", page.max(1))
+        index_url(API, game, sort, 30, page)
     } else {
         let q: String = q.chars().take(60).collect();
         let enc: String = q.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
         format!("{API}/Util/Search/Results?_sModelName=Mod&_sSearchString={enc}&_idGameRow={game}&_nPage={}", page.max(1))
     };
-    let r = http.get(&url).timeout(Duration::from_secs(25)).send().await?;
+    fetch_list(http, &url).await
+}
+
+/// The address of one page of a game's mods, in GameBanana's own sort.
+fn index_url(api: &str, game: u64, sort: &str, per: u32, page: u32) -> String {
+    format!("{api}/Mod/Index?_nPerpage={per}&_aFilters[Generic_Game]={game}&_sSort={sort}&_nPage={}", page.max(1))
+}
+
+async fn fetch_list(http: &reqwest::Client, url: &str) -> Result<Page, Error> {
+    let r = http.get(url).timeout(Duration::from_secs(25)).send().await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("GameBanana answered {}", r.status().as_u16())));
     }
     Ok(parse_list(&r.json::<Value>().await?))
+}
+
+/// The most mods All stores takes from GameBanana for one game. GameBanana gives its list a page
+/// at a time; over this many, the game keeps its store switch without All stores, because a mixed
+/// list can only be sorted and searched whole.
+pub const ALL_CAP: u64 = 300;
+const ALL_PER_PAGE: u32 = 50;
+
+/// How many pages hold a game's whole list, or None when it has more mods than All stores takes.
+fn all_pages(total: u64) -> Option<u32> {
+    if total > ALL_CAP {
+        return None;
+    }
+    Some(total.div_ceil(u64::from(ALL_PER_PAGE)) as u32)
+}
+
+/// A game's whole list on GameBanana, most downloaded first, or None when it has more mods than
+/// All stores takes. The first page's count says so before anything more is asked. A page that
+/// fails fails the whole list: All stores never shows part of one.
+pub async fn all(http: &reqwest::Client, game: u64) -> Result<Option<Vec<Mod>>, Error> {
+    all_from(http, API, game).await
+}
+
+async fn all_from(http: &reqwest::Client, api: &str, game: u64) -> Result<Option<Vec<Mod>>, Error> {
+    let first = fetch_list(http, &index_url(api, game, "Generic_MostDownloaded", ALL_PER_PAGE, 1)).await?;
+    let Some(pages) = all_pages(first.total) else { return Ok(None) };
+    let mut mods = first.mods;
+    for page in 2..=pages {
+        let more = fetch_list(http, &index_url(api, game, "Generic_MostDownloaded", ALL_PER_PAGE, page)).await?;
+        mods.extend(more.mods);
+    }
+    // A mod that moved up while the pages were read shows up twice: the first place is kept.
+    let mut seen = std::collections::HashSet::new();
+    mods.retain(|m| seen.insert(m.id));
+    Ok(Some(mods))
+}
+
+/// The whole lists All stores read, for ten minutes, in memory only: sorting and searching again
+/// asks GameBanana nothing.
+static ALL_KEPT: std::sync::Mutex<Vec<(u64, std::time::Instant, Option<Vec<Mod>>)>> = std::sync::Mutex::new(Vec::new());
+const ALL_KEEP: Duration = Duration::from_secs(600);
+
+/// `all`, from memory when it was read less than ten minutes ago.
+pub async fn all_kept(http: &reqwest::Client, game: u64) -> Result<Option<Vec<Mod>>, Error> {
+    let kept = ALL_KEPT.lock().unwrap().iter().find(|(g, at, _)| *g == game && at.elapsed() < ALL_KEEP).map(|(_, _, l)| l.clone());
+    if let Some(list) = kept {
+        return Ok(list);
+    }
+    let list = all(http, game).await?;
+    let mut keep = ALL_KEPT.lock().unwrap();
+    keep.retain(|(g, at, _)| *g != game && at.elapsed() < ALL_KEEP);
+    keep.push((game, std::time::Instant::now(), list.clone()));
+    Ok(list)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1210,5 +1272,63 @@ mod tests {
         assert_eq!(folder_name("Hatsune Miku: over Chip!", 1), "Hatsune Miku over Chip");
         assert_eq!(folder_name("../..", 4), "GameBanana 4");
         assert_eq!(plain("<p>One</p><p>Two</p>"), "One\nTwo");
+    }
+
+    #[test]
+    fn all_stores_takes_up_to_three_hundred_mods_in_pages_of_fifty() {
+        assert_eq!(all_pages(0), Some(0));
+        assert_eq!(all_pages(50), Some(1));
+        assert_eq!(all_pages(51), Some(2));
+        assert_eq!(all_pages(300), Some(6));
+        assert_eq!(all_pages(301), None);
+    }
+
+    /// A server on this PC that gives these answers, one request each, in order. Its handle gives
+    /// back the pages asked for.
+    fn answers(list: Vec<(&'static str, String)>) -> (String, std::thread::JoinHandle<Vec<String>>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin = format!("http://{}", l.local_addr().unwrap());
+        let seen = std::thread::spawn(move || {
+            let mut asked = vec![];
+            for (status, body) in list {
+                let (mut c, _) = l.accept().unwrap();
+                let mut buf = [0u8; 4096];
+                let n = c.read(&mut buf).unwrap_or(0);
+                let line = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                asked.push(line.split("_nPage=").nth(1).and_then(|p| p.split(' ').next()).unwrap_or("").to_string());
+                let resp = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+                let _ = c.write_all(resp.as_bytes());
+            }
+            asked
+        });
+        (origin, seen)
+    }
+
+    /// One page of GameBanana's list: these mod ids, out of `total`.
+    fn page_of(ids: std::ops::Range<u64>, total: u64) -> String {
+        let recs: Vec<Value> = ids.map(|i| serde_json::json!({ "_idRow": i, "_sModelName": "Mod", "_sName": format!("M{i}") })).collect();
+        serde_json::json!({ "_aMetadata": { "_nRecordCount": total }, "_aRecords": recs }).to_string()
+    }
+
+    #[tokio::test]
+    async fn a_game_with_more_mods_than_fit_is_told_from_the_first_page_alone() {
+        let (origin, seen) = answers(vec![("200 OK", page_of(1..51, 301))]);
+        let got = all_from(&reqwest::Client::new(), &origin, 7).await.unwrap();
+        assert!(got.is_none());
+        assert_eq!(seen.join().unwrap(), ["1"]);
+    }
+
+    #[tokio::test]
+    async fn every_page_is_read_for_a_game_whose_mods_fit() {
+        let (origin, seen) = answers(vec![("200 OK", page_of(1..51, 60)), ("200 OK", page_of(51..61, 60))]);
+        let got = all_from(&reqwest::Client::new(), &origin, 7).await.unwrap().unwrap();
+        assert_eq!(got.len(), 60);
+        assert_eq!(seen.join().unwrap(), ["1", "2"]);
+    }
+
+    #[tokio::test]
+    async fn a_page_that_fails_fails_the_whole_list() {
+        let (origin, _seen) = answers(vec![("200 OK", page_of(1..51, 60)), ("500 Internal Server Error", String::new())]);
+        assert!(all_from(&reqwest::Client::new(), &origin, 7).await.is_err());
     }
 }
