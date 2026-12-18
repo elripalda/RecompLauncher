@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js');
 
@@ -23,7 +24,6 @@ test('the desktop uninstall keeps a copy of the saves unless its switch is turne
   assert.match(u, /<input type="checkbox" class="sw" role="switch" id="u-keep" checked>/);
   assert.match(u, /keep = !!\(\$\('#u-keep', s\) \|\| \{\}\)\.checked/);
   assert.match(u, /await uninstallNow\(id, del, keep\);/);
-  assert.match(fn(app, 'uninstallNow'), /invoke\('uninstall', \{ id, deleteFiles: del, keepSaves: keep \}\)/);
 });
 
 test('the desktop keep-saves tick is off while the folder stays', () => {
@@ -31,10 +31,64 @@ test('the desktop keep-saves tick is off while the folder stays', () => {
   assert.match(u, /delBox\.addEventListener\('change', \(\) => \{ keepBox\.disabled = !delBox\.checked; \}\)/);
 });
 
-test('the desktop says where the saves went, or why the folder stayed', () => {
-  const u = fn(app, 'uninstallNow');
-  assert.match(u, /if \(r\.saves_kept\) toast\(t\('A copy of its saves is kept\./);
-  assert.match(u, /else if \(del && r\.kept && r\.saves_stuck\) toast\(/);
+// uninstallNow as it runs, with the core (invoke) answered by the test: `answer` is what
+// uninstall gives back, or an Error it fails with.
+function uninstalling(answer) {
+  const calls = [], toasts = [];
+  const S = { library: { hookshot: { id: 'hookshot', name: 'Hookshot' } }, uninstalling: new Set(), updates: {} };
+  const c = vm.createContext({
+    S, calls, toasts, window: {},
+    t: (x) => x,
+    tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
+    render: () => {}, refreshState: async () => {}, keepOut: async () => {},
+    toast: (s) => toasts.push(s),
+    fail: (e) => toasts.push(String(e.message)),
+    invoke: async (cmd, args) => {
+      calls.push([cmd, { ...args }, S.uninstalling.has(args.id)]);
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+  });
+  vm.runInContext('async ' + fn(app, 'uninstallNow'), c);
+  return c;
+}
+
+test('uninstalling with the saves kept asks the core to keep them', async () => {
+  const c = uninstalling({ saves_kept: true });
+  await c.uninstallNow('hookshot', true, true);
+  assert.deepEqual(c.calls.map(([cmd, args]) => [cmd, args]), [['uninstall', { id: 'hookshot', deleteFiles: true, keepSaves: true }]]);
+});
+
+test('uninstalling with the saves switch off asks the core not to keep them', async () => {
+  const c = uninstalling({});
+  await c.uninstallNow('hookshot', true, false);
+  assert.deepEqual(c.calls[0][1], { id: 'hookshot', deleteFiles: true, keepSaves: false });
+});
+
+test('the desktop says where the saves went', async () => {
+  const c = uninstalling({ saves_kept: true });
+  await c.uninstallNow('hookshot', true, true);
+  assert.ok(c.toasts.includes('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+});
+
+test('the desktop says why the folder stayed', async () => {
+  const c = uninstalling({ kept: true, saves_stuck: true, path: '/games/Hookshot' });
+  await c.uninstallNow('hookshot', true, true);
+  assert.ok(c.toasts.includes('Hookshot is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in /games/Hookshot.'));
+});
+
+test('a failed uninstall says why, and the game is no longer marked as uninstalling', async () => {
+  const c = uninstalling(new Error('A file is in use.'));
+  assert.equal(await c.uninstallNow('hookshot', true, true), null);
+  assert.ok(c.toasts.includes('A file is in use.'));
+  assert.equal(c.S.uninstalling.size, 0);
+});
+
+test('an uninstall that worked is no longer marked as uninstalling', async () => {
+  const c = uninstalling({});
+  assert.deepEqual({ ...(await c.uninstallNow('hookshot', true, true)) }, {});
+  assert.equal(c.calls[0][2], true);
+  assert.equal(c.S.uninstalling.size, 0);
 });
 
 test('Big Picture offers the same: delete keeping a copy, or delete the saves too', () => {
@@ -70,10 +124,14 @@ test('a game being uninstalled says so, ahead of anything else it could show', (
 
 test('the desktop uninstall runs once, however many times it is pressed', () => {
   assert.match(fn(app, 'confirmUninstall'), /if \(!g \|\| S\.uninstalling\.has\(id\)\) return;/);
-  const u = fn(app, 'uninstallNow');
-  assert.match(u, /if \(!g \|\| S\.uninstalling\.has\(id\)\) return null;/);
-  assert.match(u, /S\.uninstalling\.add\(id\);\n\s+render\(true\);\n\s+let r = \{\};\n\s+try \{ r = \(await invoke\('uninstall'/);
-  assert.match(u, /catch \(err\) \{ S\.uninstalling\.delete\(id\);/);
+});
+
+test('pressing uninstall again while it runs does nothing', async () => {
+  const c = uninstalling({});
+  const first = c.uninstallNow('hookshot', true, true);
+  assert.equal(await c.uninstallNow('hookshot', true, true), null);
+  await first;
+  assert.equal(c.calls.length, 1);
 });
 
 test('the desktop hides its Uninstall buttons while it runs', () => {
