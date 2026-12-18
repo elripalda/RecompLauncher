@@ -750,6 +750,7 @@ body.phone-on .signin-qr{display:none}
 .ph-revs>b.good{color:#3ddc97}.ph-revs>b.mid{color:#f5b53d}.ph-revs>b.low{color:#ff6b6f}
 .ph-revs span{font:600 13.5px var(--ff)}
 .ph-revs small{font-size:12px;color:var(--mut)}
+.ph-revhow{margin:8px 0 0;font-size:12.5px}
 .ph-revbar{display:flex;height:6px;border-radius:99px;overflow:hidden;gap:2px;background:var(--p3)}
 .ph-revbar i,.ph-rv i{background:#3ddc97}
 .ph-revbar .v-issues,.ph-rv.v-issues i{background:#f5b53d}
