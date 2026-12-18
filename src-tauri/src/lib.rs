@@ -917,7 +917,8 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         args: prev.as_ref().map(|p| p.args.clone()).unwrap_or_default(),
         auto_update: prev.as_ref().map(|p| p.auto_update).unwrap_or(false),
         rebuild_after_update: prev.as_ref().map(|p| p.rebuild_after_update).unwrap_or(false),
-        mods_auto: prev.as_ref().is_some_and(|p| p.mods_auto),
+        // Read again as the record goes in (below): the switch can change during the download.
+        mods_auto: false,
         local: false,
         look: prev.as_ref().map(|p| p.look.clone()).unwrap_or_default(),
         look_amount: prev.as_ref().map(|p| p.look_amount).unwrap_or(50),
@@ -954,6 +955,7 @@ async fn do_install(app: &AppHandle, st: &App, id: &str, dir: Option<PathBuf>, t
         if prev.is_none() && fresh_install_skips(&mut l.settings.ui, id) {
             rec.mode = library::SetupMode::Own;
         }
+        rec.mods_auto = l.installed.get(id).is_some_and(|g| g.mods_auto);
         l.put(id, rec);
         l.settings.asked_location = true;
     }
@@ -1651,6 +1653,11 @@ fn uninstall_game(st: &App, id: String, delete_files: bool, keep_saves: Option<b
     return android::uninstall(st, &id);
     // Marked first, so a second call (test control, another window) can't start on the same folder.
     let Some(_uninstalling) = start_uninstalling(st, &id) else { return Err(Error::Msg(UNINSTALLING.into())) };
+    // Asked once it's marked: a mod that takes its turn from now on sees the uninstall
+    // (mods_blocked), and one that took it already, an automatic update say, finishes first.
+    if mods_busy_under(&id) {
+        return Err(Error::Msg(MODS_BUSY.into()));
+    }
     if st.running.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg("Close the game first.".into()));
     }
@@ -10314,14 +10321,13 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
 /// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
 /// sets up, moves or is uninstalled, its folder is in use or about to change.
 fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
-    if st.running.lock().unwrap().contains_key(id) {
-        return Some("Close the game first.");
-    }
     // A game in a recomp with several installs with the recomp, under the recomp's id.
     let recomp = recomp_of(st, id);
-    // Play was pressed and the game is on its way (STARTING holds the recomp's id).
+    // Play was pressed and the game is on its way (STARTING holds the recomp's id). Asked before
+    // running: a start goes in `running` before it leaves STARTING, so one of the two always sees
+    // it, and a Play pressed after this mod took its turn waits for it (mark_starting).
     let starting = STARTING.lock().unwrap().iter().any(|k| k == id || *k == recomp);
-    if starting {
+    if starting || st.running.lock().unwrap().contains_key(id) {
         return Some("Close the game first.");
     }
     let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
