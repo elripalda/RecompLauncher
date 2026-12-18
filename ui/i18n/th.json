@@ -1406,6 +1406,7 @@
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "ม็อดนี้ไม่มีอะไรที่เกมอ่านได้เอง หน้าของม็อดบน GameBanana มีวิธีตั้งค่า",
  "This mod unpacks to more than the launcher will put on your disk.": "เมื่อแตกไฟล์แล้ว ม็อดนี้มีขนาดใหญ่เกินกว่าที่ตัวเปิดเกมจะเก็บลงดิสก์ของคุณ",
  "This mod's download has no files in it.": "ไฟล์ที่ดาวน์โหลดของม็อดนี้ไม่มีไฟล์อยู่ข้างใน",
+ "This mod's files aren't laid out the way {game} reads them. Tell the mod's author or the game's developer.": "ไฟล์ของม็อดนี้ไม่ได้จัดวางแบบที่ {game} อ่าน แจ้งผู้สร้างม็อดหรือผู้พัฒนาเกม",
  "This mod's folders are nested too deeply to install.": "โฟลเดอร์ของม็อดนี้ซ้อนกันลึกเกินไปจนติดตั้งไม่ได้",
  "This month": "เดือนนี้",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "เกมนี้ต้องมีบางอย่างใน PC ก่อนจึงจะเล่นได้ ทำครั้งเดียว ตามลำดับนี้:",
