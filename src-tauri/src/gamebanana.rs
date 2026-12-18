@@ -30,7 +30,13 @@ pub enum Loader {
     /// The game's user folder's name (in AppData\Roaming on Windows).
     Hmm { user: String },
     /// Each mod a folder of its own, in the folder the game's file names (`folders.mods`).
-    Folder,
+    /// `starts_with`: the names a mod's files start with (`mods.starts_with`), to find where in its
+    /// download they begin. Left out of a mod's record: it only matters while the mod goes in, and
+    /// the record is for taking it out again.
+    Folder {
+        #[serde(skip)]
+        starts_with: Vec<String>,
+    },
 }
 
 impl Loader {
@@ -604,13 +610,18 @@ fn free_folder(mods: &Path, base: &str) -> String {
     folder
 }
 
+/// The extra files a Mac or Windows adds to a folder: never a mod's own.
+fn os_extra(name: &str) -> bool {
+    ["__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"].contains(&name)
+}
+
 /// The one folder an unpacked mod is wrapped in, if that's all it holds (besides the extra files
 /// a Mac or Windows adds), so the mod doesn't end up one folder deeper than the game looks.
 fn only_folder(unpacked: &Path) -> Option<PathBuf> {
     let mut found = None;
     for e in std::fs::read_dir(unpacked).ok()?.flatten() {
         let n = e.file_name().to_string_lossy().to_string();
-        if ["__MACOSX", ".DS_Store", "Thumbs.db", "desktop.ini"].contains(&n.as_str()) {
+        if os_extra(&n) {
             continue;
         }
         if found.is_some() || !e.file_type().ok()?.is_dir() {
@@ -619,6 +630,50 @@ fn only_folder(unpacked: &Path) -> Option<PathBuf> {
         found = Some(e.path());
     }
     found
+}
+
+/// Said when a folder mod's files aren't where the game's `mods.starts_with` says they begin. The
+/// window has the words (MOD_LAYOUT in app.js): they name the game as the player sees it.
+const LAID_OUT_WRONG: &str = "MOD_LAYOUT|";
+
+/// Where a folder mod's files begin. Without `starts_with` (the game's `mods.starts_with`): the one
+/// folder its download is wrapped in, else the download itself. With it: the shallowest folder that
+/// holds one of those names, so what's beside that folder (screenshots, a readme) stays out.
+fn folder_root(unpacked: &Path, starts_with: &[String]) -> Result<PathBuf, Error> {
+    if starts_with.is_empty() {
+        return Ok(only_folder(unpacked).unwrap_or_else(|| unpacked.to_path_buf()));
+    }
+    let mut level = vec![unpacked.to_path_buf()];
+    // As deep as a mod's files are copied from (copy_dir).
+    for _ in 0..=12 {
+        let found: Vec<&PathBuf> = level.iter().filter(|d| holds_one_of(d, starts_with)).collect();
+        // Two at the same depth are versions of the mod (Blue/cars, Red/cars): which one the player
+        // wants isn't the launcher's to guess.
+        match found.len() {
+            0 => {}
+            1 => return Ok(found[0].clone()),
+            _ => return Err(Error::Msg(LAID_OUT_WRONG.into())),
+        }
+        level = level.iter().flat_map(|d| subfolders(d)).collect();
+        if level.is_empty() {
+            break;
+        }
+    }
+    Err(Error::Msg(LAID_OUT_WRONG.into()))
+}
+
+/// Whether `dir` holds a file or folder named one of `names`, in any case.
+fn holds_one_of(dir: &Path, names: &[String]) -> bool {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let mut found = entries.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !os_extra(n));
+    found.any(|n| names.iter().any(|w| w.eq_ignore_ascii_case(&n)))
+}
+
+/// The folders right in `dir`, but the ones a Mac or Windows adds. Links are left alone, as in walk.
+fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
+    let dirs = entries.filter(|e| e.file_type().is_ok_and(|t| t.is_dir()));
+    dirs.filter(|e| !os_extra(&e.file_name().to_string_lossy())).map(|e| e.path()).collect()
 }
 
 /// A name of an entry right in the mods folder: nothing that reaches out of it.
@@ -714,8 +769,8 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
             }
             Ok(vec![format!("dir:{folder}")])
         }
-        Loader::Folder => {
-            let root = only_folder(unpacked).unwrap_or_else(|| unpacked.to_path_buf());
+        Loader::Folder { starts_with } => {
+            let root = folder_root(unpacked, starts_with)?;
             let mut files = vec![];
             walk(&root, &mut files, 0);
             if files.is_empty() {
@@ -1343,7 +1398,7 @@ mod tests {
         let d = tmp("fold-in");
         let un = folder_mod(&d, "textures/a.png", b"x");
         std::fs::write(un.join("readme.txt"), b"x").unwrap();
-        let f = install(&Loader::Folder, &un, &d.join("mods"), &d, "HD Textures", 5, &[], None).unwrap();
+        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "HD Textures", 5, &[], None).unwrap();
         assert_eq!(f, vec!["dir:HD Textures"]);
         assert!(d.join("mods/HD Textures/textures/a.png").is_file());
         assert!(d.join("mods/HD Textures/readme.txt").is_file());
@@ -1356,7 +1411,7 @@ mod tests {
         let un = folder_mod(&d, "Pack/textures/a.png", b"x");
         std::fs::create_dir_all(un.join("__MACOSX")).unwrap();
         std::fs::write(un.join("Thumbs.db"), b"x").unwrap();
-        install(&Loader::Folder, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
+        install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
         assert!(d.join("mods/Fix/textures/a.png").is_file());
     }
 
@@ -1365,7 +1420,7 @@ mod tests {
         let d = tmp("fold-clash");
         std::fs::create_dir_all(d.join("mods/Fix")).unwrap();
         let un = folder_mod(&d, "a.bin", b"x");
-        let f = install(&Loader::Folder, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
+        let f = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None).unwrap();
         assert_eq!(f, vec!["dir:Fix (2)"]);
         assert!(d.join("mods/Fix (2)/a.bin").is_file());
     }
@@ -1374,8 +1429,8 @@ mod tests {
     fn a_folder_mod_update_keeps_its_folder() {
         let d = tmp("fold-update");
         let mods = d.join("mods");
-        let old = install(&Loader::Folder, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        let new = install(&Loader::Folder, &folder_mod(&d, "new.bin", b"2"), &mods, &d, "Fix v2", 5, &old, None).unwrap();
+        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
+        let new = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "new.bin", b"2"), &mods, &d, "Fix v2", 5, &old, None).unwrap();
         assert_eq!(new, old);
         assert!(mods.join("Fix/new.bin").is_file());
         assert!(!mods.join("Fix/old.bin").exists());
@@ -1387,8 +1442,8 @@ mod tests {
     fn a_failed_folder_mod_update_keeps_the_old_folder() {
         let d = tmp("fold-update-fails");
         let mods = d.join("mods");
-        let old = install(&Loader::Folder, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        assert!(install(&Loader::Folder, &too_deep_mod(&d), &mods, &d, "Fix", 5, &old, None).is_err());
+        let old = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "old.bin", b"1"), &mods, &d, "Fix", 5, &[], None).unwrap();
+        assert!(install(&Loader::Folder { starts_with: vec![] }, &too_deep_mod(&d), &mods, &d, "Fix", 5, &old, None).is_err());
         assert_eq!(std::fs::read(mods.join("Fix/old.bin")).unwrap(), b"1");
         assert!(!mods.join("Fix/readme.txt").exists());
         assert_eq!(staging_left(&d), 0);
@@ -1398,8 +1453,8 @@ mod tests {
     fn a_folder_mod_comes_out_whole() {
         let d = tmp("fold-remove");
         let mods = d.join("mods");
-        let f = install(&Loader::Folder, &folder_mod(&d, "textures/a.png", b"x"), &mods, &d, "Fix", 5, &[], None).unwrap();
-        assert!(remove(Some(&Loader::Folder), &mods, &d, 5, &f, &[]));
+        let f = install(&Loader::Folder { starts_with: vec![] }, &folder_mod(&d, "textures/a.png", b"x"), &mods, &d, "Fix", 5, &[], None).unwrap();
+        assert!(remove(Some(&Loader::Folder { starts_with: vec![] }), &mods, &d, 5, &f, &[]));
         assert!(!mods.join("Fix").exists());
     }
 
@@ -1408,9 +1463,91 @@ mod tests {
         let d = tmp("fold-empty");
         let un = d.join("un");
         std::fs::create_dir_all(un.join("Pack/empty")).unwrap();
-        let got = install(&Loader::Folder, &un, &d.join("mods"), &d, "Fix", 5, &[], None);
+        let got = install(&Loader::Folder { starts_with: vec![] }, &un, &d.join("mods"), &d, "Fix", 5, &[], None);
         assert!(matches!(got, Err(Error::Msg(m)) if m == "This mod's download has no files in it."));
         assert!(!d.join("mods/Fix").exists());
+    }
+
+    fn starting_with(names: &[&str]) -> Loader {
+        Loader::Folder { starts_with: names.iter().map(|n| n.to_string()).collect() }
+    }
+
+    /// SLASH DRIVE for DiRT 3 as GameBanana has it: its files in "DiRT 3", screenshots beside them.
+    fn slash_drive(d: &Path) -> PathBuf {
+        let un = folder_mod(d, "DiRT 3/cars/models/car.bin", b"x");
+        std::fs::create_dir_all(un.join("Screenshots")).unwrap();
+        std::fs::write(un.join("Screenshots/1.jpg"), b"x").unwrap();
+        std::fs::write(un.join("render.jpg"), b"x").unwrap();
+        un
+    }
+
+    #[test]
+    fn a_folder_mod_starts_at_the_folder_that_holds_a_name_the_game_gives() {
+        let d = tmp("starts-slash-drive");
+        let mods = d.join("mods");
+        install(&starting_with(&["cars"]), &slash_drive(&d), &mods, &d, "SLASH DRIVE", 243076, &[], None).unwrap();
+        assert!(mods.join("SLASH DRIVE/cars/models/car.bin").is_file());
+        assert!(!mods.join("SLASH DRIVE/Screenshots").exists());
+        assert!(!mods.join("SLASH DRIVE/render.jpg").exists());
+        assert!(!mods.join("SLASH DRIVE/DiRT 3").exists());
+    }
+
+    #[test]
+    fn a_folder_mod_that_is_only_the_named_folder_keeps_it() {
+        let d = tmp("starts-plain");
+        let mods = d.join("mods");
+        install(&starting_with(&["cars"]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &d, "Car", 5, &[], None).unwrap();
+        assert!(mods.join("Car/cars/car.bin").is_file());
+    }
+
+    #[test]
+    fn a_folder_mod_name_is_found_further_down_in_any_case() {
+        let d = tmp("starts-deep");
+        let mods = d.join("mods");
+        let un = folder_mod(&d, "Mod/Files/RomFS/data.bin", b"x");
+        std::fs::write(un.join("Mod/readme.txt"), b"x").unwrap();
+        install(&starting_with(&["romfs", "exefs"]), &un, &mods, &d, "Fix", 5, &[], None).unwrap();
+        assert!(mods.join("Fix/RomFS/data.bin").is_file());
+        assert!(!mods.join("Fix/readme.txt").exists());
+    }
+
+    #[test]
+    fn a_folder_mod_in_versions_is_refused() {
+        let d = tmp("starts-variants");
+        let mods = d.join("mods");
+        let un = folder_mod(&d, "Blue/cars/car.bin", b"x");
+        std::fs::create_dir_all(un.join("Red/cars")).unwrap();
+        std::fs::write(un.join("Red/cars/car.bin"), b"x").unwrap();
+        let got = install(&starting_with(&["cars"]), &un, &mods, &d, "Car", 5, &[], None);
+        assert!(matches!(got, Err(Error::Msg(m)) if m == LAID_OUT_WRONG));
+        assert!(!mods.join("Car").exists());
+    }
+
+    #[test]
+    fn a_folder_mod_without_a_name_the_game_gives_is_refused() {
+        let d = tmp("starts-none");
+        let mods = d.join("mods");
+        let got = install(&starting_with(&["cars"]), &folder_mod(&d, "Pack/tracks/a.bin", b"x"), &mods, &d, "Car", 5, &[], None);
+        assert!(matches!(got, Err(Error::Msg(m)) if m == LAID_OUT_WRONG));
+        assert!(!mods.join("Car").exists());
+        assert_eq!(staging_left(&d), 0);
+    }
+
+    #[test]
+    fn without_starts_with_a_folder_mod_goes_in_as_it_always_did() {
+        let d = tmp("starts-unset");
+        let mods = d.join("mods");
+        install(&starting_with(&[]), &slash_drive(&d), &mods, &d, "SLASH DRIVE", 5, &[], None).unwrap();
+        assert!(mods.join("SLASH DRIVE/DiRT 3/cars/models/car.bin").is_file());
+        assert!(mods.join("SLASH DRIVE/render.jpg").is_file());
+    }
+
+    #[test]
+    fn without_starts_with_a_lone_folder_is_still_lifted() {
+        let d = tmp("starts-unset-lift");
+        let mods = d.join("mods");
+        install(&starting_with(&[]), &folder_mod(&d, "cars/car.bin", b"x"), &mods, &d, "Car", 5, &[], None).unwrap();
+        assert!(mods.join("Car/car.bin").is_file());
     }
 
     #[test]

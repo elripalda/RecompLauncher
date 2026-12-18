@@ -4058,6 +4058,15 @@ mod tests {
     }
 
     #[test]
+    fn our_profile_says_what_a_folder_mods_files_start_with() {
+        let mut e = release_entry();
+        let mods = serde_json::json!({ "loader": "folder", "starts_with": ["cars"], "stores": { "gamebanana": 5199 } });
+        e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "mods": mods, "folders": { "mods": [{ "path": "{install}/mods" }] } } });
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Folder { starts_with: vec!["cars".into()] });
+    }
+
+    #[test]
     fn launcher_support_says_ours_gave_the_store() {
         let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(p.ours_parts, ["mods.stores"]);

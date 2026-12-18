@@ -1212,6 +1212,20 @@ GameBanana are supported, and you can name one or both in `stores`.
 "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" }
 ```
 
+Do mods for your game come packed in other ways, with your game's folders one or two levels down,
+or with screenshots beside them? With `folder`, list in `starts_with` the file or folder names a
+mod's files start with (1 to 16 plain names, no slashes; any case matches). In each download the
+launcher finds the shallowest folder that holds one of them, and that folder's contents become the
+mod: a download packed as `DiRT 3/cars/...` with `Screenshots/` beside it goes in as `cars/...`, and
+one that's just `cars/...` keeps its `cars` folder. A mod with none of the names, or with them in two
+folders at the same depth (two versions of the mod), isn't installed, and the player is told to ask
+the mod's author or you. A list the launcher can't read counts as left out; the developer tools say
+what's wrong with it.
+
+```json
+"mods": { "stores": { "gamebanana": 5199 }, "loader": "folder", "starts_with": ["cars"] }
+```
+
 Does your game keep mods somewhere else? Name that folder in `folders.mods`, and the launcher puts
 them there for every loader. `nrm` then needs no `data`, unless every folder you name has an `if`:
 
