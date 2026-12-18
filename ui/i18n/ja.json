@@ -794,6 +794,7 @@
  "N64 ROMs": "N64 ROM",
  "Name": "名前",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "すべてのリコンプをゲームの名前で表示します（TotK Recomp ではなく Tears of the Kingdom など）。自分で付けた名前はそのままです。",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "すべてのリコンプをゲームの名前で表示します（TotK Recomp ではなく Tears of the Kingdom など）。自分で付けた名前はそのままです。カタログは「ゲーム」で開き、そこでの名前は「表示」の切り替えで決まります。",
  "Needs your copy": "ゲームデータが必要",
  "New": "新規",
  "New IDs made": "新しい ID を作成しました",
@@ -4029,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1枚のスクリーンショットを移動できませんでした。{folder} に残っています。",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "そのフォルダーにはほかのものも入っています。中にスクリーンショット専用のフォルダー（Screenshots など）を作って、それを選んでください。",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "そこはゲームの場所です。スクリーンショット専用のフォルダーを別の場所で選ぶか作ってください。",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n}枚のスクリーンショットを移動できませんでした。{folder} に残っています。"
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n}枚のスクリーンショットを移動できませんでした。{folder} に残っています。",
+ "This is Disc {disc}. This box needs Disc {box}.": "これはディスク {disc} です。この欄にはディスク {box} が必要です。"
 }

@@ -794,6 +794,7 @@
  "N64 ROMs": "ROM N64",
  "Name": "Nama",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Setiap recomp dinamai sesuai game-nya, seperti Tears of the Kingdom, bukan TotK Recomp. Nama yang kamu berikan sendiri tetap dipakai.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Setiap recomp dinamai sesuai game-nya, seperti Tears of the Kingdom, bukan TotK Recomp. Nama yang kamu berikan sendiri tetap dipakai. Katalog terbuka di Game, dan di sana tombol Tampilkan yang memilih namanya.",
  "Needs your copy": "Butuh salinanmu",
  "New": "Baru",
  "New IDs made": "ID baru dibuat",
@@ -4029,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Folder itu juga berisi hal lain. Buat folder khusus tangkapan layar di dalamnya, misalnya Screenshots, lalu pilih itu.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Di situ game-gamemu berada. Pilih atau buat folder khusus tangkapan layar di tempat lain.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "Ini Disc {disc}. Kotak ini butuh Disc {box}."
 }

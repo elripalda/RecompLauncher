@@ -794,6 +794,7 @@
  "N64 ROMs": "ROM-файли N64",
  "Name": "Назва",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Кожен рекомп називається за своєю грою, наприклад Tears of the Kingdom замість TotK Recomp. Назви, які ви дали самі, лишаються.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Кожен рекомп називається за своєю грою, наприклад Tears of the Kingdom замість TotK Recomp. Назви, які ви дали самі, лишаються. Каталог відкривається на «Іграх», а назви в ньому вибирає перемикач «Показати».",
  "Needs your copy": "Потрібна твоя копія",
  "New": "Нова",
  "New IDs made": "Створено нові ідентифікатори",
@@ -4030,5 +4031,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 скриншот не вдалося перенести. Він досі в {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "У цій теці є й інші речі. Створіть у ній теку лише для скриншотів, наприклад Screenshots, і виберіть її.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Там ваші ігри. Виберіть або створіть теку лише для скриншотів деінде.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не вдалося перенести. Він досі в {folder}.|{n} скриншоти не вдалося перенести. Вони досі в {folder}.|{n} скриншотів не вдалося перенести. Вони досі в {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не вдалося перенести. Він досі в {folder}.|{n} скриншоти не вдалося перенести. Вони досі в {folder}.|{n} скриншотів не вдалося перенести. Вони досі в {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "Це Диск {disc}. Для цього поля потрібен Диск {box}."
 }

@@ -794,6 +794,7 @@
  "N64 ROMs": "ملفات ROM لجهاز N64",
  "Name": "الاسم",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "يحمل كل ريكومب اسم لعبته، مثل Tears of the Kingdom بدلًا من TotK Recomp. تبقى الأسماء التي وضعتها بنفسك.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "يحمل كل ريكومب اسم لعبته، مثل Tears of the Kingdom بدلًا من TotK Recomp. تبقى الأسماء التي وضعتها بنفسك. يفتح الكتالوج على «الألعاب»، ومفتاح «إظهار» فيه يختار الأسماء هناك.",
  "Needs your copy": "تحتاج إلى نسختك",
  "New": "جديد",
  "New IDs made": "تم إنشاء معرّفات جديدة",
@@ -4030,5 +4031,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "تعذّر نقل لقطة شاشة واحدة. لا تزال في {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "هذا المجلد يضم أشياء أخرى أيضًا. أنشئ داخله مجلدًا للقطات الشاشة فقط، مثل Screenshots، واختره.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "هنا توجد ألعابك. اختر أو أنشئ مجلدًا للقطات الشاشة فقط في مكان آخر.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "تعذّر نقل لقطتَي شاشة. لا تزالان في {folder}.|تعذّر نقل {n} لقطات شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "تعذّر نقل لقطتَي شاشة. لا تزالان في {folder}.|تعذّر نقل {n} لقطات شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "هذا هو القرص {disc}. هذا المربع يحتاج إلى القرص {box}."
 }

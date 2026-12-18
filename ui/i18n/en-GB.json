@@ -106,6 +106,7 @@
  "Multiplayer": "Multiplayer",
  "N64 ROMs": "N64 ROMs",
  "Name": "Name",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalogue opens on Games, and its Show switch picks the names there.",
  "News, help and a place to send your logs": "News, help and a place to send your logs",
  "No multiplayer recomps match. Turn off “Multiplayer” to see the rest.": "No multiplayer recomps match. Turn off “Multiplayer” to see the rest.",
  "Not Installed": "Not Installed",
@@ -411,5 +412,6 @@
  "{name} is busy. Try again once it's done.": "{name} is busy. Try again once it's done.",
  "{name} is already running.": "{name} is already running.",
  "Second Screen": "Second Screen",
- "The smaller screen shows your player card and your games. Tap a game there to open it here.": "The smaller screen shows your player card and your games. Tap a game there to open it here."
+ "The smaller screen shows your player card and your games. Tap a game there to open it here.": "The smaller screen shows your player card and your games. Tap a game there to open it here.",
+ "This is Disc {disc}. This box needs Disc {box}.": "This is Disc {disc}. This box needs Disc {box}."
 }

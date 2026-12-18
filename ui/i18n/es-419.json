@@ -783,6 +783,7 @@
  "N64 ROMs": "ROM de N64",
  "Name": "Nombre",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Cada recomp lleva el nombre de su juego, como Tears of the Kingdom en lugar de TotK Recomp. Los nombres que pusiste tú se quedan.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Cada recomp lleva el nombre de su juego, como Tears of the Kingdom en lugar de TotK Recomp. Los nombres que pusiste tú se quedan. El Catálogo abre en Juegos, y ahí su selector Mostrar elige los nombres.",
  "Needs your copy": "Necesita tu copia",
  "New": "Nueva",
  "New IDs made": "Nuevos ID creados",
@@ -4018,5 +4019,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 captura no se pudo mover. Sigue en {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Esa carpeta tiene otras cosas también. Crea adentro una carpeta solo para capturas, como Screenshots, y elígela.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Ahí están tus juegos. Elige o crea una carpeta solo para capturas en otro lugar.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} capturas no se pudieron mover. Siguen en {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} capturas no se pudieron mover. Siguen en {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "Este es el Disco {disc}. Esta casilla necesita el Disco {box}."
 }

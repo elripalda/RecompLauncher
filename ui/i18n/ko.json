@@ -794,6 +794,7 @@
  "N64 ROMs": "N64 ROM",
  "Name": "이름",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "모든 리컴프를 게임 이름으로 표시합니다(TotK Recomp 대신 Tears of the Kingdom처럼). 직접 붙인 이름은 그대로 유지됩니다.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "모든 리컴프를 게임 이름으로 표시합니다(TotK Recomp 대신 Tears of the Kingdom처럼). 직접 붙인 이름은 그대로 유지됩니다. 카탈로그는 게임 보기로 열리며, 카탈로그의 이름은 보기 전환으로 정해집니다.",
  "Needs your copy": "게임 사본 필요",
  "New": "새로 설치",
  "New IDs made": "새 ID를 만들었습니다",
@@ -4029,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "스크린샷 1장을 옮기지 못했습니다. 아직 {folder}에 있습니다.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "그 폴더에는 다른 것도 들어 있습니다. 안에 스크린샷 전용 폴더(예: Screenshots)를 만들어 그 폴더를 선택하세요.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "그곳은 게임이 있는 곳입니다. 다른 곳에 스크린샷 전용 폴더를 선택하거나 만드세요.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "스크린샷 {n}장을 옮기지 못했습니다. 아직 {folder}에 있습니다."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "스크린샷 {n}장을 옮기지 못했습니다. 아직 {folder}에 있습니다.",
+ "This is Disc {disc}. This box needs Disc {box}.": "이것은 디스크 {disc}입니다. 이 칸에 필요한 것은 디스크 {box}입니다."
 }

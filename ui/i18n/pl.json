@@ -794,6 +794,7 @@
  "N64 ROMs": "ROM-y N64",
  "Name": "Nazwa",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "Każdy recomp nazywa się jak jego gra, np. Tears of the Kingdom zamiast TotK Recomp. Nazwy nadane przez ciebie zostają.",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "Każdy recomp nazywa się jak jego gra, np. Tears of the Kingdom zamiast TotK Recomp. Nazwy nadane przez ciebie zostają. Katalog otwiera się na Grach, a nazwy wybiera tam przełącznik Pokaż.",
  "Needs your copy": "Wymaga twojej kopii",
  "New": "Nowa",
  "New IDs made": "Utworzono nowe identyfikatory",
@@ -4029,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "Nie udało się przenieść 1 zrzutu ekranu. Nadal jest w {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "W tym folderze są też inne rzeczy. Utwórz w nim folder tylko na zrzuty ekranu, np. Screenshots, i wybierz go.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Tam są twoje gry. Wybierz lub utwórz gdzie indziej folder tylko na zrzuty ekranu.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "Nie udało się przenieść {n} zrzutu ekranu. Nadal jest w {folder}.|Nie udało się przenieść {n} zrzutów ekranu. Nadal są w {folder}.|Nie udało się przenieść {n} zrzutów ekranu. Nadal są w {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "Nie udało się przenieść {n} zrzutu ekranu. Nadal jest w {folder}.|Nie udało się przenieść {n} zrzutów ekranu. Nadal są w {folder}.|Nie udało się przenieść {n} zrzutów ekranu. Nadal są w {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "To jest Płyta {disc}. To pole wymaga Płyty {box}."
 }
