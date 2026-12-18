@@ -49,6 +49,7 @@ function updRun(a, su) {
     extras: (st.extras && t(st.extras.text)) || '',
     setup: (st.setup && st.setup.text) || '',
   };
+  if (setupWaits(SU.id)) sub[order[0]] = t('Waiting for the build before it');
   const weight = { read: 5, verify: 40, extras: 50, setup: 5 };
   let total = 0, have = 0;
   const cur = order.indexOf(SU.step);

@@ -78,7 +78,7 @@ function tvPage(more = {}) {
     // The Check for Updates line has its own tests in tv-downloads.test.cjs.
     checkAllState: () => ({ look: '', label: '' }), checkedAgo: () => '', checkAllIcon: () => '',
   });
-  vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
+  vm.runInContext(topFn('latestPerGame') + topFn('buildsNow') + topFn('buildPct') + topFn('setupWaits') + topFn('buildLine') + topFn('buildBar') + tvFn('scanTag') + tvFn('pageDownloads'), c);
   return c.pageDownloads();
 }
 
@@ -274,7 +274,7 @@ test("a game still downloading isn't counted as building", () => {
 // A build row's line, with the real helpers.
 function buildLineOf(ev) {
   const c = vm.createContext({ ...helpers, S: { setupJobs: { g: ev } } });
-  vm.runInContext(topFn('buildPct') + topFn('buildLine'), c);
+  vm.runInContext(topFn('buildPct') + topFn('setupWaits') + topFn('buildLine'), c);
   return vm.runInContext("buildLine('g')", c);
 }
 
@@ -422,4 +422,8 @@ test('no Built pill on a game that never built after an update', () => {
 test('the Downloads header has Check for Updates, with when the games were last looked at', () => {
   const html = desktopPage([], {}, { updLookedAt: Date.now() - 3 * 60e3 });
   assert.match(html, /<div class="head">.*<div class="dl-checkall"><button type="button" class="btn sm" data-act="check-all">.*<span>Check for Updates<\/span>.*<\/button><small>Checked 3 min ago<\/small><\/div><\/div>/s);
+});
+
+test('a build waiting for the one before it says so on Downloads', () => {
+  assert.equal(buildLineOf({ step: 'queued', extras: true }), 'Waiting for the build before it');
 });

@@ -127,3 +127,9 @@ test("before its build step, Big Picture's button has no %", () => {
   const c = tvWhile({ step: 'verify', pct: 0.42, extras: true });
   assert.equal(c.mainWords({ id: 'test-game' }), 'Building the game');
 });
+
+test('a setup waiting for the build before it says so on the game page, with a cross that cancels it', () => {
+  const html = actionsWhile({ step: 'queued', extras: true });
+  assert.match(html, /<div class="track busy"><i style="width:0%"><\/i><\/div><div class="lbl"><span>Waiting for the build before it<\/span><span><\/span>/);
+  assert.match(html, /data-act="setup-cancel"/);
+});

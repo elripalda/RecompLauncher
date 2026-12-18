@@ -4825,7 +4825,7 @@ function suDraw() {
     }
     box.dataset.step = SU.step + order.length;
     right = `<span class="kick">${esc(t('Setting up'))}</span><h2>${esc(a.name)}</h2><p class="su-now" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(reading)}</p>
-      <div class="steps">${order.map((k) => { const i = order.indexOf(k), cur = order.indexOf(SU.step); const done = i < cur, now = i === cur; return `<div class="step${!done && !now ? ' wait' : ''}">${done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>'}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div></div>`; }).join('')}</div>
+      <div class="steps">${order.map((k) => { const i = order.indexOf(k), cur = order.indexOf(SU.step); const done = i < cur, now = i === cur || (cur < 0 && i === 0); return `<div class="step${!done && !now ? ' wait' : ''}">${done ? `<span class="ok">${CHECK}</span>` : now ? '<span class="spinr"></span>' : '<span class="todo"></span>'}<div class="k"><b>${esc(names[k])}</b><span>${esc(sub[k])}</span></div></div>`; }).join('')}</div>
       <div class="su-bar"><i style="width:${barW}%"></i></div>`;
   } else if (SU.stage === 'ready') {
     const r = SU.result || {};
@@ -4890,6 +4890,7 @@ function suLines() {
   };
   const left = stepLeft(st[SU.step]);
   if (left) sub[SU.step] += ` · ${left}`;
+  if (setupWaits(SU.id)) sub[order[0]] = t('Waiting for the build before it');
   return { order, sub };
 }
 // A step that goes quiet sends no events, so nothing would redraw it: while setup runs, its line is
@@ -5606,6 +5607,7 @@ function dlTitle(builds, buildsWaiting) {
 // Building the game, with its % once the build step runs; a setup with no build step of its own is
 // Setting up. Before the build step the bar only moves (pct 0).
 function setupProg(ev) {
+  if (ev.step === 'queued') return { label: t('Waiting for the build before it'), pct: 0 };
   const pct = ev.step === 'extras' ? Math.min(100, Math.max(0, Math.round((ev.pct || 0) * 100))) : 0;
   return { label: ev.extras ? t('Building the game') : t('Setting up'), pct };
 }
@@ -5615,8 +5617,14 @@ function setupLine(ev) {
   return sp.pct ? tf('Building the game · {pct}%', { pct: sp.pct }) : sp.label;
 }
 function buildLine(id) {
+  if (setupWaits(id)) return t('Waiting for the build before it');
   const p = buildPct(id);
   return p ? tf('Building the game · {pct}%', { pct: p }) : t('Building the game');
+}
+// Its setup waits for the one before it to end: the core sets up one game at a time, in the order
+// they were started (BuildLine in lib.rs), and says "queued" until its turn.
+function setupWaits(id) {
+  return ((S.setupJobs || {})[id] || {}).step === 'queued';
 }
 // The build's row on Downloads, the desktop's and Big Picture's both (one may be drawn but hidden).
 function paintBuildRow(id) {

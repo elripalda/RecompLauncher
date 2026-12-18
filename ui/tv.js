@@ -3185,6 +3185,7 @@
     const sub = { read: (s.read && s.read.text) || baseName(TS.path), verify: verifyLine(s.verify, t('Reading all of it')), extras: (s.extras && t(s.extras.text)) || t('What the game needs from your copy'), setup: t('Settings, controller and your copy') };
     const left = stepLeft(s[TS.step]);
     if (left) sub[TS.step] += ` · ${left}`;
+    if (setupWaits(TS.id)) sub[order[0]] = t('Waiting for the build before it');
     return { order, sub };
   }
   // As on the desktop (suTick): a quiet step sends no events, so its line is looked at again every
