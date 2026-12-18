@@ -4153,5 +4153,6 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Thư mục đó còn chứa những thứ khác. Hãy tạo bên trong một thư mục chỉ dành cho ảnh chụp màn hình, như Screenshots, rồi chọn thư mục đó.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Đó là nơi chứa game của bạn. Hãy chọn hoặc tạo một thư mục chỉ dành cho ảnh chụp màn hình ở nơi khác.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "Không chuyển được {n} ảnh chụp màn hình. Các ảnh vẫn ở {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Đây là Đĩa {disc}. Ô này cần Đĩa {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Đây là Đĩa {disc}. Ô này cần Đĩa {box}.",
+ "Choose another file for {name}, or remove it.": "Chọn tệp khác cho {name}, hoặc gỡ nó ra."
 }

@@ -3928,5 +3928,6 @@
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Πού αποθηκεύονται τα στιγμιότυπα που τραβάς ενώ παίζεις (F12 ή View + RB).",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} στιγμιότυπα δεν μπόρεσαν να μεταφερθούν. Είναι ακόμα στο {folder}.",
  "{n} screenshots moved there. New ones go there too.": "{n} στιγμιότυπα μεταφέρθηκαν εκεί. Και τα νέα θα πηγαίνουν εκεί.",
- "This is Disc {disc}. This box needs Disc {box}.": "Αυτός είναι ο Δίσκος {disc}. Αυτό το πλαίσιο χρειάζεται τον Δίσκο {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Αυτός είναι ο Δίσκος {disc}. Αυτό το πλαίσιο χρειάζεται τον Δίσκο {box}.",
+ "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το."
 }

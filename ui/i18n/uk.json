@@ -4033,5 +4033,6 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "У цій теці є й інші речі. Створіть у ній теку лише для скриншотів, наприклад Screenshots, і виберіть її.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Там ваші ігри. Виберіть або створіть теку лише для скриншотів деінде.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не вдалося перенести. Він досі в {folder}.|{n} скриншоти не вдалося перенести. Вони досі в {folder}.|{n} скриншотів не вдалося перенести. Вони досі в {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Це Диск {disc}. Для цього поля потрібен Диск {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Це Диск {disc}. Для цього поля потрібен Диск {box}.",
+ "Choose another file for {name}, or remove it.": "Вибери інший файл для «{name}» або видали його."
 }

@@ -4033,5 +4033,6 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "هذا المجلد يضم أشياء أخرى أيضًا. أنشئ داخله مجلدًا للقطات الشاشة فقط، مثل Screenshots، واختره.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "هنا توجد ألعابك. اختر أو أنشئ مجلدًا للقطات الشاشة فقط في مكان آخر.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "تعذّر نقل لقطتَي شاشة. لا تزالان في {folder}.|تعذّر نقل {n} لقطات شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "هذا هو القرص {disc}. هذا المربع يحتاج إلى القرص {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "هذا هو القرص {disc}. هذا المربع يحتاج إلى القرص {box}.",
+ "Choose another file for {name}, or remove it.": "اختر ملفًا آخر لـ {name} أو أزله."
 }
