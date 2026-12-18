@@ -1633,7 +1633,9 @@ release you publish carries it.
 A game with two versions or more (two recomps of the same game, say) gets one Recommended version,
 on the website and in the launcher. The tag carries the reason in a few words: "Easy Setup · Most
 downloaded · 85% from players". The ranking is the same for every player. An admin can pin a
-version by hand; a pinned one shows no reason.
+version by hand; a pinned one shows no reason. The launcher only lists the versions a player's
+computer can run, so when the Recommended version has no build for it, the launcher marks the
+most downloaded one it can run instead.
 
 Each version gets a score out of 100:
 
