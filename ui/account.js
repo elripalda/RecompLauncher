@@ -1079,6 +1079,13 @@ async function beforeCloudPlay(id) {
     try { if (!(await pickCloudSave(id, r))) return false; } catch (e) { fail(e); return false; }
   }
   savesChanged(id);
+  // A game of a pack may open the release's own menu, where any of its games can be picked: the
+  // core brings down the others' newer cloud saves too, when that needs no question, and tells
+  // each as any save change ("saves"). Not something the player asked for: nothing to show if it
+  // fails, and Play goes on. The copy after the session still won't send a save up over a newer one.
+  if (subOf(id)) {
+    try { await invoke('saves_pull_pack', { id }); } catch { /* nothing to show */ }
+  }
   return true;
 }
 
@@ -1314,6 +1321,14 @@ T.event.listen('saves', ({ payload }) => {
   delete S.saves[sid];
   loadSaveStatus(sid);
   if (S.view === 'game' && S.arg === sid && S.tab === 'saves') loadSaves(sid);
+  // A release's saves are also the saves of its games that keep none of their own, and their pages
+  // keep them under the game's id.
+  for (const k of Object.keys(S.saves)) {
+    const sub = subOf(k);
+    if (!sub || sub.rid !== sid || (sub.game.saves || []).length) continue;
+    delete S.saves[k];
+    if (S.view === 'game' && S.arg === k && S.tab === 'saves') loadSaves(k);
+  }
 });
 // A check, upload or download for a game started or ended: the badge says so, and asks for the
 // outcome once it's over.

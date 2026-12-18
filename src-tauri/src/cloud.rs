@@ -851,10 +851,17 @@ pub fn shown_root(st: &App) -> PathBuf {
 /// One game's saves at the same time: two backups of one game never overlap.
 static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// How long a save step waits for another to finish before it gives up.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Waits its turn for the saves, but not forever: something else that's stuck can't keep a
 /// backup spinning.
 async fn busy() -> Res<tokio::sync::MutexGuard<'static, ()>> {
-    tokio::time::timeout(std::time::Duration::from_secs(90), BUSY.lock())
+    busy_for(BUSY_WAIT).await
+}
+
+async fn busy_for(wait: std::time::Duration) -> Res<tokio::sync::MutexGuard<'static, ()>> {
+    tokio::time::timeout(wait, BUSY.lock())
         .await
         .map_err(|_| Error::Msg("Another save copy is still being made. Try again in a minute.".into()))
 }
@@ -1495,7 +1502,7 @@ pub(crate) async fn finish_open_sessions(app: &AppHandle) {
     let st = app.state::<App>();
     for id in open_sessions(&st.dir.join("saves")) {
         // A game being uninstalled: its session stays open until the folder is gone or kept.
-        if st.running.lock().unwrap().contains_key(&id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
+        if crate::save_in_play(&st, &id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
             continue;
         }
         let _step = after_play_step(app, &id);
@@ -1519,11 +1526,27 @@ fn open_sessions(saves_dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// How long a cloud save's download may take.
+const DOWNLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// The time left until `by` (a pack's other game before Play), else `wait`.
+fn left_until(by: Option<std::time::Instant>, wait: std::time::Duration) -> std::time::Duration {
+    by.map_or(wait, |by| by.saturating_duration_since(std::time::Instant::now()))
+}
+
+/// A request that has to be answered by `by`, when there is one: None when it wasn't. Safe to cut
+/// short: it only reads.
+async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<Output = T>) -> Option<T> {
+    let Some(by) = by else { return Some(f.await) };
+    let left = by.saturating_duration_since(std::time::Instant::now());
+    tokio::time::timeout(left, f).await.ok()
+}
+
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
 /// this cloud save themselves, over whatever is there.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>) -> Res<usize> {
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1533,13 +1556,20 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         .get(&url)
         .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
-        .timeout(std::time::Duration::from_secs(300));
-    let r = crate::net::send(req, &save_url("save-get"), true).await?;
-    if r.status().as_u16() != 200 {
-        answer(app, r).await?;
+        .timeout(left_until(by, DOWNLOAD_WAIT));
+    // The whole read, retries and all, keeps to `by`: nothing is written until it's done.
+    let fetch = async {
+        let r = crate::net::send(req, &save_url("save-get"), true).await?;
+        if r.status().as_u16() != 200 {
+            answer(app, r).await?;
+            return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
+        }
+        r.bytes().await.map_err(net)
+    };
+    let Some(fetched) = within(by, fetch).await else {
         return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
-    }
-    let bytes = r.bytes().await.map_err(net)?;
+    };
+    let bytes = fetched?;
     let g = game(&st, id)?;
     // Checked after the download too: a big save takes a while, and the game can be opened
     // from its folder meanwhile.
@@ -1659,12 +1689,41 @@ fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
 #[tauri::command]
 pub async fn saves_check(app: AppHandle, id: String, manual: Option<bool>) -> Res<Value> {
     if manual == Some(true) {
-        return crate::net::now(check_saves(app, id, true)).await;
+        return crate::net::now(check_saves(app, id, Check::Manual)).await;
     }
-    check_saves(app, id, false).await
+    check_saves(app, id, Check::Play).await
 }
 
-async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
+/// Before Play, for a game of the pack other than the one pressed (its release's menu picks the
+/// game): its newer cloud save is put in place only when this PC's hasn't changed since the last
+/// sync, so nothing needs asking. True when it came down. Saves changed on both sides are left to
+/// the copy after the session, which won't send them up over the cloud's. It waits
+/// for the cloud's lock only until `by`, and no download begins after it.
+pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str, by: std::time::Instant) -> bool {
+    match check_saves(app.clone(), id.to_string(), Check::Clean(by)).await {
+        Ok(v) => v["action"] == "restored",
+        Err(e) => {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: {}", e.to_string().replace('\n', " ")));
+            false
+        }
+    }
+}
+
+/// Who asks check_saves: Play for the game pressed, Sync Now, or Play for a pack's other games
+/// (with the time Play waits for them until).
+#[derive(PartialEq)]
+enum Check {
+    Play,
+    Manual,
+    Clean(std::time::Instant),
+}
+
+async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
+    let manual = how == Check::Manual;
+    let clean_by = match how {
+        Check::Clean(by) => Some(by),
+        _ => None,
+    };
     let st = app.state::<App>();
     let g = game(&st, &id)?;
     if g.cloud != Some(true) || !signed_in(&st.dir) {
@@ -1673,10 +1732,15 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
         }
         return Ok(json!({"action": "play"}));
     }
-    let _busy = busy().await?;
+    // A pack's other game waits for the lock only as long as Play waits for it.
+    let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let (list, _) = match cloud_list(&app, &id).await {
+    let Some(listed) = within(clean_by, cloud_list(&app, &id)).await else {
+        crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: no time left"));
+        return Ok(json!({"action": "play"}));
+    };
+    let (list, _) = match listed {
         Ok(x) => x,
         Err(Error::Net(_)) => return Ok(json!({"action": "offline"})),
         Err(e) => return Err(e),
@@ -1715,7 +1779,10 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
-        if first_time_paused(&id) {
+        // Said only for the game pressed: a pack's other game wasn't asked for.
+        if clean_by.is_some() {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
+        } else if first_time_paused(&id) {
             let _ = app.emit("toast", SYNC_PAUSED);
         }
         return Ok(json!({"action": "play"}));
@@ -1751,7 +1818,11 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
             let why = format!("{PROGRAM_OPEN_PLAY}\n{program}");
             return Ok(json!({"action": "not-restored", "why": why, "cloud": top}));
         }
-        let taken = take_cloud(&app, &id, top, Some(&local)).await;
+        if clean_by.is_some_and(|by| std::time::Instant::now() >= by) {
+            crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
+            return Ok(json!({"action": "play"}));
+        }
+        let taken = take_cloud(&app, &id, top, Some(&local), clean_by).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -1767,6 +1838,10 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
             return Ok(json!({"action": "uploaded"}));
         }
         // After Play, the local changes go up at the end of the session.
+        return Ok(json!({"action": "play"}));
+    }
+    // Not the game pressed: nobody is asked about it now.
+    if clean_by.is_some() {
         return Ok(json!({"action": "play"}));
     }
     // Both changed: kept until the player picks, so the game's page can ask after this prompt.
@@ -1821,6 +1896,8 @@ pub async fn sync_quiet(app: &AppHandle, id: &str) -> Res<()> {
         let why = result["why"].as_str().unwrap_or_default();
         return Err(Error::Msg(format!("{NOT_RESTORED}\n{why}")));
     }
+    // A pack's game that opens its release's menu: the other games' too, as the window's Play does.
+    crate::pull_pack_saves(app, id).await;
     Ok(())
 }
 
@@ -1847,7 +1924,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, Some(&hash)).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, Some(&hash), None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -2314,7 +2391,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     if let Some(v) = v {
         let (list, _) = cloud_list(&app, &id).await?;
         let c = list.into_iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
-        return take_cloud(&app, &id, &c, None).await;
+        return take_cloud(&app, &id, &c, None, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -3554,5 +3631,38 @@ mod ultra_tests {
         assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
         assert!(ultra_names(&json!({"tiers": {}})).is_empty());
         assert!(ultra_names(&json!(null)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn without_a_deadline_the_usual_wait_holds() {
+        assert_eq!(left_until(None, DOWNLOAD_WAIT), DOWNLOAD_WAIT);
+    }
+
+    #[test]
+    fn a_passed_deadline_leaves_no_time() {
+        let by = Instant::now() - Duration::from_secs(1);
+        assert_eq!(left_until(Some(by), DOWNLOAD_WAIT), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_request_still_going_at_the_deadline_is_cut_short() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_millis(20);
+        let cut = rt.block_on(async { within(Some(by), tokio::time::sleep(Duration::from_secs(5))).await });
+        assert!(cut.is_none());
+    }
+
+    #[test]
+    fn a_request_done_before_the_deadline_keeps_its_answer() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        let done = rt.block_on(async { within(Some(by), async { 7 }).await });
+        assert_eq!(done, Some(7));
     }
 }
