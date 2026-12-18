@@ -660,27 +660,25 @@ pub async fn play_scores(http: &reqwest::Client, dir: &Path, force: bool) -> Res
     cached(http, &format!("{}/api/play.php?a=scores", base()), dir.join("cache/play-scores.json"), fresh, crate::net::QUICK, force, |v| v.get("pc").is_some_and(|p| p.is_object() || p.as_array().is_some_and(Vec::is_empty))).await
 }
 
-/// The one player score each recomp shows, as the site works it out (newer reports count more, a
-/// few lean toward the middle). It's the release out now's own once three or more of its players
-/// said and not every report is on it, else every version's. The window shows this as it is and
-/// works out no score itself: id -> {score, n, version, verdicts, all, cur, trend}, where `version`
-/// is "" for every version's, `all` and `cur` are the two scores it was picked from, and `trend` is
-/// the site's own word ("better", "worse") or null. A recomp with no score yet isn't in it.
+/// The one player score each recomp shows, as the site works it out and picks it (newer reports
+/// count more, a few lean toward the middle, and the release out now's own once enough of its
+/// players said). The site says which reports `score` is from in `score_n`, `score_version` and
+/// `score_verdicts`; a site from before those says every report's count and no version. The window
+/// shows this as it is: id -> {score, n, version, verdicts, all, cur, trend}, where `version` is ""
+/// for every version's, `all` and `cur` are every version's and the release out now's scores, and
+/// `trend` is the site's own word ("better", "worse") or null. A recomp with no score yet isn't in it.
 pub fn shown_scores(scores: &Value) -> Value {
     let mut out = serde_json::Map::new();
     for (id, v) in scores.get("pc").and_then(Value::as_object).into_iter().flatten() {
-        let site = score_part(v, "score", "");
-        if site.is_null() {
+        let n = v.get("score_n").or_else(|| v.get("n"));
+        let verdicts = v.get("score_verdicts").or_else(|| v.get("verdicts"));
+        let version = v.get("score_version").and_then(Value::as_str).unwrap_or("");
+        let mut shown = score_part(v.get("score"), n, verdicts, version);
+        if shown.is_null() {
             continue;
         }
-        let cur = v.get("cur").filter(|c| c.is_object()).map(|c| score_part(c, "score", c.get("version").and_then(Value::as_str).unwrap_or(""))).unwrap_or(Value::Null);
-        let all = score_part(v, "all", "");
-        let all = if all.is_null() { site.clone() } else { all };
-        let all_n = site["n"].as_u64().unwrap_or(0);
-        let cur_n = cur["n"].as_u64().unwrap_or(0);
-        let cur_named = cur["version"].as_str().is_some_and(|s| !s.is_empty());
-        let use_cur = cur_named && cur_n >= 3 && cur_n < all_n;
-        let mut shown = if use_cur { cur.clone() } else { site };
+        let cur = v.get("cur").filter(|c| c.is_object()).map_or(Value::Null, |c| score_part(c.get("score"), c.get("n"), c.get("verdicts"), c.get("version").and_then(Value::as_str).unwrap_or("")));
+        let all = score_part(v.get("all").or_else(|| v.get("score")), v.get("n"), v.get("verdicts"), "");
         let trend = v.get("trend_word").and_then(Value::as_str).filter(|w| *w == "better" || *w == "worse");
         if let Some(o) = shown.as_object_mut() {
             o.insert("all".into(), all);
@@ -692,15 +690,14 @@ pub fn shown_scores(scores: &Value) -> Value {
     Value::Object(out)
 }
 
-/// One of the site's scores (a recomp's, or its release's) as {score, n, version, verdicts}; null
-/// when it has no score or nobody said.
-fn score_part(v: &Value, key: &str, version: &str) -> Value {
-    let Some(score) = v.get(key).and_then(Value::as_f64) else { return Value::Null };
-    let n = v.get("n").and_then(Value::as_u64).unwrap_or(0);
+/// One of the site's scores as {score, n, version, verdicts}; null when it has no score or nobody said.
+fn score_part(score: Option<&Value>, n: Option<&Value>, verdicts: Option<&Value>, version: &str) -> Value {
+    let Some(score) = score.and_then(Value::as_f64) else { return Value::Null };
+    let n = n.and_then(Value::as_u64).unwrap_or(0);
     if n == 0 {
         return Value::Null;
     }
-    let said = |k: &str| v.get("verdicts").and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
+    let said = |k: &str| verdicts.and_then(|x| x.get(k)).and_then(Value::as_u64).unwrap_or(0);
     let verdicts = serde_json::json!({ "runs": said("runs"), "issues": said("issues"), "broken": said("broken") });
     serde_json::json!({ "score": score.round() as u64, "n": n, "version": version, "verdicts": verdicts })
 }
@@ -2184,24 +2181,27 @@ mod tests {
     }
 
     #[test]
-    fn shown_score_is_the_release_out_nows_once_three_said() {
-        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21, "verdicts": { "runs": 16, "issues": 5, "broken": 0 } } })));
+    fn shown_score_is_from_the_reports_the_site_says() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "score_n": 21, "score_version": "1.2", "score_verdicts": { "runs": 16, "issues": 5, "broken": 0 }, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21, "verdicts": { "runs": 16, "issues": 5, "broken": 0 } } })));
         assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(90), Some(21), Some("1.2")));
         assert_eq!(s["g"]["verdicts"], serde_json::json!({ "runs": 16, "issues": 5, "broken": 0 }));
         assert_eq!((s["g"]["all"]["score"].as_u64(), s["g"]["all"]["n"].as_u64()), (Some(93), Some(170)));
+        assert_eq!(s["g"]["cur"]["n"].as_u64(), Some(21));
     }
 
     #[test]
-    fn shown_score_is_every_versions_while_the_release_has_few() {
-        let s = shown_scores(&site_scores(serde_json::json!({ "score": 93, "all": 93, "n": 6, "verdicts": { "runs": 6 }, "cur": { "version": "0.0.9", "score": 95, "n": 1, "verdicts": { "runs": 1 } } })));
+    fn shown_score_is_every_versions_when_the_site_says_so() {
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 93, "score_n": 6, "score_version": "", "all": 93, "n": 6, "verdicts": { "runs": 6 }, "cur": { "version": "0.0.9", "score": 95, "n": 1, "verdicts": { "runs": 1 } } })));
         assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(93), Some(6), Some("")));
         assert_eq!(s["g"]["cur"]["n"].as_u64(), Some(1));
     }
 
     #[test]
-    fn shown_score_names_no_version_when_every_report_is_on_it() {
-        let s = shown_scores(&site_scores(serde_json::json!({ "score": 99, "all": 99, "n": 5, "cur": { "version": "1.0", "score": 99, "n": 5 } })));
-        assert_eq!((s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(5), Some("")));
+    fn shown_score_from_a_site_before_score_n_has_every_report_and_no_version() {
+        // The launcher doesn't pick between every version's and the release's: the site does.
+        let s = shown_scores(&site_scores(serde_json::json!({ "score": 90, "all": 93, "n": 170, "verdicts": { "runs": 148, "issues": 21, "broken": 1 }, "cur": { "version": "1.2", "score": 90, "n": 21 } })));
+        assert_eq!((s["g"]["score"].as_u64(), s["g"]["n"].as_u64(), s["g"]["version"].as_str()), (Some(90), Some(170), Some("")));
+        assert_eq!(s["g"]["verdicts"], serde_json::json!({ "runs": 148, "issues": 21, "broken": 1 }));
     }
 
     #[test]

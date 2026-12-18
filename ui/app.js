@@ -3237,9 +3237,9 @@ function runTally(c) {
 const verNorm = (v) => String(v || '').trim().toLowerCase().replace(/^version\s*/, '').replace(/^v(?=\d)/, '');
 // A version as the score names it: "v1.2.2", and a name that isn't a number ("snes-unify") as it is.
 const verShown = (v) => { const n = verNorm(v); return /^\d/.test(n) ? 'v' + n : n; };
-// The player score a game shows, as the core has it from the site (catalog::shown_scores): the
-// release out now's once 3 or more of its players said, else every version's. The window works out
-// no score of its own. Null while there's none, which shows as no reviews.
+// The player score a game shows, as the core has it from the site (catalog::shown_scores): the site
+// picks the reports it's from (the release out now's, or every version's) and says which. The window
+// works out no score of its own. Null while there's none, which shows as no reviews.
 const scoreNow = (id) => { const s = (S.scores || {})[id]; return s && s.n > 0 && Number.isFinite(s.score) ? s : null; };
 // What the score is from: how many reviews, and its version when it's that release's own.
 const scoreFrom = (s) => [tn(s.n, '1 review', '{n} reviews'), verShown(s.version)].filter(Boolean).join(' · ');
