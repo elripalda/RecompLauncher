@@ -174,12 +174,43 @@ test('Big Picture\'s focus moves the class that opens the list from one cover to
   const was = fakePoster(['tv-poster', 'f']);
   const next = fakePoster(['tv-poster']);
   const none = () => {};
-  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, keepInView: none, setView: () => false });
+  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, keepInView: none, conTipSide: none, setView: () => false });
   vm.runInContext(fnTv('focus'), c);
   c.next = next;
   vm.runInContext('focus(next)', c);
   assert.ok(next.classList.contains('f'));
   assert.ok(!was.classList.contains('f'));
+});
+
+// Big Picture's choice of side for a focused cover's list, with the page laid out as plain numbers:
+// the list's top above its line (tipTop), the line's place in its cell, and the cell's row in the page.
+function tipSide({ tipTop, rowTop, scrollY = 0 }) {
+  const classes = new Set();
+  const sc = { contains: () => true };
+  const row = { offsetTop: rowTop, offsetParent: sc };
+  const con = {
+    offsetTop: 230, offsetParent: row, querySelector: () => ({ offsetTop: tipTop }),
+    classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
+  };
+  const el = { classList: { contains: (c) => c === 'tv-poster' }, parentElement: { querySelector: () => con } };
+  const c = vm.createContext({ TV: { scrollY }, root: {}, $: () => sc, el });
+  vm.runInContext([tv.match(/^ {2}const REGION_FADE = .*$/m)[0], fnTv('conTipSide')].join('\n'), c);
+  vm.runInContext('conTipSide(el)', c);
+  return classes.has('down') ? 'below' : 'above';
+}
+
+test('Big Picture opens a long list below a short cover in the first row, where the region would cut it', () => {
+  // A Wide cover in the first row with eight games and a +N row: the list's top would sit above the page.
+  assert.equal(tipSide({ tipTop: -256, rowTop: 36 }), 'below');
+});
+
+test('Big Picture keeps the list above a cover with room over it', () => {
+  assert.equal(tipSide({ tipTop: -256, rowTop: 36 + 237 }), 'above');
+});
+
+test('Big Picture measures the room where the page is scrolled to', () => {
+  // The same second-row cover, with the page scrolled so that row is at the top.
+  assert.equal(tipSide({ tipTop: -256, rowTop: 36 + 237, scrollY: 237 }), 'below');
 });
 
 test('The list stays in the accessibility tree: it is clipped, never display:none, so aria-describedby reads it', () => {

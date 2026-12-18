@@ -777,6 +777,7 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 .tv-con .con-head{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
 .tv-con .con-row small{font-size:14px}
 .tv-poster.f~.tv-con{z-index:6}
+.tv-con.down .con-tip{bottom:auto;top:calc(100% + 10px)}
 /* Clipped, not display:none, while the poster is unfocused, so its aria-describedby still reads the list. */
 .tv-poster:not(.f)~.tv-con .con-tip{width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
 body.light .tv-con .con-tip{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}

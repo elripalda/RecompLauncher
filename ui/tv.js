@@ -3457,6 +3457,21 @@
     if (el.classList.contains('tv-fcase')) { flowLayout(el, instant); settle(el, libAppOf(el.dataset.hero), instant); return; }
     if (el.classList.contains('tv-lrow')) { listFollow(el); settle(el, libAppOf(el.dataset.hero), instant); }
     keepInView(el, instant);
+    conTipSide(el);
+  }
+  // A focused cover's console list opens above its line. A short cover near the page's top (a Wide
+  // one in the first row) can leave too little room up there, and the region would cut the list
+  // off, so there it opens below the line. Measured in the page's own layout, where the scroll is
+  // going to, not where it is mid-glide.
+  const REGION_FADE = 26;
+  function conTipSide(el) {
+    const con = el.classList.contains('tv-poster') && el.parentElement.querySelector('.tv-con.has-tip');
+    const sc = $('#tv-scroll', root);
+    if (!con || !sc || !sc.contains(con)) return;
+    con.classList.remove('down');
+    let top = con.querySelector('.con-tip').offsetTop, n = con;
+    while (n && n !== sc) { top += n.offsetTop; n = n.offsetParent; }
+    if (top - (TV.scrollY || 0) < REGION_FADE) con.classList.add('down');
   }
   // The backdrop and the colours follow the game you stop on, not each one you pass: a change fades
   // two full-screen pictures into each other and restyles the whole page, too much to start on
