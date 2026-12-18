@@ -2997,15 +2997,15 @@ async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
     Ok(ShortcutParts { name, icon, direct })
 }
 
-fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool) -> Result<Vec<shortcuts::Made>, Error> {
+fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
     let direct = p.direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice()));
-    shortcuts::desktop_shortcut(id, &p.name, p.icon.as_deref(), direct, menu)
+    shortcuts::desktop_shortcut(id, &p.name, p.icon.as_deref(), direct, menu, menu_too)
 }
 
 #[tauri::command]
 async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) -> Res<String> {
     let parts = shortcut_parts(&st, &id).await?;
-    let made = make_shortcut(&id, &parts, menu.unwrap_or(false))?;
+    let made = make_shortcut(&id, &parts, menu.unwrap_or(false), true)?;
     // Kept, so uninstalling takes it away again (and only it).
     st.lib.lock().unwrap().note_shortcuts(&id, &made);
     st.save();
@@ -3018,21 +3018,31 @@ async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) ->
 /// -> how many the new one has now.
 #[tauri::command]
 async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usize> {
-    let old = st.lib.lock().unwrap().shortcuts.get(&from).cloned().unwrap_or_default();
+    let old = st.lib.lock().unwrap().shortcuts_to_move(&from).ok_or_else(|| Error::Msg(GAMES_SHORTCUTS_STAY.into()))?;
     if old.is_empty() {
         return Ok(0);
     }
     let parts = shortcut_parts(&st, &to).await?;
-    let new = shortcuts::move_made(&old, |menu| make_shortcut(&to, &parts, menu))?;
+    let to2 = to.clone();
+    // Shortcut folders can be slow (a synced desktop): not on the async workers.
+    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))??;
     {
         let mut l = st.lib.lock().unwrap();
         l.shortcuts.remove(&from);
-        l.note_shortcuts(&to, &new);
+        l.note_shortcuts(&to, &moved.new);
+        // Old ones that couldn't be deleted: uninstalling the old version tries again.
+        if !moved.left.is_empty() {
+            l.note_shortcuts(&from, &moved.left);
+        }
     }
     st.save();
-    trail::note(format!("Shortcuts: {} of {from}'s moved to {to}", new.len()));
-    Ok(new.len())
+    trail::note(format!("Shortcuts: {} of {from}'s moved to {to}, {} left", moved.new.len(), moved.left.len()));
+    Ok(moved.new.len())
 }
+
+const GAMES_SHORTCUTS_STAY: &str = "The launcher made shortcuts for its games, and those can't move to another version.";
 
 /// Switching completely: the play time of the version switched from (kept when it was
 /// uninstalled) counts for the new one, as Move to It keeps it for a replaced listing.

@@ -655,6 +655,16 @@ impl Library {
         self.shortcuts.keys().filter(|k| of_it(k)).cloned().collect()
     }
 
+    /// The shortcuts to move when switching completely from `id` to another version. None when
+    /// the launcher also made shortcuts for its games (one of several): those have no game of the
+    /// other version to start, and uninstalling would take them away unmoved.
+    pub fn shortcuts_to_move(&self, id: &str) -> Option<Vec<crate::shortcuts::Made>> {
+        if self.shortcut_ids(id).iter().any(|k| k != id) {
+            return None;
+        }
+        Some(self.shortcuts.get(id).cloned().unwrap_or_default())
+    }
+
     /// The shortcuts the launcher made for a game and for each of its games, no longer kept.
     pub fn take_shortcuts(&mut self, id: &str) -> Vec<crate::shortcuts::Made> {
         self.shortcut_ids(id).iter().flat_map(|k| self.shortcuts.remove(k).unwrap_or_default()).collect()
@@ -1440,6 +1450,21 @@ mod tests {
 
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
         crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false }
+    }
+
+    #[test]
+    fn switching_versions_moves_a_games_own_shortcuts() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("hookshot"), Some(vec![shortcut("/d/Hookshot.desktop", false)]));
+    }
+
+    #[test]
+    fn switching_versions_stops_at_shortcuts_for_one_game_of_several() {
+        let mut l = Library::default();
+        l.note_shortcuts("pack", &[shortcut("/d/Pack.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("pack", "first"), &[shortcut("/d/First.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("pack"), None);
     }
 
     #[test]
