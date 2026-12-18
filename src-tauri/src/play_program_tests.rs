@@ -370,3 +370,65 @@ fn a_wrapper_smart_app_control_blocked_is_named_instead_of_the_game() {
     let blocked = std::io::Error::from_raw_os_error(4551);
     assert_eq!(wrapper_refusal("wrap.exe", Path::new("."), Some(blocked)), "WRAPPER_UNSIGNED|wrap.exe");
 }
+
+/// A pack's entry: its own `args` and `saves` when given.
+fn entry(id: &str, args: &[&str], saves: &[&str]) -> games::Game {
+    let args = args.iter().map(|a| a.to_string()).collect();
+    let saves = saves.iter().map(|s| s.to_string()).collect();
+    games::Game { id: id.into(), name: id.into(), args, saves, ..Default::default() }
+}
+
+#[test]
+fn a_packs_game_is_picked_in_its_menu_with_easy_setup_skipped() {
+    let all = vec![entry("one", &["--game=one"], &[]), entry("two", &["--game=two"], &[])];
+    assert!(picked_in_menu(&all, &all[0], true));
+}
+
+#[test]
+fn a_packs_game_with_its_options_is_not_picked_in_a_menu() {
+    let all = vec![entry("one", &["--game=one"], &[]), entry("two", &["--game=two"], &[])];
+    assert!(!picked_in_menu(&all, &all[0], false));
+}
+
+#[test]
+fn a_packs_game_without_args_is_picked_in_its_menu() {
+    let all = vec![entry("one", &[], &[]), entry("two", &["--game=two"], &[])];
+    assert!(picked_in_menu(&all, &all[0], false));
+}
+
+#[test]
+fn one_game_in_editions_is_never_picked_in_a_menu() {
+    let mut ps4 = entry("ps4", &[], &[]);
+    ps4.edition_of = "switch".into();
+    let all = vec![entry("switch", &[], &[]), ps4];
+    assert!(!picked_in_menu(&all, &all[0], true));
+}
+
+#[test]
+fn a_menu_start_copies_every_packs_games_saves() {
+    let all = vec![entry("one", &[], &["{data}/one"]), entry("two", &[], &["{data}/two"]), entry("three", &[], &[])];
+    assert_eq!(session_saves("pack", &all, Some(&all[0]), true), ["pack--one", "pack--two", "pack"]);
+}
+
+#[test]
+fn a_start_with_the_games_options_copies_only_its_saves() {
+    let all = vec![entry("one", &["--game=one"], &["{data}/one"]), entry("two", &["--game=two"], &["{data}/two"])];
+    assert_eq!(session_saves("pack", &all, Some(&all[1]), false), ["pack--two"]);
+}
+
+#[test]
+fn a_menu_start_counts_its_time_for_the_release_only() {
+    let mut g = Installed::default();
+    record_session(&mut g, None, 1000, 7200, 8200);
+    assert_eq!(g.played_secs, 7200);
+    assert_eq!(g.sessions, vec![[1000, 7200]]);
+    assert!(g.games.is_empty());
+}
+
+#[test]
+fn a_start_with_the_games_options_counts_its_time_for_that_game_too() {
+    let mut g = Installed::default();
+    record_session(&mut g, Some("two"), 1000, 7200, 8200);
+    assert_eq!(g.played_secs, 7200);
+    assert_eq!(g.games["two"].played_secs, 7200);
+}

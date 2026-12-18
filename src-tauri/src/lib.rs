@@ -3922,8 +3922,16 @@ fn start_game_with_monitor_context(
     } else {
         exe
     };
-    // A game of several with its own saves: its own copies (by its full id), else the recomp's.
-    let save_id = pick.as_ref().filter(|p| !p.game.saves.is_empty()).map(|_| full_id.clone()).unwrap_or_else(|| id.to_string());
+    // The release's own menu picks the game: its saves, play time and achievements aren't the
+    // pressed tile's.
+    let menu = pick.as_ref().is_some_and(|p| picked_in_menu(&p.all, &p.game, own_road));
+    if menu {
+        trail::note(format!("Play {id}: its own menu picks the game, so the session is the release's, and every game's saves are copied after it"));
+    }
+    let save_ids = match pick.as_ref() {
+        Some(p) => session_saves(id, &p.all, Some(&p.game), menu),
+        None => session_saves(id, &[], None, false),
+    };
     // The same program already open outside the launcher (started by hand, or still closing):
     // a second copy fights the first over its files (a first-run build fails to link, saves clash).
     if already_open(&exe) {
@@ -4090,7 +4098,11 @@ fn start_game_with_monitor_context(
         }
         let title = entry.and_then(catalog_title);
         // One game of several: its own list (by its full id), and only its own unlock file.
+        // Picked in the release's menu: no session, since one keyed to the pressed game would take
+        // another game's unlocks as its own. An Xbox 360 game's unlock file is still read the next
+        // time that game is played from its tile.
         match &pick {
+            Some(_) if menu => None,
             Some(pk) => {
                 let title = Some(pk.game.title_id.clone()).filter(|t| !t.is_empty());
                 ach::start(app, ach::Start { id: &full_id, play_id: id, name: &pk.game.name, version: &g.tag, install: &g.path, origin: &origin, prof: prof.as_ref(), catalog_folder: folder, title, roots })
@@ -4194,7 +4206,8 @@ fn start_game_with_monitor_context(
     // Which of its games is being played (a recomp that carries several), for the window.
     let game_full = pick.as_ref().map(|_| full_id.clone());
     let ach_game = ach_id.clone();
-    let game_sub = pick.as_ref().map(|p| p.game.id.clone());
+    // Picked in the release's menu: the time is only the release's, which counts every session.
+    let game_sub = pick.as_ref().filter(|_| !menu).map(|p| p.game.id.clone());
     PLAYING_GAME.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), full_id.clone());
     let placed = look_run.as_ref().and_then(|r| r.placed.clone());
     if look_run.is_some() {
@@ -4213,7 +4226,9 @@ fn start_game_with_monitor_context(
     let _ = std::fs::write(&marker, std::process::id().to_string());
     // Its save may change from here: copied after the session, or at the next start if the
     // launcher closes before that.
-    cloud::set_after_play(&st.dir, &save_id, true);
+    for s in &save_ids {
+        cloud::set_after_play(&st.dir, s, true);
+    }
     ingame::set_hotkeys(app, true, quick_menu);
     let _ = app.emit("game", json!({"id": id, "game": game_full, "state": "running"}));
     // From Big Picture mode the launcher fills the screen, so it steps aside for the game (its first
@@ -4314,7 +4329,7 @@ fn start_game_with_monitor_context(
         let st = app2.state::<App>();
         // From the game closing to its save copied, the status above Play says so, not an "Up to
         // date" the session may have made untrue. Said before the window hears the game stopped.
-        let after_step = (secs >= 5).then(|| cloud::after_play_step(&app2, &save_id));
+        let after_steps: Vec<_> = if secs >= 5 { save_ids.iter().map(|s| cloud::after_play_step(&app2, s)).collect() } else { vec![] };
         // A game that closes with the same code every time it's quit normally (its profile or the
         // catalog says which): that's a normal close, not a crash.
         let code = code.map(|c| if quit_code(prof.as_ref(), c) { 0 } else { c });
@@ -4351,23 +4366,13 @@ fn start_game_with_monitor_context(
             let _ = std::fs::remove_file(playing_file(&st.dir, &id));
             // Under five seconds there's no copy after it (below): nothing left to finish.
             if secs < 5 {
-                cloud::set_after_play(&st.dir, &save_id, false);
+                for s in &save_ids {
+                    cloud::set_after_play(&st.dir, s, false);
+                }
             }
         }
         if let Some(g) = st.lib.lock().unwrap().installed.get_mut(&id) {
-            g.played_secs += secs;
-            g.last_played = now();
-            if secs >= 10 {
-                g.sessions.push([started, secs]);
-                let n = g.sessions.len();
-                if n > 500 {
-                    g.sessions.drain(..n - 500);
-                }
-            }
-            // And the game itself, when it's one of several.
-            if let Some(sub) = &game_sub {
-                g.games.entry(sub.clone()).or_default().add(started, secs, now());
-            }
+            record_session(g, game_sub.as_deref(), started, secs, now());
         }
         st.save();
         if st.running.lock().unwrap().is_empty() {
@@ -4398,16 +4403,17 @@ fn start_game_with_monitor_context(
                 usage::event(&app2, e("session")).await;
             }
         }
-        if secs >= 5 {
-            match cloud::after_session(&app2, &save_id).await {
+        // One at a time: each takes the cloud's lock (busy) in turn anyway.
+        for s in save_ids.iter().filter(|_| secs >= 5) {
+            match cloud::after_session(&app2, s).await {
                 Ok(Some(_)) => {
-                    let _ = app2.emit("saves", json!({"id": save_id}));
+                    let _ = app2.emit("saves", json!({"id": s}));
                 }
                 Ok(None) => {}
-                Err(e) => eprintln!("Save copy for {id}: {e}"),
+                Err(e) => eprintln!("Save copy for {s}: {e}"),
             }
         }
-        drop(after_step);
+        drop(after_steps);
         // Started from a shortcut with no window: the launcher's job is done.
         if st.headless.load(Ordering::Relaxed) && st.running.lock().unwrap().is_empty() {
             app2.exit(0);
@@ -8627,6 +8633,86 @@ fn picked_game_args(game: &games::Game, g: &Installed, prof: Option<&profile::Pr
     let mut args = vec![];
     games::add_args(&mut args, game, &g.path, copy.as_deref(), paths, wine);
     args
+}
+
+/// A start where the release's own menu picks the game: one game of a pack whose Play adds none of
+/// its options (the player's own road, or an entry without `args`), the rule the tiles' "Pick the
+/// game in its menu" follows. The launcher can't see which game is played then, so the session is
+/// the release's, not the pressed tile's.
+fn picked_in_menu(all: &[games::Game], game: &games::Game, own_road: bool) -> bool {
+    let pack = all.len() > 1 && games::one_game(all).is_none();
+    pack && (own_road || game.args.is_empty())
+}
+
+/// Whose saves a session can change, by save id: a game of several with saves of its own has its
+/// own (its full id), any other the recomp's. A start in the release's menu may play any game of
+/// the pack, so it's every game's: copies are made only of saves that changed, so the games not
+/// played get nothing new.
+fn session_saves(recomp: &str, all: &[games::Game], game: Option<&games::Game>, menu: bool) -> Vec<String> {
+    let save_id = |x: &games::Game| if x.saves.is_empty() { recomp.to_string() } else { games::full(recomp, &x.id) };
+    let Some(game) = game else { return vec![recomp.to_string()] };
+    if !menu {
+        return vec![save_id(game)];
+    }
+    let mut ids: Vec<String> = vec![];
+    for x in all {
+        let id = save_id(x);
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    ids
+}
+
+/// Before Play of a game picked in its release's menu: the pack's other games' newer cloud saves
+/// are put in place when it needs no question (cloud::pull_if_clean). The game pressed had its own
+/// check already (saves_check, which may ask). Returns the save ids whose cloud save came down.
+#[tauri::command]
+async fn saves_pull_pack(app: AppHandle, id: String) -> Vec<String> {
+    let others = {
+        let st = app.state::<App>();
+        let Some(p) = game_of(&st, &id) else { return vec![] };
+        let own = own_road(&st, &p.recomp, &p.g).is_some();
+        if !picked_in_menu(&p.all, &p.game, own) {
+            return vec![];
+        }
+        let pressed = session_saves(&p.recomp, &p.all, Some(&p.game), false);
+        let all = session_saves(&p.recomp, &p.all, Some(&p.game), true);
+        all.into_iter().filter(|s| !pressed.contains(s)).collect::<Vec<_>>()
+    };
+    // One at a time, as every save check is (the cloud's lock is held across its request, so a
+    // list can't go stale against this PC's own upload). So the wait is capped: no game is begun
+    // after the time one request may take, and Play starts.
+    let until = std::time::Instant::now() + net::QUICK;
+    let mut pulled = vec![];
+    for sid in others {
+        if std::time::Instant::now() >= until {
+            trail::note(format!("Cloud saves: no time left before Play to look at {sid}'s cloud save"));
+            continue;
+        }
+        if cloud::pull_if_clean(&app, &sid).await {
+            trail::note(format!("Cloud saves: {sid}'s newer cloud save put in place before its release's menu opens"));
+            pulled.push(sid);
+        }
+    }
+    pulled
+}
+
+/// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None
+/// when the release's menu picked the game).
+fn record_session(g: &mut Installed, sub: Option<&str>, started: u64, secs: u64, at: u64) {
+    g.played_secs += secs;
+    g.last_played = at;
+    if secs >= 10 {
+        g.sessions.push([started, secs]);
+        let n = g.sessions.len();
+        if n > 500 {
+            g.sessions.drain(..n - 500);
+        }
+    }
+    if let Some(sub) = sub {
+        g.games.entry(sub.to_string()).or_default().add(started, secs, at);
+    }
 }
 
 /// Skip Easy Setup: the program the player picked, or the release's own, as it is.
@@ -12852,7 +12938,7 @@ pub fn run() {
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, gb_mod, gb_install
         ])
         .build(tauri::generate_context!())

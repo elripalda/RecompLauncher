@@ -1659,12 +1659,35 @@ fn note_folder_too_big(dir: &Path, id: &str, why: Option<String>) {
 #[tauri::command]
 pub async fn saves_check(app: AppHandle, id: String, manual: Option<bool>) -> Res<Value> {
     if manual == Some(true) {
-        return crate::net::now(check_saves(app, id, true)).await;
+        return crate::net::now(check_saves(app, id, Check::Manual)).await;
     }
-    check_saves(app, id, false).await
+    check_saves(app, id, Check::Play).await
 }
 
-async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
+/// Before Play, for a game of the pack other than the one pressed (its release's menu picks the
+/// game): its newer cloud save is put in place only when this PC's hasn't changed since the last
+/// sync, so nothing needs asking. True when it came down. Saves changed on both sides are left to
+/// the copy after the session, which won't send them up over the cloud's.
+pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str) -> bool {
+    match check_saves(app.clone(), id.to_string(), Check::Clean).await {
+        Ok(v) => v["action"] == "restored",
+        Err(e) => {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: {}", e.to_string().replace('\n', " ")));
+            false
+        }
+    }
+}
+
+/// Who asks check_saves: Play for the game pressed, Sync Now, or Play for a pack's other games.
+#[derive(PartialEq)]
+enum Check {
+    Play,
+    Manual,
+    Clean,
+}
+
+async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
+    let manual = how == Check::Manual;
     let st = app.state::<App>();
     let g = game(&st, &id)?;
     if g.cloud != Some(true) || !signed_in(&st.dir) {
@@ -1767,6 +1790,10 @@ async fn check_saves(app: AppHandle, id: String, manual: bool) -> Res<Value> {
             return Ok(json!({"action": "uploaded"}));
         }
         // After Play, the local changes go up at the end of the session.
+        return Ok(json!({"action": "play"}));
+    }
+    // Not the game pressed: nobody is asked about it now.
+    if how == Check::Clean {
         return Ok(json!({"action": "play"}));
     }
     // Both changed: kept until the player picks, so the game's page can ask after this prompt.

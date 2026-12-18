@@ -92,7 +92,7 @@ test('picking for every game makes every game follow it again', async () => {
 test('Play asks nothing about cloud saves for a game never switched', async () => {
   const invoked = [];
   const S = { library: { g: { name: 'Game', cloud: null } }, account: { signedIn: true }, settings: { ui: {} } };
-  const context = { S, invoke: async (c) => { invoked.push(c); return { action: 'play' }; }, toast() {}, savesChanged() {}, fail: assert.fail, t: String, tf: String };
+  const context = { S, invoke: async (c) => { invoked.push(c); return { action: 'play' }; }, toast() {}, savesChanged() {}, subOf: () => null, fail: assert.fail, t: String, tf: String };
   context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
   const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
   assert.equal(await play('g'), true);
@@ -100,4 +100,27 @@ test('Play asks nothing about cloud saves for a game never switched', async () =
   S.settings.ui.cloud_all = true;
   assert.equal(await play('g'), true);
   assert.deepEqual(invoked, ['saves_check']);
+});
+
+test('Play on a pack game brings down its other games\' cloud saves the core pulled', async () => {
+  const invoked = [];
+  const changed = [];
+  const S = { library: { 'pack--one': { name: 'One', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const answers = { saves_check: { action: 'play' }, saves_pull_pack: ['pack--two'] };
+  const invoke = async (c, a) => { invoked.push([c, a]); return answers[c]; };
+  const context = { S, invoke, toast() {}, savesChanged: (id) => changed.push(id), subOf: (id) => (id.includes('--') ? {} : null), fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('pack--one'), true);
+  assert.equal(JSON.stringify(invoked), JSON.stringify([['saves_check', { id: 'pack--one' }], ['saves_pull_pack', { id: 'pack--one' }]]));
+  assert.deepEqual(changed, ['pack--one', 'pack--two']);
+});
+
+test('Play goes on without a word when the pack\'s other saves can\'t be looked at', async () => {
+  const S = { library: { 'pack--one': { name: 'One', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const invoke = async (c) => { if (c === 'saves_pull_pack') throw new Error('no answer'); return { action: 'play' }; };
+  const context = { S, invoke, toast() {}, savesChanged() {}, subOf: () => ({}), fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('pack--one'), true);
 });

@@ -922,6 +922,12 @@ Players see a pack of two games: "My Game" (in two editions) and "My Game 2". Ea
   ```json
   { "id": "blue", "name": "Pokémon Blue", "args": ["--game=blue", "--rom={input:rom-blue}", "--saves={data}/blue"], "inputs": ["rom-blue"] }
   ```
+
+  When Play opens your own menu, the launcher can't tell which game is picked there. Before Play
+  it brings down every game's newer cloud save that needs no question, and after the session it
+  copies and syncs the saves of every game (only the ones that changed get a new copy), so give
+  each game its own `saves`. The session's play time counts for the release, not for the tile
+  pressed, and no achievements session is opened.
 - `title_id` (Xbox 360): this game's title id. Only its own unlock file, `<title_id>.toml`, is read.
 - `inputs`: the ids of the setup inputs this game needs. Inputs no game lists are shared by all.
   Easy Setup for a game asks only for its own and the shared ones.

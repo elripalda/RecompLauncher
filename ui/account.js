@@ -1079,6 +1079,15 @@ async function beforeCloudPlay(id) {
     try { if (!(await pickCloudSave(id, r))) return false; } catch (e) { fail(e); return false; }
   }
   savesChanged(id);
+  // A game of a pack may open the release's own menu, where any of its games can be picked: the
+  // core brings down the others' newer cloud saves too, when that needs no question.
+  if (subOf(id)) {
+    let pulled = [];
+    // Not something the player asked for: nothing to show if it fails, and Play goes on. The copy
+    // after the session still won't send a save up over a newer cloud one.
+    try { pulled = await invoke('saves_pull_pack', { id }); } catch { pulled = []; }
+    for (const sid of pulled || []) savesChanged(sid);
+  }
   return true;
 }
 
