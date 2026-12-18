@@ -1641,10 +1641,10 @@ Each version gets a score out of 100:
 | --- | --- | --- |
 | Players' rating | 45 | The players' score from their reports (0 to 100%). Under 3 reports it counts as 40%. |
 | Downloads | 30 | Against the game's most downloaded version, which gets all 30. A tenth of its downloads gets half; a hundredth or less gets 0. |
-| Easy Setup | 12 | From your `recomplauncher.json` ([Launch](#launch-plays-from-recomplauncher)) |
+| Easy Setup | 12 | `start`, plus the copy the player picks: `game`, or a required input of role `game` or `disc` ([Launch](#launch-plays-from-recomplauncher)) |
 | Settings in the launcher | 8 | [`settings`](#settings-what-the-player-can-change) |
 | Save backups | 3 | [`saves`](#saves) |
-| Copy check | 2 | [`check.ids` or `dumps`](#ids-for-each-console) |
+| Copy check | 2 | A copy check ([`check` or `dumps`](#ids-for-each-console)) |
 
 A feature from your own `recomplauncher.json` counts in full. One that only comes from the profile
 the launcher team wrote for your game counts 70%. Only the file in your release counts (see
@@ -1670,9 +1670,9 @@ Two examples:
 
 What you can do:
 
-- Ship `recomplauncher.json` in every release, with Easy Setup (`inputs` and `start`), your
-  [`settings`](#settings-what-the-player-can-change), [`saves`](#saves) and a copy check
-  ([`check.ids` or `dumps`](#dumps-known-good-copies)).
+- Ship `recomplauncher.json` in every release, with Easy Setup (`start` and the player's copy),
+  your [`settings`](#settings-what-the-player-can-change), [`saves`](#saves) and a copy check
+  ([`check` or `dumps`](#ids-for-each-console)).
 - Keep your releases working, so players rate them well. Ratings and downloads are worth 75 of the
   100 points; nothing else makes up for a release players can't play.
 
