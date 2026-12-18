@@ -1235,7 +1235,11 @@
   }
   function flowCap(a, g) {
     const facts = g ? flowFacts(g).map(([k, v]) => `<span>${factIcon(k)}${esc(v)}</span>`) : [];
-    return `<b>${esc(a.game || a.name)}</b><div class="tv-flow-det${flowDet() ? ' pill' : ''}">${facts.join(flowDet() ? '<i></i>' : '')}</div>`;
+    // The name every other view shows (the player's own, or the game's with Show Game Names), and
+    // the game it's based on under it when that's another name: two recomps of one game differ.
+    const game = a.game && a.game !== a.name ? basedGame(a) : '';
+    const based = game ? `<span class="tv-flow-based">${htmlIn(t('Based on {game}'), { game })}</span>` : '';
+    return `<b>${esc(a.name)}</b>${based}<div class="tv-flow-det${flowDet() ? ' pill' : ''}">${facts.join(flowDet() ? '<i></i>' : '')}</div>`;
   }
   // The room an installed game takes: asked once it has been in front for a moment (not for every
   // game the row passes on the way) and kept until it's updated or installed again.

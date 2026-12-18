@@ -860,6 +860,9 @@ body.cpu-draw #tv{transition:none}
 /* Cover Flow: the name big under the row, and the game's colours glowing behind it. */
 .tv-flow-cap b{font:800 semi-expanded 46px/1.1 Archivo,sans-serif;letter-spacing:-.01em}
 .tv-flow-cap span{font-size:26px;color:var(--tvsoft,#c9d3e0)}
+/* The game it's based on, smaller under the name, when the name isn't the game's own. */
+.tv-flow-cap .tv-flow-based{font-size:22px;color:var(--tvdim,#8f9cb0)}
+.tv-flow-based b{font-weight:600;color:var(--tvsoft,#c9d3e0)}
 /* Cover Flow Details: each fact after its icon, the icons in the game's colour; Pill holds them in
    one soft strip. */
 .tv-flow-det{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:8px 34px;margin-top:6px;font-size:26px;color:var(--tvsoft,#c9d3e0)}
