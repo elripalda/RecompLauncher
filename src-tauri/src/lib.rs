@@ -4171,8 +4171,9 @@ fn start_game_with_monitor_context(
     if cfg!(windows) && !tree.followed() {
         trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
     }
-    let game_seen = if game_names.is_empty() { None } else { game_tree::GameSeen::watch(tree.clone(), game_names) };
     let wrapper = player.wrapper.first().cloned().unwrap_or_default();
+    let wrapper_name = game_tree::program_name(&wrapper).to_string();
+    let game_seen = if game_names.is_empty() { None } else { game_tree::GameSeen::watch(tree.clone(), game_names, wrapper_name) };
     #[cfg(windows)]
     {
         let tracked = child.raw_handle().is_some_and(|handle| win::track_game_process(id, handle));
