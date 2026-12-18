@@ -1853,11 +1853,12 @@
     const a = appOf(id);
     if (!a || !a.repo) return;
     P.rels = id;
-    const r = S.rels[a.repo];
-    if (!r) loadRels(a.repo).then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
+    const r = relsFor(a.repo);
+    if (r.loading) r.wait.then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
     const lib = S.library[id], droid = S.os === 'android';
     const on = relPickOn(id, r && r.list);
-    const list = r && !r.loading ? shownRels(r.list, 15, lib && lib.tag, on) : null;
+    // While a newer list is read, the one it had stays.
+    const list = !r.loading || r.list.length ? shownRels(r.list, 15, lib && lib.tag, on) : null;
     const row = (x, n) => {
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);

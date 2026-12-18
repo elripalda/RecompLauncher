@@ -1,0 +1,100 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const path = require('node:path');
+
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const constLine = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0].replace(/^const /, 'globalThis.');
+
+// Mario Kart World with v0.1.11 installed. The window read its releases while v0.1.11 was the
+// newest; then the core learns of v0.1.12 (a newer games list, or the update check) and its list
+// on disk has it, with its notes.
+const repo = 'adriadam10/mkw-recomp';
+const id = 'mkw-recomp';
+const older = [{ tag_name: 'v0.1.11', body: 'First race.' }];
+const newer = [{ tag_name: 'v0.1.12', body: 'Faster loading.' }, ...older];
+const listing = (tag) => ({ id, repo, tag, version: tag.slice(1) });
+
+// The production Updates tab, with the core's answers given by the test: get_releases reads
+// `disk.list` (or fails with `disk.error`), update_info answers with what's offered.
+function updatesTab() {
+  const disk = { list: older, error: null };
+  const S = {
+    rels: {}, updInfo: {}, jobs: {}, running: new Set(), view: 'game', arg: id, tab: 'updates', settings: {},
+    cat: { apps: [listing('v0.1.11')] }, library: { [id]: { id, repo, tag: 'v0.1.11' } }, updates: {},
+  };
+  const c = vm.createContext({
+    S, t: (x) => x, md: (x) => x, date: (x) => x || '',
+    refreshGame: () => {}, showTab: () => {}, window: {},
+    document: { body: { classList: { contains: () => false } } },
+    invoke: async (cmd) => {
+      if (cmd === 'update_info') return { offered: S.updates[id] || null, checked: S.cat.apps[0].tag, builds: disk.list.map((x) => x.tag_name) };
+      if (disk.error) throw disk.error;
+      return { data: disk.list };
+    },
+  });
+  vm.runInContext(['esc', 'relKey', 'viaPx', 'CHEV_D'].map(constLine).join('\n'), c);
+  const names = ['updatesTab', 'relsFor', 'relsKey', 'loadRels', 'askUpdInfo', 'relState', 'latestRel', 'storeTag', 'relPickOn', 'stableOnly', 'relChipsNeeded', 'relChips', 'shownRels', 'relDrawer', 'pinnedCard', 'newestForBuild'];
+  for (const name of names) vm.runInContext(fn(name), c);
+  const tab = async () => {
+    c.updatesTab(S.cat.apps[0], S.library[id]);
+    await (S.rels[repo] || {}).wait;
+    await new Promise((resolve) => setImmediate(resolve));
+    return c.updatesTab(S.cat.apps[0], S.library[id]);
+  };
+  return { S, disk, tab };
+}
+// The drawer of one release in the tab's HTML.
+const drawer = (html, tag) => html.split(/<div class="rel(?: open)?" data-key=/).find((x) => x.includes(`title="${tag}"`)) || '';
+
+test('a newer games list with a newer release shows that release and its notes', async () => {
+  const { S, disk, tab } = updatesTab();
+  await tab();
+  disk.list = newer;
+  S.cat = { apps: [listing('v0.1.12')] };
+  const html = await tab();
+  assert.match(drawer(html, 'v0.1.12'), /Faster loading\./);
+});
+
+test('an update the update check found shows in the tab with its notes', async () => {
+  const { S, disk, tab } = updatesTab();
+  await tab();
+  disk.list = newer;
+  S.updates[id] = 'v0.1.12';
+  const html = await tab();
+  assert.match(drawer(html, 'v0.1.12'), /Faster loading\./);
+});
+
+test('a list that changed on disk is read again', async () => {
+  const { S, disk, tab } = updatesTab();
+  await tab();
+  disk.list = newer;
+  S.relsFresh = { [repo]: 1 };
+  const html = await tab();
+  assert.match(drawer(html, 'v0.1.12'), /Faster loading\./);
+});
+
+test('once the update is installed, its release is marked installed and latest', async () => {
+  const { S, disk, tab } = updatesTab();
+  disk.list = newer;
+  S.cat = { apps: [listing('v0.1.12')] };
+  S.updates[id] = 'v0.1.12';
+  await tab();
+  S.library[id] = { ...S.library[id], tag: 'v0.1.12' };
+  delete S.updates[id];
+  const row = drawer(await tab(), 'v0.1.12');
+  assert.match(row, />Installed</);
+  assert.match(row, />Latest version</);
+});
+
+test('a list that can\'t be read keeps the releases it had and says so', async () => {
+  const { S, disk, tab } = updatesTab();
+  await tab();
+  disk.error = 'Can\'t reach GitHub right now.';
+  S.cat = { apps: [listing('v0.1.12')] };
+  const html = await tab();
+  assert.match(html, /Can&#39;t reach GitHub right now\./);
+  assert.match(drawer(html, 'v0.1.11'), /First race\./);
+});

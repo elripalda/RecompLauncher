@@ -30,7 +30,7 @@ function updatesTab(info) {
     document: { body: { classList: { contains: () => false } } },
     invoke: async (cmd) => (cmd === 'get_releases' ? { data: newer } : info()),
   });
-  for (const name of ['loadRels', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
+  for (const name of ['loadRels', 'relsKey', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
     if (app.includes(`function ${name}(`)) vm.runInContext(fn(name), c);
   }
   // relState and latestRel compare tags with relKey, a const rather than a function; vm keeps a
