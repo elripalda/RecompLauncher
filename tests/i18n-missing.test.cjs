@@ -52,6 +52,19 @@ test('both texts of t(on ? a : b) are looked for', (t) => {
   assert.deepEqual(lines(r), ["de: missing: 'Choose project…'"]);
 });
 
+test('an empty translation counts as missing', (t) => {
+  const r = checkTree(t, "t('Game');", { de: { Game: '' } });
+  if (r.error) return t.skip(`${PY} not found`);
+  assert.equal(r.status, 1);
+  assert.deepEqual(lines(r), ["de: missing: 'Game'"]);
+});
+
+test('a ternary among the values of tf() is not taken as a text', (t) => {
+  const r = checkTree(t, "tf('Save: {file}', { file: cloud ? 'cloud.sav' : 'local.sav' });", { de: { 'Save: {file}': 'Spielstand: {file}' } });
+  if (r.error) return t.skip(`${PY} not found`);
+  assert.equal(r.status, 0);
+});
+
 test('every language file has every text the launcher shows', (t) => {
   const r = runCheck(ROOT);
   if (r.error) return t.skip(`${PY} not found`);

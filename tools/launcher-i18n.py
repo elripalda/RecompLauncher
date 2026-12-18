@@ -47,8 +47,9 @@ def from_js(text, out, plural):
     for m in re.finditer(r'(?<![\w.$])tn\([^\n]*?,\s*' + LIT + r'\s*,\s*' + LIT + r'\s*\)', text):
         out.add(unquote(m.group(1)))
         out.add(unquote(m.group(2)))
-    # t(on ? 'One text' : 'Another'): both are shown, though neither comes first in the call.
-    for m in re.finditer(r'(?<![\w.$])(?:t|tf)\([^?()\n]*\?\s*' + LIT + r'\s*:\s*' + LIT, text):
+    # t(on ? 'One text' : 'Another'): both are shown, though neither comes first in the call. Only in
+    # the first argument: a ternary among tf()'s values picks a value, not a text.
+    for m in re.finditer(r'(?<![\w.$])(?:t|tf)\([^?()\n,{]*\?\s*' + LIT + r'\s*:\s*' + LIT, text):
         out.add(unquote(m.group(1)))
         out.add(unquote(m.group(2)))
 
@@ -153,14 +154,14 @@ def missing(code, d, eng):
 
     en-GB only lists the words spelled differently and reads the rest as English; fr-CA, es-419
     and pt-BR read what they don't have from fr, es and pt. A language without a file isn't
-    checked.
+    checked. An empty translation counts as missing: i18n.js shows the English for it.
     """
     base = BASE.get(code)
     if base == 'en' or not os.path.exists(os.path.join(UI, 'i18n', code + '.json')):
         return []
     if base:
         d = {**load(base), **d}
-    return [en for en in eng if en not in d]
+    return [en for en in eng if not d.get(en)]
 
 
 def check():
