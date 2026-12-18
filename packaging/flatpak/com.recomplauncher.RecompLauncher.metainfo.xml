@@ -61,6 +61,11 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.95.0-beta.2" date="2026-12-12">
+      <description>
+        <p>Big Picture gets its own Customization page with new Library views, Cover Flow layouts and a Screensaver, packs install and show as one game with their own art, the Android app gets the same looks, and many fixes.</p>
+      </description>
+    </release>
     <release version="0.95.0-beta.1" date="2026-12-02">
       <description>
         <p>RecompLauncher is now on Android, released together with Windows, Mac and Linux. A new look across the launcher, Recomp Achievements in open beta, Easy Setup that now comes from each game's developer, Linux and Mac builds from their own release, and many fixes.</p>

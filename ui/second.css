@@ -1,0 +1,95 @@
+/* The small second screen of a handheld that has two (the AYN Thor's lower screen, the Ayaneo Pocket
+   DS's). second.js builds the page and Android shows it there (SecondScreen.kt); this file goes into
+   that page, never into the launcher's own. Always dark, like Big Picture mode: the player's card,
+   Continue Playing, and their games as covers. Every list shows whole cards only: second.js sizes
+   them to the screen so none is cut off at an edge, and scrolling stops on whole rows. */
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#080c14;color:#F4F8FC;font:500 13px/1.35 Figtree,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+body.oled{background:#000}
+button{font:inherit;color:inherit;background:none;border:0;text-align:inherit;cursor:pointer}
+svg{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+#ss{height:100%;display:flex;flex-direction:column;gap:10px;padding:10px 12px 12px;background:radial-gradient(110% 70% at 0 0,rgba(52,242,232,.09),transparent 62%),radial-gradient(90% 70% at 100% 100%,rgba(108,124,255,.09),transparent 60%)}
+body.oled #ss{background:none}
+
+/* The top: which of the two pages, and the time. */
+.ss-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ss-tabs{display:flex;gap:3px;padding:3px;border-radius:999px;background:rgba(244,248,252,.06);border:1px solid rgba(244,248,252,.09)}
+.ss-tabs button{height:28px;padding:0 13px 0 11px;border-radius:999px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;color:#AEB9C9;transition:background .18s,color .18s}
+.ss-tabs button svg{width:15px;height:15px}
+.ss-tabs button.on{background:#F4F8FC;color:#0b1220}
+/* Each button takes a finger over 44 pixels tall, past what's drawn, without reaching the next. */
+.ss-tabs button,.ss-chips button,.ss-play{position:relative}
+.ss-tabs button::after,.ss-chips button::after,.ss-play::after{content:"";position:absolute}
+.ss-tabs button::after{inset:-10px -1px -6px}
+.ss-chips button::after{inset:-6px -3px -10px}
+.ss-play::after{inset:-7px}
+.ss-clock{flex:none;padding:7px 11px;border-radius:999px;background:rgba(244,248,252,.06);border:1px solid rgba(244,248,252,.09);font-weight:700;font-size:12.5px;line-height:14px;color:#C4CEDB;font-variant-numeric:tabular-nums}
+main{flex:1;min-height:0;position:relative}
+.ss-pane{position:absolute;inset:0;display:none;flex-direction:column;gap:10px}
+.ss-pane.on{display:flex}
+
+/* Home: the player's card and their numbers, then Continue Playing in the room left. */
+.ss-me{flex:none;border-radius:14px;overflow:hidden;border:1px solid rgba(244,248,252,.1);background:#0f1829}
+.ss-me .pf-hero-in{padding:10px 12px;gap:12px}
+.ss-me .pf-id{gap:5px}
+.ss-me .pf-name{gap:8px}
+.ss-me .pf-name b{font-size:17px;line-height:21px}
+.ss-me .pf-lvl{height:20px;padding:0 7px;font-size:11px}
+.ss-me .pf-meta{font-size:11px;line-height:15px;gap:2px 8px}
+.ss-me .pf-bar{height:5px}
+.ss-me .pf-prog-t{font-size:11px;line-height:14px}
+.ss-me .pf-prog-t span+span{display:none}
+.ss-st{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:rgba(8,13,22,.94);border-top:1px solid rgba(244,248,252,.08)}
+.ss-st div{min-width:0;padding:6px 4px 7px;display:grid;gap:1px;text-align:center}
+.ss-st div+div{border-left:1px solid rgba(244,248,252,.08)}
+.ss-st b{font:800 14px/17px Archivo,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-st span{font-size:10.5px;line-height:13px;color:#97A3B6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-guest{display:flex;align-items:center;gap:12px;padding:12px 14px;background:linear-gradient(135deg,#16233a,#0f1829)}
+.ss-guest>i{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:rgba(244,248,252,.08);border:2px solid rgba(244,248,252,.18);font:800 17px/1 Archivo,sans-serif;font-style:normal}
+.ss-guest>i svg{width:20px;height:20px}
+.ss-guest b{display:block;font:800 16px/20px Archivo,sans-serif;font-stretch:108%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-guest small{display:block;margin-top:2px;font-size:11.5px;color:#AEB9C9}
+.ss-guest span{min-width:0}
+.ss-sec{flex:1;min-height:0;display:flex;flex-direction:column;gap:7px}
+.ss-h{flex:none;font:800 14px/18px Archivo,sans-serif;font-stretch:108%}
+.ss-row{flex:1;min-height:0;display:grid;gap:8px;grid-auto-flow:column;grid-template-rows:repeat(var(--rows,1),var(--rh,1fr));grid-auto-columns:calc((100% - 8px) / 2);overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior:contain;scrollbar-width:none}
+.ss-row::-webkit-scrollbar,.ss-grid::-webkit-scrollbar{display:none}
+.ss-wide{position:relative;min-width:0;min-height:0;border-radius:12px;overflow:hidden;scroll-snap-align:start;background:#111a2b;border:1px solid rgba(244,248,252,.08);transition:transform .12s}
+.ss-wide>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ss-wide::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,8,14,0) 30%,rgba(5,8,14,.92))}
+.ss-wide .ft{position:absolute;left:0;right:0;bottom:0;z-index:1;display:flex;align-items:flex-end;gap:8px;padding:8px 9px 8px 10px}
+.ss-wide .nm{flex:1;min-width:0}
+.ss-wide b{display:block;font-weight:700;font-size:13px;line-height:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-wide small{display:block;font-size:11px;line-height:14px;color:#C4CEDB;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ss-play{flex:none;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:#F4F8FC;color:#0b1220;box-shadow:0 4px 14px rgba(0,0,0,.45)}
+.ss-play svg{width:13px;height:13px;fill:currentColor;stroke:none;margin-left:2px}
+.ss-wide.top,.ss-tile.top{border-color:#34F2E8;box-shadow:0 0 0 1px #34F2E8,0 0 18px rgba(52,242,232,.35)}
+.ss-empty{flex:1;display:grid;place-items:center;border-radius:12px;border:1px dashed rgba(244,248,252,.16);color:#97A3B6;font-size:12.5px;text-align:center;padding:12px}
+
+/* A wider screen (the Pocket DS): the card on the left, Continue Playing down the right. */
+@media (min-aspect-ratio:5/4){
+  #home{flex-direction:row}
+  .ss-me{width:42%;display:flex;flex-direction:column}
+  .ss-me .pf-hero{flex:1;display:flex}
+  .ss-me .pf-hero-in{flex:1;flex-direction:column;align-items:flex-start;justify-content:center;gap:10px}
+  .ss-me .pf-id{width:100%}
+  .ss-st{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ss-st div:nth-child(3){border-left:0}
+  .ss-st div:nth-child(n+3){border-top:1px solid rgba(244,248,252,.08)}
+  .ss-guest{flex-direction:column;justify-content:center;text-align:center}
+  .ss-row{grid-auto-flow:row;grid-template-rows:none;grid-template-columns:minmax(0,1fr);grid-auto-columns:auto;grid-auto-rows:var(--rh,30%);overflow-x:hidden;overflow-y:auto;scroll-snap-type:y mandatory}
+}
+
+/* Library: the player's games as covers, in the order picked. */
+.ss-chips{flex:none;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:6px 0 10px;margin:-6px 0 -10px}
+.ss-chips button{flex:none;height:28px;padding:0 12px;border-radius:999px;font-weight:700;font-size:12px;color:#C4CEDB;background:rgba(244,248,252,.06);border:1px solid rgba(244,248,252,.1)}
+.ss-chips button.on{background:#F4F8FC;color:#0b1220;border-color:#F4F8FC}
+.ss-grid{flex:1;min-height:0;display:grid;gap:8px;grid-template-columns:repeat(var(--cols,4),var(--cw,1fr));grid-auto-rows:var(--ch,120px);justify-content:center;overflow-y:auto;overflow-x:hidden;scroll-snap-type:y mandatory;overscroll-behavior:contain;scrollbar-width:none}
+.ss-tile{position:relative;border-radius:9px;overflow:hidden;scroll-snap-align:start;background:linear-gradient(160deg,#1a2740,#0f1829);border:1px solid rgba(244,248,252,.1);transition:transform .12s}
+.ss-tile>i{position:absolute;inset:0;display:flex;align-items:flex-end;padding:7px;font-style:normal;font-weight:700;font-size:11px;line-height:13px;color:#C4CEDB;overflow:hidden}
+.ss-tile>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ss-wide:active,.ss-tile:active{transform:scale(.96)}
+@media (min-aspect-ratio:5/4){
+  .ss-me .pf-meta{display:grid;gap:1px}
+  .ss-me .pf-meta i{display:none}
+}

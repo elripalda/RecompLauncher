@@ -85,6 +85,16 @@ For raw copies, put the file name after
      (`folders.mods`), add an `actions` button that opens it:
      `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
      where mods go. In DEVELOPERS.md: "`folders`, `actions` and `exit_codes`".
+   - **Its mod stores: `mods`.** When the game has a community on Thunderstore or a page on
+     GameBanana, and reads mods one of the ways DEVELOPERS.md lists, name them in `mods`. That gives
+     its page a Mods tab. In DEVELOPERS.md: "`mods`".
+   - **Several games, or one game for several consoles: `games`.** A release that plays more
+     than one game lists each in `games`, with the `args` that start it straight into that game.
+     When it's the same game from different consoles' copies, it's one game in editions: every
+     entry gets a `console`, and the others name the first one in `edition_of`. Keep the ids
+     recomplauncher.com already shows for the release's games: installs, saves and play time
+     follow them, so a new id is a new game to every player. In DEVELOPERS.md: "`games`: several
+     games, or one game for several consoles".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.

@@ -15,7 +15,7 @@ use sdl3_sys::everything as sdl;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{c_char, CStr, CString};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI16, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI16, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
@@ -33,6 +33,8 @@ pub static CONNECTED: Mutex<Vec<Pad>> = Mutex::new(Vec::new());
 enum Ev {
     Down(&'static str, &'static str),
     Up(&'static str),
+    /// SDL had its first look, or is opening a controller, opened one or let one go (see `Told`).
+    Pads,
 }
 
 /// Valve: the Steam Controller and the Steam Deck. SDL reads a Steam Controller itself; the
@@ -167,11 +169,49 @@ impl HeldOver {
                 self.down.remove(n);
                 self.stale.remove(n);
             }
+            Ev::Pads => {}
         }
     }
 
     fn stale(&self, name: &str) -> bool {
         self.stale.contains(name)
+    }
+}
+
+/// Holding Menu (Options) for a second and letting go, on the launcher's own window, switches
+/// between the desktop view and Big Picture mode (`menu-hold`). A tap does nothing, so a controller
+/// can't flip the view by accident. It's decided as Menu is let go, not while it's held: some
+/// controllers turn off when Start is held for 3 seconds (8BitDo's, issue #1177), so a longer hold
+/// isn't a switch, and a controller turning off lets go of its buttons as it goes.
+#[derive(Default)]
+struct MenuHold(Option<(std::time::Instant, &'static str)>);
+
+impl MenuHold {
+    /// Shorter is a tap.
+    const SHORTEST: std::time::Duration = std::time::Duration::from_millis(900);
+    /// This long or longer is something else, such as turning the controller off.
+    const LONGEST: std::time::Duration = std::time::Duration::from_millis(2500);
+
+    /// Menu went down, on a controller of this kind. A press the launcher's window doesn't get (a
+    /// game has the controller) isn't a hold, even let go of once the game has closed.
+    fn down(&mut self, at: std::time::Instant, kind: &'static str, window_gets_it: bool) {
+        self.0 = window_gets_it.then_some((at, kind));
+    }
+
+    /// The press no longer counts as a hold (View pressed with it, or it went stale).
+    fn cancel(&mut self) {
+        self.0 = None;
+    }
+
+    fn held(&self) -> bool {
+        self.0.is_some()
+    }
+
+    /// Menu was let go: the controller's kind, if that was a hold that switches the view.
+    fn up(&mut self, at: std::time::Instant) -> Option<&'static str> {
+        let (since, kind) = self.0.take()?;
+        let held = at.saturating_duration_since(since);
+        (held > Self::SHORTEST && held < Self::LONGEST).then_some(kind)
     }
 }
 
@@ -195,6 +235,7 @@ fn list(open: &HashMap<sdl::SDL_JoystickID, Open>) {
     let mut c = CONNECTED.lock().unwrap();
     c.clear();
     c.extend(ids.iter().map(|id| Pad { name: open[id].name.clone(), kind: open[id].kind }));
+    OPEN.store(open.len(), Ordering::Relaxed);
 }
 
 /// Start SDL for controllers, on the thread that will make every SDL call from now on.
@@ -282,9 +323,15 @@ impl Reader {
                     if open.contains_key(&id) {
                         continue;
                     }
+                    // Counted (and the window told) before it's opened: opening it is what starts
+                    // a Switch controller sending (see `core_reads`).
+                    OPEN.store(open.len() + 1, Ordering::Relaxed);
+                    let _ = tx.send(Ev::Pads);
                     // SAFETY: the id is one SDL just announced; a null pad is skipped.
                     let pad = unsafe { sdl::SDL_OpenGamepad(id) };
                     if pad.is_null() {
+                        OPEN.store(open.len(), Ordering::Relaxed);
+                        let _ = tx.send(Ev::Pads);
                         continue;
                     }
                     let name = unsafe { sdl::SDL_GetGamepadName(pad) };
@@ -300,6 +347,7 @@ impl Reader {
                         // A controller that's gone isn't tilting anything.
                         RIGHT_STICK.iter().for_each(|v| v.store(0, Ordering::Relaxed));
                         list(open);
+                        let _ = tx.send(Ev::Pads);
                     }
                 }
                 sdl::SDL_EVENT_GAMEPAD_BUTTON_DOWN | sdl::SDL_EVENT_GAMEPAD_BUTTON_UP => {
@@ -337,14 +385,19 @@ fn read_sdl(tx: Sender<Ev>, mappings: PathBuf) {
         let mut reader = Reader::default();
         while !STOP.load(Ordering::Relaxed) {
             reader.poll(&tx);
+            // The controllers plugged in when SDL started are open now (see `core_reads`).
+            if !LOOKED.swap(true, Ordering::Relaxed) {
+                let _ = tx.send(Ev::Pads);
+            }
             // During a game the quick menu and the screenshot combo only wait for their buttons: a
             // check every 25 ms is plenty, and leaves the processor to the game. Not slower, even
             // with the quick menu off: SDL reads a controller's state when it's asked, so a quick
             // tap between two checks would be missed.
             let playing = PLAYING.load(Ordering::Relaxed);
-            std::thread::sleep(std::time::Duration::from_millis(if idle() { 60 } else if playing && !FOCUSED.load(Ordering::Relaxed) { 25 } else { 10 }));
+            std::thread::sleep(pause(reader.open.is_empty(), FOCUSED.load(Ordering::Relaxed), playing));
         }
         READY.store(false, Ordering::Relaxed);
+        LOOKED.store(false, Ordering::Relaxed);
         reader.close();
         // SAFETY: the last SDL call, on SDL's thread.
         unsafe { sdl::SDL_Quit() };
@@ -361,8 +414,8 @@ static RUNNING: AtomicBool = AtomicBool::new(false);
 /// SDL started and is reading controllers.
 static READY: AtomicBool = AtomicBool::new(false);
 /// The right stick's last position (SDL's -32768..32767, Y positive downwards), for Big Picture's
-/// box tilt: on Windows the window can't ask for its own controllers without upsetting them
-/// (see `window_stays_off`).
+/// box tilt: on Windows the window can't ask for its own controllers without upsetting them, and
+/// on Linux it has none of its own (see `window_stays_off`).
 static RIGHT_STICK: [AtomicI16; 2] = [AtomicI16::new(0), AtomicI16::new(0)];
 
 fn keep_right_stick(axis: sdl::SDL_GamepadAxis, value: i16) {
@@ -382,11 +435,19 @@ pub fn right_stick() -> [f32; 2] {
 
 /// Whether the window must leave controllers to the launcher, waiting a moment if SDL is still
 /// starting. On Windows, while SDL reads them, the window must not ask for gamepads
-/// (navigator.getGamepads): that starts WebView2's own controller reading, raw input beside
-/// SDL's XInput, and that pair switches off a controller reconnecting through the Xbox Wireless
-/// Adapter (issue #496). Elsewhere the window's reading does no harm and stays as the fallback
-/// for a controller SDL doesn't open.
+/// (navigator.getGamepads) or listen for them (gamepadconnected, which the window does only on
+/// Android): either starts WebView2's own controller reading, Windows.Gaming.Input in its browser
+/// process. That keeps hold of an Xbox controller that turned off, and a controller reconnecting
+/// through the Xbox Wireless Adapter then switches itself off again (issues #496, #1036).
+/// Elsewhere the window's reading does no harm and stays as the fallback for a controller SDL
+/// doesn't open.
 pub fn window_stays_off() -> bool {
+    // Linux has no window reading to fall back on once WebKitGTK's own is off (see webkit_pads):
+    // everything comes from the launcher there, the right stick for Big Picture's box tilt too.
+    #[cfg(target_os = "linux")]
+    if crate::webkit_pads::off() {
+        return true;
+    }
     if !cfg!(windows) {
         return false;
     }
@@ -409,6 +470,52 @@ pub fn stop() {
     }
 }
 
+/// How many controllers SDL has open, or is opening (`Reader::poll`).
+static OPEN: AtomicUsize = AtomicUsize::new(0);
+/// SDL has opened the controllers that were plugged in when it started.
+static LOOKED: AtomicBool = AtomicBool::new(false);
+
+/// Whether SDL reads a controller now, waiting a moment if it's still starting. Everywhere but
+/// Windows (where the window stays out while SDL runs, see `window_stays_off`), the window leaves
+/// controllers to the launcher while SDL has one open, and reads them itself only while SDL has
+/// none (one SDL doesn't know, or SDL not running). The web view's own reading knows far fewer
+/// controllers than SDL and guesses at the buttons of one it has no layout for (WebKitGTK puts each
+/// button it doesn't know on a standard one by its number). On Linux a Switch Pro controller on a
+/// cable can be one of those, and where the kernel's generic driver has it (no hid-nintendo), that
+/// driver misreads the reports SDL starts it sending: buttons flick on and off by themselves, and
+/// the window, reading it too, went through the side menu on its own. The window hears whenever
+/// it must leave controllers to SDL or may read them again (`pads-window-off`, see `Told`), and is
+/// told before SDL opens a controller, since opening it is what starts a Switch controller sending.
+pub fn core_reads() -> bool {
+    let t = std::time::Instant::now();
+    while RUNNING.load(Ordering::Relaxed) && !LOOKED.load(Ordering::Relaxed) && t.elapsed() < std::time::Duration::from_secs(3) {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    OPEN.load(Ordering::Relaxed) > 0
+}
+
+/// What the window was last told (`pads-window-off`), so it's told again only when that changes.
+#[derive(Default)]
+struct Told(Option<bool>);
+
+impl Told {
+    /// Whether the window must leave controllers to SDL now, if it hasn't heard it yet: once SDL
+    /// has had its first look, with `open` controllers open. On Windows that's for as long as SDL
+    /// runs (see `window_stays_off`), so the window is out even if SDL took too long to start for
+    /// the window's first question; elsewhere while SDL has one open (see `core_reads`).
+    fn news(&mut self, looked: bool, open: usize) -> Option<bool> {
+        if !looked {
+            return None;
+        }
+        let off = cfg!(windows) || open > 0;
+        if self.0 == Some(off) {
+            return None;
+        }
+        self.0 = Some(off);
+        Some(off)
+    }
+}
+
 /// Start reading controllers. One place decides where each press goes.
 pub fn start(app: AppHandle) {
     let (tx, rx) = channel::<Ev>();
@@ -420,26 +527,23 @@ pub fn start(app: AppHandle) {
         // Xbox Game Bar keep the Guide button and View + Menu for themselves.
         let mut view_since: Option<Instant> = None;
         let mut view_used = false;
-        // Holding Menu (Options) for a second, on the launcher's own window, switches to TV mode.
-        // A tap does nothing, so a controller can't flip the launcher into TV mode by accident.
-        let mut menu_since: Option<(Instant, &'static str)> = None;
+        let mut menu = MenuHold::default();
         let mut last_dir = Instant::now();
         let mut last_name = "";
         // A direction held down repeats, like a keyboard: after 0.4 s, then every 0.12 s.
         let mut held: Option<(&'static str, &'static str, Instant, Instant)> = None;
         let mut held_over = HeldOver::default();
+        let mut told = Told::default();
         loop {
             let got = rx.recv_timeout(Duration::from_millis(30));
             held_over.focus(FOCUSED.load(Ordering::Relaxed));
+            // Menu held as the window got focus back (from a game) isn't a hold here.
+            if menu.held() && waits_for_release(&app, &held_over, "menu") {
+                menu.cancel();
+            }
             let ev = match got {
                 Ok(ev) => ev,
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-                    if let Some((t, k)) = menu_since {
-                        if t.elapsed() > Duration::from_millis(900) && !waits_for_release(&app, &held_over, "menu") {
-                            menu_since = None;
-                            send(&app, "menu-hold", k);
-                        }
-                    }
                     if let Some(t) = view_since {
                         if !view_used && t.elapsed() > Duration::from_millis(700) {
                             view_used = true;
@@ -459,6 +563,13 @@ pub fn start(app: AppHandle) {
                 }
                 Err(_) => return,
             };
+            if ev == Ev::Pads {
+                // The window hears whenever it must leave controllers to SDL or may read them again.
+                if let Some(off) = told.news(LOOKED.load(Ordering::Relaxed), OPEN.load(Ordering::Relaxed)) {
+                    let _ = app.emit_to("main", "pads-window-off", off);
+                }
+                continue;
+            }
             held_over.saw(&ev);
             let stale = matches!(ev, Ev::Down(n, _) if waits_for_release(&app, &held_over, n));
             if stale {
@@ -472,7 +583,9 @@ pub fn start(app: AppHandle) {
                 }
                 Ev::Up(n) => {
                     if n == "menu" {
-                        menu_since = None;
+                        if let Some(k) = menu.up(Instant::now()) {
+                            send(&app, "menu-hold", k);
+                        }
                     }
                     if held.map(|h| h.0 == n).unwrap_or(false) {
                         held = None;
@@ -480,13 +593,14 @@ pub fn start(app: AppHandle) {
                     continue;
                 }
                 Ev::Down(n, k) => (n, k),
+                Ev::Pads => continue,
             };
             // Menu with View held is a chord other programs use, not a hold.
             if name == "menu" && !view_held {
-                menu_since = Some((Instant::now(), kind));
+                menu.down(Instant::now(), kind, window_gets(&app));
             }
             if name == "view" {
-                menu_since = None;
+                menu.cancel();
                 view_held = true;
                 view_since = Some(Instant::now());
                 view_used = false;
@@ -523,6 +637,11 @@ pub fn start(app: AppHandle) {
 /// menu isn't that window: it takes every press as it always has.
 fn waits_for_release(app: &AppHandle, held_over: &HeldOver, name: &str) -> bool {
     held_over.stale(name) && !app.state::<App>().overlay_open.load(Ordering::Relaxed)
+}
+
+/// Whether a press now goes to the launcher's own window (see `send`).
+fn window_gets(app: &AppHandle) -> bool {
+    !app.state::<App>().overlay_open.load(Ordering::Relaxed) && main_window_takes(FOCUSED.load(Ordering::Relaxed), PLAYING.load(Ordering::Relaxed), CAME_BACK.load(Ordering::Relaxed))
 }
 
 /// The quick menu gets the controller while it's up, focused or not (Windows may not let it take
@@ -571,8 +690,21 @@ pub static STICK: AtomicBool = AtomicBool::new(true);
 /// The player wants the quick menu over games (Settings, While Playing).
 pub static QUICK_MENU: AtomicBool = AtomicBool::new(true);
 
-fn idle() -> bool {
-    !FOCUSED.load(Ordering::Relaxed) && !PLAYING.load(Ordering::Relaxed)
+/// How long SDL's thread rests between two checks (see `read_sdl`).
+fn pause(none_open: bool, focused: bool, playing: bool) -> std::time::Duration {
+    // With no controller connected there's nothing to read: SDL only has to notice one being
+    // plugged in, and four checks a second do that. Checking every 10 ms kept a core 1% busy for
+    // as long as the launcher was open, for every player without a controller.
+    if none_open {
+        return std::time::Duration::from_millis(250);
+    }
+    if !focused && !playing {
+        return std::time::Duration::from_millis(60);
+    }
+    if playing && !focused {
+        return std::time::Duration::from_millis(25);
+    }
+    std::time::Duration::from_millis(10)
 }
 
 pub fn connected() -> Vec<Pad> {
@@ -704,6 +836,9 @@ mod tests {
         let (xid, x) = attach(0x045E, 0x02EA);
         r.poll(&tx);
         assert_eq!(connected().iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["xbox"]);
+        // SDL reads a controller: the window leaves them to it, told as it's opened (see core_reads).
+        assert_eq!(OPEN.load(Ordering::Relaxed), 1);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Pads]);
         press(x, B::SOUTH, true);
         press(x, B::BACK, true);
         r.poll(&tx);
@@ -724,6 +859,8 @@ mod tests {
         let (nid, n) = attach(0x057E, 0x2009);
         r.poll(&tx);
         assert!(connected().iter().any(|p| p.kind == "nintendo"), "{:?}", connected());
+        assert_eq!(OPEN.load(Ordering::Relaxed), 2);
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Pads]);
         press(n, B::EAST, true);
         r.poll(&tx);
         press(n, B::SOUTH, true);
@@ -739,9 +876,13 @@ mod tests {
         r.poll(&tx);
         assert_eq!(connected().iter().map(|p| p.kind).collect::<Vec<_>>(), vec!["nintendo"]);
         assert_eq!(right_stick(), [0.0, 0.0]);
+        assert_eq!(OPEN.load(Ordering::Relaxed), 1);
+        // What it held is let go, and the router hears it's gone.
+        assert_eq!(rx.try_iter().collect::<Vec<_>>(), vec![Ev::Up("right"), Ev::Up("view"), Ev::Pads]);
         // Closing the launcher closes the rest.
         r.close();
         assert!(connected().is_empty(), "{:?}", connected());
+        assert_eq!(OPEN.load(Ordering::Relaxed), 0);
         unsafe {
             sdl::SDL_CloseJoystick(n);
             assert!(sdl::SDL_DetachVirtualJoystick(nid));
@@ -750,11 +891,55 @@ mod tests {
     }
 
     /// Only Windows has the Xbox Wireless Adapter trouble (#496): elsewhere the window keeps
-    /// its own controller reading as the fallback.
+    /// its own controller reading as the fallback, unless it has none (Linux, once the window is
+    /// made: see webkit_pads; no window is made here).
     #[test]
     #[cfg(not(windows))]
     fn the_window_reads_controllers_outside_windows() {
         assert!(!window_stays_off());
+    }
+
+    /// The window hears whether to leave controllers to SDL once SDL has had its first look, and
+    /// again only when that changes.
+    #[test]
+    fn the_window_hears_when_sdl_starts_or_stops_reading_a_controller() {
+        let mut t = Told::default();
+        // Still starting: the window waits for the core's answer instead.
+        assert_eq!(t.news(false, 0), None);
+        assert_eq!(t.news(false, 1), None);
+        assert_eq!(t.news(true, 1), Some(true));
+        assert_eq!(t.news(true, 1), None);
+        // A second controller changes nothing for the window.
+        assert_eq!(t.news(true, 2), None);
+        // SDL let the last one go: elsewhere the window reads them again; on Windows it stays out
+        // while SDL runs.
+        assert_eq!(t.news(true, 0), if cfg!(windows) { None } else { Some(false) });
+        assert_eq!(t.news(true, 0), None);
+        assert_eq!(t.news(true, 1), if cfg!(windows) { None } else { Some(true) });
+        let mut t = Told::default();
+        // Nothing plugged in at the start: elsewhere the window reads them itself; on Windows it
+        // stays out all the same.
+        assert_eq!(t.news(true, 0), Some(cfg!(windows)));
+    }
+
+    #[test]
+    fn with_no_controller_connected_sdl_only_looks_for_one_four_times_a_second() {
+        assert_eq!(pause(true, true, false), std::time::Duration::from_millis(250));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_10_ms_while_the_launcher_has_focus() {
+        assert_eq!(pause(false, true, false), std::time::Duration::from_millis(10));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_25_ms_while_a_game_has_focus() {
+        assert_eq!(pause(false, false, true), std::time::Duration::from_millis(25));
+    }
+
+    #[test]
+    fn a_connected_controller_is_read_every_60_ms_while_the_launcher_waits_in_the_background() {
+        assert_eq!(pause(false, false, false), std::time::Duration::from_millis(60));
     }
 
     #[test]
@@ -804,5 +989,43 @@ mod tests {
         assert!(a.moved(A::RIGHT_TRIGGER, 0).is_empty());
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 32767), vec![(true, "rt")]);
         assert_eq!(a.moved(A::RIGHT_TRIGGER, 0), vec![(false, "rt")]);
+    }
+
+    /// Issue #1177: holding Start for 3 seconds turns an 8BitDo controller off; it mustn't switch
+    /// the view on the way.
+    #[test]
+    fn menu_switches_the_view_when_let_go_after_a_second_or_two() {
+        use std::time::{Duration, Instant};
+        let t = Instant::now();
+        let after = |ms| t + Duration::from_millis(ms);
+        let mut m = MenuHold::default();
+        // Held a second and let go: a switch, for the controller it came from.
+        m.down(t, "ps", true);
+        assert!(m.held());
+        assert_eq!(m.up(after(1000)), Some("ps"));
+        assert!(!m.held());
+        // A tap.
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(300)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(900)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(2499)), Some("xbox"));
+        // Held to turn the controller off: it lets go of Start as it goes, 3 seconds in.
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(3000)), None);
+        m.down(t, "xbox", true);
+        assert_eq!(m.up(after(2500)), None);
+        // View pressed with it, or the window got focus back during it.
+        m.down(t, "xbox", true);
+        m.cancel();
+        assert!(!m.held());
+        assert_eq!(m.up(after(1200)), None);
+        // A release with no press before it.
+        assert_eq!(m.up(after(1200)), None);
+        // Pressed while a game had the controller, let go of once it closed.
+        m.down(t, "xbox", false);
+        assert!(!m.held());
+        assert_eq!(m.up(after(1500)), None);
     }
 }

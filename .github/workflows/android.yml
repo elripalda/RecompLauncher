@@ -1,21 +1,29 @@
 name: Android
 
-# Builds the Android test app (an APK for arm64 phones, handhelds and TVs). It runs when the
-# Android parts change, or by hand. The APK is kept for a week (time to put it on a phone): it's a test build.
+# Builds the Android test app (an APK for arm64 phones, handhelds and TVs) and opens it on an
+# emulator. It runs for every change to code the Android app is built from, not only the Android
+# files: the Rust core (src-tauri/src) and the page (ui/) are shared with Windows, Linux and Mac, so a
+# change made for a PC can break the Android app, and this is where that shows before a beta. Files
+# only the PC builds use (installers, Linux and Mac setup) don't start it. Also runs by hand. The APK
+# is kept for a week (time to put it on a phone): it's a test build.
 
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - .github/workflows/android.yml
-      - src-tauri/gen/android/**
-      - src-tauri/src/mobile.rs
-      - src-tauri/src/android.rs
-      - ui/phone.*
-      - ui/droid.js
-      - src-tauri/src/*_mobile.rs
       - .github/scripts/android-smoke.sh
       - .github/scripts/maven-mirror.gradle
+      - src-tauri/gen/android/**
+      - src-tauri/src/**
+      - src-tauri/build.rs
+      - src-tauri/Cargo.toml
+      - src-tauri/Cargo.lock
+      - src-tauri/tauri.conf.json
+      - src-tauri/capabilities/**
+      - ui/**
+      - package.json
+      - package-lock.json
 
 permissions:
   contents: read

@@ -1,31 +1,8 @@
-//! Boot profiles: how each recomp in the catalog starts, worked out from its release and its
-//! README and kept in the catalog as `"boot": {...}`, so the launcher doesn't have to guess.
-//!
-//! - `start`: the program to start, as a path in the release (its own launcher when it has one).
-//! - `console`: the program asks questions in its text window, so its output isn't captured.
-//! - `files`: where the player's copy goes. `flag` and `folder` become an easy setup
-//!   (profile::from_boot); the rest the game asks for itself.
-//! - `player_note`: something the player has to do by hand, shown on the game's page.
+//! Small helpers for starting a game's program: making it runnable, comparing versions, telling a
+//! Windows build. The catalog's old-style `"boot"` profiles are gone (one road: a game's setup is
+//! the project's recomplauncher.json, or our profile pinned to its release).
 
-use serde::Deserialize;
-use serde_json::Value;
-use std::path::{Path, PathBuf};
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct Boot {
-    #[serde(default)]
-    pub kind: String,
-    #[serde(default)]
-    pub start: Option<String>,
-    /// The program a Linux or Mac build starts with, when it isn't `start` (build/witch-time beside
-    /// build/witch-time.exe, play.sh beside play.bat).
-    #[serde(default)]
-    pub start_linux: Option<String>,
-    #[serde(default)]
-    pub start_macos: Option<String>,
-    #[serde(default)]
-    pub console: bool,
-}
+use std::path::Path;
 
 /// A program or script on Linux or a Mac: allowed to run.
 pub fn runnable(p: &Path) {
@@ -43,34 +20,6 @@ pub fn runnable(p: &Path) {
     let _ = p;
 }
 
-/// The start a boot profile's JSON names for this system, then its plain one: the programs to try,
-/// first one there wins.
-pub fn starts(b: &Value) -> Vec<String> {
-    let s = |k: &str| b.get(k).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty()).map(String::from);
-    let own = if cfg!(target_os = "linux") { s("start_linux") } else if cfg!(target_os = "macos") { s("start_macos") } else { None };
-    own.into_iter().chain(s("start")).collect()
-}
-
-/// A path from the profile, safe inside the game's folder: relative, no `..`.
-fn rel(p: &str) -> Option<PathBuf> {
-    let p = p.trim().replace('\\', "/");
-    if p.is_empty() || p.starts_with('/') || p.contains(':') || p.split('/').any(|c| c == "..") {
-        return None;
-    }
-    Some(PathBuf::from(p))
-}
-
-/// What this launcher can do with a store profile, by name: a catalog profile's `"requires"` lists
-/// the ones it uses, and `fit` leaves out what this launcher doesn't have. The store sends one
-/// catalog to every launcher version; a developer's manifest ships in its own release and never
-/// needs this (it isn't in the developer SDK).
-pub const FEATURES: &[&str] = &[
-    "start", "start.linux", "start.macos", "console", "player_note", "needs", "exit_codes",
-    "files.folder", "files.flag", "files.env", "files.accepts", "files.contains", "files.sha256", "files.update",
-    "settings.toml", "settings.ini", "settings.json", "settings.args", "settings.choices", "settings.slider", "settings.bindings", "settings.groups",
-];
-
-
 /// A version as numbers to compare: 0.90.0-beta.27 -> [0, 90, 0, 27] (a release with no beta part
 /// counts after its betas).
 pub(crate) fn ver_key(v: &str) -> Vec<u64> {
@@ -82,124 +31,9 @@ pub(crate) fn ver_key(v: &str) -> Vec<u64> {
     k
 }
 
-/// A profile as this launcher can use it: parts that need something it doesn't have (an entry in
-/// `"requires"` it doesn't know, or a `"min"` version newer than this one) are left out, so the
-/// game still installs and plays the normal way. Never fails on what it doesn't understand.
-pub fn fit(b: &mut Value) {
-    let Some(o) = b.as_object_mut() else { return };
-    let mut drop: Vec<&str> = vec![];
-    if let Some(min) = o.get("min").and_then(Value::as_str) {
-        if ver_key(min) > ver_key(env!("CARGO_PKG_VERSION")) {
-            drop.extend(["files", "settings"]);
-        }
-    }
-    // A whole group by its name ("files", "settings") is known when the launcher has it at all.
-    let known = |f: &str| FEATURES.contains(&f) || matches!(f, "files" | "settings");
-    let unknown: Vec<String> = o.get("requires").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).filter(|f| !known(f)).map(String::from).collect()).unwrap_or_default();
-    for f in &unknown {
-        match f.split('.').next().unwrap_or("") {
-            "files" => drop.push("files"),
-            "settings" => drop.push("settings"),
-            // Something about how it starts: its copy too, the start stays.
-            _ => drop.extend(["files", "settings"]),
-        }
-    }
-    for k in drop {
-        o.remove(k);
-    }
-}
-
-/// Called with each catalog as it's read: each profile fitted to what this launcher can do.
-pub fn from_catalog(cat: &mut Value) {
-    if let Some(apps) = cat.get_mut("apps").and_then(Value::as_array_mut) {
-        for a in apps {
-            if let Some(b) = a.get_mut("boot").filter(|b| b.is_object()) {
-                fit(b);
-            }
-        }
-    }
-}
-
-/// A catalog entry's old-style boot profile as JSON, fitted to this launcher. The catalog is the
-/// only source: the launcher carries no profiles of its own.
-pub fn raw(entry: &Value) -> Option<Value> {
-    let mut b = entry.get("boot").filter(|b| b.is_object())?.clone();
-    fit(&mut b);
-    Some(b)
-}
-
-/// A short fingerprint of a game's profile as it's used, so the site can tell which version of a
-/// profile a report is about (and the launcher, when it changed).
-pub fn hash_of(entry: &Value) -> String {
-    use sha2::Digest;
-    match raw(entry) {
-        Some(b) => hex::encode(sha2::Sha256::digest(b.to_string().as_bytes()))[..12].to_string(),
-        None => String::new(),
-    }
-}
-
-/// What the catalog's profile says a game's exit code means (`"exit_codes": {"70": "…"}`, the
-/// same as a recomplauncher.json's): a sentence for the crash window, or "ok" for a normal quit.
-/// The code as Windows shows it (unsigned) or signed both count.
-pub fn exit_says(entry: &Value, code: i32) -> Option<String> {
-    let b = raw(entry)?;
-    let m = b.get("exit_codes")?.as_object()?;
-    [(code as u32).to_string(), code.to_string(), format!("0x{:08X}", code as u32), format!("0x{:08x}", code as u32)]
-        .iter()
-        .find_map(|k| m.get(k).and_then(Value::as_str))
-        .map(|t| t.trim().chars().take(400).collect::<String>())
-        .filter(|t| !t.is_empty())
-}
-
-/// The fingerprint of only how a game starts (its program and kind): a change there picks
-/// the program again on the next Play. A new note or setting doesn't.
-pub fn start_hash_of(entry: &Value) -> String {
-    use sha2::Digest;
-    let Some(b) = raw(entry) else { return String::new() };
-    let part: serde_json::Map<String, Value> = ["kind", "start", "start_linux", "start_macos", "start_is"]
-        .iter()
-        .filter_map(|k| b.get(*k).map(|v| (k.to_string(), v.clone())))
-        .collect();
-    hex::encode(sha2::Sha256::digest(Value::Object(part).to_string().as_bytes()))[..12].to_string()
-}
-
-impl Boot {
-    pub fn from_entry(entry: &Value) -> Option<Boot> {
-        raw(entry).and_then(|b| serde_json::from_value(b).ok())
-    }
-
-    /// This system's own start, when the profile names one.
-    fn start_here(&self) -> Option<&str> {
-        if cfg!(target_os = "linux") {
-            self.start_linux.as_deref()
-        } else if cfg!(target_os = "macos") {
-            self.start_macos.as_deref()
-        } else {
-            None
-        }
-    }
-
-    /// The program to start, when it's there in this folder: this system's own first (made
-    /// runnable, since a zip doesn't always keep that), then `start`.
-    pub fn start_in(&self, dir: &Path) -> Option<PathBuf> {
-        if let Some(p) = self.start_here().and_then(rel).filter(|p| dir.join(p).is_file()) {
-            runnable(&dir.join(&p));
-            return Some(p);
-        }
-        self.start.as_deref().and_then(rel).filter(|p| dir.join(p).is_file())
-    }
-}
-
 /// The installed build is a Windows one (on Windows, or through Proton).
 pub fn windows_build(proton: bool) -> bool {
     cfg!(windows) || proton
-}
-
-/// A game's boot profile, from the catalog the launcher last loaded.
-pub fn of(dir: &Path, id: &str) -> Option<Boot> {
-    let cat: Value = std::fs::read(dir.join("cache/pc-catalog.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())?;
-    let cat = crate::catalog::with_mine(dir, cat);
-    Boot::from_entry(crate::catalog::app(&cat, id)?)
 }
 
 #[cfg(test)]
@@ -207,97 +41,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn exit_codes_come_from_the_catalog() {
-        let e = serde_json::json!({"id": "totk", "boot": {"start": "totk.exe", "exit_codes": {"70": "The game stopped on an error.", "3221226356": "Heap.", "0": "ok"}}});
-        assert_eq!(exit_says(&e, 70).as_deref(), Some("The game stopped on an error."));
-        assert_eq!(exit_says(&e, -1073740940).as_deref(), Some("Heap."));
-        assert_eq!(exit_says(&e, 5), None);
-    }
-
-    #[test]
-    fn profiles_drop_what_this_launcher_cant_do() {
-        let mut b = serde_json::json!({"start": "game.exe", "files": {"how": "folder"}, "settings": {"config": []}, "requires": ["files.folder", "settings.toml"]});
-        fit(&mut b);
-        assert!(b.get("files").is_some() && b.get("settings").is_some());
-        let mut b = serde_json::json!({"start": "game.exe", "files": {"how": "folder"}, "settings": {"config": []}, "requires": ["files", "settings"]});
-        fit(&mut b);
-        assert!(b.get("files").is_some() && b.get("settings").is_some());
-        let mut b = serde_json::json!({"start": "game.exe", "files": {"how": "folder"}, "settings": {"config": []}, "requires": ["files.hologram"]});
-        fit(&mut b);
-        assert!(b.get("files").is_none() && b.get("settings").is_some() && b["start"] == "game.exe");
-        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "requires": ["teleport"]});
-        fit(&mut b);
-        assert!(b.get("files").is_none() && b["start"] == "game.exe");
-        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "min": "9.0.0"});
-        fit(&mut b);
-        assert!(b.get("files").is_none());
-        let mut b = serde_json::json!({"start": "game.exe", "files": {}, "min": "0.90.0-beta.20"});
-        fit(&mut b);
-        assert!(b.get("files").is_some());
+    fn versions_compare_with_betas_before_their_release() {
         assert!(ver_key("0.90.0-beta.27") > ver_key("0.90.0-beta.26") && ver_key("0.90.0") > ver_key("0.90.0-beta.40"));
-        let mut odd = serde_json::json!({"requires": "not a list", "min": 5});
-        fit(&mut odd);
+        assert!(ver_key("v1.2") == ver_key("1.2.0") && ver_key("0.95.0-beta.1") > ver_key("0.90.0"));
     }
 
     #[test]
-    fn reads_boot_profiles() {
-        let e: Value = serde_json::from_str(r#"{"id":"x","boot":{"kind":"portable","start":"../evil.exe","console":true,"files":{"how":"self"}}}"#).unwrap();
-        let b = Boot::from_entry(&e).unwrap();
-        assert!(b.console);
-        assert!(b.start_in(Path::new("/tmp")).is_none());
-        // The launcher carries no profiles of its own: an entry without one has none.
-        assert!(Boot::from_entry(&serde_json::json!({"id": "tenkaichi3decomp"})).is_none());
-        assert!(rel("C:/x.exe").is_none() && rel("a/../b").is_none() && rel("bin\\Game.exe") == Some(PathBuf::from("bin/Game.exe")));
-    }
-
-    #[test]
-    fn metroid_prime_gets_its_disc_by_env() {
-        let e: Value = serde_json::from_str(r#"{"id":"metroidprimeport","boot":{"kind":"portable","start":"metroid_prime_port.exe","start_is":"game","files":{"how":"env","env":"MP_DISC","accepts":"iso","what":"Your disc"}}}"#).unwrap();
-        let b = raw(&e).unwrap();
-        assert_eq!(b["files"]["how"], "env");
-        let p = crate::profile::from_boot(&b).unwrap();
-        assert!(p.start.unwrap().env.contains_key("MP_DISC"));
-    }
-
-
-    #[test]
-    fn a_linux_build_starts_its_own_program() {
-        let e: Value = serde_json::from_str(r#"{"id":"witch-time","boot":{"kind":"portable","start":"build/witch-time.exe","start_linux":"build/witch-time","start_is":"launcher"}}"#).unwrap();
-        let b = Boot::from_entry(&e).unwrap();
-        let d = std::env::temp_dir().join(format!("rl-startlinux-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        std::fs::create_dir_all(d.join("build")).unwrap();
-        // Only the Windows one there (played through Proton): that one.
-        std::fs::write(d.join("build/witch-time.exe"), b"MZ").unwrap();
-        assert_eq!(b.start_in(&d).unwrap(), PathBuf::from("build/witch-time.exe"));
-        std::fs::write(d.join("build/witch-time"), b"#!/bin/sh\n").unwrap();
-        if cfg!(target_os = "linux") {
-            assert_eq!(b.start_in(&d).unwrap(), PathBuf::from("build/witch-time"));
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                assert_eq!(std::fs::metadata(d.join("build/witch-time")).unwrap().permissions().mode() & 0o111, 0o111);
-            }
-            assert_eq!(starts(&e["boot"]), vec!["build/witch-time".to_string(), "build/witch-time.exe".to_string()]);
-        }
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn a_catalog_update_is_asked_for() {
-        let e: Value = serde_json::from_str(r#"{"id":"pgr4-native","boot":{"kind":"portable","start":"pgr4_recompiled.exe","files":{"how":"folder","folder":"game","accepts":"folder or iso","contains":["default.xex"],"update":{"folder":"game/Content","accepts":"file","what":"Title Update #2","name":"TU_16L61VP_0000004000000.00000000000G1","sha256":"9980cf82c3bbbb32b35c841532c832b5598e99ce50daba8c658645213ab3d9b8"}}}}"#).unwrap();
-        let b = raw(&e).unwrap();
-        assert_eq!(b["files"]["folder"], "game");
-        assert_eq!(b["files"]["update"]["folder"], "game/Content");
-        let g = crate::profile::from_boot(&b).unwrap().game.unwrap();
-        let u = g.update.unwrap();
-        assert!(!u.optional && u.wants_file() && !u.wants_folder());
+    fn an_update_file_goes_in_its_folder_under_its_name() {
         let d = std::env::temp_dir().join(format!("rl-upd-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(d.join("dl")).unwrap();
         let tu = d.join("dl/tu.bin");
         std::fs::write(&tu, b"not it").unwrap();
-        assert!(u.check(&tu).is_err());
         let plain = crate::profile::Extra { into: "game/Content".into(), name: "TU_X".into(), label: "x.".into(), ..Default::default() };
         assert!(plain.check(&tu).is_err());
         std::fs::write(d.join("dl/TU_X"), b"x").unwrap();

@@ -14,7 +14,7 @@ function settingsContext(os, touch = false) {
     t: (s) => s, N_: (s) => s, tc: (s) => s, esc: String,
     tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s, sub) => `${s}|${sub}`,
-    homePinned: () => false, bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', clockRow: () => '', hideNameItem: () => '', startAtLoginNote: () => '',
   });
   c.window = c;

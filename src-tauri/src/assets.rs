@@ -236,6 +236,12 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     if w.iter().any(|x| matches!(x.as_str(), "setup" | "installer" | "install")) {
         s -= 15;
     }
+    // Some releases ship a playtest build beside the public one for the same system: the public
+    // one is the build, and the playtest one stays below it in the list for a player who wants it.
+    // A release with only a playtest build still installs it.
+    if w.iter().any(|x| x == "playtest") {
+        s -= 5;
+    }
     s += match (os, k) {
         ("windows", "zip") => 12,
         ("windows", "7z") => 10,
@@ -392,6 +398,36 @@ pub fn most_like<'a>(list: &[&'a Asset], before: &str) -> Option<&'a Asset> {
     let had = words(before);
     // Of equally close names, the first (lists come best first).
     list.iter().copied().rev().max_by_key(|a| words(&a.name).iter().filter(|w| had.contains(w) && !w.chars().all(|c| c.is_ascii_digit() || c == '.')).count())
+}
+
+/// How many kinds of build `all` has, 32-bit or not alike: a 32-bit copy alone isn't worth asking
+/// about (Change Build has it).
+pub fn forms(all: &[&Asset], os: &str) -> usize {
+    all.iter().map(|a| describe(&a.name, os).trim_start_matches("32-Bit ").to_lowercase()).collect::<std::collections::HashSet<_>>().len()
+}
+
+/// Whether the player chose `had` over the usual pick of the release it came from (`old`): a
+/// playtest or 32-bit build they picked by hand. A build the launcher chose itself (the only one
+/// there was) isn't theirs to keep. False when that release has no usual pick to compare with.
+pub fn picked_by_hand(old: &[Asset], os: &str, arch: &str, pattern: Option<&str>, had: &str) -> bool {
+    pick(old, os, arch, pattern).is_some_and(|a| a.name != had)
+}
+
+/// The build an update installs for a player who had `had`, or None for the usual pick.
+/// It follows what they had when there's a choice to follow: several builds fit equally
+/// (`choices`), they come in different forms (`forms`), or they picked theirs by hand (`by_hand`,
+/// see picked_by_hand) and it's here again, which the usual pick would quietly trade for another.
+/// Their build again (the same name but the version) first; else of the same kind, the closest name.
+pub fn for_update<'a>(all: &[&'a Asset], choices: usize, forms: usize, by_hand: bool, had: &str, os: &str) -> Option<&'a Asset> {
+    let had_bare = unversioned(had);
+    let again = all.iter().copied().find(|a| unversioned(&a.name) == had_bare);
+    if choices < 2 && forms < 2 && !(by_hand && again.is_some()) {
+        return None;
+    }
+    again.or_else(|| {
+        let same: Vec<&Asset> = all.iter().copied().filter(|a| describe(&a.name, os) == describe(had, os)).collect();
+        most_like(if same.is_empty() { all } else { &same }, had)
+    })
 }
 
 /// The files a list's name pattern means in this release. A name with no wildcards that isn't
@@ -597,6 +633,111 @@ mod tests {
         assert_eq!(pick(&[a("Game-macOS.rar"), a("Game-macOS.zip")], "macos", "arm64", None).unwrap().name, "Game-macOS.zip");
         // Still not a Mac build: Windows and Linux files.
         assert!(pick(&[a("Game-windows.rar"), a("Game-linux.tar.gz")], "macos", "arm64", None).is_none());
+    }
+
+    // Mega Man X5 Recompiled v1.0.4's files: a public and a playtest build for each system.
+    fn x5_1_0_4() -> Vec<Asset> {
+        release(&[
+            "MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage",
+            "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip",
+            "MegaManX5Recomp-v1.0.4-windows-x64.zip",
+        ])
+    }
+
+    fn names<'a>(list: &[&'a Asset]) -> Vec<&'a str> {
+        list.iter().map(|a| a.name.as_str()).collect()
+    }
+
+    #[test]
+    fn playtest_is_a_word_of_its_own_in_a_file_name() {
+        for n in ["Game-v1.0-playtest-windows-x64.zip", "Game_playtest_windows.zip", "Game.playtest.windows.zip"] {
+            assert!(words(n).iter().any(|w| w == "playtest"), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_plain_windows_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["MegaManX5Recomp-v1.0.4-windows-x64.zip"]);
+    }
+
+    #[test]
+    fn the_plain_linux_build_is_the_only_choice_beside_a_playtest_one() {
+        let rel = x5_1_0_4();
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage"]);
+    }
+
+    #[test]
+    fn a_lone_playtest_build_is_still_picked() {
+        let rel = release(&["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        assert_eq!(names(&choices(&rel, "linux", "x64", None)), ["TsumuLightRecomp-v0.1.2-playtest-linux-x86_64.AppImage"]);
+        let rel = release(&["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(names(&choices(&rel, "windows", "x64", None)), ["OpenRA-playtest-20261026-x64.exe"]);
+        assert_eq!(pick(&rel, "windows", "x64", None).map(|a| a.name.as_str()), Some("OpenRA-playtest-20261026-x64.exe"));
+    }
+
+    #[test]
+    fn every_build_lists_the_playtest_one_after_the_plain_one() {
+        let rel = x5_1_0_4();
+        let windows = ["MegaManX5Recomp-v1.0.4-windows-x64.zip", "MegaManX5Recomp-v1.0.4-playtest-windows-x64.zip"];
+        assert_eq!(names(&all_for(&rel, "windows", "x64", None)), windows);
+        let linux = ["MegaManX5Recomp-v1.0.4-linux-x86_64.AppImage", "MegaManX5Recomp-v1.0.4-playtest-linux-x86_64.AppImage"];
+        assert_eq!(names(&all_for(&rel, "linux", "x64", None)), linux);
+    }
+
+    /// A release with a plain and a playtest build of one kind (both portable).
+    fn plain_and_playtest(v: &str) -> Vec<Asset> {
+        release(&[&format!("Game-v{v}-playtest-windows-x64.zip"), &format!("Game-v{v}-windows-x64.zip")])
+    }
+
+    /// The build an update from `old` to `new` installs on Windows x64 for a player who had
+    /// `had`, as install decides it.
+    fn update_from(old: &[Asset], new: &[Asset], had: &str) -> String {
+        let (os, arch) = ("windows", "x64");
+        let all = all_for(new, os, arch, None);
+        let choices = choices(new, os, arch, None).len();
+        let by_hand = picked_by_hand(old, os, arch, None, had);
+        let usual = pick(new, os, arch, None).unwrap();
+        for_update(&all, choices, forms(&all, os), by_hand, had, os).unwrap_or(usual).name.clone()
+    }
+
+    #[test]
+    fn an_update_keeps_the_playtest_build_the_player_had() {
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-playtest-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_the_plain_build_the_player_had() {
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&plain_and_playtest("1.0.3"), &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn a_playtest_build_that_was_the_only_one_isnt_kept() {
+        // The launcher installed the playtest build itself, the only one; the next release has a plain one too.
+        let old = release(&["Game-v1.0.3-playtest-windows-x64.zip"]);
+        let had = "Game-v1.0.3-playtest-windows-x64.zip";
+        assert_eq!(update_from(&old, &plain_and_playtest("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+    }
+
+    #[test]
+    fn an_update_keeps_a_32_bit_build_picked_by_hand() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-x64-windows.zip"), &format!("Game-v{v}-i686-windows.zip")]);
+        let had = "Game-v1.0.3-i686-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-i686-windows.zip");
+        let had = "Game-v1.0.3-x64-windows.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-x64-windows.zip");
+    }
+
+    #[test]
+    fn an_update_takes_the_same_build_over_a_longer_variant() {
+        let rel = |v: &str| release(&[&format!("Game-v{v}-windows-x64-vulkan.zip"), &format!("Game-v{v}-windows-x64.zip")]);
+        let had = "Game-v1.0.3-windows-x64.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64.zip");
+        let had = "Game-v1.0.3-windows-x64-vulkan.zip";
+        assert_eq!(update_from(&rel("1.0.3"), &rel("1.0.4"), had), "Game-v1.0.4-windows-x64-vulkan.zip");
     }
 
     fn a(n: &str) -> Asset {

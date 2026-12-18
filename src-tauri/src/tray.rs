@@ -134,7 +134,7 @@ pub fn hid(app: &AppHandle) {
         let first = !l.settings.tray_told;
         if first {
             l.settings.tray_told = true;
-            let _ = l.save(&st.dir);
+            let _ = st.save_held(&l);
         }
         first
     };

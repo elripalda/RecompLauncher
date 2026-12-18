@@ -9,7 +9,7 @@ open=$6     # /usr/bin/open (the tests pass a stand-in)
 pending=$7  # the failed-update record, which the new version clears during startup
 pending_record=$(cat "$pending" 2>/dev/null)
 
-note() { printf '%s UTC  Mac update: %s\n' "$(date -u +%H:%M:%S)" "$1" >> "${pending%/*}/launcher-trail.log"; }
+note() { printf '%s UTC  Mac update: %s\n' "$(date -u '+%Y-%m-%d %H:%M:%S')" "$1" >> "${pending%/*}/launcher-trail.log"; }
 restore_record() {
     [ -n "$pending_record" ] || return
     # Startup may have cleared this before crashing. Keep any newer record, including one
