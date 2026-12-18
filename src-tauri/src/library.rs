@@ -177,6 +177,10 @@ pub struct Installed {
     /// nothing has to be asked (the launcher queues them, one at a time). Off: Play builds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rebuild_after_update: bool,
+    /// Install new versions of its mods as soon as the launcher finds them (its Mods tab), like
+    /// `auto_update` for the game. The window runs them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mods_auto: bool,
     /// A developer's own build, added from a folder on this PC: never updated, moved or deleted.
     #[serde(default)]
     pub local: bool,
@@ -432,6 +436,11 @@ pub struct Settings {
     /// so nobody's games start updating by themselves after the launcher updates.
     #[serde(default)]
     pub auto_update_all: bool,
+    /// Settings → Update Every Game's Mods Automatically: each game's mods take a new version as
+    /// soon as the launcher finds it, like each game's own switch in its Mods tab. A game turned off
+    /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
+    #[serde(default)]
+    pub mods_auto_all: bool,
 }
 
 fn yes() -> bool {
@@ -493,6 +502,7 @@ impl Default for Settings {
             steam_sync: false,
             auto_install: true,
             auto_update_all: false,
+            mods_auto_all: false,
         }
     }
 }
@@ -731,6 +741,8 @@ impl Library {
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
+        // Installed again, its mods go by Settings again.
+        drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
@@ -751,6 +763,12 @@ impl Library {
         }
         Some(g)
     }
+}
+
+/// Take `id` off the window's list `ui[list]`, when it's there.
+fn drop_from_list(ui: &mut Value, list: &str, id: &str) {
+    let Some(a) = ui.get_mut(list).and_then(Value::as_array_mut) else { return };
+    a.retain(|x| x.as_str() != Some(id));
 }
 
 impl Settings {
@@ -1153,6 +1171,27 @@ mod tests {
     }
 
     #[test]
+    fn update_every_games_mods_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().mods_auto_all);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.mods_auto_all);
+    }
+
+    #[test]
+    fn update_every_games_mods_automatically_turned_on_stays_on() {
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","mods_auto_all":true}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.mods_auto_all);
+    }
+
+    #[test]
+    fn a_games_own_mods_switch_turned_on_stays_on() {
+        let g = Installed { id: "x".into(), mods_auto: true, ..Default::default() };
+        let restored: Installed = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert!(restored.mods_auto);
+    }
+
+    #[test]
     fn run_in_background_is_off_by_default() {
         assert!(!super::Settings::default().close_to_tray);
         let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
@@ -1216,6 +1255,15 @@ mod tests {
         l.installed.insert("y".into(), Installed { id: "y".into(), ..Default::default() });
         l.forget("y");
         assert!(!l.arts.contains_key("y"));
+    }
+
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "mods_auto_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["mods_auto_skip"], serde_json::json!(["y"]));
     }
 
     use super::*;

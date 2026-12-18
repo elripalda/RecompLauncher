@@ -50,7 +50,7 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     render: () => {}, renewOwned: () => {}, refreshGame: () => {}, setClock: () => {}, libraryUnsaved: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
     // What actions() and Big Picture's buttons ask about the game, apart from Easy Setup.
     wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false, withBuildLine: (a, size, x) => x,
-    MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {},
+    MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {}, modsFreeAgain: () => {},
   });
   vm.runInContext(games, c);
   vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',

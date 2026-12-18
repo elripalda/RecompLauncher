@@ -589,7 +589,9 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
             let done = (|| -> Result<(), Error> {
                 copy_dir(&root, &dest, 0)?;
                 let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-                let db = hmm_db(user, exe_dir, mods)?;
+                // Only a mod new to the game turns the mod loader on: an update leaves it as the
+                // player set it.
+                let db = hmm_db(user, exe_dir, mods, owned.is_empty())?;
                 // An earlier version of this mod comes off, so nothing it had stays on.
                 hmm_switch(&db, &format!("rl_gb_{id}_"), &format!("rl_gb_{id}_0"), &dest.join(&ini))
             })();
@@ -744,12 +746,15 @@ pub fn hmm_db_now(user: &str, exe_dir: &Path) -> Option<PathBuf> {
     db.is_file().then_some(db)
 }
 
-pub fn hmm_db(user: &str, exe_dir: &Path, mods: &Path) -> Result<PathBuf, Error> {
+/// The ModsDB.ini to use, made and named in cpkredir.ini when there's none. `turn_on`: the mod
+/// loader is turned on too when the player turned it off.
+pub fn hmm_db(user: &str, exe_dir: &Path, mods: &Path, turn_on: bool) -> Result<PathBuf, Error> {
     let cfg_path = cpkredir(user, exe_dir);
     let mut cfg = Ini::parse(&std::fs::read_to_string(&cfg_path).unwrap_or_default());
     let named = cfg.get("CPKREDIR", "ModsDbIni").map(PathBuf::from).filter(|p| !p.as_os_str().is_empty());
     let db = named.clone().unwrap_or_else(|| mods.join("ModsDB.ini"));
-    if named.is_none() || cfg.get("CPKREDIR", "Enabled").map(|v| v == "0" || v.eq_ignore_ascii_case("false")).unwrap_or(false) {
+    let off = cfg.get("CPKREDIR", "Enabled").map(|v| v == "0" || v.eq_ignore_ascii_case("false")).unwrap_or(false);
+    if named.is_none() || (turn_on && off) {
         cfg.set("CPKREDIR", "Enabled", "1");
         cfg.set("CPKREDIR", "ModsDbIni", &db.display().to_string());
         if let Some(p) = cfg_path.parent() {
@@ -785,15 +790,21 @@ fn set_active(db: &mut Ini, list: &[String]) {
     }
 }
 
-/// Turn a mod on, with every earlier entry of it (`prefix`) off, in one write: a failure or a stop
-/// between two writes would leave the mod off while its old folder and record stay.
+/// Point the mod manager at a mod's new copy, with every earlier entry of it (`prefix`) gone, in one
+/// write: a failure or a stop between two writes would leave the mod off while its old folder and
+/// record stay. A mod new to the list goes on, last. An update keeps what the player set in the mod
+/// manager: a mod they turned off stays off, and one that was on keeps its place in the load order.
 pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &Path) -> Result<(), Error> {
-    let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    let mut db = read_db(db_path)?;
+    let known = !listed(&db, prefix).is_empty();
+    let was_at = active(&db).iter().position(|m| m.starts_with(prefix));
     turn_off(&mut db, prefix);
     db.set("Mods", id, &mod_ini.display().to_string());
     let mut list = active(&db);
-    if !list.iter().any(|m| m == id) {
-        list.push(id.to_string());
+    let turned_off = known && was_at.is_none();
+    if !turned_off {
+        // The earlier entries before it are still there, so its old place is the same index.
+        list.insert(was_at.unwrap_or(list.len()), id.to_string());
     }
     set_active(&mut db, &list);
     std::fs::write(db_path, db.text())?;
@@ -802,14 +813,30 @@ pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &Path) -> Res
 
 /// Take the launcher's mods with this id prefix out of ModsDB.ini.
 pub fn hmm_disable(db_path: &Path, prefix: &str) -> Result<(), Error> {
-    let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    let mut db = read_db(db_path)?;
     turn_off(&mut db, prefix);
     std::fs::write(db_path, db.text())?;
     Ok(())
 }
 
+/// ModsDB.ini as it is, or empty when there's none yet. One that's there but can't be read isn't
+/// taken as empty: writing that back would lose every other mod and the load order.
+fn read_db(db_path: &Path) -> Result<Ini, Error> {
+    match std::fs::read_to_string(db_path) {
+        Ok(text) => Ok(Ini::parse(&text)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Ini::default()),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// The mod manager's entries with this id prefix, on or off.
+fn listed(db: &Ini, prefix: &str) -> Vec<String> {
+    let mods = db.0.iter().find(|(s, _)| s.eq_ignore_ascii_case("Mods"));
+    mods.map(|(_, kv)| kv.iter().map(|(k, _)| k.clone()).filter(|k| k.starts_with(prefix)).collect()).unwrap_or_default()
+}
+
 fn turn_off(db: &mut Ini, prefix: &str) {
-    let keys: Vec<String> = db.0.iter().find(|(s, _)| s.eq_ignore_ascii_case("Mods")).map(|(_, kv)| kv.iter().map(|(k, _)| k.clone()).filter(|k| k.starts_with(prefix)).collect()).unwrap_or_default();
+    let keys = listed(db, prefix);
     for k in &keys {
         db.remove("Mods", k);
     }
@@ -968,7 +995,7 @@ mod tests {
         let (old, new) = (Loader::Hmm { user: "rl-old".into() }, Loader::Hmm { user: "rl-new".into() });
         assert!(!old.same_list(&new, &d));
         std::fs::write(d.join("portable.txt"), b"").unwrap();
-        hmm_db("rl-new", &d, &d.join("mods")).unwrap();
+        hmm_db("rl-new", &d, &d.join("mods"), true).unwrap();
         assert!(old.same_list(&new, &d));
         assert!(!old.same_list(&Loader::Otr, &d));
     }
@@ -1048,6 +1075,71 @@ mod tests {
         assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
         assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
         assert_eq!(db.get("Mods", "theirs"), Some("C:\\x\\mod.ini"));
+    }
+
+    /// A ModsDB.ini in its own folder with `text`, and the path to it.
+    fn mods_db(n: &str, text: &str) -> PathBuf {
+        let db_path = tmp(n).join("ModsDB.ini");
+        std::fs::write(&db_path, text).unwrap();
+        db_path
+    }
+
+    #[test]
+    fn an_update_keeps_the_mods_place_in_the_load_order() {
+        let db_path = mods_db("hmm-place", "[Main]\nActiveModCount=\"2\"\nActiveMod0=\"rl_gb_7_0\"\nActiveMod1=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n");
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
+        assert_eq!(db.get("Main", "ActiveMod0"), Some("rl_gb_7_0"));
+        assert_eq!(db.get("Main", "ActiveMod1"), Some("theirs"));
+    }
+
+    #[test]
+    fn an_update_of_a_mod_turned_off_leaves_it_off() {
+        let db_path = mods_db("hmm-off", "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n");
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
+        assert_eq!(db.get("Main", "ActiveModCount"), Some("1"));
+        assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
+    }
+
+    #[test]
+    fn a_mod_new_to_the_mod_manager_goes_on_last() {
+        let db_path = mods_db("hmm-new", "[Main]\nActiveModCount=\"1\"\nActiveMod0=\"theirs\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\n");
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
+        assert_eq!(db.get("Main", "ActiveMod1"), Some("rl_gb_7_0"));
+    }
+
+    #[test]
+    fn an_update_leaves_a_mod_loader_turned_off_off() {
+        let d = tmp("hmm-loader-off");
+        std::fs::write(d.join("portable.txt"), b"").unwrap();
+        let db = d.join("ModsDB.ini");
+        std::fs::write(d.join("cpkredir.ini"), format!("[CPKREDIR]\nEnabled=\"0\"\nModsDbIni=\"{}\"\n", db.display())).unwrap();
+        hmm_db("rl-off", &d, &d.join("mods"), false).unwrap();
+        let cfg = Ini::parse(&std::fs::read_to_string(d.join("cpkredir.ini")).unwrap());
+        assert_eq!(cfg.get("CPKREDIR", "Enabled"), Some("0"));
+    }
+
+    #[test]
+    fn a_new_mod_turns_a_mod_loader_turned_off_on() {
+        let d = tmp("hmm-loader-on");
+        std::fs::write(d.join("portable.txt"), b"").unwrap();
+        let db = d.join("ModsDB.ini");
+        std::fs::write(d.join("cpkredir.ini"), format!("[CPKREDIR]\nEnabled=\"0\"\nModsDbIni=\"{}\"\n", db.display())).unwrap();
+        hmm_db("rl-on", &d, &d.join("mods"), true).unwrap();
+        let cfg = Ini::parse(&std::fs::read_to_string(d.join("cpkredir.ini")).unwrap());
+        assert_eq!(cfg.get("CPKREDIR", "Enabled"), Some("1"));
+    }
+
+    #[test]
+    fn a_mods_list_that_cant_be_read_is_never_written_over() {
+        let d = tmp("hmm-unreadable");
+        // A folder where ModsDB.ini should be: it's there, and reading it fails.
+        let db_path = d.join("ModsDB.ini");
+        std::fs::create_dir_all(&db_path).unwrap();
+        assert!(hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).is_err());
+        assert!(db_path.is_dir());
     }
 
     /// The files the update check keeps for mod 7 in `d`.

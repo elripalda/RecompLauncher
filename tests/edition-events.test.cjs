@@ -29,6 +29,7 @@ function page(extra = {}) {
     window: {}, document: { querySelector: () => null }, setTimeout: (f) => f(), clearTimeout() {}, t: (s) => s, calls,
   }, extra));
   for (const name of ['noteBuilt', 'buildLeft', 'nextInLine', 'onSetupFinished', 'paintSetupProgress', 'paintBuildRow', 'buildsChanged', 'suPump', 'loadSaveStatus', 'loadSaves', 'loadSavesAll', 'paintSaveBadges', 'refreshSavesTab', 'load', 'tsPump']) c[name] = say(name);
+  c.modsFreeAgain = () => {};
   vm.runInContext(read('games.js'), c);
   c.hear = (file, name) => {
     const src = read(file);
