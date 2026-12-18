@@ -704,6 +704,8 @@ const WRAPPER_SAID = {
   MEMORY: N_('Windows ran out of memory to start {wrapper}, which is set in this game\'s launch options. Close other games and apps, then press Play again.'),
   FAILED: N_('Couldn\'t start {wrapper}, which is set in this game\'s launch options: {error}'),
 };
+// It started, then stopped with an error before the game ran (the "stopped" event's wrapper).
+const WRAPPER_STOPPED = N_('{wrapper} stopped with code {code} before the game started. It\'s set in this game\'s launch options: check them, or remove it there to play without it.');
 function wrapperSaid(e) {
   const m = String(e && e.message ? e.message : e).match(/^WRAPPER_([A-Z]+)\|([^|]*)(?:\|([^]*))?$/);
   return m ? tf(WRAPPER_SAID[m[1]], { wrapper: m[2], error: m[3] || '' }) : '';
@@ -12049,10 +12051,7 @@ T.event.listen('game', ({ payload: p }) => {
   else {
     S.running.delete(p.id);
     if (p.game) S.running.delete(p.game);
-    // 0xC000013A: its console window was closed, which is how some games are quit.
-    if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) crashModal(p);
-    // A game that closed normally: a good moment to ask, once, how the launcher's going.
-    else setTimeout(() => enjoyAsk('played'), 2500);
+    afterStop(p);
     delete S.shots[p.id];
     // ReShade may have been downloaded for it, and there may be new screenshots to preview on.
     forgetLooks(p.id);
@@ -12062,6 +12061,16 @@ T.event.listen('game', ({ payload: p }) => {
   refreshState().then(() => render(true));
   if (p.state !== 'running' && accountId()) playSync([p.id]).then((changed) => changed && render(true));
 });
+// What the window says once a game has stopped, on the desktop and in Big Picture alike.
+function afterStop(p) {
+  // The program its launch options start it through stopped before the game ran (GameSeen in
+  // game_tree.rs): that program is named, not a crash of the game.
+  if (p.wrapper) return failedWindow(t('Game Not Started'), tf(WRAPPER_STOPPED, { wrapper: p.wrapper, code: p.code }));
+  // 0xC000013A: its console window was closed, which is how some games are quit.
+  if (p.code != null && p.code !== 0 && p.code !== -1073741510 && p.code !== 3221225786) return crashModal(p);
+  // A game that closed normally: a good moment to ask, once, how the launcher's going.
+  setTimeout(() => enjoyAsk('played'), 2500);
+}
 
 // ---------- how are you enjoying it (asked once) ----------
 // Only after clearly playing for a while: two hours of play over at least three sessions, the

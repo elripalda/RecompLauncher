@@ -4025,8 +4025,14 @@ fn start_game_with_monitor_context(
         },
         _ => tokio::process::Command::new(&exe),
     };
+    // The game's own program, by name, so a wrapper that fails before running it isn't taken for
+    // the game (GameSeen): the program the wrapper is given (Proton, Flatpak...) and the game's file.
+    let mut game_names = vec![];
     if !player.wrapper.is_empty() {
         trail::note(format!("Play {id}: wrapper from its launch options: {}", player.wrapper[0]));
+        let program = cmd.as_std().get_program().to_string_lossy().to_string();
+        let file = exe.to_string_lossy().to_string();
+        game_names = vec![game_tree::program_name(&program).to_string(), game_tree::program_name(&file).to_string()];
         cmd = wrap_command(cmd, &player.wrapper);
     }
     sysenv::clean_tokio(&mut cmd);
@@ -4190,6 +4196,9 @@ fn start_game_with_monitor_context(
     if cfg!(windows) && !tree.followed() {
         trail::note(format!("Play {id}: Windows didn't put it in a job, so Close Game ends only its program"));
     }
+    let wrapper = player.wrapper.first().cloned().unwrap_or_default();
+    let wrapper_name = game_tree::program_name(&wrapper).to_string();
+    let game_seen = if game_names.is_empty() { None } else { game_tree::GameSeen::watch(tree.clone(), game_names, wrapper_name) };
     #[cfg(windows)]
     {
         let tracked = child.raw_handle().is_some_and(|handle| win::track_game_process(id, handle));
@@ -4309,13 +4318,16 @@ fn start_game_with_monitor_context(
                 None
             }
         };
+        // The launch options' wrapper ended before the game ever ran: its code is the wrapper's, so
+        // it's said as that, and isn't the game's crash.
+        let mut wrapper_failed = game_seen.as_ref().is_some_and(|w| w.wrapper_failed(code));
         // Some games start through a small program that opens the game and closes (a launcher, an
         // updater): it's still being played while a program from its folder runs. Play time, and
         // the game showing as running, last until the last one closes. Only when what was started
         // closed within a few minutes: that's a hand-off, not a game that was played and quit.
+        let mut waited = false;
         if !stopped && start.elapsed().as_secs() < 180 {
             let dir = handoff_dir.clone();
-            let mut waited = false;
             // macOS can't look in the folder, so there the game's own group says it runs on.
             let runs_on = |d: PathBuf, t: Arc<game_tree::Tree>| move || still_running_in(&d) || t.runs_on();
             while start.elapsed().as_secs() < 24 * 3600 && tokio::task::spawn_blocking(runs_on(dir.clone(), tree.clone())).await.unwrap_or(false) {
@@ -4335,15 +4347,21 @@ fn start_game_with_monitor_context(
                 }
             }
         }
+        // A program from the game's folder ran on after the wrapper ended: the game did run.
+        wrapper_failed &= !waited;
+        if wrapper_failed {
+            trail::note(format!("{id}: its wrapper {wrapper} stopped with code {} before the game started", code.unwrap_or_default()));
+        }
         let secs = start.elapsed().as_secs();
         let st = app2.state::<App>();
         // From the game closing to its save copied, the status above Play says so, not an "Up to
         // date" the session may have made untrue. Said before the window hears the game stopped.
         let after_step = (secs >= 5).then(|| cloud::after_play_step(&app2, &save_id));
         // A game that closes with the same code every time it's quit normally (its profile or the
-        // catalog says which): that's a normal close, not a crash.
-        let code = code.map(|c| if quit_code(prof.as_ref(), c) { 0 } else { c });
-        if let Some(route) = look_route {
+        // catalog says which): that's a normal close, not a crash. A wrapper's code is its own.
+        let code = code.map(|c| if !wrapper_failed && quit_code(prof.as_ref(), c) { 0 } else { c });
+        // A wrapper that failed never ran the game, so it says nothing about the look's way in.
+        if let Some(route) = look_route.filter(|_| !wrapper_failed) {
             looks::after_run(&st.dir, &id, route, secs, code);
         }
         if let Some(p) = &placed {
@@ -4408,16 +4426,24 @@ fn start_game_with_monitor_context(
         }
         // What the game's exit code means, when its profile says.
         let said = code.and_then(|c| prof.as_ref().and_then(|p| p.exit_codes.get(&(c as u32).to_string()).or_else(|| p.exit_codes.get(&c.to_string())).cloned()))
-            .filter(|t| !t.trim().eq_ignore_ascii_case("ok"));
+            .filter(|t| !t.trim().eq_ignore_ascii_case("ok") && !wrapper_failed);
+        // The wrapper that failed, by name, for the window to say so instead of the game's crash.
+        let failed_wrapper = wrapper_failed.then_some(wrapper.as_str());
+        // Started from a shortcut with no window: the window opens to say so, as it does for a
+        // wrapper that didn't start at all (tell_when_ready), instead of closing with nothing said.
+        if wrapper_failed && st.headless.load(Ordering::Relaxed) {
+            show_main(&app2);
+            wait_for_ui().await;
+        }
         if mine {
-            let _ = app2.emit("game", json!({"id": id, "game": game_full, "state": "stopped", "secs": secs, "code": code, "started": started, "said": said}));
+            let _ = app2.emit("game", json!({"id": id, "game": game_full, "state": "stopped", "secs": secs, "code": code, "started": started, "said": said, "wrapper": failed_wrapper}));
             ping::game_stop(&app2, &id, secs);
         }
         // Usage: the session, and a game that closed with an error right after starting.
         {
             let version = st.lib.lock().unwrap().installed.get(&id).map(|g| g.tag.clone()).unwrap_or_default();
             let e = |kind: &str| usage::Event { kind: kind.into(), at: now(), game: id.clone(), version: version.clone(), secs, code: code.map(|c| c as i64), ..Default::default() };
-            if secs < 15 && code.map(|c| c != 0).unwrap_or(false) {
+            if secs < 15 && code.map(|c| c != 0).unwrap_or(false) && !wrapper_failed {
                 usage::event(&app2, e("crash")).await;
             } else if secs >= 30 {
                 usage::event(&app2, e("session")).await;
