@@ -240,6 +240,10 @@ body.cpu-draw .tv-lpane{backdrop-filter:none}
 .tv-item img.mark{object-fit:contain;background:none}
 .tv-item .sq{width:64px;height:64px}
 .tv-item .wide{width:114px;height:64px}
+.tv-item .tv-mpic{position:relative;display:grid;place-items:center;border-radius:12px;overflow:hidden;background:var(--tvcard);color:var(--tvmuted,#a7b3c4)}
+.tv-item .tv-mpic img{position:absolute;inset:0;width:100%;height:100%;border-radius:0;background:none}
+.tv-item.tv-mod-sub{margin-left:56px;width:calc(100% - 56px)}
+.tv-item.tv-static{opacity:.75}
 .tv-item .k{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .tv-item .k small{font:500 17px Figtree,sans-serif;color:var(--tvmuted,#a7b3c4);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tv-item .switch{width:62px;height:34px;pointer-events:none;flex:none}

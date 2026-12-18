@@ -141,9 +141,20 @@ pub struct ModRec {
     /// from a newer one, must not make the whole library unreadable. Null for Thunderstore mods.
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub loader: Value,
+    /// The store's small picture of it, for the Mods tab. The address only: the window shows a plain
+    /// file icon when it can't load (offline, or a record from before this was kept).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
+    /// The installed mods that need it (their `full`). Empty for a mod the player picked.
+    #[serde(default, rename = "for", skip_serializing_if = "Vec::is_empty")]
+    pub needed_by: Vec<String>,
 }
 
 impl ModRec {
+    /// It's in only because another mod needs it. Records from before `for` was kept only say `dep`.
+    pub fn needed(&self) -> bool {
+        !self.needed_by.is_empty() || self.dep
+    }
     /// The folder it's in, for the game in `install`. `now`: where the game's mods go now.
     pub fn folder(&self, install: &Path, now: &Path) -> PathBuf {
         if self.place.is_empty() {
@@ -332,14 +343,15 @@ struct Fetched {
 }
 
 /// Download a mod and the mods it needs, before anything changes in the mods folder: when one of
-/// them can't be downloaded, the mods stay as they were. `get` downloads one.
-async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], place: &str, get: F) -> Result<Vec<Fetched>, Error>
+/// them can't be downloaded, the mods stay as they were. `get` downloads one. Also says which mod needs which.
+async fn fetch<F, Fut>(all: &[Pkg], full: &str, have: &[ModRec], place: &str, get: F) -> Result<(Vec<Fetched>, Vec<(String, String)>), Error>
 where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
 {
     let mut todo = vec![(full.to_string(), false)];
     let mut got: Vec<Fetched> = vec![];
+    let mut needs: Vec<(String, String)> = vec![];
     while let Some((name, dep)) = todo.pop() {
         // One in a folder the game no longer reads is downloaded again, for the folder it reads now.
         let here = dep && have.iter().any(|m| m.full == name && m.shares(place));
@@ -354,15 +366,18 @@ where
         };
         let zip = get(pkg.clone()).await?;
         todo.extend(pkg.deps.iter().map(|d| (d.clone(), true)));
+        needs.extend(pkg.deps.iter().map(|d| (d.clone(), pkg.full.clone())));
         got.push(Fetched { pkg, dep, zip });
     }
-    Ok(got)
+    Ok((got, needs))
 }
 
 /// What an install put in, and what it left behind.
 #[derive(Debug)]
 pub struct Installed {
     pub recs: Vec<ModRec>,
+    /// Which mod needs which: (the one needed, the one that needs it), for `link`.
+    pub needs: Vec<(String, String)>,
     /// Files of the older copies that nothing uses anymore, by folder. They're taken out once the
     /// new records are saved, so a record never names files that are already gone.
     pub old: Vec<(PathBuf, Vec<String>)>,
@@ -374,9 +389,65 @@ where
     F: Fn(Pkg) -> Fut,
     Fut: std::future::Future<Output = Result<Vec<u8>, Error>>,
 {
-    let got = fetch(all, full, have, &place_of(dir, install), get).await?;
+    let (got, needs) = fetch(all, full, have, &place_of(dir, install), get).await?;
     let (dir, install, have) = (dir.to_path_buf(), install.to_path_buf(), have.to_vec());
-    tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?
+    let done = tokio::task::spawn_blocking(move || put_in(got, &dir, &install, &have)).await.map_err(|e| Error::Msg(e.to_string()))?;
+    done.map(|d| Installed { needs, ..d })
+}
+
+/// After an install: each mod that's in because another needs it learns which ones do. One the
+/// player picked stays theirs. `all`: the store's list, for records from before `for` was kept.
+pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
+    for (needed, by) in needs {
+        let Some(i) = list.iter().position(|m| &m.full == needed && m.needed()) else { continue };
+        // An old record doesn't say who needs it. Naming only the new mod would let removing that
+        // one take it out from under an older mod, so the older ones are found first.
+        if list[i].needed_by.is_empty() {
+            let Some(known) = needers(list, needed, all) else { continue };
+            list[i].needed_by = known;
+        }
+        if !list[i].needed_by.contains(by) {
+            list[i].needed_by.push(by.clone());
+        }
+    }
+}
+
+/// The installed mods whose package needs `full`, by the store's list. None when an installed mod
+/// isn't on that list at the version installed (the list says what its newest version needs):
+/// then who needs it can't be known, and the record stays as it is (kept).
+fn needers(list: &[ModRec], full: &str, all: &[Pkg]) -> Option<Vec<String>> {
+    // GameBanana mods never need a Thunderstore one.
+    let others = list.iter().filter(|m| m.full != full && !m.full.starts_with("gb:"));
+    let listed = |m: &ModRec| all.iter().find(|p| p.full == m.full && p.version == m.version);
+    let pkgs: Option<Vec<&Pkg>> = others.map(listed).collect();
+    let needs_it = pkgs?.into_iter().filter(|p| p.deps.iter().any(|d| d == full));
+    Some(needs_it.map(|p| p.full.clone()).collect())
+}
+
+/// The mods that come out when the player removes `full`: it, and each mod that was in only for
+/// the ones coming out. One another installed mod still needs stays, and so does an old record
+/// that doesn't say who needs it.
+pub fn taken_out(list: &[ModRec], full: &str) -> Vec<String> {
+    let mut out = vec![full.to_string()];
+    loop {
+        let more: Vec<String> = list
+            .iter()
+            .filter(|m| !out.contains(&m.full) && !m.needed_by.is_empty() && m.needed_by.iter().all(|b| out.contains(b)))
+            .map(|m| m.full.clone())
+            .collect();
+        if more.is_empty() {
+            return out;
+        }
+        out.extend(more);
+    }
+}
+
+/// The records after `gone` came out: no mod is needed by one that's gone.
+pub fn forget(list: &mut Vec<ModRec>, gone: &[String]) {
+    list.retain(|m| !gone.contains(&m.full));
+    for m in list.iter_mut() {
+        m.needed_by.retain(|b| !gone.contains(b));
+    }
 }
 
 fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Result<Installed, Error> {
@@ -394,11 +465,16 @@ fn put_in(got: Vec<Fetched>, dir: &Path, install: &Path, have: &[ModRec]) -> Res
         }
         let files = put[before..].to_vec();
         // One the player picked stays theirs, also when another mod needs it.
-        let picked = have.iter().any(|m| m.full == g.pkg.full && !m.dep);
-        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep: g.dep && !picked, place: place.clone(), loader: Value::Null });
+        let picked = have.iter().any(|m| m.full == g.pkg.full && !m.needed());
+        let dep = g.dep && !picked;
+        // Who needs it is kept from the older copy; `link` adds the ones from this install. One the
+        // player installs themselves becomes theirs.
+        let was = have.iter().find(|m| m.full == g.pkg.full);
+        let needed_by = was.filter(|_| dep).map(|m| m.needed_by.clone()).unwrap_or_default();
+        recs.push(ModRec { full: g.pkg.full, name: g.pkg.name, version: g.pkg.version, files, dep, place: place.clone(), loader: Value::Null, icon: g.pkg.icon, needed_by });
     }
     let old = recs.iter().filter_map(|r| left_by(r, &recs, have, dir, install)).collect();
-    Ok(Installed { recs, old })
+    Ok(Installed { recs, needs: vec![], old })
 }
 
 /// The files the older copy of `new` leaves behind, and their folder: none another mod uses.
@@ -416,12 +492,13 @@ pub fn used_by_others(list: &[ModRec], full: &str, place: &str) -> Vec<String> {
 }
 
 /// Take a mod's files out of the mods folder.
-pub fn remove(mods: &Path, files: &[String]) {
-    for f in files {
-        if ok_file(f) {
-            let _ = std::fs::remove_file(mods.join(f));
-        }
+pub fn remove(mods: &Path, files: &[String]) -> bool {
+    let ours: Vec<&String> = files.iter().filter(|f| ok_file(f)).collect();
+    for f in &ours {
+        let _ = std::fs::remove_file(mods.join(f));
     }
+    // False when one is still there (in use, say), so a mod that needs another isn't left without it.
+    ours.iter().all(|f| !mods.join(f).exists())
 }
 
 fn ok_file(f: &str) -> bool {
@@ -448,7 +525,7 @@ mod tests {
     use std::io::Write;
 
     fn rec(place: &str, files: &[&str]) -> ModRec {
-        ModRec { full: "gb:1".into(), name: "Cool".into(), version: "1".into(), files: files.iter().map(|f| f.to_string()).collect(), dep: false, place: place.into(), loader: Value::Null }
+        ModRec { full: "gb:1".into(), name: "Cool".into(), version: "1".into(), files: files.iter().map(|f| f.to_string()).collect(), dep: false, place: place.into(), loader: Value::Null, icon: String::new(), needed_by: vec![] }
     }
 
     #[test]
@@ -609,6 +686,143 @@ mod tests {
     async fn a_mod_the_player_picked_stays_theirs_when_another_needs_it() {
         let lib = ModRec { full: "B-Lib".into(), dep: false, ..rec("{install}/old-mods", &["lib.nrm"]) };
         assert!(cool_with("dep-picked", lib).await.iter().all(|m| !m.dep));
+    }
+
+    #[tokio::test]
+    async fn an_install_says_which_mod_needs_which() {
+        let (game, dir, _) = with_cool("needs");
+        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
+        let done = install(&all, "A-Cool", &[], &dir, &game, get).await.unwrap();
+        assert_eq!(done.needs, vec![("B-Lib".to_string(), "A-Cool".to_string())]);
+    }
+
+    #[tokio::test]
+    async fn an_install_keeps_the_stores_picture() {
+        let (game, dir, _) = with_cool("icon");
+        let all = [Pkg { icon: "https://gcdn.thunderstore.io/cool.png".into(), ..pkg("A-Cool", "2", &[]) }];
+        let done = install(&all, "A-Cool", &[], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
+        assert_eq!(done.recs[0].icon, "https://gcdn.thunderstore.io/cool.png");
+    }
+
+    /// A record for a mod installed because `by` need it.
+    fn needed_for(full: &str, by: &[&str]) -> ModRec {
+        ModRec { full: full.into(), dep: true, needed_by: by.iter().map(|b| b.to_string()).collect(), ..rec("{install}/mods", &[]) }
+    }
+
+    #[test]
+    fn link_adds_the_mod_that_needs_it() {
+        let mut list = vec![needed_for("B-Lib", &["A-Cool"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[]);
+        assert_eq!(list[0].needed_by, vec!["A-Cool", "C-Other"]);
+    }
+
+    #[test]
+    fn link_leaves_a_mod_the_player_picked_theirs() {
+        let mut list = vec![ModRec { full: "B-Lib".into(), ..rec("{install}/mods", &[]) }];
+        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[]);
+        assert!(!list[0].needed());
+    }
+
+    /// A-Cool and its B-Lib from before `for` was kept (B-Lib says only `dep`), and C-Other, which
+    /// also needs B-Lib, installed now.
+    fn old_lib_then_c_other() -> Vec<ModRec> {
+        let picked = |full: &str| ModRec { full: full.into(), ..rec("{install}/mods", &[]) };
+        let old_lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/mods", &[]) };
+        vec![picked("A-Cool"), old_lib, picked("C-Other")]
+    }
+
+    #[test]
+    fn removing_a_new_mod_keeps_an_old_record_an_older_mod_needs() {
+        let mut list = old_lib_then_c_other();
+        let all = [pkg("A-Cool", "1", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other"]);
+    }
+
+    #[test]
+    fn an_old_record_stays_kept_when_an_installed_mod_isnt_on_the_stores_list() {
+        let mut list = old_lib_then_c_other();
+        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert!(list[1].needed_by.is_empty());
+    }
+
+    #[test]
+    fn an_old_record_stays_kept_when_the_store_lists_a_newer_version_of_an_installed_mod() {
+        let mut list = old_lib_then_c_other();
+        // A-Cool 1 is installed; the store has A-Cool 2, which no longer needs B-Lib.
+        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert!(list[1].needed_by.is_empty());
+    }
+
+    #[test]
+    fn remove_says_when_a_file_stays() {
+        let dir = std::env::temp_dir().join(format!("rl-mods-stays-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("busy.nrm")).unwrap();
+        std::fs::write(dir.join("busy.nrm").join("x"), b"x").unwrap();
+        std::fs::write(dir.join("cool.nrm"), b"x").unwrap();
+        let all_out = remove(&dir, &["cool.nrm".into(), "busy.nrm".into()]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!all_out);
+    }
+
+    #[test]
+    fn remove_says_when_every_file_is_out() {
+        let dir = std::env::temp_dir().join(format!("rl-mods-out-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cool.nrm"), b"x").unwrap();
+        let all_out = remove(&dir, &["cool.nrm".into(), "gone-already.nrm".into()]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(all_out);
+    }
+
+    #[test]
+    fn removing_one_of_two_mods_that_need_the_same_one_keeps_it() {
+        let list = vec![ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &[]) }, ModRec { full: "C-Other".into(), ..rec("{install}/mods", &[]) }, needed_for("B-Lib", &["A-Cool", "C-Other"])];
+        assert_eq!(taken_out(&list, "A-Cool"), vec!["A-Cool"]);
+    }
+
+    #[test]
+    fn removing_the_last_mod_that_needs_one_takes_it_out_too() {
+        let mut list = vec![ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &[]) }, ModRec { full: "C-Other".into(), ..rec("{install}/mods", &[]) }, needed_for("B-Lib", &["A-Cool", "C-Other"])];
+        let gone = taken_out(&list, "A-Cool");
+        forget(&mut list, &gone);
+        assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other", "B-Lib"]);
+    }
+
+    #[test]
+    fn a_mod_needed_only_by_one_coming_out_goes_too_down_the_line() {
+        let list = vec![ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &[]) }, needed_for("B-Lib", &["A-Cool"]), needed_for("D-Core", &["B-Lib"])];
+        assert_eq!(taken_out(&list, "A-Cool"), vec!["A-Cool", "B-Lib", "D-Core"]);
+    }
+
+    #[test]
+    fn an_old_record_that_doesnt_say_who_needs_it_stays() {
+        let list = vec![ModRec { full: "A-Cool".into(), ..rec("{install}/mods", &[]) }, ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/mods", &[]) }];
+        assert_eq!(taken_out(&list, "A-Cool"), vec!["A-Cool"]);
+    }
+
+    #[test]
+    fn an_old_record_with_only_dep_is_still_needed() {
+        let old: ModRec = serde_json::from_str(r#"{"full":"B-Lib","name":"Lib","version":"1","files":[],"dep":true}"#).unwrap();
+        assert!(old.needed());
+    }
+
+    #[test]
+    fn who_needs_it_is_kept_as_for() {
+        let saved = serde_json::to_value(needed_for("B-Lib", &["A-Cool"])).unwrap();
+        assert_eq!(saved["for"], serde_json::json!(["A-Cool"]));
+    }
+
+    #[tokio::test]
+    async fn installing_a_needed_mod_yourself_makes_it_yours() {
+        let (game, dir, _) = with_cool("yours");
+        let all = [pkg("B-Lib", "1", &[])];
+        let have = [needed_for("B-Lib", &["A-Cool"])];
+        let done = install(&all, "B-Lib", &have, &dir, &game, |_| async { Ok(zip_of(&["lib.nrm"])) }).await.unwrap();
+        assert!(!done.recs[0].needed());
     }
 
     #[tokio::test]

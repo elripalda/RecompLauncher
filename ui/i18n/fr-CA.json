@@ -1723,6 +1723,7 @@
  "Flat|layout": "À plat",
  "Arc|layout": "Arc",
  "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}.",
+ "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le.",
  "Pack · 1 game": "Pack · 1 jeu",
  "Pack · {n} games": "Pack · {n} jeux",
  "+{n}": "+{n}",
