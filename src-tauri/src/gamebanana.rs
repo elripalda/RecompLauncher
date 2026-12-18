@@ -1422,7 +1422,6 @@ mod tests {
 
     #[test]
     fn unpacks_rar() {
-
         // A sample from the unrar crate itself, when it's in the local registry.
         let Some(src) = std::fs::read_dir(dirs::home_dir().unwrap().join(".cargo/registry/src")).ok().and_then(|mut r| r.find_map(|e| {
             let p = e.ok()?.path().join("unrar-0.5.8/data/solid.rar");

@@ -1246,7 +1246,6 @@ mod tests {
 
     #[test]
     fn a_failed_move_takes_out_a_new_file_that_had_no_older_copy() {
-
         let (_, mods, _) = with_cool("swap-new");
         std::fs::create_dir_all(mods.join("b.nrm/x")).unwrap();
         let staged = staging_for(&mods);
