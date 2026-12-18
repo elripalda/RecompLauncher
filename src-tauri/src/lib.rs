@@ -2244,7 +2244,8 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
             }
         }
     }
-    let p = p?;
+    // Only ours' mods parts set nothing up: Launcher Support says what it says with no profile.
+    let p = p.filter(|p| p.origin.sets_up())?;
     let mut answer = support_answer(&p);
     let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
@@ -6840,7 +6841,15 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
     moved
 }
 
+/// The profile that sets an installed game up, for Play, Easy Setup, its settings and the rest. Only
+/// ours' mods parts (Origin::None) set nothing up: then there's none, as before ours had them, and
+/// only the Mods tab reads them (profile_with_mods).
 fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
+    profile_with_mods(st, id, g).filter(|p| p.origin.sets_up())
+}
+
+/// An installed game's profile, also when it's only ours' mods parts: for its mods.
+fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     profile::find_for(g, &entry).map(|mut p| {
@@ -9991,7 +10000,7 @@ async fn game_info(st: State<'_, App>, id: String) -> Res<Option<info::Info>> {
 fn mods_profile(st: &App, id: &str) -> Option<profile::Profile> {
     let installed = st.lib.lock().unwrap().installed.get(id).cloned();
     match installed {
-        Some(g) => profile_of(st, id, &g),
+        Some(g) => profile_with_mods(st, id, &g),
         None => {
             // Not installed: the file for the build an install would get here.
             let cat = cached_catalog(st);
@@ -10013,7 +10022,7 @@ struct GameMods {
 fn game_mods(st: &App, id: &str) -> Res<GameMods> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
     let none = || Error::Msg("This game doesn't take mods from the launcher.".into());
-    let p = profile_of(st, id, &g).ok_or_else(none)?;
+    let p = profile_with_mods(st, id, &g).ok_or_else(none)?;
     let src = mods::source(&p).ok_or_else(none)?;
     let exe_dir = exe_folder(&g);
     let dir = mods::folder(&p, &src.loader, &g.path, &exe_dir).ok_or_else(none)?;
@@ -10333,6 +10342,42 @@ mod mods_tab_tests {
         std::fs::write(game.join("mods").join("hd.o2r"), b"x").unwrap();
         let rec = serde_json::from_value(json!({ "full": "gb:1", "name": "HD", "version": "1", "files": ["hd.o2r"], "place": "{install}/mods" })).unwrap();
         (game, rec)
+    }
+
+    /// v1 installed, with ours pinned to v2: only ours' mods reach v1.
+    fn older_than_ours(name: &str) -> (PathBuf, App, Installed, Value) {
+        let d = std::env::temp_dir().join(format!("rl-modstab-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        let ours = json!({ "format": 1, "start": { "args": ["--x"] }, "saves": ["{data}/saves"], "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } });
+        let entry = json!({ "id": "g", "tag": "v2", "ours": { "tag": "v2", "profile": ours } });
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [entry.clone()] }).to_string()).unwrap();
+        let g = Installed { id: "g".into(), tag: "v1".into(), path: d.join("game"), ..Default::default() };
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), g.clone());
+        (d.clone(), tests::app_in(&d, lib), g, entry)
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_has_no_setup_profile() {
+        let (d, st, g, _) = older_than_ours("no-setup");
+        assert!(profile_of(&st, "g", &g).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_still_has_its_mod_store() {
+        let (d, st, _, _) = older_than_ours("store");
+        assert_eq!(mods_profile(&st, "g").and_then(|p| mods::source(&p)).map(|s| s.gamebanana), Some(5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_has_no_launcher_support_answer() {
+        let (d, _, g, entry) = older_than_ours("support");
+        assert!(support_for(Some(&g), &entry, false).is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]

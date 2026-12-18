@@ -880,6 +880,13 @@ impl Origin {
     pub fn project(self) -> bool {
         matches!(self, Origin::Folder | Origin::Release)
     }
+
+    /// The project's file or ours sets the game up. Not so with only ours' mods parts, on a release
+    /// ours isn't pinned to (Origin::None): the game is then as it would be with no profile, but for
+    /// its Mods tab.
+    pub fn sets_up(self) -> bool {
+        self != Origin::None
+    }
 }
 
 /// The profile for a game, for one release of it: `tag` is the installed release's tag, or ""
@@ -887,9 +894,10 @@ impl Origin {
 ///
 /// The project's own file comes first: the installed folder's (or its AppImage's), else the
 /// catalog's copy of the file in the release players get, but only for that same release, never
-/// another version's. Our own profile (the catalog's `ours`) applies only to the release it's
-/// pinned to: on its own when the project has no file, or filling only the parts the project's
-/// file lacks entirely. Neither: no profile.
+/// another version's. Our own profile (the catalog's `ours`) applies to the release it's pinned to:
+/// on its own when the project has no file, or filling only the parts the project's file lacks
+/// entirely. For any other release only its mods parts apply, the same way (`ours_mods`). Neither:
+/// no profile.
 ///
 /// `build_os` is the system of the build it's for ("windows" for one played through Proton): a
 /// project's file can be in one system's download only, and then counts for that build alone.
@@ -978,12 +986,42 @@ fn find_as_written(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) ->
     // install or after.
     let release = if tag.is_empty() { crate::catalog_tag_for(entry, build_os).unwrap_or_default() } else { tag.to_string() };
     let ours = ours_for(entry, &release);
-    match (project_file(game_dir, tag, entry, build_os), ours) {
-        (Some((base, origin)), Some(ours)) => with_ours(base, origin, &ours),
-        (Some((base, origin)), None) => from_value(base, origin),
-        (None, Some(ours)) => from_value(ours, Origin::Ours),
-        (None, None) => None,
+    // Ours pinned to another release: only its mods parts, which are the game's, not one build's.
+    let mods_only = if ours.is_none() { ours_mods(entry) } else { None };
+    match (project_file(game_dir, tag, entry, build_os), ours, mods_only) {
+        (Some((base, origin)), Some(ours), _) => with_ours(base, origin, &ours),
+        (Some((base, origin)), None, Some(m)) => with_ours(base, origin, &m),
+        (Some((base, origin)), None, None) => from_value(base, origin),
+        (None, Some(ours), _) => from_value(ours, Origin::Ours),
+        (None, None, Some(m)) => mods_part(m),
+        (None, None, None) => None,
     }
+}
+
+/// The parts of our profile that hold for every release of the game, also one it isn't pinned to:
+/// how the game reads mods and where they're listed (`mods`), and where they go (`folders.mods`).
+/// A release from before the game read mods gets a Mods tab too, unless its own file says
+/// `"mods": false`: which releases read mods isn't data the catalog has. None when ours has no `mods`.
+fn ours_mods(entry: &Value) -> Option<Value> {
+    let profile = entry.get("ours")?.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1))?;
+    let mods = profile.get("mods").filter(|m| m.is_object())?;
+    let mut out = serde_json::json!({ "format": 1, "mods": mods });
+    if let Some(place) = profile.get("folders").and_then(|f| f.get("mods")) {
+        out["folders"] = serde_json::json!({ "mods": place });
+    }
+    Some(out)
+}
+
+/// Ours' mods parts on their own, for a release with no file of its own and ours pinned to another.
+/// Nobody's setup (Origin::None): the game isn't credited to us, only its mods parts are.
+fn mods_part(m: Value) -> Option<Profile> {
+    let mut parts = vec!["mods".to_string()];
+    if m.get("folders").is_some() {
+        parts.push("folders.mods".into());
+    }
+    let mut p = from_value(m, Origin::None)?;
+    p.ours_parts = parts;
+    Some(p)
 }
 
 /// The project's own file for a build, as written: the installed folder's, else the catalog's copy
@@ -3778,10 +3816,13 @@ mod tests {
     }
 
     #[test]
-    fn ours_is_off_a_build_from_another_release_before_and_after_install() {
+    fn a_build_from_another_release_gets_only_the_mods_of_ours_before_and_after_install() {
         let e = ours_and_a_linux_release();
-        assert!(find(Path::new(""), "", &e, "linux").is_none());
-        assert!(find(Path::new(""), "v0.9-linux", &e, "linux").is_none());
+        for tag in ["", "v0.9-linux"] {
+            let p = find(Path::new(""), tag, &e, "linux").unwrap();
+            assert_eq!(p.origin, Origin::None);
+            assert_eq!(p.ours_parts, ["mods"]);
+        }
     }
 
     #[test]
@@ -3792,6 +3833,74 @@ mod tests {
         assert!(p.start.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup());
         assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 5);
+    }
+
+    /// Ours pinned to v2 with a setup and mods (Zelda 64's real `mods`); the release players get is v2.
+    fn ours_pinned_to_v2() -> Value {
+        let mods = serde_json::json!({ "loader": "nrm", "data": "Zelda64Recompiled", "stores": { "thunderstore": "zelda-64-recompiled", "gamebanana": 21763 } });
+        let profile = serde_json::json!({ "format": 1, "start": { "args": ["--x"] }, "saves": ["{data}/saves"], "mods": mods });
+        serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": profile } })
+    }
+
+    #[test]
+    fn an_older_release_keeps_the_mods_of_ours_pinned_to_a_newer_one() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        let src = crate::mods::source(&p).unwrap();
+        assert_eq!((src.community.as_str(), src.gamebanana), ("zelda-64-recompiled", 21763));
+        assert_eq!(src.loader, crate::gamebanana::Loader::Nrm { data: "Zelda64Recompiled".into() });
+    }
+
+    #[test]
+    fn an_older_release_gets_nothing_else_of_ours_pinned_to_a_newer_one() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert!(p.start.is_none() && p.saves.is_empty() && p.inputs.is_empty());
+        assert!(!p.easy_setup());
+        assert!(p.settings.is_empty() && p.prepare.is_none());
+    }
+
+    #[test]
+    fn an_older_release_credits_only_the_mods_to_us() {
+        let p = find(Path::new(""), "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert_eq!(p.origin, Origin::None);
+        assert_eq!(p.ours_parts, ["mods"]);
+    }
+
+    #[test]
+    fn an_older_release_whose_file_has_no_mods_gets_ours_and_is_credited_for_mods_only() {
+        let mut e = ours_pinned_to_v2();
+        e["launcher_from"] = Value::String("release".into());
+        e["launcher"] = serde_json::json!({ "format": 1 });
+        e["tag"] = Value::String("v1".into());
+        e["ours"]["tag"] = Value::String("v2".into());
+        let p = find(Path::new(""), "v1", &e, crate::assets::os_now()).unwrap();
+        assert_eq!(p.origin, Origin::Release);
+        assert_eq!(p.ours_parts, ["mods"]);
+        assert!(p.saves.is_empty());
+    }
+
+    #[test]
+    fn a_release_whose_own_file_says_no_mods_keeps_ours_out() {
+        let d = tmp("mods-false");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":false}"#).unwrap();
+        assert!(crate::mods::source(&find(&d, "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap()).is_none());
+    }
+
+    #[test]
+    fn a_releases_own_mods_loader_wins_over_ours_for_another_release() {
+        let d = tmp("mods-own-loader");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr"}}"#).unwrap();
+        let p = find(&d, "v1", &ours_pinned_to_v2(), crate::assets::os_now()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Otr);
+        assert_eq!(p.ours_parts, ["mods.data", "mods.stores"]);
+    }
+
+    #[test]
+    fn where_ours_puts_mods_comes_along_for_another_release() {
+        let mut e = ours_pinned_to_v2();
+        e["ours"]["profile"]["folders"] = serde_json::json!({ "mods": [{ "path": "{install}/mods" }], "saves": [{ "path": "{install}/saves" }] });
+        let p = find(Path::new(""), "v1", &e, crate::assets::os_now()).unwrap();
+        assert!(p.folders.contains_key("mods") && !p.folders.contains_key("saves"));
+        assert_eq!(p.ours_parts, ["mods", "folders.mods"]);
     }
 
     #[test]
