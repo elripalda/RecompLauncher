@@ -43,7 +43,7 @@ function actContext(answer) {
   c.render = () => {};
   c.toast = (msg) => c.toasts.push(msg);
   c.fail = (e) => c.toasts.push(String(e.message || e));
-  vm.runInContext('let settingsSaving = Promise.resolve();' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'startAtLogin') + fn(app, 'act'), c);
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'startAtLogin') + fn(app, 'act'), c);
   return c;
 }
 

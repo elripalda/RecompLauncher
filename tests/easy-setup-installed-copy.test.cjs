@@ -47,14 +47,14 @@ async function launcher({ catalog = {}, disk = {}, settings = {}, sets = {} } = 
     window: { tvSoon: () => {} }, document: { body: { classList: { toggle: () => {}, contains: () => false } } },
     t: (s) => s, esc: String, tn: (n, one, many) => many, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]),
     onInstall: (f) => { installed = f; }, toast: (m) => did.toasts.push(m), setupModal: (id) => { did.opened.push(id); },
-    render: () => {}, refreshGame: () => {}, setClock: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
+    render: () => {}, renewOwned: () => {}, refreshGame: () => {}, setClock: () => {}, loadNews: () => {}, loadDlHist: () => {}, byId: (id) => ({ id, name: id }),
     // What actions() and Big Picture's buttons ask about the game, apart from Easy Setup.
     wantTag: () => '', wantCount: () => 0, isPackPage: () => false, isServer: () => false, otherInstalled: () => [], canSetUpAgain: () => false, withBuildLine: (a, size, x) => x,
     MORE: '', PLAY: '', DISC_S: '', btn: html('btn'), tvSetup: () => {}, playGame: () => {},
   });
   vm.runInContext(games, c);
   vm.runInContext([line('autoInstall'), line('setupStatus'), line('easyNotReady'), line('updateBuildDue'), line('supOf'), line('SETUP_READS'), line('setupOpen'), 'let SUPPORT_READS = 0;',
-    ...['applyEasySkip', 'copyKeys', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
+    ...['applyEasySkip', 'copyKeys', 'gameSetKey', 'keepSupport', 'renewSupport', 'loadEasy', 'loadSetup', 'readSetup', 'forgetSetup', 'askSupport', 'refreshState', 'status', 'actions', 'updateChainBusy', 'pumpUpdates', 'afterUpdate', 'packInstalled', 'devCheck'].map(fn),
     'const buildsQuietly = () => true; const queueBuild = (id) => { S.building = id; };', tvMain, tvItem, installHandler].join('\n'), c);
   const run = (code) => vm.runInContext(code, c);
   await run('refreshState()');

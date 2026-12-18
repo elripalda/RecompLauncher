@@ -744,7 +744,8 @@ fn string_list(v: &Value, k: &str) -> Vec<String> {
 /// Where a game's Android save places come from. The listing's own (set on the website) when it has
 /// them, as that is how the store corrects a game; else the developer's recomplauncher.json, which
 /// the catalog carries as `launcher`. Both keys are read from the same side, so `android_saves_shared`
-/// always describes the folders actually used.
+/// always describes the folders actually used. Not from `launcher_for`: its files are for the PC
+/// builds alone, and say nothing about a phone's.
 fn android_side(entry: &Value) -> &Value {
     let has = |v: &Value| v.get("android_saves").and_then(Value::as_array).is_some_and(|a| !a.is_empty());
     if has(entry) {
@@ -3504,6 +3505,13 @@ mod android_tests {
         let e = json!({"launcher": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}});
         assert_eq!(catalog_saves(&e, true), vec!["{storage}/MyGame/saves".to_string()]);
         assert!(shares_saves(&e, false));
+    }
+
+    #[test]
+    fn a_phone_reads_nothing_from_a_file_for_a_pc_build_alone() {
+        let e = json!({"launcher": null, "launcher_for": {"windows": {"android_saves": ["{storage}/MyGame/saves"], "android_saves_shared": true}}});
+        assert!(catalog_saves(&e, true).is_empty());
+        assert!(!shares_saves(&e, true));
     }
 
     #[test]

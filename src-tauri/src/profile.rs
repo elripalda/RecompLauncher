@@ -3,7 +3,7 @@
 //! start and how, where its settings file is, and which settings to offer.
 //!
 //! A developer ships one as `recomplauncher.json` in their release (it lands in the game's folder),
-//! or the catalog carries it (`"launcher": {...}`), or one is built in here (none right now; docs/examples has two).
+//! or the catalog carries it (`"launcher": {...}`, or `"launcher_for"` by system), or one is built in here (none right now; docs/examples has two).
 //! docs/DEVELOPERS.md describes the format.
 
 use serde::{Deserialize, Serialize};
@@ -879,7 +879,10 @@ impl Origin {
 /// another version's. Our own profile (the catalog's `ours`) applies only to the release it's
 /// pinned to: on its own when the project has no file, or filling only the parts the project's
 /// file lacks entirely. Neither: no profile.
-pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
+///
+/// `build_os` is the system of the build it's for ("windows" for one played through Proton): a
+/// project's file can be in one system's download only, and then counts for that build alone.
+pub fn find(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
     // On Android a game is an app of its own: Android keeps its files out of every other app's
     // reach, so the launcher can't put the player's copy or any settings where the game reads
     // them. No game has a profile there (no Easy Setup, no Game Settings): Play opens the game,
@@ -887,7 +890,7 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
     if cfg!(target_os = "android") {
         return None;
     }
-    let mut p = find_as_written(game_dir, tag, entry)?;
+    let mut p = find_as_written(game_dir, tag, entry, build_os)?;
     p.lift_game();
     to_apprun(&mut p, game_dir);
     Some(p)
@@ -898,45 +901,73 @@ pub fn find(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
 /// catalog's, so a newer release coming out takes nothing away from it: it's still that release's
 /// file, never another version's.
 pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile> {
-    let at = entry.get("tag").and_then(Value::as_str).unwrap_or("");
-    let kept;
-    let entry = if !g.tag.is_empty() && at != g.tag && (g.release_file.is_some() || g.ours_file.is_some()) {
-        let mut e = entry.clone();
-        e["tag"] = Value::String(g.tag.clone());
-        if let Some(f) = &g.release_file {
-            e["launcher"] = f.clone();
-            e["launcher_from"] = Value::String("release".into());
-        }
-        if let Some(o) = &g.ours_file {
-            e["ours"] = o.clone();
-        }
-        kept = e;
-        &kept
-    } else {
-        entry
-    };
-    find(&g.path, &g.tag, entry)
+    let build_os = crate::build_os(g);
+    let file = kept_file(g, build_os).filter(|_| file_release(entry, build_os) != g.tag);
+    let ours = g.ours_file.as_ref().filter(|_| listed_release(entry) != g.tag);
+    if g.tag.is_empty() || (file.is_none() && ours.is_none()) {
+        return find(&g.path, &g.tag, entry, build_os);
+    }
+    let mut kept = entry.clone();
+    kept["tag"] = Value::String(g.tag.clone());
+    if let Some(f) = file {
+        kept["launcher"] = f.clone();
+        kept["launcher_from"] = Value::String("release".into());
+    } else if file_release(entry, build_os) != g.tag {
+        // A newer release's file, which the installed release's tag above would otherwise pass off
+        // as its own.
+        kept["launcher"] = Value::Null;
+        kept["launcher_for"] = Value::Null;
+    }
+    if let Some(o) = ours {
+        kept["ours"] = o.clone();
+    }
+    find(&g.path, &g.tag, &kept, build_os)
+}
+
+/// The release file this install kept, when it's good for the build it has now: one kept for the
+/// Windows build says nothing about the Linux build of the same release.
+fn kept_file<'a>(g: &'a crate::library::Installed, build_os: &str) -> Option<&'a Value> {
+    let fits = g.release_file_for.is_empty() || g.release_file_for == build_os;
+    g.release_file.as_ref().filter(|_| fits)
+}
+
+/// What an installed game keeps from the catalog for when a newer release is out: `release_file`,
+/// `release_file_for` and `ours_file` of `library::Installed`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct KeptCopies {
+    pub release_file: Option<Value>,
+    pub release_file_for: String,
+    pub ours_file: Option<Value>,
 }
 
 /// What an installed game should keep from the catalog while it's at the game's own release: the
 /// release's file and our profile pinned to it. None: nothing new to keep.
-pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<(Option<Value>, Option<Value>)> {
-    if g.tag.is_empty() || entry.get("tag").and_then(Value::as_str) != Some(g.tag.as_str()) {
+pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<KeptCopies> {
+    if g.tag.is_empty() {
         return None;
     }
-    let release = (entry.get("launcher_from").and_then(Value::as_str) == Some("release")).then(|| entry.get("launcher").cloned()).flatten();
-    let ours = entry.get("ours").filter(|o| o.get("tag").and_then(Value::as_str) == Some(g.tag.as_str())).cloned();
-    if release == g.release_file && ours == g.ours_file {
-        return None;
+    let had = KeptCopies { release_file: g.release_file.clone(), release_file_for: g.release_file_for.clone(), ours_file: g.ours_file.clone() };
+    let mut keep = had.clone();
+    let build_os = crate::build_os(g);
+    if file_release(entry, build_os) == g.tag {
+        let listed = catalog_file(entry, build_os);
+        keep.release_file_for = listed.as_ref().map(|f| f.only_for.to_string()).unwrap_or_default();
+        keep.release_file = listed.map(|f| f.file.clone());
     }
-    Some((release, ours))
+    if listed_release(entry) == g.tag {
+        keep.ours_file = entry.get("ours").filter(|o| o.get("tag").and_then(Value::as_str) == Some(g.tag.as_str())).cloned();
+    }
+    (keep != had).then_some(keep)
 }
 
 /// `find`'s choice, as the files are written (before the older `game` field is read as an input).
-fn find_as_written(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile> {
-    let release = if tag.is_empty() { entry.get("tag").and_then(Value::as_str).unwrap_or("") } else { tag };
-    let ours = ours_for(entry, release);
-    match (project_file(game_dir, release, entry), ours) {
+fn find_as_written(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
+    // Before install, the release this build would be installed from (a Linux or Mac build can have
+    // one of its own), as Install picks it: ours pinned to another release isn't this build's, before
+    // install or after.
+    let release = if tag.is_empty() { crate::catalog_tag_for(entry, build_os).unwrap_or_default() } else { tag.to_string() };
+    let ours = ours_for(entry, &release);
+    match (project_file(game_dir, tag, entry, build_os), ours) {
         (Some((base, origin)), Some(ours)) => with_ours(base, origin, &ours),
         (Some((base, origin)), None) => from_value(base, origin),
         (None, Some(ours)) => from_value(ours, Origin::Ours),
@@ -944,18 +975,73 @@ fn find_as_written(game_dir: &Path, tag: &str, entry: &Value) -> Option<Profile>
     }
 }
 
-/// The project's own file for `release`, as written: the installed folder's, else the catalog's
-/// copy of the file in the release players get, when that's the same release.
-fn project_file(game_dir: &Path, release: &str, entry: &Value) -> Option<(Value, Origin)> {
+/// The project's own file for a build, as written: the installed folder's, else the catalog's copy
+/// of the file in the release players get, when that's the installed release (`tag`, "" before install).
+fn project_file(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<(Value, Origin)> {
     if let Some(owned) = release_profile(game_dir) {
         return Some((owned.raw, Origin::Folder));
     }
-    let from = entry.get("launcher_from").and_then(Value::as_str);
-    let same = !release.is_empty() && entry.get("tag").and_then(Value::as_str) == Some(release);
-    if from != Some("release") || !same {
+    let listed = catalog_file_at(entry, tag, build_os)?;
+    if listed.file.get("format").and_then(Value::as_u64) != Some(1) {
         return None;
     }
-    entry.get("launcher").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).map(|v| (v.clone(), Origin::Release))
+    Some((listed.file.clone(), Origin::Release))
+}
+
+/// The catalog's copy of a project's own file.
+pub(crate) struct CatalogFile<'a> {
+    pub file: &'a Value,
+    /// The release it was read from.
+    pub release: String,
+    /// The one system whose build it's for, "" when it's good for every system's.
+    pub only_for: &'a str,
+}
+
+/// The catalog's copy of the project's file for a build for `build_os`: `launcher`, good for every
+/// system, else that build's own in `launcher_for`. The second is for a project whose file isn't in
+/// every system's download: it would set up the wrong build anywhere else, so a system without one
+/// of its own has none.
+pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<CatalogFile<'a>> {
+    if let Some(file) = entry.get("launcher").filter(|v| !v.is_null()) {
+        let from_release = entry.get("launcher_from").and_then(Value::as_str) == Some("release");
+        return from_release.then(|| CatalogFile { file, release: listed_release(entry).into(), only_for: "" });
+    }
+    let file = entry.get("launcher_for")?.get(build_os).filter(|v| v.get("format").and_then(Value::as_u64) == Some(1))?;
+    // A Linux or Mac build can come from a release of its own.
+    let release = crate::catalog_tag_for(entry, build_os).unwrap_or_default();
+    Some(CatalogFile { file, release, only_for: build_os })
+}
+
+/// `catalog_file`, only when it's from the release `tag` ("" for the listed one).
+fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
+    catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || tag == f.release))
+}
+
+/// The release the catalog lists, its `tag`.
+fn listed_release(entry: &Value) -> &str {
+    entry.get("tag").and_then(Value::as_str).unwrap_or("")
+}
+
+/// The release the catalog's answer about a build's file is for: the file's own, or with no file
+/// the release that build comes from (that release has none). A file for every system (`launcher`)
+/// is the listed release's, so its absence is too.
+fn file_release(entry: &Value, build_os: &str) -> String {
+    if let Some(f) = catalog_file(entry, build_os) {
+        return f.release;
+    }
+    if entry.get("launcher").is_some_and(|v| !v.is_null()) {
+        return listed_release(entry).into();
+    }
+    crate::catalog_tag_for(entry, build_os).unwrap_or_default()
+}
+
+/// The games the catalog's copy of an installed game's file lists (`games`): the copy it kept, else
+/// the catalog's of its own release, never a newer one's. Apart from `find_for`, which gives nothing
+/// on Android, where a recomp's games still show.
+pub(crate) fn catalog_games(g: &crate::library::Installed, entry: &Value) -> Option<Value> {
+    let build_os = crate::build_os(g);
+    let file = kept_file(g, build_os).or_else(|| catalog_file_at(entry, &g.tag, build_os).map(|f| f.file))?;
+    file.get("games").cloned()
 }
 
 /// Our profile for this game (the catalog's `ours`), when it's pinned to `release`.
@@ -3625,7 +3711,7 @@ mod tests {
 
     /// The project's own file in a folder, else the catalog's (no `launcher_from`: as before).
     fn find_own(dir: &Path, _repo: &str, entry: &Value) -> Option<Profile> {
-        find_as_written(dir, "", entry)
+        find_as_written(dir, "", entry, crate::assets::os_now())
     }
 
     fn release_entry() -> Value {
@@ -3638,40 +3724,59 @@ mod tests {
     #[test]
     fn the_release_file_counts_for_its_own_release_only() {
         let e = release_entry();
-        let p = find(Path::new(""), "", &e).unwrap();
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
         assert!(p.origin.project());
         // Installed: the same release, yes; an older one without a file of its own, never.
-        assert_eq!(find(Path::new(""), "v2", &e).unwrap().origin, Origin::Release);
-        assert!(find(Path::new(""), "v1", &e).is_none());
+        assert_eq!(find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap().origin, Origin::Release);
+        assert!(find(Path::new(""), "v1", &e, crate::assets::os_now()).is_none());
     }
 
     #[test]
     fn a_catalog_profile_that_doesnt_say_its_the_releases_isnt_used() {
         let old = serde_json::json!({ "tag": "v2", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        assert!(find(Path::new(""), "", &old).is_none());
+        assert!(find(Path::new(""), "", &old, crate::assets::os_now()).is_none());
         let store = serde_json::json!({ "tag": "v2", "launcher_from": "store", "launcher": { "format": 1, "start": { "program": ["game.exe"] } } });
-        assert!(find(Path::new(""), "", &store).is_none());
+        assert!(find(Path::new(""), "", &store, crate::assets::os_now()).is_none());
         let boot = serde_json::json!({ "tag": "v2", "boot": { "start": "game.exe", "files": { "how": "flag", "flag": "--game", "accepts": "folder" } } });
-        assert!(find(Path::new(""), "", &boot).is_none());
+        assert!(find(Path::new(""), "", &boot, crate::assets::os_now()).is_none());
     }
 
     #[test]
     fn our_profile_applies_only_to_the_release_it_is_pinned_to() {
         let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "start": { "program": ["game.exe"] } } } });
-        assert_eq!(find(Path::new(""), "", &e).unwrap().origin, Origin::Ours);
-        assert_eq!(find(Path::new(""), "v2", &e).unwrap().origin, Origin::Ours);
-        assert!(find(Path::new(""), "v1", &e).is_none());
+        assert_eq!(find(Path::new(""), "", &e, crate::assets::os_now()).unwrap().origin, Origin::Ours);
+        assert_eq!(find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap().origin, Origin::Ours);
+        assert!(find(Path::new(""), "v1", &e, crate::assets::os_now()).is_none());
         let moved = serde_json::json!({ "tag": "v3", "ours": e["ours"].clone() });
-        assert!(find(Path::new(""), "", &moved).is_none());
+        assert!(find(Path::new(""), "", &moved, crate::assets::os_now()).is_none());
     }
 
     /// A project that wants no launcher support still gets its Mods tab from us: `mods` alone, and
     /// the game starts, and asks for its own files, as it does without a profile.
+    // Our profile pinned to v1; the Linux build comes from a release of its own, v0.9-linux.
+    fn ours_and_a_linux_release() -> Value {
+        serde_json::json!({ "tag": "v1", "linux_tag": "v0.9-linux", "ours": { "tag": "v1", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } })
+    }
+
+    #[test]
+    fn ours_is_on_a_build_from_its_release_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        assert_eq!(find(Path::new(""), "", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+        assert_eq!(find(Path::new(""), "v1", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+    }
+
+    #[test]
+    fn ours_is_off_a_build_from_another_release_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        assert!(find(Path::new(""), "", &e, "linux").is_none());
+        assert!(find(Path::new(""), "v0.9-linux", &e, "linux").is_none());
+    }
+
     #[test]
     fn our_profile_can_have_only_mods() {
         let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
-        let p = find(Path::new(""), "v2", &e).unwrap();
+        let p = find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Ours);
         assert!(p.start.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup());
@@ -3682,14 +3787,14 @@ mod tests {
     fn mods_are_read_from_the_folders_own_file() {
         let d = tmp("mods-folder");
         std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
-        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null).unwrap()).unwrap().gamebanana, 5);
+        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
     }
 
     #[test]
     fn mods_are_read_from_the_catalogs_copy_of_the_release() {
         let mut e = release_entry();
         e["launcher"]["mods"] = serde_json::json!({ "loader": "otr", "stores": { "gamebanana": 5 } });
-        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e).unwrap()).unwrap().gamebanana, 5);
+        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
     }
 
     /// A project file that names its store the old way (beside its settings), and ours that names it
@@ -3703,19 +3808,19 @@ mod tests {
 
     #[test]
     fn our_profile_adds_the_store_the_projects_mods_leaves_out() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 6391);
     }
 
     #[test]
     fn the_projects_own_mods_settings_stay_theirs() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Hmm { user: "NSMBU".into() });
     }
 
     #[test]
     fn launcher_support_says_ours_gave_the_store() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(p.ours_parts, ["mods.stores"]);
     }
 
@@ -3724,7 +3829,7 @@ mod tests {
         for no in [Value::Null, Value::Bool(false)] {
             let mut e = old_store_and_ours();
             e["launcher"]["mods"] = no.clone();
-            let p = find(Path::new(""), "", &e).unwrap();
+            let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
             assert_eq!(crate::mods::source(&p), None, "{no}");
         }
     }
@@ -3733,7 +3838,7 @@ mod tests {
     fn our_profile_only_fills_what_the_projects_file_lacks() {
         let mut e = release_entry();
         e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "settings": [{ "id": "x", "label": "X" }], "saves": ["{local}/Game"] } });
-        let p = find(Path::new(""), "", &e).unwrap();
+        let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Release);
         assert_eq!(p.start.unwrap().program, ["game.exe"]);
         assert!(p.settings.is_empty(), "the project's own (empty) settings stay theirs");
@@ -3741,13 +3846,212 @@ mod tests {
         assert_eq!(p.ours_parts, ["saves"]);
     }
 
+    /// A catalog entry whose project ships its file only in the Windows download.
+    fn windows_only_entry() -> Value {
+        serde_json::json!({
+            "tag": "v2", "launcher": null,
+            "launcher_for": { "windows": { "format": 1, "start": { "program": ["win.exe"] } } },
+        })
+    }
+
+    /// The program of the file a build gets before install, and of one installed at `tag`.
+    fn program_of(tag: &str, entry: &Value, build_os: &str) -> Option<String> {
+        find(Path::new(""), tag, entry, build_os).map(|p| p.start.unwrap().program[0].clone())
+    }
+
+    #[test]
+    fn a_file_for_windows_counts_for_the_windows_build() {
+        let p = find(Path::new(""), "", &windows_only_entry(), "windows").unwrap();
+        assert_eq!(p.origin, Origin::Release);
+        assert_eq!(p.start.unwrap().program, ["win.exe"]);
+        assert_eq!(program_of("v2", &windows_only_entry(), "windows").as_deref(), Some("win.exe"));
+    }
+
+    #[test]
+    fn a_file_for_windows_never_counts_for_a_linux_or_mac_build() {
+        assert!(find(Path::new(""), "", &windows_only_entry(), "linux").is_none());
+        assert!(find(Path::new(""), "", &windows_only_entry(), "macos").is_none());
+    }
+
+    #[test]
+    fn a_mac_build_gets_the_file_of_the_mac_download() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["macos"] = serde_json::json!({ "format": 1, "start": { "program": ["Game.app"] } });
+        assert_eq!(program_of("", &e, "macos").as_deref(), Some("Game.app"));
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("win.exe"));
+    }
+
+    #[test]
+    fn the_file_good_for_every_system_wins_over_one_for_a_system() {
+        let mut e = release_entry();
+        e["launcher_for"] = windows_only_entry()["launcher_for"].clone();
+        assert_eq!(program_of("", &e, "windows").as_deref(), Some("game.exe"));
+    }
+
+    #[test]
+    fn a_systems_file_counts_for_its_own_release_only() {
+        assert!(find(Path::new(""), "v1", &windows_only_entry(), "windows").is_none());
+        let mut untagged = windows_only_entry();
+        untagged["tag"] = Value::Null;
+        assert!(find(Path::new(""), "", &untagged, "windows").is_none());
+    }
+
+    #[test]
+    fn the_folders_own_file_wins_over_a_systems_file() {
+        let d = std::env::temp_dir().join(format!("rl-launcher-for-folder-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{ "format": 1, "start": { "program": ["own.exe"] } }"#).unwrap();
+        let p = find(&d, "v2", &windows_only_entry(), "windows").unwrap();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(p.origin, Origin::Folder);
+        assert_eq!(p.start.unwrap().program, ["own.exe"]);
+    }
+
+    #[test]
+    fn a_systems_file_in_an_unknown_format_isnt_used() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["windows"]["format"] = 2.into();
+        assert!(find(Path::new(""), "", &e, "windows").is_none());
+    }
+
+    #[test]
+    fn a_linux_build_with_a_release_of_its_own_gets_that_releases_file() {
+        let mut e = windows_only_entry();
+        e["linux_tag"] = "v2-linux".into();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        assert_eq!(program_of("", &e, "linux").as_deref(), Some("game.sh"));
+        assert_eq!(program_of("v2-linux", &e, "linux").as_deref(), Some("game.sh"));
+        assert_eq!(program_of("v2", &e, "linux"), None);
+        // The Windows build, through Proton too, is the listed release's.
+        assert_eq!(program_of("v2", &e, "windows").as_deref(), Some("win.exe"));
+        assert_eq!(program_of("v2-linux", &e, "windows"), None);
+    }
+
+    /// An installed Windows build (`proton` makes it one on Linux too).
+    fn windows_install(tag: &str) -> crate::library::Installed {
+        crate::library::Installed { id: "x".into(), tag: tag.into(), proton: true, ..Default::default() }
+    }
+
+    /// Keeps the catalog's copies with the install, as the launcher does when it reads the list.
+    fn keep(g: &mut crate::library::Installed, entry: &Value) {
+        let kept = copies_to_keep(g, entry).unwrap();
+        g.release_file = kept.release_file;
+        g.release_file_for = kept.release_file_for;
+        g.ours_file = kept.ours_file;
+    }
+
+    #[test]
+    fn an_install_keeps_its_builds_file_when_a_newer_release_is_out() {
+        let mut g = windows_install("v2");
+        keep(&mut g, &windows_only_entry());
+        assert_eq!(g.release_file_for, "windows");
+        assert!(copies_to_keep(&g, &windows_only_entry()).is_none(), "nothing new the second time");
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        v3["launcher_for"]["windows"]["start"]["program"] = serde_json::json!(["new.exe"]);
+        assert_eq!(find_for(&g, &v3).unwrap().start.unwrap().program, ["win.exe"]);
+        assert!(copies_to_keep(&g, &v3).is_none(), "the catalog at another release keeps nothing");
+    }
+
+    #[test]
+    fn our_kept_profile_never_brings_in_a_newer_releases_file() {
+        let profile = serde_json::json!({ "format": 1, "start": { "program": ["ours.exe"] } });
+        let v1 = serde_json::json!({ "tag": "v1", "ours": { "tag": "v1", "profile": profile } });
+        let mut g = windows_install("v1");
+        keep(&mut g, &v1);
+        let mut v2 = release_entry();
+        v2["launcher"]["saves"] = serde_json::json!(["{local}/New"]);
+        let p = find_for(&g, &v2).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert_eq!(p.start.unwrap().program, ["ours.exe"]);
+        assert!(p.saves.is_empty());
+    }
+
+    #[test]
+    fn our_kept_profile_never_brings_in_a_newer_releases_systems_file() {
+        let mut v2 = serde_json::json!({ "tag": "v2" });
+        v2["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] } } });
+        let mut g = windows_install("v2");
+        keep(&mut g, &v2);
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        let p = find_for(&g, &v3).unwrap();
+        assert_eq!(p.origin, Origin::Ours);
+        assert_eq!(p.start.unwrap().program, ["ours.exe"]);
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn a_file_kept_for_the_windows_build_isnt_used_after_changing_to_the_linux_one() {
+        let mut g = windows_install("v2");
+        keep(&mut g, &windows_only_entry());
+        g.proton = false;
+        let mut v3 = windows_only_entry();
+        v3["tag"] = "v3".into();
+        assert!(find_for(&g, &v3).is_none(), "the same release, but another build");
+        assert!(find_for(&g, &windows_only_entry()).is_none());
+        // The list still at that release: the Windows file goes, and nothing stands in for it.
+        keep(&mut g, &windows_only_entry());
+        assert!(g.release_file.is_none() && g.release_file_for.is_empty());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_installed_linux_build_at_its_own_release_keeps_that_releases_file() {
+        let mut e = windows_only_entry();
+        e["linux_tag"] = "v2-linux".into();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        let mut g = crate::library::Installed { tag: "v2-linux".into(), ..Default::default() };
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        keep(&mut g, &e);
+        // Its next Linux release is out, with the listed release unchanged.
+        e["linux_tag"] = "v3-linux".into();
+        e["launcher_for"]["linux"]["start"]["program"] = serde_json::json!(["new.sh"]);
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        assert!(copies_to_keep(&g, &e).is_none());
+    }
+
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn an_installed_linux_build_keeps_its_file_when_the_next_linux_release_has_none() {
+        // The Linux build comes from the listed release, v2, until it gets one of its own.
+        let mut e = windows_only_entry();
+        e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
+        let mut g = crate::library::Installed { tag: "v2".into(), ..Default::default() };
+        keep(&mut g, &e);
+        e["linux_tag"] = "v3-linux".into();
+        e["launcher_for"].as_object_mut().unwrap().remove("linux");
+        assert_eq!(find_for(&g, &e).unwrap().start.unwrap().program, ["game.sh"]);
+        assert!(copies_to_keep(&g, &e).is_none());
+    }
+
+    #[test]
+    fn an_installed_builds_games_come_from_its_systems_file() {
+        let mut e = windows_only_entry();
+        e["launcher_for"]["windows"]["games"] = serde_json::json!([{ "id": "one" }, { "id": "two" }]);
+        assert_eq!(catalog_games(&windows_install("v2"), &e).unwrap().as_array().unwrap().len(), 2);
+        assert!(catalog_games(&windows_install("v1"), &e).is_none());
+        assert!(catalog_games(&windows_install(""), &e).is_some(), "with no release known, the listed one's");
+    }
+
+    #[test]
+    fn an_older_installs_games_come_from_the_file_it_kept() {
+        let mut v2 = release_entry();
+        v2["launcher"]["games"] = serde_json::json!([{ "id": "old" }]);
+        let mut g = windows_install("v2");
+        keep(&mut g, &v2);
+        let mut v3 = v2.clone();
+        v3["tag"] = "v3".into();
+        v3["launcher"]["games"] = serde_json::json!([{ "id": "new" }]);
+        assert_eq!(catalog_games(&g, &v3).unwrap()[0]["id"], "old");
+        assert!(catalog_games(&windows_install("v2"), &v3).is_none(), "nothing kept, and the list is at a newer release");
+    }
+
     #[test]
     fn an_install_keeps_its_own_releases_file_when_a_newer_release_is_out() {
         let v2 = release_entry();
         let mut g = crate::library::Installed { id: "x".into(), tag: "v2".into(), ..Default::default() };
-        let (release, ours) = copies_to_keep(&g, &v2).unwrap();
-        g.release_file = release;
-        g.ours_file = ours;
+        keep(&mut g, &v2);
         assert!(copies_to_keep(&g, &v2).is_none(), "kept once, nothing new the second time");
         // v3 is out: the catalog carries v3's file, and the v2 install still gets v2's own.
         let v3 = serde_json::json!({ "tag": "v3", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["new.exe"] } } });
@@ -3765,7 +4069,7 @@ mod tests {
             "ours": { "tag": "v2", "profile": { "format": 1, "start": { "program": ["ours.exe"] }, "game": { "kind": "iso", "label": "Disc" },
                 "inputs": [{ "id": "game", "label": "Game", "role": "game", "formats": [{ "type": "file" }] }], "saves": ["{local}/G"] } },
         });
-        let p = find_as_written(Path::new(""), "", &e).unwrap();
+        let p = find_as_written(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
         assert!(p.start.is_none() && p.game.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup(), "no Easy Setup credited to the project from our parts");
         assert_eq!(p.ours_parts, ["saves"]);
@@ -3778,7 +4082,7 @@ mod tests {
         let mut e = release_entry();
         e["ours"] = serde_json::json!({ "tag": "v1", "profile": { "format": 1, "saves": ["{local}/Game"] } });
         // Installed v1 with its own file: the folder's, with ours pinned to v1 filling its saves.
-        let p = find(&d, "v1", &e).unwrap();
+        let p = find(&d, "v1", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Folder);
         assert_eq!(p.start.unwrap().program, ["mine.exe"]);
         assert_eq!(p.ours_parts, ["saves"]);
@@ -3846,16 +4150,16 @@ mod tests {
         // The AppImage is still there: nothing changes.
         std::fs::write(d.join("Game-x86_64.AppImage"), b"x").unwrap();
         std::fs::write(d.join("AppRun"), b"#!/bin/sh\n").unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["Game-x86_64.AppImage"]);
         // Unpacked at install: the AppImage is gone, so AppRun starts it (and runs its setup step).
         std::fs::remove_file(d.join("Game-x86_64.AppImage")).unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["AppRun"]);
         assert_eq!(p.prepare.unwrap().program, ["AppRun"]);
         // No AppRun either: the profile is left as it is.
         std::fs::remove_file(d.join("AppRun")).unwrap();
-        assert_eq!(find(&d, "", &Value::Null).unwrap().start.unwrap().program, ["Game-x86_64.AppImage"]);
+        assert_eq!(find(&d, "", &Value::Null, crate::assets::os_now()).unwrap().start.unwrap().program, ["Game-x86_64.AppImage"]);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -3865,7 +4169,7 @@ mod tests {
         std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"start":{"program":["Game-x86_64.AppImage"]}}"#).unwrap();
         std::fs::create_dir_all(d.join("Game-x86_64")).unwrap();
         std::fs::write(d.join("Game-x86_64/AppRun"), b"#!/bin/sh\n").unwrap();
-        let p = find(&d, "", &Value::Null).unwrap();
+        let p = find(&d, "", &Value::Null, crate::assets::os_now()).unwrap();
         assert_eq!(p.start.unwrap().program, ["Game-x86_64/AppRun"]);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -4281,9 +4585,9 @@ mod tests {
 
     #[test]
     fn built_in_profiles_load() {
-        let f = find(Path::new("/nope"), "", &as_release(FIFA)).unwrap();
+        let f = find(Path::new("/nope"), "", &as_release(FIFA), crate::assets::os_now()).unwrap();
         assert!(f.settings.iter().any(|s| s.id == "resolution"));
-        let s = find(Path::new("/nope"), "", &as_release(STREETBALL)).unwrap();
+        let s = find(Path::new("/nope"), "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         assert_eq!(s.main_copy().unwrap().check.iso9660, "SLUS_206.51");
     }
 
@@ -4499,7 +4803,7 @@ mod tests {
         let d = tmp("fifa");
         std::fs::write(d.join("portable.txt"), "").unwrap();
         std::fs::write(d.join("fifawc14.exe"), "").unwrap();
-        let p = find(&d, "", &as_release(FIFA)).unwrap();
+        let p = find(&d, "", &as_release(FIFA), crate::assets::os_now()).unwrap();
         p.prepare(&d, Some(Path::new("C:\\Games\\FIFA 14.iso"))).unwrap();
         let t = std::fs::read_to_string(d.join("fifawc14.toml")).unwrap();
         assert!(t.contains("game_data_root = \"C:/Games/FIFA 14.iso\""), "{t}");
@@ -4526,7 +4830,7 @@ mod tests {
         let d = tmp("sb");
         std::fs::create_dir_all(d.join("bin")).unwrap();
         std::fs::write(d.join("bin").join(if cfg!(windows) { "street-game.exe" } else { "street-game" }), "").unwrap();
-        let mut p = find(&d, "", &as_release(STREETBALL)).unwrap();
+        let mut p = find(&d, "", &as_release(STREETBALL), crate::assets::os_now()).unwrap();
         // As profile_of fills them in from what's picked.
         p.input_paths.insert("game".into(), PathBuf::from("/isos/nbas2.iso"));
         let mut picks = BTreeMap::new();

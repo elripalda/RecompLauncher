@@ -7,7 +7,7 @@
 // Editions (games.rs): entries that are the same game for different consoles name the first one in
 // edition_of. They're one game, and the player plays one edition at a time (the core's pick,
 // recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
-// not installed the catalog entry's copy of it (launcher.games). A recomp whose entries are all one
+// not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
 // game's editions is that game: no games of its own, and it wears the edition played.
 
 const GAME_SEP = '--';
@@ -38,13 +38,18 @@ function settleEditions(list) {
 }
 const editionLead = (g) => (g && g.edition_of) || (g && g.id);
 
+// The catalog's copy of a recomp's recomplauncher.json, for what the window shows before install:
+// the one good for every system, else the one for the build Install gets here, as the core picked
+// it (game_support). Null for none.
+const setupFileOf = (a) => (a && (a.launcher || ((S.sup || {})[a.parent || a.id] || {}).file)) || null;
+
 // A recomp's whole list, each edition an entry: the core's (installed), else the catalog entry's,
-// grouped as its developer's list (launcher.games) groups it.
+// grouped as its developer's list (the games of its setup file) groups it.
 function allGamesOf(rid, entry) {
   const set = (S.gameSets || {})[rid];
   if (set && set.games && set.games.length) return set.games;
   const cat = gameList(entry && entry.games);
-  const dev = settleEditions(gameList(entry && entry.launcher && entry.launcher.games));
+  const dev = settleEditions(gameList((setupFileOf(entry) || {}).games));
   const grouped = new Map(dev.filter((g) => g.edition_of || dev.some((x) => x.edition_of === g.id)).map((g) => [g.id, g]));
   return settleEditions(cat.map((g) => {
     const d = grouped.get(g.id);
@@ -380,4 +385,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });
