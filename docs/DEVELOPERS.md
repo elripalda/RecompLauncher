@@ -227,7 +227,15 @@ the archive by hand each time. A release made by hand forgets the file or ships 
 For a game whose project won't ship a file (it declined, or it no longer updates), the store can
 turn on a profile of its own, by hand, for that game. It's tied to one release, and when your
 release does have a file, ours only fills in a part yours leaves out entirely (a save folder, say),
-never anything you wrote. Launcher Support marks those parts as RecompLauncher's.
+never anything you wrote. Launcher Support marks those parts as RecompLauncher's. Its mods part
+(`mods`, and where mods go in `folders.mods`) is the game's, not one build's, so a player on another
+release keeps the Mods tab; the rest of it stays with its release. Ours' mods folder comes only
+with ours' `mods`: when your file has `mods` of its own, your loader decides where mods go. If a
+release of yours can't load mods, say so in its own file, and ours stays out of that release:
+
+```json
+{ "format": 1, "mods": false }
+```
 
 The Easy Setup tag (and the Easy Setup filter and rows) shows on a game the launcher sets up from
 your own file, or from a profile the store turned on by hand for it. A game still set up from an

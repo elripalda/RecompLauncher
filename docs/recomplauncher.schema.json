@@ -887,8 +887,14 @@
       "additionalProperties": false
     },
     "mods": {
-      "type": "object",
-      "description": "Where players get mods for your game, for the Mods tab on its page: the stores in 'stores', and how your game reads mods. Mods go in folders.mods when you name that folder, else where 'loader' says.",
+      "type": [
+        "object",
+        "boolean"
+      ],
+      "not": {
+        "const": true
+      },
+      "description": "Where players get mods for your game, for the Mods tab on its page: the stores in 'stores', and how your game reads mods. Mods go in folders.mods when you name that folder, else where 'loader' says. Or false: this release reads no mods, so it gets no Mods tab, not even from RecompLauncher's own profile for the game.",
       "properties": {
         "stores": {
           "type": "object",
