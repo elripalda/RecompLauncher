@@ -3178,6 +3178,8 @@ async function loadCounts(force) {
   else if (S.view === 'home') render(true);
   if (window.tvRefresh) window.tvRefresh();
   if (window.phoneRefresh) window.phoneRefresh();
+  // An All Reviews window that's open takes the new score too.
+  for (const w of document.querySelectorAll('.scrim')) if (w.rvaRedraw) w.rvaRedraw();
 }
 async function loadReports(id, force) {
   S.reports[id] = S.reports[id] && S.reports[id] !== 'loading' ? S.reports[id] : 'loading';
@@ -3249,8 +3251,8 @@ const scoreTip = (s) => `${s.score}/100 · ${scoreFrom(s)}\n${t(SCORE_HOW)}`;
 // Where the score is heading, only in the site's own word.
 const scoreTrend = (s) => (s.trend === 'better' ? t('Getting better lately') : s.trend === 'worse' ? t('Getting worse lately') : '');
 const runBar = (r) => `<div class="rbar" aria-hidden="true">${['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('')}</div>`;
-// Enough players said it plays great: five reports or more, and a score of 80 or more (as Great on Deck).
-const playsGreat = (a) => { const s = scoreNow(a.id); return !!s && s.n >= 5 && s.score >= 80; };
+// Plays great, as the core decides it (catalog::plays_great: 80/100 or more from 5 reviews or more).
+const playsGreat = (a) => { const s = scoreNow(a.id); return !!s && s.great === true; };
 // Great on Deck: three or more Steam Deck players, and a score of 80 or more.
 const greatOnDeck = (a) => { const d = a && (S.deckScores || {})[a.id]; return !!d && Number(d.n) >= 3 && Number(d.score) >= 80; };
 const onHandheld = () => !!(S.deck || (S.handheld && S.os === 'linux'));
@@ -3445,31 +3447,38 @@ function reviewsModal(id, verdict) {
   const a = byId(id) || {};
   // A review is about the project, so the window has its name, not the game's (Show Game Names).
   const name = (a._name !== undefined ? a._name : a.name) || id;
-  const sc = scoreNow(id), all = runTally(rep.counts), items = rep.items;
-  const cur = sc && sc.cur ? sc.cur.version : '';
+  const all = runTally(rep.counts), items = rep.items;
+  // The score as it is now: the scores can come in after the window opened (redraw below).
+  const sc = () => scoreNow(id);
+  // The release out now: the score's, else the one the reviews name, so This Version works without a score.
+  const cur = () => { const s = sc(); return s && s.cur ? s.cur.version : (rep.latest && rep.latest.version) || ''; };
   // It opens on the reviews the game page's score is from: the release out now's, once it has enough.
-  let pickV = verdict || '', only = !!(sc && sc.version);
+  let pickV = verdict || '', only = !!(sc() && sc().version);
   const list = () => {
-    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(cur)) && (!pickV || x.verdict === pickV));
+    const shown = items.filter((x) => (!only || verNorm(x.version) === verNorm(cur())) && (!pickV || x.verdict === pickV));
     if (shown.length) return shown.map(repItem).join('');
     return `<p class="muted rep-none">${esc(only ? t('No reviews for this version yet.') : t('No reviews yet'))}</p>`;
   };
-  const chips = () => (cur ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
+  const chips = () => (cur() ? `<div class="rep-filter" role="group" aria-label="${esc(t('Reviews'))}"><button type="button" class="chip${only ? '' : ' on'}" data-x="only" data-on="">${esc(t('All Versions'))}</button><button type="button" class="chip${only ? ' on' : ''}" data-x="only" data-on="1">${esc(t('This Version'))}</button></div>` : '');
   const site = SITE + '/game/' + encodeURIComponent(id);
   const restNote = all.n > items.length ? `<p class="rva-rest">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum(items.length) }))}</p>` : '';
   const html = `<div class="rva-h"><div><small>${esc(tn(all.n, '1 review', '{n} reviews'))}</small><h2>${esc(name)}</h2></div><button type="button" class="rva-x" data-x="no" aria-label="${esc(t('Close'))}">${XMARK}</button></div>
-    <div class="rva-top">${runsSummary(rep, sc, pickV, only)}<div class="rva-chips">${chips()}</div></div>
+    <div class="rva-top">${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div></div>
     <div class="rva-list reps">${list()}</div>
     <div class="rva-foot">${restNote}<button type="button" class="btn" data-url="${esc(site)}">${esc(t('On recomplauncher.com'))}</button></div>`;
   const s = modal(html, (x) => {
     if (x.dataset.x === 'v') pickV = pickV === x.dataset.v ? '' : x.dataset.v;
     else if (x.dataset.x === 'only') only = !!x.dataset.on;
     else return;
-    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc, pickV, only)}<div class="rva-chips">${chips()}</div>`;
-    const box = $('.rva-list', s);
-    box.innerHTML = list();
-    box.scrollTop = 0;
+    redraw();
+    $('.rva-list', s).scrollTop = 0;
   }, t('Reviews'));
+  const redraw = () => {
+    $('.rva-top', s).innerHTML = `${runsSummary(rep, sc(), pickV, only)}<div class="rva-chips">${chips()}</div>`;
+    $('.rva-list', s).innerHTML = list();
+  };
+  // loadCounts redraws it when the scores come in while it's open.
+  s.rvaRedraw = redraw;
   // Focus on the window, not the close button, so nothing looks picked.
   const box = $('.modal', s);
   box.classList.add('rvall', 'runs');

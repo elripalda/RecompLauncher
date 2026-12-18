@@ -14,15 +14,15 @@ const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0
 const inner = (src, name) => src.match(new RegExp(`^  function ${name}\\([^]*?^  }`, 'm'))[0];
 
 const CONSTS = ['verNorm', 'verShown', 'scoreNow', 'scoreFrom', 'SCORE_HOW', 'scoreTip', 'scoreTrend', 'scoreTone', 'scoreOf100', 'scoreBig', 'runBar', 'playsGreat'];
-const FNS = ['runTally', 'scoreSub', 'scoreNotes', 'runsLine', 'scoreFor', 'runScore', 'runRows', 'runsSummary'];
+const FNS = ['runTally', 'scoreSub', 'scoreNotes', 'runsLine', 'scoreFor', 'runScore', 'runRows', 'runsSummary', 'reviewsModal'];
 
-function kit(scores) {
-  const S = { scores };
+function kit(scores, more) {
+  const S = Object.assign({ scores }, more);
   const c = vm.createContext({
     S, N_: (s) => s, t: (s) => s, esc: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]), tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
-    fmtNum: String, viaPx: () => false, RUN_WORD: { runs: 'Plays Great', issues: 'Has Problems', broken: 'Won\'t Run' },
-    rvTone: (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low'),
+    fmtNum: String, viaPx: () => false, SITE: 'https://site', XMARK: 'x', byId: () => null, modal: fakeModal, $: (sel, root) => root.part(sel),
+    repItem: (x) => `<i>${x.version}</i>`, RUN_WORD: { runs: 'Plays Great', issues: 'Has Problems', broken: 'Won\'t Run' },
   });
   const src = [...CONSTS.map((k) => line(app, k)), ...FNS.map((k) => fn(app, k)), inner(tv, 'tvRuns'), inner(phone, 'revScore')].join('\n');
   vm.runInContext(`${src}\nObject.assign(globalThis, { ${[...CONSTS, ...FNS, 'tvRuns', 'revScore'].join(', ')} });`, c);
@@ -30,9 +30,9 @@ function kit(scores) {
 }
 
 // As the core sends them: Super Mario World's release out now has 21 of its 170 reviews.
-const CUR = { score: 90, n: 21, version: '1.2.2', verdicts: { runs: 16, issues: 5, broken: 0 }, all: { score: 93, n: 170, version: '', verdicts: { runs: 148, issues: 21, broken: 1 } }, cur: { score: 90, n: 21, version: '1.2.2', verdicts: { runs: 16, issues: 5, broken: 0 } }, trend: null };
+const CUR = { score: 90, n: 21, great: true, version: '1.2.2', verdicts: { runs: 16, issues: 5, broken: 0 }, all: { score: 93, n: 170, version: '', verdicts: { runs: 148, issues: 21, broken: 1 } }, cur: { score: 90, n: 21, version: '1.2.2', verdicts: { runs: 16, issues: 5, broken: 0 } }, trend: null };
 // Its release out now has only one review: every version's score, and how far the release has got.
-const ALL = { score: 64, n: 4, version: '', verdicts: { runs: 1, issues: 3, broken: 0 }, all: { score: 64, n: 4, version: '', verdicts: { runs: 1, issues: 3, broken: 0 } }, cur: { score: 70, n: 1, version: '0.5.0', verdicts: { runs: 0, issues: 1, broken: 0 } }, trend: null };
+const ALL = { score: 64, n: 4, great: false, version: '', verdicts: { runs: 1, issues: 3, broken: 0 }, all: { score: 64, n: 4, version: '', verdicts: { runs: 1, issues: 3, broken: 0 } }, cur: { score: 70, n: 1, version: '0.5.0', verdicts: { runs: 0, issues: 1, broken: 0 } }, trend: null };
 
 test('a release\'s own score says how many reviews it\'s from and which version', () => {
   const c = kit({ g: CUR });
@@ -119,9 +119,52 @@ test('a version that isn\'t a number is named as it is', () => {
   assert.equal(c.verShown(''), '');
 });
 
-test('Plays Great goes by the site\'s score: five reviews or more, and 80 or more', () => {
-  const c = kit({ great: Object.assign({}, CUR, { score: 85, n: 5 }), few: Object.assign({}, CUR, { score: 95, n: 4 }), low: Object.assign({}, CUR, { score: 79, n: 50 }) });
-  assert.equal(c.playsGreat({ id: 'great' }), true);
-  assert.equal(c.playsGreat({ id: 'few' }), false);
-  assert.equal(c.playsGreat({ id: 'low' }), false);
+
+test('Plays Great is the core\'s word for it, not worked out here', () => {
+  const c = kit({ yes: Object.assign({}, ALL, { great: true }), no: Object.assign({}, CUR, { great: false }) });
+  assert.equal(c.playsGreat({ id: 'yes' }), true);
+  assert.equal(c.playsGreat({ id: 'no' }), false);
+});
+
+test('the phone says how the score is worked out under it, as Big Picture does', () => {
+  const c = kit({ g: CUR });
+  assert.match(c.revScore('g'), /<p class="ph-mut ph-revhow">Newer reviews count more\./);
+});
+
+// All Reviews as reviewsModal builds it, in a window that only keeps its parts' html.
+function fakeModal(html, onClick) {
+  const parts = {};
+  const part = (sel) => {
+    if (!parts[sel]) parts[sel] = { innerHTML: '', scrollTop: 0, classList: { add() {} }, focus() {} };
+    return parts[sel];
+  };
+  const win = { html, onClick, part };
+  fakeModal.last = win;
+  return win;
+}
+const REP = { counts: { runs: 2, issues: 0, broken: 0 }, latest: { version: '1.2.2' }, items: [{ version: '1.2.2', verdict: 'runs' }, { version: '1.0.0', verdict: 'runs' }] };
+
+test('All Reviews opens on the release\'s own reviews when the score is from them', () => {
+  const c = kit({ g: CUR }, { reports: { g: REP } });
+  c.reviewsModal('g');
+  assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.2\.2<\/i><\/div>/);
+  assert.match(fakeModal.last.html, /class="chip on" data-x="only" data-on="1">This Version/);
+});
+
+test('All Reviews without a score still has This Version, for the release the reviews name', () => {
+  const c = kit({}, { reports: { g: REP } });
+  c.reviewsModal('g');
+  assert.match(fakeModal.last.html, /<div class="rva-list reps"><i>1\.2\.2<\/i><i>1\.0\.0<\/i><\/div>/);
+  fakeModal.last.onClick({ dataset: { x: 'only', on: '1' } });
+  assert.equal(fakeModal.last.part('.rva-list').innerHTML, '<i>1.2.2</i>');
+});
+
+test('All Reviews shows the score when it comes in after the window opened', () => {
+  const c = kit({}, { reports: { g: REP } });
+  c.reviewsModal('g');
+  const win = fakeModal.last;
+  assert.doesNotMatch(win.html, /of100/);
+  c.S.scores = { g: CUR };
+  win.rvaRedraw();
+  assert.match(win.part('.rva-top').innerHTML, />93<span class="of100">\/100<\/span>/);
 });

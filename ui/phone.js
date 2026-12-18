@@ -1676,7 +1676,6 @@
       <div class="ph-achl">${p.rows.map((x) => achRow(x, d, p.have, true)).join('')}</div>${bonus}
       <button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/achievements/' + encodeURIComponent(id))}" style="margin-top:14px">${ic('globe', 's')}${esc(t('View on the Web'))}</button>`);
   }
-  const rvTone = (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low');
   // How a review says the game ran, in the phone's title case (the desktop keeps its own wording).
   const RV_WORD = { runs: N_('Plays Great'), issues: N_('Has Problems'), broken: N_('Won\'t Run') };
   const rvPill = (v) => `<span class="ph-rv v-${esc(v)}"><i></i>${esc(t(RV_WORD[v] || ''))}</span>`;
@@ -1708,7 +1707,7 @@
     const r = runTally(s.verdicts);
     const bar = ['runs', 'issues', 'broken'].map((k) => (r[k] ? `<i class="v-${k}" style="flex:${r[k]}"></i>` : '')).join('');
     const notes = [scoreSub(s), scoreTrend(s)].filter(Boolean).join(' · ');
-    return `<div class="ph-revs" title="${esc(scoreTip(s))}"><b class="${rvTone(s.score)}">${scoreOf100(s)}</b><div class="ph-col ph-grow"><span>${esc(scoreFrom(s))}</span>${notes ? `<small>${esc(notes)}</small>` : ''}</div></div><div class="ph-revbar">${bar}</div>`;
+    return `<div class="ph-revs" title="${esc(scoreTip(s))}"><b class="${scoreTone(s.score)}">${scoreOf100(s)}</b><div class="ph-col ph-grow"><span>${esc(scoreFrom(s))}</span>${notes ? `<small>${esc(notes)}</small>` : ''}</div></div><div class="ph-revbar">${bar}</div><p class="ph-mut ph-revhow">${esc(t(SCORE_HOW))}</p>`;
   }
   function revSay(a) {
     if (!S.library[a.id]) return '';
@@ -1743,7 +1742,7 @@
     const chip = (k, label, n) => `<button type="button" class="ph-chip ph-press${P.rvAll.v === k ? ' on' : ''}" data-act="rev-v" data-id="${esc(id)}" data-v="${k}"${n || !k ? '' : ' disabled'}>${esc(label)}${k ? ` · ${fmtNum(n)}` : ''}</button>`;
     const chips = chip('', t('All'), r.n) + chip('runs', t('Plays Great'), r.runs) + chip('issues', t('Has Problems'), r.issues) + chip('broken', t('Won\'t Run'), r.broken);
     const rest = r.n > (rep.items || []).length ? `<p class="ph-mut" style="font-size:12.5px">${esc(tf('The newest {n} are here. The rest are on recomplauncher.com.', { n: fmtNum((rep.items || []).length) }))}</p>` : '';
-    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}${scoreNow(id) ? `<p class="ph-mut ph-revhow">${esc(t(SCORE_HOW))}</p>` : ''}<div class="ph-chips ph-rvchips">${chips}</div>
+    sheet(`<p class="ph-eyebrow">${esc(tn(r.n, '1 review', '{n} reviews'))}</p><h2 class="ph-disp">${esc(a._name || a.name)}</h2>${revScore(id)}<div class="ph-chips ph-rvchips">${chips}</div>
       <div class="ph-revl">${items.length ? items.map(revItem).join('') : `<p class="ph-mut">${esc(t('No reviews yet'))}</p>`}</div>${rest}
       ${revSay(a)}<button type="button" class="ph-btn sec wide ph-press" data-close="1" data-act="url" data-url="${esc(SITE + '/game/' + encodeURIComponent(id))}" style="margin-top:10px">${ic('globe', 's')}${esc(t('On recomplauncher.com'))}</button>`);
   }
@@ -3189,7 +3188,7 @@
       : [a.logo ? a.name : '', lib ? playedFor(lib) : by, lib ? '' : sizeOf(a)].filter(Boolean).join(' · ');
     // The player score on Home and on its page, as the desktop shows it (scoreNow).
     const s = scoreNow(a.id);
-    const score = s ? `<span class="ph-bpscore ${rvTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
+    const score = s ? `<span class="ph-bpscore ${scoreTone(s.score)}" title="${esc(scoreTip(s))}">${esc([`${s.score}/100`, scoreFrom(s), scoreTrend(s)].filter(Boolean).join(' · '))}</span>` : '';
     return `<div class="ph-bpinfo${full ? ' full' : ''}" data-key="i:${id}"><div class="tags">${tags}</div>${title}${line ? `<p class="line" dir="auto">${esc(line)}</p>` : ''}${score}${full ? playBox(a) : ''}
       <div class="ph-row ph-bpacts"><div class="ph-cta" data-cta="${id}">${ctaHTML(a)}</div>${full ? '' : `<button type="button" class="ph-btn sec ph-press" data-bp="game" data-id="${id}">${esc(t('Details'))}</button>`}</div>
       ${a.soon && full ? `<p class="ph-bpab" dir="auto">${esc(soonNoteText(a))}</p>` : ''}</div>`;

@@ -1939,7 +1939,7 @@ main.enter-back>*{animation:backIn .34s cubic-bezier(.2,.8,.2,1) both}
 .runs-pct{font:700 46px/1 Archivo,sans-serif;letter-spacing:-.02em;color:var(--v-runs)}
 .runs-pct.mid{color:var(--v-issues)}
 .runs-pct.low{color:var(--v-broken)}
-.rv-trend.better{color:var(--v-runs)}.rv-trend.worse{color:var(--v-broken)}
+.runs-sub.rv-trend.better{color:var(--v-runs)}.runs-sub.rv-trend.worse{color:var(--v-broken)}
 .of100{font-size:.42em;font-weight:600;opacity:.7;letter-spacing:0;margin-left:1px}
 .rv-dist{display:flex;flex-direction:column;gap:4px;min-width:0}
 .rv-row{display:grid;grid-template-columns:10px minmax(90px,auto) minmax(0,1fr) 34px;align-items:center;gap:12px;padding:7px 10px;border-radius:10px;text-align:left;border:1px solid transparent;transition:background .15s,border-color .15s}
