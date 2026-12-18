@@ -20,15 +20,15 @@ function load(answer, room = null, reply = () => Promise.resolve(room)) {
   const tf = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
   // Like the launcher's: nothing for zero.
   const fmtB = (b) => (b ? `${Math.round(b / 1073741824)} GB` : '');
-  const calls = [];
+  const calls = [], catalog = {};
   const invoke = (cmd) => { calls.push(cmd); return reply(cmd); };
   const names = [constOf('GRAPHICS_NAMES'), constOf('WINDOWS_RELEASES'), fnOf('windowsName'), fnOf('graphicsName'), fnOf('pillName')].join('\n');
   const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'SIZE_UNITS', 'fmtNum', 'byId', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
     `${names}\n${app.slice(start, end)} return { sysReqCard, sysReqTable, sysReqGrid, sysReqOf, sysRoomOf, sysRoomText };`);
-  const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, ['{n} B'], String, () => null, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
+  const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, ['{n} B'], String, (id) => catalog[id] || null, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
     invoke, () => {});
-  if (answer !== undefined) S.sysreq['g@@'] = answer;
-  return Object.assign(out, { S, calls });
+  if (answer !== undefined) S.sysreq['g@@@@'] = answer;
+  return Object.assign(out, { S, calls, catalog });
 }
 const line = (key, text) => ({ key, text });
 const pc = { os: 'Windows 11 Pro 23H2', cpu: 'Intel Core i7-12700K', gpu: 'NVIDIA GeForce RTX 3070', ram_gb: 16 };
@@ -294,4 +294,13 @@ test('Big Picture shows notes alone when there is no table', () => {
 
 test("Big Picture doesn't cut the text: it has no pointer for the tooltip", () => {
   assert.match(tvCss, /\.sr-grid\.tv \.sr-v>span\{display:block;-webkit-line-clamp:unset/);
+});
+
+test('before install, the requirements are read again when only the Linux build gets a new release', () => {
+  const card = load(undefined, null, () => new Promise(() => {}));
+  card.catalog.g = { tag: 'v1', linux_tag: 'v1-linux' };
+  card.sysReqOf('g', () => {});
+  card.catalog.g = { tag: 'v1', linux_tag: 'v2-linux' };
+  card.sysReqOf('g', () => {});
+  assert.equal(card.calls.filter((c) => c === 'system_requirements').length, 2);
 });

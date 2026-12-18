@@ -2033,11 +2033,13 @@ const SYSREQ_LABELS = { os: N_('Operating System'), cpu: N_('Processor'), gpu: N
 const SYSREQ_ORDER = Object.keys(SYSREQ_LABELS);
 // Read again when what they come from changes: the installed build (install, update, a version
 // switch, Change Build between Linux and Windows, uninstall), or before install the catalog's
-// release and the Proton setting, which pick the build Install would get.
+// releases (a Linux or Mac build can come from one of its own) and the Proton setting, which pick
+// the build Install would get.
 function sysReqKey(id) {
   const g = S.library[id];
   if (g) return `${id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`;
-  return `${id}@${(byId(id) || {}).tag || ''}@${S.settings.proton ? 'proton' : ''}`;
+  const a = byId(id) || {};
+  return `${id}@${a.tag || ''}@${a.linux_tag || ''}@${a.macos_tag || ''}@${S.settings.proton ? 'proton' : ''}`;
 }
 // Everyone waiting on a read is drawn again when it comes (the desktop page and Big Picture can
 // both be). A read that fails isn't kept, so the next draw asks again.
