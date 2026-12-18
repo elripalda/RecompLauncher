@@ -20,7 +20,7 @@ use std::time::Duration;
 
 const API: &str = "https://gamebanana.com/apiv11";
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Loader {
     /// N64: Recompiled: the name of the data folder its mods are in. Empty when the
@@ -37,6 +37,19 @@ pub enum Loader {
         #[serde(skip)]
         starts_with: Vec<String>,
     },
+}
+
+/// Two loaders are the same way of reading mods. Folder's `starts_with` doesn't count: a record
+/// leaves it out, and a loader read back from one is still the game's.
+impl PartialEq for Loader {
+    fn eq(&self, other: &Loader) -> bool {
+        match (self, other) {
+            (Loader::Nrm { data: a }, Loader::Nrm { data: b }) => a == b,
+            (Loader::Hmm { user: a }, Loader::Hmm { user: b }) => a == b,
+            (Loader::Otr, Loader::Otr) | (Loader::Folder { .. }, Loader::Folder { .. }) => true,
+            _ => false,
+        }
+    }
 }
 
 impl Loader {
@@ -1165,6 +1178,18 @@ mod tests {
         assert_eq!(Loader::from_record(&hmm.record()), Some(hmm));
         assert_eq!(Loader::from_record(&serde_json::json!({"kind": "pak"})), None);
         assert_eq!(Loader::from_record(&Value::Null), None);
+    }
+
+    #[test]
+    fn a_folder_loader_from_its_record_is_the_games_own() {
+        let cars = Loader::Folder { starts_with: vec!["cars".into()] };
+        assert_eq!(Loader::from_record(&cars.record()), Some(cars));
+    }
+
+    #[test]
+    fn loaders_of_different_kinds_differ() {
+        assert_ne!(Loader::Folder { starts_with: vec![] }, Loader::Otr);
+        assert_ne!(Loader::Nrm { data: "A".into() }, Loader::Nrm { data: "B".into() });
     }
 
     #[test]

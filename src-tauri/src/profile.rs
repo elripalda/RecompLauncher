@@ -4063,7 +4063,8 @@ mod tests {
         let mods = serde_json::json!({ "loader": "folder", "starts_with": ["cars"], "stores": { "gamebanana": 5199 } });
         e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "mods": mods, "folders": { "mods": [{ "path": "{install}/mods" }] } } });
         let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
-        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Folder { starts_with: vec!["cars".into()] });
+        let crate::gamebanana::Loader::Folder { starts_with } = crate::mods::source(&p).unwrap().loader else { panic!("not the folder loader") };
+        assert_eq!(starts_with, ["cars"]);
     }
 
     #[test]

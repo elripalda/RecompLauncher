@@ -1422,14 +1422,20 @@ mod tests {
     #[test]
     fn folder_mods_read_the_names_their_files_start_with() {
         let got = source(&folder_with(serde_json::json!(["romfs", "exefs"]))).unwrap().loader;
-        assert_eq!(got, Loader::Folder { starts_with: vec!["romfs".into(), "exefs".into()] });
+        assert_eq!(names_of(&got), ["romfs", "exefs"]);
+    }
+
+    /// A folder loader's starts_with: two Folder loaders count as equal whatever theirs is.
+    fn names_of(l: &Loader) -> Vec<String> {
+        let Loader::Folder { starts_with } = l else { panic!("not a folder loader: {l:?}") };
+        starts_with.clone()
     }
 
     #[test]
     fn a_starts_with_that_cant_be_read_counts_as_left_out() {
         let seventeen: Vec<String> = (0..17).map(|i| format!("d{i}")).collect();
         for bad in [serde_json::json!([]), serde_json::json!("cars"), serde_json::json!(["a/cars"]), serde_json::json!([".."]), serde_json::json!([""]), serde_json::json!([1]), serde_json::json!(seventeen)] {
-            assert_eq!(source(&folder_with(bad.clone())).unwrap().loader, Loader::Folder { starts_with: vec![] }, "{bad}");
+            assert!(names_of(&source(&folder_with(bad.clone())).unwrap().loader).is_empty(), "{bad}");
         }
     }
 
