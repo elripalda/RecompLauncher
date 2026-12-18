@@ -8530,10 +8530,10 @@ async function playGame2(id, program) {
     } catch (err) {
       const m = String(err && err.message ? err.message : err).match(/^NEED_COPY\|([^|]*)(?:\|(.*))?$/);
       // The copy picked before didn't have what the game reads: the setup says which files.
-      if (m && m[2]) S.setupNote = { id, text: tf('The copy you picked doesn\'t have {files}. Pick the folder that holds them.', { files: m[2] }) };
+      if (m && m[2]) S.setupNote = { id, text: tf(COPY_LACKS, { files: m[2] }) };
       // Built from the copy into a folder that's gone now: picked again, and built again.
       const gone = String(err && err.message ? err.message : err).match(/^NEED_BUILD\|(.*)$/);
-      if (gone) S.setupNote = { id, text: tf('The game built from your copy isn\'t in {folder} anymore. Pick your copy and it\'s built again.', { folder: gone[1] }) };
+      if (gone) S.setupNote = { id, text: tf(BUILD_GONE, { folder: gone[1] }) };
       // Its developer changed how it's built (prepare.version) since it was set up: built again.
       const rebuild = /^NEED_REBUILD\|/.test(String(err && err.message ? err.message : err));
       // An update did that: the update window, not Easy Setup (its status may not have been read yet).
@@ -8542,7 +8542,7 @@ async function playGame2(id, program) {
         await loadSetup(id);
         if (updateBuildDue(id)) return updateBuildModal(id);
       }
-      if (rebuild) S.setupNote = { id, text: t('This game\'s setup changed since you built it. Pick your copy and it\'s built again.') };
+      if (rebuild) S.setupNote = { id, text: t(SETUP_CHANGED) };
       // Its last build was stopped partway (Cancel, the launcher closing, a crash): said as that.
       if (/^NEED_REBUILD\|cut$/.test(String(err && err.message ? err.message : err))) S.setupNote = { id, text: t(BUILD_CUT) };
       // Its setup step kept what it needs from the copy (prepare.keeps_copy): no copy to pick, and
@@ -8552,7 +8552,7 @@ async function playGame2(id, program) {
       // A Python game on a PC without Python: what to install, and where.
       const py = String(err && err.message ? err.message : err).match(/^NEED_PYTHON\|(.*)$/);
       if (py) {
-        const v = await ask(t('This Game Needs Python'), `<p>${esc(tf('{name} starts with a Python program, and Python 3 isn\'t on this PC. Install it from python.org, then press Play again.', { name: (S.library[id] || {}).name || py[1] }))}</p>${S.os === 'windows' ? `<p class="muted">${esc(t('In its installer, tick "Add python.exe to PATH".'))}</p>` : ''}`,
+        const v = await ask(t('This Game Needs Python'), `<p>${esc(tf(NO_PYTHON, { name: (S.library[id] || {}).name || py[1] }))}</p>${S.os === 'windows' ? `<p class="muted">${esc(t('In its installer, tick "Add python.exe to PATH".'))}</p>` : ''}`,
           [{ label: t('Get Python'), icon: 'down', v: 'get', main: true }, { label: t('Close'), icon: 'chevL', v: null }]);
         if (v === 'get') invoke('open_url', { url: 'https://www.python.org/downloads/' }).catch(fail);
         return;
@@ -8656,11 +8656,35 @@ function libraryUnreadNotice(f) {
   ask(title, body, [{ label: t('OK'), icon: 'check', v: 'ok', main: true }], null, `<h2>${esc(title)}</h2>${body}`);
 }
 
+// What a start that didn't happen answers with a tag and its details (play in lib.rs), in the words
+// Play says it: its note over Easy Setup (playGame2), and a window that can only say why, like a
+// shortcut's Game Not Started, where the details alone ("Game disc|a.iso") meant nothing. '' for
+// an answer without one of these tags.
+const COPY_LACKS = N_('The copy you picked doesn\'t have {files}. Pick the folder that holds them.');
+const BUILD_GONE = N_('The game built from your copy isn\'t in {folder} anymore. Pick your copy and it\'s built again.');
+const SETUP_CHANGED = N_('This game\'s setup changed since you built it. Pick your copy and it\'s built again.');
+const NO_PYTHON = N_('{name} starts with a Python program, and Python 3 isn\'t on this PC. Install it from python.org, then press Play again.');
+function startSaid(e) {
+  const msg = String(e && e.message ? e.message : e);
+  const lacks = msg.match(/^NEED_COPY\|[^|]*\|(.+)$/);
+  if (lacks) return tf(COPY_LACKS, { files: lacks[1] });
+  if (/^NEED_COPY\|/.test(msg)) return t('Finish choosing this game\'s files in Easy Setup.');
+  const gone = msg.match(/^NEED_BUILD\|(.*)$/);
+  if (gone) return tf(BUILD_GONE, { folder: gone[1] });
+  if (msg === 'NEED_REBUILD|cut') return t(BUILD_CUT);
+  if (msg === 'NEED_REBUILD|kept') return t('Your copy isn\'t needed: it\'s built again from what it kept last time.');
+  if (/^NEED_REBUILD\|/.test(msg)) return t(SETUP_CHANGED);
+  const python = msg.match(/^NEED_PYTHON\|(.*)$/);
+  if (python) return tf(NO_PYTHON, { name: python[1] });
+  if (/^BLOCKED\|/.test(msg)) return cleanMsg(msg);
+  return '';
+}
+
 // A shortcut couldn't start its game (a save conflict, setup still needed, files missing): said in
 // a window the player closes with OK, not a toast that may be gone before they look. The same
 // window as a restore that failed (failedWindow in account.js).
 function shortcutFailed(msg) {
-  return failedWindow(t('Game Not Started'), wrapperSaid(msg) || msg);
+  return failedWindow(t('Game Not Started'), wrapperSaid(msg) || startSaid(msg) || msg);
 }
 
 function updateFailedModal(f) {
