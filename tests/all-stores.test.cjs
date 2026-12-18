@@ -12,7 +12,8 @@ const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 const tf = (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const stores = [fn(app, 'modStore'), fn(app, 'modStoreChoices'), fn(app, 'modStoreNext'), line('modStoreName'), fn(app, 'allState')].join('\n');
+const stores = [fn(app, 'modStore'), fn(app, 'modStoreChoices'), fn(app, 'modStoreNext'), line('modStoreName'), fn(app, 'allState'), fn(app, 'modsRedraw')].join('\n');
+const page = { document: { activeElement: null }, $: () => null };
 const both = { community: 'banjo-recompiled', gamebanana: 24169, installed: [] };
 
 const tsMod = { full: 'A-Wide', name: 'Wide', owner: 'A', desc: 'Widescreen', downloads: 10, version: '1.0.0', page: 'https://ts/x', categories: [] };
@@ -20,7 +21,7 @@ const gbMod = { id: 7, name: 'Hats', author: 'B', category: 'Skins', likes: 3, i
 
 // The store functions against a state with these picks and these answers from the core.
 function storesWith(S, invoke = async () => []) {
-  const stubs = { S, t: String, invoke, refreshGame() {}, window: {} };
+  const stubs = { S, t: String, invoke, refreshGame() {}, window: {}, ...page };
   return new Function(...Object.keys(stubs), `${stores}; ${fn(app, 'allLoad')}; return { modStore, modStoreChoices, modStoreNext, allState, allLoad };`)(...Object.values(stubs));
 }
 const fresh = (over = {}) => ({ modSrc: {}, allSt: {}, view: 'home', ...over });
@@ -87,7 +88,7 @@ function browse(st, modQ = '') {
   const stubs = {
     S, t: String, tf, esc, invoke: async () => [], refreshGame() {}, window: {}, modBusy: {}, MI: { web: '', file: '' },
     sMatch: (hay, q) => hay.toLowerCase().includes(q.toLowerCase()), fmtN: String, media: String,
-    modIcon: () => '', modPic: () => '', tsList: () => 'TS', gbList: () => 'GB',
+    modIcon: () => '', modPic: () => '', tsList: () => 'TS', gbList: () => 'GB', ...page,
   };
   const src = `${stores}; ${['allLoad', 'allList', 'tsRow', 'gbRow', 'modsBrowse'].map((n) => fn(app, n)).join('\n')}; ${line('allWords')}; return modsBrowse({ id: 'g' }, ${JSON.stringify(both)}, (p) => 'BTN:' + p.full);`;
   return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
@@ -120,6 +121,22 @@ test('with too many GameBanana mods the switch has no All stores', () => {
   assert.match(html, /data-v="ts"/);
 });
 
+test('a sort clicked while the list is loading redraws at once with that sort picked', () => {
+  const S = fresh({ view: 'game', arg: 'g', tab: 'mods', modQ: '', allSt: { g: { sort: 'popular', rows: rows, loading: true, error: '', tooMany: false } } });
+  const drawn = [];
+  let api;
+  const stubs = {
+    S, t: String, tf, esc, invoke: () => new Promise(() => {}), window: {}, modBusy: {}, MI: { web: '', file: '' }, ...page,
+    sMatch: () => true, fmtN: String, media: String, modIcon: () => '', modPic: () => '',
+    refreshGame: () => drawn.push(api.allList({ id: 'g' }, both, () => '')),
+  };
+  api = new Function(...Object.keys(stubs), `${stores}; ${['allLoad', 'allList', 'tsRow', 'gbRow'].map((n) => fn(app, n)).join('\n')}; ${line('allWords')}; return { allState, allLoad, allList };`)(...Object.values(stubs));
+  const click = app.match(/^ +case 'all-sort': .*$/m)[0];
+  new Function('allState', 'allLoad', 'el', 'id', `switch ('all-sort') { ${click} }`)(api.allState, api.allLoad, { dataset: { v: 'new' } }, 'g');
+  assert.equal(drawn.length, 1);
+  assert.match(drawn[0], /aria-checked="true" data-act="all-sort" data-id="g" data-v="new"/);
+});
+
 // Big Picture's Mods page for a game with both stores.
 function tvPage(st) {
   const S = fresh({ mods: { g: both }, library: { g: {} }, modUpd: {}, allSt: { g: { sort: 'popular', rows: null, loading: false, error: '', tooMany: false, ...st } } });
@@ -127,7 +144,7 @@ function tvPage(st) {
   const stubs = {
     S, parentId: String, MI: { file: '' }, modBusy: {}, modProg: {}, t: String, tf, esc, byId: () => ({ id: 'g', name: 'G' }), invoke: async () => [], refreshGame() {}, window: {},
     loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: (a, b) => b, hints: (h) => h.map((x) => x.join(':')).join(' '), media: String, fmtN: String,
-    tvModsAutoRow: () => '',
+    tvModsAutoRow: () => '', ...page,
   };
   const src = `${stores}; ${shared}; ${fn(tv, 'pageMods', '  ')}; return pageMods('g');`;
   return new Function(...Object.keys(stubs), src)(...Object.values(stubs));

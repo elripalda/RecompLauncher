@@ -5732,8 +5732,12 @@ function allState(id) {
 // has more than All stores takes, and the switch then goes without it.
 async function allLoad(id) {
   const st = allState(id);
-  if (st.loading) return;
+  const busy = st.loading;
   st.loading = true; st.error = '';
+  // The sort picked and the loading line show at once, also while an answer is on its way (that
+  // answer then asks again for the sort picked since).
+  modsRedraw(id);
+  if (busy) return;
   const sort = st.sort;
   try {
     const rows = await invoke('mods_all', { id, sort });
@@ -5743,7 +5747,7 @@ async function allLoad(id) {
   st.loading = false;
   // A sort picked while this one was on its way.
   if (sort !== st.sort && !st.error) return allLoad(id);
-  if (S.view === 'game' && S.arg === id && S.tab === 'mods') refreshGame();
+  modsRedraw(id);
   if (window.tvRefresh) window.tvRefresh();
 }
 // What a search looks in, as each store's own search does.
@@ -5787,7 +5791,7 @@ async function gbLoad(id, more) {
   if (g.loading) return;
   g.loading = true; g.error = '';
   if (!more) { g.page = 0; g.mods = []; }
-  gbRedraw(id);
+  modsRedraw(id);
   const ask = { sort: g.sort, q: g.q };
   try {
     const r = await invoke('gb_mods', { id, sort: g.sort, page: g.page + 1, q: g.q });
@@ -5799,15 +5803,21 @@ async function gbLoad(id, more) {
     g.done = !r.mods.length || g.mods.length >= r.total;
   } catch (e) { g.error = String(e && e.message ? e.message : e); }
   g.loading = false;
-  gbRedraw(id);
+  modsRedraw(id);
   if (window.tvRefresh) window.tvRefresh();
 }
-// Redraw the Mods tab without losing a search that's being typed.
-function gbRedraw(id) {
+// Redraw the Mods tab without losing a search that's being typed, in either store's box.
+function modsRedraw(id) {
   if (!(S.view === 'game' && S.arg === id && S.tab === 'mods')) return;
-  const f = document.activeElement, typing = f && f.matches && f.matches('[data-gbq]') ? [f.selectionStart, f.selectionEnd] : null;
+  const f = document.activeElement;
+  const box = f && f.matches ? ['[data-gbq]', '[data-modq]'].find((q) => f.matches(q)) : null;
+  const typing = box ? [f.selectionStart, f.selectionEnd] : null;
   refreshGame();
-  if (typing) { const n = $('[data-gbq]'); if (n) { n.focus({ preventScroll: true }); try { n.setSelectionRange(typing[0], typing[1]); } catch (e) { /* fine */ } } }
+  if (!typing) return;
+  const n = $(box);
+  if (!n) return;
+  n.focus({ preventScroll: true });
+  try { n.setSelectionRange(typing[0], typing[1]); } catch (e) { /* fine */ }
 }
 function gbList(a, m, btn) {
   const id = a.id, g = gbState(id);
