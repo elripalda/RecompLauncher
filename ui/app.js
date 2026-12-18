@@ -3374,7 +3374,7 @@ const scoreTone = (p) => (p >= 75 ? 'good' : p >= 45 ? 'mid' : 'low');
 // The other score beside it: every version's when it's this release's own, else how far the
 // release out now has got.
 function scoreSub(s) {
-  if (s.version) return tf('All versions: {score}', { score: s.all.score });
+  if (s.version) return tf('All versions: {score}', { score: `${s.all.score}/100` });
   const cur = s.cur && verShown(s.cur.version);
   if (!cur || s.cur.n >= s.n) return '';
   return `${cur}: ${tn(s.cur.n, '1 review so far', '{n} reviews so far')}`;

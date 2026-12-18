@@ -39,7 +39,7 @@ test('a release\'s own score says how many reviews it\'s from and which version'
   const html = c.runsLine('g');
   assert.match(html, /<b class="runs-pct good"[^>]*>90<span class="of100">\/100<\/span><\/b>/);
   assert.match(html, /<span>21 reviews · v1\.2\.2<\/span>/);
-  assert.match(html, /All versions: 93/);
+  assert.match(html, /All versions: 93\/100/);
 });
 
 test('every version\'s score names no version, and says how far the release out now has got', () => {
@@ -94,10 +94,10 @@ test('the site\'s word for the trend shows on the desktop, in Big Picture and on
 test('Big Picture and the phone show the same score and reviews as the desktop', () => {
   const c = kit({ g: CUR });
   const big = c.tvRuns({ id: 'g' });
-  assert.match(big, /<b class="good">90<span class="of100">\/100<\/span><\/b><small>21 reviews · v1\.2\.2 · All versions: 93<\/small>/);
+  assert.match(big, /<b class="good">90<span class="of100">\/100<\/span><\/b><small>21 reviews · v1\.2\.2 · All versions: 93\/100<\/small>/);
   // No pointer to hover there, so how it's worked out is said under it.
   assert.match(big, /<p class="tv-runs-how">Newer reviews count more\./);
-  assert.match(c.revScore('g'), /<b class="good">90<span class="of100">\/100<\/span><\/b><div class="ph-col ph-grow"><span>21 reviews · v1\.2\.2<\/span><small>All versions: 93<\/small>/);
+  assert.match(c.revScore('g'), /<b class="good">90<span class="of100">\/100<\/span><\/b><div class="ph-col ph-grow"><span>21 reviews · v1\.2\.2<\/span><small>All versions: 93\/100<\/small>/);
 });
 
 test('All Reviews\' chip picks the release\'s own score or every version\'s', () => {
