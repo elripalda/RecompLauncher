@@ -8899,17 +8899,6 @@ async function addLibrary() {
 }
 
 // The first install asks where games go; after that, only when there's more than one library.
-// What a recomp's catalog entry says it needs from the PC ("requires": {avx2, vulkan, disk_gb}) that
-// this PC doesn't have. Room on the drive is checked on the library it's going into.
-function pcLacks(a, dir) {
-  const r = (a && a.requires) || {}, pc = S.pc || {}, out = [];
-  if (r.avx2 && S.os !== 'macos' && pc.avx2 === false) out.push(t('A processor with AVX2 (most from 2013 or later)'));
-  if (r.vulkan && pc.vulkan === false) out.push(t('Vulkan graphics (a graphics driver update usually adds it)'));
-  const gb = Number(r.disk_gb) || 0;
-  const lib = (S.libs || []).find((l) => (dir ? l.path === dir : l.default));
-  if (gb > 0 && lib && lib.free != null && lib.free < gb * 1073741824) out.push(tf('{size} free on the drive ({free} free there now)', { size: fmtB(gb * 1073741824), free: fmtB(lib.free) }));
-  return out;
-}
 // "Locate Installed" on a game's page: the player's own copy of the recomp, from a folder they
 // pick, checked and added like Bring Your Recomps does (where it is, or moved into the Recomp
 // Library). Its version isn't known, so the next update offers itself.
@@ -9039,17 +9028,6 @@ async function startInstall(id, dir, tag, anyway) {
     const v = await ask(t('This Update Is Crashing a Lot'), `<p>${esc(badNext.note || tf('{version} is crashing for a lot of players. The version you have keeps working.', { version: S.updates[id] }))}</p>`,
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }]);
     if (v !== 'go') return;
-  }
-  // Before a first install: can this PC run it? The player can still go ahead.
-  if (!S.library[id] && !anyway && byId(id) && byId(id).requires) {
-    if (!S.pc) { try { S.pc = await invoke('pc_check'); } catch (e) { /* not known: nothing to warn about */ } }
-    if (!S.libs) await loadLibs();
-    const lacks = pcLacks(byId(id), dir);
-    if (lacks.length) {
-      const v = await ask(t('This PC May Not Run It'), `<p>${esc(t('It needs something this PC doesn\'t seem to have:'))}</p><ul class="lacks">${lacks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`,
-        [{ label: t('Cancel'), icon: 'chevL', v: null }, { label: t('Install Anyway'), sub: lacks.join(' · '), icon: 'down', v: 'go', main: true }]);
-      if (v !== 'go') return;
-    }
   }
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.
