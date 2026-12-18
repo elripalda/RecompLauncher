@@ -104,7 +104,7 @@ function gameCheck(answer) {
     S, updateCheckRevision: 0, window: {}, Date,
     invoke: async () => (answer instanceof Error ? Promise.reject(answer) : answer),
     document: { body: { classList: { contains: () => false } } },
-    holdUpdates() {}, renderSide() {}, render() {}, toast: (m) => toasts.push(m), async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
+    holdUpdates() {}, renderSide() {}, checkModUpdates() {}, render() {}, toast: (m) => toasts.push(m), async loadCatalog() {}, anotherList: () => false, async loadEasy() {},
     updatingLine: () => 'updating', readyLine: () => 'ready', badVersion: () => false,
     byId: (id) => ({ id }), parentId: (id) => id, autoUpdates: () => false, updateGame() {},
     fail: (e) => toasts.push('error ' + e.message),

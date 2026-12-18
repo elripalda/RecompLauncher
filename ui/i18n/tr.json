@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} Beta {b}",
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} çıktı",
+ "Updating…": "Güncelleniyor…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Modun yüklenmesi veya kaldırılması bitene kadar bekleyin, sonra tekrar deneyin.",
+ "That mod isn't installed anymore.": "O mod artık yüklü değil.",
+ "Updated {name} to {v}.": "{name}, {v} sürümüne güncellendi.",
+ "Update to {v}": "{v} sürümüne güncelle",
+ "Wait until the game finishes installing or setting up, then try again.": "Oyunun kurulumu veya ayarlanması bitene kadar bekleyin, sonra tekrar deneyin.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name}, başka bir mod ihtiyaç duyduğu için yüklü. Daha yeni bir sürüm, bu sürüme ihtiyaç duyan o modu bozabilir. Yine de güncellensin mi?",
  "{what}. Open Downloads.": "{what}. İndirmeler'i açın.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı ve profilinize ulaşmayı bekliyor.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı, ama web sitesi bu oyunu henüz tanımıyor, bu yüzden profilinizde değiller.",
  "{ready} of {total} ready": "{ready} / {total} hazır",
- "Choose another file for {name}, or remove it.": "{name} için başka bir dosya seç ya da kaldır.",
+ "Choose another file for {name}, or remove it.": "{name} için başka bir dosya seç ya da kaldır.",
+ "Pack · 1 game": "Paket · 1 oyun",
+ "Pack · {n} games": "Paket · {n} oyun",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Adların Altında Konsollar",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Her oyunun adının altında konsolunu gösteren bir satır. Her sürümü, baskıyı veya bir paketteki her oyunu görmek için üzerine gelin ya da oyuna gidin. \"Kapaklarda Konsol Etiketleri\" açıkken kapalıdır.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Her oyunun adının altında konsolunu gösteren bir satır. Her sürümü, baskıyı veya bir paketteki her oyunu görmek için bir oyuna gidin. \"Kapaklarda Konsol Etiketleri\" açıkken kapalıdır.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper}, oyun başlamadan önce {code} koduyla durdu. Bu oyunun başlatma seçeneklerinde yazıyor: onları kontrol edin ya da onsuz oynamak için oradan kaldırın."
 }

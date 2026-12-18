@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} Beta {b}",
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} is uit",
+ "Updating…": "Bijwerken…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Wacht tot de mod klaar is met installeren of verwijderen en probeer het dan opnieuw.",
+ "That mod isn't installed anymore.": "Die mod is niet meer geïnstalleerd.",
+ "Updated {name} to {v}.": "{name} is bijgewerkt naar {v}.",
+ "Update to {v}": "Bijwerken naar {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Wacht tot het spel klaar is met installeren of instellen en probeer het dan opnieuw.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} staat erop omdat een andere mod het nodig heeft. Een nieuwere versie kan die mod breken als die deze nodig heeft. Toch bijwerken?",
  "{what}. Open Downloads.": "{what}. Downloads openen.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} vrijgespeelde prestaties staan op deze pc en wachten om naar je profiel te gaan.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} vrijgespeelde prestaties staan op deze pc, maar de website kent deze game nog niet, dus staan ze niet op je profiel.",
  "{ready} of {total} ready": "{ready} van {total} klaar",
- "Choose another file for {name}, or remove it.": "Kies een ander bestand voor {name} of verwijder het.",
+ "Choose another file for {name}, or remove it.": "Kies een ander bestand voor {name} of verwijder het.",
+ "Pack · 1 game": "Pakket · 1 game",
+ "Pack · {n} games": "Pakket · {n} games",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Consoles onder namen",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Wijs hem aan, of ga naar de game, voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Een regel onder de naam van elke game met de console. Ga naar een game voor elke editie, versie of game in een pakket. Uit zolang \"Consolelabels op covers\" aan staat.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} stopte met code {code} voordat de game startte. Het staat in de startopties van deze game: controleer ze, of haal het daar weg om zonder te spelen."
 }

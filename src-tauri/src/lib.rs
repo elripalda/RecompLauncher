@@ -1953,6 +1953,15 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     if st.jobs.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg(MOVING.into()));
     }
+    // Marked as moving before its mods are looked at: a mod that takes its turn from now on sees the
+    // move (mods_blocked), and one that took it already is seen here, so a mod never lands in the
+    // folder as it moves. Held until the library has the new folder.
+    let Some(_moving) = start_moving(&st, &id) else {
+        return Err(Error::Msg(MOVING.into()));
+    };
+    if mods_busy_under(&id) {
+        return Err(Error::Msg(MODS_BUSY.into()));
+    }
     if library::shared_folder(&g.path, &st.lib.lock().unwrap().settings.all_libraries()) {
         return Err(Error::Msg("Its folder holds more than the game, so it stays where it is. Install it into a library to be able to move it.".into()));
     }
@@ -1976,7 +1985,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         return Ok(out);
     }
     looks::tidy(&st.dir, &id);
-    st.moving.lock().unwrap().insert(id.clone());
     let (from, d2, app2, id2) = (g.path.clone(), dest.clone(), app.clone(), id.clone());
     let r = tokio::task::spawn_blocking(move || {
         let last = std::cell::Cell::new(Instant::now());
@@ -1989,7 +1997,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
-    st.moving.lock().unwrap().remove(&id);
     r.map_err(|e| match e {
         Error::Io(io) if setup_temp::io_too_long(&io) => Error::Msg(setup_temp::TOO_LONG.into()),
         e => e,
@@ -2003,6 +2010,23 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     st.save();
     let _ = app.emit("move", json!({"id": id, "done": 1, "total": 1, "finished": true}));
     Ok(out)
+}
+
+/// Holds a game in `App::moving` while `move_game` runs. Dropped on every way out of it, an error
+/// included, so the game is never left marked as moving.
+struct Moving<'a>(&'a App, String);
+
+impl Drop for Moving<'_> {
+    fn drop(&mut self) {
+        self.0.moving.lock().unwrap().remove(&self.1);
+    }
+}
+
+/// Marks a game as moving, or None when it already is (a second Move while the first one still
+/// copies): that one's mark stays, so the game stays refused until the first move is done.
+fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
+    let fresh = st.moving.lock().unwrap().insert(id.to_string());
+    fresh.then(|| Moving(st, id.to_string()))
 }
 
 /// A moved game's backups (the copies of its saves inside) go where they belong now: along to its
@@ -2244,7 +2268,8 @@ fn support_for(g: Option<&Installed>, entry: &Value, proton: bool) -> Option<Val
             }
         }
     }
-    let p = p?;
+    // Only ours' mods parts set nothing up: Launcher Support says what it says with no profile.
+    let p = p.filter(|p| p.origin.sets_up())?;
     let mut answer = support_answer(&p);
     let own_build = profile::catalog_file(entry, build_os).filter(|f| g.is_none() && !f.only_for.is_empty());
     if let Some(f) = own_build {
@@ -4709,7 +4734,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     if setup_busy(&id) || setup_busy(&rid) || st.running.lock().unwrap().contains_key(&rid) {
         return Err(Error::Msg("Close the game or stop setup first.".into()));
     }
-    let mut g = with_pending(&rid, in_plain_folder(st, &rid)?);
+    // The window whose picks it runs with: only that one is told what its step refuses.
+    let (window, mut g) = window_picks(&rid, in_plain_folder(st, &rid)?);
     let mut p = profile_of(st, &rid, &g).ok_or_else(|| Error::Msg("The launcher can't set this game up yet.".into()))?;
     if let Some(pk) = &pick {
         games::scope(&mut p, &pk.game, &pk.all);
@@ -4760,7 +4786,7 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
             setup_track(&ev);
             let _ = app.emit("setup", ev);
         };
-        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir };
+        let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir, window };
         let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
         // Stopped while it waited: it never ran, so there's nothing to say.
         let result = turn.wait_turn(&waiting, &stopped).then(|| setup_work(&job, &mut g, &emit, &stopped));
@@ -4798,6 +4824,8 @@ struct SetupJob<'a> {
     p: &'a profile::Profile,
     from_kept: bool,
     dir: &'a Path,
+    /// The Easy Setup window it started under (window_of), if one was open.
+    window: Option<u64>,
 }
 
 /// The run itself (setup_run). Ok: the known dump it matched, and what its last step says.
@@ -4863,7 +4891,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         // asks for the copy.
         let done = done.map_err(|e| {
             let said = named_wrong(e.clone(), p);
-            forget_refused(job.rid, &e, &said, &others_placed);
+            forget_refused(job.rid, job.window, &e, &said, &others_placed);
             said
         });
         done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
@@ -5174,6 +5202,52 @@ fn pend(rid: &str, input: &str, path: Option<PathBuf>) {
     all.get_or_insert_with(HashMap::new).entry(rid.to_string()).or_default().insert(input.to_string(), path);
 }
 
+/// The Easy Setup window open for each game, by a number of its own. A run takes the number of the
+/// window it started under, so what its step refuses goes back only into that window's picks: one
+/// minimized (or closed and opened again) since then doesn't own them any more.
+/// Held while the window's picks are read, cleared or refused, so a window can't close (or another
+/// open) between checking which window it is and touching its picks.
+static SETUP_WINDOW: Mutex<Option<HashMap<String, u64>>> = Mutex::new(None);
+static SETUP_WINDOW_NEXT: AtomicU64 = AtomicU64::new(1);
+
+fn window_opened(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
+    clear_pending(rid);
+    let n = SETUP_WINDOW_NEXT.fetch_add(1, Ordering::Relaxed);
+    windows.get_or_insert_with(HashMap::new).insert(rid.to_string(), n);
+}
+
+fn window_closed(rid: &str) {
+    let mut windows = SETUP_WINDOW.lock().unwrap();
+    clear_pending(rid);
+    if let Some(m) = windows.as_mut() {
+        m.remove(rid);
+    }
+}
+
+fn window_of(rid: &str) -> Option<u64> {
+    SETUP_WINDOW.lock().unwrap().as_ref().and_then(|m| m.get(rid).copied())
+}
+
+/// `g` with the open window's picks on top, and that window's number: read together, so a run
+/// never takes one window's picks under another's number.
+fn window_picks(rid: &str, g: Installed) -> (Option<u64>, Installed) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let window = windows.as_ref().and_then(|m| m.get(rid).copied());
+    (window, with_pending(rid, g))
+}
+
+/// The refused input leaves the picks of the window the run started under, if that one is still
+/// open: checked and written as one step, so a window closing meanwhile doesn't get it back.
+fn pend_refused(rid: &str, window: Option<u64>, input: &str) {
+    let windows = SETUP_WINDOW.lock().unwrap();
+    let open = windows.as_ref().and_then(|m| m.get(rid).copied());
+    if window.is_none() || open != window {
+        return;
+    }
+    pend(rid, input, None);
+}
+
 fn clear_pending(rid: &str) {
     if let Some(m) = WINDOW_COPY.lock().unwrap().as_mut() {
         m.remove(rid);
@@ -5214,14 +5288,14 @@ fn setup_record_id(st: &App, id: &str) -> String {
 /// Easy Setup's window opened: it starts from how the game is set up now.
 #[tauri::command(async)]
 fn setup_begin(st: State<'_, App>, id: String) {
-    clear_pending(&setup_record_id(&st, &id));
+    window_opened(&setup_record_id(&st, &id));
 }
 
-/// Easy Setup's window closed: what was picked in it and not set up goes. A run still going keeps
-/// its own picks, and keeps them only if it works.
+/// Easy Setup's window closed or minimized: what was picked in it and not set up goes. A run still
+/// going keeps its own picks, and keeps them only if it works.
 #[tauri::command(async)]
 fn setup_end(st: State<'_, App>, id: String) {
-    clear_pending(&setup_record_id(&st, &id));
+    window_closed(&setup_record_id(&st, &id));
 }
 
 fn human_size(b: u64) -> String {
@@ -5702,16 +5776,19 @@ fn named_wrong(e: String, p: &profile::Profile) -> String {
 /// setup that worked kept stays until another one works.
 /// `step_said` is the step's own failure, with the input's real id; `said` is it after named_wrong,
 /// which drops ids that aren't a file the player picks (a shared key).
-fn forget_refused(rid: &str, step_said: &str, said: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+/// `window` is the Easy Setup window the run started under (window_of). Once it's gone (minimized,
+/// closed, opened again), nothing shows the refusal or asks about it, so the picks aren't touched:
+/// a later setup would read the cleared file as one the player removed, and keep the game without it.
+fn forget_refused(rid: &str, window: Option<u64>, step_said: &str, said: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
     if !said.starts_with(WRONG_INPUT) {
         return;
     }
     let Some(rest) = step_said.strip_prefix(WRONG_INPUT) else { return };
     let input = rest.split('|').next().unwrap_or("");
-    pend(rid, input, None);
     if let Some(put) = placed.get(input) {
         profile::unplace(put);
     }
+    pend_refused(rid, window, input);
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -6866,7 +6943,15 @@ fn drop_editions(g: &mut Installed, all: &[games::Game], keep: &str) -> Vec<Path
     moved
 }
 
+/// The profile that sets an installed game up, for Play, Easy Setup, its settings and the rest. Only
+/// ours' mods parts (Origin::None) set nothing up: then there's none, as before ours had them, and
+/// only the Mods tab reads them (profile_with_mods).
 fn profile_of(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
+    profile_with_mods(st, id, g).filter(|p| p.origin.sets_up())
+}
+
+/// An installed game's profile, also when it's only ours' mods parts: for its mods.
+fn profile_with_mods(st: &App, id: &str, g: &Installed) -> Option<profile::Profile> {
     let cat = cached_catalog(st);
     let entry = catalog::app(&cat, id).cloned().unwrap_or(Value::Null);
     profile::find_for(g, &entry).map(|mut p| {
@@ -10017,7 +10102,7 @@ async fn game_info(st: State<'_, App>, id: String) -> Res<Option<info::Info>> {
 fn mods_profile(st: &App, id: &str) -> Option<profile::Profile> {
     let installed = st.lib.lock().unwrap().installed.get(id).cloned();
     match installed {
-        Some(g) => profile_of(st, id, &g),
+        Some(g) => profile_with_mods(st, id, &g),
         None => {
             // Not installed: the file for the build an install would get here.
             let cat = cached_catalog(st);
@@ -10039,7 +10124,7 @@ struct GameMods {
 fn game_mods(st: &App, id: &str) -> Res<GameMods> {
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
     let none = || Error::Msg("This game doesn't take mods from the launcher.".into());
-    let p = profile_of(st, id, &g).ok_or_else(none)?;
+    let p = profile_with_mods(st, id, &g).ok_or_else(none)?;
     let src = mods::source(&p).ok_or_else(none)?;
     let exe_dir = exe_folder(&g);
     let dir = mods::folder(&p, &src.loader, &g.path, &exe_dir).ok_or_else(none)?;
@@ -10134,16 +10219,28 @@ async fn gb_mod(st: State<'_, App>, mod_id: u64) -> Res<gamebanana::Detail> {
 /// Install one of a GameBanana mod's files.
 #[tauri::command]
 async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64, file_id: u64, variant: Option<String>) -> Res<mods::ModRec> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
+    // However this goes, the update check asks GameBanana again: the file installed may have been
+    // the update, or it may be gone from the page.
+    gamebanana::forget_update_check(&st.dir, mod_id);
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
     if src.gamebanana == 0 {
         return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
     }
     let d = gamebanana::detail(&st.http, mod_id).await?;
     let file = d.files.iter().find(|f| f.id == file_id).cloned().ok_or_else(|| Error::Msg("That file isn't on the mod's page anymore.".into()))?;
+    // Checked here too, not only on download: the second go after "which version?" uses the copy
+    // unpacked the first time, and the file may no longer be one that installs from here.
+    if !file.ok {
+        return Err(Error::Msg(file.why.clone()));
+    }
     let key = format!("gb:{mod_id}");
     let place = mods::place_of(&dir, &install);
     // What this mod put there before (it may be replaced), and what the game's other mods use.
@@ -10193,6 +10290,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         loader: src.loader.record(),
         icon: d.icon.clone(),
         needed_by: vec![],
+        added: file.added,
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -10224,6 +10322,93 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
     m.lock_owned().await
 }
 
+/// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
+/// sets up, moves or is uninstalled, its folder is in use or about to change.
+fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
+    if st.running.lock().unwrap().contains_key(id) {
+        return Some("Close the game first.");
+    }
+    // A game in a recomp with several installs with the recomp, under the recomp's id.
+    let recomp = recomp_of(st, id);
+    let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
+    if installing || mods_setup_busy(id, &recomp) {
+        return Some("Wait until the game finishes installing or setting up, then try again.");
+    }
+    files_busy(st, id)
+}
+
+/// Setup runs for the game, or for its whole `recomp`: a recomp with several games sets up under
+/// its own id, which `setup_busy` of one game's id doesn't see.
+fn mods_setup_busy(id: &str, recomp: &str) -> bool {
+    setup_busy(id) || setup_busy(recomp)
+}
+
+/// What the update check found: the mods with a newer version, by `full`, and the mods whose store
+/// didn't answer. Those aren't "no update": the window keeps what it knew about them and asks again.
+#[derive(Serialize, Default)]
+struct ModUpdates {
+    found: HashMap<String, mods::Upd>,
+    failed: Vec<String>,
+}
+
+/// The installed mods of a game that have a newer version. Thunderstore from its list (kept for an
+/// hour); GameBanana from each mod's files (kept for six hours). A store the game no longer names
+/// isn't asked: its mods can't be installed from here anyway.
+#[tauri::command]
+async fn mods_updates(st: State<'_, App>, id: String) -> Res<ModUpdates> {
+    let recs = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    let mut out = ModUpdates::default();
+    if recs.is_empty() {
+        return Ok(out);
+    }
+    let GameMods { src, .. } = game_mods(&st, &id)?;
+    let ts: Vec<&mods::ModRec> = recs.iter().filter(|r| !r.full.starts_with("gb:")).collect();
+    let asked = !ts.is_empty() && !src.community.is_empty();
+    let all = if asked { mods::list(&st.http, &st.dir, &src.community).await.ok() } else { Some(vec![]) };
+    let Some(all) = all else {
+        out.failed = ts.iter().map(|r| r.full.clone()).collect();
+        return Ok(gb_updates(&st, &recs, &src, out).await);
+    };
+    for r in ts {
+        let found = all.iter().find(|p| p.full == r.full).and_then(|p| mods::newer(&r.version, p));
+        if let Some(version) = found {
+            out.found.insert(r.full.clone(), mods::Upd { version, file: 0 });
+        }
+    }
+    Ok(gb_updates(&st, &recs, &src, out).await)
+}
+
+/// The GameBanana part of the update check, added to `out`.
+async fn gb_updates(st: &App, recs: &[mods::ModRec], src: &mods::Source, mut out: ModUpdates) -> ModUpdates {
+    use futures_util::StreamExt;
+    let gb: Vec<(String, u64, u64)> = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0).filter_map(|r| Some((r.full.clone(), r.full.strip_prefix("gb:")?.parse().ok()?, r.added))).collect();
+    let (http, dir) = (&st.http, &st.dir);
+    // Err(full): GameBanana didn't answer about that mod.
+    let one = |(full, mid, added): (String, u64, u64)| async move {
+        let Some(files) = gamebanana::files_for_updates(http, dir, mid).await else { return Err(full) };
+        Ok(gamebanana::newer(added, &files).map(|u| (full, u)))
+    };
+    // A few at a time: with nothing kept yet, ten mods one after another would keep the first check slow.
+    let answers: Vec<Result<Option<(String, mods::Upd)>, String>> = futures_util::stream::iter(gb).map(one).buffer_unordered(4).collect().await;
+    for a in answers {
+        match a {
+            Ok(found) => out.found.extend(found),
+            Err(full) => out.failed.push(full),
+        }
+    }
+    out
+}
+
+const MODS_BUSY: &str = "Wait until the mod finishes going in or coming out, then try again.";
+
+/// A mod is going in or coming out for the game or, given a recomp's id, for any of its games.
+fn mods_busy_under(id: &str) -> bool {
+    let Some(turns) = MOD_TURNS.get() else { return false };
+    let games: Vec<String> = turns.lock().unwrap().keys().cloned().collect();
+    let under = |k: &String| k == id || games::split(k).is_some_and(|(r, _)| r == id);
+    games.iter().filter(|k| under(k)).any(|k| mods_busy(k))
+}
+
 /// A mod is going in or coming out for this game right now.
 fn mods_busy(id: &str) -> bool {
     MOD_TURNS.get().and_then(|t| t.lock().unwrap().get(id).cloned()).is_some_and(|m| m.try_lock().is_err())
@@ -10241,17 +10426,26 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
 
 /// Install a mod (and the mods it needs) from Thunderstore.
 #[tauri::command]
-async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mods::ModRec>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+async fn mod_install(st: State<'_, App>, id: String, full: String, update: Option<bool>) -> Res<Vec<mods::ModRec>> {
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
     let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
     if src.community.is_empty() {
         return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
     }
     let all = mods::list(&st.http, &st.dir, &src.community).await?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    // An update of a mod taken out while this waited its turn (with the mod that needed it, say)
+    // would come back as one the player picked.
+    if update == Some(true) && !have.iter().any(|m| m.full == full) {
+        return Err(Error::Msg("That mod isn't installed anymore.".into()));
+    }
     let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;
     {
         let mut l = st.lib.lock().unwrap();
@@ -10284,10 +10478,14 @@ async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
 #[tauri::command]
 async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<String>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
     let list = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     // A mod that was in only for this one comes out with it.
     let gone = mods::taken_out(&list, &full);
@@ -10359,6 +10557,42 @@ mod mods_tab_tests {
         std::fs::write(game.join("mods").join("hd.o2r"), b"x").unwrap();
         let rec = serde_json::from_value(json!({ "full": "gb:1", "name": "HD", "version": "1", "files": ["hd.o2r"], "place": "{install}/mods" })).unwrap();
         (game, rec)
+    }
+
+    /// v1 installed, with ours pinned to v2: only ours' mods reach v1.
+    fn older_than_ours(name: &str) -> (PathBuf, App, Installed, Value) {
+        let d = std::env::temp_dir().join(format!("rl-modstab-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        std::fs::create_dir_all(d.join("game")).unwrap();
+        let ours = json!({ "format": 1, "start": { "args": ["--x"] }, "saves": ["{data}/saves"], "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } });
+        let entry = json!({ "id": "g", "tag": "v2", "ours": { "tag": "v2", "profile": ours } });
+        std::fs::write(d.join("cache/pc-catalog.json"), json!({ "apps": [entry.clone()] }).to_string()).unwrap();
+        let g = Installed { id: "g".into(), tag: "v1".into(), path: d.join("game"), ..Default::default() };
+        let mut lib = Library::default();
+        lib.installed.insert("g".into(), g.clone());
+        (d.clone(), tests::app_in(&d, lib), g, entry)
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_has_no_setup_profile() {
+        let (d, st, g, _) = older_than_ours("no-setup");
+        assert!(profile_of(&st, "g", &g).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_still_has_its_mod_store() {
+        let (d, st, _, _) = older_than_ours("store");
+        assert_eq!(mods_profile(&st, "g").and_then(|p| mods::source(&p)).map(|s| s.gamebanana), Some(5));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_older_release_with_only_ours_mods_has_no_launcher_support_answer() {
+        let (d, _, g, entry) = older_than_ours("support");
+        assert!(support_for(Some(&g), &entry, false).is_none());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
@@ -12870,7 +13104,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -15511,6 +15745,26 @@ mod tests {
     }
 
     #[test]
+    fn a_game_marked_as_moving_keeps_its_mods_still_until_the_move_lets_go() {
+        let (d, st) = one_game("moving-mods");
+        let moving = start_moving(&st, "g").unwrap();
+        assert_eq!(mods_blocked(&st, "g"), Some(MOVING));
+        drop(moving);
+        assert_eq!(mods_blocked(&st, "g"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_second_move_of_the_same_game_is_refused_and_leaves_the_first_ones_mark() {
+        let (d, st) = one_game("moving-twice");
+        let first = start_moving(&st, "g").unwrap();
+        assert!(start_moving(&st, "g").is_none());
+        assert!(st.moving.lock().unwrap().contains("g"));
+        drop(first);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_game_being_uninstalled_cant_be_started_installed_or_moved() {
         let (d, st) = one_game("busy");
         assert_eq!(files_busy(&st, "g"), None);
@@ -16825,32 +17079,41 @@ mod prepare_env_tests {
         ]})).unwrap()
     }
 
-    /// Forgets what the step refused, as setup_work does with what the step printed.
-    fn refuse(rid: &str, p: &profile::Profile, input: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+    /// Forgets what the step refused, as setup_work does with what the step printed, for a run
+    /// started under `window` (window_of when it began).
+    fn refuse(rid: &str, window: Option<u64>, p: &profile::Profile, input: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
         let step_said = super::wrong_input(input, "Not that one.", "Stopped.");
         let said = super::named_wrong(step_said.clone(), p);
-        super::forget_refused(rid, &step_said, &said, placed);
+        super::forget_refused(rid, window, &step_said, &said, placed);
+    }
+
+    /// An Easy Setup window opened for the game: the window a run started now belongs to.
+    fn open_window(rid: &str) -> Option<u64> {
+        super::window_opened(rid);
+        super::window_of(rid)
     }
 
     #[test]
     fn a_refused_add_on_leaves_the_window_picks() {
         let rid = "refused-add-on-test";
+        let window = open_window(rid);
         super::pend(rid, "update", Some(PathBuf::from("/roms/CUSA00242-patch/eboot.bin")));
-        refuse(rid, &refusing_profile(), "update", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
         let g = super::with_pending(rid, super::Installed::default());
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("update"));
     }
 
     #[test]
     fn a_refused_copy_leaves_the_window_picks_under_its_own_id() {
         let rid = "refused-copy-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/CUSA00242"));
-        refuse(rid, &refusing_profile(), "base", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "base", &BTreeMap::new());
         let cleared = super::cleared_in_window(rid);
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert_eq!(cleared, vec!["base".to_string()]);
         assert!(!g.setup_inputs.contains_key("base"));
     }
@@ -16862,36 +17125,126 @@ mod prepare_env_tests {
         let mut p: profile::Profile = serde_json::from_value(serde_json::json!({ "game": { "label": "Your game", "kind": "folder" } })).unwrap();
         p.lift_game();
         let rid = "refused-game-block-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/CUSA00242"));
-        refuse(rid, &p, "game", &BTreeMap::new());
+        refuse(rid, window, &p, "game", &BTreeMap::new());
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("game"));
     }
 
     #[test]
     fn a_refused_input_named_game_that_isnt_the_copy_leaves_only_itself() {
         let rid = "refused-named-game-test";
+        let window = open_window(rid);
         let mut kept = super::Installed::default();
         kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/Game"));
         kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/menu.bin"));
-        refuse(rid, &refusing_profile(), "game", &BTreeMap::new());
+        refuse(rid, window, &refusing_profile(), "game", &BTreeMap::new());
         let g = super::with_pending(rid, kept);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(!g.setup_inputs.contains_key("game"));
         assert_eq!(g.setup_inputs.get("base"), Some(&PathBuf::from("/roms/Game")));
+    }
+
+    /// The game as it was set up before: an update kept by a setup that worked.
+    fn kept_with_update() -> super::Installed {
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("update".into(), PathBuf::from("/roms/CUSA00242-patch/eboot.bin"));
+        kept
+    }
+
+    /// Set Up pressed in the window, which stays open: the refused update leaves its picks, so the
+    /// row is empty and asks for another file.
+    #[test]
+    fn a_refusal_in_the_open_window_empties_its_row() {
+        let rid = "refused-foreground-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let shown = super::with_pending(rid, kept_with_update());
+        super::window_closed(rid);
+        assert!(!shown.setup_inputs.contains_key("update"));
+    }
+
+    /// Minimized mid-run: the window's picks go (setup_end) and the run goes on. Its refusal leaves
+    /// nothing behind, so the next setup (a build after an update, Play) keeps the update it had.
+    #[test]
+    fn a_refusal_after_the_window_was_minimized_leaves_the_kept_update() {
+        let rid = "refused-minimized-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        super::window_closed(rid);
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let next = super::with_pending(rid, kept_with_update());
+        assert_eq!(next.setup_inputs.get("update"), kept_with_update().setup_inputs.get("update"));
+    }
+
+    /// A run reads the open window's picks with that window's number, and none once it's closed.
+    #[test]
+    fn a_run_takes_the_open_windows_picks_with_its_number() {
+        let rid = "window-picks-test";
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        let (taken, g) = super::window_picks(rid, super::Installed::default());
+        super::window_closed(rid);
+        let (after, _) = super::window_picks(rid, super::Installed::default());
+        assert_eq!(taken, window);
+        assert_eq!(g.setup_inputs.get("update"), Some(&PathBuf::from("/roms/wrong/eboot.bin")));
+        assert_eq!(after, None);
+    }
+
+    /// Minimized, then Easy Setup opened again while the run goes on: that's a new window, and the
+    /// run's refusal doesn't write into its picks.
+    #[test]
+    fn a_refusal_leaves_a_window_opened_after_the_run_began_alone() {
+        let rid = "refused-reopened-test";
+        let window = open_window(rid);
+        super::window_closed(rid);
+        open_window(rid);
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let cleared = super::cleared_in_window(rid);
+        super::window_closed(rid);
+        assert!(cleared.is_empty());
+    }
+
+    /// Minimized, then opened again (setupModal and tvSetup call setup_begin), then Set Up: the
+    /// run belongs to the window it started under, so its refusal empties the row there.
+    #[test]
+    fn a_refusal_in_a_window_opened_again_after_a_minimize_empties_its_row() {
+        let rid = "refused-restored-test";
+        open_window(rid);
+        super::window_closed(rid);
+        let window = open_window(rid);
+        super::pend(rid, "update", Some(PathBuf::from("/roms/wrong/eboot.bin")));
+        refuse(rid, window, &refusing_profile(), "update", &BTreeMap::new());
+        let shown = super::with_pending(rid, kept_with_update());
+        super::window_closed(rid);
+        assert!(!shown.setup_inputs.contains_key("update"));
+    }
+
+    /// A setup started with no Easy Setup window (a build after an update) has no picks to clear.
+    #[test]
+    fn a_refusal_without_a_window_leaves_the_kept_update() {
+        let rid = "refused-no-window-test";
+        refuse(rid, None, &refusing_profile(), "update", &BTreeMap::new());
+        let next = super::with_pending(rid, kept_with_update());
+        assert_eq!(next.setup_inputs.get("update"), kept_with_update().setup_inputs.get("update"));
     }
 
     #[test]
     fn a_shared_key_named_by_the_step_stays() {
         let rid = "refused-shared-key-test";
-        refuse(rid, &refusing_profile(), "common", &BTreeMap::new());
+        let window = open_window(rid);
+        refuse(rid, window, &refusing_profile(), "common", &BTreeMap::new());
         let cleared = super::cleared_in_window(rid);
-        super::clear_pending(rid);
+        super::window_closed(rid);
         assert!(cleared.is_empty());
     }
 
+    /// Taken out of the game's folder whatever window there is: the next setup puts in the file
+    /// the game keeps.
     #[test]
     fn a_refused_update_placed_in_the_game_folder_is_taken_out_and_its_own_file_stays() {
         let d = std::env::temp_dir().join(format!("rl-refused-placed-{}", std::process::id()));
@@ -16903,8 +17256,7 @@ mod prepare_env_tests {
         let placed = super::place_others(&p, &g).unwrap();
         assert!(d.join("inst/patch/eboot.bin").is_file());
         let rid = "refused-placed-test";
-        refuse(rid, &p, "update", &placed);
-        super::clear_pending(rid);
+        refuse(rid, None, &p, "update", &placed);
         let in_place = p.inputs.iter().find(|i| i.id == "update").unwrap().in_place(&g.path);
         let source_kept = d.join("dl/eboot.bin").is_file();
         let _ = std::fs::remove_dir_all(&d);

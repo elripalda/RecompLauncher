@@ -1819,6 +1819,13 @@
  "{version} Beta {b}": "{version} Beta {b}",
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} disponible",
+ "Updating…": "Actualizando…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Espera a que el mod termine de instalarse o quitarse y vuelve a intentarlo.",
+ "That mod isn't installed anymore.": "Ese mod ya no está instalado.",
+ "Updated {name} to {v}.": "{name} se actualizó a {v}.",
+ "Update to {v}": "Actualizar a {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Espera a que el juego termine de instalarse o configurarse y vuelve a intentarlo.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} está porque otro mod lo necesita. Una versión más nueva puede romper ese mod si necesita esta. ¿Actualizar de todos modos?",
  "{what}. Open Downloads.": "{what}. Abrir Descargas.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4178,6 +4185,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} desbloqueos están guardados en esta PC, esperando a llegar a tu perfil.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} desbloqueos están guardados en esta PC, pero el sitio web aún no conoce este juego, así que no están en tu perfil.",
  "{ready} of {total} ready": "{ready} de {total} listos",
- "Choose another file for {name}, or remove it.": "Elige otro archivo para {name} o quítalo.",
+ "Choose another file for {name}, or remove it.": "Elige otro archivo para {name} o quítalo.",
+ "Pack · 1 game": "Pack · 1 juego",
+ "Pack · {n} games": "Pack · {n} juegos",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Consolas bajo los nombres",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Pasa el mouse por encima, o ve al juego, para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Ve a un juego para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} se detuvo con el código {code} antes de que empezara el juego. Está en las opciones de inicio de este juego: revísalas o quítalo de ahí para jugar sin él."
 }

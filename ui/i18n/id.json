@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} Beta {b}",
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} sudah keluar",
+ "Updating…": "Memperbarui…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Tunggu sampai mod selesai dipasang atau dilepas, lalu coba lagi.",
+ "That mod isn't installed anymore.": "Mod itu sudah tidak terpasang.",
+ "Updated {name} to {v}.": "{name} diperbarui ke {v}.",
+ "Update to {v}": "Perbarui ke {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Tunggu sampai game selesai dipasang atau disiapkan, lalu coba lagi.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} ada karena mod lain membutuhkannya. Versi yang lebih baru bisa merusak mod itu jika mod itu membutuhkan versi ini. Tetap perbarui?",
  "{what}. Open Downloads.": "{what}. Buka Unduhan.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} pencapaian tersimpan di PC ini dan menunggu masuk ke profilmu.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} pencapaian tersimpan di PC ini, tapi situs web belum mengenal game ini, jadi belum ada di profilmu.",
  "{ready} of {total} ready": "{ready} dari {total} siap",
- "Choose another file for {name}, or remove it.": "Pilih file lain untuk {name}, atau hapus.",
+ "Choose another file for {name}, or remove it.": "Pilih file lain untuk {name}, atau hapus.",
+ "Pack · 1 game": "Paket · 1 game",
+ "Pack · {n} games": "Paket · {n} game",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Konsol di Bawah Nama",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Arahkan ke baris itu, atau pindah ke game-nya, untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Pindah ke sebuah game untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} berhenti dengan kode {code} sebelum game dimulai. Program ini ditulis di opsi peluncuran game ini: periksa opsinya, atau hapus dari sana untuk bermain tanpanya."
 }

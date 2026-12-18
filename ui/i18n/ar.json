@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} بيتا {b}",
  "{version} Test {b}": "{version} تجريبي {b}",
  "{v} is out": "صدر {v}",
+ "Updating…": "جارٍ التحديث…",
+ "Wait until the mod finishes going in or coming out, then try again.": "انتظر حتى ينتهي تثبيت التعديل أو إزالته، ثم حاول مرة أخرى.",
+ "That mod isn't installed anymore.": "هذا التعديل لم يعد مثبتًا.",
+ "Updated {name} to {v}.": "تم تحديث {name} إلى {v}.",
+ "Update to {v}": "التحديث إلى {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "انتظر حتى ينتهي تثبيت اللعبة أو إعدادها، ثم حاول مرة أخرى.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} موجود لأن تعديلًا آخر يحتاجه. قد يعطّل إصدار أحدث ذلك التعديل إذا كان يحتاج هذا الإصدار. هل تريد التحديث على أي حال؟",
  "{what}. Open Downloads.": "{what}. افتح «التنزيلات».",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "إنجازان محفوظان على هذا الكمبيوتر وينتظران الوصول إلى ملفك الشخصي.|{n} إنجازات محفوظة على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.|{n} إنجازًا محفوظًا على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.|{n} إنجاز محفوظ على هذا الكمبيوتر وتنتظر الوصول إلى ملفك الشخصي.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "إنجازان محفوظان على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليسا في ملفك الشخصي.|{n} إنجازات محفوظة على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.|{n} إنجازًا محفوظًا على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.|{n} إنجاز محفوظ على هذا الكمبيوتر، لكن الموقع لا يعرف هذه اللعبة بعد، لذا ليست في ملفك الشخصي.",
  "{ready} of {total} ready": "{ready} من {total} جاهزة",
- "Choose another file for {name}, or remove it.": "اختر ملفًا آخر لـ {name} أو أزله.",
+ "Choose another file for {name}, or remove it.": "اختر ملفًا آخر لـ {name} أو أزله.",
+ "Pack · 1 game": "حزمة · لعبة واحدة",
+ "Pack · {n} games": "حزمة · لعبتان|حزمة · {n} ألعاب|حزمة · {n} لعبة|حزمة · {n} لعبة",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "الأجهزة تحت الأسماء",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "سطر تحت اسم كل لعبة يذكر جهازها. أشر إليه أو انتقل إلى اللعبة لترى كل إصدار أو نسخة أو لعبة في الحزمة. يتوقف ما دام «شارات المنصات على الأغلفة» مفعّلًا.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "سطر تحت اسم كل لعبة يذكر جهازها. انتقل إلى لعبة لترى كل إصدار أو نسخة أو لعبة في الحزمة. يتوقف ما دام «شارات المنصات على الأغلفة» مفعّلًا.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "توقف {wrapper} بالرمز {code} قبل أن تبدأ اللعبة. وهو محدد في خيارات تشغيل هذه اللعبة: تحقق منها، أو أزله من هناك لتلعب بدونه."
 }

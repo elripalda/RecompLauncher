@@ -268,6 +268,54 @@ pub async fn detail(http: &reqwest::Client, id: u64) -> Result<Detail, Error> {
     Ok(parse_detail(&v))
 }
 
+/// How long a mod's files are kept for the update check, and how long one that didn't answer
+/// isn't asked again.
+const UPDATE_CHECK_SECS: u64 = 6 * 3600;
+
+/// A mod's files for the update check: kept for six hours in `dir`/cache/gamebanana-updates, so
+/// opening the Mods tab again doesn't ask GameBanana again. None when it didn't answer; that isn't
+/// kept, so being offline once doesn't hide an update for hours.
+pub async fn files_for_updates(http: &reqwest::Client, dir: &Path, id: u64) -> Option<Vec<File>> {
+    let file = update_check_file(dir, id);
+    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
+    if age.is_some_and(|a| a < UPDATE_CHECK_SECS) {
+        if let Some(kept) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Vec<File>>(&b).ok()) {
+            return Some(kept);
+        }
+    }
+    let got = detail(http, id).await.ok()?.files;
+    let _ = std::fs::create_dir_all(file.parent().unwrap_or(dir));
+    let _ = std::fs::write(&file, serde_json::to_vec(&got).unwrap_or_default());
+    Some(got)
+}
+
+/// Where the update check keeps a mod's files.
+fn update_check_file(dir: &Path, id: u64) -> PathBuf {
+    dir.join("cache/gamebanana-updates").join(format!("{id}.json"))
+}
+
+/// The next update check asks GameBanana again: after an install the files kept may be out of date
+/// (the one installed, or one taken off the page).
+pub fn forget_update_check(dir: &Path, id: u64) {
+    let _ = std::fs::remove_file(update_check_file(dir, id));
+}
+
+/// The update for an installed mod whose file went up at `added`: the newest file added after it
+/// that installs from here. `file` names it when it's the page's only file, so it replaced the one
+/// installed. With others there the player picks: a newer file can be another kind of the mod (a
+/// full one beside the lite one installed). None for records that don't say when (`added` 0).
+pub fn newer(added: u64, files: &[File]) -> Option<crate::mods::Upd> {
+    if added == 0 {
+        return None;
+    }
+    let later: Vec<&File> = files.iter().filter(|f| f.ok && f.added > added).collect();
+    let top = later.iter().max_by_key(|f| f.added)?;
+    let version = if top.version.is_empty() { top.name.clone() } else { top.version.clone() };
+    let only = files.len() == 1;
+    let file = if only { top.id } else { 0 };
+    Some(crate::mods::Upd { version, file })
+}
+
 /// Download one of a mod's files to `to`. `progress` hears (done, total).
 pub async fn download(http: &reqwest::Client, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
     use futures_util::StreamExt;
@@ -542,9 +590,8 @@ pub fn install(loader: &Loader, unpacked: &Path, mods: &Path, exe_dir: &Path, na
                 copy_dir(&root, &dest, 0)?;
                 let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
                 let db = hmm_db(user, exe_dir, mods)?;
-                // An earlier version of this mod comes off first, so nothing it had stays on.
-                hmm_disable(&db, &format!("rl_gb_{id}_"))?;
-                hmm_enable(&db, &format!("rl_gb_{id}_0"), &dest.join(&ini))
+                // An earlier version of this mod comes off, so nothing it had stays on.
+                hmm_switch(&db, &format!("rl_gb_{id}_"), &format!("rl_gb_{id}_0"), &dest.join(&ini))
             })();
             if let Err(e) = done {
                 let _ = std::fs::remove_dir_all(&dest);
@@ -561,20 +608,22 @@ fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result
     if let Some((_, f)) = files.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
         return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
     }
+    // Copied beside the mods folder first, then moved in: a failure on the way leaves the folder as
+    // it was, the older copy's files included, so trying again works.
+    let staged = crate::mods::staging_for(mods);
     let mut put: Vec<String> = vec![];
-    for (from, name) in files {
-        if !put.contains(name) {
-            put.push(name.clone());
+    let done = (|| -> Result<(), Error> {
+        std::fs::create_dir_all(&staged)?;
+        for (from, name) in files {
+            std::fs::copy(from, staged.join(name)).map_err(|e| crate::defender_msg(e, name))?;
+            if !crate::mods::has(&put, name) {
+                put.push(name.clone());
+            }
         }
-        if let Err(e) = std::fs::copy(from, mods.join(name)) {
-            // The new files come out again: with no record, the next try would take them for another
-            // mod's.
-            let new: Vec<String> = put.into_iter().filter(|f| !crate::mods::has(owned, f)).collect();
-            crate::mods::remove(mods, &new);
-            return Err(crate::defender_msg(e, name));
-        }
-    }
-    Ok(put)
+        crate::mods::swap_in(&staged, mods, &put)
+    })();
+    crate::mods::done_with(&staged);
+    done.map(|_| put)
 }
 
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
@@ -736,9 +785,11 @@ fn set_active(db: &mut Ini, list: &[String]) {
     }
 }
 
-/// Turn a mod on: listed in [Mods] and added to the active ones.
-pub fn hmm_enable(db_path: &Path, id: &str, mod_ini: &Path) -> Result<(), Error> {
+/// Turn a mod on, with every earlier entry of it (`prefix`) off, in one write: a failure or a stop
+/// between two writes would leave the mod off while its old folder and record stay.
+pub fn hmm_switch(db_path: &Path, prefix: &str, id: &str, mod_ini: &Path) -> Result<(), Error> {
     let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    turn_off(&mut db, prefix);
     db.set("Mods", id, &mod_ini.display().to_string());
     let mut list = active(&db);
     if !list.iter().any(|m| m == id) {
@@ -752,14 +803,18 @@ pub fn hmm_enable(db_path: &Path, id: &str, mod_ini: &Path) -> Result<(), Error>
 /// Take the launcher's mods with this id prefix out of ModsDB.ini.
 pub fn hmm_disable(db_path: &Path, prefix: &str) -> Result<(), Error> {
     let mut db = Ini::parse(&std::fs::read_to_string(db_path).unwrap_or_default());
+    turn_off(&mut db, prefix);
+    std::fs::write(db_path, db.text())?;
+    Ok(())
+}
+
+fn turn_off(db: &mut Ini, prefix: &str) {
     let keys: Vec<String> = db.0.iter().find(|(s, _)| s.eq_ignore_ascii_case("Mods")).map(|(_, kv)| kv.iter().map(|(k, _)| k.clone()).filter(|k| k.starts_with(prefix)).collect()).unwrap_or_default();
     for k in &keys {
         db.remove("Mods", k);
     }
-    let list: Vec<String> = active(&db).into_iter().filter(|m| !m.starts_with(prefix)).collect();
-    set_active(&mut db, &list);
-    std::fs::write(db_path, db.text())?;
-    Ok(())
+    let list: Vec<String> = active(db).into_iter().filter(|m| !m.starts_with(prefix)).collect();
+    set_active(db, &list);
 }
 
 #[cfg(test)]
@@ -944,6 +999,80 @@ mod tests {
         assert!(!remove(None, &d.join("mods"), &d, 1, &["busy.pak".into()], &[]));
     }
 
+    /// A file on a mod's page, added at `added`.
+    fn page_file(id: u64, added: u64, ok: bool) -> File {
+        File { id, name: format!("file{id}.zip"), size: 1, version: format!("v{id}"), desc: String::new(), added, downloads: 0, ok, why: String::new() }
+    }
+
+    #[test]
+    fn a_record_that_doesnt_say_when_its_file_went_up_shows_no_update() {
+        assert_eq!(newer(0, &[page_file(2, 200, true)]), None);
+    }
+
+    #[test]
+    fn a_newer_file_that_replaced_the_one_installed_is_the_update_to_install() {
+        let u = newer(100, &[page_file(2, 200, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v2", 2));
+    }
+
+    #[test]
+    fn a_newer_file_beside_the_one_installed_is_for_the_player_to_pick() {
+        let u = newer(100, &[page_file(1, 100, true), page_file(2, 200, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v2", 0));
+    }
+
+    #[test]
+    fn a_newer_file_beside_one_that_cant_install_here_is_for_the_player_to_pick() {
+        let u = newer(100, &[page_file(1, 100, false), page_file(2, 200, true)]).unwrap();
+        assert_eq!(u.file, 0);
+    }
+
+    #[test]
+    fn with_two_newer_files_the_player_picks() {
+        let u = newer(100, &[page_file(2, 200, true), page_file(3, 300, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v3", 0));
+    }
+
+    #[test]
+    fn a_newer_file_that_cant_install_from_here_is_no_update() {
+        assert_eq!(newer(100, &[page_file(2, 200, false)]), None);
+    }
+
+    #[test]
+    fn an_update_in_hedge_mod_manager_switches_the_mod_over_in_one_write() {
+        let d = tmp("hmm-switch");
+        let db_path = d.join("ModsDB.ini");
+        std::fs::write(&db_path, "[Main]\nActiveModCount=\"2\"\nActiveMod0=\"theirs\"\nActiveMod1=\"rl_gb_7_0\"\n\n[Mods]\ntheirs=\"C:\\x\\mod.ini\"\nrl_gb_7_0=\"C:\\old\\mod.ini\"\n").unwrap();
+        hmm_switch(&db_path, "rl_gb_7_", "rl_gb_7_0", Path::new("C:\\new\\mod.ini")).unwrap();
+        let db = Ini::parse(&std::fs::read_to_string(&db_path).unwrap());
+        assert_eq!(db.get("Main", "ActiveModCount"), Some("2"));
+        assert_eq!(db.get("Mods", "rl_gb_7_0"), Some("C:\\new\\mod.ini"));
+        assert_eq!(db.get("Mods", "theirs"), Some("C:\\x\\mod.ini"));
+    }
+
+    /// The files the update check keeps for mod 7 in `d`.
+    fn keep_for_update_check(d: &Path, files: &[File]) {
+        let f = update_check_file(d, 7);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(&f, serde_json::to_vec(files).unwrap()).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_update_check_reads_the_files_it_kept() {
+        let d = tmp("upd-kept");
+        keep_for_update_check(&d, &[page_file(2, 200, true)]);
+        let got = files_for_updates(&reqwest::Client::new(), &d, 7).await.unwrap();
+        assert_eq!(got[0].id, 2);
+    }
+
+    #[test]
+    fn after_an_install_the_update_check_asks_again() {
+        let d = tmp("upd-forget");
+        keep_for_update_check(&d, &[page_file(2, 200, true)]);
+        forget_update_check(&d, 7);
+        assert!(!update_check_file(&d, 7).exists());
+    }
+
     #[test]
     fn a_failed_install_leaves_nothing_and_the_retry_works() {
         let d = tmp("halfway");
@@ -967,7 +1096,7 @@ mod tests {
         std::fs::write(d.join("a.o2r"), b"new").unwrap();
         let files = [(d.join("a.o2r"), "a.o2r".to_string()), (d.join("gone.o2r"), "gone.o2r".to_string())];
         assert!(copy_in(&files, &mods, &["a.o2r".to_string()]).is_err());
-        assert!(mods.join("a.o2r").is_file());
+        assert_eq!(std::fs::read(mods.join("a.o2r")).unwrap(), b"old");
     }
 
     #[test]

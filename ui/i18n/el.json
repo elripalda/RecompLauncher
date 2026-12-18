@@ -3914,6 +3914,13 @@
  "{version} is crashing for a lot of players. {old} works for most.": "Η {version} κρασάρει σε πολλούς παίκτες. Η {old} δουλεύει για τους περισσότερους.",
  "{version} is out. This game stays on {old} until you resume updates.": "Βγήκε η {version}. Αυτό το παιχνίδι μένει στην {old} μέχρι να συνεχίσεις τις ενημερώσεις.",
  "{v} is out": "Βγήκε η {v}",
+ "Updating…": "Ενημέρωση…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Περίμενε να ολοκληρωθεί η εγκατάσταση ή η αφαίρεση του mod και δοκίμασε ξανά.",
+ "That mod isn't installed anymore.": "Αυτό το mod δεν είναι πια εγκατεστημένο.",
+ "Updated {name} to {v}.": "Το {name} ενημερώθηκε στην {v}.",
+ "Update to {v}": "Ενημέρωση στην {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Περίμενε να ολοκληρωθεί η εγκατάσταση ή η ρύθμιση του παιχνιδιού και δοκίμασε ξανά.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "Το {name} υπάρχει επειδή το χρειάζεται ένα άλλο mod. Μια νεότερη έκδοση μπορεί να χαλάσει εκείνο το mod αν χρειάζεται αυτήν. Ενημέρωση παρ' όλα αυτά;",
  "{v}: no reviews yet": "{v}: καμία κριτική ακόμα",
  "{what} or newer": "{what} ή νεότερο",
  "{what}. Open Downloads.": "{what}. Άνοιξε τις Λήψεις.",
@@ -3938,6 +3945,12 @@
  "Choose project…": "Διάλεξε project…",
  "{name} is in your Start menu.": "Το {name} είναι στο μενού Έναρξη.",
  "{name} is in your app menu.": "Το {name} είναι στο μενού εφαρμογών σου.",
- "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το.",
+ "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το.",
+ "Pack · 1 game": "Πακέτο · 1 παιχνίδι",
+ "Pack · {n} games": "Πακέτο · {n} παιχνίδια",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Κονσόλες κάτω από τα ονόματα",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Μια γραμμή κάτω από το όνομα κάθε παιχνιδιού με την κονσόλα του. Δείξτε την ή πηγαίνετε στο παιχνίδι για κάθε έκδοση ή κάθε παιχνίδι ενός πακέτου. Ανενεργό όσο είναι ενεργό το «Ετικέτες κονσόλας στα εξώφυλλα».",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Μια γραμμή κάτω από το όνομα κάθε παιχνιδιού με την κονσόλα του. Πηγαίνετε σε ένα παιχνίδι για κάθε έκδοση ή κάθε παιχνίδι ενός πακέτου. Ανενεργό όσο είναι ενεργό το «Ετικέτες κονσόλας στα εξώφυλλα».",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "Το {wrapper} σταμάτησε με κωδικό {code} πριν ξεκινήσει το παιχνίδι. Είναι ορισμένο στις επιλογές εκκίνησης αυτού του παιχνιδιού: έλεγξέ τες ή αφαίρεσέ το από εκεί για να παίξεις χωρίς αυτό."
 }

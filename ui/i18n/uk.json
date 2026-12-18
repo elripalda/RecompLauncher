@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} Бета {b}",
  "{version} Test {b}": "{version} Тест {b}",
  "{v} is out": "Вийшла версія {v}",
+ "Updating…": "Оновлення…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Зачекайте, доки мод завершить встановлення або видалення, і спробуйте ще раз.",
+ "That mod isn't installed anymore.": "Цей мод більше не встановлено.",
+ "Updated {name} to {v}.": "{name} оновлено до {v}.",
+ "Update to {v}": "Оновити до {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Зачекайте, доки гра завершить встановлення або налаштування, і спробуйте ще раз.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} встановлено, бо він потрібен іншому моду. Новіша версія може зламати той мод, якщо йому потрібна саме ця. Однаково оновити?",
  "{what}. Open Downloads.": "{what}. Відкрити завантаження.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} досягнення збережено на цьому комп'ютері й чекає на відправлення в твій профіль.|{n} досягнення збережено на цьому комп'ютері й чекають на відправлення в твій профіль.|{n} досягнень збережено на цьому комп'ютері й чекають на відправлення в твій профіль.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} досягнення збережено на цьому комп'ютері, але сайт ще не знає цієї гри, тому його немає в твоєму профілі.|{n} досягнення збережено на цьому комп'ютері, але сайт ще не знає цієї гри, тому їх немає в твоєму профілі.|{n} досягнень збережено на цьому комп'ютері, але сайт ще не знає цієї гри, тому їх немає в твоєму профілі.",
  "{ready} of {total} ready": "Готово {ready} з {total}",
- "Choose another file for {name}, or remove it.": "Вибери інший файл для «{name}» або видали його.",
+ "Choose another file for {name}, or remove it.": "Вибери інший файл для «{name}» або видали його.",
+ "Pack · 1 game": "Набір · 1 гра",
+ "Pack · {n} games": "Набір · {n} гра|Набір · {n} гри|Набір · {n} ігор",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Консолі під назвами",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Рядок під назвою кожної гри з її консоллю. Наведіть на нього або перейдіть до гри, щоб побачити кожне видання, версію чи гру з набору. Вимкнено, поки ввімкнено «Мітки консолей на обкладинках».",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Рядок під назвою кожної гри з її консоллю. Перейдіть до гри, щоб побачити кожне видання, версію чи гру з набору. Вимкнено, поки ввімкнено «Мітки консолей на обкладинках».",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} зупинилася з кодом {code} до запуску гри. Програму вказано в параметрах запуску цієї гри: перевір їх або прибери її звідти, щоб грати без неї."
 }

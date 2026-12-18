@@ -1723,5 +1723,11 @@
  "Flat|layout": "À plat",
  "Arc|layout": "Arc",
  "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}.",
- "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le."
+ "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le.",
+ "Pack · 1 game": "Pack · 1 jeu",
+ "Pack · {n} games": "Pack · {n} jeux",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Consoles sous les noms",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Une ligne sous le nom de chaque jeu avec sa console. Survolez-la, ou allez sur le jeu, pour voir chaque édition, version ou jeu d’un pack. Désactivé tant que « Bandeaux de console sur les jaquettes » est activé.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Une ligne sous le nom de chaque jeu avec sa console. Allez sur un jeu pour voir chaque édition, version ou jeu d’un pack. Désactivé tant que « Bandeaux de console sur les jaquettes » est activé."
 }

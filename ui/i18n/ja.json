@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} ベータ {b}",
  "{version} Test {b}": "{version} テスト {b}",
  "{v} is out": "{v} 公開",
+ "Updating…": "更新中…",
+ "Wait until the mod finishes going in or coming out, then try again.": "MOD のインストールまたは削除が終わるまで待ってから、もう一度お試しください。",
+ "That mod isn't installed anymore.": "その MOD はもうインストールされていません。",
+ "Updated {name} to {v}.": "{name} を {v} に更新しました。",
+ "Update to {v}": "{v} に更新",
+ "Wait until the game finishes installing or setting up, then try again.": "ゲームのインストールまたはセットアップが終わるまで待ってから、もう一度お試しください。",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} は別の MOD に必要なため入っています。新しいバージョンにすると、このバージョンを必要とする MOD が動かなくなることがあります。それでも更新しますか？",
  "{what}. Open Downloads.": "{what}。「ダウンロード」を開きます。",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} 件の実績解除がこの PC に保存され、プロフィールへの反映を待っています。",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 件の実績解除がこの PC に保存されていますが、Web サイトがまだこのゲームを知らないため、プロフィールには載っていません。",
  "{ready} of {total} ready": "{total} 個中 {ready} 個準備完了",
- "Choose another file for {name}, or remove it.": "{name} に別のファイルを選ぶか、外してください。",
+ "Choose another file for {name}, or remove it.": "{name} に別のファイルを選ぶか、外してください。",
+ "Pack · 1 game": "パック · 1本",
+ "Pack · {n} games": "パック · {n}本",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "名前の下にゲーム機",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "各ゲーム名の下にゲーム機を表示します。カーソルを合わせるかゲームに移動すると、各エディション、バージョン、パック内のゲームを一覧できます。「カバーにゲーム機ラベルを表示」がオンの間はオフになります。",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "各ゲーム名の下にゲーム機を表示します。ゲームに移動すると、各エディション、バージョン、パック内のゲームを一覧できます。「カバーにゲーム機ラベルを表示」がオンの間はオフになります。",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} はゲームが始まる前にコード {code} で停止しました。このゲームの起動オプションで指定されています。起動オプションを確認するか、そこから削除して {wrapper} なしでプレイしてください。"
 }

@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} เบต้า {b}",
  "{version} Test {b}": "{version} ทดสอบ {b}",
  "{v} is out": "{v} ออกแล้ว",
+ "Updating…": "กำลังอัปเดต…",
+ "Wait until the mod finishes going in or coming out, then try again.": "รอให้ม็อดติดตั้งหรือถอดออกเสร็จก่อน แล้วลองอีกครั้ง",
+ "That mod isn't installed anymore.": "ม็อดนั้นไม่ได้ติดตั้งอยู่แล้ว",
+ "Updated {name} to {v}.": "อัปเดต {name} เป็น {v} แล้ว",
+ "Update to {v}": "อัปเดตเป็น {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "รอให้เกมติดตั้งหรือตั้งค่าเสร็จก่อน แล้วลองอีกครั้ง",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} อยู่ที่นี่เพราะม็อดอื่นต้องใช้ เวอร์ชันใหม่อาจทำให้ม็อดนั้นเสียได้ถ้าม็อดนั้นต้องใช้เวอร์ชันนี้ อัปเดตต่อไหม?",
  "{what}. Open Downloads.": "{what} เปิดดาวน์โหลด",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "การปลดล็อก {n} รายการบันทึกอยู่ในพีซีเครื่องนี้ และรอส่งไปยังโปรไฟล์ของคุณ",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "การปลดล็อก {n} รายการบันทึกอยู่ในพีซีเครื่องนี้ แต่เว็บไซต์ยังไม่รู้จักเกมนี้ จึงยังไม่อยู่ในโปรไฟล์ของคุณ",
  "{ready} of {total} ready": "พร้อมแล้ว {ready} จาก {total}",
- "Choose another file for {name}, or remove it.": "เลือกไฟล์อื่นสำหรับ {name} หรือเอาออก",
+ "Choose another file for {name}, or remove it.": "เลือกไฟล์อื่นสำหรับ {name} หรือเอาออก",
+ "Pack · 1 game": "แพ็ก · 1 เกม",
+ "Pack · {n} games": "แพ็ก · {n} เกม",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "เครื่องเล่นใต้ชื่อเกม",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "บรรทัดใต้ชื่อเกมแต่ละเกมที่บอกเครื่องเล่นของเกมนั้น ชี้ที่บรรทัดหรือเลื่อนไปที่เกมเพื่อดูทุกรุ่น ทุกเวอร์ชัน หรือทุกเกมในแพ็ก ปิดอยู่ขณะที่เปิด \"ป้ายเครื่องเล่นบนปก\"",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "บรรทัดใต้ชื่อเกมแต่ละเกมที่บอกเครื่องเล่นของเกมนั้น เลื่อนไปที่เกมเพื่อดูทุกรุ่น ทุกเวอร์ชัน หรือทุกเกมในแพ็ก ปิดอยู่ขณะที่เปิด \"ป้ายเครื่องเล่นบนปก\"",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} หยุดทำงานด้วยรหัส {code} ก่อนที่เกมจะเริ่ม โปรแกรมนี้ถูกตั้งไว้ในตัวเลือกการเปิดเกมของเกมนี้ ให้ตรวจสอบตัวเลือกนั้น หรือลบออกเพื่อเล่นโดยไม่ใช้โปรแกรมนี้"
 }

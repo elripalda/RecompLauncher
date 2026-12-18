@@ -1830,6 +1830,13 @@
  "{version} Beta {b}": "{version} Beta {b}",
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "Đã có {v}",
+ "Updating…": "Đang cập nhật…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Hãy đợi mod cài đặt hoặc gỡ bỏ xong rồi thử lại.",
+ "That mod isn't installed anymore.": "Mod đó không còn được cài đặt nữa.",
+ "Updated {name} to {v}.": "Đã cập nhật {name} lên {v}.",
+ "Update to {v}": "Cập nhật lên {v}",
+ "Wait until the game finishes installing or setting up, then try again.": "Hãy đợi trò chơi cài đặt hoặc thiết lập xong rồi thử lại.",
+ "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "{name} có ở đây vì một mod khác cần nó. Phiên bản mới hơn có thể làm hỏng mod đó nếu mod đó cần phiên bản này. Vẫn cập nhật?",
  "{what}. Open Downloads.": "{what}. Mở Tải xuống.",
  "Flatpak": "Flatpak",
  "AppImage": "AppImage",
@@ -4189,6 +4196,12 @@
  "{name} is saved. Sign in to find it on your PC too.": "Đã lưu {name}. Đăng nhập để tìm thấy nó trên PC của bạn nữa.",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} thành tựu đã lưu trên PC này và đang chờ lên hồ sơ của bạn.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} thành tựu đã lưu trên PC này, nhưng trang web chưa biết trò chơi này nên chúng chưa có trên hồ sơ của bạn.",
- "Choose another file for {name}, or remove it.": "Chọn tệp khác cho {name}, hoặc gỡ nó ra.",
+ "Choose another file for {name}, or remove it.": "Chọn tệp khác cho {name}, hoặc gỡ nó ra.",
+ "Pack · 1 game": "Gói · 1 trò chơi",
+ "Pack · {n} games": "Gói · {n} trò chơi",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Hệ máy dưới tên",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Một dòng dưới tên mỗi trò chơi cho biết hệ máy của nó. Trỏ vào dòng đó, hoặc chuyển đến trò chơi, để xem từng bản, phiên bản hoặc trò chơi trong gói. Tắt khi \"Nhãn hệ máy trên bìa\" đang bật.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Một dòng dưới tên mỗi trò chơi cho biết hệ máy của nó. Chuyển đến một trò chơi để xem từng bản, phiên bản hoặc trò chơi trong gói. Tắt khi \"Nhãn hệ máy trên bìa\" đang bật.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} đã dừng với mã {code} trước khi trò chơi bắt đầu. Chương trình này nằm trong tùy chọn khởi chạy của trò chơi: hãy kiểm tra chúng, hoặc xóa nó khỏi đó để chơi mà không có nó."
 }
