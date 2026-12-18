@@ -20,6 +20,7 @@ function base() {
     baseName: (p) => String(p).split('/').pop(),
     verifyLine: (s, d) => d,
     byId: () => ({ name: 'Test Game' }),
+    parentId: (id) => id.split('--')[0],
     S: { library: {}, setup: {}, view: 'home' },
     setupClosed: (id) => c.closed.push(id),
     invoke: (cmd, args) => { c.invoked.push(cmd); return Promise.resolve(); },
@@ -135,7 +136,7 @@ function desktop() {
   vm.createContext(c);
   vm.runInContext([
     left, line(app, /^const SU_TICK = .*$/m), line(app, /^function suTickStop\(\) \{.*\}$/m),
-    fn(app, 'suTick'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
+    fn(app, 'suTick'), fn(app, 'setupWaits'), fn(app, 'suLines'), fn(app, 'suDraw'), fn(app, 'suPump'), fn(app, 'suBackground'), fn(app, 'suFly'), fn(app, 'suDismiss'), fn(app, 'closeSetup'), fn(app, 'suAct'),
   ].join('\n'), c);
   return c;
 }
@@ -268,7 +269,7 @@ function bigPicture() {
   vm.createContext(c);
   vm.runInContext([
     left, line(tv, /^ {2}const TS_ORDER = .*$/m), line(tv, /^ {2}const TS_TICK = .*$/m),
-    fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
+    fn(app, 'setupWaits'), fn(tv, 'tsLines', '  '), fn(tv, 'tsTick', '  '), fn(tv, 'tsDraw', '  '), fn(tv, 'tsPump', '  '),
   ].join('\n'), c);
   c.line = () => st.el.tks[2].span.textContent;
   return c;

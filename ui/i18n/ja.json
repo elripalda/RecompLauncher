@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "ゲームが応答しませんでした。",
  "The game isn't connected.": "ゲームが接続されていません。",
  "The game was removed during setup.": "セットアップ中にゲームが削除されました。",
+ "The game was updated during setup. Set it up again.": "セットアップ中にゲームが更新されました。もう一度セットアップしてください。",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "ゲームのフォルダーに独自の ReShade 設定があるため、ランチャーのシェーダーはオフになっています。シェーダーを使うには、フォルダーから ReShade を取り除いてください。",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "このゲームのクラウドセーブは一時停止中です。セーブフォルダーが大きすぎて探せません。再開するには「保存先」でセーブフォルダーを選んでください。",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "プレイ後にセーブデータをコピーできなかったため、クラウドに送られていません。コピーの保存先ドライブに空きがあり、書き込めることを確認してから（場所は「バックアップを開く」で確認できます）、もう一度お試しください。",

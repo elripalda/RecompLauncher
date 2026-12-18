@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "Game tidak menjawab.",
  "The game isn't connected.": "Game tidak terhubung.",
  "The game was removed during setup.": "Game dihapus saat penyiapan.",
+ "The game was updated during setup. Set it up again.": "Game diperbarui saat penyiapan. Siapkan lagi.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "Folder game punya pengaturan ReShade sendiri, jadi shader launcher dimatikan. Keluarkan ReShade dari folder untuk memakai shader.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "Save cloud untuk game ini dijeda: folder save-nya terlalu besar untuk dicari. Pilih folder save-nya di Lokasi save untuk menyalakannya lagi.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "Save-mu tidak bisa disalin setelah bermain, jadi tidak masuk ke cloud. Pastikan drive tempat salinannya disimpan masih punya ruang dan bisa ditulisi (Buka cadangan menunjukkan letaknya), lalu coba lagi.",

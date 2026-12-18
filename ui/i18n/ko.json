@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "게임이 응답하지 않았습니다.",
  "The game isn't connected.": "게임이 연결되어 있지 않습니다.",
  "The game was removed during setup.": "설정 중에 게임이 제거되었습니다.",
+ "The game was updated during setup. Set it up again.": "설정 중에 게임이 업데이트되었습니다. 다시 설정하세요.",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "게임 폴더에 자체 ReShade 설정이 있어서 런처의 셰이더가 꺼져 있습니다. 셰이더를 쓰려면 폴더에서 ReShade를 빼세요.",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "이 게임의 클라우드 저장이 일시 중지되었습니다. 저장 폴더가 너무 커서 찾아볼 수 없습니다. 다시 켜려면 저장 위치에서 저장 폴더를 고르세요.",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "플레이 후 저장 데이터를 복사하지 못해 클라우드에 올라가지 않았습니다. 사본을 두는 드라이브에 공간이 있고 쓸 수 있는지 확인한 뒤(위치는 백업 열기에서 볼 수 있습니다) 다시 시도하세요.",

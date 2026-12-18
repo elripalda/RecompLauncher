@@ -3013,6 +3013,7 @@
  "The game didn't answer.": "เกมไม่ตอบสนอง",
  "The game isn't connected.": "เกมไม่ได้เชื่อมต่อ",
  "The game was removed during setup.": "เกมถูกนำออกระหว่างการตั้งค่า",
+ "The game was updated during setup. Set it up again.": "เกมได้รับการอัปเดตระหว่างการตั้งค่า ตั้งค่าใหม่อีกครั้ง",
  "The game's folder has its own ReShade settings, so the launcher's shader is off. Take ReShade out of the folder to use shaders.": "โฟลเดอร์ของเกมมีการตั้งค่า ReShade ของตัวเอง เชดเดอร์ของตัวเปิดเกมจึงปิดอยู่ นำ ReShade ออกจากโฟลเดอร์เพื่อใช้เชดเดอร์",
  "Cloud saves for this game are paused: its save folder is too big to look through. Pick its save folder under Where it saves to turn them back on.": "เซฟบนคลาวด์ของเกมนี้หยุดชั่วคราว: โฟลเดอร์เซฟของเกมใหญ่เกินกว่าจะค้นหาได้ เลือกโฟลเดอร์เซฟของเกมที่ ตำแหน่งที่เซฟ เพื่อเปิดใช้อีกครั้ง",
  "Your save couldn't be copied after you played, so it didn't go to the cloud. Check that the drive its copies go on has room and can be written to (Open Backups shows where they are), then try again.": "คัดลอกเซฟหลังเล่นไม่ได้ จึงไม่ได้ขึ้นคลาวด์ ตรวจสอบว่าไดรฟ์ที่เก็บสำเนามีพื้นที่ว่างและเขียนได้ (เปิดข้อมูลสำรอง จะแสดงตำแหน่ง) แล้วลองอีกครั้ง",

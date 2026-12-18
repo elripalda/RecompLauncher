@@ -35,6 +35,7 @@ function reopen(job) {
     pick(/^function verifyLine\([^]*?^}/m),
     pick(/^function jobSteps\([^]*?^}/m),
     pick(/^async function setupModal\(id\) \{[^]*?^}/m),
+    pick(/^function setupWaits\([^]*?^}/m),
     pick(/^function suLines\(\) \{[^]*?^}/m),
   ].join('\n');
   vm.runInContext(`${src}\nthis.SU = SU; this.setupModal = setupModal; this.suLines = suLines;`, c);
@@ -108,4 +109,22 @@ test('Big Picture opened again mid-build: the copy and the finished steps, the s
   assert.equal(c.TS.path, 'D:\\Games\\Pokopia.nup');
   assert.equal(c.TS.steps.verify.text, 'Files selected.');
   assert.equal(c.TS.steps.read, undefined);
+});
+
+test('opened again while it waits for another build: its first step says it waits', async () => {
+  const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
+  await c.setupModal('poko-game');
+  assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
+});
+
+test('its turn came: the first step names the copy again', async () => {
+  const c = reopen({ id: 'poko-game', step: 'read', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
+  await c.setupModal('poko-game');
+  assert.equal(c.suLines().sub.read, 'Pokopia.nup');
+});
+
+test('a game of several opened again while its recomp waits for another build says it waits', async () => {
+  const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
+  await c.setupModal('poko-game--sub');
+  assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
 });
