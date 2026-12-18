@@ -193,21 +193,23 @@ fn new_line() -> &'static BuildLine {
     Box::leak(Box::new(BuildLine(Mutex::new(std::collections::VecDeque::new()))))
 }
 
+/// How long a test waits for a setup's thread to get to its wait: far longer than it ever takes.
+const REACHED: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// A setup started while another builds waits, says it waits, and runs once that one ends.
 #[test]
 fn a_setup_started_during_another_build_waits_then_runs() {
     let line = new_line();
     let building = line.join(1);
-    let waited = Arc::new(AtomicBool::new(false));
+    let (said_tx, said) = std::sync::mpsc::channel();
     let ran = Arc::new(AtomicBool::new(false));
-    let (w, r) = (waited.clone(), ran.clone());
+    let r = ran.clone();
     let second = std::thread::spawn(move || {
         let turn = line.join(2);
-        let got = turn.wait_turn(&|| w.store(true, Ordering::SeqCst), &|| false);
+        let got = turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| false);
         r.store(got, Ordering::SeqCst);
     });
-    std::thread::sleep(std::time::Duration::from_millis(300));
-    assert!(waited.load(Ordering::SeqCst), "said it waits");
+    said.recv_timeout(REACHED).expect("said it waits");
     assert!(!ran.load(Ordering::SeqCst), "didn't run beside the build");
     drop(building);
     second.join().unwrap();
@@ -232,24 +234,24 @@ fn two_setups_run_one_after_the_other() {
     let order = Arc::new(Mutex::new(Vec::new()));
     let busy = Arc::new(AtomicBool::new(false));
     let side_by_side = Arc::new(AtomicBool::new(false));
+    let (said_tx, said) = std::sync::mpsc::channel();
     // Joined here, in order, as setup_run does before it starts the setup's thread.
     let turns = vec![line.join(2), line.join(3)];
-    let threads: Vec<_> = turns
-        .into_iter()
-        .map(|turn| {
-            let (order, busy, side_by_side) = (order.clone(), busy.clone(), side_by_side.clone());
-            std::thread::spawn(move || {
-                assert!(turn.wait_turn(&|| {}, &|| false));
-                if busy.swap(true, Ordering::SeqCst) {
-                    side_by_side.store(true, Ordering::SeqCst);
-                }
-                order.lock().unwrap().push(turn.run);
-                std::thread::sleep(std::time::Duration::from_millis(150));
-                busy.store(false, Ordering::SeqCst);
-            })
-        })
-        .collect();
-    std::thread::sleep(std::time::Duration::from_millis(200));
+    let mut threads = vec![];
+    for turn in turns {
+        let (order, busy, side_by_side, said_tx) = (order.clone(), busy.clone(), side_by_side.clone(), said_tx.clone());
+        threads.push(std::thread::spawn(move || {
+            assert!(turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| false));
+            if busy.swap(true, Ordering::SeqCst) {
+                side_by_side.store(true, Ordering::SeqCst);
+            }
+            order.lock().unwrap().push(turn.run);
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            busy.store(false, Ordering::SeqCst);
+        }));
+    }
+    said.recv_timeout(REACHED).expect("the first one waits");
+    said.recv_timeout(REACHED).expect("the second one waits");
     assert!(order.lock().unwrap().is_empty(), "both wait for the build");
     drop(building);
     for t in threads {
@@ -266,11 +268,12 @@ fn cancelling_a_waiting_setup_takes_it_out_of_the_line() {
     let building = line.join(1);
     let stop = Arc::new(AtomicBool::new(false));
     let s = stop.clone();
+    let (said_tx, said) = std::sync::mpsc::channel();
     let waiting = std::thread::spawn(move || {
         let turn = line.join(2);
-        turn.wait_turn(&|| {}, &|| s.load(Ordering::SeqCst))
+        turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| s.load(Ordering::SeqCst))
     });
-    std::thread::sleep(std::time::Duration::from_millis(150));
+    said.recv_timeout(REACHED).expect("it waits before it's stopped");
     stop.store(true, Ordering::SeqCst);
     assert!(!waiting.join().unwrap(), "a stopped setup doesn't get its turn");
     assert_eq!(*line.0.lock().unwrap(), vec![1]);

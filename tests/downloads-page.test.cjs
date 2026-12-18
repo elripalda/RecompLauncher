@@ -18,6 +18,7 @@ const helpers = {
   esc: String,
   tf: (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]),
   tn: (n, one, many) => (n === 1 ? one : many.replace('{n}', n)),
+  parentId: (id) => id.split('--')[0],
 };
 
 function appContext() {

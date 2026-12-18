@@ -122,3 +122,9 @@ test('its turn came: the first step names the copy again', async () => {
   await c.setupModal('poko-game');
   assert.equal(c.suLines().sub.read, 'Pokopia.nup');
 });
+
+test('a game of several opened again while its recomp waits for another build says it waits', async () => {
+  const c = reopen({ id: 'poko-game', step: 'queued', extras: true, copy: 'D:\\Games\\Pokopia.nup' });
+  await c.setupModal('poko-game--sub');
+  assert.equal(c.suLines().sub.read, 'Waiting for the build before it');
+});

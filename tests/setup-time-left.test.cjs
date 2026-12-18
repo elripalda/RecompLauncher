@@ -20,6 +20,7 @@ function base() {
     baseName: (p) => String(p).split('/').pop(),
     verifyLine: (s, d) => d,
     byId: () => ({ name: 'Test Game' }),
+    parentId: (id) => id.split('--')[0],
     S: { library: {}, setup: {}, view: 'home' },
     setupClosed: (id) => c.closed.push(id),
     invoke: (cmd, args) => { c.invoked.push(cmd); return Promise.resolve(); },
