@@ -10158,7 +10158,7 @@ async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mo
         let list = l.mods.entry(id.clone()).or_default();
         list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
         list.extend(done.recs.iter().cloned());
-        mods::link(list, &done.needs);
+        mods::link(list, &done.needs, &all);
     }
     // Not saved: the records on disk still name the old files, so they stay.
     if st.try_save().is_ok() {

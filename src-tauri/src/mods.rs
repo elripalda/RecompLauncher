@@ -396,14 +396,30 @@ where
 }
 
 /// After an install: each mod that's in because another needs it learns which ones do. One the
-/// player picked stays theirs.
-pub fn link(list: &mut [ModRec], needs: &[(String, String)]) {
+/// player picked stays theirs. `all`: the store's list, for records from before `for` was kept.
+pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
     for (needed, by) in needs {
-        let Some(r) = list.iter_mut().find(|m| &m.full == needed && m.needed()) else { continue };
-        if !r.needed_by.contains(by) {
-            r.needed_by.push(by.clone());
+        let Some(i) = list.iter().position(|m| &m.full == needed && m.needed()) else { continue };
+        // An old record doesn't say who needs it. Naming only the new mod would let removing that
+        // one take it out from under an older mod, so the older ones are found first.
+        if list[i].needed_by.is_empty() {
+            let Some(known) = needers(list, needed, all) else { continue };
+            list[i].needed_by = known;
+        }
+        if !list[i].needed_by.contains(by) {
+            list[i].needed_by.push(by.clone());
         }
     }
+}
+
+/// The installed mods whose package needs `full`, by the store's list. None when an installed mod
+/// isn't on that list: then who needs it can't be known, and the record stays as it is (kept).
+fn needers(list: &[ModRec], full: &str, all: &[Pkg]) -> Option<Vec<String>> {
+    // GameBanana mods never need a Thunderstore one.
+    let others = list.iter().filter(|m| m.full != full && !m.full.starts_with("gb:"));
+    let pkgs: Option<Vec<&Pkg>> = others.map(|m| all.iter().find(|p| p.full == m.full)).collect();
+    let needs_it = pkgs?.into_iter().filter(|p| p.deps.iter().any(|d| d == full));
+    Some(needs_it.map(|p| p.full.clone()).collect())
 }
 
 /// The mods that come out when the player removes `full`: it, and each mod that was in only for
@@ -694,15 +710,39 @@ mod tests {
     #[test]
     fn link_adds_the_mod_that_needs_it() {
         let mut list = vec![needed_for("B-Lib", &["A-Cool"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())]);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[]);
         assert_eq!(list[0].needed_by, vec!["A-Cool", "C-Other"]);
     }
 
     #[test]
     fn link_leaves_a_mod_the_player_picked_theirs() {
         let mut list = vec![ModRec { full: "B-Lib".into(), ..rec("{install}/mods", &[]) }];
-        link(&mut list, &[("B-Lib".into(), "A-Cool".into())]);
+        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[]);
         assert!(!list[0].needed());
+    }
+
+    /// A-Cool and its B-Lib from before `for` was kept (B-Lib says only `dep`), and C-Other, which
+    /// also needs B-Lib, installed now.
+    fn old_lib_then_c_other() -> Vec<ModRec> {
+        let picked = |full: &str| ModRec { full: full.into(), ..rec("{install}/mods", &[]) };
+        let old_lib = ModRec { full: "B-Lib".into(), dep: true, ..rec("{install}/mods", &[]) };
+        vec![picked("A-Cool"), old_lib, picked("C-Other")]
+    }
+
+    #[test]
+    fn removing_a_new_mod_keeps_an_old_record_an_older_mod_needs() {
+        let mut list = old_lib_then_c_other();
+        let all = [pkg("A-Cool", "1", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other"]);
+    }
+
+    #[test]
+    fn an_old_record_stays_kept_when_an_installed_mod_isnt_on_the_stores_list() {
+        let mut list = old_lib_then_c_other();
+        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert!(list[1].needed_by.is_empty());
     }
 
     #[test]
