@@ -159,7 +159,7 @@ pub fn os_version() -> Option<String> {
 
 /// The keys of a minimum or recommended PC that the page has its own (translated) label for, in
 /// the order it shows them. Any other key is shown after them under its own name.
-pub const LEVEL_KEYS: [&str; 5] = ["os", "cpu", "gpu", "ram", "storage"];
+const LEVEL_KEYS: [&str; 5] = ["os", "cpu", "gpu", "ram", "storage"];
 
 /// How much of a line, and of the notes, the page shows: the rest is cut, with an ellipsis, so a
 /// long text can't push the rest of the page away.
@@ -295,8 +295,8 @@ pub fn bad_values(s: &SystemNeeds) -> Vec<String> {
 }
 
 /// What of the minimum and recommended PCs the page shows differently from the rest, for the
-/// developer tools: a key it has no label for (shown under its own name, in English), a value
-/// that isn't text (shown as its JSON), a level that isn't an object (shown as one line).
+/// developer tools: a value that isn't text (shown as its JSON) and a level that isn't an object
+/// (shown as one line). Any key is allowed, so a key of the project's own is never named here.
 pub fn level_notes(s: &SystemNeeds) -> Vec<String> {
     let shared = [("system", &s.minimum, &s.recommended)];
     let own = [("system.windows", &s.windows), ("system.linux", &s.linux), ("system.macos", &s.macos)];
@@ -313,9 +313,6 @@ pub fn level_notes(s: &SystemNeeds) -> Vec<String> {
                 continue;
             };
             for (k, v) in map {
-                if !LEVEL_KEYS.contains(&k.as_str()) {
-                    out.push(format!("{at}.{name}.{k} has no label of its own"));
-                }
                 if !v.is_string() {
                     out.push(format!("{at}.{name}.{k} isn't text"));
                 }
@@ -502,13 +499,17 @@ mod tests {
     }
 
     #[test]
-    fn the_developer_tools_name_keys_without_a_label_and_values_that_arent_text() {
+    fn the_developer_tools_name_values_that_arent_text_and_never_a_key_of_the_projects_own() {
         let n = needs(r#"{"minimum":{"ram":"8 GB","vram":2},"linux":{"recommended":"fast"},"notes":["a"]}"#);
         let notes = level_notes(&n);
-        assert!(notes.iter().any(|x| x == "system.minimum.vram has no label of its own"), "{notes:?}");
         assert!(notes.iter().any(|x| x == "system.minimum.vram isn't text"), "{notes:?}");
         assert!(notes.iter().any(|x| x == "system.linux.recommended isn't an object"), "{notes:?}");
         assert!(notes.iter().any(|x| x == "system.notes isn't text"), "{notes:?}");
         assert!(!notes.iter().any(|x| x.contains(".ram")), "{notes:?}");
+    }
+
+    #[test]
+    fn a_key_of_the_projects_own_written_as_text_gets_no_note() {
+        assert!(level_notes(&needs(r#"{"minimum":{"vram":"2 GB"},"windows":{"recommended":{"Visual C++":"2022"}}}"#)).is_empty());
     }
 }
