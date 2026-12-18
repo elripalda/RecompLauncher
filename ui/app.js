@@ -6901,9 +6901,7 @@ async function refreshState() {
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
   S.missing = new Set(st.missing || []);
-  // The games of recomps that carry several: asked again when what's installed changes, its build
-  // too (the setup file, which lists them, can be one system's build's alone).
-  const gk = Object.values(S.library).map((g) => `${g.id}@${g.tag}@${g.proton ? 'windows' : ''}`).sort().join('|');
+  const gk = gameSetKey();
   if (S.gameKey !== gk) { S.gameKey = gk; await loadGameSets(); S.gameSetsV = (S.gameSetsV || 0) + 1; } else expandLib();
   for (const id of Object.keys(S.library)) byId(id);
   // The core's list of jobs is the truth: one it no longer has is over (unless it was only just
@@ -9458,8 +9456,15 @@ function copyKeys() {
   const own = Object.values(S.library || {}).filter((g) => g && !g._sub);
   return Object.fromEntries(own.map((g) => [g.id, `${g.path}@${g.tag}@${g.updated_at || 0}@${missing.has(g.id)}@${g.proton ? 'windows' : ''}`]));
 }
+// The games of recomps that carry several are asked again when this changes: what's installed, and
+// which build of it (the file that lists them can be one build's alone).
+function gameSetKey() {
+  return Object.values(S.library).map((g) => `${g.id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`).sort().join('|');
+}
 // Launcher Support for every game (game_support), the core's one answer the window shows: whose
-// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
+// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll). Says whether an
+// answer read before changed: the player's copies are matched again then, as they're matched by
+// the same files (a newer list, a newer release's file).
 async function loadEasy(quiet) {
   const n = askSupport();
   S.supAskedAll = n;
@@ -9469,9 +9474,13 @@ async function loadEasy(quiet) {
   try { found = (await invoke('game_support')) || {}; } catch (e) { /* nothing known */ }
   // A newer read of every game is under way: its answer is the one that counts.
   if (S.supAskedAll !== n) return;
+  const before = S.supAt ? JSON.stringify(S.sup || {}) : null;
+  let moved = false;
   if (found) {
     const ids = Object.keys(Object.assign({}, S.sup, S.supAt, found, at));
     keepSupport(ids.filter((id) => (S.supAsked[id] || 0) < n), found, at);
+    moved = before !== null && JSON.stringify(S.sup) !== before;
+    if (moved) renewOwned();
   } else {
     // Not known isn't "nothing sets it up": with no copy marked as read, the next look asks for
     // each installed game on its own.
@@ -9481,6 +9490,7 @@ async function loadEasy(quiet) {
   // A copy that changed while this was read.
   await renewSupport();
   if (!quiet) render(true);
+  return moved;
 }
 // The same answers again, only for the games whose installed copy isn't the one theirs was read
 // from (one uninstalled goes back to the catalog's). Every refreshState comes through here, and
@@ -9489,8 +9499,8 @@ async function loadEasy(quiet) {
 async function renewSupport() {
   if (!S.supAt) return;
   if (S.supProton !== !!S.settings.proton) {
-    await loadEasy(true);
-    renewOwned();
+    // The build a game not installed would get changed, so its copy is matched by that build's file.
+    if (!(await loadEasy(true))) renewOwned();
     return;
   }
   const at = copyKeys();

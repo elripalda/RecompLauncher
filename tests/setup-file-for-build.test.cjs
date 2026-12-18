@@ -30,13 +30,13 @@ function windowOn(os) {
       if (cmd === 'save_settings') core.proton = args.settings.proton;
       if (cmd === 'rom_matches') return {};
       if (cmd !== 'game_support') return null;
-      const windowsBuild = { both: !!(core.library.both || {}).proton, win: os === 'windows' || core.proton, every: true };
+      const windowsBuild = { both: !!(core.library.both || {}).proton, win: os === 'windows' || core.proton, every: true, later: !!core.later };
       return Object.fromEntries(Object.entries(windowsBuild).filter(([id, on]) => on && (!args.ids || args.ids.includes(id))).map(([id]) => [id, { easy: true, tag: true }]));
     },
     refreshState: async () => { c.S.library = { ...core.library }; await c.renewSupport(); },
   });
   c.window = c;
-  vm.runInContext(`let settingsSaving = Promise.resolve(), SUPPORT_READS = 0; const SETUP_READS = {}, SETUP_READ_NO = {}; ${['applyEasySkip', 'copyKeys', 'askSupport', 'forgetSetup', 'keepSupport', 'renewSupport', 'loadEasy', 'renewOwned', 'loadOwned', 'saveSettings'].map(fn).join('\n')} ${installHandler}`, c);
+  vm.runInContext(`let settingsSaving = Promise.resolve(), SUPPORT_READS = 0; const SETUP_READS = {}, SETUP_READ_NO = {}; ${['applyEasySkip', 'copyKeys', 'gameSetKey', 'askSupport', 'forgetSetup', 'keepSupport', 'renewSupport', 'loadEasy', 'renewOwned', 'loadOwned', 'saveSettings'].map(fn).join('\n')} ${installHandler}`, c);
   return { c, core };
 }
 const asks = (core, cmd) => core.asked.filter((x) => x === cmd).length;
@@ -117,4 +117,35 @@ test('a build changed between two with Easy Setup matches the player\'s copies a
   core.library.every = { id: 'every', tag: 'v1', proton: true };
   await c.refreshState();
   assert.equal(asks(core, 'rom_matches'), 1);
+});
+
+test('a newer list that changes an answer matches the player\'s copies again', async () => {
+  const { c, core } = windowOn('linux');
+  await c.loadEasy(true);
+  core.later = true;
+  await c.loadEasy(true);
+  assert.equal(asks(core, 'rom_matches'), 1);
+});
+
+test('a newer list with the same answers matches nothing again', async () => {
+  const { c, core } = windowOn('linux');
+  await c.loadEasy(true);
+  await c.loadEasy(true);
+  assert.equal(asks(core, 'rom_matches'), 0);
+});
+
+test('another build of the same system at the same release asks for its games again', () => {
+  const { c } = windowOn('linux');
+  c.S.library = { g: { id: 'g', tag: 'v1', asset: 'game-linux-x64.tar.gz' } };
+  const before = c.gameSetKey();
+  c.S.library = { g: { id: 'g', tag: 'v1', asset: 'game-linux-arm64.tar.gz' } };
+  assert.notEqual(c.gameSetKey(), before);
+});
+
+test('the same build asks for nothing again', () => {
+  const { c } = windowOn('linux');
+  c.S.library = { g: { id: 'g', tag: 'v1', asset: 'game.zip' } };
+  const before = c.gameSetKey();
+  c.S.library = { g: { id: 'g', tag: 'v1', asset: 'game.zip' } };
+  assert.equal(c.gameSetKey(), before);
 });

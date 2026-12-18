@@ -3909,10 +3909,10 @@ mod tests {
     #[test]
     #[cfg(target_os = "linux")]
     fn an_installed_linux_build_keeps_its_file_when_the_next_linux_release_has_none() {
+        // The Linux build comes from the listed release, v2, until it gets one of its own.
         let mut e = windows_only_entry();
-        e["linux_tag"] = "v2-linux".into();
         e["launcher_for"]["linux"] = serde_json::json!({ "format": 1, "start": { "program": ["game.sh"] } });
-        let mut g = crate::library::Installed { tag: "v2-linux".into(), ..Default::default() };
+        let mut g = crate::library::Installed { tag: "v2".into(), ..Default::default() };
         keep(&mut g, &e);
         e["linux_tag"] = "v3-linux".into();
         e["launcher_for"].as_object_mut().unwrap().remove("linux");
