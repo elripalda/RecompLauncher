@@ -1406,6 +1406,7 @@
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "Questa mod non contiene niente che il gioco legge da solo. La sua pagina su GameBanana spiega come configurarla.",
  "This mod unpacks to more than the launcher will put on your disk.": "Una volta estratta, questa mod occupa più di quanto il launcher metterà sul tuo disco.",
  "This mod's download has no files in it.": "Il download di questa mod non contiene nessun file.",
+ "This mod's files aren't laid out the way {game} reads them. Tell the mod's author or the game's developer.": "I file di questa mod non sono organizzati come li legge {game}. Avvisa l'autore della mod o lo sviluppatore del gioco.",
  "This mod's folders are nested too deeply to install.": "Le cartelle di questa mod sono annidate troppo in profondità per installarla.",
  "This month": "Questo mese",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "Questo gioco ha bisogno di alcune cose sul tuo PC prima di partire. Falle una volta, in ordine:",

@@ -5879,6 +5879,9 @@ function gbList(a, m, btn) {
 // Install one of a GameBanana mod's files. A mod that comes in versions asks which, through
 // `choose(list)` (a promise of one of them, or null); the download is kept for the second go.
 // `said(rec)`: what the note says when it's an update.
+// The core says MOD_LAYOUT when a mod's files don't start with a name the game's mods.starts_with
+// gives (gamebanana.rs): the name the player sees for the game is the window's.
+const MOD_LAYOUT = N_('This mod\'s files aren\'t laid out the way {game} reads them. Tell the mod\'s author or the game\'s developer.');
 async function gbInstallFile(id, d, fileId, choose, said) {
   const full = 'gb:' + d.id;
   if (modBusy[full]) return;
@@ -5893,6 +5896,7 @@ async function gbInstallFile(id, d, fileId, choose, said) {
       try { const rec = await invoke('gb_install', { id, modId: d.id, fileId, variant }); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
         const msg = String(err && err.message ? err.message : err);
+        if (msg.startsWith('MOD_LAYOUT|')) { toast(tf(MOD_LAYOUT, { game: (byId(id) || {}).name || (S.library[id] || {}).name || id }), true); break; }
         if (!msg.startsWith('variants:') || variant) { fail(err); break; }
         let list = [];
         try { list = JSON.parse(msg.slice(9)); } catch (e) { /* none */ }
