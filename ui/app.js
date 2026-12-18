@@ -5330,6 +5330,12 @@ async function loadModUpdates(id, force) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
+// The player opened a game's Mods (the tab, or Big Picture's page): a store that didn't answer the
+// last time is asked again. Only on opening it, not on each redraw, so a store that stays down
+// isn't asked over and over.
+function modsOpened(id) {
+  if (modUpdRetry[id]) loadModUpdates(id);
+}
 // What was known about the mods whose store didn't answer, while it still says something newer
 // than the version installed (not when that version is the one just installed).
 function stillNewer(id, fulls) {
@@ -10967,7 +10973,7 @@ async function act(el, e) {
     case 'scan-report': e.preventDefault(); e.stopPropagation(); return invoke('open_url', { url: el.dataset.url }).catch(fail);
     case 'open': e.preventDefault(); closeMenu(); return go('game', id, el.closest('.tile') ? el : null);
     case 'back': return back();
-    case 'tab': return showTab(el.dataset.tab);
+    case 'tab': if (el.dataset.tab === 'mods') modsOpened(S.arg); return showTab(el.dataset.tab);
     case 'slide': return showSlide(Number(el.dataset.i));
     case 'slide-step': return showSlide((S.slide || 0) + Number(el.dataset.d));
     case 'shelf': { const sh = el.closest('.shelf'); S.shelf[sh.dataset.shelf] = (S.shelf[sh.dataset.shelf] || 0) + Number(el.dataset.d); return layoutShelves(sh.parentElement); }

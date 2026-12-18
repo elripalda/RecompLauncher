@@ -170,6 +170,56 @@ test('a store that does not answer keeps the update known before, and the next l
   assert.equal(pending.length, 2);
 });
 
+// loadModUpdates and modsOpened together, the stores' answers held until the test gives them.
+function openedLoader(S) {
+  const pending = [];
+  const stubs = { S, window: {}, refreshGame() {}, invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; return { load: loadModUpdates, opened: modsOpened };`;
+  const { load, opened } = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  return { load, opened, pending };
+}
+
+test('opening Mods again asks a store that did not answer the last time', async () => {
+  const { load, opened, pending } = openedLoader(state());
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: ['A-Cool'] });
+  await first;
+  opened('g');
+  assert.equal(pending.length, 2);
+});
+
+test('opening Mods again asks nothing when every store answered', async () => {
+  const { load, opened, pending } = openedLoader(state());
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: [] });
+  await first;
+  opened('g');
+  assert.equal(pending.length, 1);
+});
+
+test('the desktop Mods tab tells modsOpened it was opened', () => {
+  assert.match(app, /case 'tab': if \(el\.dataset\.tab === 'mods'\) modsOpened\(S\.arg\); return showTab/);
+});
+
+// Big Picture's go, by the real function, with what it opens written down.
+function tvGo(view) {
+  const opened = [];
+  const TV = { sheet: null, back: [], view: 'game', arg: 'g', saves: {} };
+  const stubs = { TV, root: null, $$: () => [], focused: () => null, GAMEVIEWS: ['game', 'mods'], sfx() {}, draw() {}, modsOpened: (id) => opened.push(id) };
+  const tvSrc = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+  const own = tvSrc.match(/^ {2}function go\([^]*?^ {2}}/m)[0];
+  new Function(...Object.keys(stubs), `${own}; return go;`)(...Object.values(stubs))(view, 'g');
+  return opened;
+}
+
+test('Big Picture: going to a game\'s Mods page tells modsOpened', () => {
+  assert.deepEqual(tvGo('mods'), ['g']);
+});
+
+test('Big Picture: going to another page of the game does not', () => {
+  assert.deepEqual(tvGo('game'), []);
+});
+
 test('a store that does not answer drops what was known about a mod since updated to it', async () => {
   const S = state({ mods: { g: { installed: [{ ...cool, version: '1.1.0' }] } } });
   const { load, pending } = updatesLoader(S);

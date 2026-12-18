@@ -3864,6 +3864,7 @@
     // Its saves are read again each time its page is opened: a session made a copy since, or the
     // website didn't answer the last time.
     if (view === 'gsaves') delete TV.saves[arg];
+    if (view === 'mods') modsOpened(arg);
     TV.enter = opts.enter || (view === 'game' ? 'game' : 'in');
     TV.scrollY = 0;
     if (!opts.quiet) sfx('open');
