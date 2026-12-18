@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "現在你用的是 {name}。",
  "The launcher can't copy the saves of the version you're switching from.": "啟動器無法複製你要切換離開的那個版本的存檔。",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "兩個版本儲存存檔的方式不同，所以舊版本的存檔無法放進新版本。",
- "The new shortcuts didn't show up, so the old ones stay.": "新的捷徑沒有出現，所以保留舊的。"
+ "The new shortcuts didn't show up, so the old ones stay.": "新的捷徑沒有出現，所以保留舊的。",
+ "Cloud Save Not Checked": "尚未檢查雲端存檔",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "從 {old} 切換到 {name} 會等到 {name} 的雲端存檔檢查完畢，以免錯過來自其他電腦的 {name} 存檔。能連上雲端存檔時，請再次啟動 {name}。",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} 暫時無法解除安裝，因此會在你下次啟動 {name} 時完成切換。",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "啟動器為其中的遊戲建立了捷徑，這些捷徑無法移到另一個版本。"
 }

@@ -23,12 +23,12 @@ function fn(src, name) {
 // A one-line const out of a file, by name.
 const line = (src, name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
 
-const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'askSwitch', 'switchMissing', 'finishSwitch', 'beforePlay'];
+const FROM_ACCOUNT = ['setSwitch', 'switchFolderText', 'askSwitch', 'switchWait', 'switchMissing', 'switchCloudWait', 'finishSwitch', 'beforePlay'];
 const FROM_APP = ['betterGo', 'startInstall', 'uninstallNow', 'ownFolder', 'ownName'];
 
 // Two versions of one game, Hookshot (installed, in the library folder) and Longshot.
 // answers: what the questions get, in turn. core: what each core command gives back.
-function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe' } = {}) {
+function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe', cloud = true } = {}) {
   const calls = [], asked = [], toasts = [];
   const title = { id: 'oot', saves, every: [] };
   const apps = {
@@ -61,7 +61,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe' } = 
     saveUi: async (patch) => { S.settings.ui = Object.assign({}, S.settings.ui, patch); },
     toast: (s, bad) => toasts.push([s, !!bad]),
     fail: (e) => toasts.push([String(e && e.message ? e.message : e), true]),
-    beforeCloudPlay: async () => { calls.push(['cloud']); return true; },
+    beforeCloudPlay: async () => { calls.push(['cloud']); return cloud; },
     saveShareTitle: () => '',
     saveShareOn: () => false,
     savesChanged: () => calls.push(['savesChanged']),
@@ -70,7 +70,7 @@ function world({ answers = [], core = {}, library, ui = {}, saves = 'maybe' } = 
     subOf: () => false, parentId: (x) => x, gamesOf: () => [], hasGames: () => false,
     badVersion: () => null, dlArgs: () => {},
   });
-  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'errText')].join('\n'), c);
+  vm.runInContext([line(app, 'recompName'), line(app, 'otherInstalled'), line(account, 'switchFrom'), line(account, 'switchWords'), line(account, 'errText')].join('\n'), c);
   vm.runInContext(FROM_APP.map((n) => fn(app, n)).join('\n'), c);
   vm.runInContext(FROM_ACCOUNT.map((n) => fn(account, n)).join('\n'), c);
   return c;
@@ -142,14 +142,24 @@ test('A Better Version Is Out asks once, about the version whose page it is on',
   assert.deepEqual(commands(c), ['install']);
 });
 
-// Longshot installed, with a switch from Hookshot waiting for its first start.
-function switching(core, answers = []) {
+// Longshot installed, with a switch from Hookshot waiting for its first start. `cloud`: what the
+// cloud check before Play says (true, or 'unknown' when it couldn't check).
+function switching(core, answers = [], cloud = true) {
   const library = {
     hookshot: { id: 'hookshot', name: 'Hookshot', path: '/games/Hookshot' },
     longshot: { id: 'longshot', name: 'Longshot', path: '/games/Longshot' },
   };
-  const all = Object.assign({ move_shortcuts: 1, uninstall: {}, take_play_time: null }, core);
-  return world({ library, core: all, answers, ui: { switch_completely: { longshot: 'hookshot' } } });
+  const all = Object.assign({ move_shortcuts: 1, take_play_time: null }, core);
+  const c = world({ library, core: all, answers, cloud, ui: { switch_completely: { longshot: 'hookshot' } } });
+  // As the core does: a version leaving the Library ends the switch waiting on it.
+  if (!('uninstall' in core)) {
+    all.uninstall = ({ id }) => {
+      const left = Object.entries(c.S.settings.ui.switch_completely).filter(([n, o]) => n !== id && o !== id);
+      c.S.settings.ui.switch_completely = Object.fromEntries(left);
+      return {};
+    };
+  }
+  return c;
 }
 
 test('the first start switches: saves, shortcuts, the uninstall Uninstall does, then play time', async () => {
@@ -197,6 +207,29 @@ test('shortcuts that can not move keep the old version', async () => {
   assert.ok(!commands(c).includes('uninstall'));
 });
 
+test('an old version that can not be uninstalled yet keeps the switch for the next start', async () => {
+  const c = switching({ saves_switch: { result: 'copied' }, uninstall: new Error('A file is in use.') });
+  assert.equal(await c.beforePlay('longshot'), true);
+  assert.ok(!commands(c).includes('take_play_time'));
+  assert.equal(pending(c), 'hookshot');
+  assert.ok(c.toasts.some(([s, bad]) => bad && s === 'Hookshot couldn\'t be uninstalled yet, so switching finishes the next time you start Longshot.'));
+});
+
+test('cloud saves that could not be checked stop the switch, and the player waits', async () => {
+  const c = switching({}, [null], 'unknown');
+  assert.equal(await c.beforePlay('longshot'), false);
+  assert.deepEqual(commands(c), ['cloud']);
+  assert.equal(c.asked[0].head, 'Cloud Save Not Checked');
+  assert.equal(pending(c), 'hookshot');
+});
+
+test('cloud saves that could not be checked: Keep Both plays it and keeps the old version', async () => {
+  const c = switching({}, ['both'], 'unknown');
+  assert.equal(await c.beforePlay('longshot'), true);
+  assert.deepEqual(commands(c), ['cloud']);
+  assert.equal(pending(c), undefined);
+});
+
 test('the switch waits while the old version is running', async () => {
   const c = switching({});
   c.S.running.add('hookshot');
@@ -217,6 +250,10 @@ test('every new text is in every language', () => {
     'Switch from {old} to {name}?', 'Keep both', 'Switch completely', 'Keep Both: play either one.',
     '{old}\'s folder is deleted once a copy of its saves is kept.',
     'You\'re on {name} now.', 'The new shortcuts didn\'t show up, so the old ones stay.',
+    'Cloud Save Not Checked',
+    'Switching from {old} to {name} waits until {name}\'s cloud save has been checked, so a save of it from another PC isn\'t missed. Start {name} again once cloud saves can be reached.',
+    '{old} couldn\'t be uninstalled yet, so switching finishes the next time you start {name}.',
+    'The launcher made shortcuts for its games, and those can\'t move to another version.',
   ];
   const dir = path.join(__dirname, '../ui/i18n');
   const overlays = ['en-GB.json', 'fr-CA.json'];

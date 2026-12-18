@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "Giờ bạn đang dùng {name}.",
  "The launcher can't copy the saves of the version you're switching from.": "Launcher không sao chép được dữ liệu lưu của phiên bản bạn đang chuyển đi.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Hai phiên bản lưu theo cách khác nhau, nên dữ liệu lưu của bản cũ không đưa vào bản mới được.",
- "The new shortcuts didn't show up, so the old ones stay.": "Các lối tắt mới không xuất hiện, nên các lối tắt cũ được giữ lại."
+ "The new shortcuts didn't show up, so the old ones stay.": "Các lối tắt mới không xuất hiện, nên các lối tắt cũ được giữ lại.",
+ "Cloud Save Not Checked": "Chưa kiểm tra bản lưu trên đám mây",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Việc chuyển từ {old} sang {name} sẽ chờ đến khi bản lưu trên đám mây của {name} được kiểm tra, để không bỏ lỡ bản lưu của nó từ PC khác. Hãy khởi động lại {name} khi có thể kết nối tới bản lưu trên đám mây.",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Chưa gỡ cài đặt được {old}, nên việc chuyển sẽ hoàn tất vào lần tới bạn khởi động {name}.",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Trình khởi chạy đã tạo lối tắt cho các trò chơi của nó, và các lối tắt đó không thể chuyển sang phiên bản khác."
 }

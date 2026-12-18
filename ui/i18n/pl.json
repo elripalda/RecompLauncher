@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "Grasz teraz w {name}.",
  "The launcher can't copy the saves of the version you're switching from.": "Launcher nie może skopiować zapisów wersji, z której przechodzisz.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Obie wersje przechowują zapisy inaczej, więc zapisy starej nie mogą trafić do nowej.",
- "The new shortcuts didn't show up, so the old ones stay.": "Nowe skróty się nie pojawiły, więc stare zostają."
+ "The new shortcuts didn't show up, so the old ones stay.": "Nowe skróty się nie pojawiły, więc stare zostają.",
+ "Cloud Save Not Checked": "Nie sprawdzono zapisu w chmurze",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Przejście z {old} na {name} czeka, aż zapis {name} w chmurze zostanie sprawdzony, aby nie przeoczyć jego zapisu z innego komputera. Uruchom {name} ponownie, gdy zapisy w chmurze będą dostępne.",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Nie udało się jeszcze odinstalować {old}, więc przejście zakończy się przy następnym uruchomieniu {name}.",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher utworzył skróty do swoich gier i nie można ich przenieść do innej wersji."
 }

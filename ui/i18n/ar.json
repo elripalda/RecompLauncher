@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "أنت الآن على {name}.",
  "The launcher can't copy the saves of the version you're switching from.": "لا يستطيع المشغّل نسخ ملفات حفظ الإصدار الذي تبدّل منه.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "يحفظ الإصداران بطريقتين مختلفتين، لذا لا يمكن وضع ملفات حفظ القديم في الجديد.",
- "The new shortcuts didn't show up, so the old ones stay.": "لم تظهر الاختصارات الجديدة، لذا تبقى القديمة."
+ "The new shortcuts didn't show up, so the old ones stay.": "لم تظهر الاختصارات الجديدة، لذا تبقى القديمة.",
+ "Cloud Save Not Checked": "لم يتم التحقق من الحفظ السحابي",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "ينتظر التبديل من {old} إلى {name} حتى يتم التحقق من الحفظ السحابي لـ {name}، حتى لا يضيع حفظ له من جهاز كمبيوتر آخر. شغّل {name} مرة أخرى عندما يمكن الوصول إلى الحفظ السحابي.",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "تعذّر إلغاء تثبيت {old} حتى الآن، لذا يكتمل التبديل في المرة القادمة التي تشغّل فيها {name}.",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "أنشأ المشغّل اختصارات لألعابه، ولا يمكن نقلها إلى إصدار آخر."
 }

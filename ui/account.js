@@ -1079,16 +1079,31 @@ async function askSwitch(id, prefer) {
   await setSwitch(id, v === 'switch' ? old.id : null);
   return true;
 }
-// The old version's folder isn't there (an unplugged drive): nothing is switched. The player
-// waits for it, or plays this one and keeps both. -> whether to start the game.
-async function switchMissing(id, words) {
-  const v = await ask(tf('Can\'t Find {name}', { name: words.old }), `<p>${esc(tf('Switching from {old} to {name} waits until {old}\'s folder is back. Plug in its drive and start {name} again.', words))}</p>`,
+// The switch can't happen yet: the player waits for it, or plays this one and keeps both.
+// -> whether to start the game.
+async function switchWait(id, title, text, words) {
+  const v = await ask(title, `<p>${esc(text)}</p>`,
     [{ label: t('Not Now'), sub: tf('{name} doesn\'t start yet', words), v: null, focus: true },
       { label: t('Keep both'), sub: tf('{name} starts, and {old} stays', words), v: 'both', main: true }]);
   if (v !== 'both') return false;
   await setSwitch(id, null);
   return true;
 }
+// The old version's folder isn't there (an unplugged drive): nothing is switched.
+function switchMissing(id, words) {
+  return switchWait(id, tf('Can\'t Find {name}', { name: words.old }), tf('Switching from {old} to {name} waits until {old}\'s folder is back. Plug in its drive and start {name} again.', words), words);
+}
+// The new version's cloud save couldn't be checked (offline, say): one of it from another PC may
+// be up there, and the old version's save would be put in its place here. Nothing is switched.
+async function switchCloudWait(id) {
+  const from = switchFrom(id);
+  const old = S.library[from];
+  if (!old) { await setSwitch(id, null); return true; }
+  const words = switchWords(id, from, old);
+  return switchWait(id, t('Cloud Save Not Checked'), tf('Switching from {old} to {name} waits until {name}\'s cloud save has been checked, so a save of it from another PC isn\'t missed. Start {name} again once cloud saves can be reached.', words), words);
+}
+// Two versions of one game: with Show Game Names on, their shown names would read the same.
+const switchWords = (id, from, old) => ({ old: recompName(byId(from) || old), name: recompName(byId(id) || S.library[id]) });
 // The first start after switching completely: the saves come along (unless the catalog says they
 // don't work in this version), the shortcuts move, then the old version is uninstalled the way
 // Uninstall does it, and its play time counts for this one. When its saves or shortcuts can't come
@@ -1098,7 +1113,7 @@ async function finishSwitch(id) {
   const old = S.library[from];
   // Uninstalled by the player since: nothing left to switch from.
   if (!old) { await setSwitch(id, null); return true; }
-  const words = { old: recompName(byId(from) || old), name: recompName(byId(id) || S.library[id]) };
+  const words = switchWords(id, from, old);
   if (S.running.has(from)) { toast(tf('{old} is still running, so switching to {name} waits until you start {name} again.', words), true); return true; }
   const bring = (verGroup(byId(id)) || {}).saves !== 'no';
   let r;
@@ -1116,9 +1131,10 @@ async function finishSwitch(id) {
     toast(tf('{old} stays installed: its shortcuts couldn\'t move to {name}.', words) + ' ' + errText(e), true);
     return true;
   }
-  await setSwitch(id, null);
+  // Uninstalling it ends the switch (the core drops it as the old version leaves the Library).
+  // Until then it waits: the next start tries again, its saves and shortcuts already here.
   const done = await uninstallNow(from, ownFolder(old), true);
-  if (!done) return true;
+  if (!done) { toast(tf('{old} couldn\'t be uninstalled yet, so switching finishes the next time you start {name}.', words), true); return true; }
   try { await invoke('take_play_time', { from, to: id }); } catch (e) { fail(e); }
   await refreshState();
   if (window.tvRefresh) window.tvRefresh();
@@ -1128,10 +1144,11 @@ async function finishSwitch(id) {
 // An error as the player reads it: without its code, in their language.
 const errText = (e) => t(String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, ''));
 async function beforePlay(id) {
-  if (!(await beforeCloudPlay(id))) return false;
+  const cloud = await beforeCloudPlay(id);
+  if (!cloud) return false;
   // Switching completely, as the player said when it was installed. After the cloud check, so a
   // save of this version that came back from the cloud is there to be kept.
-  if (switchFrom(id)) return finishSwitch(id);
+  if (switchFrom(id)) return cloud === 'unknown' ? switchCloudWait(id) : finishSwitch(id);
   const title = saveShareTitle(id);
   if (!title || !saveShareOn(title)) return true;
   let offer;
@@ -1156,12 +1173,14 @@ async function beforePlay(id) {
 }
 // A newer save from another PC is put in place before the game starts. Nothing is asked here:
 // whether a game's saves go up was picked once for every game (askCloudAll), or in its Manage tab.
+// -> false: don't start; 'unknown': start, but its cloud save wasn't checked or isn't in place.
 async function beforeCloudPlay(id) {
   const g = S.library[id];
   if (!g || !(S.account && S.account.signedIn)) return true;
   if (!cloudOn(g)) return true;
   let r;
   try { r = await invoke('saves_check', { id }); } catch (e) { fail(e); return false; }
+  const unknown = ['offline', 'no-access', 'not-restored'].includes(r.action);
   if (r.action === 'restored') toast(tf('Your newer save from {device} is in place.', { device: r.cloud.device || t('another PC') }));
   else if (r.action === 'offline') toast(t('Cloud saves can\'t be reached right now. Playing with this PC\'s save.'), true);
   else if (r.action === 'no-access') toast(t('Allow All files access for RecompLauncher so it can reach this game\'s saves.'), true);
@@ -1181,7 +1200,7 @@ async function beforeCloudPlay(id) {
   if (subOf(id)) {
     try { await invoke('saves_pull_pack', { id }); } catch { /* nothing to show */ }
   }
-  return true;
+  return unknown ? 'unknown' : true;
 }
 
 // The cloud's save couldn't be put in place before Play: why (the folder and the system's reason),

@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "Je speelt nu {name}.",
  "The launcher can't copy the saves of the version you're switching from.": "De launcher kan de opgeslagen games van de versie waarvan je overstapt niet kopiëren.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "De twee versies slaan op een andere manier op, dus die van de oude kunnen niet in de nieuwe.",
- "The new shortcuts didn't show up, so the old ones stay.": "De nieuwe snelkoppelingen verschenen niet, dus de oude blijven."
+ "The new shortcuts didn't show up, so the old ones stay.": "De nieuwe snelkoppelingen verschenen niet, dus de oude blijven.",
+ "Cloud Save Not Checked": "Cloudopslag niet gecontroleerd",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Overstappen van {old} naar {name} wacht tot de cloudopslag van {name} is gecontroleerd, zodat een opslag ervan van een andere pc niet wordt gemist. Start {name} opnieuw zodra de cloudopslag bereikbaar is.",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} kon nog niet worden verwijderd, dus het overstappen wordt afgerond de volgende keer dat je {name} start.",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "De launcher heeft snelkoppelingen voor de games gemaakt, en die kunnen niet naar een andere versie."
 }

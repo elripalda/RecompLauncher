@@ -4241,5 +4241,9 @@
  "You're on {name} now.": "Тепер ти граєш у {name}.",
  "The launcher can't copy the saves of the version you're switching from.": "Лаунчер не може скопіювати збереження версії, з якої ти переходиш.",
  "The two versions keep their saves in different ways, so the old one's can't go in the new one.": "Дві версії зберігають по-різному, тож збереження старої не можна покласти в нову.",
- "The new shortcuts didn't show up, so the old ones stay.": "Нові ярлики не з’явилися, тож старі лишаються."
+ "The new shortcuts didn't show up, so the old ones stay.": "Нові ярлики не з’явилися, тож старі лишаються.",
+ "Cloud Save Not Checked": "Хмарне збереження не перевірено",
+ "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Перехід з {old} на {name} чекає, доки хмарне збереження {name} не буде перевірено, щоб не пропустити його збереження з іншого ПК. Запустіть {name} знову, коли хмарні збереження стануть доступні.",
+ "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Поки що не вдалося видалити {old}, тож перехід завершиться під час наступного запуску {name}.",
+ "The launcher made shortcuts for its games, and those can't move to another version.": "Лаунчер створив ярлики для його ігор, і їх не можна перенести на іншу версію."
 }
