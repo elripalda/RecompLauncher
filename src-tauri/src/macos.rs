@@ -199,4 +199,49 @@ mod tests {
         assert!(!data_to_a_mac("empty", b""));
         assert!(!is_data(Path::new("/nowhere/at/all")));
     }
+
+    fn bundle_dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-mac-bundle-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(d.join("Game.app/Contents")).unwrap();
+        d
+    }
+
+    fn info_plist(id: &str, padding: usize) -> plist::Value {
+        let mut info = plist::Dictionary::new();
+        info.insert("CFBundleIdentifier".into(), plist::Value::String(id.into()));
+        info.insert("Padding".into(), plist::Value::String("x".repeat(padding)));
+        plist::Value::Dictionary(info)
+    }
+
+    #[test]
+    fn a_bundles_own_info_plist_is_read() {
+        let d = bundle_dir("own");
+        let app = d.join("Game.app");
+        info_plist("com.example.game", 0).to_file_xml(app.join("Contents/Info.plist")).unwrap();
+        assert_eq!(bundle_identifier(&app).as_deref(), Some("com.example.game"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_info_plist_over_one_mib_is_refused() {
+        let d = bundle_dir("big");
+        let app = d.join("Game.app");
+        // A plist that would read fine apart from its size, so the size is what turns it away.
+        info_plist("com.example.game", 1024 * 1024).to_file_xml(app.join("Contents/Info.plist")).unwrap();
+        assert!(bundle_info(&app).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_info_plist_linked_from_outside_the_app_is_refused() {
+        let d = bundle_dir("link");
+        let app = d.join("Game.app");
+        let outside = d.join("Info.plist");
+        info_plist("com.example.game", 0).to_file_xml(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, app.join("Contents/Info.plist")).unwrap();
+        assert!(bundle_info(&app).is_none());
+        let _ = fs::remove_dir_all(&d);
+    }
 }
