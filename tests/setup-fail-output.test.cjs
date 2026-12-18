@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { readFileSync } = require('node:fs');
+const { readFileSync, readdirSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
 const { runInNewContext } = require('node:vm');
@@ -21,7 +21,7 @@ const tf = (s, o) => s.replace(/\{(\w+)\}/g, (_, k) => o[k]);
 function helpers({ library = {}, calls = [] } = {}) {
   const S = { library, os: 'linux', version: '0.90.0-beta.68' };
   const context = {
-    t: String, tf, esc, S,
+    t: String, N_: String, tf, esc, S,
     OS_NAME: { windows: 'Windows', macos: 'Mac', linux: 'Linux' },
     byId: () => null,
     parentId: (id) => id,
@@ -29,7 +29,7 @@ function helpers({ library = {}, calls = [] } = {}) {
     invoke: async (cmd, args) => { calls.push([cmd, args]); },
     navigator: { clipboard: { writeText: async (s) => { calls.push(['clip', s]); } } },
   };
-  return runInNewContext(`${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
+  return runInNewContext(`${wrongSrc}\n${helpersSrc}\n({ setupFail, setupFailHtml, setupFailTitle, setupFailRetry, setupFailShort, setupFailDetails, setupFailAct, SU_FAIL })`, context);
 }
 
 const DEBIAN = [
@@ -90,6 +90,39 @@ test('a failed setup step is not blamed on the copy', () => {
   assert.equal(helpers().setupFailTitle('That file is not a disc image.'), 'That copy didn\'t work');
 });
 
+// As setup_spawn_error in lib.rs says it.
+const UNSIGNED = 'Smart App Control blocked prepare.exe, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.';
+const DEFENDER = 'Windows Security stopped its setup program.';
+
+test('a setup program Smart App Control blocked is titled as Windows blocking it', () => {
+  assert.equal(helpers().setupFailTitle(UNSIGNED), 'Windows Blocked Its Setup Program');
+});
+
+test('a setup program Smart App Control blocked offers no other copy', () => {
+  assert.equal(helpers().setupFailRetry(UNSIGNED), false);
+});
+
+test('a setup program Smart App Control blocked is named in the reason', () => {
+  assert.equal(helpers().setupFail(UNSIGNED).head, UNSIGNED);
+});
+
+test('a setup program Windows Security blocked is titled as Windows blocking it', () => {
+  assert.equal(helpers().setupFailTitle(DEFENDER), 'Windows Blocked Its Setup Program');
+});
+
+test('a setup program Windows Security blocked offers no other copy', () => {
+  assert.equal(helpers().setupFailRetry(DEFENDER), false);
+});
+
+test('a copy that did not work still offers another copy', () => {
+  assert.equal(helpers().setupFailRetry('That file is not a disc image.'), true);
+});
+
+test('both screens leave out Try Another Copy when Windows blocked the setup program', () => {
+  assert.match(app, /setupFailRetry\(SU\.err\) \? again : close/);
+  assert.match(tv, /const retry = setupFailRetry\(TS\.err\);/);
+});
+
 test('the toast for a build in the background has the reason and the last line', () => {
   assert.equal(helpers().setupFailShort('Its setup step stopped with code 1.\nfirst\nlast'), 'Its setup step stopped with code 1. last');
 });
@@ -142,4 +175,15 @@ test('the new texts are translated', () => {
   const de = JSON.parse(ui('i18n/de.json'));
   assert.ok(de['Its setup step stopped with code {code}.'].includes('{code}'));
   for (const s of ['Setup Didn\'t Finish', 'Open Full Log']) assert.ok(de[s], s);
+});
+
+test('the Windows block texts are translated, the program kept in each', () => {
+  const key = UNSIGNED.replace('prepare.exe', '{program}');
+  // en-GB and fr-CA read what they don't have from English and French.
+  const own = readdirSync(join(__dirname, '../ui/i18n')).filter((f) => !['en-GB.json', 'fr-CA.json'].includes(f));
+  for (const f of own) {
+    const words = JSON.parse(ui(`i18n/${f}`));
+    assert.ok(words['Windows Blocked Its Setup Program'], f);
+    assert.ok(words[key].includes('{program}'), f);
+  }
 });

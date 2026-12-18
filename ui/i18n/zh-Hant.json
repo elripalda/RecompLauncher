@@ -4219,5 +4219,7 @@
  "Consoles Under Names": "名稱下顯示主機",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款遊戲名稱下用一行顯示其主機。指向該行或移到遊戲上，可查看每個版本或合輯中的每款遊戲。開啟「封面主機標籤」時此項關閉。",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款遊戲名稱下用一行顯示其主機。移到遊戲上，可查看每個版本或合輯中的每款遊戲。開啟「封面主機標籤」時此項關閉。",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在遊戲啟動前以代碼 {code} 停止了。它寫在此遊戲的啟動選項裡：請檢查啟動選項，或從中移除它，不用它來玩。"
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在遊戲啟動前以代碼 {code} 停止了。它寫在此遊戲的啟動選項裡：請檢查啟動選項，或從中移除它，不用它來玩。",
+ "Windows Blocked Its Setup Program": "Windows 封鎖了它的設定程式",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "智慧型應用程式控制封鎖了此遊戲的設定程式 {program}，因為它沒有簽署。Windows 無法只允許單一程式：要設定遊戲，請在「Windows 安全性」→「應用程式與瀏覽器控制」→「智慧型應用程式控制設定」中關閉智慧型應用程式控制（Windows 只有在重設後才會重新開啟它）。如果是公司或學校的電腦，請詢問管理它的人。"
 }

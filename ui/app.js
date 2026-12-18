@@ -4764,15 +4764,26 @@ async function suAfterCopy() {
 // A setup that stopped, as the core says it: the launcher's line first, then what the recomp's
 // setup step printed last, on lines of their own. The launcher's line is translated (with the
 // step's code in it); the step's own words stay as it printed them.
+// blocked: Windows stopped the setup program itself, so another copy of the game won't help.
 function setupFail(text) {
   // A file its step said is wrong, where no Easy Setup window shows that row: its reason first.
   const wrong = stepsWrong(text);
   if (wrong) return Object.assign(setupFail(wrong.rest), wrong.reason ? { head: wrong.reason } : {});
   const [head, ...printed] = String(text || '').split('\n');
+  const blocked = setupBlocked(head);
+  if (blocked) return { head: blocked, printed, step: false, blocked: true };
   const coded = /^Its setup step stopped with code (.+?)\.(?: (.+))?$/.exec(head);
   if (!coded) return { head: stepsSaid(head), printed, step: false };
   const said = tf('Its setup step stopped with code {code}.', { code: coded[1] });
   return { head: coded[2] ? `${said} ${t(coded[2])}` : said, printed, step: true };
+}
+// Windows stopped the recomp's setup program from starting (setup_spawn_error in lib.rs), in the
+// player's language. '' for any other failure.
+const SETUP_UNSIGNED = N_('Smart App Control blocked {program}, this game\'s setup program, because it isn\'t signed. Windows can\'t allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.');
+function setupBlocked(head) {
+  if (head === 'Windows Security stopped its setup program.') return t(head);
+  const unsigned = /^Smart App Control blocked (.+), this game's setup program, because it isn't signed\. /.exec(head);
+  return unsigned ? tf(SETUP_UNSIGNED, { program: unsigned[1] }) : '';
 }
 // The error screen's text, desktop and Big Picture alike: the reason, then (when the step printed
 // anything) the last lines the core sent in a box, with Copy and Open Full Log under it.
@@ -4806,9 +4817,17 @@ async function setupFailAct(act, id, text) {
     try { await invoke('open_setup_log', { id }); } catch (e) { toast(t(String(e && e.message ? e.message : e)), true); }
   }
 }
-// The error screen's heading: a setup step that stopped didn't fail because of the copy.
+// The error screen's heading: a setup step that stopped, or one Windows blocked, didn't fail
+// because of the copy.
 function setupFailTitle(text) {
-  return setupFail(text).step ? t('Setup Didn\'t Finish') : t('That copy didn\'t work');
+  const f = setupFail(text);
+  if (f.blocked) return t('Windows Blocked Its Setup Program');
+  return f.step ? t('Setup Didn\'t Finish') : t('That copy didn\'t work');
+}
+// Whether the error screen offers Try Another Copy: not when Windows blocked the setup program, as
+// every copy would fail the same. Close instead.
+function setupFailRetry(text) {
+  return !setupFail(text).blocked;
 }
 // For a toast: the reason and the last line the step printed.
 function setupFailShort(text) {
@@ -4951,8 +4970,11 @@ function suDraw() {
       <p class="muted">${esc(t('The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.'))}</p>
       <div class="picks" style="margin-top:auto"><button type="button" class="btn main big" data-su="convert">${esc(t('Make a Plain Copy'))}</button><button type="button" class="btn big" data-su="again">${esc(t('Try another copy'))}</button></div>`;
   } else {
+    // Windows blocked its setup program: Close is the only way on, so it's the main button.
+    const again = `<button type="button" class="btn main big" data-su="again">${esc(t('Try another copy'))}</button><button type="button" class="btn big" data-su="close">${esc(t('Close'))}</button>`;
+    const close = `<button type="button" class="btn main big" data-su="close">${esc(t('Close'))}</button>`;
     right = `<span class="kick">${esc(t('Easy Setup'))} · ${esc(a.name)}</span><h2>${esc(setupFailTitle(SU.err))}</h2>${setupFailHtml(SU.err, SU_FAIL)}
-      <div class="picks" style="margin-top:auto"><button type="button" class="btn main big" data-su="again">${esc(t('Try another copy'))}</button><button type="button" class="btn big" data-su="close">${esc(t('Close'))}</button></div>`;
+      <div class="picks" style="margin-top:auto">${setupFailRetry(SU.err) ? again : close}</div>`;
   }
   const keepDisc = $('.su-media .mdisc', box);
   const stageHtml = `<div class="su-media">${gameMediaHtml(a, mdState)}</div>`;
