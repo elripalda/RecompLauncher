@@ -2,8 +2,13 @@
 //! Windows or macOS it runs on, the oldest glibc for its Linux build, and its graphics API. The
 //! launcher compares what it can (the system's version, glibc) with this PC, and says so when the
 //! PC is too old. It never stops the game: the developer may be wrong, or the PC may manage.
+//!
+//! It can also give a minimum and a recommended PC (`minimum`, `recommended`), shared by every
+//! system or a system's own, for the game's page. Those are only shown, as the developer wrote
+//! them: nothing of them is checked against the PC (requirements).
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 /// `system`: one part for each system the game ships a build for. A part or a key left out is no
@@ -16,6 +21,16 @@ pub struct SystemNeeds {
     pub linux: Option<OsNeeds>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub macos: Option<OsNeeds>,
+    /// The minimum PC for every system. Kept as written (any JSON), so a key or a value this
+    /// launcher doesn't know never stops the file from loading.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<Value>,
+    /// The recommended PC for every system, kept the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<Value>,
+    /// Anything else about the PC it needs, for every system: plain text, kept as written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
@@ -29,6 +44,12 @@ pub struct OsNeeds {
     /// The graphics API it draws with and its oldest version: {"vulkan": "1.3"}.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub graphics: BTreeMap<String, String>,
+    /// This system's own minimum: its keys take the place of the shared minimum's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<Value>,
+    /// This system's own recommended PC, the same way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recommended: Option<Value>,
 }
 
 /// The graphics APIs `system.*.graphics` names.
@@ -136,6 +157,116 @@ pub fn os_version() -> Option<String> {
     None
 }
 
+/// The keys of a minimum or recommended PC that the page has its own (translated) label for, in
+/// the order it shows them. Any other key is shown after them under its own name.
+pub const LEVEL_KEYS: [&str; 5] = ["os", "cpu", "gpu", "ram", "storage"];
+
+/// How much of a line, and of the notes, the page shows: the rest is cut, with an ellipsis, so a
+/// long text can't push the rest of the page away.
+pub const LINE_MAX: usize = 200;
+pub const NOTES_MAX: usize = 600;
+
+/// The minimum and recommended PC a game gives, for its page: every line as the developer wrote it.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+pub struct Requirements {
+    /// One for each system the file has a part for, the one the player's build is for first; one
+    /// for every system ("") when there's no part or every system has the same lines.
+    pub systems: Vec<SystemReqs>,
+    /// `system.notes`, for every system.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// This PC as the launcher knows it, shown beside them for the player to compare. Nothing is
+    /// compared or marked.
+    pub pc: YourPc,
+}
+
+/// The player's processor, graphics card and memory (usage::PcInfo); empty or None when not known.
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+pub struct YourPc {
+    pub cpu: String,
+    pub gpu: String,
+    pub ram_gb: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+pub struct SystemReqs {
+    /// "windows", "linux", "macos", or "" for every system.
+    pub os: String,
+    pub minimum: Vec<Line>,
+    pub recommended: Vec<Line>,
+}
+
+/// One line: its key (one of LEVEL_KEYS, the developer's own key shown as its name, or "" for a
+/// level written as plain text) and the text, as written.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Line {
+    pub key: String,
+    pub text: String,
+}
+
+/// A value as the developer wrote it, as plain text: a string as it is, anything else as its JSON.
+/// Line breaks are kept; past `max` characters it's cut, with an ellipsis.
+fn as_written(v: &Value, max: usize) -> String {
+    let text = match v {
+        Value::String(s) => s.replace("\r\n", "\n").trim().to_string(),
+        Value::Null => String::new(),
+        other => other.to_string(),
+    };
+    if text.chars().count() <= max {
+        return text;
+    }
+    let cut: String = text.chars().take(max).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// A level's lines, the system's own keys in place of the shared ones: the known keys first in the
+/// page's order, then the rest by name. A level written as plain text instead of keys is kept as
+/// one line, so nothing written is lost. Empty values are left out.
+fn level_lines(shared: Option<&Value>, own: Option<&Value>) -> Vec<Line> {
+    let mut keys: BTreeMap<String, String> = BTreeMap::new();
+    for level in [shared, own].into_iter().flatten() {
+        let Some(map) = level.as_object() else {
+            keys.insert(String::new(), as_written(level, LINE_MAX));
+            continue;
+        };
+        for (k, v) in map {
+            keys.insert(k.trim().to_string(), as_written(v, LINE_MAX));
+        }
+    }
+    keys.retain(|_, v| !v.is_empty());
+    let known = LEVEL_KEYS.iter().filter_map(|k| keys.get(*k).map(|v| Line { key: k.to_string(), text: v.clone() }));
+    let other = keys.iter().filter(|(k, _)| !LEVEL_KEYS.contains(&k.as_str())).map(|(k, v)| Line { key: k.clone(), text: v.clone() });
+    known.chain(other).collect()
+}
+
+/// The game's minimum and recommended PC for its page, only shown, never checked. `build_os` is the
+/// system the player's build is for, shown first. None when the file gives neither level nor notes.
+pub fn requirements(needs: &SystemNeeds, build_os: &str) -> Option<Requirements> {
+    let parts = [("windows", &needs.windows), ("linux", &needs.linux), ("macos", &needs.macos)];
+    let mut systems: Vec<(&str, Option<&OsNeeds>)> = parts.iter().filter_map(|(os, p)| p.as_ref().map(|p| (*os, Some(p)))).collect();
+    if systems.is_empty() {
+        systems.push(("", None));
+    }
+    // The player's own system first, so the page opens on it.
+    systems.sort_by_key(|(os, _)| *os != build_os);
+    let notes = needs.notes.as_ref().map(|n| as_written(n, NOTES_MAX)).unwrap_or_default();
+    let mut out = Requirements { systems: vec![], notes, pc: YourPc::default() };
+    for (os, part) in systems {
+        let minimum = level_lines(needs.minimum.as_ref(), part.and_then(|p| p.minimum.as_ref()));
+        let recommended = level_lines(needs.recommended.as_ref(), part.and_then(|p| p.recommended.as_ref()));
+        if minimum.is_empty() && recommended.is_empty() {
+            continue;
+        }
+        out.systems.push(SystemReqs { os: os.to_string(), minimum, recommended });
+    }
+    // The same lines for every system: one list, no tabs.
+    let first = out.systems.first().cloned();
+    if let Some(one) = first.filter(|f| out.systems.len() > 1 && out.systems.iter().all(|s| s.minimum == f.minimum && s.recommended == f.recommended)) {
+        out.systems = vec![SystemReqs { os: String::new(), ..one }];
+    }
+    (!out.systems.is_empty() || !out.notes.is_empty()).then_some(out)
+}
+
 /// Values in `system` that don't read as a version, and graphics APIs it doesn't know: for the
 /// developer tools.
 pub fn bad_values(s: &SystemNeeds) -> Vec<String> {
@@ -157,6 +288,37 @@ pub fn bad_values(s: &SystemNeeds) -> Vec<String> {
                 out.push(format!("system.{os}.graphics.{api}"));
             } else if !v.is_empty() && !v.split(['.', '_']).all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit())) {
                 out.push(format!("system.{os}.graphics.{api} \"{v}\""));
+            }
+        }
+    }
+    out
+}
+
+/// What of the minimum and recommended PCs the page shows differently from the rest, for the
+/// developer tools: a key it has no label for (shown under its own name, in English), a value
+/// that isn't text (shown as its JSON), a level that isn't an object (shown as one line).
+pub fn level_notes(s: &SystemNeeds) -> Vec<String> {
+    let shared = [("system", &s.minimum, &s.recommended)];
+    let own = [("system.windows", &s.windows), ("system.linux", &s.linux), ("system.macos", &s.macos)];
+    let own = own.into_iter().filter_map(|(at, p)| p.as_ref().map(|p| (at, &p.minimum, &p.recommended)));
+    let mut out = vec![];
+    if s.notes.as_ref().is_some_and(|n| !n.is_string()) {
+        out.push("system.notes isn't text".to_string());
+    }
+    for (at, min, rec) in shared.into_iter().chain(own) {
+        for (name, level) in [("minimum", min), ("recommended", rec)] {
+            let Some(level) = level else { continue };
+            let Some(map) = level.as_object() else {
+                out.push(format!("{at}.{name} isn't an object"));
+                continue;
+            };
+            for (k, v) in map {
+                if !LEVEL_KEYS.contains(&k.as_str()) {
+                    out.push(format!("{at}.{name}.{k} has no label of its own"));
+                }
+                if !v.is_string() {
+                    out.push(format!("{at}.{name}.{k} isn't text"));
+                }
             }
         }
     }
@@ -242,5 +404,111 @@ mod tests {
         assert!(bad.iter().any(|b| b.contains("system.linux.version")), "{bad:?}");
         assert!(bad.iter().any(|b| b.contains("graphics.dx12")), "{bad:?}");
         assert!(!bad.iter().any(|b| b.contains("d3d12") || b.contains("vulkan")), "{bad:?}");
+    }
+
+    fn lines(l: &[Line]) -> Vec<(&str, &str)> {
+        l.iter().map(|x| (x.key.as_str(), x.text.as_str())).collect()
+    }
+
+    #[test]
+    fn nothing_declared_means_no_list() {
+        assert!(requirements(&needs("{}"), "windows").is_none());
+        // Only today's versions and graphics API: those stay in Before you play, there's no list.
+        assert!(requirements(&needs(r#"{"windows":{"version":"10","graphics":{"vulkan":"1.3"}}}"#), "windows").is_none());
+        // Empty levels and empty values give nothing to show either.
+        assert!(requirements(&needs(r#"{"minimum":{},"recommended":{"ram":""},"notes":""}"#), "windows").is_none());
+    }
+
+    #[test]
+    fn shared_levels_with_no_system_parts_are_one_list() {
+        let r = requirements(&needs(r#"{"minimum":{"ram":"8 GB"},"recommended":{"ram":"16 GB"}}"#), "linux").unwrap();
+        assert_eq!(r.systems.len(), 1);
+        assert_eq!(r.systems[0].os, "");
+        assert_eq!(lines(&r.systems[0].minimum), [("ram", "8 GB")]);
+        assert_eq!(lines(&r.systems[0].recommended), [("ram", "16 GB")]);
+    }
+
+    #[test]
+    fn a_systems_own_keys_take_the_place_of_the_shared_ones() {
+        let n = needs(r#"{"windows":{"version":"10"},"macos":{"minimum":{"cpu":"Apple M1 or newer"}},"minimum":{"cpu":"Intel 4th gen","ram":"8 GB"}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        let mac = r.systems.iter().find(|s| s.os == "macos").unwrap();
+        let win = r.systems.iter().find(|s| s.os == "windows").unwrap();
+        assert_eq!(lines(&mac.minimum), [("cpu", "Apple M1 or newer"), ("ram", "8 GB")]);
+        assert_eq!(lines(&win.minimum), [("cpu", "Intel 4th gen"), ("ram", "8 GB")]);
+    }
+
+    #[test]
+    fn the_players_own_system_comes_first() {
+        let n = needs(r#"{"windows":{},"linux":{"minimum":{"os":"SteamOS 3.6"}},"minimum":{"ram":"8 GB"}}"#);
+        assert_eq!(requirements(&n, "linux").unwrap().systems[0].os, "linux");
+        assert_eq!(requirements(&n, "windows").unwrap().systems[0].os, "windows");
+    }
+
+    #[test]
+    fn the_same_lines_on_every_system_are_one_list() {
+        let n = needs(r#"{"windows":{"version":"10"},"linux":{"glibc":"2.35"},"minimum":{"ram":"8 GB"}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        assert_eq!(r.systems.len(), 1);
+        assert_eq!(r.systems[0].os, "");
+    }
+
+    #[test]
+    fn known_keys_come_in_the_pages_order_and_others_after_under_their_own_name() {
+        // cores and vram are no fields of ours: shown as written, under their own names.
+        let n = needs(r#"{"minimum":{"vram":"2 GB","ram":"8 GB","cores":"4","os":"Windows 10","storage":"12 GB","gpu":"GTX 960","cpu":"Haswell"}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        let keys: Vec<&str> = r.systems[0].minimum.iter().map(|l| l.key.as_str()).collect();
+        assert_eq!(keys, ["os", "cpu", "gpu", "ram", "storage", "cores", "vram"]);
+    }
+
+    #[test]
+    fn values_that_arent_text_are_shown_as_written() {
+        let r = requirements(&needs(r#"{"minimum":{"ram":8,"cpu_features":["avx2","fma"]}}"#), "windows").unwrap();
+        assert_eq!(lines(&r.systems[0].minimum), [("ram", "8"), ("cpu_features", r#"["avx2","fma"]"#)]);
+    }
+
+    #[test]
+    fn a_level_written_as_plain_text_is_one_line_without_a_label() {
+        let r = requirements(&needs(r#"{"minimum":"Any PC from the last ten years"}"#), "windows").unwrap();
+        assert_eq!(lines(&r.systems[0].minimum), [("", "Any PC from the last ten years")]);
+    }
+
+    #[test]
+    fn notes_are_for_every_system_and_alone_are_enough_for_a_list() {
+        let r = requirements(&needs(r#"{"notes":"Keep Intel graphics drivers\r\nup to date."}"#), "windows").unwrap();
+        assert!(r.systems.is_empty());
+        assert_eq!(r.notes, "Keep Intel graphics drivers\nup to date.");
+    }
+
+    #[test]
+    fn long_text_is_cut_with_an_ellipsis() {
+        let long = "é".repeat(LINE_MAX + 50);
+        let r = requirements(&needs(&format!(r#"{{"minimum":{{"gpu":"{long}"}},"notes":"{}"}}"#, "n".repeat(NOTES_MAX + 1))), "windows").unwrap();
+        let gpu = &r.systems[0].minimum[0].text;
+        assert_eq!(gpu.chars().count(), LINE_MAX + 1);
+        assert!(gpu.ends_with('…'));
+        assert_eq!(r.notes.chars().count(), NOTES_MAX + 1);
+        // At the limit, nothing is cut.
+        let exact = requirements(&needs(&format!(r#"{{"minimum":{{"cpu":"{}"}}}}"#, "c".repeat(LINE_MAX))), "windows").unwrap();
+        assert!(!exact.systems[0].minimum[0].text.ends_with('…'));
+    }
+
+    #[test]
+    fn a_file_with_odd_levels_still_loads() {
+        // A newer project or a mistake in these never costs the game its setup.
+        let p: crate::profile::Profile = serde_json::from_str(r#"{"format":1,"system":{"minimum":["x"],"notes":3,"windows":{"recommended":7}}}"#).unwrap();
+        assert!(p.system.is_some());
+    }
+
+    #[test]
+    fn the_developer_tools_name_keys_without_a_label_and_values_that_arent_text() {
+        let n = needs(r#"{"minimum":{"ram":"8 GB","vram":2},"linux":{"recommended":"fast"},"notes":["a"]}"#);
+        let notes = level_notes(&n);
+        assert!(notes.iter().any(|x| x == "system.minimum.vram has no label of its own"), "{notes:?}");
+        assert!(notes.iter().any(|x| x == "system.minimum.vram isn't text"), "{notes:?}");
+        assert!(notes.iter().any(|x| x == "system.linux.recommended isn't an object"), "{notes:?}");
+        assert!(notes.iter().any(|x| x == "system.notes isn't text"), "{notes:?}");
+        assert!(!notes.iter().any(|x| x.contains(".ram")), "{notes:?}");
     }
 }

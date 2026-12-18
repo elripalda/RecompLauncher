@@ -1007,6 +1007,93 @@ player is told when they press Play. The game still starts, since the PC may man
 graphics version is only shown. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
 
+#### System requirements: a minimum and a recommended PC
+
+Give a minimum and a recommended PC, and the game's page shows them as **System requirements**,
+before and after install, on the desktop and in Big Picture mode, with the player's own processor,
+graphics card and memory beside them:
+
+![System requirements on a game's page](images/system-requirements.png)
+
+- `minimum` and `recommended` each take `os`, `cpu`, `gpu`, `ram` and `storage`, all optional.
+  `notes` beside them is for anything else, for every system.
+- Every value is plain text, shown exactly as you write it with its line breaks: no HTML or
+  Markdown. Give sizes with their unit (`"8 GB"`). A value is cut with an ellipsis past about 200
+  characters, and `notes` past about 600.
+- The page labels `os`, `cpu`, `gpu`, `ram` and `storage` in the player's language. Any other key
+  is shown with its own name as the label (`"vram": "2 GB"` shows as "vram").
+- `minimum` and `recommended` count for every system. `windows`, `linux` and `macos` can each have
+  their own, which replaces the shared one key by key. With the same lines for every system the
+  page shows one list; otherwise it has a button for each system, opening on the player's.
+- Nothing of it is checked against the player's PC, and it never stops an install or Play. The
+  launcher keeps no list of graphics cards or processors, so name the ones you know work and the
+  player compares them with their own. The `version`, `glibc` and `graphics` above are what the
+  launcher checks.
+- Copy what your README says. Leave out a line you have nothing to say about. With no `minimum`,
+  `recommended` or `notes`, the page has no System requirements at all.
+
+A minimum only:
+
+```json
+"system": {
+  "windows": { "version": "10.0.18363", "graphics": { "d3d12": "12_0", "vulkan": "1.2" } },
+  "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.2" } },
+  "minimum": {
+    "os": "Windows 10 (version 1909), or a modern Linux distro such as Ubuntu 22.04 LTS",
+    "cpu": "Intel Core 2nd generation (Sandy Bridge) or AMD FX series (Bulldozer), with AVX",
+    "gpu": "NVIDIA GeForce GT 630, AMD Radeon HD 7750 or Intel HD Graphics 510",
+    "ram": "8 GB",
+    "storage": "10 GB with the DLC\n6 GB without"
+  },
+  "notes": "Using outdated Intel drivers may cause crashes. Get the latest drivers from Intel's website."
+}
+```
+
+A minimum and a recommended PC:
+
+```json
+"system": {
+  "windows": { "version": "10", "graphics": { "d3d12": "12_0" } },
+  "minimum": {
+    "os": "Windows 10 or 11, 64-bit",
+    "gpu": "A graphics card with Direct3D 12"
+  },
+  "recommended": {
+    "cpu": "AMD Ryzen 5 5600X",
+    "gpu": "AMD Radeon RX 6700 XT",
+    "ram": "32 GB",
+    "vram": "12 GB"
+  },
+  "notes": "Developed and tested on the recommended PC. Other PCs should work."
+}
+```
+
+A Mac of its own: the shared minimum counts for Windows and Linux, and the Mac replaces three of
+its lines and keeps `ram` and `storage`:
+
+```json
+"system": {
+  "windows": { "version": "10", "graphics": { "vulkan": "1.3" } },
+  "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.3" } },
+  "macos": {
+    "version": "15",
+    "minimum": {
+      "os": "macOS 15 or newer",
+      "cpu": "Any Apple Silicon Mac (M1 or newer)",
+      "gpu": "The chip's own"
+    }
+  },
+  "minimum": {
+    "os": "Windows 10 or 11 64-bit, or 64-bit Linux from 2022 or newer",
+    "cpu": "Intel 4th gen (Haswell) or AMD Ryzen, with AVX2 and FMA",
+    "gpu": "NVIDIA GTX 900 series, AMD Radeon RX 400 series or Intel Iris Xe, with Vulkan 1.3",
+    "ram": "8 GB",
+    "storage": "12 GB"
+  },
+  "recommended": { "ram": "16 GB" }
+}
+```
+
 ## Settings: in the launcher
 
 ### `config`: your settings files

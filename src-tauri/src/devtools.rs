@@ -680,6 +680,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(requirements_item(p));
     items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
     level
@@ -695,6 +696,19 @@ fn system_item(p: &profile::Profile) -> Option<Item> {
     Some(warn(
         format!("Not read in \"system\": {}", bad.join(", ")),
         format!("Versions are numbers with dots (\"10\", \"2.35\", \"1.3\"), and graphics APIs are {}. Linux builds give glibc, not a version.", crate::sysneeds::GRAPHICS.join(", ")),
+    ))
+}
+
+/// `system.minimum` and `recommended`: keys the game page has no label for, and values that aren't
+/// text. They're still shown, as written, so this only says how they'll look.
+fn requirements_item(p: &profile::Profile) -> Option<Item> {
+    let notes = crate::sysneeds::level_notes(p.system.as_ref()?);
+    if notes.is_empty() {
+        return None;
+    }
+    Some(warn(
+        format!("Shown as written in \"system\": {}", notes.join(", ")),
+        format!("The game page has its own label, in the player's language, for {}. Other keys are shown under their own name. Write each value as text.", crate::sysneeds::LEVEL_KEYS.join(", ")),
     ))
 }
 

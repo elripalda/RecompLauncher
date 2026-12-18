@@ -1108,7 +1108,7 @@ pub(crate) fn catalog_file<'a>(entry: &'a Value, build_os: &'a str) -> Option<Ca
 }
 
 /// `catalog_file`, only when it's from the release `tag` ("" for the listed one).
-fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
+pub(crate) fn catalog_file_at<'a>(entry: &'a Value, tag: &str, build_os: &'a str) -> Option<CatalogFile<'a>> {
     catalog_file(entry, build_os).filter(|f| !f.release.is_empty() && (tag.is_empty() || tag == f.release))
 }
 

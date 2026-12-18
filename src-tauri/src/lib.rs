@@ -7508,6 +7508,47 @@ fn system_needs(p: &profile::Profile, g: &Installed) -> Option<(sysneeds::OsNeed
     Some((needs, old))
 }
 
+/// The minimum and recommended PC a game gives (`system` in its recomplauncher.json), for its page:
+/// the installed release's file, or before install the catalog's copy of the release it would get.
+/// Only shown, as the developer wrote it: nothing of it is checked against this PC. None when the
+/// file gives none, and on Android (a PC's needs say nothing about a phone).
+#[tauri::command(async)]
+fn system_requirements(st: State<'_, App>, id: String) -> Option<sysneeds::Requirements> {
+    if assets::os_now() == "android" {
+        return None;
+    }
+    // One game of a recomp that carries several: the recomp's file says it for all of them.
+    let id = games::split(&id).map(|(recomp, _)| recomp.to_string()).unwrap_or(id);
+    let installed = st.lib.lock().unwrap().installed.get(&id).cloned();
+    let mut req = match installed {
+        Some(g) => sysneeds::requirements(&profile_of(&st, &id, &g)?.system?, build_os(&g))?,
+        None => {
+            let cat = cached_catalog(&st);
+            let entry = catalog::app(&cat, &id)?;
+            let os = catalog_build_os(entry);
+            // The file of the release the catalog lists: the one an install would get.
+            let file = profile::catalog_file_at(entry, "", os)?.file;
+            let needs: sysneeds::SystemNeeds = serde_json::from_value(file.get("system")?.clone()).ok()?;
+            sysneeds::requirements(&needs, os)?
+        }
+    };
+    // Beside them, this PC as the launcher knows it, so the player can compare for themselves.
+    let pc = usage::pc_info(&st.dir);
+    req.pc = sysneeds::YourPc { cpu: pc.cpu, gpu: pc.gpu, ram_gb: Some(pc.ram_gb).filter(|g| *g > 0) };
+    Some(req)
+}
+
+/// The system whose build an install would get: this PC's own, or on Linux the Windows build
+/// through Proton when the catalog lists none for Linux.
+fn catalog_build_os(entry: &Value) -> &'static str {
+    let here = assets::os_now();
+    let listed: Vec<&str> = entry.get("systems").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+    if here == "linux" && listed.contains(&"windows") && !listed.contains(&"linux") {
+        return "windows";
+    }
+    here
+}
+
 /// Free Up Space: the player's files go to the Recycle Bin (the trash on Linux and macOS), once
 /// it's checked again that a new release can build the game without them. Every one goes or none
 /// does. Gives back what it freed, in bytes.
@@ -13408,7 +13449,7 @@ pub fn run() {
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, latest_counts, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, mods_all, gb_mod, gb_install
         ])
         .build(tauri::generate_context!())

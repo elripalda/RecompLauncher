@@ -95,6 +95,13 @@ For raw copies, put the file name after
      recomplauncher.com already shows for the release's games: installs, saves and play time
      follow them, so a new id is a new game to every player. In DEVELOPERS.md: "`games`: several
      games, or one game for several consoles".
+   - **System requirements, only as the project states them.** When the README or the release
+     notes give hardware requirements, copy them as written into `system.minimum` and
+     `system.recommended` (`os`, `cpu`, `gpu`, `ram`, `storage`) and `system.notes`. When they give
+     none, leave these out. Never guess, look anything up or fill in a value they don't give. For
+     a README that says "8 GB (16 GB recommended)" for memory:
+     `"minimum": { "ram": "8 GB" }, "recommended": { "ram": "16 GB" }`. In DEVELOPERS.md:
+     "System requirements: a minimum and a recommended PC".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.

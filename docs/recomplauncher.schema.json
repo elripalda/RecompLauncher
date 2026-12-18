@@ -964,14 +964,16 @@
       }
     },
     "system": {
-      "description": "What your game needs from the PC, for each system you ship a build for. The launcher checks what it can (the Windows or macOS version, glibc on Linux) and tells the player when their PC is older, but never stops the game. A system or a key left out is no known need.",
+      "description": "What your game needs from the PC, for each system you ship a build for. The launcher checks what it can (the Windows or macOS version, glibc on Linux) and tells the player when their PC is older, but never stops the game. A system or a key left out is no known need. `minimum`, `recommended` and `notes` give a minimum and a recommended PC for the game's System requirements, shown as written and never checked; a system's own `minimum` or `recommended` replaces the shared one key by key.",
       "type": "object",
       "properties": {
         "windows": {
           "type": "object",
           "properties": {
             "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest Windows it runs on: \"10\", \"11\", or a build like \"10.0.19041\"." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
         },
@@ -979,7 +981,9 @@
           "type": "object",
           "properties": {
             "glibc": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest glibc your Linux build runs with, like \"2.35\": the glibc of the system you built it on." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
         },
@@ -987,10 +991,15 @@
           "type": "object",
           "properties": {
             "version": { "type": "string", "pattern": "^\\d+(\\.\\d+)*$", "description": "The oldest macOS it runs on, like \"13\" or \"14.4\"." },
-            "graphics": { "$ref": "#/definitions/systemGraphics" }
+            "graphics": { "$ref": "#/definitions/systemGraphics" },
+            "minimum": { "$ref": "#/definitions/systemLevel" },
+            "recommended": { "$ref": "#/definitions/systemLevel" }
           },
           "additionalProperties": false
-        }
+        },
+        "minimum": { "$ref": "#/definitions/systemLevel", "description": "The minimum PC, for every system you ship a build for." },
+        "recommended": { "$ref": "#/definitions/systemLevel", "description": "The recommended PC, for every system you ship a build for." },
+        "notes": { "type": "string", "description": "Anything else about the PC your game needs, for every system, shown under System requirements as plain text with its line breaks; past about 600 characters it's cut with an ellipsis. Example: \"Using outdated Intel drivers may cause crashes. Get the latest drivers from Intel's website.\"" }
       },
       "additionalProperties": false
     },
@@ -1064,6 +1073,18 @@
         },
         "additionalProperties": false
       }
+    },
+    "systemLevel": {
+      "description": "A minimum or recommended PC for the game's page, in your own words. Each value is plain text shown exactly as you write it, with its line breaks (no HTML or Markdown); past about 200 characters it's cut with an ellipsis. The launcher checks none of it against the player's PC and never stops an install or Play over it. The page labels os, cpu, gpu, ram and storage in the player's language; any other key is shown with its own name as the label.",
+      "type": "object",
+      "properties": {
+        "os": { "type": "string", "description": "The system it runs on. Example: \"Windows 10 (version 1909), or a modern Linux such as Ubuntu 22.04 LTS\"." },
+        "cpu": { "type": "string", "description": "The processor. Example: \"Intel Core 2nd generation (Sandy Bridge) or AMD FX series, with AVX\"." },
+        "gpu": { "type": "string", "description": "The graphics card. Never checked: the launcher keeps no list of cards, so the player compares it with their own. Example: \"NVIDIA GeForce GT 630, AMD Radeon HD 7750 or Intel HD Graphics 510, with Vulkan 1.2\"." },
+        "ram": { "type": "string", "description": "Memory, with its unit. Example: \"8 GB\"." },
+        "storage": { "type": "string", "description": "The free space it needs, with its unit. Example: \"10 GB with the DLC, 6 GB without\"." }
+      },
+      "additionalProperties": { "type": "string", "description": "Anything else, shown with its key as the label. Example: \"vram\": \"2 GB\"." }
     },
     "systemGraphics": {
       "description": "The graphics API the build draws with, and the oldest version it needs: {\"vulkan\": \"1.3\"}. Shown on the game's page; the launcher doesn't check it.",
