@@ -286,7 +286,7 @@ function gameListener(S, run) {
   const stubs = {
     S, T: { event: { listen: (name, f) => { heard = f; } } },
     document: { body: { classList: { add() {}, remove() {}, toggle() {} } } },
-    crashModal() {}, enjoyAsk() {}, setTimeout() {}, forgetLooks() {}, forgetSetup() {}, loadSetup() {},
+    crashModal() {}, enjoyAsk() {}, afterStop() {}, setTimeout() {}, forgetLooks() {}, forgetSetup() {}, loadSetup() {},
     refreshState: async () => {}, render() {}, accountId: () => null, playSync: async () => false,
     modsFreeAgain: run.modsFreeAgain,
   };
