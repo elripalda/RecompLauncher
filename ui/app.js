@@ -7179,6 +7179,7 @@ async function refreshState() {
   document.body.classList.toggle('playing', S.running.size > 0);
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
+  libraryUnsaved(st.librarySave);
   S.missing = new Set(st.missing || []);
   const gk = gameSetKey();
   if (S.gameKey !== gk) { S.gameKey = gk; await loadGameSets(); S.gameSetsV = (S.gameSetsV || 0) + 1; } else expandLib();
@@ -8979,6 +8980,23 @@ function libraryUnreadNotice(f) {
     : t('RecompLauncher couldn\'t read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren\'t kept.');
   const where = f.kept ? t('The list was set aside here:') : t('The list is here:');
   const body = `<p>${esc(said)}</p><p>${esc(where)}<br><code>${esc(f.file)}</code></p>`;
+  ask(title, body, [{ label: t('OK'), icon: 'check', v: 'ok', main: true }], null, `<h2>${esc(title)}</h2>${body}`);
+}
+
+// library.json couldn't be saved (App::try_save in lib.rs). Each failure is said once: at once by the
+// library-unsaved event, or from the state for a window opened since. `n` tells failures apart, so
+// a state read from before the event doesn't say it twice.
+function libraryUnsaved(f) {
+  if (!f || f.n === S.libraryUnsavedSeen) return;
+  S.libraryUnsavedSeen = f.n;
+  libraryUnsavedNotice(f);
+}
+// The same on the desktop and in Big Picture (ask shows Big Picture's own sheet), with where the list
+// is on a line of its own.
+function libraryUnsavedNotice(f) {
+  const title = t('Your Game List Couldn\'t Be Saved');
+  const said = tf('RecompLauncher couldn\'t save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.', { error: f.error });
+  const body = `<p>${esc(said)}</p><p>${esc(t('The list is here:'))}<br><code>${esc(f.file)}</code></p>`;
   ask(title, body, [{ label: t('OK'), icon: 'check', v: 'ok', main: true }], null, `<h2>${esc(title)}</h2>${body}`);
 }
 
@@ -12267,6 +12285,8 @@ T.event.listen('open-game', ({ payload }) => openLinkedGame(payload));
 T.event.listen('note', ({ payload }) => toast(t(String(payload)), false, null, 9000));
 // The game started on a PC older than it says it needs: once per start, the desktop and Big Picture
 // alike.
+// The game list couldn't be saved just now: said at once, not on the next look at the state.
+T.event.listen('library-unsaved', ({ payload }) => libraryUnsaved(payload));
 T.event.listen('system-old', ({ payload }) => {
   const p = payload || {};
   for (const o of p.old || []) toast(systemOldText(p.name || '', o), true, null, 12000);

@@ -2944,6 +2944,8 @@
  "The launcher's window isn't open.": "Το παράθυρο του launcher δεν είναι ανοιχτό.",
  "The left stick moves around the launcher like the d-pad. Turn it off if your stick drifts or you use it as a mouse; the d-pad still works.": "Το αριστερό stick κινείται στον launcher όπως το d-pad. Απενεργοποίησέ το αν το stick σου κάνει drift ή το χρησιμοποιείς ως ποντίκι· το d-pad εξακολουθεί να λειτουργεί.",
  "The list is here:": "Η λίστα είναι εδώ:",
+ "Your Game List Couldn't Be Saved": "Η λίστα παιχνιδιών σου δεν αποθηκεύτηκε",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "Το RecompLauncher δεν μπόρεσε να αποθηκεύσει τη λίστα με τα παιχνίδια σου: {error}. Έλεγξε ότι ο δίσκος έχει ελεύθερο χώρο και ότι το RecompLauncher μπορεί να γράψει στον φάκελό του. Μέχρι να μπορέσει να αποθηκεύσει, ό,τι αλλάζεις τώρα χάνεται όταν κλείσει το RecompLauncher. Συνεχίζει να προσπαθεί.",
  "The list of recomps, game updates and reviews": "Η λίστα με τα recomp, τις ενημερώσεις παιχνιδιών και τις κριτικές",
  "The list was set aside here:": "Η λίστα φυλάχτηκε εδώ:",
  "The manifest inside the AppImage": "Το manifest μέσα στο AppImage",

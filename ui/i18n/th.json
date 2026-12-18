@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher อ่านรายการเกมของคุณไม่ได้ คลังของคุณจึงว่างอยู่ตอนนี้ เกมของคุณยังอยู่ในโฟลเดอร์ของมัน และรายการยังคงอยู่เหมือนเดิม ปิดโปรแกรมที่อาจกำลังใช้รายการนี้ เช่น การซิงค์คลาวด์หรือโปรแกรมป้องกันไวรัส แล้วเปิด RecompLauncher ใหม่ ระหว่างนี้ สิ่งที่คุณเปลี่ยนจะไม่ถูกบันทึก",
  "The list was set aside here:": "ย้ายรายการไปเก็บไว้ที่นี่:",
  "The list is here:": "รายการอยู่ที่นี่:",
+ "Your Game List Couldn't Be Saved": "บันทึกรายการเกมของคุณไม่ได้",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "RecompLauncher บันทึกรายการเกมของคุณไม่ได้: {error} ตรวจดูว่าไดรฟ์ยังมีพื้นที่ว่าง และ RecompLauncher เขียนลงโฟลเดอร์ของตัวเองได้ จนกว่าจะบันทึกได้ สิ่งที่คุณเปลี่ยนตอนนี้จะหายไปเมื่อปิด RecompLauncher ระบบจะลองบันทึกต่อไปเรื่อย ๆ",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} ติดตั้งไม่สำเร็จสองครั้ง ไฟล์อัปเดตจึงดูเหมือนจะมีปัญหา จะไม่มีการเสนออัปเดตนี้อีก และเวอร์ชันที่แก้ไขแล้วจะปรากฏขึ้นเองเมื่อออก ไม่ต้องเปลี่ยนอะไรบนพีซีของคุณ",
  "OK": "ตกลง",
  "Later": "ไว้ทีหลัง",
