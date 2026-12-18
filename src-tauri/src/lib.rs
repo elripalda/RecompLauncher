@@ -323,10 +323,9 @@ impl App {
             return;
         }
         trail::note(format!("The library couldn't be saved ({e}). Trying again every 30 seconds."));
-        if let Some(app) = net::app() {
-            let _ = app.emit("library-unsaved", self.unsaved_notice());
+        if let Some(on) = ON_UNSAVED.get() {
+            on(self, true);
         }
-        self.start_retrying();
     }
 
     /// Notes why it can't be saved. True only the first time, not for each retry that fails too.
@@ -346,22 +345,33 @@ impl App {
         error.map(|e| json!({ "error": e, "file": self.dir.join("library.json"), "n": self.saving.failures.load(Ordering::SeqCst) })).unwrap_or(Value::Null)
     }
 
-    /// One task at a time tries again every 30 seconds, until a save works.
-    fn start_retrying(&self) {
-        if !self.claim_retrying() {
-            return;
-        }
-        let Some(app) = net::app().cloned() else {
-            self.saving.retrying.store(false, Ordering::SeqCst);
-            return;
-        };
-        std::thread::spawn(move || keep_saving(&app.state::<App>(), std::time::Duration::from_secs(30)));
-    }
-
     /// True when no retry task runs yet, and this one is it.
     fn claim_retrying(&self) -> bool {
         !self.saving.retrying.swap(true, Ordering::SeqCst)
     }
+}
+
+/// What the running launcher does about a save that failed: tells the window, the first time
+/// (`first`), and starts the task that tries again. Set at start (run). Tests never set it, so their
+/// program links nothing of the window's: on Windows one that did couldn't start (see
+/// second_launch_tests).
+static ON_UNSAVED: std::sync::OnceLock<fn(&App, bool)> = std::sync::OnceLock::new();
+
+fn on_unsaved(st: &App, first: bool) {
+    if first {
+        if let Some(app) = net::app() {
+            let _ = app.emit("library-unsaved", st.unsaved_notice());
+        }
+    }
+    // One task at a time tries again every 30 seconds, until a save works.
+    if !st.claim_retrying() {
+        return;
+    }
+    let Some(app) = net::app().cloned() else {
+        st.saving.retrying.store(false, Ordering::SeqCst);
+        return;
+    };
+    std::thread::spawn(move || keep_saving(&app.state::<App>(), std::time::Duration::from_secs(30)));
 }
 
 /// Tries to save every `every` until it works. A save that failed again right as this one stopped
@@ -375,8 +385,9 @@ fn keep_saving(st: &App, every: std::time::Duration) {
     }
     trail::note("The library could be saved again.");
     st.saving.retrying.store(false, Ordering::SeqCst);
-    if st.saving.error.lock().unwrap().is_some() {
-        st.start_retrying();
+    let failed_again = st.saving.error.lock().unwrap().is_some();
+    if let (true, Some(on)) = (failed_again, ON_UNSAVED.get()) {
+        on(st, false);
     }
 }
 
@@ -12796,6 +12807,7 @@ pub fn run() {
                 }
             }
             net::init(app.handle());
+            let _ = ON_UNSAVED.set(on_unsaved);
             net::on_back(back_online);
             // While Offline, the site is asked again once its rest is over (five minutes at most,
             // 15 to 20 seconds when it couldn't connect at all), so the mark clears by itself
