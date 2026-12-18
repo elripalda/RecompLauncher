@@ -3555,17 +3555,7 @@ function gameBody(a) {
       ${shelf('like', t('More like this'), moreLike(a), { quick: true })}
     </div>`;
   } else if (S.tab === 'updates') {
-    const r = S.rels[a.repo];
-    if (!r) { loadRels(a.repo); body = `<div class="stack"><div class="card"><p class="muted" style="margin:0">${esc(t('Loading the releases…'))}</p></div></div>`; }
-    else if (r.loading) body = `<div class="stack"><div class="card"><p class="muted" style="margin:0">${esc(t('Loading the releases…'))}</p></div></div>`;
-    else if (r.error) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t(r.error))}</p></div></div>`;
-    else if (!r.list.length) body = `<div class="stack"><div class="card"><p style="margin:0">${esc(t('No releases yet.'))}</p></div></div>`;
-    else {
-      const latest = latestRel(a, r.list, inst);
-      const on = relPickOn(id, r.list);
-      body = `<div class="stack">${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
-      <div class="card rels">${relChips(id, r.list, on)}${shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('')}</div></div>`;
-    }
+    body = updatesTab(a, inst);
   } else if (S.tab === 'saves') {
     body = savesTab(a);
   } else if (S.tab === 'dev') {
@@ -3580,6 +3570,21 @@ function gameBody(a) {
     body = manageTab(a);
   }
   return body + gameRail(a);
+}
+// The Updates tab: the game's releases, newest first, each with its notes. While a newer list is
+// read, the one it had stays; one that couldn't be read says so above what it had.
+function updatesTab(a, inst) {
+  const id = a.id, r = relsFor(a.repo);
+  const card = (text, cls) => `<div class="card"><p class="${cls}" style="margin:0">${esc(text)}</p></div>`;
+  if (!r.list.length) {
+    if (r.loading) return `<div class="stack">${card(t('Loading the releases…'), 'muted')}</div>`;
+    return `<div class="stack">${card(r.error ? t(r.error) : t('No releases yet.'), '')}</div>`;
+  }
+  const latest = latestRel(a, r.list, inst);
+  const on = relPickOn(id, r.list);
+  const drawers = shownRels(r.list, 10, inst && inst.tag, on).map((x, n) => relDrawer(id, inst, r.list, x, n, latest)).join('');
+  return `<div class="stack">${r.error ? card(t(r.error), '') : ''}${inst && inst.pinned ? pinnedCard(id, inst, r.list, latest) : ''}
+      <div class="card rels">${relChips(id, r.list, on)}${drawers}</div></div>`;
 }
 // The Manage tab: every setting of an installed game, in one place. The game's "…" menu leaves out
 // whatever is here, so each setting has a single home. Shortcuts aren't repeated here: the buttons
@@ -3661,6 +3666,10 @@ function relState(id, inst, list, x) {
   if (info && Array.isArray(info.builds) && !info.builds.includes(x.tag_name)) return `<span class="pre">${esc(t('No build for your system'))}</span>`;
   if (S.jobs[id] || S.running.has(id)) return '';
   const btn = (label, main) => `<button type="button" class="btn sm${main ? ' main' : ''}" data-act="version" data-id="${esc(id)}" data-tag="${esc(x.tag_name)}">${esc(label)}</button>`;
+  // The update the page's own Update button installs: the tab takes the player to that button, so
+  // an update always starts one way (asked about a crashing release, waiting for another build).
+  const pageUpdate = info && info.offered === x.tag_name && (S.updates || {})[id] === x.tag_name;
+  if (pageUpdate) return `<button type="button" class="btn sm main" data-act="to-update" data-id="${esc(id)}">${esc(t('Update'))}</button>`;
   if (info && info.offered === x.tag_name) return btn(t('Update'), true);
   const ci = info && info.checked ? list.findIndex((y) => y.tag_name.replace(/^v/i, '').toLowerCase() === info.checked.replace(/^v/i, '').toLowerCase()) : -1;
   const li = list.indexOf(x);
@@ -3783,6 +3792,18 @@ function relDrawer(id, inst, list, x, n, latest) {
   const chev = `<button type="button" class="rel-chev" data-act="rel" tabindex="-1" aria-hidden="true">${CHEV_D}</button>`;
   return `<div class="rel${open ? ' open' : ''}" data-key="${esc(key)}"><div class="rel-h">${head}<span class="rel-act">${relState(id, inst, list, x)}</span>${chev}</div>
     <div class="rel-body"${open ? '' : ' inert'}><div class="rel-in"><div class="md">${notes}</div></div></div></div>`;
+}
+// The Updates tab's Update: the page's own Update button, scrolled to, lit for a moment and focused,
+// so Enter or a click there starts it.
+function toPageUpdate() {
+  const button = $('.gp-acts [data-act="install"]');
+  if (!button) return;
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  button.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+  button.classList.remove('upd-flash'); void button.offsetWidth; button.classList.add('upd-flash');
+  // With a controller, its selection moves there too, so the next A press starts the update.
+  if (document.body.classList.contains('pad-nav')) padFocus(button);
+  else button.focus({ preventScroll: true });
 }
 // Opening or closing a drawer only flips its class, so the slide plays and the page stays put.
 function toggleRel(el) {
@@ -7067,26 +7088,57 @@ T.event.listen('mine-merged', async (e) => {
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
-// A recomp's releases came in fresh in the background.
-T.event.listen('releases-fresh', ({ payload }) => { const repo = payload && payload.repo; if (repo && S.rels[repo] && !S.rels[repo].loading) { delete S.rels[repo]; loadRels(repo); } });
+// A recomp's releases came in fresh in the background: the list on disk changed, so a copy read
+// before it is out of date (relsKey), even one still on its way.
+T.event.listen('releases-fresh', ({ payload }) => {
+  const repo = payload && payload.repo;
+  if (!repo) return;
+  S.relsFresh = S.relsFresh || {};
+  S.relsFresh[repo] = (S.relsFresh[repo] || 0) + 1;
+  if (S.rels[repo]) relsFor(repo);
+});
+// What a project's releases were read for: the releases the store lists for its games, the update
+// the launcher found for each, and how often the list on disk changed since (releases-fresh). Any
+// of them moving means the core has a newer list, so a copy read for another key is read again, on
+// every path that learns of a newer release, not only the Catalog's Refresh.
+function relsKey(repo) {
+  const games = ((S.cat || {}).apps || []).filter((a) => a.repo === repo);
+  const listed = games.map((a) => [a.id, a.tag, a.linux_tag, a.macos_tag, a.version]);
+  const found = Object.entries(S.updates || {}).filter(([id]) => ((S.library || {})[id] || {}).repo === repo || games.some((a) => a.id === id));
+  return JSON.stringify([(S.relsFresh || {})[repo] || 0, listed, found.sort()]);
+}
+// A project's releases as the window has them, read again when they were read for another key.
+// Until the newer copy is in, the one it had stays.
+function relsFor(repo) {
+  const r = S.rels[repo];
+  if (!r || r.key !== relsKey(repo)) loadRels(repo);
+  return S.rels[repo] || { list: [] };
+}
 
+// `wait`: the read on its way, for a caller that asks while it is.
 async function loadRels(repo, force) {
-  if (!repo || (S.rels[repo] && S.rels[repo].loading)) return;
-  const previous = (S.rels[repo] || {}).archived;
-  S.rels[repo] = { loading: true, list: [], archived: previous };
+  if (!repo) return;
+  if (S.rels[repo] && S.rels[repo].loading) return S.rels[repo].wait;
+  const had = S.rels[repo] || {}, previous = had.archived;
+  const key = relsKey(repo);
+  let done;
+  const wait = new Promise((ok) => { done = ok; });
+  S.rels[repo] = { loading: true, list: had.list || [], archived: previous, key: had.key, wait };
   let statusChanged = false;
   try {
     const r = await invoke('get_releases', { repo, force: !!force });
     const archived = typeof r.archived === 'boolean' ? r.archived : previous;
-    S.rels[repo] = { list: Array.isArray(r.data) ? r.data : [], archived };
+    S.rels[repo] = { list: Array.isArray(r.data) ? r.data : [], archived, key };
     // What the Updates tab knows of each release came from the list on disk when it asked. This
     // list can be newer (fetched in the background after the tab opened, or after Refresh), and a
     // release only it has would read "No build for your system": the tab asks again.
     S.updInfo = {};
     statusChanged = archived !== previous;
   } catch (e) {
-    S.rels[repo] = { list: [], error: String(e), archived: previous };
+    // Offline, or GitHub's limit: what it had stays, and the tab says this one couldn't be read.
+    S.rels[repo] = { list: had.list || [], error: String(e), archived: previous, key };
   }
+  done();
   if (S.view === 'game') refreshGame();
   else if (S.view === 'settings' && S.setTab === 'changelog' && repo === SELF_REPO) setSection('changelog', false);
   else if (statusChanged && ['home', 'discover', 'library'].includes(S.view)) render(true);
@@ -7100,7 +7152,7 @@ function warmGame(el) {
   const id = el.dataset.id, a = id && byId(id);
   if (!a || S.view === 'game') return;
   if (S.reports[id] === undefined && !a.soon && !(S.library[id] && S.library[id].local)) loadReports(id);
-  if (a.repo && !S.rels[a.repo]) loadRels(a.repo);
+  if (a.repo) relsFor(a.repo);
 }
 for (const ev of ['pointerover', 'focusin']) {
   document.addEventListener(ev, (e) => {
@@ -7257,6 +7309,13 @@ async function checkUpdates(loud, byButton) {
     S.updInfo = {};
     S.updLookedAt = Date.now();
   } catch (e) { if (loud && !byButton) fail(e); return false; }
+  // A check the player asked for fetched the games list again in the core: the window reads it, so
+  // the game's page names the release it found (Latest version) without a restart.
+  if (loud) {
+    const was = S.cat;
+    await loadCatalog(false);
+    if (anotherList(was, S.cat)) await loadEasy(true);
+  }
   renderSide();
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
   if (S.view === 'downloads') render(true);
@@ -10811,6 +10870,7 @@ async function act(el, e) {
       if (first) first.focus({ preventScroll: true });
       return;
     }
+    case 'to-update': return toPageUpdate();
     case 'addlib': return addToLibrary(id);
     case 'libview': {
       const wide = !libWide();
