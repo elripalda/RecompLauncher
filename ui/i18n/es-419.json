@@ -4027,5 +4027,6 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Esa carpeta tiene otras cosas también. Crea adentro una carpeta solo para capturas, como Screenshots, y elígela.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Ahí están tus juegos. Elige o crea una carpeta solo para capturas en otro lugar.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} capturas no se pudieron mover. Siguen en {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Este es el Disco {disc}. Esta casilla necesita el Disco {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Este es el Disco {disc}. Esta casilla necesita el Disco {box}.",
+ "Choose another file for {name}, or remove it.": "Elige otro archivo para {name} o quítalo."
 }

@@ -1265,7 +1265,8 @@ picked as in [`start`](#start): the first one made for the player's system.
 - **A file the player picked that's wrong:** print `wrong-input <id> <reason>` (the input's id,
   then why, in plain words) and exit with a code other than 0. Easy Setup goes back to that row,
   marks it wrong with your reason, keeps the other picks and lets the player choose again; without
-  the line, the failure shows as above. Checking what you're given is your job: the launcher
+  the line, the failure shows as above. The refused file leaves the row, so setup waits until the
+  player chooses another (or removes it, for an optional input). Checking what you're given is your job: the launcher
   passes most files as they are (an input with role `other` always), so refuse a wrong one this
   way rather than failing later on.
 

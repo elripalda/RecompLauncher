@@ -4038,5 +4038,6 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "그 폴더에는 다른 것도 들어 있습니다. 안에 스크린샷 전용 폴더(예: Screenshots)를 만들어 그 폴더를 선택하세요.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "그곳은 게임이 있는 곳입니다. 다른 곳에 스크린샷 전용 폴더를 선택하거나 만드세요.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "스크린샷 {n}장을 옮기지 못했습니다. 아직 {folder}에 있습니다.",
- "This is Disc {disc}. This box needs Disc {box}.": "이것은 디스크 {disc}입니다. 이 칸에 필요한 것은 디스크 {box}입니다."
+ "This is Disc {disc}. This box needs Disc {box}.": "이것은 디스크 {disc}입니다. 이 칸에 필요한 것은 디스크 {box}입니다.",
+ "Choose another file for {name}, or remove it.": "{name}에 쓸 다른 파일을 고르거나 빼 주세요."
 }

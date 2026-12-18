@@ -4821,7 +4821,7 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     }
     st.save();
     placed?;
-    place_others(p, g).map_err(|e| e.to_string())?;
+    let others_placed = place_others(p, g).map_err(|e| e.to_string())?;
     // 4. The recomp's own setup step, with every file it names.
     let copy = if job.from_kept { None } else { inputs::main_path(p, g) };
     if let Some(pr) = &p.prepare {
@@ -4835,7 +4835,11 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
         // Built from what it kept and that didn't work: the player's copy builds it.
         // A file the step said is wrong is asked for again; anything else built from what it kept
         // asks for the copy.
-        let done = done.map_err(|e| named_wrong(e, p));
+        let done = done.map_err(|e| {
+            let said = named_wrong(e.clone(), p);
+            forget_refused(job.rid, &e, &said, &others_placed);
+            said
+        });
         done.map_err(|e| if job.from_kept && !e.starts_with(WRONG_INPUT) { kept_failed(&e) } else { e })?;
     }
     if stopped() {
@@ -5063,15 +5067,18 @@ fn unpack_disc(i: &inputs::Input, image: &Path, install: &Path, emit: &dyn Fn(Se
 /// The files other than the main one that go in a folder of the game's (`into`: its update, a
 /// disc it reads from there): put there, as Play does before each start. The main one is placed by
 /// Profile::place, with the copy's own rules (a ROM's byte order, a sheet's tracks).
-fn place_others(p: &profile::Profile, g: &Installed) -> Res<()> {
+/// Answers what it put there, by input.
+fn place_others(p: &profile::Profile, g: &Installed) -> Res<BTreeMap<String, Vec<PathBuf>>> {
+    let mut placed = BTreeMap::new();
     let main = p.main_input().map(|i| i.id.as_str());
     let others = p.inputs.iter().filter(|i| i.picked() && Some(i.id.as_str()) != main && !i.into.trim().is_empty() && i.extract.is_empty());
     for i in others {
         let Some(path) = inputs::picked(g, &i.id) else { continue };
         let what = if i.role == "update" { "the update".to_string() } else { i.label.clone() };
-        i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
+        let put = i.as_extra().place(&g.path, &path).map_err(|e| Error::Msg(format!("Couldn't put {what} where the game reads it: {e}")))?;
+        placed.insert(i.id.clone(), put);
     }
-    Ok(())
+    Ok(placed)
 }
 
 #[tauri::command(async)]
@@ -5660,6 +5667,25 @@ fn named_wrong(e: String, p: &profile::Profile) -> String {
     }
     let main = p.main_input().is_some_and(|m| m.id == id);
     wrong_input(if main { "game" } else { id }, reason, failed)
+}
+
+/// The file a setup step said is wrong leaves the window's picks, so nothing counts it as given:
+/// not the window's rows, not a disc found in the player's folders filling that box again, and not
+/// the next Set Up. What this setup put in the game's folder for it (place_others) is taken out
+/// too, or it would read as already in place, and a file chosen next wouldn't replace it. What a
+/// setup that worked kept stays until another one works.
+/// `step_said` is the step's own failure, with the input's real id; `said` is it after named_wrong,
+/// which drops ids that aren't a file the player picks (a shared key).
+fn forget_refused(rid: &str, step_said: &str, said: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+    if !said.starts_with(WRONG_INPUT) {
+        return;
+    }
+    let Some(rest) = step_said.strip_prefix(WRONG_INPUT) else { return };
+    let input = rest.split('|').next().unwrap_or("");
+    pend(rid, input, None);
+    if let Some(put) = placed.get(input) {
+        profile::unplace(put);
+    }
 }
 
 fn step_failed(code: &str, said: &str) -> String {
@@ -16760,6 +16786,104 @@ mod prepare_env_tests {
         assert_eq!(super::named_wrong(super::wrong_input("typo", "x", failed), &p), failed);
         assert_eq!(super::named_wrong(super::wrong_input("common", "x", failed), &p), failed);
         assert_eq!(super::named_wrong(failed.to_string(), &p), failed);
+    }
+
+    /// The profile the refusal tests share: the copy (`base`), its update placed in a folder of the
+    /// game's, a non-main input named `game`, and a shared key.
+    fn refusing_profile() -> profile::Profile {
+        serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "base", "label": "Your game", "formats": [{ "type": "folder" }] },
+            { "id": "update", "label": "Update", "role": "update", "optional": true, "into": "patch", "name": "eboot.bin", "formats": [{ "type": "file" }] },
+            { "id": "game", "label": "Its menu data", "role": "other", "optional": true, "formats": [{ "type": "file" }] },
+            { "id": "common", "label": "Wii U common key", "role": "key", "shared": "wiiu.common-key" }
+        ]})).unwrap()
+    }
+
+    /// Forgets what the step refused, as setup_work does with what the step printed.
+    fn refuse(rid: &str, p: &profile::Profile, input: &str, placed: &BTreeMap<String, Vec<PathBuf>>) {
+        let step_said = super::wrong_input(input, "Not that one.", "Stopped.");
+        let said = super::named_wrong(step_said.clone(), p);
+        super::forget_refused(rid, &step_said, &said, placed);
+    }
+
+    #[test]
+    fn a_refused_add_on_leaves_the_window_picks() {
+        let rid = "refused-add-on-test";
+        super::pend(rid, "update", Some(PathBuf::from("/roms/CUSA00242-patch/eboot.bin")));
+        refuse(rid, &refusing_profile(), "update", &BTreeMap::new());
+        let g = super::with_pending(rid, super::Installed::default());
+        super::clear_pending(rid);
+        assert!(!g.setup_inputs.contains_key("update"));
+    }
+
+    #[test]
+    fn a_refused_copy_leaves_the_window_picks_under_its_own_id() {
+        let rid = "refused-copy-test";
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/CUSA00242"));
+        refuse(rid, &refusing_profile(), "base", &BTreeMap::new());
+        let cleared = super::cleared_in_window(rid);
+        let g = super::with_pending(rid, kept);
+        super::clear_pending(rid);
+        assert_eq!(cleared, vec!["base".to_string()]);
+        assert!(!g.setup_inputs.contains_key("base"));
+    }
+
+    /// A manifest written with the older `game` block has its copy as the input `game` (lift_game),
+    /// so the `wrong-input game` its step prints is the copy's own id.
+    #[test]
+    fn a_refused_copy_of_a_game_block_manifest_leaves_the_window_picks() {
+        let mut p: profile::Profile = serde_json::from_value(serde_json::json!({ "game": { "label": "Your game", "kind": "folder" } })).unwrap();
+        p.lift_game();
+        let rid = "refused-game-block-test";
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/CUSA00242"));
+        refuse(rid, &p, "game", &BTreeMap::new());
+        let g = super::with_pending(rid, kept);
+        super::clear_pending(rid);
+        assert!(!g.setup_inputs.contains_key("game"));
+    }
+
+    #[test]
+    fn a_refused_input_named_game_that_isnt_the_copy_leaves_only_itself() {
+        let rid = "refused-named-game-test";
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("base".into(), PathBuf::from("/roms/Game"));
+        kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/menu.bin"));
+        refuse(rid, &refusing_profile(), "game", &BTreeMap::new());
+        let g = super::with_pending(rid, kept);
+        super::clear_pending(rid);
+        assert!(!g.setup_inputs.contains_key("game"));
+        assert_eq!(g.setup_inputs.get("base"), Some(&PathBuf::from("/roms/Game")));
+    }
+
+    #[test]
+    fn a_shared_key_named_by_the_step_stays() {
+        let rid = "refused-shared-key-test";
+        refuse(rid, &refusing_profile(), "common", &BTreeMap::new());
+        let cleared = super::cleared_in_window(rid);
+        super::clear_pending(rid);
+        assert!(cleared.is_empty());
+    }
+
+    #[test]
+    fn a_refused_update_placed_in_the_game_folder_is_taken_out_and_its_own_file_stays() {
+        let d = std::env::temp_dir().join(format!("rl-refused-placed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("dl")).unwrap();
+        std::fs::write(d.join("dl/eboot.bin"), b"the game, not its update").unwrap();
+        let p = refusing_profile();
+        let g = super::Installed { path: d.join("inst"), setup_inputs: [("update".to_string(), d.join("dl/eboot.bin"))].into(), ..Default::default() };
+        let placed = super::place_others(&p, &g).unwrap();
+        assert!(d.join("inst/patch/eboot.bin").is_file());
+        let rid = "refused-placed-test";
+        refuse(rid, &p, "update", &placed);
+        super::clear_pending(rid);
+        let in_place = p.inputs.iter().find(|i| i.id == "update").unwrap().in_place(&g.path);
+        let source_kept = d.join("dl/eboot.bin").is_file();
+        let _ = std::fs::remove_dir_all(&d);
+        assert_eq!(in_place, None, "no longer read as already in place");
+        assert!(source_kept, "the player's own file is untouched");
     }
 }
 
