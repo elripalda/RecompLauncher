@@ -4806,10 +4806,12 @@ fn setup_work(job: &SetupJob, g: &mut Installed, emit: &dyn Fn(SetupEv), stopped
     let all = job.sub.map(|_| games_of(&st, job.rid, g)).unwrap_or_default();
     let mut l = st.lib.lock().unwrap();
     let x = l.installed.get_mut(job.rid).ok_or("The game was removed during setup.")?;
+    // Checked before anything is written: a run that lost its release leaves the new one's record
+    // as it was (its unpacked_from too), so the next setup starts clean.
+    let tag = release_set_up(&x.tag, &g.tag)?;
     x.setup_inputs = g.setup_inputs.clone();
     x.unpacked_from = g.unpacked_from.clone();
     x.freed_inputs.retain(|id| !g.setup_inputs.contains_key(id));
-    let tag = release_set_up(&x.tag, &g.tag)?;
     match job.sub {
         Some(s) => {
             let own = x.games.entry(s.to_string()).or_default();
