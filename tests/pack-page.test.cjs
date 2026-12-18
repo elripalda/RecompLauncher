@@ -79,7 +79,7 @@ test('Big Picture: a pack that isn\'t installed installs from its main button; i
 test('a pack\'s games on its page carry no Installed label; their other labels, and every other row\'s, stay', () => {
   assert.match(fn('poster'), /: st === 'installed' && !mine && !inPack \? `<span class="badge tl">\$\{esc\(t\('Installed'\)\)\}<\/span>`/);
   assert.match(fn('poster'), /: st === 'update' \? `<span class="badge tr">/, 'Update is checked before it, for every tile');
-  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack\)/);
+  assert.match(fn('tile'), /poster\(a, opts\.mine, opts\.inst, opts\.wide, opts\.w, opts\.rank, opts\.move, opts\.inPack, name\)/);
   assert.match(fn('includesBox'), /tile\(x, \{ quick: true, inPack: true \}\)/);
   assert.equal((app.match(/inPack: true/g) || []).length, 1, 'only the pack page\'s Includes');
 });

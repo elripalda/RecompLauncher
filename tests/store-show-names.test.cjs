@@ -18,13 +18,15 @@ const STORE = slice('// Discover by game: one tile', 'const RUNS_ICO');
 const SAVE = app.match(/^function saveSettings\([^]*?^}/m)[0];
 const GAME = 'The Legend of Zelda: Ocarina of Time';
 
-function load(ui) {
+// more: other catalog entries beside it.
+function load(ui, more = []) {
   const oot = { id: 'oot', name: 'OoT Recomp', game: GAME, origin: 'n64', cover: 'c' };
+  const apps = [oot, ...more];
   const yes = () => true;
   const ctx = vm.createContext({
     S: { settings: { ui }, arts: {}, library: {}, q: '', find: { sort: 'popular' } },
-    index: () => ({ ids: new Map([[oot.id, oot]]) }), verGroup: () => null, isPackPage: () => false,
-    visible: () => [oot], withGames: (l) => l, forOS: yes, hiddenByProton: yes, showOk: yes, runsFits: yes, keepEnded: yes,
+    index: () => ({ ids: new Map(apps.map((a) => [a.id, a])) }), verGroup: () => null, isPackPage: () => false,
+    visible: () => apps, withGames: (l) => l, forOS: yes, hiddenByProton: yes, showOk: yes, runsFits: yes, keepEnded: yes,
     runsPick: () => '', tagsOf: () => [], originName: () => 'N64', GENRES: {}, t: (x) => x,
     sMatch: (text, q) => text.toLowerCase().includes(q.toLowerCase()),
     applyEasySkip: () => {}, setClock: () => {}, settingsSaving: Promise.resolve(), invoke: async () => {}, fail: () => {}, render: () => {},
@@ -135,4 +137,32 @@ test('Big Picture\'s Catalog shows the setting\'s name whether or not the Librar
 
 test('a name the player gave a recomp shows in Big Picture\'s Catalog', () => {
   assert.equal(tvName(loadTv({ game_names: true, names: { oot: 'My Zelda' } })), 'My Zelda');
+});
+
+// One game of a recomp that carries several, as withGames lists it: its own name, its pack's beside it.
+const GEARS = { id: 'cog--gow', parent: 'cog', parentName: 'COGBox', name: 'Gears of War', game: 'Gears of War', origin: 'x360' };
+
+test('the store\'s Recomps search finds a game inside a recomp by its own name and by its recomp\'s', () => {
+  const x = load({}, [GEARS]);
+  x.S.q = 'gears';
+  assert.deepEqual(storeNames(x), ['Gears of War']);
+  x.S.q = 'cogbox';
+  assert.deepEqual(storeNames(x), ['Gears of War']);
+});
+
+test('the store\'s Games search finds a game inside a recomp by its recomp\'s name', () => {
+  const x = load({ game_names: true }, [GEARS]);
+  x.S.q = 'cogbox';
+  assert.deepEqual(storeNames(x), ['Gears of War']);
+});
+
+test('a name the player gave a recomp shows in the store\'s Games view', () => {
+  const x = load({ game_names: true, names: { oot: 'My Zelda' } });
+  assert.deepEqual(storeNames(x), ['My Zelda']);
+});
+
+test('the store\'s Games search finds a recomp with no game name by the name it shows', () => {
+  const x = load({ game_names: true }, [{ id: 'tool', name: 'Some Tool', origin: 'pc' }]);
+  x.S.q = 'some tool';
+  assert.deepEqual(storeNames(x), ['Some Tool']);
 });
