@@ -288,3 +288,11 @@ test('a refusal the core gives before the window knows the game is busy is not a
   await run.autoUpdateMods('g');
   assert.equal(run.modAutoTried.size, 0);
 });
+
+// The window tells a refusal from a failure by the core's own words: reworded in lib.rs, a refusal
+// would quietly count as a failure again.
+test('every refusal the window knows is said in those words by the core', () => {
+  const core = fs.readFileSync(path.join(__dirname, '../src-tauri/src/lib.rs'), 'utf8');
+  const refusals = new Function(`${app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0]}; return MOD_REFUSALS;`)();
+  for (const text of refusals) assert.ok(core.includes(JSON.stringify(text)), `lib.rs doesn't say ${text}`);
+});
