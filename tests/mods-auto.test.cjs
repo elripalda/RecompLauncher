@@ -258,7 +258,7 @@ test('Big Picture: the switch is a row A presses, showing the game is on', () =>
 
 // Big Picture's whole Mods page for game `g`, drawn by the real pageMods.
 function tvPage(S) {
-  const shared = ['modStore', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
+  const shared = ['modStore', 'modStoreChoices', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
   const stubs = {
     S, parentId: String, MI: { file: '', bin: '' }, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc, byId: () => ({ id: 'g', name: 'G' }),
     loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String,

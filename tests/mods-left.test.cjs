@@ -8,7 +8,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const line = (re) => app.match(re)[0];
-const shared = ['modStore', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line(/^const modNewer = .*$/m)).join('\n');
+const shared = ['modStore', 'modStoreChoices', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line(/^const modNewer = .*$/m)).join('\n');
 const desktopSrc = [shared, ...['modTab', 'modsTab', 'modsYours', 'modsBrowse'].map((n) => fn(app, n)), line(/^const modIcon = .*$/m), line(/^const modPic = .*$/m)].join('\n');
 const pageMods = fn(tv, 'pageMods', '  ');
 const GB = { full: 'gb:7', name: 'HD Pack', version: '1' };

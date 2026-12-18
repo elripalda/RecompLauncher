@@ -2315,14 +2315,14 @@
       ${hints([['A', t('Select')], ['X', t('Options')], ['B', t('Back')]])}`;
   }
 
-  // A game's mods: the ones installed first, then the most popular on Thunderstore or GameBanana.
-  // A installs or removes; X switches between the two when the game has both.
+  // A game's mods: the ones installed first, then the most popular on Thunderstore, GameBanana or
+  // both in one list. A installs or removes; X goes to the next store when the game has both.
   function pageMods(id) {
     const a = byId(id) || { id, name: (S.library[id] || {}).name || id };
     const m = S.mods[id];
     if (m === undefined) loadMods(id);
     const ready = m && m !== 'loading';
-    const both = ready && m.community && m.gamebanana;
+    const both = ready && modStoreChoices(id, m).length > 1;
     const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
     const word = (full) => (have.has(full) ? (modNewer(id, full) ? t('Update') : t('Installed')) : t('Install'));
@@ -2337,11 +2337,22 @@
       return `<button type="button" class="tv-item${r.by ? ' tv-mod-sub' : ''}" data-f data-key="mi:${esc(r.x.full)}" ${open}>${pic(r.x.needed ? '' : r.x.icon)}<span class="k"><span data-raw>${esc(r.x.name)}</span><small>${esc(modLine(r) + newNote(r.x.full))}</small></span>${pill(r.x.full)}</button>`;
     }) : [];
     const hand = ready ? (m.others || []).map((f) => `<div class="tv-item tv-static" data-f data-key="mh:${esc(f)}">${pic('')}<span class="k"><span data-raw>${esc(f)}</span><small>${esc(t('Added by hand'))}</small></span></div>`) : [];
+    // A store's row; `on`: the store's name, when the list has both.
+    const onStore = (on) => (on ? ' · ' + tf('on {store}', { store: on }) : '');
+    const tsItem = (p, on) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + onStore(on) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
+    const gbItem = (x, on) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : '') + onStore(on))}</small></span>${pill('gb:' + x.id)}</button>`;
     let list = '', head;
-    if (src === 'ts') {
+    if (src === 'all') {
+      const st = allState(id);
+      if (!st.rows && !st.loading && !st.error) allLoad(id);
+      const mine = (r) => have.has(r.ts ? r.ts.full : 'gb:' + r.gb.id);
+      const item = (r) => (r.ts ? tsItem(r.ts, 'Thunderstore') : gbItem(r.gb, 'GameBanana'));
+      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>` : !st.rows ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
+      head = t('From GameBanana and Thunderstore');
+    } else if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
       const ml = S.modList[id] || { loading: true, list: [] };
-      const item = (p) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
+      const item = (p) => tsItem(p, '');
       list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
     } else if (!src) {
@@ -2351,7 +2362,7 @@
     } else {
       const g = gbState(id);
       if (ready && !g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
-      const item = (x) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : ''))}</small></span>${pill('gb:' + x.id)}</button>`;
+      const item = (x) => gbItem(x, '');
       list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map(item).join('');
       head = t('From GameBanana. Mods are turned on when they install.');
     }
@@ -2360,7 +2371,7 @@
         ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}</div>` : ''}
         ${src ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
         <div class="tv-list">${list}</div>${src && S.library[id] ? tvModsAutoRow(id) : ''}`, 'top')}
-      ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
+      ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', modStoreName(modStoreNext(id, m))]] : []))}`;
   }
   // The game's own Update This Game's Mods Automatically, the page's last row: A switches it.
   function tvModsAutoRow(id) {
@@ -4283,7 +4294,7 @@
       case 'up': case 'down': { const before = focused(); move(name); if (focused() !== before) sfx('move'); break; }
       case 'a': activate(cur); break;
       case 'b': if (TV.sheet || TV.back.length || TV.view !== 'home') sfx('back'); back(); break;
-      case 'x': if (TV.view === 'mods') { const mm = S.mods[TV.arg]; if (mm && mm.community && mm.gamebanana) { S.modSrc[TV.arg] = (S.modSrc[TV.arg] || 'ts') === 'ts' ? 'gb' : 'ts'; sfx('move'); draw(true); } break; }
+      case 'x': if (TV.view === 'mods') { const mm = S.mods[TV.arg]; if (mm && mm !== 'loading' && modStoreChoices(TV.arg, mm).length > 1) { S.modSrc[TV.arg] = modStoreNext(TV.arg, mm); sfx('move'); draw(true); } break; }
         if (TV.view === 'shots' && cur && cur.dataset.shotI !== undefined) { TV.shot = Number(cur.dataset.shotI); shotAct('x'); break; }
         if (TV.sheet && (TV.sheet.vers || TV.sheet.game)) { sfx('back'); closeSheet(); break; }
         if (!TV.sheet) {
