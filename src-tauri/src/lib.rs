@@ -12406,15 +12406,25 @@ fn open_url(app: AppHandle, url: String) -> Res<()> {
 }
 
 /// A shortcut asking to play a game whose project added setup options since its setup: the window
-/// opens on the game with the question (turn it on, or Not now and play as it is) instead.
+/// opens on the game with the question (turn it on, or Not now and play as it is) instead. The
+/// same for its first start after the player chose to switch completely to it: the switch (saves,
+/// shortcuts, the old version uninstalled) is Play's, in the window.
 pub(crate) fn options_first(app: &AppHandle, id: &str) -> bool {
-    if new_prepare_options(&app.state::<App>(), id).is_empty() {
+    let st = app.state::<App>();
+    let switch = switch_waits(&st.lib.lock().unwrap().settings.ui, id);
+    if !switch && new_prepare_options(&st, id).is_empty() {
         return false;
     }
     *OPTIONS_ASKED.lock().unwrap() = Some(id.to_string());
     show_main(app);
     let _ = app.emit("options-new", id.to_string());
     true
+}
+
+/// The player chose to switch completely to `id` when it was installed, and it hasn't started
+/// since (the window's switch_completely: {new id: old id}).
+fn switch_waits(ui: &Value, id: &str) -> bool {
+    ui.get("switch_completely").and_then(|s| s.get(id)).and_then(Value::as_str).is_some_and(|from| !from.is_empty())
 }
 
 /// The game a shortcut wanted to play while it had new options, for a window that opened after the
@@ -13701,6 +13711,24 @@ mod second_launch_tests {
         assert!(kept_for_later(false, &launch("b")));
         assert_eq!(handled(), vec![launch("b")]);
         assert!(handled().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod switch_waits_tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_start_waits_for_the_window_when_a_switch_is_waiting() {
+        let ui = json!({ "switch_completely": { "longshot": "hookshot" } });
+        assert!(switch_waits(&ui, "longshot"));
+    }
+
+    #[test]
+    fn a_shortcut_start_with_no_switch_waiting_plays_as_before() {
+        assert!(!switch_waits(&json!({}), "longshot"));
+        assert!(!switch_waits(&json!({ "switch_completely": {} }), "longshot"));
+        assert!(!switch_waits(&json!({ "switch_completely": { "other": "hookshot" } }), "longshot"));
     }
 }
 

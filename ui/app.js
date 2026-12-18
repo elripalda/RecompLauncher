@@ -12625,7 +12625,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
-// A shortcut asked to play a game whose project added setup options: its page, then Play asks.
+// A shortcut asked to play a game whose project added setup options, or whose switch from another
+// version waits for its first start: its page, then Play (which asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);
