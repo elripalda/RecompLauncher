@@ -3956,7 +3956,7 @@ async function pickCopy(id, folder) {
   if (!p) return false;
   const path = typeof p === 'string' ? p : p.path;
   if (/\.(7z|zip|rar)$/i.test(path)) toast(t('Unpacking your copy…'));
-  try { await invoke('set_game_copy', { id, path }); } catch (e) { fail(e); return false; }
+  try { await invoke('set_game_copy', { id, path }); } catch (e) { fail(stepsSaid(String(e && e.message ? e.message : e))); return false; }
   delete S.setup[id];
   await loadSetup(id);
   toast(t('Got it. Press Play.'));
@@ -4632,7 +4632,7 @@ function setupFail(text) {
   if (wrong) return Object.assign(setupFail(wrong.rest), wrong.reason ? { head: wrong.reason } : {});
   const [head, ...printed] = String(text || '').split('\n');
   const coded = /^Its setup step stopped with code (.+?)\.(?: (.+))?$/.exec(head);
-  if (!coded) return { head: t(head), printed, step: false };
+  if (!coded) return { head: stepsSaid(head), printed, step: false };
   const said = tf('Its setup step stopped with code {code}.', { code: coded[1] });
   return { head: coded[2] ? `${said} ${t(coded[2])}` : said, printed, step: true };
 }

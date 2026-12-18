@@ -4030,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 скриншот не удалось перенести. Он всё ещё в {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "В этой папке есть и другие файлы. Создайте в ней папку только для скриншотов, например Screenshots, и выберите её.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Там находятся ваши игры. Выберите или создайте папку только для скриншотов в другом месте.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не удалось перенести. Он всё ещё в {folder}.|{n} скриншота не удалось перенести. Они всё ещё в {folder}.|{n} скриншотов не удалось перенести. Они всё ещё в {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не удалось перенести. Он всё ещё в {folder}.|{n} скриншота не удалось перенести. Они всё ещё в {folder}.|{n} скриншотов не удалось перенести. Они всё ещё в {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "Это Диск {disc}. Для этого поля нужен Диск {box}."
 }

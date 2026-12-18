@@ -1721,5 +1721,6 @@
  "How the games either side of the one in front are laid out": "Comment les jeux de chaque côté de celui à l'avant sont disposés",
  "Open|layout": "Ouvert",
  "Flat|layout": "À plat",
- "Arc|layout": "Arc"
+ "Arc|layout": "Arc",
+ "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}."
 }

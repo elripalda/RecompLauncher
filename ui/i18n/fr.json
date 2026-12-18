@@ -4029,5 +4029,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 capture d'écran n'a pas pu être déplacée. Elle est toujours dans {folder}.",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Ce dossier contient aussi d'autres choses. Créez dedans un dossier rien que pour les captures, comme Screenshots, et choisissez-le.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "C'est là que sont vos jeux. Choisissez ou créez ailleurs un dossier rien que pour les captures.",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} captures d'écran n'ont pas pu être déplacées. Elles sont toujours dans {folder}."
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} captures d'écran n'ont pas pu être déplacées. Elles sont toujours dans {folder}.",
+ "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}."
 }
