@@ -38,8 +38,10 @@ test('Play on Android starts a session for a game with save places, finished whe
 });
 
 test('a phone uses only its Android save places, and keeps its cloud copies apart', () => {
-  const spots = cloud.match(/pub fn spots_of\([^]*?\n}\n/)[0];
-  assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog_saves\(&entry, true\)/);
+  // spots_of reads the catalog and hands it to spots_in, which the Saves page calls with one copy.
+  assert.match(cloud, /pub fn spots_of\(st: &App, id: &str, g: &Installed\) -> Vec<Spot> \{\s*spots_in\(st, &crate::cached_catalog\(st\), id, g\)/);
+  const spots = cloud.match(/fn spots_in\([^]*?\n}\n/)[0];
+  assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog_saves\(entry, true\)/);
   for (const a of ['save-put', 'save-get']) assert.match(cloud, new RegExp(`"${a}"\\), \\("game", &cloud_id\\(`), a);
   assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(&app\.state::<App>\(\), id\)\)/);
   assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&app\.state::<App>\(\), &id\)/);
