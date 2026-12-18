@@ -2319,37 +2319,39 @@
     if (m === undefined) loadMods(id);
     const ready = m && m !== 'loading';
     const both = ready && m.community && m.gamebanana;
-    const left = ready ? m.installed || [] : [];
     const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? (modBusy[full] === 'in' ? (modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…')) : t('Removing…')) : have.has(full) ? t('Installed') : t('Install'))}</span>`;
-    let mine = [], list = '', head;
+    // The file icon sits under the picture, so it shows when the picture can't load.
+    const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(media(img))}" alt="">` : ''}</span>`;
+    const isGb = (x) => String(x.full).startsWith('gb:');
+    // Installed, in the order the desktop shows them: a needed mod right under the one that needs it.
+    const mine = ready ? modsInOrder(m).map((r) => {
+      const open = isGb(r.x) ? `data-gbmod="${esc(r.x.full.slice(3))}"` : `data-mod="${esc(r.x.full)}"`;
+      return `<button type="button" class="tv-item${r.by ? ' tv-mod-sub' : ''}" data-f data-key="mi:${esc(r.x.full)}" ${open}>${pic(r.x.needed ? '' : r.x.icon)}<span class="k"><span data-raw>${esc(r.x.name)}</span><small>${esc(modLine(r))}</small></span>${pill(r.x.full)}</button>`;
+    }) : [];
+    const hand = ready ? (m.others || []).map((f) => `<div class="tv-item tv-static" data-f data-key="mh:${esc(f)}">${pic('')}<span class="k"><span data-raw>${esc(f)}</span><small>${esc(t('Added by hand'))}</small></span></div>`) : [];
+    let list = '', head;
     if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
       const ml = S.modList[id] || { loading: true, list: [] };
-      const item = (p, k) => `<button type="button" class="tv-item" data-f data-key="${k}" data-mod="${esc(p.full)}">${p.icon ? `<img src="${esc(media(p.icon))}" alt="" class="sq">` : '<span class="ph sq"></span>'}<span class="k">${esc(p.name)}<small>${esc(p.owner ? tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + ' · ' + p.desc : p.desc)}</small></span>${pill(p.full)}</button>`;
-      mine = ((ready && m.installed) || []).filter((x) => !String(x.full).startsWith('gb:')).map((x) => item({ full: x.full, name: x.name, owner: '', desc: tf('Version {v}', { v: x.version }) + (x.dep ? ' · ' + t('another mod needs it') : ''), icon: (ml.list.find((p) => p.full === x.full) || {}).icon }, 'mi:' + x.full));
-      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map((p) => item(p, 'mo:' + p.full)).join('');
+      const item = (p) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
+      list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
     } else if (!src) {
       const none = m === null ? t('This game doesn\'t take mods from the launcher.') : t('Loading the mods…');
-      list = left.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
+      list = mine.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
       head = '';
     } else {
       const g = gbState(id);
       if (ready && !g.mods.length && !g.loading && !g.error && !g.tried) { g.tried = true; gbLoad(id); }
-      const item = (x, k) => `<button type="button" class="tv-item" data-f data-key="${k}" data-gbmod="${x.id}">${x.image ? `<img src="${esc(media(x.image))}" alt="" class="wide">` : '<span class="ph wide"></span>'}<span class="k">${esc(x.name)}<small>${esc(x.author ? tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : '') : x.version || '')}</small></span>${pill('gb:' + x.id)}</button>`;
-      mine = ((ready && m.installed) || []).filter((x) => String(x.full).startsWith('gb:')).map((x) => item({ id: x.full.slice(3), name: x.name, image: (g.mods.find((y) => 'gb:' + y.id === x.full) || {}).image, version: tf('Version {v}', { v: x.version }) }, 'gi:' + x.full));
-      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map((x) => item(x, 'go:' + x.id)).join('');
+      const item = (x) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : ''))}</small></span>${pill('gb:' + x.id)}</button>`;
+      list = g.error ? `<p class="tv-empty">${esc(t(g.error))}</p>` : !g.mods.length ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : g.mods.filter((x) => !have.has('gb:' + x.id)).slice(0, 30).map(item).join('');
       head = t('From GameBanana. Mods are turned on when they install.');
     }
-    // Mods left from a store the game no longer names: they can still come out.
-    const isGb = (x) => String(x.full).startsWith('gb:');
-    const stray = both ? [] : left.filter((x) => (isGb(x) ? 'gb' : 'ts') !== src);
-    mine = mine.concat(stray.map((x) => `<button type="button" class="tv-item" data-f data-key="ml:${esc(x.full)}" ${isGb(x) ? `data-gbmod="${esc(x.full.slice(3))}"` : `data-mod="${esc(x.full)}"`}><span class="ph sq"></span><span class="k">${esc(x.name)}<small>${esc(tf('Version {v}', { v: x.version }))}</small></span>${pill(x.full)}</button>`));
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: mods', { name: a.name }), head)}
-        ${mine.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.join('')}</div>` : ''}
+        ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}</div>` : ''}
         ${src ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
         <div class="tv-list">${list}</div>`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
