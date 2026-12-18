@@ -675,11 +675,11 @@ fn folder_root(unpacked: &Path, starts_with: &[String]) -> Result<PathBuf, Error
     Err(Error::Msg(LAID_OUT_WRONG.into()))
 }
 
-/// Whether `dir` holds a file or folder named one of `names`, in any case.
+/// Whether `dir` holds a file or folder named one of `names`, in any case (É and é too).
 fn holds_one_of(dir: &Path, names: &[String]) -> bool {
     let entries = std::fs::read_dir(dir).into_iter().flatten().flatten();
-    let mut found = entries.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !os_extra(n));
-    found.any(|n| names.iter().any(|w| w.eq_ignore_ascii_case(&n)))
+    let mut found = entries.map(|e| e.file_name().to_string_lossy().to_string()).filter(|n| !os_extra(n)).map(|n| n.to_lowercase());
+    found.any(|n| names.iter().any(|w| w.to_lowercase() == n))
 }
 
 /// The folders right in `dir`, but the ones a Mac or Windows adds. Links are left alone, as in walk.
@@ -1534,6 +1534,15 @@ mod tests {
         install(&starting_with(&["romfs", "exefs"]), &un, &mods, &d, "Fix", 5, &[], None).unwrap();
         assert!(mods.join("Fix/RomFS/data.bin").is_file());
         assert!(!mods.join("Fix/readme.txt").exists());
+    }
+
+    #[test]
+    fn a_folder_mod_name_matches_in_any_case_beyond_ascii() {
+        let d = tmp("starts-unicode");
+        let mods = d.join("mods");
+        let un = folder_mod(&d, "Pack/ÉQUIPEMENTS/a.bin", b"x");
+        install(&starting_with(&["équipements"]), &un, &mods, &d, "Fix", 5, &[], None).unwrap();
+        assert!(mods.join("Fix/ÉQUIPEMENTS/a.bin").is_file());
     }
 
     #[test]
