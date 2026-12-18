@@ -888,22 +888,28 @@
     },
     "mods": {
       "type": "object",
-      "description": "Where players get mods for your game. Leave it out if the launcher already knows (Zelda 64: Recompiled, Banjo: Recompiled, Unleashed Recompiled, Marathon Recompiled and the Ship of Harkinian family).",
+      "description": "Where players get mods for your game, for the Mods tab on its page: the stores in 'stores', and how your game reads mods. Mods go in folders.mods when you name that folder, else where 'loader' says.",
       "properties": {
-        "thunderstore": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9._-]+$",
-          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. Needs 'data'."
+        "stores": {
+          "type": "object",
+          "description": "The mod stores your game has a page on, by name. This launcher reads thunderstore and gamebanana, and skips names it doesn't know.",
+          "properties": {
+            "thunderstore": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data', or a folder in folders.mods without 'if'."
+            },
+            "gamebanana": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
+            }
+          }
         },
         "data": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
-          "description": "Your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there."
-        },
-        "gamebanana": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
+          "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed when folders.mods has a folder without 'if'."
         },
         "loader": {
           "enum": [
@@ -911,7 +917,7 @@
             "otr",
             "hmm"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user')."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data', or a folder in folders.mods without 'if'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'). With folders.mods, mods go in that folder instead."
         },
         "user": {
           "type": "string",

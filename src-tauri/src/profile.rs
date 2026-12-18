@@ -60,6 +60,10 @@ pub struct Profile {
     /// Whether looks (ReShade filters) can be used with it, and how.
     #[serde(default)]
     pub looks: Option<crate::looks::ProfileLooks>,
+    /// Where its mods come from and how it reads them, as written: read with mods::source, so a
+    /// mistake in it costs only the Mods tab, never the whole file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mods: Option<Value>,
     /// What it needs from the PC, by system (sysneeds.rs). Left out of the profile when it isn't
     /// given, so setups fingerprinted before it existed stay as they were.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -964,7 +968,8 @@ fn ours_for(entry: &Value, release: &str) -> Option<Value> {
     ours.get("profile").filter(|v| v.get("format").and_then(Value::as_u64) == Some(1)).cloned()
 }
 
-/// The project's file with ours filling in what it lacks entirely, one top-level part at a time.
+/// The project's file with ours filling in what it lacks entirely, one top-level part at a time, and
+/// inside `mods` one key at a time.
 fn with_ours(mut base: Value, origin: Origin, ours: &Value) -> Option<Profile> {
     let mut filled = vec![];
     if let (Some(b), Some(o)) = (base.as_object_mut(), ours.as_object()) {
@@ -977,10 +982,25 @@ fn with_ours(mut base: Value, origin: Origin, ours: &Value) -> Option<Profile> {
                 filled.push(k.clone());
             }
         }
+        fill_mods(b, o, &mut filled);
     }
     let mut p = from_value(base, origin)?;
     p.ours_parts = filled;
     Some(p)
+}
+
+/// Inside `mods`, ours fills the keys the project's own `mods` leaves out (its `stores`, mostly).
+/// Each key there stands alone; in `start` or `game` a part of ours under theirs would make a launch
+/// nobody wrote. A project whose `mods` isn't an object (null, false) said no mods: ours stays out.
+fn fill_mods(base: &mut serde_json::Map<String, Value>, ours: &serde_json::Map<String, Value>, filled: &mut Vec<String>) {
+    let (Some(Value::Object(theirs)), Some(Value::Object(mine))) = (base.get_mut("mods"), ours.get("mods")) else { return };
+    for (k, v) in mine {
+        if theirs.contains_key(k) {
+            continue;
+        }
+        theirs.insert(k.clone(), v.clone());
+        filled.push(format!("mods.{k}"));
+    }
 }
 
 fn from_value(v: Value, origin: Origin) -> Option<Profile> {
@@ -3650,11 +3670,63 @@ mod tests {
     /// the game starts, and asks for its own files, as it does without a profile.
     #[test]
     fn our_profile_can_have_only_mods() {
-        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "gamebanana": 1 } } } });
+        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
         let p = find(Path::new(""), "v2", &e).unwrap();
         assert_eq!(p.origin, Origin::Ours);
         assert!(p.start.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup());
+        assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_are_read_from_the_folders_own_file() {
+        let d = tmp("mods-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
+        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null).unwrap()).unwrap().gamebanana, 5);
+    }
+
+    #[test]
+    fn mods_are_read_from_the_catalogs_copy_of_the_release() {
+        let mut e = release_entry();
+        e["launcher"]["mods"] = serde_json::json!({ "loader": "otr", "stores": { "gamebanana": 5 } });
+        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e).unwrap()).unwrap().gamebanana, 5);
+    }
+
+    /// A project file that names its store the old way (beside its settings), and ours that names it
+    /// in `stores`: nsmbu-recomp's real `mods`.
+    fn old_store_and_ours() -> Value {
+        let mut e = release_entry();
+        e["launcher"]["mods"] = serde_json::json!({ "gamebanana": 6391, "loader": "hmm", "user": "NSMBU" });
+        e["ours"] = serde_json::json!({ "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 6391 } } } });
+        e
+    }
+
+    #[test]
+    fn our_profile_adds_the_store_the_projects_mods_leaves_out() {
+        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 6391);
+    }
+
+    #[test]
+    fn the_projects_own_mods_settings_stay_theirs() {
+        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Hmm { user: "NSMBU".into() });
+    }
+
+    #[test]
+    fn launcher_support_says_ours_gave_the_store() {
+        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        assert_eq!(p.ours_parts, ["mods.stores"]);
+    }
+
+    #[test]
+    fn a_project_that_says_no_mods_gets_none_from_ours() {
+        for no in [Value::Null, Value::Bool(false)] {
+            let mut e = old_store_and_ours();
+            e["launcher"]["mods"] = no.clone();
+            let p = find(Path::new(""), "", &e).unwrap();
+            assert_eq!(crate::mods::source(&p), None, "{no}");
+        }
     }
 
     #[test]

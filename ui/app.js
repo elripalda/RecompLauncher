@@ -3829,6 +3829,8 @@ function refreshGame() {
   // Just installed (or its setup forgotten after an update): its Easy Setup state is read again,
   // or the page shows Play and "Not found" for a game that isn't set up yet.
   if (S.library[id] && S.setup[id] === undefined) loadSetup(id);
+  // Its answer was let go (a new games list came in): asked again, or its Mods tab stays hidden.
+  if (S.mods[id] === undefined) loadMods(id);
   const tabs = gameTabs(a);
   const have = $$('.tabs-in button').map((b) => b.dataset.tab + (b.querySelector('.tab-beta') ? '+' : '')).join();
   if (have !== tabs.map(([k, , x]) => k + (x ? '+' : '')).join()) {
@@ -5267,11 +5269,17 @@ async function removeMod(id, full) {
   delete modBusy[full];
   await loadMods(id, true);
 }
+// The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or the one the player
+// picked when the game has both. '' when the game no longer names one: only its installed mods are left.
+function modStore(id, m) {
+  if (m.community && m.gamebanana) return S.modSrc[id] || 'ts';
+  return m.community ? 'ts' : m.gamebanana ? 'gb' : '';
+}
 function modsTab(a) {
   const id = a.id, m = S.mods[id], inst = S.library[id];
   if (!m || m === 'loading') return `<div class="loading" style="padding:40px">${esc(t('Loading…'))}</div>`;
   const both = !!(m.community && m.gamebanana);
-  const src = m.community && (!m.gamebanana || (S.modSrc[id] || 'ts') === 'ts') ? 'ts' : 'gb';
+  const src = modStore(id, m);
   const have = new Set((m.installed || []).map((x) => x.full));
   const busy = (full) => modBusy[full] === 'in' ? (modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…')) : t('Removing…');
   const btn = (p) => modBusy[p.full] ? `<button type="button" class="btn sm" disabled>${esc(busy(p.full))}</button>`
@@ -5286,9 +5294,9 @@ function modsTab(a) {
             + mine.filter((x) => x.dep).map((x) => `<div class="set-row"><div class="k"><b>${esc(x.name)}</b><span>${esc(tf('Version {v} · another mod needs it', { v: x.version }))}</span></div>${btn({ full: x.full })}</div>`).join('')
             + (m.others || []).map((f) => `<div class="set-row"><div class="k"><b>${esc(f)}</b><span>${esc(t('Added by hand'))}</span></div></div>`).join('')
           : `<p class="muted" style="margin:0">${esc(t('No mods yet. Pick some below.'))}</p>`}
-      ${inst ? `<p class="muted" style="margin:12px 0 0;font-size:13px">${esc(m.gamebanana && !m.community ? t('Mods from GameBanana are turned on when they install. Take one out here to turn it off.') : t('Turn mods on and off, and change their options, in the game\'s own Mods menu.'))}</p>` : ''}</div>`;
+      ${inst && src ? `<p class="muted" style="margin:12px 0 0;font-size:13px">${esc(m.gamebanana && !m.community ? t('Mods from GameBanana are turned on when they install. Take one out here to turn it off.') : t('Turn mods on and off, and change their options, in the game\'s own Mods menu.'))}</p>` : ''}</div>`;
   const pick = both ? `<div class="seg" role="radiogroup" aria-label="${esc(t('Where mods come from'))}"><button type="button" role="radio" aria-checked="${src === 'ts'}" data-act="mod-src" data-id="${esc(id)}" data-v="ts">Thunderstore</button><button type="button" role="radio" aria-checked="${src === 'gb'}" data-act="mod-src" data-id="${esc(id)}" data-v="gb">GameBanana</button></div>` : '';
-  return `<div class="stack">${yours}${pick ? `<div class="mod-src">${pick}</div>` : ''}${src === 'ts' ? tsCard(a, m, btn) : gbCard(a, m)}</div>`;
+  return `<div class="stack">${yours}${pick ? `<div class="mod-src">${pick}</div>` : ''}${src === 'ts' ? tsCard(a, m, btn) : src === 'gb' ? gbCard(a, m) : ''}</div>`;
 }
 function tsCard(a, m, btn) {
   const id = a.id, ml = S.modList[id];
@@ -6925,7 +6933,9 @@ const ENDED = {};
 async function loadCatalog(force, asked) {
   try {
     const r = await (asked || invoke('get_catalog', { force: !!force }));
+    const was = S.cat;
     S.cat = Object.assign({ apps: [], origins: [] }, r.data);
+    if (anotherList(was, S.cat)) forgetNoMods();
     S.offline = !!r.offline;
     S.listGate = '';
     S.owned = ownedHere(S.owned);
@@ -6976,6 +6986,11 @@ const approvedReleases = () => JSON.stringify(Object.keys(S.library).sort().map(
 // Whether a list is another one than the list before it. The website stamps each list it builds
 // (`updated`), so the same list asked for again keeps its stamp. A list without one counts as another.
 const anotherList = (was, now) => !was || !now || !was.updated || was.updated !== now.updated;
+// "No mods" was the answer of the list before this one: every game that had it is asked about again.
+// A game with mods keeps its answer, so an open Mods tab doesn't blink.
+function forgetNoMods() {
+  for (const id of Object.keys(S.mods)) if (S.mods[id] === null) delete S.mods[id];
+}
 T.event.listen('catalog-fresh', async () => {
   const before = approvedReleases(), was = S.cat;
   try { await loadCatalog(false); } catch (e) { return; }
