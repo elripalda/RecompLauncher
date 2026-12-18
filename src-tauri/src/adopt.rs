@@ -708,7 +708,7 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
         if !theirs.is_empty() && !repo.is_empty() && name_of(&theirs) != name_of(repo) {
             continue;
         }
-        if let Some(start) = crate::profile::find(root, "", entry).and_then(|p| p.start) {
+        if let Some(start) = crate::profile::find(root, "", entry, os).and_then(|p| p.start) {
             // The one Play starts: of a release for every system (Game.exe and game.sh), the one
             // for this system, so a native build isn't taken for a Windows one through Proton.
             // On a Mac the program can be an app (start.program names "Game.app").
@@ -1224,7 +1224,7 @@ mod tests {
         std::fs::create_dir_all(prof.join("bin")).unwrap();
         std::fs::write(prof.join("bin/game.exe"), b"MZ").unwrap();
         let entry2 = json!({ "id": "x", "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["bin/game.exe"] } } });
-        let has_start = crate::profile::find(&prof, "", &entry2).and_then(|p| p.start).is_some();
+        let has_start = crate::profile::find(&prof, "", &entry2, os).and_then(|p| p.start).is_some();
         if has_start {
             let (_, exe, fits) = check_folder(&prof, &entry2, &["Other".to_string()], os);
             assert!(fits && exe == Some(PathBuf::from("bin/game.exe")));

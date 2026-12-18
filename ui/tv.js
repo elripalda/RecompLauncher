@@ -544,7 +544,7 @@
     const a = byId(id);
     if (!a) return;
     const inst = S.library[id];
-    const steps = (a.setup_steps || []).filter(Boolean);
+    const steps = devSteps(a);
     const readme = a.setup_readme || (a.repo ? window.repoReadme(a.repo) : '');
     const head = `<h3>${esc(tf('Set up {name}', { name: a.name }))}</h3><p class="tv-sreq-p">${esc(t('This one needs a few things on your PC before it plays. Do these once, in order:'))}</p>
       ${steps.length ? `<ol class="tv-sreq-steps">${steps.map((x) => `<li dir="auto">${esc(x)}</li>`).join('')}</ol>` : `<p class="tv-sreq-p">${esc(t('Its developer\'s README has the steps.'))}</p>`}

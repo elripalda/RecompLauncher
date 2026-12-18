@@ -238,7 +238,9 @@ function based(a) { const game = basedGame(a); return game ? `<div class="based"
 // A recomp that needs things on the PC first (Python, build tools, a long build): it says so, and
 // its main button is a yellow Set Up with its developer's steps until the player says it's done.
 const WRENCH = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 8-8-1.3-1.3a4 4 0 0 1-5-5L9 2l3 3-2 2-3-3L5.3 5.7"/></svg>';
-const needsSetup = (a) => !!(a && a.setup_required);
+// Not while the launcher sets it up here (feedsCopy): the list's steps are the same for every system,
+// and the project's setup file can be for one system's build alone.
+const needsSetup = (a) => !!(a && a.setup_required) && !feedsCopy(a);
 // The developer's setup steps, shown on the game's page as a note (Play never waits for them).
 const devSteps = (a) => (needsSetup(a) && a.setup_steps ? a.setup_steps : []).filter(Boolean);
 const stepsNote = (a) => devSteps(a).length ? `<p style="margin:8px 0 0">${esc(t('This one needs a few things on your PC before it plays. Do these once, in order:'))}</p><ol class="setup-steps">${devSteps(a).map((x) => `<li dir="auto">${esc(x)}</li>`).join('')}</ol>` : '';
@@ -282,7 +284,7 @@ const copyGoneText = (id) => updateBuildDue(id) ? t('Your copy isn\'t needed: it
 // (Never on Android: a game there is an app that keeps its own files, out of the launcher's reach.)
 const feedsCopy = (a) => S.os !== 'android' && S.easy.has(a.parent || a.id);
 // Turnkey: the launcher sets it up for the player, with no setup steps on its first start.
-const turnkey = (a) => !!a && !a.soon && !needsSetup(a) && feedsCopy(a);
+const turnkey = (a) => !!a && !a.soon && feedsCopy(a);
 // A game shown as an Easy Setup game (the tile badge and game page tag, the Easy Setup filter, the
 // Ready to Play and Drop in Your Copy rows, and the sorting that puts them first; desktop and Big
 // Picture): one the launcher sets up whose setup is the project's own file or our profile turned
@@ -917,7 +919,7 @@ function hiddenModal() {
 let IDX = { key: '', cat: null, ids: new Map(), titles: new Map() };
 function index() {
   const apps = all();
-  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0);
+  const key = apps.length + '|' + Object.keys(S.library).length + '|' + Object.keys(S.builds || {}).length + '|' + (S.gameSetsV || 0) + '|' + (S.supV || 0);
   if (IDX.cat !== S.cat || IDX.key !== key) {
     // A recomp that is one game in several editions wears the edition played (games.js).
     for (const a of apps) wearEdition(a);
@@ -3954,7 +3956,8 @@ function inputCopyExts(id) {
   // manifest can have both: then a named input of role game is a second file, with types of its own.
   if (su && su.kind) return clean(su.copy_extensions || []);
   // A `game` block asks for the copy itself, and its types are worked out as before.
-  if (!su && a.launcher && a.launcher.game) return [];
+  const file = setupFileOf(a) || {};
+  if (!su && file.game) return [];
   const isCopy = (r) => ['game', 'disc'].includes(r.role || 'game') && !r.optional && !r.shared && !r.runtime;
   // Installed: only this game's inputs (a recomp of several games leaves the others inactive).
   if (su) {
@@ -3962,7 +3965,7 @@ function inputCopyExts(id) {
     if (rows.some((r) => r.file && !(r.extensions || []).length)) return [];
     return clean(rows.flatMap((r) => r.extensions || []));
   }
-  const formats = ((a.launcher && a.launcher.inputs) || []).filter(isCopy).flatMap((r) => r.formats || []);
+  const formats = (file.inputs || []).filter(isCopy).flatMap((r) => r.formats || []);
   if (formats.some((f) => f.type === 'file' && !(f.extensions || []).length)) return [];
   return clean(formats.flatMap((f) => f.extensions || []));
 }
@@ -6949,8 +6952,7 @@ async function refreshState() {
   if (st.updateFailed && !S.updateFailedShown) { S.updateFailedShown = true; setTimeout(() => updateFailedModal(st.updateFailed), 1500); }
   if (st.libraryUnread && !S.libraryUnreadShown) { S.libraryUnreadShown = true; setTimeout(() => libraryUnreadNotice(st.libraryUnread), 1500); }
   S.missing = new Set(st.missing || []);
-  // The games of recomps that carry several: asked again when what's installed changes.
-  const gk = Object.values(S.library).map((g) => g.id + '@' + g.tag).sort().join('|');
+  const gk = gameSetKey();
   if (S.gameKey !== gk) { S.gameKey = gk; await loadGameSets(); S.gameSetsV = (S.gameSetsV || 0) + 1; } else expandLib();
   for (const id of Object.keys(S.library)) byId(id);
   // The core's list of jobs is the truth: one it no longer has is over (unless it was only just
@@ -7364,7 +7366,7 @@ function saveSettings(patch, quiet) {
   // view the player picked by hand (byGame).
   if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
-  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(() => { if (!quiet) render(true); });
+  settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(renewSupport).then(() => { if (!quiet) render(true); });
   return settingsSaving;
 }
 
@@ -8530,7 +8532,7 @@ function setupReqModal(id) {
   const a = byId(id);
   if (!a) return;
   const inst = S.library[id];
-  const steps = (a.setup_steps || []).filter(Boolean);
+  const steps = devSteps(a);
   const readme = a.setup_readme || (a.repo ? repoReadme(a.repo) : '');
   // Two to a row; with an odd number the first one takes a row of its own, so none sits alone.
   const btns = [readme ? `<button type="button" class="btn" data-x="readme">${esc(t('Open the README'))}</button>` : '',
@@ -9407,6 +9409,7 @@ function resetModal(what) {
     try {
       S.settings = await invoke('reset_settings', { what });
       if (setup) return location.reload();
+      await renewSupport();
       toast(t('Settings are back to how they started.'));
       render(true);
     } catch (e) { fail(e); }
@@ -9533,22 +9536,33 @@ async function keepOut(id) {
 window.keepOut = keepOut;
 
 // The installed copy each answer is read from: an update, another version or build, a move, its
-// drive gone or back and an uninstall all change it, whichever way the change arrived.
+// drive gone or back and an uninstall all change it, whichever way the change arrived. The build is
+// in it by its system too (the Windows one through Proton): a setup file can be for that one alone.
 function copyKeys() {
   const missing = S.missing || new Set();
   const own = Object.values(S.library || {}).filter((g) => g && !g._sub);
-  return Object.fromEntries(own.map((g) => [g.id, `${g.path}@${g.tag}@${g.updated_at || 0}@${missing.has(g.id)}`]));
+  return Object.fromEntries(own.map((g) => [g.id, `${g.path}@${g.tag}@${g.updated_at || 0}@${missing.has(g.id)}@${g.proton ? 'windows' : ''}`]));
+}
+// The games of recomps that carry several are asked again when this changes: what's installed, and
+// which build of it (the file that lists them can be one build's alone).
+function gameSetKey() {
+  return Object.values(S.library).map((g) => `${g.id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`).sort().join('|');
 }
 // Launcher Support for every game (game_support), the core's one answer the window shows: whose
-// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll).
+// setup it is, what it sets up, and whether Install sets the copy up (S.easyAll). Every read after
+// the first comes with a newer list or the Proton switch: the player's copies are matched again
+// then, as they're matched by the same files, which can change without changing this answer (the
+// disc IDs a file takes).
 async function loadEasy(quiet) {
   const n = askSupport();
   S.supAskedAll = n;
   const at = copyKeys();
+  S.supProton = !!S.settings.proton;
   let found = null;
   try { found = (await invoke('game_support')) || {}; } catch (e) { /* nothing known */ }
   // A newer read of every game is under way: its answer is the one that counts.
   if (S.supAskedAll !== n) return;
+  const again = !!S.supAt;
   if (found) {
     const ids = Object.keys(Object.assign({}, S.sup, S.supAt, found, at));
     keepSupport(ids.filter((id) => (S.supAsked[id] || 0) < n), found, at);
@@ -9558,6 +9572,7 @@ async function loadEasy(quiet) {
     S.supAt = {};
     keepSupport([], {}, at);
   }
+  if (again) renewOwned();
   // A copy that changed while this was read.
   await renewSupport();
   if (!quiet) render(true);
@@ -9565,8 +9580,14 @@ async function loadEasy(quiet) {
 // The same answers again, only for the games whose installed copy isn't the one theirs was read
 // from (one uninstalled goes back to the catalog's). Every refreshState comes through here, and
 // with nothing changed the core isn't asked. Before the first loadEasy there's nothing to renew.
+// The Proton switch changes the build the games not installed would get, so it asks for every game.
 async function renewSupport() {
   if (!S.supAt) return;
+  if (S.supProton !== !!S.settings.proton) {
+    // The build a game not installed would get changed, and with it the file its copy is matched by.
+    await loadEasy(true);
+    return;
+  }
   const at = copyKeys();
   const changed = Object.keys(Object.assign({}, S.supAt, at)).filter((id) => S.supAt[id] !== at[id]);
   if (!changed.length) return;
@@ -9577,7 +9598,11 @@ async function renewSupport() {
   // read asked for is that read's to answer (Check Again reads the same copy again).
   const now = copyKeys();
   const newest = (id) => S.supAsked[id] === n && (S.supAskedAll || 0) < n;
+  const was = S.easyAll;
   keepSupport(changed.filter((id) => now[id] === at[id] && newest(id)), found, at);
+  // The player's copies are matched by the setup file, which can change with the build even when
+  // both builds have Easy Setup.
+  if (changed.some((id) => was.has(id) || S.easyAll.has(id))) renewOwned();
 }
 // Numbers each support read, and marks it as the newest for these games: an older answer that
 // comes back later doesn't undo a newer one.
@@ -9595,6 +9620,7 @@ function keepSupport(ids, found, at) {
   const easy = (x) => !!(x && x.easy);
   const stale = new Set(ids.filter((id) => was[id] !== at[id] || easy(sup[id]) !== easy(found[id])));
   for (const id of Object.keys(S.setup)) if (stale.has(parentId(id))) forgetSetup(id);
+  S.supV = (S.supV || 0) + 1;
   S.sup = Object.assign({}, sup);
   S.supAt = Object.assign({}, was);
   for (const id of ids) {
@@ -9603,6 +9629,11 @@ function keepSupport(ids, found, at) {
   }
   S.easyAll = new Set(Object.keys(S.sup).filter((id) => S.sup[id] && S.sup[id].easy));
   applyEasySkip();
+}
+// The player's copies looked through again: they're matched by the same setup files. It can take a
+// while, so nothing waits for it.
+function renewOwned() {
+  loadOwned().then(() => { render(true); if (window.tvRefresh) window.tvRefresh(); });
 }
 async function loadOwned() {
   try { S.owned = await invoke('rom_matches'); S.ownedOk = true; } catch (e) { S.owned = {}; S.ownedOk = false; }

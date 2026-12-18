@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const games = fs.readFileSync(path.join(__dirname, '../ui/games.js'), 'utf8');
+const setupFileOf = games.match(/^const setupFileOf = .*$/m)[0];
 const fn = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
 
 // The copy picker for one game: `setup` is its installed setup, `entry` its catalog entry.
@@ -17,7 +19,7 @@ function pickerFor({ setup = null, entry = {} } = {}) {
     extsFor: (origin) => (origin === 'NES' ? ['nes'] : null),
     originName: (o) => o, tf: (s) => s, ROM_EXTS: { n64: [], disc: [] },
   });
-  vm.runInContext(fn('inputCopyExts') + fn('copyPickOpts'), c);
+  vm.runInContext(setupFileOf + fn('inputCopyExts') + fn('copyPickOpts'), c);
   return c.copyPickOpts('g');
 }
 
