@@ -6231,8 +6231,11 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     let done_before = DoneBefore::note(pr, install);
     let started = spawn_just_written(&mut c);
     // The system's own words, for the log: for a block by Windows the window gets only its code.
+    // The program's name only, not its folder: the log can go out with a report, and a path can
+    // carry the player's account name.
     if let Err(e) = &started {
-        trail::note(format!("Setup step didn't start ({}): {e}", exe.display()));
+        let program = exe.file_name().unwrap_or(exe.as_os_str()).to_string_lossy();
+        trail::note(format!("Setup step didn't start ({program}): {e}"));
     }
     let mut child = started.map_err(|e| setup_spawn_error(&e, &exe))?;
     // Started: from here it can write over the last build. (Not before: a step Windows Security
