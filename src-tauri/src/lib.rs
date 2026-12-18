@@ -192,6 +192,13 @@ fn is_blocked(e: &std::io::Error) -> bool {
     matches!(e.raw_os_error(), Some(225) | Some(226))
 }
 
+/// Smart App Control (or a work or school app control policy) stopped a program because it isn't
+/// signed: ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION (4551), or 4556 from an app control policy.
+/// Windows has no list of allowed programs for it: the player can only turn it off.
+fn is_unsigned_block(e: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(e.raw_os_error(), Some(4551) | Some(4556))
+}
+
 /// The message for a file Windows Security blocked. It starts with BLOCKED| and the file's name, so
 /// the window can explain it properly.
 pub(crate) fn defender_msg(e: std::io::Error, what: &str) -> Error {
@@ -3772,8 +3779,10 @@ fn wrapper_error(e: &std::io::Error, cmd: &std::process::Command) -> Error {
     if e.kind() == std::io::ErrorKind::NotFound && !wrapper_found(cmd) {
         return Error::Msg(format!("WRAPPER_MISSING|{wrapper}"));
     }
+    if is_unsigned_block(e) {
+        return Error::Msg(format!("WRAPPER_UNSIGNED|{wrapper}"));
+    }
     match e.raw_os_error() {
-        Some(4551) | Some(4556) if cfg!(windows) => Error::Msg(format!("WRAPPER_UNSIGNED|{wrapper}")),
         Some(1455) if cfg!(windows) => Error::Msg(format!("WRAPPER_MEMORY|{wrapper}")),
         Some(5) if cfg!(windows) => Error::Msg(format!("WRAPPER_DENIED|{wrapper}")),
         _ => Error::Msg(format!("WRAPPER_FAILED|{wrapper}|{e}")),
@@ -4342,9 +4351,7 @@ fn start_game_with_monitor_context(
         } else if ext == "py" && e.kind() == std::io::ErrorKind::NotFound {
             // A Python game, and Python isn't on this PC (Windows' py launcher comes with it).
             Error::Msg(format!("{shown} is a Python program, and Python 3 isn't on this PC. Install it from python.org (on Windows, tick \"Add python.exe to PATH\" in its installer), then press Play again."))
-        } else if matches!(e.raw_os_error(), Some(4551) | Some(4556)) && cfg!(windows) {
-            // ERROR_SYSTEM_INTEGRITY_POLICY_VIOLATION: Smart App Control (or a work or school
-            // policy) blocks programs that aren't signed. It has no list of allowed programs.
+        } else if is_unsigned_block(&e) {
             Error::Msg(format!("Smart App Control blocked {shown}, because the program isn't signed. Windows can't allow one game at a time: to play it, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it."))
         } else if e.raw_os_error() == Some(1455) && cfg!(windows) {
             // ERROR_COMMITMENT_LIMIT: memory and the page file together are full.
@@ -6015,6 +6022,20 @@ fn spawn_just_written(c: &mut std::process::Command) -> std::io::Result<std::pro
     c.spawn()
 }
 
+/// Why a recomp's setup program didn't start, as the setup window says it. A block by Windows is
+/// named as one: every copy of the game would fail the same, so the window doesn't send the
+/// player off to try another (setupFail in app.js reads these sentences).
+fn setup_spawn_error(e: &std::io::Error, exe: &Path) -> String {
+    if is_blocked(e) {
+        return "Windows Security stopped its setup program.".to_string();
+    }
+    if is_unsigned_block(e) {
+        let program = exe.file_name().unwrap_or(exe.as_os_str()).to_string_lossy();
+        return format!("Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.");
+    }
+    format!("Couldn't run its setup program: {e}")
+}
+
 /// Whether a process is left in a process group: the setup step's (process_group(0) made the
 /// step's id the group's), after the step itself ended.
 #[cfg(unix)]
@@ -6196,7 +6217,7 @@ fn run_prepare_idle(pr: &profile::Prepare, install: &Path, copy: Option<&Path>, 
     die_with_launcher(&mut c);
     // The last build's `done` files as they are now: only ones written again count as this run's.
     let done_before = DoneBefore::note(pr, install);
-    let mut child = spawn_just_written(&mut c).map_err(|e| if is_blocked(&e) { "Windows Security stopped its setup program.".to_string() } else { format!("Couldn't run its setup program: {e}") })?;
+    let mut child = spawn_just_written(&mut c).map_err(|e| setup_spawn_error(&e, &exe))?;
     // Started: from here it can write over the last build. (Not before: a step Windows Security
     // blocked never ran.)
     writing();
@@ -17660,6 +17681,34 @@ mod prepare_env_tests {
             std::fs::set_permissions(dir.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         profile::Prepare { program: vec![name.into()], ..Default::default() }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_setup_program_smart_app_control_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(4551);
+        let said = setup_spawn_error(&blocked, Path::new(r"C:\Games\Fable III\prepare.exe"));
+        assert!(said.starts_with("Smart App Control blocked prepare.exe, this game's setup program, because it isn't signed."), "{said}");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_setup_program_an_app_control_policy_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(4556);
+        let said = setup_spawn_error(&blocked, Path::new(r"C:\Games\Fable III\prepare.exe"));
+        assert!(said.starts_with("Smart App Control blocked prepare.exe, this game's setup program, because it isn't signed."), "{said}");
+    }
+
+    #[test]
+    fn a_setup_program_windows_security_blocked_is_named() {
+        let blocked = std::io::Error::from_raw_os_error(225);
+        assert_eq!(setup_spawn_error(&blocked, Path::new("prepare.exe")), "Windows Security stopped its setup program.");
+    }
+
+    #[test]
+    fn a_setup_program_that_does_not_start_otherwise_gives_the_system_words() {
+        let other = std::io::Error::new(std::io::ErrorKind::Other, "no");
+        assert_eq!(setup_spawn_error(&other, Path::new("prepare.exe")), "Couldn't run its setup program: no");
     }
 
     #[test]
