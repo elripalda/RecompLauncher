@@ -10220,19 +10220,21 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<Str
     Ok(also)
 }
 
-/// One mod's files out of the game. Files a mod in `left` also uses stay. An error when one of a
-/// Thunderstore mod's files is still there afterwards (in use, say).
+/// One mod's files out of the game. Files a mod in `left` also uses stay. An error when one of its
+/// files is still there afterwards (in use, say).
 fn take_out_mod(st: &App, id: &str, r: &mods::ModRec, left: &[mods::ModRec]) -> Res<()> {
     let others = mods::used_by_others(left, &r.full, &r.place);
     let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
     let (loader, dir) = mod_home(st, id, r, &g.path)?;
-    // GameBanana mods never need another mod, so nothing comes out after them.
-    if let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
-        gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
-        return Ok(());
-    }
-    let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
-    if !mods::remove(&dir, &mine) {
+    let gb = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok());
+    let all_out = match gb {
+        Some(mid) => gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others),
+        None => {
+            let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
+            mods::remove(&dir, &mine)
+        }
+    };
+    if !all_out {
         return Err(Error::Msg("A file in its folder is in use. Close the game and anything that has its folder open, then try again.".into()));
     }
     Ok(())

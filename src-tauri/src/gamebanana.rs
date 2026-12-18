@@ -578,16 +578,19 @@ fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result
 }
 
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
-/// go. `keep` is what other mods use: those files stay.
-pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) {
-    for f in files.iter().filter(|f| !crate::mods::has(keep, f)) {
-        if let Some(d) = f.strip_prefix("dir:") {
-            if !d.is_empty() && !d.contains(['/', '\\']) && d != "." && d != ".." {
-                let _ = std::fs::remove_dir_all(mods.join(d));
-            }
-        } else if !f.is_empty() && !f.contains(['/', '\\']) && f != "." && f != ".." {
-            let _ = std::fs::remove_file(mods.join(f));
-        }
+/// go. `keep` is what other mods use: those files stay. False when one of its files or folders is
+/// still there afterwards (in use, say), so its record stays and it can be taken out again.
+pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, files: &[String], keep: &[String]) -> bool {
+    let plain = |n: &str| !n.is_empty() && !n.contains(['/', '\\']) && n != "." && n != "..";
+    // Each of its own entries, as the name in `mods` and whether it's a folder.
+    let ours: Vec<(&str, bool)> = files
+        .iter()
+        .filter(|f| !crate::mods::has(keep, f))
+        .map(|f| f.strip_prefix("dir:").map_or((f.as_str(), false), |d| (d, true)))
+        .filter(|(n, _)| plain(n))
+        .collect();
+    for (n, dir) in &ours {
+        let _ = if *dir { std::fs::remove_dir_all(mods.join(n)) } else { std::fs::remove_file(mods.join(n)) };
     }
     if let Some(Loader::Hmm { user }) = loader {
         let _g = DB_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -595,6 +598,7 @@ pub fn remove(loader: Option<&Loader>, mods: &Path, exe_dir: &Path, id: u64, fil
             let _ = hmm_disable(&db, &format!("rl_gb_{id}_"));
         }
     }
+    ours.iter().all(|(n, _)| !mods.join(n).exists())
 }
 
 /// ModsDB.ini is read, changed and written whole: one change at a time.
@@ -922,6 +926,22 @@ mod tests {
         remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]);
         assert!(!d.join("mods/Cool").exists());
         assert!(d.join("mods/shared.bin").is_file());
+    }
+
+    #[test]
+    fn remove_says_when_every_file_is_out_and_a_kept_one_doesnt_count() {
+        let d = tmp("all-out");
+        std::fs::create_dir_all(d.join("mods/Cool")).unwrap();
+        std::fs::write(d.join("mods/shared.bin"), b"x").unwrap();
+        assert!(remove(None, &d.join("mods"), &d, 1, &["dir:Cool".into(), "shared.bin".into()], &["shared.bin".into()]));
+    }
+
+    #[test]
+    fn remove_says_when_a_file_stays() {
+        let d = tmp("stays");
+        // A folder where the record names a file: removing it as a file fails, so it stays.
+        std::fs::create_dir_all(d.join("mods/busy.pak/x")).unwrap();
+        assert!(!remove(None, &d.join("mods"), &d, 1, &["busy.pak".into()], &[]));
     }
 
     #[test]
