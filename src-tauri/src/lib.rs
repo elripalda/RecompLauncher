@@ -7829,7 +7829,14 @@ fn unpack_copy(st: &App, need: &profile::GameCopy, i: &inputs::Input, file: &Pat
 /// beside the .nup it takes), or another disc of the set, is never the one.
 fn copy_in(need: &profile::GameCopy, i: &inputs::Input, dir: &Path) -> Option<PathBuf> {
     if !need.check.mac_bundle_ids.is_empty() {
-        let mut apps = std::fs::read_dir(dir).ok()?.flatten().map(|entry| entry.path())
+        // Game.app.zip unpacks to a folder named Game.app: when that is already the app, it's
+        // the copy, and nothing is unpacked into it.
+        if macos::is_bundle(dir) && profile::check_copy(need, dir).is_ok() {
+            return Some(dir.to_path_buf());
+        }
+        // Only a folder read to the end rules out a second matching app.
+        let entries = std::fs::read_dir(dir).ok()?.collect::<Result<Vec<_>, _>>().ok()?;
+        let mut apps = entries.iter().map(|entry| entry.path())
             .filter(|path| macos::is_bundle(path) && profile::check_copy(need, path).is_ok());
         let app = apps.next()?;
         return apps.next().is_none().then_some(app);
@@ -15231,6 +15238,17 @@ mod tests {
         let g = Installed { path: game, ..Default::default() };
         let error = super::take_pick(&st, &p, p.main_input().unwrap(), &g, app).unwrap_err();
         assert_eq!(error, "That Mac app is a different game.");
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn an_unpacked_mac_app_is_its_own_copy() {
+        let (d, _) = take_pick_dir("mac-unpacked");
+        let app = d.join("Game.app");
+        write_mac_game(&app, "com.example.macgame");
+        let p = mac_game_profile();
+        let i = p.main_input().unwrap();
+        assert_eq!(super::copy_in(&i.as_copy(), i, &app), Some(app.clone()));
         std::fs::remove_dir_all(d).unwrap();
     }
 
