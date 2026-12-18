@@ -413,11 +413,13 @@ pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
 }
 
 /// The installed mods whose package needs `full`, by the store's list. None when an installed mod
-/// isn't on that list: then who needs it can't be known, and the record stays as it is (kept).
+/// isn't on that list at the version installed (the list says what its newest version needs):
+/// then who needs it can't be known, and the record stays as it is (kept).
 fn needers(list: &[ModRec], full: &str, all: &[Pkg]) -> Option<Vec<String>> {
     // GameBanana mods never need a Thunderstore one.
     let others = list.iter().filter(|m| m.full != full && !m.full.starts_with("gb:"));
-    let pkgs: Option<Vec<&Pkg>> = others.map(|m| all.iter().find(|p| p.full == m.full)).collect();
+    let listed = |m: &ModRec| all.iter().find(|p| p.full == m.full && p.version == m.version);
+    let pkgs: Option<Vec<&Pkg>> = others.map(listed).collect();
     let needs_it = pkgs?.into_iter().filter(|p| p.deps.iter().any(|d| d == full));
     Some(needs_it.map(|p| p.full.clone()).collect())
 }
@@ -744,6 +746,15 @@ mod tests {
         link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
         assert!(list[1].needed_by.is_empty());
     }
+    #[test]
+    fn an_old_record_stays_kept_when_the_store_lists_a_newer_version_of_an_installed_mod() {
+        let mut list = old_lib_then_c_other();
+        // A-Cool 1 is installed; the store has A-Cool 2, which no longer needs B-Lib.
+        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        assert!(list[1].needed_by.is_empty());
+    }
+
 
     #[test]
     fn removing_one_of_two_mods_that_need_the_same_one_keeps_it() {
