@@ -380,3 +380,23 @@ test('a status read before an update came in doesn\'t count after it', async () 
   await settle();
   assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
 });
+
+test('a setting changed while an update came in keeps the new copy\'s status', async () => {
+  const l = await launcher({ disk: { odyssey: installedCopy() } });
+  Object.assign(l.c, { $: () => null, fail: () => {}, showTab: () => {} });
+  l.run(fn('setGameSetting'));
+  const held = holdCore(l, 'game_setup');
+  const setting = l.run('setGameSetting("odyssey", "fps", 1)');
+  await settle();
+  await l.finishInstall('odyssey', changed(installedCopy({ setup: SET_UP }), { tag: 'v2', updated_at: 20 }));
+  const old = held.shift();
+  const answerTheRest = async () => { while (held.length) { held.shift()(); await settle(); } };
+  await answerTheRest();
+  old(NEEDS_COPY);
+  // The old read doesn't count: whoever waited on it gets a fresh one.
+  await settle();
+  await answerTheRest();
+  await setting;
+  await settle();
+  assert.deepEqual(l.c.S.setup.odyssey, SET_UP);
+});

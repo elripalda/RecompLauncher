@@ -2942,7 +2942,7 @@
     // A game in several editions asks which one the player has first, as the desktop's window does.
     const ed = editionsFor(id);
     if (ed && !shownEditionId(ed.rid, ed.lead)) return tvEdition(id, ed, false);
-    if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
+    if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
     const su = S.setup[id];
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
@@ -2980,7 +2980,11 @@
     if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)])) return tvSetup(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
     let su = S.setup[id];
-    if (su === undefined || su === 'loading') { try { su = S.setup[id] = await invoke('game_setup', { id }); } catch (e) { return fail(e); } }
+    if (su === undefined || su === 'loading') {
+      await loadSetup(id);
+      su = S.setup[id];
+      if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
+    }
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
     const answers = {};
     for (const o of newPrepOpts(su)) {
@@ -3246,7 +3250,8 @@
       if (ev.step === 'done') {
         TS.result = ev;
         const sid = TS.id;
-        invoke('game_setup', { id: sid }).then((x) => { S.setup[sid] = x; }).catch(() => {}).finally(() => {
+        forgetSetup(sid);
+        loadSetup(sid).catch(() => {}).finally(() => {
           if (TS.id !== sid) return;
           TS.stage = 'ready';
           sfx('select'); tsDraw();

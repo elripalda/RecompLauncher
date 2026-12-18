@@ -3789,9 +3789,10 @@ function moveTabPill() {
 }
 
 // ---------- setting a recomp up: the player's copy and the game's own settings ----------
-// One read at a time for each game: a second caller waits for the read under way, so whoever waits
-// finds the answer in.
-const SETUP_READS = {}, SETUP_READ_NO = {};
+// The only place the window reads Easy Setup's status (game_setup). One read at a time for each
+// game: a second caller waits for the read under way, so whoever waits finds the answer in. A read
+// that fails leaves null, and its error in SETUP_ERRORS for a caller that shows it.
+const SETUP_READS = {}, SETUP_READ_NO = {}, SETUP_ERRORS = {};
 function loadSetup(id) {
   if (S.setup[id] !== 'loading' || !SETUP_READS[id]) SETUP_READS[id] = readSetup(id);
   return SETUP_READS[id];
@@ -3809,11 +3810,13 @@ async function readSetup(id) {
   const n = (SETUP_READ_NO[id] || 0) + 1;
   SETUP_READ_NO[id] = n;
   S.setup[id] = 'loading';
-  let found = null;
-  try { found = await invoke('game_setup', { id }); } catch (e) { /* not known */ }
+  let found = null, error = null;
+  try { found = await invoke('game_setup', { id }); } catch (e) { error = e; }
   // A newer read started, or the copy changed meanwhile: whoever waits gets the newer answer.
   if (SETUP_READ_NO[id] !== n) return SETUP_READS[id] || loadSetup(id);
   S.setup[id] = found;
+  if (error) SETUP_ERRORS[id] = error;
+  else delete SETUP_ERRORS[id];
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
@@ -4105,7 +4108,7 @@ async function setupModal(id) {
   const ed = editionsFor(id);
   if (ed && !shownEditionId(ed.rid, ed.lead)) return editionPage(id, ed, false);
   closeEditionPage();
-  if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
+  if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
   const su = S.setup[id];
   if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
   closeSetup(true);
@@ -4329,7 +4332,9 @@ async function askNewOpts(id) {
   if (!S.easy.has(id)) return false;
   let su = S.setup[id];
   if (su === undefined || su === 'loading') {
-    try { su = S.setup[id] = await invoke('game_setup', { id }); } catch (e) { return false; }
+    await loadSetup(id);
+    su = S.setup[id];
+    if (SETUP_ERRORS[id]) return false;
   }
   // A new build is due anyway: the update window asks about them with it.
   if (updateBuildDue(id)) return false;
@@ -4588,7 +4593,8 @@ async function toggleRebuildAfterUpdate(id) {
 }
 const SU_ORDER = ['read', 'verify', 'extras', 'setup', 'done'];
 async function onSetupFinished(id, watching) {
-  try { S.setup[id] = await invoke('game_setup', { id }); } catch (_) {}
+  forgetSetup(id);
+  await loadSetup(id);
   const a = byId(id) || { name: (S.library[id] || {}).name || id };
   const curSaved = saved();
   const curOk = (S.settings.ui || {}).setup_ok || {};
@@ -4613,7 +4619,8 @@ async function onSetupFinished(id, watching) {
 // The copy's in: the game's update next, when it needs one, then ready.
 async function suAfterCopy() {
   const id = SU.id;
-  try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { /* keeps the one it has */ }
+  forgetSetup(id);
+  await loadSetup(id);
   if (!SU.el || SU.id !== id) return;
   SU.stage = 'ready';
   suDraw();
@@ -5075,8 +5082,7 @@ document.addEventListener('keydown', (e) => {
 async function setGameSetting(id, k, i) {
   try { await invoke('set_game_setting', { id, setting: k, choice: Number(i) }); } catch (e) { return fail(e); }
   forgetSetup(id);
-  S.setup[id] = 'loading';
-  try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; }
+  await loadSetup(id);
   if (S.view === 'game' && S.arg === id && $('#g-body')) showTab(S.tab); else render(true);
   if (window.tvRefresh) window.tvRefresh();
 }
@@ -7917,7 +7923,7 @@ async function setEasySkip(id, on) {
     else skip.delete(id);
     await saveUi({ easy_skip: [...skip] }, true);
   }
-  if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
+  if (S.setup[id] !== undefined) { forgetSetup(id); await loadSetup(id); }
 }
 // A recomp that carries several games: who sets it up decides what Play sends and what its games
 // say (the core's `own`), so their list is asked again.
@@ -7978,7 +7984,7 @@ async function chooseProgram(id) {
   if (easyOn) await setEasySkip(id, true);
   else await packRoadChanged(id);
   // The setup info says whether Play starts the pick as it is.
-  if (S.setup[id] !== undefined) S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
+  if (S.setup[id] !== undefined) { forgetSetup(id); await loadSetup(id); }
   return true;
 }
 // The same menu wherever a game is: its "…" button, or a right-click on its tile. It holds what no
@@ -8532,7 +8538,8 @@ async function playGame2(id, program) {
       const rebuild = /^NEED_REBUILD\|/.test(String(err && err.message ? err.message : err));
       // An update did that: the update window, not Easy Setup (its status may not have been read yet).
       if (rebuild) {
-        try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { /* Easy Setup below, as before */ }
+        forgetSetup(id);
+        await loadSetup(id);
         if (updateBuildDue(id)) return updateBuildModal(id);
       }
       if (rebuild) S.setupNote = { id, text: t('This game\'s setup changed since you built it. Pick your copy and it\'s built again.') };
@@ -9818,7 +9825,7 @@ async function crashModal(p) {
   // GLXBadFBConfig: X refused the OpenGL context the game asked for (on Linux).
   const gl = /failed to initiali[sz]e opengl|opengl loader|(?:couldn't|could not|unable to|failed to) create (?:an? )?(?:opengl|gl) context|wglCreateContext failed|GLXBadFBConfig/i.test(said);
   let su = S.setup[p.id] && S.setup[p.id] !== 'loading' ? S.setup[p.id] : null;
-  if (gl && !su) { try { su = await invoke('game_setup', { id: p.id }); } catch (e) { /* none */ } }
+  if (gl && !su) { await loadSetup(p.id); su = S.setup[p.id] || null; }
   const glSetting = gl && su && (su.settings || []).find((o) => /renderer|graphics api|output|backend/i.test(o.label) && o.choices.length > 1);
   // The graphics driver stopped answering while it drew (a driver reset): DXGI device removed/hung,
   // or Vulkan's device lost, by its own name, the C++ wrapper's (ErrorDeviceLost), in a Vulkan line,
@@ -10988,7 +10995,8 @@ async function act(el, e) {
     case 'forget-program':
       try {
         await forgetProgram(id);
-        S.setup[id] = await invoke('game_setup', { id }).catch(() => null);
+        forgetSetup(id);
+        await loadSetup(id);
         toast(t('The launcher starts it its own way again.'));
         render(true);
       } catch (err) { fail(err); }

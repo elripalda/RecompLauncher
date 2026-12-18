@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { setupReads } = require('./steps-context.cjs');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tvSrc = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
@@ -87,7 +88,7 @@ test('onSetupFinished auto-adds to library and sets setup_ok', async () => {
   });
   c.window = c;
   const fnOnFinished = appSrc.match(/async function onSetupFinished\(id, watching\) \{[^]*?\n\}/)[0];
-  vm.runInContext(fnOnFinished, c);
+  vm.runInContext(`${fnOnFinished}\n${setupReads()}`, c);
 
   await c.onSetupFinished('test-game');
   assert.ok(savedUi);
