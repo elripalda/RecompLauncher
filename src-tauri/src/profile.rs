@@ -938,7 +938,7 @@ pub fn find_for(g: &crate::library::Installed, entry: &Value) -> Option<Profile>
         kept["launcher_for"] = Value::Null;
     }
     if let Some(o) = ours {
-        kept["ours"] = o.clone();
+        kept["ours"] = with_current_mods(o, entry);
     }
     find(&g.path, &g.tag, &kept, build_os)
 }
@@ -990,7 +990,7 @@ fn find_as_written(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) ->
     let mods_only = if ours.is_none() { ours_mods(entry) } else { None };
     match (project_file(game_dir, tag, entry, build_os), ours, mods_only) {
         (Some((base, origin)), Some(ours), _) => with_ours(base, origin, &ours),
-        (Some((base, origin)), None, Some(m)) => with_ours(base, origin, &m),
+        (Some((base, origin)), None, Some(m)) => with_ours_mods(base, origin, &m),
         (Some((base, origin)), None, None) => from_value(base, origin),
         (None, Some(ours), _) => from_value(ours, Origin::Ours),
         (None, None, Some(m)) => mods_part(m),
@@ -1010,6 +1010,52 @@ fn ours_mods(entry: &Value) -> Option<Value> {
         out["folders"] = serde_json::json!({ "mods": place });
     }
     Some(out)
+}
+
+/// Ours' mods parts (`ours_mods`) on a release's own file, for a release ours isn't pinned to. A file
+/// with `mods` of its own keeps it, and gets only the keys inside it that it leaves out (fill_mods):
+/// its loader decides where mods go, so ours' folder stays out, and `"mods": false` keeps all of ours
+/// out. A file with no `mods` gets ours' `mods` and its folder, as one.
+fn with_ours_mods(mut base: Value, origin: Origin, m: &Value) -> Option<Profile> {
+    let mut filled = vec![];
+    if let (Some(b), Some(o)) = (base.as_object_mut(), m.as_object()) {
+        if b.contains_key("mods") {
+            fill_mods(b, o, &mut filled);
+        } else {
+            add_mods(b, o, &mut filled);
+        }
+    }
+    let mut p = from_value(base, origin)?;
+    p.ours_parts = filled;
+    Some(p)
+}
+
+/// Ours' `mods` into a file that has none, with ours' mods folder in its `folders`, beside the ones
+/// it names. A mods folder the file names itself stays.
+fn add_mods(base: &mut serde_json::Map<String, Value>, ours: &serde_json::Map<String, Value>, filled: &mut Vec<String>) {
+    let Some(mods) = ours.get("mods") else { return };
+    base.insert("mods".into(), mods.clone());
+    filled.push("mods".into());
+    let Some(place) = ours.get("folders").and_then(|f| f.get("mods")) else { return };
+    let folders = base.entry("folders").or_insert_with(|| serde_json::json!({}));
+    let Some(folders) = folders.as_object_mut().filter(|f| !f.contains_key("mods")) else { return };
+    folders.insert("mods".into(), place.clone());
+    filled.push("folders.mods".into());
+}
+
+/// A copy of ours this install kept from before ours had `mods`: the catalog's mods parts now, which
+/// are the game's, not one release's (ours_mods). A kept copy with `mods` of its own keeps it.
+fn with_current_mods(kept: &Value, entry: &Value) -> Value {
+    let mut out = kept.clone();
+    let Some(m) = ours_mods(entry) else { return out };
+    let Some(profile) = out.get_mut("profile").and_then(Value::as_object_mut) else { return out };
+    if profile.contains_key("mods") {
+        return out;
+    }
+    if let Some(o) = m.as_object() {
+        add_mods(profile, o, &mut vec![]);
+    }
+    out
 }
 
 /// Ours' mods parts on their own, for a release with no file of its own and ours pinned to another.
@@ -3901,6 +3947,69 @@ mod tests {
         let p = find(Path::new(""), "v1", &e, crate::assets::os_now()).unwrap();
         assert!(p.folders.contains_key("mods") && !p.folders.contains_key("saves"));
         assert_eq!(p.ours_parts, ["mods", "folders.mods"]);
+    }
+
+    /// Ours pinned to v2, its mods going in `{install}/mods`.
+    fn ours_with_a_mods_folder() -> Value {
+        let mut e = ours_pinned_to_v2();
+        e["ours"]["profile"]["folders"] = serde_json::json!({ "mods": [{ "path": "{install}/mods" }] });
+        e
+    }
+
+    #[test]
+    fn a_release_naming_other_folders_gets_ours_mods_folder_beside_them() {
+        let d = tmp("mods-beside-saves");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"folders":{"saves":[{"path":"{install}/saves"}]}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(p.folders.contains_key("saves") && p.folders.contains_key("mods"));
+        assert_eq!(p.ours_parts, ["mods", "folders.mods"]);
+    }
+
+    #[test]
+    fn a_release_naming_its_own_mods_folder_keeps_it() {
+        let d = tmp("mods-own-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"folders":{"mods":[{"path":"{install}/mine"}]}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert_eq!(p.folders["mods"][0].path, "{install}/mine");
+        assert_eq!(p.ours_parts, ["mods"]);
+    }
+
+    #[test]
+    fn a_release_with_its_own_mods_gets_no_mods_folder_from_ours() {
+        let d = tmp("mods-own-no-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(!p.folders.contains_key("mods"));
+    }
+
+    #[test]
+    fn a_release_that_says_no_mods_gets_no_mods_folder_from_ours() {
+        let d = tmp("mods-false-no-folder");
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":false}"#).unwrap();
+        let p = find(&d, "v1", &ours_with_a_mods_folder(), crate::assets::os_now()).unwrap();
+        assert!(!p.folders.contains_key("mods"));
+        assert!(p.ours_parts.is_empty());
+    }
+
+    /// v1 installed with ours pinned to v1 kept (`kept_profile`); the catalog has moved on to ours
+    /// pinned to v2, with mods.
+    fn kept_ours(kept_profile: Value) -> (crate::library::Installed, Value) {
+        let g = crate::library::Installed { id: "x".into(), tag: "v1".into(), ours_file: Some(serde_json::json!({ "tag": "v1", "profile": kept_profile })), ..Default::default() };
+        (g, ours_pinned_to_v2())
+    }
+
+    #[test]
+    fn a_kept_copy_of_ours_from_before_it_had_mods_gets_the_catalogs_mods() {
+        let (g, e) = kept_ours(serde_json::json!({ "format": 1, "saves": ["{data}/kept"] }));
+        let p = find_for(&g, &e).unwrap();
+        assert_eq!(crate::mods::source(&p).map(|s| s.gamebanana), Some(21763));
+        assert_eq!(p.saves.len(), 1);
+    }
+
+    #[test]
+    fn a_kept_copy_of_ours_that_says_no_mods_stays_without() {
+        let (g, e) = kept_ours(serde_json::json!({ "format": 1, "mods": false }));
+        assert!(crate::mods::source(&find_for(&g, &e).unwrap()).is_none());
     }
 
     #[test]
