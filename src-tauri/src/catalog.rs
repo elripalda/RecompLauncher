@@ -691,10 +691,13 @@ pub fn backup_on(entry: &Value) -> bool {
     entry.get("backup").and_then(Value::as_bool).unwrap_or(false)
 }
 
-/// The backup's answer as a release: its version and the files for this system (each with the
+/// The backup's answer as a release: its tag and the files for this system (each with the
 /// SHA-256 it must match, so a file without a proper one is left out).
 pub fn backup_release_from(v: &Value, os: &str) -> Option<Release> {
-    let version = v.get("version").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())?.to_string();
+    // The release's own tag (v1.3.1), which the catalog's `tag`, its project's file and our profile
+    // are all pinned to; `version` (1.3.1) only from a site that doesn't send it.
+    let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string);
+    let version = text("tag").or_else(|| text("version"))?;
     let files = v.get("files").and_then(Value::as_array)?;
     let mut assets = Vec::new();
     for f in files {
@@ -1535,6 +1538,24 @@ mod tests {
         assert!(super::backup_release_from(&serde_json::json!({ "version": "v1", "files": [] }), "windows").is_none());
         assert!(super::backup_on(&serde_json::json!({ "backup": true })));
         assert!(!super::backup_on(&serde_json::json!({})));
+    }
+
+    fn one_backup_file() -> serde_json::Value {
+        serde_json::json!([{ "name": "Game.zip", "os": "windows", "size": 1, "sha256": "a".repeat(64), "url": "https://recomplauncher.com/api/backup.php?id=x&f=1" }])
+    }
+
+    #[test]
+    fn a_backup_release_is_named_by_its_tag() {
+        // The site sends the release's own tag beside its tidy version: installed under the tag, which
+        // the catalog, the project's file and our profile are pinned to.
+        let both = serde_json::json!({ "version": "1.3.1", "tag": "v1.3.1", "files": one_backup_file() });
+        assert_eq!(super::backup_release_from(&both, "windows").unwrap().tag_name, "v1.3.1");
+    }
+
+    #[test]
+    fn a_backup_release_without_a_tag_is_named_by_its_version() {
+        let blank = serde_json::json!({ "version": "1.3.1", "tag": " ", "files": one_backup_file() });
+        assert_eq!(super::backup_release_from(&blank, "windows").unwrap().tag_name, "1.3.1");
     }
 
     #[test]
