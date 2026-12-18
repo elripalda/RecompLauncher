@@ -4221,5 +4221,7 @@
  "Consoles Under Names": "名称下显示主机",
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款游戏名称下用一行显示其主机。指向该行或移到游戏上，可查看每个版本或合集中的每款游戏。开启“封面主机标签”时此项关闭。",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "在每款游戏名称下用一行显示其主机。移到游戏上，可查看每个版本或合集中的每款游戏。开启“封面主机标签”时此项关闭。",
- "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在游戏启动前以代码 {code} 停止了。它写在此游戏的启动选项里：请检查启动选项，或从中删除它，不用它来玩。"
+ "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} 在游戏启动前以代码 {code} 停止了。它写在此游戏的启动选项里：请检查启动选项，或从中删除它，不用它来玩。",
+ "Windows Blocked Its Setup Program": "Windows 阻止了它的设置程序",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "智能应用控制阻止了此游戏的设置程序 {program}，因为它没有签名。Windows 无法只允许某一个程序：要设置游戏，请在“Windows 安全中心”→“应用和浏览器控制”→“智能应用控制设置”中关闭智能应用控制（Windows 只有在重置后才会重新打开它）。如果是工作或学校的电脑，请询问管理它的人。"
 }
