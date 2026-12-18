@@ -7269,16 +7269,25 @@ fn found_discs(found: &[roms::RomFile], p: &profile::Profile, g: &Installed) -> 
     if empty.is_empty() {
         return out;
     }
-    // Each disc read once: its number and ID, from the consoles whose images carry a number.
-    let numbered: Vec<(&PathBuf, u32, String)> = found
+    let box_ids = |i: &inputs::Input| -> Vec<String> { i.check.ids.iter().map(|x| roms::id_key(x)).filter(|x| x.len() >= 3).collect() };
+    let wanted: Vec<String> = empty.iter().flat_map(|i| box_ids(i)).collect();
+    if wanted.is_empty() {
+        return out;
+    }
+    // Each disc opened once, from the consoles whose images carry a number: its ID first, and its
+    // number only when the ID is one the boxes ask for. Other games' discs go no further.
+    let numbered: Vec<(&PathBuf, String, u32)> = found
         .iter()
         .filter(|r| roms::DISC_NUMBERED.contains(&r.system.as_str()) && !g.setup_inputs.values().any(|v| v == &r.path))
-        .filter_map(|r| Some((&r.path, roms::disc_number(&r.path)?, roms::copy_id(&r.path)?)))
+        .filter_map(|r| {
+            let (id, n) = roms::set_disc(&r.path, |id| wanted.iter().any(|w| id.starts_with(w.as_str())))?;
+            Some((&r.path, id, n))
+        })
         .collect();
     for i in empty {
-        let ids: Vec<String> = i.check.ids.iter().map(|x| roms::id_key(x)).filter(|x| x.len() >= 3).collect();
+        let ids = box_ids(i);
         let need = i.as_copy();
-        let hit = numbered.iter().find(|(path, n, id)| Some(*n) == i.disc() && ids.iter().any(|w| id.starts_with(w.as_str())) && profile::check_copy(&need, path).is_ok());
+        let hit = numbered.iter().find(|(path, id, n)| Some(*n) == i.disc() && ids.iter().any(|w| id.starts_with(w.as_str())) && profile::check_copy(&need, path).is_ok());
         if let Some((path, _, _)) = hit {
             out.insert(i.id.clone(), (*path).clone());
         }
@@ -14146,6 +14155,25 @@ mod tests {
         let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
         let _ = std::fs::remove_dir_all(&d);
         // Disc 1 is the copy box's, which copies_for fills.
+        let want: BTreeMap<String, PathBuf> = (2..=4).map(|n| (format!("disc{n}"), d.join(format!("Long Voyage (Disk {n}).iso")))).collect();
+        assert_eq!(boxes, want);
+    }
+
+    #[test]
+    fn four_discs_are_placed_in_a_library_with_other_xbox_360_games() {
+        let (d, game) = take_pick_dir("four-boxes-library");
+        let mut found = vec![];
+        // Another game on two discs, and a game on one, found before and after the set.
+        for (name, title, number, count) in [("Sky Racer (Disc 2).iso", 0x4541_07EC, 2, 2), ("Puzzle Pop.iso", 0x5841_0901, 1, 1)] {
+            let path = d.join(name);
+            std::fs::write(&path, roms::tests::x360_iso(&roms::tests::xex_disc_of(title, number, count))).unwrap();
+            found.push(roms::RomFile { title: name.into(), system: "x360".into(), size: 1, path, region: String::new() });
+        }
+        found.extend(four_x360_discs(&d));
+        found.rotate_left(1);
+        let g = Installed { path: game, ..Default::default() };
+        let boxes = found_discs(&found, &discs_game("4D5307FA", 4), &g);
+        let _ = std::fs::remove_dir_all(&d);
         let want: BTreeMap<String, PathBuf> = (2..=4).map(|n| (format!("disc{n}"), d.join(format!("Long Voyage (Disk {n}).iso")))).collect();
         assert_eq!(boxes, want);
     }
