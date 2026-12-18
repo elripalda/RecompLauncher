@@ -42,5 +42,5 @@ test('On a PC Easy Setup games are still set up by the launcher', () => {
   assert.equal(c.turnkey(easy), true);
   const rows = Array.from(c.readyRows(easy)).map((r) => r.k);
   assert.ok(rows.includes('Your copy of the game'));
-  assert.ok(rows.includes('Processor (AVX2)'));
+  assert.ok(rows.includes('Graphics (Vulkan)'));
 });
