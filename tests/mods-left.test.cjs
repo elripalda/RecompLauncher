@@ -8,21 +8,21 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 const line = (re) => app.match(re)[0];
-const shared = ['modStore', 'modsInOrder', 'modLine'].map((n) => fn(app, n)).join('\n');
+const shared = ['modStore', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line(/^const modNewer = .*$/m)).join('\n');
 const desktopSrc = [shared, ...['modTab', 'modsTab', 'modsYours', 'modsBrowse'].map((n) => fn(app, n)), line(/^const modIcon = .*$/m), line(/^const modPic = .*$/m)].join('\n');
 const pageMods = fn(tv, 'pageMods', '  ');
 const GB = { full: 'gb:7', name: 'HD Pack', version: '1' };
 const TS = { full: 'A-Cool', name: 'Cool', version: '2' };
-const state = (mods) => ({ library: { g: { id: 'g' } }, mods: { g: mods }, modSrc: {}, modTab: {}, modList: { g: { list: [] } } });
+const state = (mods) => ({ library: { g: { id: 'g' } }, mods: { g: mods }, modSrc: {}, modTab: {}, modList: { g: { list: [] } }, modUpd: {}, running: new Set(), jobs: {}, setupJobs: {}, uninstalling: new Set() });
 const MI = { file: '', bin: '' };
 
 // The desktop tab and the Big Picture page, with the store lists as a word each.
 function desktop(mods) {
-  const stubs = { S: state(mods), modBusy: {}, modProg: {}, t: String, tf: String, esc: String, media: String, MI, tsList: () => '[thunderstore]', gbList: () => '[gamebanana]' };
+  const stubs = { S: state(mods), parentId: String, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc: String, media: String, MI, tsList: () => '[thunderstore]', gbList: () => '[gamebanana]' };
   return new Function(...Object.keys(stubs), `${desktopSrc}; return modsTab({ id: 'g' });`)(...Object.values(stubs));
 }
 function bigPicture(mods) {
-  const stubs = { S: state(mods), MI, modBusy: {}, modProg: {}, t: String, tf: String, esc: String, byId: () => ({ id: 'g', name: 'G' }), loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String };
+  const stubs = { S: state(mods), parentId: String, MI, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc: String, byId: () => ({ id: 'g', name: 'G' }), loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String };
   return new Function(...Object.keys(stubs), `${shared}; ${pageMods}; return pageMods('g');`)(...Object.values(stubs));
 }
 const none = { community: '', gamebanana: 0 };

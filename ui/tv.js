@@ -2321,14 +2321,16 @@
     const both = ready && m.community && m.gamebanana;
     const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
-    const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? (modBusy[full] === 'in' ? (modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…')) : t('Removing…')) : have.has(full) ? t('Installed') : t('Install'))}</span>`;
+    const word = (full) => (have.has(full) ? (modNewer(id, full) ? t('Update') : t('Installed')) : t('Install'));
+    const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? modBusyWord(full) : word(full))}</span>`;
+    const newNote = (full) => (modNewer(id, full) ? ' · ' + tf('{v} is out', { v: modNewer(id, full) }) : '');
     // The file icon sits under the picture, so it shows when the picture can't load.
     const pic = (img) => `<span class="tv-mpic sq"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MI.file}</svg>${img ? `<img src="${esc(media(img))}" alt="">` : ''}</span>`;
     const isGb = (x) => String(x.full).startsWith('gb:');
     // Installed, in the order the desktop shows them: a needed mod right under the one that needs it.
     const mine = ready ? modsInOrder(m).map((r) => {
       const open = isGb(r.x) ? `data-gbmod="${esc(r.x.full.slice(3))}"` : `data-mod="${esc(r.x.full)}"`;
-      return `<button type="button" class="tv-item${r.by ? ' tv-mod-sub' : ''}" data-f data-key="mi:${esc(r.x.full)}" ${open}>${pic(r.x.needed ? '' : r.x.icon)}<span class="k"><span data-raw>${esc(r.x.name)}</span><small>${esc(modLine(r))}</small></span>${pill(r.x.full)}</button>`;
+      return `<button type="button" class="tv-item${r.by ? ' tv-mod-sub' : ''}" data-f data-key="mi:${esc(r.x.full)}" ${open}>${pic(r.x.needed ? '' : r.x.icon)}<span class="k"><span data-raw>${esc(r.x.name)}</span><small>${esc(modLine(r) + newNote(r.x.full))}</small></span>${pill(r.x.full)}</button>`;
     }) : [];
     const hand = ready ? (m.others || []).map((f) => `<div class="tv-item tv-static" data-f data-key="mh:${esc(f)}">${pic('')}<span class="k"><span data-raw>${esc(f)}</span><small>${esc(t('Added by hand'))}</small></span></div>`) : [];
     let list = '', head;
@@ -2356,20 +2358,37 @@
         <div class="tv-list">${list}</div>`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
   }
-  // A GameBanana mod: installed ones come out; otherwise its file goes in (a list when it has a few).
+  // An installed mod: out it comes, or, with a newer version out, a choice of Update or Remove.
+  // Update is greyed out, with the reason under it, while another mod of the game is going in or
+  // coming out (see modsBusyHere) or the game can't take mod changes.
+  function tvInstalledMod(id, full) {
+    const v = modNewer(id, full);
+    if (!v) return removeMod(id, full);
+    const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full) || { name: full };
+    const busy = modsBusyHere(id) ? t('Wait until the mod finishes going in or coming out, then try again.') : '';
+    const why = busy || modsBlocked(id);
+    const update = { label: tf('Update to {v}', { v }), sub: why, icon: 'down', off: !!busy, run: () => updateMod(id, full) };
+    sheet(rec.name, [update, { label: t('Remove'), run: () => removeMod(id, full) }]);
+  }
+  // A GameBanana mod: an installed one as above; otherwise its file goes in (a list when it has a few).
   async function tvGbMod(id, modId) {
     const full = 'gb:' + modId;
     if (modBusy[full] || TV.gbOpening) return;
     const have = ((S.mods[id] || {}).installed || []).some((x) => x.full === full);
     sfx('select');
-    if (have) return removeMod(id, full);
+    if (have) return tvInstalledMod(id, full);
+    return tvGbFiles(id, modId);
+  }
+  // A GameBanana mod's files, to install one: at once when it has one, else from a list.
+  // `said(rec)`: the note when it's an update (see gbInstallFile).
+  async function tvGbFiles(id, modId, said) {
     let d;
     TV.gbOpening = true;
     try { d = await invoke('gb_mod', { modId: Number(modId) }); } catch (e) { return fail(e); } finally { TV.gbOpening = false; }
     const files = d.files.filter((f) => f.ok);
     if (!files.length) return toast(t('This mod can\'t be installed from here. Its page on GameBanana says how.'), true);
     const tick = () => { const tm = setInterval(soon, 400); return () => clearInterval(tm); };
-    const go = async (f) => { const stop = tick(); await gbInstallFile(id, d, f.id, choose); stop(); soon(); };
+    const go = async (f) => { const stop = tick(); await gbInstallFile(id, d, f.id, choose, said); stop(); soon(); };
     // A mod in versions: which one.
     const choose = (list) => new Promise((resolve) => {
       let picked = null;
@@ -2379,6 +2398,7 @@
     if (files.length === 1) return go(files[0]);
     sheet(d.name, files.map((f) => ({ label: f.name, sub: [f.version ? 'v' + f.version : '', fmtB(f.size), f.desc].filter(Boolean).join(' · '), run: () => go(f) })));
   }
+  window.tvGbFiles = tvGbFiles;
 
 
   // A game's own settings, set up by the launcher: its copy of the game, then each setting.
@@ -2542,7 +2562,7 @@
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
     stage().append(el);
     // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
@@ -3844,6 +3864,7 @@
     // Its saves are read again each time its page is opened: a session made a copy since, or the
     // website didn't answer the last time.
     if (view === 'gsaves') delete TV.saves[arg];
+    if (view === 'mods') modsOpened(arg);
     TV.enter = opts.enter || (view === 'game' ? 'game' : 'in');
     TV.scrollY = 0;
     if (!opts.quiet) sfx('open');
@@ -3925,7 +3946,7 @@
       const full = el.dataset.mod, have = ((S.mods[TV.arg] || {}).installed || []).some((x) => x.full === full);
       if (modBusy[full]) return;
       sfx('select');
-      return have ? removeMod(TV.arg, full) : installMod(TV.arg, full);
+      return have ? tvInstalledMod(TV.arg, full) : installMod(TV.arg, full);
     }
     // Home's dock: A plays (or installs, updates, sets up); the game's page is Y.
     if (el.dataset.dock) { const m = mainItem(libAppOf(el.dataset.dock)); if (m) { sfx('select'); return m.run(); } return fly(el, el.dataset.dock); }

@@ -40,7 +40,7 @@ const S = {
   // settingsMissing: the settings haven't come in from the core yet, so they're changed here but never
   // written back (a half-empty copy would be refused, or lose the real ones).
   library: {}, arts: {}, settings: {}, settingsMissing: true, running: new Set(), uninstalling: new Set(), setupJobs: {}, jobs: {}, recent: [], roms: [], owned: {}, steam: false, pc: null, libs: [], shots: {},
-  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, modTab: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
+  cat: null, offline: false, updates: {}, rels: {}, builds: {}, reports: {}, runCounts: {}, info: {}, mods: {}, modList: {}, news: null, modQ: '', setup: {}, looks: {}, gb: {}, modSrc: {}, modTab: {}, modUpd: {}, easy: new Set(), easyAll: new Set(), sup: {}, shelf: {}, slide: 0, lq: '',
   view: 'home', arg: null, back: [], q: '', dev: {}, setTab: 'general', endedOpen: false,
   find: { genre: '', origin: '', sort: 'popular', mine: true, great: false, easy: false, hideEnded: false },
   lib: { sel: null, filter: 'all', sort: 'played' },
@@ -3816,6 +3816,11 @@ function toggleRel(el) {
   row.querySelector('.rel-t').setAttribute('aria-expanded', String(open));
   row.querySelector('.rel-body').inert = !open;
 }
+// The player picked a tab of the game's page. Mods asks again a store that didn't answer the last time.
+function openTab(k) {
+  if (k === 'mods') modsOpened(S.arg);
+  return showTab(k);
+}
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
@@ -5306,6 +5311,66 @@ async function loadMods(id, force) {
   try { S.mods[id] = await invoke('mods_state', { id }); } catch (e) { S.mods[id] = null; }
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+  if (S.mods[id] && (S.mods[id].installed || []).length) loadModUpdates(id);
+}
+// Which of a game's installed mods have a newer version, by `full` ({ version, file }). Asked once
+// per game and kept, so drawing the page never asks again; `force` after an update or the game
+// update check. The core keeps the stores' answers for an hour (Thunderstore) or six (GameBanana).
+// A store that didn't answer isn't "no update": what was known stays, and the next look asks again.
+const modUpdAsk = {};
+const modUpdRetry = {};
+async function loadModUpdates(id, force) {
+  if (!force && S.modUpd[id] !== undefined && !modUpdRetry[id]) return;
+  if (!S.modUpd[id]) S.modUpd[id] = {};
+  // Only the newest answer counts: one that asked before an update and answers after it would
+  // bring that mod's Update button back.
+  const ask = (modUpdAsk[id] || 0) + 1;
+  modUpdAsk[id] = ask;
+  let got;
+  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { modUpdRetry[id] = true; return; }
+  if (modUpdAsk[id] !== ask) return;
+  const failed = got.failed || [];
+  S.modUpd[id] = { ...stillNewer(id, failed), ...(got.found || {}) };
+  modUpdRetry[id] = failed.length > 0;
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  if (window.tvRefresh) window.tvRefresh();
+}
+// The player opened a game's Mods (the tab, or Big Picture's page): a store that didn't answer the
+// last time is asked again. Only on opening it, not on each redraw, so a store that stays down
+// isn't asked over and over.
+function modsOpened(id) {
+  if (modUpdRetry[id]) loadModUpdates(id);
+}
+// What was known about the mods whose store didn't answer, while it still says something newer
+// than the version installed (not when that version is the one just installed).
+function stillNewer(id, fulls) {
+  const known = S.modUpd[id] || {};
+  const installed = (S.mods[id] || {}).installed || [];
+  const newer = (full) => { const rec = installed.find((x) => x.full === full); return known[full] && rec && rec.version !== known[full].version; };
+  return Object.fromEntries(fulls.filter(newer).map((full) => [full, known[full]]));
+}
+// After the game update check: the mods of each installed game, one game at a time. A game the
+// launcher put no mods in answers at once, without asking a store.
+async function checkModUpdates() {
+  for (const id of Object.keys(S.library)) await loadModUpdates(id, true);
+}
+// Why a game's mods can't change right now, or '': the core turns it down in the same cases.
+function modsBlocked(id) {
+  const rid = parentId(id), setup = S.setupJobs || {};
+  if (S.running.has(id)) return t('Close the game first.');
+  if (S.jobs[rid] || setup[id] || setup[rid]) return t('Wait until the game finishes installing or setting up, then try again.');
+  if (S.uninstalling.has(rid)) return t('It\'s being uninstalled right now.');
+  return '';
+}
+// How many mod changes (installs, updates, removals) each game has under way, by game id.
+const modWork = {};
+const modWorkStart = (id) => { modWork[id] = (modWork[id] || 0) + 1; };
+const modWorkEnd = (id) => { modWork[id] = Math.max(0, (modWork[id] || 0) - 1); };
+// A mod of the game is going in, being updated or coming out (also one from Browse, not listed as
+// installed yet). Update waits: removing one mod can take out another, and that one's update would
+// put it back as one the player picked.
+function modsBusyHere(id) {
+  return (modWork[id] || 0) > 0;
 }
 async function loadModList(id) {
   if (S.modList[id]) return;
@@ -5317,14 +5382,19 @@ async function loadModList(id) {
 const modBusy = {};
 async function installMod(id, full) {
   modBusy[full] = 'in';
+  modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   try { const got = await invoke('mod_install', { id, full }); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
   catch (e) { fail(e); }
   delete modBusy[full];
+  modWorkEnd(id);
   await loadMods(id, true);
+  // A mod installed again from Browse is the newest: an answer from before it went in is out of date.
+  loadModUpdates(id, true);
 }
 async function removeMod(id, full) {
   modBusy[full] = 'out';
+  modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full);
   // One click can take out more than the mod clicked: say which.
@@ -5333,7 +5403,53 @@ async function removeMod(id, full) {
     if (rec && also && also.length) toast(tf('{name} is out, and so is what only it needed: {mods}.', { name: rec.name, mods: listOf(also) }));
   } catch (e) { fail(e); }
   delete modBusy[full];
+  modWorkEnd(id);
   await loadMods(id, true);
+  loadModUpdates(id, true);
+}
+// Update an installed mod. One another mod needs asks first. A GameBanana mod with one newer file
+// installs it; with more, its files show (its window, or a list in Big Picture) so the player picks.
+// A failed update keeps the older copy, and its Update button stays.
+async function updateMod(id, full) {
+  const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full);
+  const up = (S.modUpd[id] || {})[full];
+  if (!rec || !up || modsBusyHere(id)) return;
+  // Big Picture's Update can be picked while the game runs: say why nothing happens.
+  const why = modsBlocked(id);
+  if (why) return toast(why, true);
+  if (rec.needed && !(await okToUpdateNeeded(rec))) return;
+  const said = (r) => tf('Updated {name} to {v}.', { name: r.name, v: r.version });
+  const modId = full.slice(3);
+  if (full.startsWith('gb:') && !up.file) return inTV() && window.tvGbFiles ? window.tvGbFiles(id, modId, said) : gbOpen(id, modId, said);
+  if (full.startsWith('gb:')) return gbInstallFile(id, { id: Number(modId), name: rec.name }, up.file, gbChoose(), said);
+  modBusy[full] = 'up';
+  modWorkStart(id);
+  render(true); if (window.tvRefresh) window.tvRefresh();
+  try {
+    const got = await invoke('mod_install', { id, full, update: true });
+    const mine = got.find((r) => r.full === full);
+    if (mine) toast(said(mine));
+  } catch (e) { fail(e); }
+  delete modBusy[full];
+  modWorkEnd(id);
+  await loadMods(id, true);
+  await loadModUpdates(id, true);
+}
+// A mod another mod needs: a newer version can break that one, so the player says.
+async function okToUpdateNeeded(rec) {
+  const title = tf('Update {name}?', { name: rec.name });
+  const line = tf('{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?', { name: rec.name });
+  if (inTV() && window.tvAsk) return (await window.tvAsk(title, [{ label: t('Update'), icon: 'down' }, { label: t('Cancel'), icon: 'chevL' }], `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(line)}</p>`)) === 0;
+  const v = await ask(title, `<p>${esc(line)}</p>`, [{ label: t('Cancel'), icon: 'chevL', v: null }, { label: t('Update'), icon: 'down', v: 'go', main: true, focus: true }]);
+  return v === 'go';
+}
+// Which version of a GameBanana mod that comes in several: a window on the desktop, a list in Big Picture.
+function gbChoose() {
+  if (!(inTV() && window.tvAsk)) return gbChooseDesk;
+  return async (list) => {
+    const i = await window.tvAsk(t('Which version?'), list.map((v) => ({ label: v })));
+    return list[i] || null;
+  };
 }
 // The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or the one the player
 // picked when the game has both. '' when the game no longer names one: only its installed mods are left.
@@ -5365,6 +5481,14 @@ function modLine({ x, by }) {
   if (by) return tf('Version {v} · {name} needs it', { v: x.version, name: by });
   return tf('Version {v} · another mod needs it', { v: x.version });
 }
+// The newer version of an installed mod when one is out (see loadModUpdates), else ''.
+const modNewer = (id, full) => ((S.modUpd[id] || {})[full] || {}).version || '';
+// What a mod's button says while it goes in, is updated or comes out.
+function modBusyWord(full) {
+  if (modBusy[full] === 'out') return t('Removing…');
+  if (modBusy[full] === 'up') return t('Updating…');
+  return modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…');
+}
 // Which of the two the Mods tab shows: what was picked, else the installed mods when there are any.
 function modTab(id, m) {
   if (!modStore(id, m)) return 'installed';
@@ -5380,10 +5504,9 @@ function modsTab(a) {
   const src = modStore(id, m);
   const tab = modTab(id, m);
   const have = new Set((m.installed || []).map((x) => x.full));
-  const busy = (full) => modBusy[full] === 'in' ? (modProg[full] ? tf('Installing… {pct}%', { pct: modProg[full] }) : t('Installing…')) : t('Removing…');
   // Removing is a red bin, as in Settings > Plugins.
   const bin = (full, name) => `<button type="button" class="icon-btn red-bin" data-act="mod-remove" data-id="${esc(id)}" data-full="${esc(full)}" title="${esc(t('Remove'))}" aria-label="${esc(tf('Remove {name}', { name }))}">${modIcon(MI.bin)}</button>`;
-  const btn = (p) => modBusy[p.full] ? `<button type="button" class="btn sm" disabled>${esc(busy(p.full))}</button>`
+  const btn = (p) => modBusy[p.full] ? `<button type="button" class="btn sm" disabled>${esc(modBusyWord(p.full))}</button>`
     : have.has(p.full) ? bin(p.full, p.name)
       : `<button type="button" class="btn sm main" data-act="mod-install" data-id="${esc(id)}" data-full="${esc(p.full)}"${inst ? '' : ` disabled title="${esc(t('Install the game first'))}"`}>${esc(t('Install'))}</button>`;
   const count = (m.installed || []).filter((x) => !x.needed).length;
@@ -5395,8 +5518,12 @@ function modsTab(a) {
 // The Installed tab: the player's mods, each with the ones it needs under it, then files added by hand.
 function modsYours(id, m, inst, src, btn) {
   if (!inst) return `<p class="muted" style="margin:0">${esc(t('Install the game first, then add mods here.'))}</p>`;
-  // The version line and the buttons have room for an update's note and its button.
-  const row = (r) => `<div class="set-row mod-row${r.by ? ' mod-sub' : ''}"><div class="mod-left">${modPic(r.x.needed ? '' : r.x.icon)}<div class="k"><b data-raw>${esc(r.x.name)}</b><span>${esc(modLine(r))}</span></div></div><div class="mod-acts">${btn({ full: r.x.full, name: r.x.name })}</div></div>`;
+  // A newer version says so on the version line, with Update beside the bin. While the game runs,
+  // installs or sets up, Update can't be pressed and its tip says why.
+  const why = modsBlocked(id);
+  const newNote = (x) => (modNewer(id, x.full) ? ` · <em class="mod-new">${esc(tf('{v} is out', { v: modNewer(id, x.full) }))}</em>` : '');
+  const upBtn = (x) => (modNewer(id, x.full) && !modsBusyHere(id) ? `<button type="button" class="btn sm main" data-act="mod-update" data-id="${esc(id)}" data-full="${esc(x.full)}"${why ? ` disabled title="${esc(why)}"` : ''}>${esc(t('Update'))}</button>` : '');
+  const row = (r) => `<div class="set-row mod-row${r.by ? ' mod-sub' : ''}"><div class="mod-left">${modPic(r.x.needed ? '' : r.x.icon)}<div class="k"><b data-raw>${esc(r.x.name)}</b><span>${esc(modLine(r))}${newNote(r.x)}</span></div></div><div class="mod-acts">${upBtn(r.x)}${btn({ full: r.x.full, name: r.x.name })}</div></div>`;
   const hand = (f) => `<div class="set-row mod-row"><div class="mod-left">${modPic('')}<div class="k"><b data-raw>${esc(f)}</b><span>${esc(t('Added by hand'))}</span></div></div></div>`;
   const rows = modsInOrder(m).map(row).join('') + (m.others || []).map(hand).join('');
   const none = `<p class="muted" style="margin:0">${esc(src ? t('No mods yet. Pick some in Browse.') : t('No mods yet.'))}</p>`;
@@ -5476,15 +5603,19 @@ function gbList(a, m, btn) {
 }
 // Install one of a GameBanana mod's files. A mod that comes in versions asks which, through
 // `choose(list)` (a promise of one of them, or null); the download is kept for the second go.
-async function gbInstallFile(id, d, fileId, choose) {
+// `said(rec)`: what the note says when it's an update.
+async function gbInstallFile(id, d, fileId, choose, said) {
   const full = 'gb:' + d.id;
   if (modBusy[full]) return;
-  modBusy[full] = 'in'; gbFile[d.id] = fileId;
+  modBusy[full] = said ? 'up' : 'in'; gbFile[d.id] = fileId;
+  modWorkStart(id);
+  // An update starts from the mod's row, which shows it's busy.
+  if (said) render(true);
   if (window.tvRefresh) window.tvRefresh();
   let variant = null;
   try {
     for (;;) {
-      try { const rec = await invoke('gb_install', { id, modId: d.id, fileId, variant }); toast(tf('Installed {name}.', { name: rec.name })); break; }
+      try { const rec = await invoke('gb_install', { id, modId: d.id, fileId, variant }); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
         const msg = String(err && err.message ? err.message : err);
         if (!msg.startsWith('variants:') || variant) { fail(err); break; }
@@ -5494,8 +5625,10 @@ async function gbInstallFile(id, d, fileId, choose) {
         if (!variant) break;
       }
     }
-  } finally { delete modBusy[full]; delete modProg[full]; }
+  } finally { delete modBusy[full]; delete modProg[full]; modWorkEnd(id); }
   await loadMods(id, true);
+  // A newer file put in from the mod's window is an update too: its Update button goes.
+  if (said || (S.modUpd[id] || {})[full]) await loadModUpdates(id, true);
   if (window.tvRefresh) window.tvRefresh();
 }
 window.gbInstallFile = gbInstallFile;
@@ -5509,8 +5642,9 @@ function gbChooseDesk(list, d) {
     new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); resolve(picked); } }).observe(document.body, { childList: true });
   });
 }
-// A mod's page: pictures, what it does, and its files to install.
-async function gbOpen(id, modId) {
+// A mod's page: pictures, what it does, and its files to install. `said(rec)`: the note when it
+// opened for an update (see gbInstallFile).
+async function gbOpen(id, modId, said) {
   const m = modal(`<div class="gb-detail"><p class="muted">${esc(t('Loading…'))}</p></div><button type="button" class="sr" data-x="no">${esc(t('Close'))}</button>`, null, t('Mod'));
   m.querySelector('.modal').classList.add('gb-modal');
   let d, img = 0;
@@ -5531,7 +5665,7 @@ async function gbOpen(id, modId) {
       ${d.text ? `<p class="gb-text">${esc(d.text)}</p>` : ''}
       <h3 class="gb-files-h">${esc(t('Files'))}</h3>
       <div class="gb-files">${d.files.map((f) => `<div class="set-row"><div class="k"><b>${esc(f.name)}</b><span>${esc([f.version ? 'v' + f.version : '', fmtB(f.size), f.desc].filter(Boolean).join(' · '))}${f.ok ? '' : ' · ' + esc(t(f.why))}</span></div>
-        ${busyNow && (busyNow !== 'in' || gbFile[d.id] === f.id) ? `<button type="button" class="btn sm${busyNow === 'in' ? ' gb-prog' : ''}" disabled>${esc(busyNow === 'in' ? prog() : t('Removing…'))}</button>`
+        ${busyNow && (busyNow !== 'in' || gbFile[d.id] === f.id) ? `<button type="button" class="btn sm${busyNow === 'in' ? ' gb-prog' : ''}" disabled>${esc(busyNow === 'in' ? prog() : modBusyWord('gb:' + d.id))}</button>`
           : busyNow ? `<button type="button" class="btn sm" disabled>${esc(t('Install'))}</button>`
           : f.ok ? `<button type="button" class="btn sm${have ? '' : ' main'}" data-x="gb-file" data-file="${f.id}"${S.library[id] ? '' : ' disabled'}>${esc(have ? t('Install this one') : t('Install'))}</button>` : `<button type="button" class="btn sm" data-x="gb-page">${esc(t('Get it on GameBanana'))}</button>`}</div>`).join('')}</div>
       <div class="acts" style="margin-top:6px">${have ? `<button type="button" class="btn danger" data-x="gb-remove"${busyNow ? ' disabled' : ''}>${esc(t('Remove'))}</button>` : ''}<button type="button" class="btn" data-x="gb-page">${esc(t('Open on GameBanana'))}</button><button type="button" class="btn" data-x="no">${esc(t('Close'))}</button></div>`;
@@ -5551,7 +5685,7 @@ async function gbOpen(id, modId) {
     if (x.dataset.x === 'gb-page') return invoke('open_url', { url: d.page }).catch(fail);
     if (x.dataset.x === 'gb-remove') { if (modBusy['gb:' + d.id]) return; await removeMod(id, 'gb:' + d.id); return draw(); }
     if (x.dataset.x === 'gb-file') {
-      const p = gbInstallFile(id, d, Number(x.dataset.file), gbChooseDesk);
+      const p = gbInstallFile(id, d, Number(x.dataset.file), gbChooseDesk, said);
       draw();
       await p;
       if (m.isConnected) draw();
@@ -7388,6 +7522,8 @@ async function checkUpdates(loud, byButton) {
   const waiting = Object.keys(S.updates).filter((k) => !auto.includes(k));
   if (waiting.length && !byButton) toast(readyLine(waiting));
   if (['home', 'library', 'game'].includes(S.view)) render(true);
+  // Mod updates are looked for only after the games', so the stores aren't asked more often.
+  checkModUpdates();
   return true;
 }
 // Downloads drawn again where it's showing: the desktop page, or Big Picture's.
@@ -10842,7 +10978,7 @@ async function act(el, e) {
     case 'scan-report': e.preventDefault(); e.stopPropagation(); return invoke('open_url', { url: el.dataset.url }).catch(fail);
     case 'open': e.preventDefault(); closeMenu(); return go('game', id, el.closest('.tile') ? el : null);
     case 'back': return back();
-    case 'tab': return showTab(el.dataset.tab);
+    case 'tab': return openTab(el.dataset.tab);
     case 'slide': return showSlide(Number(el.dataset.i));
     case 'slide-step': return showSlide((S.slide || 0) + Number(el.dataset.d));
     case 'shelf': { const sh = el.closest('.shelf'); S.shelf[sh.dataset.shelf] = (S.shelf[sh.dataset.shelf] || 0) + Number(el.dataset.d); return layoutShelves(sh.parentElement); }
@@ -11061,6 +11197,7 @@ async function act(el, e) {
     case 'gb-retry': return gbLoad(id);
     case 'gb-open': return gbOpen(id, el.dataset.mod);
     case 'mod-remove': return removeMod(id, el.dataset.full);
+    case 'mod-update': return updateMod(id, el.dataset.full);
     case 'mods-folder': return invoke('open_mods', { id }).catch(fail);
     case 'mods': if (S.view === 'game' && S.arg === id) return showTab('mods'); S.nextTab = 'mods'; return go('game', id);
     case 'looks': if (S.view === 'game' && S.arg === id) return showTab('looks'); S.nextTab = 'looks'; return go('game', id);

@@ -12,7 +12,7 @@ async function remove(alsoOut) {
   const toasts = [];
   const stubs = {
     S: { mods: { g: { installed: [{ full: 'A-Cool', name: 'Cool' }] } } },
-    modBusy: {}, window: {}, tf, render() {}, fail() {}, loadMods: async () => {},
+    modBusy: {}, window: {}, tf, render() {}, fail() {}, loadMods: async () => {}, loadModUpdates() {}, modWorkStart() {}, modWorkEnd() {},
     invoke: async () => alsoOut, toast: (s) => toasts.push(s), listOf: (w) => w.join(' and '),
   };
   const run = new Function(...Object.keys(stubs), `${removeModSrc}; return removeMod;`)(...Object.values(stubs));

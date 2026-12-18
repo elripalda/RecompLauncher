@@ -1195,6 +1195,7 @@ body.first-run #app{display:none}
 .mod-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .mod-acts{display:flex;align-items:center;gap:8px;flex:none}
 .set-row .k .mod-desc{color:var(--muted)}
+.set-row .k .mod-new{font-style:normal;font-weight:600;color:var(--cyan)}
 .mod-likes{display:inline-flex;align-items:center;gap:4px;margin-left:10px;font-style:normal;font-weight:600;color:var(--muted)}
 .mod-likes svg{color:#ff7aa8}
 .set-row.mod-sub{position:relative;padding-left:40px}

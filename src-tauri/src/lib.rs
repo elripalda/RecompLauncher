@@ -1953,6 +1953,15 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     if st.jobs.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg(MOVING.into()));
     }
+    // Marked as moving before its mods are looked at: a mod that takes its turn from now on sees the
+    // move (mods_blocked), and one that took it already is seen here, so a mod never lands in the
+    // folder as it moves. Held until the library has the new folder.
+    let Some(_moving) = start_moving(&st, &id) else {
+        return Err(Error::Msg(MOVING.into()));
+    };
+    if mods_busy_under(&id) {
+        return Err(Error::Msg(MODS_BUSY.into()));
+    }
     if library::shared_folder(&g.path, &st.lib.lock().unwrap().settings.all_libraries()) {
         return Err(Error::Msg("Its folder holds more than the game, so it stays where it is. Install it into a library to be able to move it.".into()));
     }
@@ -1976,7 +1985,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         return Ok(out);
     }
     looks::tidy(&st.dir, &id);
-    st.moving.lock().unwrap().insert(id.clone());
     let (from, d2, app2, id2) = (g.path.clone(), dest.clone(), app.clone(), id.clone());
     let r = tokio::task::spawn_blocking(move || {
         let last = std::cell::Cell::new(Instant::now());
@@ -1989,7 +1997,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
-    st.moving.lock().unwrap().remove(&id);
     r.map_err(|e| match e {
         Error::Io(io) if setup_temp::io_too_long(&io) => Error::Msg(setup_temp::TOO_LONG.into()),
         e => e,
@@ -2003,6 +2010,23 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     st.save();
     let _ = app.emit("move", json!({"id": id, "done": 1, "total": 1, "finished": true}));
     Ok(out)
+}
+
+/// Holds a game in `App::moving` while `move_game` runs. Dropped on every way out of it, an error
+/// included, so the game is never left marked as moving.
+struct Moving<'a>(&'a App, String);
+
+impl Drop for Moving<'_> {
+    fn drop(&mut self) {
+        self.0.moving.lock().unwrap().remove(&self.1);
+    }
+}
+
+/// Marks a game as moving, or None when it already is (a second Move while the first one still
+/// copies): that one's mark stays, so the game stays refused until the first move is done.
+fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
+    let fresh = st.moving.lock().unwrap().insert(id.to_string());
+    fresh.then(|| Moving(st, id.to_string()))
 }
 
 /// A moved game's backups (the copies of its saves inside) go where they belong now: along to its
@@ -10160,16 +10184,28 @@ async fn gb_mod(st: State<'_, App>, mod_id: u64) -> Res<gamebanana::Detail> {
 /// Install one of a GameBanana mod's files.
 #[tauri::command]
 async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64, file_id: u64, variant: Option<String>) -> Res<mods::ModRec> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
+    // However this goes, the update check asks GameBanana again: the file installed may have been
+    // the update, or it may be gone from the page.
+    gamebanana::forget_update_check(&st.dir, mod_id);
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
     if src.gamebanana == 0 {
         return Err(Error::Msg("This game doesn't take mods from GameBanana.".into()));
     }
     let d = gamebanana::detail(&st.http, mod_id).await?;
     let file = d.files.iter().find(|f| f.id == file_id).cloned().ok_or_else(|| Error::Msg("That file isn't on the mod's page anymore.".into()))?;
+    // Checked here too, not only on download: the second go after "which version?" uses the copy
+    // unpacked the first time, and the file may no longer be one that installs from here.
+    if !file.ok {
+        return Err(Error::Msg(file.why.clone()));
+    }
     let key = format!("gb:{mod_id}");
     let place = mods::place_of(&dir, &install);
     // What this mod put there before (it may be replaced), and what the game's other mods use.
@@ -10219,6 +10255,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         loader: src.loader.record(),
         icon: d.icon.clone(),
         needed_by: vec![],
+        added: file.added,
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -10250,6 +10287,93 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
     m.lock_owned().await
 }
 
+/// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
+/// sets up, moves or is uninstalled, its folder is in use or about to change.
+fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
+    if st.running.lock().unwrap().contains_key(id) {
+        return Some("Close the game first.");
+    }
+    // A game in a recomp with several installs with the recomp, under the recomp's id.
+    let recomp = recomp_of(st, id);
+    let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
+    if installing || mods_setup_busy(id, &recomp) {
+        return Some("Wait until the game finishes installing or setting up, then try again.");
+    }
+    files_busy(st, id)
+}
+
+/// Setup runs for the game, or for its whole `recomp`: a recomp with several games sets up under
+/// its own id, which `setup_busy` of one game's id doesn't see.
+fn mods_setup_busy(id: &str, recomp: &str) -> bool {
+    setup_busy(id) || setup_busy(recomp)
+}
+
+/// What the update check found: the mods with a newer version, by `full`, and the mods whose store
+/// didn't answer. Those aren't "no update": the window keeps what it knew about them and asks again.
+#[derive(Serialize, Default)]
+struct ModUpdates {
+    found: HashMap<String, mods::Upd>,
+    failed: Vec<String>,
+}
+
+/// The installed mods of a game that have a newer version. Thunderstore from its list (kept for an
+/// hour); GameBanana from each mod's files (kept for six hours). A store the game no longer names
+/// isn't asked: its mods can't be installed from here anyway.
+#[tauri::command]
+async fn mods_updates(st: State<'_, App>, id: String) -> Res<ModUpdates> {
+    let recs = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    let mut out = ModUpdates::default();
+    if recs.is_empty() {
+        return Ok(out);
+    }
+    let GameMods { src, .. } = game_mods(&st, &id)?;
+    let ts: Vec<&mods::ModRec> = recs.iter().filter(|r| !r.full.starts_with("gb:")).collect();
+    let asked = !ts.is_empty() && !src.community.is_empty();
+    let all = if asked { mods::list(&st.http, &st.dir, &src.community).await.ok() } else { Some(vec![]) };
+    let Some(all) = all else {
+        out.failed = ts.iter().map(|r| r.full.clone()).collect();
+        return Ok(gb_updates(&st, &recs, &src, out).await);
+    };
+    for r in ts {
+        let found = all.iter().find(|p| p.full == r.full).and_then(|p| mods::newer(&r.version, p));
+        if let Some(version) = found {
+            out.found.insert(r.full.clone(), mods::Upd { version, file: 0 });
+        }
+    }
+    Ok(gb_updates(&st, &recs, &src, out).await)
+}
+
+/// The GameBanana part of the update check, added to `out`.
+async fn gb_updates(st: &App, recs: &[mods::ModRec], src: &mods::Source, mut out: ModUpdates) -> ModUpdates {
+    use futures_util::StreamExt;
+    let gb: Vec<(String, u64, u64)> = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0).filter_map(|r| Some((r.full.clone(), r.full.strip_prefix("gb:")?.parse().ok()?, r.added))).collect();
+    let (http, dir) = (&st.http, &st.dir);
+    // Err(full): GameBanana didn't answer about that mod.
+    let one = |(full, mid, added): (String, u64, u64)| async move {
+        let Some(files) = gamebanana::files_for_updates(http, dir, mid).await else { return Err(full) };
+        Ok(gamebanana::newer(added, &files).map(|u| (full, u)))
+    };
+    // A few at a time: with nothing kept yet, ten mods one after another would keep the first check slow.
+    let answers: Vec<Result<Option<(String, mods::Upd)>, String>> = futures_util::stream::iter(gb).map(one).buffer_unordered(4).collect().await;
+    for a in answers {
+        match a {
+            Ok(found) => out.found.extend(found),
+            Err(full) => out.failed.push(full),
+        }
+    }
+    out
+}
+
+const MODS_BUSY: &str = "Wait until the mod finishes going in or coming out, then try again.";
+
+/// A mod is going in or coming out for the game or, given a recomp's id, for any of its games.
+fn mods_busy_under(id: &str) -> bool {
+    let Some(turns) = MOD_TURNS.get() else { return false };
+    let games: Vec<String> = turns.lock().unwrap().keys().cloned().collect();
+    let under = |k: &String| k == id || games::split(k).is_some_and(|(r, _)| r == id);
+    games.iter().filter(|k| under(k)).any(|k| mods_busy(k))
+}
+
 /// A mod is going in or coming out for this game right now.
 fn mods_busy(id: &str) -> bool {
     MOD_TURNS.get().and_then(|t| t.lock().unwrap().get(id).cloned()).is_some_and(|m| m.try_lock().is_err())
@@ -10267,17 +10391,26 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
 
 /// Install a mod (and the mods it needs) from Thunderstore.
 #[tauri::command]
-async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mods::ModRec>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+async fn mod_install(st: State<'_, App>, id: String, full: String, update: Option<bool>) -> Res<Vec<mods::ModRec>> {
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
     let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
     if src.community.is_empty() {
         return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
     }
     let all = mods::list(&st.http, &st.dir, &src.community).await?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    // An update of a mod taken out while this waited its turn (with the mod that needed it, say)
+    // would come back as one the player picked.
+    if update == Some(true) && !have.iter().any(|m| m.full == full) {
+        return Err(Error::Msg("That mod isn't installed anymore.".into()));
+    }
     let done = mods::install(&all, &full, &have, &dir, &install, |p| mod_download(st.http.clone(), p)).await?;
     {
         let mut l = st.lib.lock().unwrap();
@@ -10310,10 +10443,14 @@ async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
 #[tauri::command]
 async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<String>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
+    // Asked again: while this waited its turn, the game may have started, or begun moving.
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
+    }
     let list = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     // A mod that was in only for this one comes out with it.
     let gone = mods::taken_out(&list, &full);
@@ -12896,7 +13033,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
@@ -15533,6 +15670,26 @@ mod tests {
         st.moving.lock().unwrap().insert("g".into());
         assert_eq!(refusal(uninstall_game(&st, "g".into(), true, None)), MOVING);
         assert!(st.uninstalling.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_marked_as_moving_keeps_its_mods_still_until_the_move_lets_go() {
+        let (d, st) = one_game("moving-mods");
+        let moving = start_moving(&st, "g").unwrap();
+        assert_eq!(mods_blocked(&st, "g"), Some(MOVING));
+        drop(moving);
+        assert_eq!(mods_blocked(&st, "g"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_second_move_of_the_same_game_is_refused_and_leaves_the_first_ones_mark() {
+        let (d, st) = one_game("moving-twice");
+        let first = start_moving(&st, "g").unwrap();
+        assert!(start_moving(&st, "g").is_none());
+        assert!(st.moving.lock().unwrap().contains("g"));
+        drop(first);
         let _ = std::fs::remove_dir_all(&d);
     }
 

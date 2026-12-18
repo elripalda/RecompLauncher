@@ -182,7 +182,7 @@ function updateCheckContext(uninstalling) {
   c.S.view = 'downloads'; c.updateCheckRevision = 0;
   c.invoke = async () => ({ a: 'v2', b: 'v2' });
   c.parentId = (id) => id; c.holdUpdates = () => {}; c.badVersion = () => false; c.byId = () => ({});
-  c.renderSide = () => {}; c.render = () => {}; c.toast = () => {};
+  c.renderSide = () => {}; c.checkModUpdates = () => {}; c.render = () => {}; c.toast = () => {};
   c.updatingLine = () => ''; c.readyLine = () => '';
   c.started = [];
   c.startInstall = async (id) => { c.started.push(id); };
