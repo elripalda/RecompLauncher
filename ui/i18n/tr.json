@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher oyunlarının listesini okuyamadı, bu yüzden kitaplığın şimdilik boş. Oyunların hâlâ kendi klasörlerinde ve liste olduğu gibi bırakıldı. Onu kullanıyor olabilecek programları, örneğin bir bulut eşitlemesini ya da virüs korumasını kapat ve RecompLauncher'ı yeniden başlat. O zamana kadar yaptığın değişiklikler kaydedilmez.",
  "The list was set aside here:": "Liste buraya kenara alındı:",
  "The list is here:": "Liste burada:",
+ "Your Game List Couldn't Be Saved": "Oyun listen kaydedilemedi",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "RecompLauncher oyunlarının listesini kaydedemedi: {error}. Sürücüde boş yer olduğunu ve RecompLauncher'ın kendi klasörüne yazabildiğini kontrol et. Kaydedebilene kadar şimdi değiştirdiklerin RecompLauncher kapanınca kaybolur. Denemeye devam ediyor.",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} iki kez yüklenemedi, bu yüzden güncelleme dosyası hatalı görünüyor. Bir daha sunulmayacak; düzeltilmiş olanı çıktığında kendiliğinden görünür. Bilgisayarınızda hiçbir şeyi değiştirmeniz gerekmiyor.",
  "OK": "Tamam",
  "Later": "Daha sonra",

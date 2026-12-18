@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher 無法讀取你的遊戲清單，所以你的收藏庫暫時是空的。你的遊戲還在各自的資料夾裡，清單也保持原樣。請關閉可能正在使用它的程式，例如雲端同步或防毒軟體，然後重新啟動 RecompLauncher。在那之前，你做的變更不會被儲存。",
  "The list was set aside here:": "清單已移到這裡保存：",
  "The list is here:": "清單在這裡：",
+ "Your Game List Couldn't Be Saved": "無法儲存你的遊戲清單",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "RecompLauncher 無法儲存你的遊戲清單：{error}。請檢查磁碟是否還有可用空間，以及 RecompLauncher 能否寫入它的資料夾。在能儲存之前，你現在做的變更會在關閉 RecompLauncher 時遺失。它會繼續嘗試。",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} 兩次都未能安裝，因此它的更新檔案似乎有問題。它不會再次提供，修正後的版本一推出就會自動出現。您的電腦無需做任何變更。",
  "OK": "確定",
  "Later": "稍後再說",

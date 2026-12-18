@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher не зміг прочитати список ваших ігор, тому бібліотека поки порожня. Ігри й далі лежать у своїх папках, а список залишено як є. Закрийте програми, які можуть його використовувати, наприклад хмарну синхронізацію чи антивірус, і перезапустіть RecompLauncher. Доти ваші зміни не зберігаються.",
  "The list was set aside here:": "Список відкладено сюди:",
  "The list is here:": "Список лежить тут:",
+ "Your Game List Couldn't Be Saved": "Не вдалося зберегти список ваших ігор",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "RecompLauncher не зміг зберегти список ваших ігор: {error}. Перевірте, що на диску є вільне місце і що RecompLauncher може записувати у свою папку. Доки зберегти не вдасться, те, що ви зараз зміните, зникне після закриття RecompLauncher. Він і далі намагається.",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} двічі не вдалося встановити, тож файл оновлення, схоже, пошкоджений. Його більше не пропонуватимуть, а виправлений з'явиться сам, щойно вийде. На твоєму ПК нічого змінювати не потрібно.",
  "OK": "ОК",
  "Later": "Пізніше",

@@ -2798,6 +2798,8 @@
       close: (quiet) => { if (quiet && TV.sheet) TV.sheet.onClose = null; if (topSheet() === el) closeSheet(); },
     };
   };
+  // A sheet is open: a notice from app.js waits until it's answered (libraryUnsavedNotice).
+  window.tvSheetOpen = () => !!TV.sheet;
   // The sheet on top (the file browser can be over the setup sheet).
   const topSheet = () => $$('.tv-sheet:not(.out)', root).pop();
   function closeSheet() {

@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "تعذّر على RecompLauncher قراءة قائمة ألعابك، لذا مكتبتك فارغة الآن. ألعابك ما زالت في مجلداتها، والقائمة باقية كما هي. أغلق أي برنامج قد يستخدمها، مثل مزامنة سحابية أو برنامج مكافحة فيروسات، ثم أعد تشغيل RecompLauncher. حتى ذلك الحين، لن تُحفظ التغييرات التي تجريها.",
  "The list was set aside here:": "نُقلت القائمة جانبًا إلى هنا:",
  "The list is here:": "القائمة هنا:",
+ "Your Game List Couldn't Be Saved": "تعذّر حفظ قائمة ألعابك",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "تعذّر على RecompLauncher حفظ قائمة ألعابك: {error}. تأكد من وجود مساحة فارغة على القرص ومن أن RecompLauncher يستطيع الكتابة في مجلده. إلى أن يتمكن من الحفظ، سيضيع ما تغيّره الآن عند إغلاق RecompLauncher. سيواصل المحاولة.",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "تعذّر تثبيت RecompLauncher {to} مرتين، لذا يبدو أن ملف التحديث معيب. لن يُعرض مرة أخرى، وسيظهر تحديث مُصلَح من تلقاء نفسه فور صدوره. لا شيء على جهازك يحتاج إلى تغيير.",
  "OK": "حسنًا",
  "Later": "لاحقًا",

@@ -1861,7 +1861,7 @@ pub fn saves_cloud_follow_all(app: AppHandle) -> Res<()> {
     let st = app.state::<App>();
     let mut l = st.lib.lock().unwrap();
     follow_every_game(&mut l);
-    l.save(&st.dir).map_err(|e| Error::Msg(e.to_string()))
+    st.save_held(&l).map_err(|e| Error::Msg(e.to_string()))
 }
 
 fn follow_every_game(l: &mut crate::library::Library) {
@@ -1880,7 +1880,7 @@ pub async fn saves_cloud(app: AppHandle, id: String, on: bool) -> Res<Installed>
         let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
         g.cloud = Some(on);
         let g = g.clone();
-        let _ = l.save(&st.dir);
+        let _ = st.save_held(&l);
         g
     };
     if on && signed_in(&st.dir) {
@@ -2370,7 +2370,7 @@ pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> 
     };
     g.more_save_places.clear();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2389,7 +2389,7 @@ pub fn saves_set_override(st: State<'_, App>, id: String, path: Option<String>) 
     let g = l.installed.get_mut(&id).ok_or_else(|| Error::Msg("It isn't installed.".into()))?;
     g.save_override = template;
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2427,7 +2427,7 @@ pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Inst
     g.save_place = list.first().cloned();
     g.more_save_places = list.get(1..).map(<[String]>::to_vec).unwrap_or_default();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2441,7 +2441,7 @@ pub fn saves_remove_place(st: State<'_, App>, id: String, template: String) -> R
     g.save_place = list.first().cloned();
     g.more_save_places = list.get(1..).map(<[String]>::to_vec).unwrap_or_default();
     let g = g.clone();
-    let _ = l.save(&st.dir);
+    let _ = st.save_held(&l);
     Ok(g)
 }
 
@@ -2750,7 +2750,7 @@ mod child_retry_tests {
                 dir, http: reqwest::Client::new(), lib: Mutex::new(lib), jobs: Mutex::default(),
                 running: Mutex::default(), pids: Mutex::default(), started: Mutex::default(),
                 download_slot: Arc::new(tokio::sync::Semaphore::new(1)), moving: Mutex::default(), uninstalling: Mutex::default(),
-                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false),
+                overlay_open: AtomicBool::new(false), looked: Mutex::default(), headless: AtomicBool::new(false), saving: Default::default(),
             })
         }
     }

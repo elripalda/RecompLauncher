@@ -2809,6 +2809,8 @@
  "RecompLauncher couldn't read its list of your games, so your Library is empty for now. Your games are still in their folders, and the list is left as it is. Close any program that may be using it, like a cloud sync or an antivirus, then restart RecompLauncher. Until then, changes you make aren't kept.": "RecompLauncher はゲームの一覧を読み込めなかったため、ライブラリは今は空です。ゲームはそれぞれのフォルダーに残っていて、一覧もそのままです。一覧を使っているかもしれないプログラム（クラウド同期やウイルス対策ソフトなど）を閉じてから、RecompLauncher を再起動してください。それまでは、行った変更は保存されません。",
  "The list was set aside here:": "一覧はここに移して残しました:",
  "The list is here:": "一覧はここにあります:",
+ "Your Game List Couldn't Be Saved": "ゲームの一覧を保存できませんでした",
+ "RecompLauncher couldn't save its list of your games: {error}. Check that the drive has free space and that RecompLauncher may write to its folder. Until it can save, what you change now is lost when RecompLauncher closes. It keeps trying.": "RecompLauncher はゲームの一覧を保存できませんでした: {error}。ドライブに空き容量があるか、RecompLauncher が自分のフォルダーに書き込めるかを確認してください。保存できるようになるまで、今変更した内容は RecompLauncher を閉じると失われます。保存は引き続き試みます。",
  "RecompLauncher {to} didn't install twice, so its update file looks wrong. It won't be offered again, and a fixed one shows up on its own once it's out. Nothing on your PC needs changing.": "RecompLauncher {to} のインストールに 2 回失敗したため、アップデートファイルに問題があるようです。このアップデートは今後表示されず、修正版が出ると自動で表示されます。お使いの PC で変更が必要なことはありません。",
  "OK": "OK",
  "Later": "あとで",
