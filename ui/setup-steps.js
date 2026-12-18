@@ -293,7 +293,9 @@ async function stepsDrop(id, path, ns) {
   if (!empty) return;
   try {
     await invoke('setup_input_set', { id, input: empty.id, path, pending: true });
-    S.setup[id] = await invoke('game_setup', { id });
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
     ns.picked = Object.assign({}, ns.picked, { [empty.id]: true });
   } catch (e) { ns.error = String(e && e.message ? e.message : e); }
 }
@@ -332,7 +334,9 @@ async function stepsCopySync(id, ns, redraw) {
     // After the window's opening has cleared what an earlier window left.
     if (typeof setupClosing !== 'undefined') await setupClosing;
     await invoke('setup_window_copy', { id, path: copy });
-    S.setup[id] = await invoke('game_setup', { id });
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
     // Its rows are now the core's answer for this copy (stepsRows trusts their `included`).
     ns.rowsCopy = copy;
   } catch (e) { return; }

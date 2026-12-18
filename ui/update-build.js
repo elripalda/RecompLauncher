@@ -136,7 +136,9 @@ async function updateBuildModal(id) {
   if (SU.el && SU.stage === 'run') return toast(t('Finish the setup that\'s running first.'));
   let su = S.setup[id];
   if (su === undefined || su === 'loading') {
-    try { su = S.setup[id] = await invoke('game_setup', { id }); } catch (e) { return fail(e); }
+    await loadSetup(id);
+    su = S.setup[id];
+    if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
   }
   closeSetup(true);
   // The options its update added start as their developer set them (on, unless they say otherwise
