@@ -67,7 +67,7 @@ function whatsNewCard(v, from) {
   card.innerHTML = `<div class="wn-top"><img class="wn-mark" src="img/mark.svg" alt=""><div class="wn-h"><h3>${esc(tf('Updated to {version}', { version: verName(S.version) }))}</h3>${from ? `<span>${esc(tf('From {version}', { version: verName(from) }))}</span>` : ''}</div>
       <button type="button" class="wn-x" data-x="close" aria-label="${esc(t('Close'))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     ${points ? `<ul>${points}</ul>` : ''}
-    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
+    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" class="sw" role="switch" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
   document.body.append(card);
   let timer = 0;
   const close = () => { clearTimeout(timer); card.classList.add('out'); setTimeout(() => card.remove(), 300); };
@@ -349,7 +349,7 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   const hint = (v) => (isBad(v) ? t('What happened, and when? (For example: crashes after the intro on the first level.)') : t('What works, what doesn\'t, settings that helped'));
   const field = (v) => `<textarea rows="4" maxlength="1000" placeholder="${esc(hint(v))}"${isBad(v) ? ' required aria-required="true"' : ''}>${esc(draft)}</textarea>
       <small class="rv-count" aria-live="polite"></small>`;
-  const extras = (v) => `${pre && pre.log ? `<label class="ask-log"><input type="checkbox" data-log${isBad(v) ? ' checked' : ''}><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span></label>` : ''}
+  const extras = (v) => `${pre && pre.log ? `<label class="ask-log sw-row"><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span><input type="checkbox" class="sw" role="switch" data-log${isBad(v) ? ' checked' : ''}></label>` : ''}
       ${specs}${verNote}
       ${howTo ? `<button type="button" class="linkbtn ask-how" data-x="how">${esc(t('How to Report Bugs for This Game'))}</button>` : ''}
       <p class="ask-err" hidden></p>`;

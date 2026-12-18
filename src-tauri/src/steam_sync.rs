@@ -424,7 +424,9 @@ async fn wants(st: &App) -> (Vec<Want>, BTreeSet<String>) {
     for (id, g) in list {
         // A recomp with several games is a tile, and a Steam entry, per game.
         let all = crate::games_of(st, &id, &g);
-        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().map(|x| (games::full(&id, &x.id), Some(x))).collect() };
+        // A game in several editions is one entry: the edition played (before one is, each waits).
+        let shown = |x: &games::Game| crate::edition_shown(&g, &all, games::lead(x)).map_or(true, |s| s == x.id);
+        let tiles: Vec<(String, Option<&games::Game>)> = if all.is_empty() { vec![(id.clone(), None)] } else { all.iter().filter(|x| shown(x)).map(|x| (games::full(&id, &x.id), Some(x))).collect() };
         for (tile, game) in tiles {
             if !ready(st, &id, &g, game.map(|x| (x, all.as_slice()))) {
                 keep.insert(tile);

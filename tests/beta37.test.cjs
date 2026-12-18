@@ -129,7 +129,7 @@ test('the proxy setting offers off, the system proxy and a custom address', () =
 
 // ---- Replaced listings and the Home banner per system ----
 function appCtx(S, byId) {
-  const c = vm.createContext(Object.assign(base(), { S, byId }));
+  const c = vm.createContext(Object.assign(base(), { S, byId, recompName: (a) => a.name }));
   vm.runInContext([fn(app, 'replacedBy'), fn(app, 'replacedNote'), fn(app, 'bannerIds')].join('\n'), c);
   return c;
 }

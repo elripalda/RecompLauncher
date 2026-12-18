@@ -1,4 +1,5 @@
 [
+ "+{n}",
  "Achievement {n}",
  "Add up to {n} links.",
  "Add {n} from {emus}",
@@ -7,6 +8,7 @@
  "Beat a game and it lands here; unlock every achievement and it's Mastered. {name} is the shortest list ({n}).",
  "Covers ({n})",
  "Disc {n}",
+ "Installed ({n})",
  "Level {n}",
  "Links (up to {n})",
  "Logos ({n})",
@@ -14,6 +16,7 @@
  "No. {n} This Week",
  "Screenshot {n}",
  "Show All {n}",
+ "Show Other Apps ({n})",
  "Step {n} of 3",
  "These are the top {n} of {total} players.",
  "Up to {n} games you've Mastered",

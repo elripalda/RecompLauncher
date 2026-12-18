@@ -1,0 +1,101 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# How CodeRabbit reviews pull requests here. The rules it checks are the project's own (CONTRIBUTING.md,
+# "Review rules", and AGENTS.md); the path notes below add what each part of the launcher must keep.
+language: en-US
+tone_instructions: "Plain, short sentences. Name the file and line, say what breaks for a player, and the fix. No praise, no filler."
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  review_status: true
+  collapse_walkthrough: true
+  sequence_diagrams: false
+  related_prs: true
+  suggested_labels: false
+  # Reviewers are picked by the maintainers.
+  suggested_reviewers: false
+  auto_review:
+    enabled: true
+    # Draft pull requests are reviewed too: most fixes here start as drafts and wait for a device test.
+    drafts: true
+    # Each pull request is reviewed once, when it opens. A later push isn't reviewed on its own (every
+    # review counts toward the hourly limit, and fix pushes are many); comment "@coderabbitai review"
+    # to have it look at the new commits.
+    auto_incremental_review: false
+  path_filters:
+    # The Android app's own code (Kotlin, Gradle) lives in src-tauri/gen/android. CodeRabbit skips every
+    # gen/ folder as generated code by default; this exact pattern turns that off so it gets reviewed.
+    - "**/gen/**"
+    - "!src-tauri/gen/android/gradle/wrapper/**"
+    - "!src-tauri/gen/android/gradlew"
+    - "!src-tauri/gen/android/gradlew.bat"
+    - "!ui/i18n/**"
+    - "!src-tauri/gen/schemas/**"
+    - "!**/package-lock.json"
+    - "!src-tauri/Cargo.lock"
+    - "!docs/images/**"
+  path_instructions:
+    - path: "**/*"
+      instructions: |
+        Review against the Review rules in CONTRIBUTING.md and the notes in AGENTS.md. Flag in particular:
+        a workaround instead of the cause (a delay, a retry counter, clearing a cache on one event);
+        a decision made in two places, or the window (ui/) working out what the core (src-tauri/) decides;
+        a special case for one game or recomp id; a guard for a one-time migration;
+        a fix that covers one path and not the others (install, update, version switch, move, offline,
+        first start, Windows, Linux, macOS, Proton, Android);
+        player-visible text not passed through t()/tf() or missing from ui/i18n/.
+    - path: "ui/**"
+      instructions: |
+        One page runs on Windows, Linux, macOS and Android. Keep Android out of the desktop:
+        - The system is only ever window.__RL_OS__ or S.os (both from Rust). Never decide the system, a
+          handheld or a phone from navigator.userAgent, navigator.platform or userAgentData: WebKitGTK on
+          a Linux handheld says "like Android" and that hid the desktop view (#708). Reading the web
+          engine's version for an Android-only path is fine.
+        - ui/phone.js and ui/phone.css are Android only (droid.js loads them). Code they hold must not be
+          needed by the desktop, and desktop files must not depend on globals that only phone.js sets
+          without checking they exist.
+        - Android branches in shared files (app.js, tv.js, account.js, tv.css) go behind S.os === 'android'
+          or html.droid; a new listener, timer or style for Android in a shared file must not run or match
+          on a PC.
+        - New styles in tv.css or phone.css need a plain fallback for older Android web engines (no color-mix).
+        - The desktop and Big Picture (tv.js) behave the same.
+        - Watch for page work on every event (rebuilding a whole page on a download tick), listeners or
+          timers that are never removed, and animations kept running while the window is hidden.
+    - path: "src-tauri/src/**/*.rs"
+      instructions: |
+        Android code stays behind #[cfg(target_os = "android")] (or cfg(mobile)); a desktop path must not
+        change because of Android work. Flag a shared function that gains an Android-only branch at run
+        time instead of at build time, blocking calls on the async runtime, unwrap()/expect() on data from
+        the network, a player's files or the catalog, and paths built by string joining.
+    - path: "src-tauri/gen/android/**"
+      instructions: |
+        This is the Android app's own code, written by hand (not generated). Review it like any other code.
+        It only runs on Android, so a change here must not need a change in desktop code to keep working.
+    - path: ".github/workflows/**"
+      instructions: |
+        Every pull request must keep building and testing on Windows, Linux and macOS (ci.yml). Flag
+        anything that skips those checks, stops a test from running, or lets a step's failure pass.
+        No secrets in pull request runs.
+    - path: "docs/**"
+      instructions: |
+        Docs are read by players and developers: short, plain sentences. A change to recomplauncher.json
+        must update docs/recomplauncher.schema.json and the matching doc in the same pull request.
+  tools:
+    shellcheck:
+      enabled: true
+    actionlint:
+      enabled: true
+    clippy:
+      enabled: true
+    yamllint:
+      enabled: true
+    markdownlint:
+      enabled: false
+knowledge_base:
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CONTRIBUTING.md"
+      - "AGENTS.md"
+chat:
+  auto_reply: true
