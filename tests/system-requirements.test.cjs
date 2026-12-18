@@ -106,6 +106,6 @@ test('Big Picture shows the same table', () => {
 test("Your PC is tinted with the theme's accent, not a fixed colour", () => {
   assert.match(appCss, /\.sr-grid>\.you\{background:color-mix\(in srgb,var\(--cyan\)/);
   assert.match(appCss, /\.sr-h\.you\{color:var\(--cyan\)/);
-  assert.match(tvCss, /\.sr-grid\.tv>\.you\{background:color-mix\(in srgb,var\(--cyan/);
+  assert.match(tvCss, /\.sr-grid\.tv>\.you\{background:color-mix\(in srgb,var\(--acc/);
   assert.doesNotMatch(appCss + tvCss, /body\.light[^{]*\.sr-/);
 });
