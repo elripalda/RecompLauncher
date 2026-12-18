@@ -1507,6 +1507,7 @@
  "Remove {name}": "{name} を削除",
  "No mods yet.": "MOD はまだありません。",
  "Version {v} · {name} needs it": "バージョン {v} · {name} に必要",
+ "{name} is out, and so is what only it needed: {mods}.": "{name} と、それだけが必要としていたもの ({mods}) を取り除きました。",
  "Version {v} · from {source}": "バージョン {v} · {source} から",
  "View": "View",
  "Visual C++ runtime": "Visual C++ ランタイム",

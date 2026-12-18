@@ -1507,6 +1507,7 @@
  "Remove {name}": "إزالة {name}",
  "No mods yet.": "لا توجد تعديلات بعد.",
  "Version {v} · {name} needs it": "الإصدار {v} · يحتاجه {name}",
+ "{name} is out, and so is what only it needed: {mods}.": "تمت إزالة {name}، ومعه ما كان يحتاجه وحده: {mods}.",
  "Version {v} · from {source}": "الإصدار {v} · من {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ runtime",

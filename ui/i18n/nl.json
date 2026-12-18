@@ -1507,6 +1507,7 @@
  "Remove {name}": "{name} verwijderen",
  "No mods yet.": "Nog geen mods.",
  "Version {v} · {name} needs it": "Versie {v} · {name} heeft hem nodig",
+ "{name} is out, and so is what only it needed: {mods}.": "{name} is verwijderd, en ook wat alleen deze nodig had: {mods}.",
  "Version {v} · from {source}": "Versie {v} · van {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++-runtime",

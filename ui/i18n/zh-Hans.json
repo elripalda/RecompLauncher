@@ -1507,6 +1507,7 @@
  "Remove {name}": "移除 {name}",
  "No mods yet.": "还没有模组。",
  "Version {v} · {name} needs it": "版本 {v} · {name} 需要它",
+ "{name} is out, and so is what only it needed: {mods}.": "已移除 {name}，以及只有它需要的：{mods}。",
  "Version {v} · from {source}": "版本 {v} · 来自 {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ 运行库",

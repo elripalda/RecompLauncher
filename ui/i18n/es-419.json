@@ -1496,6 +1496,7 @@
  "Remove {name}": "Quitar {name}",
  "No mods yet.": "Todavía no hay mods.",
  "Version {v} · {name} needs it": "Versión {v} · {name} lo necesita",
+ "{name} is out, and so is what only it needed: {mods}.": "Se quitó {name}, y también lo que solo él necesitaba: {mods}.",
  "Version {v} · from {source}": "Versión {v} · de {source}",
  "View": "Ver",
  "Visual C++ runtime": "Runtime de Visual C++",

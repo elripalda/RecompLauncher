@@ -5305,7 +5305,12 @@ async function installMod(id, full) {
 async function removeMod(id, full) {
   modBusy[full] = 'out';
   render(true); if (window.tvRefresh) window.tvRefresh();
-  try { await invoke('mod_remove', { id, full }); } catch (e) { fail(e); }
+  const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full);
+  // One click can take out more than the mod clicked: say which.
+  try {
+    const also = await invoke('mod_remove', { id, full });
+    if (rec && also && also.length) toast(tf('{name} is out, and so is what only it needed: {mods}.', { name: rec.name, mods: listOf(also) }));
+  } catch (e) { fail(e); }
   delete modBusy[full];
   await loadMods(id, true);
 }

@@ -1507,6 +1507,7 @@
  "Remove {name}": "Видалити {name}",
  "No mods yet.": "Модів поки немає.",
  "Version {v} · {name} needs it": "Версія {v} · потрібна для {name}",
+ "{name} is out, and so is what only it needed: {mods}.": "{name} вилучено, а з ним і те, що було потрібне лише йому: {mods}.",
  "Version {v} · from {source}": "Версія {v} · з {source}",
  "View": "View",
  "Visual C++ runtime": "Середовище Visual C++",

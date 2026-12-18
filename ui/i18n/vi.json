@@ -1507,6 +1507,7 @@
  "Remove {name}": "Gỡ bỏ {name}",
  "No mods yet.": "Chưa có mod.",
  "Version {v} · {name} needs it": "Phiên bản {v} · {name} cần nó",
+ "{name} is out, and so is what only it needed: {mods}.": "Đã gỡ {name}, cùng những gì chỉ nó cần: {mods}.",
  "Version {v} · from {source}": "Phiên bản {v} · từ {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ runtime",

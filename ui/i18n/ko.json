@@ -1507,6 +1507,7 @@
  "Remove {name}": "{name} 제거",
  "No mods yet.": "아직 모드가 없습니다.",
  "Version {v} · {name} needs it": "버전 {v} · {name}에 필요",
+ "{name} is out, and so is what only it needed: {mods}.": "{name}와(과) 그 모드만 필요로 하던 {mods}을(를) 제거했습니다.",
  "Version {v} · from {source}": "버전 {v} · {source}에서",
  "View": "View",
  "Visual C++ runtime": "Visual C++ 런타임",

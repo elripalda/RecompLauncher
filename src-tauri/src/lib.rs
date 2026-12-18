@@ -10181,8 +10181,9 @@ async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
     Ok(r.bytes().await?.to_vec())
 }
 
+/// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
 #[tauri::command]
-async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
+async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<String>> {
     if st.running.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg("Close the game first.".into()));
     }
@@ -10207,7 +10208,8 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
         mods::forget(list, &gone);
     }
     st.save();
-    Ok(())
+    let also = list.iter().filter(|m| m.full != full && gone.contains(&m.full)).map(|m| m.name.clone()).collect();
+    Ok(also)
 }
 
 #[tauri::command(async)]

@@ -1507,6 +1507,7 @@
  "Remove {name}": "นำ {name} ออก",
  "No mods yet.": "ยังไม่มีม็อด",
  "Version {v} · {name} needs it": "เวอร์ชัน {v} · {name} ต้องใช้",
+ "{name} is out, and so is what only it needed: {mods}.": "นำ {name} ออกแล้ว พร้อมกับสิ่งที่มีแต่มันใช้: {mods}",
  "Version {v} · from {source}": "เวอร์ชัน {v} · จาก {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ runtime",

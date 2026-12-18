@@ -1507,6 +1507,7 @@
  "Remove {name}": "Hapus {name}",
  "No mods yet.": "Belum ada mod.",
  "Version {v} · {name} needs it": "Versi {v} · dibutuhkan {name}",
+ "{name} is out, and so is what only it needed: {mods}.": "{name} sudah dihapus, begitu juga yang hanya dibutuhkannya: {mods}.",
  "Version {v} · from {source}": "Versi {v} · dari {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ runtime",

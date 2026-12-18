@@ -1507,6 +1507,7 @@
  "Remove {name}": "Kaldır: {name}",
  "No mods yet.": "Henüz mod yok.",
  "Version {v} · {name} needs it": "Sürüm {v} · {name} buna ihtiyaç duyuyor",
+ "{name} is out, and so is what only it needed: {mods}.": "{name} kaldırıldı, yalnızca onun ihtiyaç duyduğu şeyler de: {mods}.",
  "Version {v} · from {source}": "Sürüm {v} · kaynak: {source}",
  "View": "View",
  "Visual C++ runtime": "Visual C++ çalışma zamanı",

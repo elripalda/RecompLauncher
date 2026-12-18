@@ -3287,6 +3287,7 @@
  "Remove {name}": "Αφαίρεση {name}",
  "No mods yet.": "Κανένα mod ακόμα.",
  "Version {v} · {name} needs it": "Έκδοση {v} · τη χρειάζεται το {name}",
+ "{name} is out, and so is what only it needed: {mods}.": "Το {name} αφαιρέθηκε, μαζί με ό,τι χρειαζόταν μόνο αυτό: {mods}.",
  "Version {v} · from {source}": "Έκδοση {v} · από {source}",
  "Versions of {game}": "Εκδόσεις του {game}",
  "Vibrate on Taps": "Δόνηση στα πατήματα",
