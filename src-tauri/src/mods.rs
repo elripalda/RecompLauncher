@@ -425,6 +425,10 @@ pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error
     for n in names {
         let moved = keep_old(mods, &old, n).and_then(|_| std::fs::rename(staged.join(n), mods.join(n)));
         if let Err(e) = moved {
+            // Its older copy may be aside already: that goes back too.
+            if old.join(n).is_file() {
+                done.push(n);
+            }
             put_back(mods, &old, &done);
             return Err(crate::defender_msg(e, n));
         }
@@ -433,11 +437,13 @@ pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error
     Ok(())
 }
 
-/// A copy of the file a new one is about to replace, to put back if a later one can't go in.
+/// The file a new one is about to replace, moved aside to put back if a later one can't go in.
+/// Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its size
+/// again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
 fn keep_old(mods: &Path, old: &Path, name: &str) -> std::io::Result<()> {
     let at = mods.join(name);
     if at.is_file() {
-        std::fs::copy(&at, old.join(name))?;
+        std::fs::rename(&at, old.join(name))?;
     }
     Ok(())
 }
@@ -1033,6 +1039,18 @@ mod tests {
         std::fs::write(staged.join("a.nrm"), b"new").unwrap();
         std::fs::write(staged.join("b.nrm"), b"new").unwrap();
         assert!(swap_in(&staged, &mods, &["a.nrm".into(), "b.nrm".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&staged);
+        assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_file_whose_new_copy_cant_go_in_gets_its_old_copy_back() {
+        let (_, mods, _) = with_cool("swap-own");
+        std::fs::write(mods.join("a.nrm"), b"old").unwrap();
+        let staged = staging_for(&mods);
+        // a.nrm isn't staged: moving it in fails after the old one is aside.
+        std::fs::create_dir_all(&staged).unwrap();
+        assert!(swap_in(&staged, &mods, &["a.nrm".into()]).is_err());
         let _ = std::fs::remove_dir_all(&staged);
         assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
     }

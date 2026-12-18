@@ -161,6 +161,14 @@ fn a_games_file_copy_keeps_its_recomp_busy() {
 }
 
 #[test]
+fn a_recomps_setup_run_keeps_its_games_mods_waiting() {
+    SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert("mods-cogbox".into(), 1);
+    let busy = mods_setup_busy("mods-cogbox--gow1", "mods-cogbox");
+    SETUP_RUN.lock().unwrap().as_mut().unwrap().remove("mods-cogbox");
+    assert!(busy);
+}
+
+#[test]
 fn a_games_setup_run_leaves_other_recomps_free() {
     SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert("free-cogbox2--gow1".into(), 1);
     let busy = setup_busy("free-cogbox");

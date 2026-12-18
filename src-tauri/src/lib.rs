@@ -10183,12 +10183,18 @@ fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
         return Some("Close the game first.");
     }
     // A game in a recomp with several installs with the recomp, under the recomp's id.
-    let recomp = games::split(id).map_or(id, |(r, _)| r);
-    let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || k == recomp);
-    if installing || setup_busy(id) {
+    let recomp = recomp_of(st, id);
+    let installing = st.jobs.lock().unwrap().keys().any(|k| k == id || *k == recomp);
+    if installing || mods_setup_busy(id, &recomp) {
         return Some("Wait until the game finishes installing or setting up, then try again.");
     }
     files_busy(st, id)
+}
+
+/// Setup runs for the game, or for its whole `recomp`: a recomp with several games sets up under
+/// its own id, which `setup_busy` of one game's id doesn't see.
+fn mods_setup_busy(id: &str, recomp: &str) -> bool {
+    setup_busy(id) || setup_busy(recomp)
 }
 
 /// The installed mods of a game that have a newer version, by `full`. Thunderstore from its list
@@ -10210,14 +10216,16 @@ async fn mods_updates(st: State<'_, App>, id: String) -> Res<HashMap<String, mod
             out.insert(r.full.clone(), mods::Upd { version, file: 0 });
         }
     }
-    let gb = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0);
-    for r in gb {
-        let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) else { continue };
-        let Some(files) = gamebanana::files_for_updates(&st.http, &st.dir, mid).await else { continue };
-        if let Some(u) = gamebanana::newer(r.added, &files) {
-            out.insert(r.full.clone(), u);
-        }
-    }
+    use futures_util::StreamExt;
+    let gb: Vec<(String, u64, u64)> = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0).filter_map(|r| Some((r.full.clone(), r.full.strip_prefix("gb:")?.parse().ok()?, r.added))).collect();
+    let (http, dir) = (&st.http, &st.dir);
+    let one = |(full, mid, added): (String, u64, u64)| async move {
+        let files = gamebanana::files_for_updates(http, dir, mid).await?;
+        Some((full, gamebanana::newer(added, &files)?))
+    };
+    // A few at a time: with nothing kept yet, ten mods one after another would keep the first check slow.
+    let found: Vec<Option<(String, mods::Upd)>> = futures_util::stream::iter(gb).map(one).buffer_unordered(4).collect().await;
+    out.extend(found.into_iter().flatten());
     Ok(out)
 }
 
