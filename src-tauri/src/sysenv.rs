@@ -18,14 +18,18 @@ const LISTS: [&str; 17] = [
 /// stops Python writing bytecode. A game uses the PC's own GTK and Python, so it gets the player's
 /// theme back; a theme the player set themselves (anything else) stays.
 const FORCED: [(&str, &[&str]); 2] = [("GTK_THEME", &["Adwaita:light", "Adwaita:dark"]), ("PYTHONDONTWRITEBYTECODE", &["1"])];
-/// Single paths an AppImage points into itself: gone when they do.
-const SINGLE: [&str; 5] = ["PYTHONHOME", "GTK_EXE_PREFIX", "GTK_DATA_PREFIX", "GST_PLUGIN_SCANNER", "GTK_IM_MODULE_FILE"];
+/// Single paths an AppImage points into itself: gone when they do. Its GStreamer hook points the
+/// plugin scanner and PTP helper at its own copies, which can't load a game's own GStreamer plugins.
+const SINGLE: [&str; 7] = ["PYTHONHOME", "GTK_EXE_PREFIX", "GTK_DATA_PREFIX", "GST_PLUGIN_SCANNER", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0", "GTK_IM_MODULE_FILE"];
 
 /// One change to make: a variable set to a value, or taken away.
 type Change = (&'static str, Option<OsString>);
 
 // Marks the NVIDIA setting added by this launcher, so games keep the player's own sync policy.
 const OWN_NV_SYNC: &str = "RL_WEBKIT_NV_SYNC";
+// Marks the allocator setting added by this launcher for WebKit's processes (`tune_allocator`), so
+// the programs it starts don't get it.
+const OWN_TUNABLES: &str = "RL_WEBKIT_TUNABLES";
 
 fn inside(entry: &str, appdir: &str) -> bool {
     (!appdir.is_empty() && entry.starts_with(appdir)) || entry.contains("/.mount_") || entry.contains("/tmp/appimage")
@@ -36,6 +40,9 @@ pub fn changes_from(get: &dyn Fn(&str) -> Option<String>) -> Vec<Change> {
     let mut out = Vec::new();
     if get(OWN_NV_SYNC).as_deref() == Some("1") {
         out.extend([(OWN_NV_SYNC, None), ("__NV_DISABLE_EXPLICIT_SYNC", None)]);
+    }
+    if get(OWN_TUNABLES).as_deref() == Some("1") {
+        out.extend([(OWN_TUNABLES, None), ("GLIBC_TUNABLES", None)]);
     }
     let appdir = get("APPDIR").unwrap_or_default();
     if appdir.is_empty() && get("APPIMAGE").is_none() {
@@ -115,8 +122,8 @@ fn headless_wayland(wayland: bool, wlr_backends: &str, x_display: bool, gdk_chos
 
 /// The launcher's own start on Linux, before any window: when Steam starts it (a Steam shortcut,
 /// Gaming Mode on a Steam Deck), Steam hands it Steam's own libraries and overlay, which the
-/// launcher's web view can crash on, so it starts itself again without them; and under Gaming
-/// Mode's compositor the web view draws with a renderer that works there.
+/// launcher's web view can crash on, so it starts itself again without them; and the web view
+/// draws with a renderer that works where it runs (see graphics_workarounds).
 #[cfg(target_os = "linux")]
 pub fn prepare_start(data: Option<std::path::PathBuf>) {
     let var = |k: &str| std::env::var(k).unwrap_or_default();
@@ -128,9 +135,19 @@ pub fn prepare_start(data: Option<std::path::PathBuf>) {
     let nvidia = std::path::Path::new("/proc/driver/nvidia/version").exists();
     let appimage = std::env::var_os("APPIMAGE").is_some();
     // The player's choice in Settings → Appearance wins over the guess; their own variables win over both.
-    let mode = data.map(|d| graphics_mode(&d)).unwrap_or_default();
+    let mode = data.as_deref().map(graphics_mode).unwrap_or_default();
     let wayland = (std::env::var_os("WAYLAND_DISPLAY").is_some() || var("XDG_SESSION_TYPE").eq_ignore_ascii_case("wayland")) && !var("GDK_BACKEND").starts_with("x11");
-    let graphics = graphics_workarounds(&mode, gamescope, from_steam, nvidia, wayland, appimage, has_hardware_rendering());
+    let hardware = has_hardware_rendering();
+    // Started by Steam on an AMD or Intel graphics card: drawn on the card, unless the card didn't
+    // draw the window the last time this version tried (see GpuCheck).
+    let trial = steam_gpu_trial(&mode, gamescope, from_steam, nvidia, hardware);
+    let failed = trial && data.as_deref().is_some_and(|d| gpu_check_failed(std::fs::read_to_string(d.join(GPU_CHECK)).ok().as_deref(), env!("CARGO_PKG_VERSION")));
+    let graphics = graphics_workarounds(&mode, gamescope, from_steam, nvidia, wayland, appimage, hardware, failed);
+    let _ = GPU_CHECK_STATE.set(match (trial, failed) {
+        (true, false) => GpuCheck::Trying,
+        (true, true) => GpuCheck::FellBack,
+        _ => GpuCheck::Off,
+    });
     // A headless wlroots session (a game-streaming host's virtual screen): WebKit draws the
     // window's frame there but leaves the page blank. Through XWayland it draws everything.
     if headless_wayland(wayland, &var("WLR_BACKENDS"), std::env::var_os("DISPLAY").is_some(), std::env::var_os("GDK_BACKEND").is_some()) {
@@ -186,8 +203,14 @@ pub fn prepare_start(data: Option<std::path::PathBuf>) {
 /// opened a few game pages held tens of MB per worker thread for nothing. Cap the arenas (the
 /// launcher is not allocation-bound, so a couple are plenty) and give the freed parts back to
 /// the system now and then.
+///
+/// WebKit's processes, which draw the window, can't be reached that way: they start from this
+/// environment instead (`web_allocator`), before any of them does.
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
 pub fn tune_allocator() {
+    for (k, v) in web_allocator(std::env::var_os("GLIBC_TUNABLES").is_some()) {
+        std::env::set_var(k, v);
+    }
     // glibc's own names, from <malloc.h>: M_ARENA_MAX is -8.
     extern "C" {
         fn mallopt(param: i32, value: i32) -> i32;
@@ -207,6 +230,21 @@ pub fn tune_allocator() {
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
 pub fn tune_allocator() {}
 
+/// The allocator setting WebKit's processes start with. glibc hands a big block (a painted tile, a
+/// decoded picture) straight back to the system when it's freed, until a block that size has been
+/// freed once: from then on blocks that size come from its arenas, and stay there when they're
+/// freed. After Big Picture's Storage list the page kept over 150 MB it no longer used, until the
+/// system ran short. With the threshold fixed at glibc's own starting point (128 KB), such blocks
+/// keep going back. None when the player set GLIBC_TUNABLES: theirs wins. The programs the
+/// launcher starts get neither (`changes_from`).
+#[cfg(any(test, all(target_os = "linux", target_env = "gnu")))]
+fn web_allocator(theirs: bool) -> &'static [(&'static str, &'static str)] {
+    if theirs {
+        return &[];
+    }
+    &[("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072"), (OWN_TUNABLES, "1")]
+}
+
 /// Settings → Appearance → Graphics Mode, read from library.json before the window opens.
 #[cfg(target_os = "linux")]
 fn graphics_mode(data: &std::path::Path) -> String {
@@ -215,6 +253,83 @@ fn graphics_mode(data: &std::path::Path) -> String {
         .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
         .and_then(|v| v.pointer("/settings/linux_graphics").and_then(|m| m.as_str()).map(str::to_string))
         .unwrap_or_default()
+}
+
+/// The file in the data folder that says the graphics card was trying to draw the window and
+/// never said it did: "pending <version>".
+#[cfg(any(test, target_os = "linux"))]
+const GPU_CHECK: &str = "graphics-check";
+
+/// Whether a start by Steam draws on the graphics card this time.
+#[cfg(any(test, target_os = "linux"))]
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum GpuCheck {
+    /// Not a start by Steam on Auto, or no card to try.
+    Off,
+    /// On the card, until the page says it drew (gpu_drew).
+    Trying,
+    /// On the processor: the card didn't draw the window the last time this version tried.
+    FellBack,
+}
+
+#[cfg(target_os = "linux")]
+static GPU_CHECK_STATE: OnceLock<GpuCheck> = OnceLock::new();
+
+#[cfg(target_os = "linux")]
+fn gpu_check_state() -> GpuCheck {
+    GPU_CHECK_STATE.get().copied().unwrap_or(GpuCheck::Off)
+}
+
+/// Auto, started by Steam (Gaming Mode, or a Steam shortcut), on a graphics card WebKit can draw
+/// with that isn't NVIDIA's. Those used to draw on the processor, and Big Picture stuttered on
+/// every move on a Steam Deck in Gaming Mode; on the card it's smooth there (#761).
+#[cfg(any(test, target_os = "linux"))]
+fn steam_gpu_trial(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, hardware: bool) -> bool {
+    mode.is_empty() && (gamescope || from_steam) && hardware && !nvidia
+}
+
+/// The card was left trying for this version and the page never said it drew: a window that
+/// stayed blank, or a page that stopped before its first picture.
+#[cfg(any(test, target_os = "linux"))]
+fn gpu_check_failed(file: Option<&str>, version: &str) -> bool {
+    file.is_some_and(|f| f.trim() == format!("pending {version}"))
+}
+
+/// The window is being shown at start: until the page says it drew, this start counts as one the
+/// card didn't draw.
+#[cfg(target_os = "linux")]
+pub fn gpu_check_shown(data: &std::path::Path) {
+    if gpu_check_state() == GpuCheck::Trying {
+        let _ = std::fs::write(data.join(GPU_CHECK), format!("pending {}", env!("CARGO_PKG_VERSION")));
+    }
+}
+
+/// The page drew frames on the card: the next start by Steam draws on it again.
+#[cfg(target_os = "linux")]
+pub fn gpu_drew(data: &std::path::Path) {
+    static TOLD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if gpu_check_state() == GpuCheck::Trying && data.join(GPU_CHECK).exists() {
+        let _ = std::fs::remove_file(data.join(GPU_CHECK));
+        if !TOLD.swap(true, std::sync::atomic::Ordering::Relaxed) {
+            crate::trail::note("Graphics: the graphics card draws the window");
+        }
+    }
+}
+
+/// Graphics Mode changed: Auto tries the card again at the next start.
+#[cfg(target_os = "linux")]
+pub fn forget_gpu_check(data: &std::path::Path) {
+    let _ = std::fs::remove_file(data.join(GPU_CHECK));
+}
+
+/// How the window draws, for the trail at start.
+#[cfg(target_os = "linux")]
+pub fn graphics_note() -> Option<&'static str> {
+    match gpu_check_state() {
+        GpuCheck::Off => None,
+        GpuCheck::Trying => Some("Graphics: started by Steam, drawing on the graphics card"),
+        GpuCheck::FellBack => Some("Graphics: started by Steam, drawing on the processor: the graphics card didn't draw the window at the last start (Graphics Mode Faster tries it again)"),
+    }
 }
 
 #[cfg(any(test, target_os = "linux"))]
@@ -226,18 +341,23 @@ struct GraphicsWorkarounds {
 }
 
 /// Direct NVIDIA Wayland launches keep acceleration, with the narrower explicit-sync fix.
-/// Steam/Gamescope, NVIDIA on X11, and AppImages without a render node retain their fallback.
-/// Faster and Safer remain explicit choices; environment overrides are applied at startup.
+/// Starts by Steam (Gaming Mode, a Steam shortcut) draw on an AMD or Intel card, unless it didn't
+/// draw the last time (`gpu_failed`). Steam with NVIDIA or no render node, NVIDIA on X11, and
+/// AppImages without a render node retain their fallback. Faster and Safer remain explicit
+/// choices; environment overrides are applied at startup.
 #[cfg(any(test, target_os = "linux"))]
-fn graphics_workarounds(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, wayland: bool, appimage: bool, hardware: bool) -> GraphicsWorkarounds {
+#[allow(clippy::too_many_arguments)]
+fn graphics_workarounds(mode: &str, gamescope: bool, from_steam: bool, nvidia: bool, wayland: bool, appimage: bool, hardware: bool, gpu_failed: bool) -> GraphicsWorkarounds {
+    let steam = gamescope || from_steam;
+    let steam_on_cpu = steam && !(steam_gpu_trial(mode, gamescope, from_steam, nvidia, hardware) && !gpu_failed);
     match mode {
         "fast" => GraphicsWorkarounds::default(),
         "safe" => GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false },
-        _ if nvidia && wayland && hardware && !gamescope && !from_steam => GraphicsWorkarounds {
+        _ if nvidia && wayland && hardware && !steam => GraphicsWorkarounds {
             explicit_sync_off: true, ..Default::default()
         },
         _ => GraphicsWorkarounds {
-            dmabuf_off: gamescope || from_steam || nvidia || (appimage && !hardware),
+            dmabuf_off: steam_on_cpu || nvidia || (appimage && !hardware),
             compositing_off: nvidia && wayland,
             explicit_sync_off: false,
         },
@@ -261,10 +381,11 @@ fn draws_on_cpu_from(get: &dyn Fn(&str) -> Option<String>, hardware: bool) -> bo
     !hardware || on("WEBKIT_DISABLE_DMABUF_RENDERER") || on("WEBKIT_DISABLE_COMPOSITING_MODE")
 }
 
-/// Whether the web view can play a sound. It plays through GStreamer: an AppImage (run as one or
-/// unpacked) carries its own GStreamer core and none of the plugins, and the PC's newer plugins
-/// can't load into it, so the web view stops the moment a sound starts. A PC without the base
-/// plugins (appsink) is the same.
+/// Whether the web view can play a sound. It plays through GStreamer, and without its appsink
+/// plugin the web view stops the moment a sound starts. An AppImage (run as one or unpacked)
+/// carries its own GStreamer, and the PC's plugins, built for another version, can't load into
+/// it: it plays with the plugins it carries (bundleMediaFramework in tauri.conf.json) or not at
+/// all. Installed any other way, the launcher uses the PC's GStreamer and the PC's plugins.
 #[cfg(target_os = "linux")]
 pub fn sound_works() -> bool {
     static WORKS: OnceLock<bool> = OnceLock::new();
@@ -273,9 +394,11 @@ pub fn sound_works() -> bool {
 
 #[cfg(target_os = "linux")]
 fn sound_check() -> bool {
-    let bundled = std::env::var_os("APPIMAGE").is_some()
-        || std::env::var_os("APPDIR").is_some()
-        || std::env::current_exe().ok().is_some_and(|exe| bundled_gstreamer(&exe));
+    let appdir = std::env::var_os("APPDIR").filter(|d| !d.is_empty()).map(std::path::PathBuf::from);
+    let unpacked = || std::env::current_exe().ok().and_then(|exe| appimage_root(&exe));
+    if let Some(root) = appdir.or_else(unpacked) {
+        return has_appsink(&[own_plugins(&root)]);
+    }
     let var = |k: &str| std::env::var(k).unwrap_or_default();
     let mut dirs: Vec<std::path::PathBuf> = ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_SYSTEM_PATH", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_PATH"]
         .iter()
@@ -284,19 +407,24 @@ fn sound_check() -> bool {
     for d in ["/usr/lib/gstreamer-1.0", "/usr/lib64/gstreamer-1.0", "/usr/lib/x86_64-linux-gnu/gstreamer-1.0", "/usr/lib/aarch64-linux-gnu/gstreamer-1.0", "/usr/local/lib/gstreamer-1.0"] {
         dirs.push(d.into());
     }
-    !bundled && has_appsink(&dirs)
+    has_appsink(&dirs)
 }
 
-/// The launcher sits in an unpacked AppImage: <root>/usr/bin/<launcher> beside its own
-/// usr/lib/libgstreamer-1.0.so.0, or with an AppRun at <root>.
+/// Where the AppImage the launcher sits in was unpacked: <root>/usr/bin/<launcher> beside its own
+/// usr/lib/libgstreamer-1.0.so.0, or with an AppRun at <root>. None for an ordinary install.
 #[cfg(any(test, target_os = "linux"))]
-fn bundled_gstreamer(exe: &std::path::Path) -> bool {
-    let Some(root) = exe.parent().filter(|b| b.ends_with("usr/bin")).and_then(|b| b.parent()).and_then(|u| u.parent()) else { return false };
+fn appimage_root(exe: &std::path::Path) -> Option<std::path::PathBuf> {
+    let root = exe.parent().filter(|b| b.ends_with("usr/bin")).and_then(|b| b.parent()).and_then(|u| u.parent())?;
     // /usr/bin itself is an ordinary install: on Arch and others the PC's own GStreamer is in /usr/lib.
-    if root.parent().is_none() {
-        return false;
-    }
-    root.join("AppRun").exists() || root.join("usr/lib/libgstreamer-1.0.so.0").exists()
+    root.parent()?;
+    let bundled = root.join("AppRun").exists() || root.join("usr/lib/libgstreamer-1.0.so.0").exists();
+    bundled.then(|| root.to_path_buf())
+}
+
+/// The plugins an AppImage carries for its own GStreamer, where its AppRun and GStreamer hook point.
+#[cfg(any(test, target_os = "linux"))]
+fn own_plugins(root: &std::path::Path) -> std::path::PathBuf {
+    root.join("usr/lib/gstreamer-1.0")
 }
 
 #[cfg(any(test, target_os = "linux"))]
@@ -530,13 +658,13 @@ mod tests {
     fn auto_keeps_acceleration_on_direct_nvidia_wayland_launches() {
         let accelerated = GraphicsWorkarounds { explicit_sync_off: true, ..Default::default() };
         for appimage in [false, true] {
-            assert_eq!(graphics_workarounds("", false, false, true, true, appimage, true), accelerated);
+            assert_eq!(graphics_workarounds("", false, false, true, true, appimage, true, false), accelerated);
         }
-        // Steam/Gamescope and a missing render node retain the old fallback, even on Wayland.
+        // NVIDIA under Steam/Gamescope and a missing render node retain the old fallback, even on Wayland.
         let fallback = GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false };
-        assert_eq!(graphics_workarounds("", true, false, true, true, false, true), fallback);
-        assert_eq!(graphics_workarounds("", false, true, true, true, false, true), fallback);
-        assert_eq!(graphics_workarounds("", false, false, true, true, false, false), fallback);
+        assert_eq!(graphics_workarounds("", true, false, true, true, false, true, false), fallback);
+        assert_eq!(graphics_workarounds("", false, true, true, true, false, true, false), fallback);
+        assert_eq!(graphics_workarounds("", false, false, true, true, false, false, false), fallback);
     }
 
     #[test]
@@ -544,13 +672,36 @@ mod tests {
         for nvidia in [false, true] {
             for wayland in [false, true] {
                 for steam in [false, true] {
-                    assert_eq!(graphics_workarounds("fast", steam, steam, nvidia, wayland, true, true), GraphicsWorkarounds::default());
-                    assert_eq!(graphics_workarounds("safe", steam, steam, nvidia, wayland, true, true), GraphicsWorkarounds {
+                    assert_eq!(graphics_workarounds("fast", steam, steam, nvidia, wayland, true, true, false), GraphicsWorkarounds::default());
+                    assert_eq!(graphics_workarounds("safe", steam, steam, nvidia, wayland, true, true, false), GraphicsWorkarounds {
                         dmabuf_off: true, compositing_off: true, explicit_sync_off: false,
                     });
                 }
             }
         }
+    }
+
+    #[test]
+    fn webkits_processes_start_with_the_allocator_threshold_fixed() {
+        assert!(web_allocator(false).contains(&("GLIBC_TUNABLES", "glibc.malloc.mmap_threshold=131072")));
+    }
+
+    #[test]
+    fn the_players_own_allocator_settings_win() {
+        assert!(web_allocator(true).is_empty());
+    }
+
+    #[test]
+    fn games_do_not_inherit_the_launchers_allocator_setting() {
+        let env: HashMap<&str, &str> = web_allocator(false).iter().copied().collect();
+        let changes = changes_from(&|k| env.get(k).map(|s| s.to_string()));
+        assert!(changes.contains(&(OWN_TUNABLES, None)));
+        assert!(changes.contains(&("GLIBC_TUNABLES", None)));
+    }
+
+    #[test]
+    fn games_keep_the_players_own_allocator_settings() {
+        assert!(changes_from(&|k| (k == "GLIBC_TUNABLES").then(|| "glibc.malloc.arena_max=1".to_string())).is_empty());
     }
 
     #[test]
@@ -594,19 +745,39 @@ mod tests {
     }
 
     #[test]
-    fn an_unpacked_appimage_plays_no_sound() {
-        let d = std::env::temp_dir().join(format!("rl-gst-{}", std::process::id()));
+    fn an_unpacked_appimage_is_found_by_where_the_launcher_sits() {
+        let d = std::env::temp_dir().join(format!("rl-gst-root-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         let root = d.join("squashfs-root");
         std::fs::create_dir_all(root.join("usr/bin")).unwrap();
         std::fs::create_dir_all(root.join("usr/lib")).unwrap();
         let exe = root.join("usr/bin/recomp-launcher");
-        assert!(!bundled_gstreamer(&exe));
+        assert_eq!(appimage_root(&exe), None);
         std::fs::write(root.join("usr/lib/libgstreamer-1.0.so.0"), b"").unwrap();
-        assert!(bundled_gstreamer(&exe));
+        assert_eq!(appimage_root(&exe), Some(root.clone()));
         // An ordinary install in /usr/bin isn't one.
-        assert!(!bundled_gstreamer(std::path::Path::new("/usr/bin/recomp-launcher")));
-        // Sounds need GStreamer's appsink plugin somewhere.
+        assert_eq!(appimage_root(std::path::Path::new("/usr/bin/recomp-launcher")), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_appimage_plays_sound_with_the_plugins_it_carries() {
+        let d = std::env::temp_dir().join(format!("rl-gst-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let root = d.join("squashfs-root");
+        std::fs::create_dir_all(own_plugins(&root)).unwrap();
+        // Its plugins folder without appsink: no sound, whatever the PC has.
+        assert!(!has_appsink(&[own_plugins(&root)]));
+        std::fs::write(own_plugins(&root).join("libgstapp.so"), b"").unwrap();
+        assert!(has_appsink(&[own_plugins(&root)]));
+        assert_eq!(own_plugins(&root), root.join("usr/lib/gstreamer-1.0"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn sounds_need_appsink_in_one_of_the_folders() {
+        let d = std::env::temp_dir().join(format!("rl-gst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
         let plugins = d.join("gst");
         std::fs::create_dir_all(&plugins).unwrap();
         assert!(!has_appsink(&[plugins.clone()]));
@@ -618,15 +789,54 @@ mod tests {
     #[test]
     fn auto_keeps_appimages_on_the_fast_path_when_a_gpu_is_there() {
         // AMD/Intel desktop AppImage: the default renderer is fine and much cheaper.
-        assert_eq!(graphics_workarounds("", false, false, false, false, true, true), GraphicsWorkarounds::default());
-        assert_eq!(graphics_workarounds("", false, false, false, true, true, true), GraphicsWorkarounds::default());
+        assert_eq!(graphics_workarounds("", false, false, false, false, true, true, false), GraphicsWorkarounds::default());
+        assert_eq!(graphics_workarounds("", false, false, false, true, true, true, false), GraphicsWorkarounds::default());
         // No render node (a VM, a remote display, software rendering): keep the safe renderer.
         let fallback = GraphicsWorkarounds { dmabuf_off: true, ..Default::default() };
-        assert_eq!(graphics_workarounds("", false, false, false, false, true, false), fallback);
-        // NVIDIA X11, Steam and Gaming Mode keep their existing transport workaround.
-        assert_eq!(graphics_workarounds("", false, false, true, false, true, true), fallback);
-        assert_eq!(graphics_workarounds("", false, true, false, false, false, true), fallback);
-        assert_eq!(graphics_workarounds("", true, false, false, false, false, true), fallback);
+        assert_eq!(graphics_workarounds("", false, false, false, false, true, false, false), fallback);
+        // NVIDIA X11 keeps its existing transport workaround.
+        assert_eq!(graphics_workarounds("", false, false, true, false, true, true, false), fallback);
+    }
+
+    #[test]
+    fn steam_starts_draw_on_an_amd_or_intel_card() {
+        // Gaming Mode on a Steam Deck, and a Steam shortcut on the desktop, as an AppImage or not (#761).
+        for appimage in [false, true] {
+            assert_eq!(graphics_workarounds("", true, false, false, false, appimage, true, false), GraphicsWorkarounds::default());
+            assert_eq!(graphics_workarounds("", false, true, false, false, appimage, true, false), GraphicsWorkarounds::default());
+            assert_eq!(graphics_workarounds("", true, true, false, true, appimage, true, false), GraphicsWorkarounds::default());
+        }
+        assert!(steam_gpu_trial("", true, false, false, true));
+        assert!(steam_gpu_trial("", false, true, false, true));
+    }
+
+    #[test]
+    fn steam_starts_stay_on_the_processor_where_the_card_cant_or_didnt_draw() {
+        let cpu = GraphicsWorkarounds { dmabuf_off: true, ..Default::default() };
+        // The card didn't draw the window the last time this version tried.
+        assert_eq!(graphics_workarounds("", true, false, false, false, true, true, true), cpu);
+        assert_eq!(graphics_workarounds("", false, true, false, false, false, true, true), cpu);
+        // No render node.
+        assert_eq!(graphics_workarounds("", true, false, false, false, false, false, false), cpu);
+        assert!(!steam_gpu_trial("", true, false, false, false));
+        // NVIDIA, on X11 or Wayland.
+        assert_eq!(graphics_workarounds("", true, false, true, false, false, true, false), cpu);
+        assert_eq!(graphics_workarounds("", true, false, true, true, false, true, false), GraphicsWorkarounds { dmabuf_off: true, compositing_off: true, explicit_sync_off: false });
+        assert!(!steam_gpu_trial("", true, true, true, true));
+        // A start that isn't Steam's is no trial, and a mode the player picked is theirs.
+        assert!(!steam_gpu_trial("", false, false, false, true));
+        assert!(!steam_gpu_trial("fast", true, false, false, true));
+        assert!(!steam_gpu_trial("safe", true, false, false, true));
+    }
+
+    #[test]
+    fn only_a_pending_check_of_this_version_falls_back() {
+        assert!(gpu_check_failed(Some("pending 0.95.0-beta.2"), "0.95.0-beta.2"));
+        assert!(gpu_check_failed(Some("pending 0.95.0-beta.2\n"), "0.95.0-beta.2"));
+        // A new version tries the card again.
+        assert!(!gpu_check_failed(Some("pending 0.95.0-beta.1"), "0.95.0-beta.2"));
+        assert!(!gpu_check_failed(None, "0.95.0-beta.2"));
+        assert!(!gpu_check_failed(Some(""), "0.95.0-beta.2"));
     }
 
     #[test]
@@ -648,6 +858,29 @@ mod tests {
         assert_eq!(get("XDG_DATA_DIRS"), None); // nothing of the AppImage's in it
         // Not an AppImage: nothing changes.
         assert!(changes_from(&|k| if k == "PATH" { Some("/usr/bin".into()) } else { None }).is_empty());
+    }
+
+    #[test]
+    fn a_game_never_gets_the_appimages_own_gstreamer_helpers() {
+        let env: HashMap<&str, &str> = HashMap::from([
+            ("APPDIR", "/tmp/.mount_RecompgbHmdl"),
+            ("APPIMAGE", "/home/a/RecompLauncher.AppImage"),
+            ("GST_PLUGIN_SYSTEM_PATH_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer-1.0:"),
+            ("GST_PLUGIN_PATH_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer-1.0"),
+            ("GST_PLUGIN_SCANNER_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer1.0/gstreamer-1.0/gst-plugin-scanner"),
+            ("GST_PTP_HELPER_1_0", "/tmp/.mount_RecompgbHmdl/usr/lib/gstreamer1.0/gstreamer-1.0/gst-ptp-helper"),
+        ]);
+        let c = changes_from(&|k| env.get(k).map(|s| s.to_string()));
+        for k in ["GST_PLUGIN_SYSTEM_PATH_1_0", "GST_PLUGIN_PATH_1_0", "GST_PLUGIN_SCANNER_1_0", "GST_PTP_HELPER_1_0"] {
+            assert!(c.contains(&(k, None)), "{k}");
+        }
+    }
+
+    #[test]
+    fn a_gstreamer_helper_the_player_set_reaches_a_game() {
+        let theirs: HashMap<&str, &str> = HashMap::from([("APPIMAGE", "/home/a/RecompLauncher.AppImage"), ("GST_PLUGIN_SCANNER_1_0", "/opt/gst/libexec/gst-plugin-scanner")]);
+        let c = changes_from(&|k| theirs.get(k).map(|s| s.to_string()));
+        assert!(!c.iter().any(|(k, _)| *k == "GST_PLUGIN_SCANNER_1_0"));
     }
 
     #[test]

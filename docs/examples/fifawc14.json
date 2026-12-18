@@ -17,7 +17,7 @@
       "file": [
         { "path": "{install}/fifawc14.toml", "if": "{install}/portable.txt" },
         { "path": "{install}/fifawc14.toml", "if": "{install}/fifawc14.toml" },
-        { "path": "{documents}/2014 FIFA World Cup Brazil/fifawc14.toml" }
+        { "path": "{data}/fifawc14.toml" }
       ],
       "game_path": "game_data_root",
       "ensure": {
@@ -76,12 +76,12 @@
   "folders": {
     "saves": [
       { "path": "{install}/saves", "if": "{install}/portable.txt" },
-      { "path": "{documents}/2014 FIFA World Cup Brazil" }
+      { "path": "{data}/saves" }
     ],
     "logs": [
       { "path": "{install}", "if": "{install}/portable.txt" },
       { "path": "{install}", "if": "{install}/fifawc14.toml" },
-      { "path": "{documents}/2014 FIFA World Cup Brazil" }
+      { "path": "{data}" }
     ]
   },
   "exit_codes": { "252968961": "It couldn't find your copy of the game. Pick it again on the game's page." },

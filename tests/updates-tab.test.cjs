@@ -30,7 +30,7 @@ function updatesTab(info) {
     document: { body: { classList: { contains: () => false } } },
     invoke: async (cmd) => (cmd === 'get_releases' ? { data: newer } : info()),
   });
-  for (const name of ['loadRels', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
+  for (const name of ['loadRels', 'relsKey', 'askUpdInfo', 'relState', 'latestRel', 'storeTag']) {
     if (app.includes(`function ${name}(`)) vm.runInContext(fn(name), c);
   }
   // relState and latestRel compare tags with relKey, a const rather than a function; vm keeps a
@@ -93,20 +93,23 @@ test('with no store version, the pill goes on the newest release that is not a p
   assert.equal(c.latestRel({ version: '' }, withPre), 'v0.1.12');
 });
 
-// The production listener for a launcher event (`T.event.listen('<name>', ...)`), with the window's
-// helpers it calls given by the test. A finished download of a game that was installed already,
-// not an installer nor an Easy Setup game: the plainest way through it.
+// The production listener for a launcher event (`T.event.listen('<name>', ...)`, or `onInstall(...)`
+// for 'install', which every page hears through), with the window's helpers it calls given by the
+// test. A finished download of a game that was installed already, not an installer nor an Easy
+// Setup game: the plainest way through it.
 function eventListener(name, S) {
-  const src = app.match(new RegExp(`^T\\.event\\.listen\\('${name}', [^]*?^\\}\\);`, 'm'))[0];
+  const head = name === 'install' ? 'onInstall\\(' : `T\\.event\\.listen\\('${name}', `;
+  const src = app.match(new RegExp(`^${head}[^]*?^\\}\\);`, 'm'))[0];
   let listener;
   const c = vm.createContext({
     S,
-    T: { event: { listen: (_, f) => { listener = f; } } },
+    T: { event: { listen: (_, f) => { listener = f; } } }, onInstall: (f) => { listener = f; },
     DLSPD: {}, ENDED: {}, SU: {}, window: {},
     document: { body: { classList: { contains: () => false } } },
-    setTimeout: () => {}, pumpUpdates: () => {}, loadDlHist: () => {}, loadNews: () => {},
+    setTimeout: () => {}, pumpUpdates: () => {}, modsFreeAgain: () => {}, loadDlHist: () => {}, loadNews: () => {},
     byId: () => ({ name: 'Game' }), autoInstall: () => true, isInstallerApp: () => false,
     toast: () => {}, tf: (s) => s, unpackedText: () => '', render: () => {}, refreshState: async () => {},
+    forgetSetup: (id) => { if (S.setup) delete S.setup[id]; }, setupOpen: () => false,
   });
   vm.runInContext(src, c);
   return listener;
@@ -115,7 +118,7 @@ function eventListener(name, S) {
 // What the Updates tab was told while the game was its Windows build through Proton: only the
 // Windows releases have a build for it.
 const forWindowsBuild = { offered: null, checked: 'windows-v1.9.8.6', builds: ['windows-v1.9.8.6', 'windows-v1.9.8.2'] };
-const game = () => ({ jobs: {}, recent: [], library: { [id]: {} }, updates: {}, mods: {}, setup: {}, settings: {}, easy: new Set(), updInfo: { [id]: forWindowsBuild } });
+const game = () => ({ jobs: {}, recent: [], library: { [id]: {} }, updates: {}, mods: {}, setup: {}, settings: {}, easy: new Set(), afterUpd: new Set(), updInfo: { [id]: forWindowsBuild } });
 
 test('a finished install (another version or build) has the Updates tab ask again', () => {
   const S = game();

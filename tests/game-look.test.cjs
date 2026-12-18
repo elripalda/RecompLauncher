@@ -29,32 +29,3 @@ test('a long feature line is shown by its label', () => {
   assert.equal(F.short('Controls: remappable keyboard, mouse and controller buttons'), 'Controls');
   assert.equal(F.short('Mod support'), 'Mod support');
 });
-
-// The numbers beside Play: the strip's own boxes, plus the download's size and latest release.
-function stats(a) {
-  const c = vm.createContext({
-    GS_IC: { size: '', cal: '' }, t: (x) => x, esc: (x) => String(x == null ? '' : x), date: (x) => (x ? 'on ' + x : ''),
-    gameStatBoxes: () => [['', 'Version', 'v1', 'gs-ver'], ['', 'Players', '12']],
-    gsBox: (ic, k, v, cls = '') => `<div class="${cls}">${k}=${v}</div>`,
-  });
-  vm.runInContext(fn('gameStrip') + fn('gameStats'), c);
-  c.a = a;
-  return { panel: vm.runInContext('gameStats(a)', c), strip: vm.runInContext('gameStrip(a)', c) };
-}
-const keys = (html) => [...html.matchAll(/<span class="gs-k">([^<]*)<\/span>/g)].map((m) => m[1]);
-
-test('the panel beside Play lists the version, then size and latest release, then the rest', () => {
-  assert.deepEqual(keys(stats({ size: '51 MB', released: '2025-04-03' }).panel), ['Version', 'Size', 'Latest release', 'Players']);
-});
-
-test('the panel leaves out a size or a release date the catalog does not have', () => {
-  assert.deepEqual(keys(stats({}).panel), ['Version', 'Players']);
-  assert.deepEqual(keys(stats({ size: '51 MB' }).panel), ['Version', 'Size', 'Players']);
-});
-
-test('the strip on Overview shows the same boxes as the panel', () => {
-  const s = stats({}).strip;
-  assert.match(s, /^<div class="gstrip" style="--gs-n:2">/);
-  assert.match(s, /Version=v1/);
-  assert.match(s, /Players=12/);
-});

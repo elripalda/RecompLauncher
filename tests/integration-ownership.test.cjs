@@ -12,12 +12,12 @@ const block = source.match(/^\/\/ The part of recomplauncher\.json that adds eac
 const INSTALLED = { path: '/games/game', tag: 'v1.0.0', updated_at: 1 };
 
 // The Launcher Support box on Overview, for a catalog entry and the core's answer for it (`core`:
-// what game_support gives before install, or support_local once `installed`). `dev` is the
+// what game_support gives for it, `installed` or not). `dev` is the
 // developer's account, when they have one: { name, verified }.
 function render(entry, core = null, dev = null, installed = false) {
   const fill = (s, args) => s.replace(/\{(\w+)\}/g, (m, k) => (k in args ? String(args[k]) : m));
   const ctx = vm.createContext({
-    S: { library: installed ? { game: INSTALLED } : {}, sup: !installed && core ? { game: core } : {}, supLocal: {} },
+    S: { library: installed ? { game: INSTALLED } : {}, sup: core ? { game: core } : {} },
     invoke: async () => core,
     t: (s) => s, N_: (s) => s, tf: fill, curLocale: () => 'en',
     esc: (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;'),
@@ -28,8 +28,6 @@ function render(entry, core = null, dev = null, installed = false) {
     a: { id: 'game', name: 'Example Game', repo: 'studio/game', ...entry },
   });
   vm.runInContext(block, ctx);
-  // The block starts the card's own cache empty; the installed release's answer goes in after it.
-  ctx.S.supLocal = installed ? { game: { key: vm.runInContext('supLocalKey', ctx)(INSTALLED), v: core } } : {};
   return vm.runInContext('supportCard(a)', ctx);
 }
 const rowOf = (html, name) => html.match(new RegExp(`<b>${name}</b>[^]*?</span></div>`))[0];
@@ -84,7 +82,7 @@ test('a release file the catalog has no copy of is read once installed, and nobo
   assert.doesNotMatch(html, /sup-ask/);
 });
 
-// Installed: support_local read the release's file and says what's wrong with it.
+// Installed: game_support read the release's file and says what's wrong with it.
 const PROBLEM = { problem: '"config[0].file" should be a list.' };
 
 test("an installed release file the launcher can't read shows the problem, not Full Support", () => {
@@ -107,16 +105,6 @@ test('Tell the Developer opens an issue with the game, its release and the probl
   assert.match(issue, /recomplauncher\.json` in MTF Recomp v1\.0\.0/);
   assert.match(issue, /The problem: "config\[0\]\.file" should be a list\./);
   assert.match(decodeURIComponent(html.match(/title=([^"&]*)/)[1]), /can't read recomplauncher\.json in v1\.0\.0/);
-});
-
-test('the installed release\'s answer counts once the page has read it, not the one from before', () => {
-  // game_support said ours before the update; support_local reads the new release's own file.
-  const ctx = vm.createContext({ S: { library: { game: INSTALLED }, sup: { game: { from: 'store', easy: true, easy_setup: 'l' } }, supLocal: {} }, invoke: async () => null });
-  vm.runInContext(block.match(/^const supLocalKey = .*$/m)[0].replace(/^const /, 'globalThis.') + '\n' + block.match(/^function supOf\([^]*?^}/m)[0], ctx);
-  const a = { id: 'game' };
-  assert.equal(ctx.supOf(a).from, 'store');
-  ctx.S.supLocal = { game: { key: ctx.supLocalKey(INSTALLED), v: FOLDER } };
-  assert.equal(ctx.supOf(a).from, 'folder');
 });
 
 test('an installed release file the launcher reads, with everything in it, is Full Support', () => {
@@ -214,10 +202,16 @@ test('an unverified developer with Full Support is asked to verify', () => {
 const NO_DUMPS = { ...FOLDER, verified: '' };
 
 test('features we fill in are named in the Ask box', () => {
-  const html = render({ copy_ids: ['SLUS-20000'] }, NO_DUMPS, { name: 'Dev', verified: true }, true);
-  assert.match(rowOf(html, 'Verified Copies'), /img\/mark\.svg/);
-  assert.match(html, /RecompLauncher fills in Verified Copies for this game/);
+  const html = render({ saves: ['{install}/save'] }, { ...FOLDER, saves: '' }, { name: 'Dev', verified: true }, true);
+  assert.match(rowOf(html, 'Cloud Saves'), /img\/mark\.svg/);
+  assert.match(html, /RecompLauncher fills in Cloud Saves for this game/);
   assert.doesNotMatch(html, /Full Support<\/span>/);
+});
+
+test("the catalog's copy IDs don't count as Verified Copies", () => {
+  const html = render({ copy_ids: ['SLUS-20000'] }, NO_DUMPS, { name: 'Dev', verified: true }, true);
+  assert.doesNotMatch(rowOf(html, 'Verified Copies'), /img\/mark\.svg/);
+  assert.doesNotMatch(html, /RecompLauncher fills in Verified Copies/);
 });
 
 test("the verified developer's name gets the tick", () => {
@@ -232,7 +226,7 @@ test('the issue links the AI agent file and the guide', () => {
 
 test("the issue names each missing feature's part of the file", () => {
   const issue = issueOf(render({}, NO_DUMPS, { name: 'Dev', verified: true }, true));
-  assert.match(issue, /Verified Copies: `game\.dumps`/);
+  assert.match(issue, /Verified Copies: `dumps`, `check\.ids` or `check\.nup_build_id` on the `game` input \(or the first disc\)/);
 });
 
 test('the issue asks an unverified developer to sign up', () => {
@@ -269,4 +263,28 @@ test('cloud saves come from the project when its installed file names the save f
 
 test('the box works nothing out from the files itself', () => {
   assert.doesNotMatch(block, /fileCovers|builtinBoot|TURNKEY_HOW|a\.launcher\b|a\.boot\b/);
+});
+
+// no_ask: the store turned off Ask the Developer for this recomp (its developers asked not to be contacted).
+test('a recomp with no_ask shows the box without its Ask part', () => {
+  const html = render({ no_ask: true, support: { sdk: 'none' } });
+  assert.match(html, /Launcher Support/);
+  assert.match(html, /Easy Setup/);
+  assert.doesNotMatch(html, /sup-ask/);
+  assert.doesNotMatch(html, /Ask the Developer/);
+  assert.match(render({ support: { sdk: 'none' } }), /Ask the Developer/);
+});
+
+test('a recomp with no_ask is not asked to verify either', () => {
+  assert.doesNotMatch(render({ no_ask: true }, FOLDER, null, true), /sup-ask|Ask to Verify/);
+});
+
+test('a recomp with no_ask still shows a file problem, without Tell the Developer', () => {
+  const html = render({ no_ask: true }, PROBLEM, null, true);
+  assert.match(html, /sup-err/);
+  assert.doesNotMatch(html, /Tell the Developer/);
+});
+
+test('no_reports alone leaves the Ask box as it is (they are separate switches)', () => {
+  assert.match(render({ no_reports: true, support: { sdk: 'none' } }), /Ask the Developer/);
 });

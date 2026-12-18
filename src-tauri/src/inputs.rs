@@ -51,10 +51,7 @@ pub struct Input {
     /// The one known file (an update): checked when it's picked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
-    /// From the catalog's boot profile only: its check is a common file, not this game's alone.
-    #[serde(skip)]
-    pub generic: bool,
-    /// Made from a manifest's `game` field (or a store profile's copy), not written as an input:
+    /// Made from a manifest's `game` field, not written as an input:
     /// its label may be empty, as `game.label` could be.
     #[serde(skip)]
     pub lifted: bool,
@@ -94,6 +91,46 @@ impl Input {
         self.formats.iter().any(|f| f.kind == kind)
     }
 
+    /// A file or folder of a kind it takes (a .nup when it takes .nup files, any folder when it
+    /// takes folders). A pick that isn't one is never used, so it isn't kept either.
+    pub fn fits(&self, path: &Path) -> bool {
+        self.formats.iter().any(|f| matches(f, path))
+    }
+
+    /// Why a pick that doesn't fit is turned away. The first line is a fixed text the window
+    /// translates (app.js lists it), and the file kinds it takes go on the line after it.
+    pub fn not_its_kind(&self) -> String {
+        let extensions: Vec<String> = self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter().map(|e| format!(".{}", e.trim_start_matches('.')))).collect();
+        let head = match (extensions.is_empty(), self.takes("folder")) {
+            (false, false) => "That isn't something this game reads. It takes one of these files:",
+            (false, true) => "That isn't something this game reads. It takes a folder, or one of these files:",
+            // Any file fits it, or only a folder does: a pick of another kind is turned away before
+            // it gets here, so the general message is enough.
+            _ => return "That file or folder isn't the kind this game asks for here.".into(),
+        };
+        format!("{head}\n{}", extensions.join(", "))
+    }
+
+    /// The disc a disc box takes, by its id: `disc1` to `discN` (docs/SETUP-INPUTS.md). None for
+    /// any other input.
+    pub fn disc(&self) -> Option<u32> {
+        if self.role != "disc" {
+            return None;
+        }
+        self.id.strip_prefix("disc")?.parse().ok().filter(|n| *n > 0)
+    }
+
+    /// Whether a copy goes in this box by its disc number. All discs of an Xbox 360 or GameCube
+    /// set share one game ID, so the number the image carries is what keeps Disc 4 out of the
+    /// Disc 1 box. A box or a copy with no number takes any disc, as before.
+    pub fn takes_disc(&self, copy: &Path) -> Result<(), String> {
+        let Some(want) = self.disc() else { return Ok(()) };
+        match crate::roms::disc_number(copy) {
+            Some(have) if have != want => Err(format!("This is Disc {have}. This box needs Disc {want}.")),
+            _ => Ok(()),
+        }
+    }
+
     /// Its rules as the player's copy of the game: the same checks, unpacking and placing the
     /// `game` field always had, run by the same code.
     pub fn as_copy(&self) -> GameCopy {
@@ -110,9 +147,9 @@ impl Input {
             into: self.into.clone(),
             name: self.name.clone(),
             extract: self.extract.clone(),
-            generic: self.generic,
             contains: self.contains.clone(),
             update: None,
+            takes_extras: self.role != "game",
         }
     }
 
@@ -158,7 +195,6 @@ impl Input {
             into: g.into.clone(),
             name: g.name.clone(),
             extract: g.extract.clone(),
-            generic: g.generic,
             lifted: true,
             ..Default::default()
         }
@@ -254,12 +290,23 @@ pub fn prepare(p: &mut Profile, dlss_applies: bool) {
             crate::trail::note(format!("Setup: an optional input this launcher doesn't know ({} {}) is skipped", i.role, i.shared));
         }
     }
-    p.inputs.retain(|i| !skip.contains(&i.id));
-    // A format that requires a skipped input asks for it no more: the rest of the file still loads.
-    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
-        f.requires.retain(|id| !skip.contains(id));
+    leave_out(p, &skip);
+}
+
+/// Takes inputs out of a profile for this run (newer than this launcher, another game's, gone
+/// with Free Up Space). Every place that drops an input goes through here, so a format that
+/// requires one asks for it no more instead of naming an input that isn't there, and its
+/// {input:...} arguments are left out instead of read as misspelled.
+pub fn leave_out(p: &mut Profile, ids: &[String]) {
+    if ids.is_empty() {
+        return;
     }
-    p.skipped_inputs.extend(skip);
+    p.inputs.retain(|i| !ids.contains(&i.id));
+    for f in p.inputs.iter_mut().flat_map(|i| i.formats.iter_mut()) {
+        f.requires.retain(|id| !ids.contains(id));
+    }
+    p.input_paths.retain(|k, _| !ids.contains(k));
+    p.skipped_inputs.extend(ids.iter().filter(|id| !p.skipped_inputs.contains(id)).cloned().collect::<Vec<_>>());
 }
 
 /// The file name of a shared key type the launcher keeps once for every game.
@@ -366,7 +413,7 @@ fn matches(f: &Format, path: &Path) -> bool {
     path.is_file() && f.kind == "file" && (f.extensions.is_empty() || path.extension().and_then(|e| e.to_str()).is_some_and(|e| f.extensions.iter().any(|x| x.eq_ignore_ascii_case(e))))
 }
 fn selected<'a>(i: &Input, g: &'a Installed) -> Option<&'a PathBuf> {
-    g.setup_inputs.get(&i.id).filter(|p| i.formats.iter().any(|f| matches(f, p)))
+    g.setup_inputs.get(&i.id).filter(|p| i.fits(p))
 }
 /// What the player's copy holds besides the base game, when the game input takes a .nup (by its
 /// extension, or by `check.nup_build_id`) and the copy is one: a project that takes a .nup reads
@@ -1061,6 +1108,30 @@ mod tests {
         assert!(resolve(&p, &g, &dir).is_ok());
         fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn leaving_out_any_inputs_of_a_valid_profile_keeps_it_valid() {
+        let p: Profile = serde_json::from_value(serde_json::json!({ "inputs": [
+            { "id": "game", "label": "Your game", "role": "game", "formats": [{ "type": "file", "extensions": ["xci"], "requires": ["prod"] }, { "type": "file", "extensions": ["nsp"], "requires": ["prod", "title"] }] },
+            { "id": "prod", "label": "prod.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"], "requires": ["title"] }] },
+            { "id": "title", "label": "title.keys", "role": "key", "formats": [{ "type": "file", "extensions": ["keys"] }] },
+            { "id": "firmware", "label": "Firmware", "role": "other", "optional": true, "formats": [{ "type": "folder", "requires": ["prod"] }] }
+        ], "start": { "program": ["game"], "args": ["{input:game}", "{input:prod}", "{input:title}", "{input:firmware}"] } })).unwrap();
+        assert_eq!(validate(&p), Ok(()));
+        let ids: Vec<String> = p.inputs.iter().map(|i| i.id.clone()).collect();
+        for mask in 0..(1u32 << ids.len()) {
+            let out: Vec<String> = ids.iter().enumerate().filter(|(n, _)| mask & (1 << n) != 0).map(|(_, id)| id.clone()).collect();
+            let mut q = p.clone();
+            leave_out(&mut q, &out);
+            assert!(q.inputs.iter().flat_map(|i| &i.formats).flat_map(|f| &f.requires).all(|id| !out.contains(id)), "{out:?}");
+            assert_eq!(q.skipped_inputs, out);
+            // Taking out the copy makes the next input the copy, which the rule for the copy judges
+            // on its own; every other set stays valid.
+            if !out.contains(&"game".to_string()) {
+                assert_eq!(validate(&q), Ok(()), "{out:?}");
+            }
+        }
+    }
+
     #[test]
     fn an_input_that_requires_itself_directly_or_through_another_is_refused() {
         let with = |prod: &[&str], title: &[&str]| -> Profile {

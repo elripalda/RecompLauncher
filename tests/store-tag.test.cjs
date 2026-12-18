@@ -64,7 +64,7 @@ test('the Updates tab marks this system\'s release as Latest', () => {
 
 test('the game page and Big Picture read the store\'s version through storeVersion', () => {
   assert.match(app, /ver = esc\(storeVersion\(a\) \|\| '—'\)/);
-  assert.match(app, /\[t\('Latest version'\), verText\(storeVersion\(a, S\.library\[a\.id\]\)\), 1\]/);
+  assert.match(app, /\[t\('Latest version'\), verText\(storeVersion\(a, S\.library\[a\.id\]\)\)\]/);
   assert.match(app, /latestRel\(a, r\.list, inst\)/);
   assert.doesNotMatch(tv, /a\.version/);
 });

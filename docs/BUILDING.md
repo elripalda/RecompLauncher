@@ -67,7 +67,10 @@ The **PR checks** workflow tests and builds on an Apple Silicon `macos-26` runne
 Its `installers-macos-26` artifact contains a ZIP, a DMG and SHA-256 checksums, retained for
 14 days. These are test builds: the workflow does not publish releases, and does not use an
 Apple Developer ID certificate or notarization. The app is ad-hoc signed. ZIP packaging uses
-`ditto` to preserve the application's links and permissions.
+`ditto` to preserve the application's links and permissions. The **Release builds** workflow
+signs the release's app with the Developer ID certificate and notarizes it when the repository's
+`APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and
+`APPLE_TEAM_ID` secrets are set; without them it stays ad-hoc signed.
 
 For game installation, Mac releases may be a ZIP, a DMG, a RAR or a 7z containing an `.app` or
 a native executable. A DMG is mounted read-only, its apps and folders copied out, and unmounted
@@ -200,7 +203,7 @@ On Android there's no desktop view. There are two layouts instead:
   cover opens with the copy that was just tapped and swaps to the sharp one once it has decoded
   (`shownFirst`, `sharpen`), so it never flashes empty. Labels, buttons and headings on the phone
   are in title case (Display Size, Vibrate on Taps, Critic and Player Score); descriptions stay in
-  sentence case. About has Support Us (Ko-fi).
+  sentence case. About has Support Us (it opens recomplauncher.com/support; the website decides where that goes).
   The launcher's window opens before the core has finished starting, so the first `get_state` can
   come too early on a slow phone or emulator: app.js asks again for a few seconds. Settings that
   never came in are never written back (`S.settingsMissing`): a half-empty copy would be refused.
@@ -336,8 +339,27 @@ folder's files in this device's first save folder, and so on, and refuses a copy
 of device whose folders don't line up (`made_elsewhere` in `saves.rs`). Before Play the
 cloud check works as on a PC; without All files access the game just plays with the phone's save.
 
+A game that keeps its saves in its own private folders can carry the save door
+(`docs/android/RecompSaveDoor.java`, a ContentProvider at `<package>.recompsaves` that answers only
+this launcher, checked by package name and signing certificate). Each time the Library follows the
+device (`android::sync`), `doors` in `ApkPlugin.kt` asks the installed games which have one and how
+many save folders it names; door.rs keeps the answer. Such a game's save places are `{door}/0`,
+`{door}/1`, ..., unless the catalog names `android_saves`, which win. `saves::resolve` puts them in
+`.savedoor` in the game's folder in the launcher's own storage: a copy of the game's saves.
+`cloud::reach` brings the copy up to date through the door before anything reads it (`doorPull`;
+an unreachable door is an error, never an empty save), and `saves::restore` sends it back
+(`doorPush`) before the restore counts as done. Files go up under a temporary name and are moved
+into place, so the game never finds half a save. No All files access is needed for a door.
+`android_saves_shared` (the listing's or the developer's) lets a door game share the PC's copies.
+
 The desktop view isn't drawn at all on Android: `ui/droid.js` marks the page from `<head>` so it
-never shows at start-up, and `render()` builds nothing for it. Android also draws lighter by default
+never shows at start-up, and `render()` builds nothing for it. It goes the other way too: only
+Android loads the phone layout. `droid.js` writes `phone.css` into the page on Android only (it isn't
+in `index.html`), and `phone.js` stops at its first line on Windows, Linux and Mac, so none of its
+styles, listeners or timers are there (`tests/desktop-no-phone.test.cjs`). The launcher tells the page which
+system it's on before any of the page's scripts run (`page_os` in `lib.rs` sets `window.__RL_OS__`).
+The web view's own name (its user agent) is never asked: WebKitGTK on a Linux handheld calls itself
+"Linux; like Android 4.4", which once hid the desktop view on a ROG Ally. Android also draws lighter by default
 (no moving backdrop, no blurs), as a handheld PC does. The phone layout patches the page that's
 showing instead of rebuilding it, and each page keeps its place when you come back to it.
 
@@ -377,10 +399,15 @@ remove it. The Library follows what's installed on the device: it's checked at s
 the launcher comes back to the front, so a game installed or removed outside the launcher shows
 right. The first install asks the player to let RecompLauncher install apps.
 
-The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub when the
-Android parts change, or when run by hand, and keeps it for a week (time to put it on a phone). It also opens the APK on an
+The Android workflow (`.github/workflows/android.yml`) builds the same APK on GitHub for every
+pull request that changes code the Android app is built from (the shared Rust core in `src-tauri/src`,
+the page in `ui/`, the Android project, dependencies and app settings), or when run by hand. A change
+made for Windows, Linux or Mac can break the Android app, so it's checked there too; files only the PC
+builds use (installers, Linux and Mac setup) don't start it. It keeps the APK for a week (time to put it on a phone). It also opens the APK on an
 Android emulator and prints a few small screenshots (base64 JPEG between `=====SHOT` lines) and
-the app's log into the job's log (`.github/scripts/android-smoke.sh`).
+the app's log into the job's log (`.github/scripts/android-smoke.sh`). The job fails when the app
+doesn't stay open: a Java crash, a Rust panic, Android closing it or finding it stuck. If the emulator
+itself stops answering, that's a warning, not a failure.
 
 ## Pull request builds
 
@@ -397,9 +424,10 @@ A separate `Arch Linux package` reusable workflow builds a native x86_64 `.pkg.t
 on Arch Linux for these events. Manual runs retain `installers-arch-x86_64` for three
 days. Release builds include the package in the draft; updates use `pacman -U`.
 
-A repository administrator must require `Build and test (windows-latest)`,
-`Build and test (ubuntu-24.04)` and `Build and test (macos-26)` in the target branch's ruleset
-to block merging when any platform check fails. The workflow alone does not enforce merge restrictions.
+A repository administrator must require `Build and test (Windows)`,
+`Build and test (Linux)` and `Build and test (macOS)` in the target branch's ruleset
+to block merging when any platform check fails. The names follow the system, not the runner
+label, so moving a job to a newer runner does not change them. The workflow alone does not enforce merge restrictions.
 
 ## How it's put together
 
@@ -416,6 +444,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
   front. A `gamecontrollerdb.txt` in the launcher's data folder (`com.recomplauncher.app` in the
   system's app data folder, or `data` beside the program in portable mode) adds SDL mappings for
   controllers SDL doesn't know.
+- `src-tauri/src/webkit_pads.rs` turns WebKitGTK's own controller reading off in the Linux window, so
+  SDL is the only reader (WebKitGTK's could spin a core at 100% after a controller reconnected, #709).
 - `src-tauri/src/media.rs` keeps cover art on disk and copies screenshots to the clipboard.
 - `src-tauri/src/ingame.rs` handles the quick menu, hotkeys and taking screenshots.
 - `src-tauri/src/mods.rs` installs mods from Thunderstore and `gamebanana.rs` from GameBanana;
@@ -428,6 +458,8 @@ to block merging when any platform check fails. The workflow alone does not enfo
   [`docs/examples/`](examples)): how to start it with the player's copy and which settings to show.
 - `src-tauri/src/looks.rs` gets ReShade, writes a game's look, and puts ReShade where the game loads it
   for one start. The effects are in `src-tauri/looks/`; `ui/looks.js` draws the same ones for the previews.
+- `src-tauri/src/prof.rs` asks the website for a player's gamer profile (level, ring, title, calling card) and
+  keeps the last answer for offline; `ui/player-card.js` draws it (the sidebar's account row, Settings > Account).
 - `src-tauri/src/lib.rs` has the commands the window calls, and starts games.
 - `src-tauri/src/test_control/` is the MCP server for testing a build with an agent, off unless
   it's asked for ([TEST-CONTROL.md](TEST-CONTROL.md)).

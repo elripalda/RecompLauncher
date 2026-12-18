@@ -278,18 +278,27 @@ struct Store {
     fixes: u32,
 }
 
+/// An Xbox 360 game's achievement table numbers its achievements in 16 bits. A bigger number from
+/// the game is something else it handed out (Hard Corps: Uprising writes 65536 to its unlock file,
+/// most likely a gamer picture): not an achievement, so no popup and nothing kept or sent.
+pub const NATIVE_ID_MAX: u32 = 0xFFFF;
+
 /// One-time fixes to a store written by an older launcher.
 /// 1: native unlocks marked "earlier" may have come from another game's unlock file (the watcher
 /// used to take the newest file it saw before it knew the game's title id), and the remembered
 /// folders with them. Both go; the right earlier unlocks come back the next time each game runs,
 /// from its own file.
+/// 2: native unlocks with a number no achievement can have (see `NATIVE_ID_MAX`) go.
 fn fix_store(s: &mut Store) -> bool {
-    if s.fixes >= 1 {
+    if s.fixes >= 2 {
         return false;
     }
-    s.unlocks.retain(|u| !(u.source == "native" && u.earlier));
-    s.found.clear();
-    s.fixes = 1;
+    if s.fixes < 1 {
+        s.unlocks.retain(|u| !(u.source == "native" && u.earlier));
+        s.found.clear();
+    }
+    s.unlocks.retain(|u| !(u.source == "native" && u.id > NATIVE_ID_MAX));
+    s.fixes = 2;
     true
 }
 
@@ -1129,7 +1138,13 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
             if let Some(nid) = id {
                 // A native list can give its achievements its own ids: "native" says which is which.
                 let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
-                let mapped = list.as_ref().map(entries).unwrap_or_default().iter().find(|a| num(a, "native") == Some(nid as u64)).and_then(|a| num(a, "id")).map(|x| x as u32).unwrap_or(nid);
+                let on_list = list.as_ref().map(entries).unwrap_or_default();
+                let mapped = on_list.iter().find(|a| num(a, "native") == Some(nid as u64)).and_then(|a| num(a, "id")).map(|x| x as u32).unwrap_or(nid);
+                // Not a number an achievement can have, and the list doesn't name it: something else the game handed out.
+                if mapped > NATIVE_ID_MAX && !on_list.iter().any(|a| num(a, "id") == Some(mapped as u64)) {
+                    log_line(game, "*", &format!("{nid} from the game isn't an achievement (its table can't hold that number): left out"));
+                    return;
+                }
                 let earlier = m.get("earlier").and_then(Value::as_bool).unwrap_or(false);
                 record(app, game, mapped, "native", num(m, "frame"), earlier, None);
             }
@@ -1138,7 +1153,8 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
             let name = m.get("name").and_then(Value::as_str).unwrap_or("");
             let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
             match list.as_ref().map(entries).unwrap_or_default().iter().find(|a| a.get("event").and_then(Value::as_str) == Some(name)).and_then(|a| num(a, "id")) {
-                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), false, None),
+                // "earlier": the player already had it (a save's), so it's kept but never Ranked.
+                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), m.get("earlier").and_then(Value::as_bool).unwrap_or(false), None),
                 None => log_line(game, "!", &format!("no achievement for event \"{name}\"")),
             }
         }
@@ -1180,11 +1196,49 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
 
 fn unlocked_ids(dir: &Path, game: &str, test: bool) -> Vec<u32> {
     with_store(dir, |d| {
-        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test).map(|u| u.id).collect();
+        // Casual ones stay out, so the game checks them again and earning one live moves it up.
+        // The library starts every rule waiting for it to be false first, so one that's already
+        // true (a loaded save) doesn't fire again straight away.
+        let mut v: Vec<u32> = d.unlocks.iter().filter(|u| u.game == game && u.test == test && !is_casual(u)).map(|u| u.id).collect();
         v.sort();
         v.dedup();
         (v, false)
     })
+}
+
+/// What became of an unlock that came in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kept {
+    /// First time: kept.
+    New,
+    /// It was Casual and has now been earned live: it takes the old one's place and goes to the
+    /// website again, which moves it up to Ranked.
+    Upgraded,
+    /// Already there (Ranked, or Casual again): nothing changes.
+    Had,
+}
+
+/// Casual as the tab shows it: what the website said, else what this PC decided.
+fn is_casual(u: &Unlock) -> bool {
+    u.ranked.map(|r| !r).unwrap_or(u.casual)
+}
+
+/// Adds an unlock to the store's list. One that was Casual before and comes in now with nothing
+/// against it (earned live in a session) replaces the old one and is sent again: before, the
+/// second time was dropped as "already unlocked", so a Casual unlock could never become Ranked.
+/// Pure, for tests.
+fn keep_unlock(unlocks: &mut Vec<Unlock>, u: Unlock) -> Kept {
+    match unlocks.iter_mut().find(|x| x.game == u.game && x.id == u.id && x.test == u.test) {
+        None => {
+            unlocks.push(u);
+            Kept::New
+        }
+        Some(x) if is_casual(x) && !u.casual && !u.earlier => {
+            *x = u;
+            Kept::Upgraded
+        }
+        Some(_) => Kept::Had,
+    }
 }
 
 /// What an unlock is recorded with: the running session's.
@@ -1228,24 +1282,31 @@ fn record_with(app: &AppHandle, game: &str, ctx: RecCtx, id: u32, source: &str, 
     };
     let test = is_draft(list.as_ref());
     let u = Unlock { game: game.into(), id, source: source.into(), at: at.unwrap_or_else(now), session, frame, casual: !reason.is_empty(), reason: reason.clone(), earlier, test, ..Default::default() };
-    let (fresh, all_done) = with_store(&dir, |d| {
-        if d.unlocks.iter().any(|x| x.game == game && x.id == id && x.test == test) {
-            return ((false, false), false);
+    let (kept, all_done) = with_store(&dir, |d| {
+        let kept = keep_unlock(&mut d.unlocks, u.clone());
+        if kept == Kept::Had {
+            return ((kept, false), false);
         }
-        d.unlocks.push(u.clone());
         let have: std::collections::HashSet<u32> = d.unlocks.iter().filter(|x| x.game == game && x.test == test).map(|x| x.id).collect();
-        ((true, all_unlocked(list.as_ref(), &have)), true)
+        ((kept, all_unlocked(list.as_ref(), &have)), true)
     });
-    if !fresh {
-        log_line(game, "*", &format!("{id} was already unlocked"));
-        return;
+    match kept {
+        Kept::Had => {
+            log_line(game, "*", &format!("{id} was already unlocked"));
+            return;
+        }
+        Kept::Upgraded => {
+            log_line(game, "*", &format!("{id} earned again live: it goes to the website again to move up from Casual"));
+            crate::trail::note(format!("Achievements {game}: {id} earned again live ({source}), was Casual"));
+        }
+        Kept::New => crate::trail::note(format!("Achievements {game}: {id} unlocked ({source}{})", if reason.is_empty() { String::new() } else { format!(", Casual: {reason}") })),
     }
-    crate::trail::note(format!("Achievements {game}: {id} unlocked ({source}{})", if reason.is_empty() { String::new() } else { format!(", Casual: {reason}") }));
     let _ = app.emit("ach-changed", json!({"game": game}));
     if !earlier {
         let e = entry_of(list.as_ref(), id);
         let title = e.as_ref().and_then(|a| a.get("title").and_then(Value::as_str)).map(str::to_string).unwrap_or_else(|| format!("Achievement {id}"));
-        let card = json!({"title": title, "points": e.as_ref().map(points_of).unwrap_or(0), "game": name, "casual": !reason.is_empty()});
+        let rate = with_store(&dir, |d| (rate_of(d.mine.get(game), id), false));
+        let card = unlock_card(&title, e.as_ref().map(points_of).unwrap_or(0), &name, !reason.is_empty(), rate);
         if reason == "save_loaded" {
             // A save's old unlocks come in a rush: one toast for all of them.
             let first = live(|m| m.get_mut(game).map(|l| { l.burst.push(card.clone()); l.burst.len() == 1 })).unwrap_or(false);
@@ -1519,6 +1580,10 @@ pub async fn sync(app: &AppHandle) {
                 // The page and the sidebar show the profile: it's asked for again.
                 let _ = app.emit("ach-profile", json!({}));
                 completion_toasts(app, &game, &v);
+                // Last, what the unlocks did to their profile: a new level, or a new reward.
+                for card in v.get("profile").map(|p| profile_cards(p, &crate::net::base())).unwrap_or_default() {
+                    toast(app, card);
+                }
             }
             Sent::Refused => {
                 // The website no longer has this session: it's started again (the same "local"
@@ -1569,6 +1634,65 @@ fn completion_toasts(app: &AppHandle, game: &str, v: &Value) {
             toast(app, json!({"title": title, "event": true}));
         }
     }
+}
+
+/// Under this share of a game's players (5%), an unlock is a Rare Unlock.
+const RARE_UNDER: f64 = 0.05;
+
+/// The share of a game's players who have an achievement (0 to 1), from the website's last answer
+/// for the game. None when it hasn't said: nobody has it yet, or the answer never came.
+fn rate_of(mine: Option<&Value>, id: u32) -> Option<f64> {
+    let r = mine?.get("rarity")?.get(id.to_string())?.get("rate")?.as_f64()?;
+    // Older answers gave a percentage (12.5) rather than a share (0.125).
+    let r = if r > 1.0 { r / 100.0 } else { r };
+    (r > 0.0 && r <= 1.0).then_some(r)
+}
+
+/// An unlock's popup. A Casual unlock adds no Ranked points, so it's never a Rare Unlock.
+fn unlock_card(title: &str, points: u64, game: &str, casual: bool, rate: Option<f64>) -> Value {
+    let mut card = json!({"title": title, "points": points, "game": game, "casual": casual});
+    if let Some(r) = rate {
+        card["rate"] = json!(r);
+        card["rare"] = json!(!casual && r < RARE_UNDER);
+    }
+    card
+}
+
+/// The popups a batch of unlocks brings for the player's profile, from the website's answer
+/// (`profile`: their level now, the level they rose from, and the rewards that are new). One popup
+/// at most: a new level with what it unlocked, or the rewards on their own. A player who was
+/// playing before profiles opened gets one look at their level, not a popup for everything they
+/// already had. `site` is where the website's pictures are.
+fn profile_cards(p: &Value, site: &str) -> Vec<Value> {
+    let level = match p.get("level") {
+        Some(l) if num(l, "level").is_some() => l.clone(),
+        _ => return Vec::new(),
+    };
+    if p.get("first").and_then(Value::as_bool).unwrap_or(false) {
+        return vec![json!({"welcome": true, "level": level})];
+    }
+    let mut rewards: Vec<Value> = p.get("rewards").and_then(Value::as_array).map(|l| l.iter().filter(|r| r.is_object()).map(|r| reward_of(r, site)).collect()).unwrap_or_default();
+    // What they can wear comes first: a calling card says more than the badge that came with it.
+    const KINDS: [&str; 5] = ["card", "ring", "title", "icon", "badge"];
+    rewards.sort_by_key(|r| KINDS.iter().position(|k| r.get("kind").and_then(Value::as_str) == Some(k)).unwrap_or(KINDS.len()));
+    if let Some(up) = p.get("up").filter(|u| num(u, "to").is_some()) {
+        return vec![json!({"level_up": up, "level": level, "rewards": rewards})];
+    }
+    if rewards.is_empty() {
+        return Vec::new();
+    }
+    vec![json!({"rewards": rewards})]
+}
+
+/// A reward as the popup shows it: the website's own, with its pictures' full addresses.
+fn reward_of(r: &Value, site: &str) -> Value {
+    let mut r = r.clone();
+    for k in ["art", "art_small"] {
+        if let Some(path) = r.get(k).and_then(Value::as_str).filter(|a| a.starts_with('/')).map(str::to_string) {
+            r[k] = json!(format!("{site}{path}"));
+        }
+    }
+    r
 }
 
 /// The consoles a list can say it's for. Dreamcast ("dc") lists unlock through events only.
@@ -1678,8 +1802,7 @@ fn tracker(app: &AppHandle, t: Option<Value>) {
         };
         if show {
             place_toast(&a, &w);
-            let _ = w.set_ignore_cursor_events(true);
-            let _ = w.show();
+            show_toast_window(&w);
         }
         let _ = a.emit_to("toast", "ach-tracker", t.unwrap_or(Value::Null));
         if !show && TOASTS.lock().unwrap().is_empty() {
@@ -1766,6 +1889,7 @@ struct RexWatch {
 }
 
 /// `[unlocked.<id>]` sections and their `filetime`, from ReXGlue's achievements/<TITLE ID>.toml.
+/// A number no achievement can have (see `NATIVE_ID_MAX`) is left out.
 pub fn parse_unlock_file(text: &str) -> BTreeMap<u32, u64> {
     let mut out = BTreeMap::new();
     let mut cur: Option<u32> = None;
@@ -1775,7 +1899,7 @@ pub fn parse_unlock_file(text: &str) -> BTreeMap<u32, u64> {
             cur = sec.trim().strip_prefix("unlocked.").and_then(|x| {
                 let x = x.trim().trim_matches('"');
                 x.strip_prefix("0x").or_else(|| x.strip_prefix("0X")).map(|h| u32::from_str_radix(h, 16).ok()).unwrap_or_else(|| x.parse().ok())
-            });
+            }).filter(|id| *id <= NATIVE_ID_MAX);
             if let Some(id) = cur {
                 out.entry(id).or_insert(0);
             }
@@ -2348,10 +2472,17 @@ pub fn toast(app: &AppHandle, mut card: Value) {
             },
         };
         place_toast(&a, &w);
-        let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
+        show_toast_window(&w);
         let _ = a.emit_to("toast", "ach-toast", json!({}));
     });
+}
+
+/// On screen first, then clicks go through it to the game. In that order: on Linux, letting clicks
+/// through needs the window's GDK window, which the toast window (built hidden) only has once it's
+/// shown. Asked the other way round, the launcher aborted on the first unlock (#871).
+fn show_toast_window(w: &tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.set_ignore_cursor_events(true);
 }
 
 fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
@@ -2878,6 +3009,74 @@ pub fn ach_reset(app: AppHandle, id: String) {
         crate::trail::note(format!("Achievements {id}: reset on the account, {n} cleared"));
         let _ = a.emit("ach-changed", json!({"game": id}));
     });
+}
+
+/// The game's own unlock file where this PC last found it: in that folder, named after the title
+/// id its latest session had (else the only one there). Pure, for tests.
+fn known_unlock_file(found: &str, install: &Path, title: Option<&str>) -> Option<PathBuf> {
+    let files = unlock_files_in(&expand(found, install));
+    match title {
+        Some(t) => files.into_iter().find(|f| is_title_file(f, t)),
+        None if files.len() == 1 => files.into_iter().next(),
+        None => None,
+    }
+}
+
+/// Where a reset moves the game's unlock file: next to it, under a name the watch never reads (it
+/// only reads <TITLE ID>.toml), so nothing is lost and the player can put it back.
+fn set_aside_name(f: &Path, at: u64) -> PathBuf {
+    let mut s = f.as_os_str().to_owned();
+    s.push(format!(".before-reset-{at}"));
+    PathBuf::from(s)
+}
+
+/// Reset (the Achievements tab): a player starts a game's achievements over. They come off the
+/// account first; only once the website has done that do they go from this PC, so the two never
+/// disagree. An Xbox 360 game keeps its own unlock file and would hand every entry back as Casual
+/// ("earlier") at the next start, and the game won't award what it already has: that file is set
+/// aside too, so the game shows them locked and each can be earned again live, as Ranked.
+#[tauri::command]
+pub async fn ach_reset_game(app: AppHandle, id: String, install: Option<String>) -> Res<Value> {
+    let dir = app.state::<App>().dir.clone();
+    let id = with_store(&dir, |d| (d.alias.get(&id).cloned().unwrap_or(id), false));
+    if live(|m| m.contains_key(&id)) {
+        return Ok(json!({"error": "running"}));
+    }
+    let r = call(&app, "POST", "reset", &[], Some(json!({"game": id}))).await;
+    let cleared = match &r {
+        Ok((200..=299, v)) => num(v, "cleared").unwrap_or(0),
+        _ => return Ok(json!({"error": "offline"})),
+    };
+    let (found, title) = with_store(&dir, |d| {
+        // A maker's draft-test unlocks aren't the account's: the website keeps those apart too.
+        d.unlocks.retain(|u| u.game != id || u.test);
+        d.lboards.retain(|e| e.game != id);
+        d.progress.remove(&id);
+        d.mine.remove(&id);
+        d.beaten.remove(&id);
+        d.mastered_seen.remove(&id);
+        let title = d.sessions.values().filter(|s| s.game == id).max_by_key(|s| s.started).and_then(|s| s.title.clone());
+        ((d.found.get(&id).cloned(), title), true)
+    });
+    let install = install.map(PathBuf::from).unwrap_or_default();
+    let file = found.and_then(|f| known_unlock_file(&f, &install, title.as_deref()));
+    let mut set_aside = None;
+    let mut file_error = false;
+    if let Some(f) = file {
+        let to = set_aside_name(&f, now());
+        match tokio::fs::rename(&f, &to).await {
+            Ok(()) => set_aside = Some(unexpand(&to, &install)),
+            Err(e) => {
+                file_error = true;
+                crate::trail::note(format!("Achievements {id}: reset couldn't move the unlock file {} ({e})", unexpand(&f, &install)));
+            }
+        }
+    }
+    log_line(&id, "*", &format!("reset by the player: {cleared} cleared on the account{}", set_aside.as_deref().map(|p| format!(", unlock file moved to {p}")).unwrap_or_default()));
+    crate::trail::note(format!("Achievements {id}: reset by the player ({cleared} cleared on the account{})", if set_aside.is_some() { ", unlock file set aside" } else { "" }));
+    let _ = app.emit("ach-changed", json!({"game": id}));
+    let _ = app.emit("ach-profile", json!({}));
+    Ok(json!({"cleared": cleared, "set_aside": set_aside, "file_error": file_error}))
 }
 
 /// Dev tools: the toast, to see it over a game. Async: the first toast makes its window, and a
@@ -3550,6 +3749,59 @@ mod tests {
     }
 
     #[test]
+    fn a_casual_unlock_earned_again_live_moves_up() {
+        let u = |id: u32, casual: bool, earlier: bool, session: &str| Unlock { game: "g".into(), id, source: "native".into(), session: session.into(), casual, earlier, reason: if earlier { "earlier".into() } else if casual { "save_loaded".into() } else { String::new() }, ..Default::default() };
+        let mut v = vec![];
+        assert_eq!(keep_unlock(&mut v, u(1, true, false, "a")), Kept::New);
+        // Casual again (or from the file at the start): nothing changes.
+        assert_eq!(keep_unlock(&mut v, u(1, true, false, "b")), Kept::Had);
+        assert_eq!(keep_unlock(&mut v, u(1, true, true, "b")), Kept::Had);
+        v[0].synced = true;
+        v[0].ranked = Some(false);
+        // Earned live: it takes the old one's place and goes to the website again.
+        assert_eq!(keep_unlock(&mut v, u(1, false, false, "c")), Kept::Upgraded);
+        assert_eq!(v.len(), 1);
+        assert!(!v[0].synced && v[0].ranked.is_none() && v[0].session == "c" && v[0].reason.is_empty());
+        // Ranked now: a later one changes nothing.
+        assert_eq!(keep_unlock(&mut v, u(1, false, false, "d")), Kept::Had);
+        assert_eq!(v[0].session, "c");
+        // Live here but the website said Casual (no session it could see): earning it again still counts.
+        let mut w = vec![Unlock { ranked: Some(false), synced: true, ..u(2, false, false, "a") }];
+        assert_eq!(keep_unlock(&mut w, u(2, false, false, "b")), Kept::Upgraded);
+        // The website said Ranked though this PC thought Casual: kept as it is.
+        let mut r = vec![Unlock { ranked: Some(true), synced: true, ..u(3, true, false, "a") }];
+        assert_eq!(keep_unlock(&mut r, u(3, false, false, "b")), Kept::Had);
+        // A draft test's unlock doesn't touch the real one.
+        let mut d = vec![u(4, true, false, "a")];
+        assert_eq!(keep_unlock(&mut d, Unlock { test: true, ..u(4, false, false, "b") }), Kept::New);
+        assert_eq!(d.len(), 2);
+    }
+
+    #[test]
+    fn a_reset_finds_the_games_own_unlock_file() {
+        let base = std::env::temp_dir().join(format!("rl-ach-reset-{}", std::process::id()));
+        let ach = base.join("User").join("achievements");
+        std::fs::create_dir_all(&ach).unwrap();
+        std::fs::write(ach.join("4D5307DB.toml"), "").unwrap();
+        let found = base.join("User").to_string_lossy().to_string();
+        assert_eq!(known_unlock_file(&found, &base, Some("4d5307db")), Some(ach.join("4D5307DB.toml")));
+        assert_eq!(known_unlock_file(&found, &base, None), Some(ach.join("4D5307DB.toml")));
+        // Another game's file next to it: only the title id says which is this one's.
+        std::fs::write(ach.join("584109FF.toml"), "").unwrap();
+        assert_eq!(known_unlock_file(&found, &base, None), None);
+        assert_eq!(known_unlock_file(&found, &base, Some("584109FF")), Some(ach.join("584109FF.toml")));
+        assert_eq!(known_unlock_file(&found, &base, Some("AAAAAAAA")), None);
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
+    fn a_reset_sets_the_file_aside_under_a_name_the_watch_skips() {
+        let to = set_aside_name(Path::new("/x/achievements/4D5307DB.toml"), 1796168868);
+        assert_eq!(to, PathBuf::from("/x/achievements/4D5307DB.toml.before-reset-1796168868"));
+        assert!(!title_file(&to));
+    }
+
+    #[test]
     fn the_upgrade_drops_native_earlier_unlocks_and_remembered_folders() {
         let u = |source: &str, earlier: bool, id: u32| Unlock { game: "g".into(), id, source: source.into(), earlier, casual: earlier, reason: if earlier { "earlier".into() } else { String::new() }, ..Default::default() };
         let mut st = Store { unlocks: vec![u("native", true, 1), u("native", false, 2), u("memory", true, 3)], ..Default::default() };
@@ -3564,6 +3816,19 @@ mod tests {
         assert_eq!(st.found.len(), 1);
     }
 
+    #[test]
+    fn the_upgrade_drops_numbers_no_achievement_can_have() {
+        let u = |source: &str, id: u32| Unlock { game: "g".into(), id, source: source.into(), ..Default::default() };
+        // A store the first fix already ran on: what it found then stays.
+        let mut st = Store { unlocks: vec![u("native", 1), u("native", 65536), u("native", 65535), u("memory", 70000)], fixes: 1, ..Default::default() };
+        st.found.insert("g".into(), "%APPDATA%\\x".into());
+        assert!(fix_store(&mut st));
+        let ids: Vec<u32> = st.unlocks.iter().map(|u| u.id).collect();
+        assert_eq!(ids, vec![1, 65535, 70000]);
+        assert_eq!(st.found.len(), 1);
+        assert!(!fix_store(&mut st));
+    }
+
 
     #[test]
     fn rexglue_unlock_files_are_read() {
@@ -3574,6 +3839,16 @@ mod tests {
         assert_eq!(filetime_unix(116444736000000000), 0);
         assert!(m[&12] > m[&3]);
         assert!(title_file(Path::new("x/achievements/4D5307E6.toml")) && !title_file(Path::new("x/achievements/settings.toml")));
+    }
+
+    #[test]
+    fn a_number_no_achievement_can_have_is_left_out_of_the_unlock_file() {
+        // Hard Corps: Uprising: its real achievement 1, and 65536 next to it.
+        let t = "[unlocked.1]\nfiletime = 133756128000000000\n\n[unlocked.65536]\nfiletime = 133756128000000000\n\n[unlocked.0x10001]\n[unlocked.65535]\nfiletime = 133756200000000000\n";
+        let m = parse_unlock_file(t);
+        assert_eq!(m.keys().copied().collect::<Vec<u32>>(), vec![1, 65535]);
+        assert_eq!(m[&65535], filetime_unix(133756200000000000));
+        assert!(new_entries(t, &BTreeMap::new()).iter().all(|(id, _)| *id <= NATIVE_ID_MAX));
     }
 
     #[test]
@@ -3711,5 +3986,60 @@ mod tests {
         let install = Path::new("/games/x");
         assert_eq!(unexpand(Path::new("/games/x/user"), install), format!("{{game}}{}user", std::path::MAIN_SEPARATOR));
         assert_eq!(expand("{game}/user", install), PathBuf::from("/games/x/user"));
+    }
+
+    #[test]
+    fn an_unlock_is_rare_only_when_few_players_have_it() {
+        let mine = json!({"rarity": {"7": {"n": 3, "rate": 0.004}, "8": {"n": 40, "rate": 0.14}, "9": {"n": 0, "rate": 0}, "10": {"n": 5, "rate": 12.5}}});
+        assert_eq!(rate_of(Some(&mine), 7), Some(0.004));
+        assert_eq!(rate_of(Some(&mine), 8), Some(0.14));
+        // Nobody has it yet, or the website never said: no rate at all.
+        assert_eq!(rate_of(Some(&mine), 9), None);
+        assert_eq!(rate_of(Some(&mine), 99), None);
+        assert_eq!(rate_of(None, 7), None);
+        // An older answer's percentage is read as a share.
+        assert_eq!(rate_of(Some(&mine), 10), Some(0.125));
+
+        let rare = unlock_card("Untouchable", 50, "Dante's Inferno", false, Some(0.004));
+        assert_eq!(rare, json!({"title": "Untouchable", "points": 50, "game": "Dante's Inferno", "casual": false, "rate": 0.004, "rare": true}));
+        assert_eq!(unlock_card("Holy Warrior", 25, "g", false, Some(0.14))["rare"], false);
+        assert_eq!(unlock_card("Holy Warrior", 25, "g", false, Some(RARE_UNDER))["rare"], false);
+        // Casual unlocks add no Ranked points: never rare.
+        assert_eq!(unlock_card("Untouchable", 50, "g", true, Some(0.004))["rare"], false);
+        // No rate known: the card says nothing about how many players have it.
+        assert_eq!(unlock_card("A", 5, "g", false, None), json!({"title": "A", "points": 5, "game": "g", "casual": false}));
+    }
+
+    #[test]
+    fn a_batch_of_unlocks_brings_one_profile_popup_at_most() {
+        let site = "https://recomplauncher.com";
+        let level = json!({"level": 40, "points": 9170, "into": 170, "need": 1000, "pct": 17, "max": false});
+        let badge = json!({"id": 3, "kind": "badge", "name": "Level 40"});
+        let card = json!({"id": 9, "kind": "card", "name": "Night Drive", "art": "/media/profile/card-9.webp", "art_small": "/media/profile/card-9-s.webp"});
+
+        // A new level: one popup, with what it unlocked. What they can wear comes first, and its
+        // pictures have their whole address.
+        let up = profile_cards(&json!({"level": level, "up": {"from": 39, "to": 40}, "first": false, "rewards": [badge, card]}), site);
+        assert_eq!(up.len(), 1);
+        assert_eq!(up[0]["level_up"], json!({"from": 39, "to": 40}));
+        assert_eq!(up[0]["level"], level);
+        assert_eq!(up[0]["rewards"][0]["name"], "Night Drive");
+        assert_eq!(up[0]["rewards"][0]["art_small"], "https://recomplauncher.com/media/profile/card-9-s.webp");
+        assert_eq!(up[0]["rewards"][1]["name"], "Level 40");
+
+        // Rewards with no new level: one popup for them.
+        let got = profile_cards(&json!({"level": level, "up": null, "first": false, "rewards": [badge]}), site);
+        assert_eq!(got, vec![json!({"rewards": [badge]})]);
+
+        // Someone who was playing before profiles opened: one look at their level, whatever came with it.
+        let first = profile_cards(&json!({"level": level, "up": null, "first": true, "rewards": [badge, card]}), site);
+        assert_eq!(first, vec![json!({"welcome": true, "level": level})]);
+
+        // Nothing new, profiles switched off (no level), or an answer that isn't a profile: no popup.
+        assert!(profile_cards(&json!({"level": level, "up": null, "first": false, "rewards": []}), site).is_empty());
+        assert!(profile_cards(&json!({"rewards": [badge]}), site).is_empty());
+        assert!(profile_cards(&Value::Null, site).is_empty());
+        // A picture that already has an address, or isn't one of the website's paths, is left alone.
+        assert_eq!(reward_of(&json!({"art": "https://x.example/a.webp", "art_small": ""}), site), json!({"art": "https://x.example/a.webp", "art_small": ""}));
     }
 }

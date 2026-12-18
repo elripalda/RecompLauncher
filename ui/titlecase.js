@@ -16,13 +16,14 @@
     return /[\/\\]/.test(head + tail);
   };
   const fix = (s) => {
-    const ws = [...s.matchAll(/[A-Za-z][A-Za-z'’]*/g)];
+    // Whole words in any alphabet: "España" is one word, not "Espa" and an "a" to capitalise.
+    const ws = [...s.matchAll(/\p{L}[\p{L}\p{M}'’]*/gu)];
     if (!ws.length) return s;
     let out = '', at = 0;
     ws.forEach((m, i) => {
       const w = m[0], lo = w.toLowerCase(), end = m.index + w.length;
       let r = w;
-      const dotted = s[end] === '.' && /[A-Za-z]/.test(s[end + 1] || '') || s[m.index - 1] === '.';
+      const dotted = s[end] === '.' && /\p{L}/u.test(s[end + 1] || '') || s[m.index - 1] === '.';
       if (w === lo && WORDS.has(lo) && !dotted && !inPath(s, m.index, end) && !(SMALL.has(lo) && i > 0 && i < ws.length - 1)) r = w[0].toUpperCase() + w.slice(1);
       out += s.slice(at, m.index) + r;
       at = end;

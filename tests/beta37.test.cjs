@@ -96,7 +96,7 @@ test('players show only when the catalog has them', () => {
   assert.equal(c.playersText({ players: 0 }), '');
   assert.equal(c.playersText({ players: 1 }), '1 PC, last 90 days');
   assert.equal(c.playersText({ players: 412 }), '412 PCs, last 90 days');
-  assert.match(app, /\[t\('Played on RecompLauncher'\), playersText\(a\), 1\]/);
+  assert.match(app, /\[t\('Played on RecompLauncher'\), playersText\(a\)\]/);
   assert.match(tv, /\[t\('Played on RecompLauncher'\), playersText\(a\)\]/);
 });
 
@@ -129,7 +129,7 @@ test('the proxy setting offers off, the system proxy and a custom address', () =
 
 // ---- Replaced listings and the Home banner per system ----
 function appCtx(S, byId) {
-  const c = vm.createContext(Object.assign(base(), { S, byId }));
+  const c = vm.createContext(Object.assign(base(), { S, byId, recompName: (a) => a.name }));
   vm.runInContext([fn(app, 'replacedBy'), fn(app, 'replacedNote'), fn(app, 'bannerIds')].join('\n'), c);
   return c;
 }

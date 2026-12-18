@@ -67,7 +67,7 @@ function whatsNewCard(v, from) {
   card.innerHTML = `<div class="wn-top"><img class="wn-mark" src="img/mark.svg" alt=""><div class="wn-h"><h3>${esc(tf('Updated to {version}', { version: verName(S.version) }))}</h3>${from ? `<span>${esc(tf('From {version}', { version: verName(from) }))}</span>` : ''}</div>
       <button type="button" class="wn-x" data-x="close" aria-label="${esc(t('Close'))}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
     ${points ? `<ul>${points}</ul>` : ''}
-    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
+    <div class="wn-bot"><label class="wn-chk"><input type="checkbox" class="sw" role="switch" data-x="off">${esc(t('Don\'t show this after updates'))}</label><button type="button" class="btn sm main" data-x="open">${esc(t('See What\'s New'))}</button></div>`;
   document.body.append(card);
   let timer = 0;
   const close = () => { clearTimeout(timer); card.classList.add('out'); setTimeout(() => card.remove(), 300); };
@@ -322,7 +322,8 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   // The project's own pictures, not the game's that Show Game Media or Show Game Names put on its page.
   const own = (k) => pickArt(a, k, false);
   const hero = media(thumbOf(own('hero') || own('cover'), 960)), cover = media(thumbOf(own('cover'), 160));
-  const howTo = /^https:\/\//i.test(String(a.report_url || '')) ? a.report_url : '';
+  // Not for a game whose developer takes no reports for games run from a launcher (no_reports).
+  const howTo = !noReports(a) && /^https:\/\//i.test(String(a.report_url || '')) ? a.report_url : '';
   // Opened from the game page (not after a session): it says whether it's a new review or a change.
   const editing = !auto && !!prev;
   const kind = auto ? '' : editing ? t('Edit Your Review') : t('Write a Review');
@@ -348,7 +349,7 @@ function reviewDialog({ id, g, secs, auto, pre, specsLine, send, prev }) {
   const hint = (v) => (isBad(v) ? t('What happened, and when? (For example: crashes after the intro on the first level.)') : t('What works, what doesn\'t, settings that helped'));
   const field = (v) => `<textarea rows="4" maxlength="1000" placeholder="${esc(hint(v))}"${isBad(v) ? ' required aria-required="true"' : ''}>${esc(draft)}</textarea>
       <small class="rv-count" aria-live="polite"></small>`;
-  const extras = (v) => `${pre && pre.log ? `<label class="ask-log"><input type="checkbox" data-log${isBad(v) ? ' checked' : ''}><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span></label>` : ''}
+  const extras = (v) => `${pre && pre.log ? `<label class="ask-log sw-row"><span>${esc(t('Attach the Game\'s Log'))}<small>${esc(t('Only the game\'s developer sees the log.'))}</small></span><input type="checkbox" class="sw" role="switch" data-log${isBad(v) ? ' checked' : ''}></label>` : ''}
       ${specs}${verNote}
       ${howTo ? `<button type="button" class="linkbtn ask-how" data-x="how">${esc(t('How to Report Bugs for This Game'))}</button>` : ''}
       <p class="ask-err" hidden></p>`;
@@ -487,7 +488,7 @@ setTimeout(droidBack, 6000);
 
 // ---------- usage ----------
 // Installs and updates that finished or failed (the version once the Library has caught up).
-T.event.listen('install', ({ payload: p }) => {
+onInstall(({ payload: p }) => {
   if (!['done', 'error'].includes(p.phase)) return;
   const had = S.library[p.id] ? S.library[p.id].tag : '', msg = p.phase === 'error' ? String(p.msg || '').replace(/^BLOCKED\|[^|]*\|/, '') : null;
   setTimeout(() => {

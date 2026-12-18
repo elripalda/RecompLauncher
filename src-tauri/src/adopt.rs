@@ -708,10 +708,14 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
         if !theirs.is_empty() && !repo.is_empty() && name_of(&theirs) != name_of(repo) {
             continue;
         }
-        if let Some(start) = crate::profile::find(root, "", entry).and_then(|p| p.start) {
+        if let Some(start) = crate::profile::find(root, "", entry, os).and_then(|p| p.start) {
+            // The one Play starts: of a release for every system (Game.exe and game.sh), the one
+            // for this system, so a native build isn't taken for a Windows one through Proton.
             // On a Mac the program can be an app (start.program names "Game.app").
-            let present = |p: &String| root.join(p).is_file() || is_app(&root.join(p));
-            if let Some(prog) = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string()).find(present) {
+            let present = |p: &PathBuf| p.is_file() || is_app(p);
+            let listed = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string());
+            let found: Vec<(String, PathBuf)> = listed.map(|p| (p.clone(), root.join(p))).filter(|(_, path)| present(path)).collect();
+            if let Some((prog, _)) = crate::profile::made_for_build(found, os == "windows") {
                 return (root.clone(), Some(PathBuf::from(prog)), true);
             }
             // A profile written for Windows and Linux names no Mac program: the Mac build is
@@ -931,7 +935,7 @@ pub(crate) fn move_listing_in(st: &App, cat: &Value, from: &str, to: &str) -> Re
         if let Some(x) = l.installed.get_mut(&to) {
             *x = next.clone();
         }
-        l.save(&st.dir)?;
+        st.save_held(&l)?;
     }
     crate::trail::note(format!("Moved {from} to its new listing {to}{}", if same { "" } else { " (its new release installs next)" }));
     Ok(serde_json::json!({ "id": to, "reinstall": !same, "game": next }))
@@ -1037,7 +1041,7 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     if let Some(art) = l.arts.remove(old) { l.arts.insert(new.clone(), art); }
     l.seen_versions.remove(old);
     crate::rename_id(&mut l.settings.ui, old, &new);
-    if let Err(err) = l.save(&st.dir) {
+    if let Err(err) = st.save_held(&l) {
         *l = before;
         for (from, to) in moved.iter().rev() { let _ = std::fs::rename(to, from); }
         return Err(err.into());
@@ -1219,12 +1223,27 @@ mod tests {
         let prof = d.join("prof");
         std::fs::create_dir_all(prof.join("bin")).unwrap();
         std::fs::write(prof.join("bin/game.exe"), b"MZ").unwrap();
-        let entry2 = json!({ "id": "x", "boot": { "start": { "program": ["bin/game.exe"] } } });
-        let has_start = crate::profile::find(&prof, "", &entry2).and_then(|p| p.start).is_some();
+        let entry2 = json!({ "id": "x", "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["bin/game.exe"] } } });
+        let has_start = crate::profile::find(&prof, "", &entry2, os).and_then(|p| p.start).is_some();
         if has_start {
             let (_, exe, fits) = check_folder(&prof, &entry2, &["Other".to_string()], os);
             assert!(fits && exe == Some(PathBuf::from("bin/game.exe")));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_release_for_every_system_is_brought_in_by_its_program_for_this_one() {
+        let d = std::env::temp_dir().join(format!("rl-adopt-every-system-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"start":{"program":["Game.exe","game.sh"]}}"#).unwrap();
+        std::fs::write(d.join("Game.exe"), b"MZ").unwrap();
+        std::fs::write(d.join("game.sh"), b"#!/bin/sh\n").unwrap();
+        let entry = json!({ "id": "x" });
+        let names = ["Game".to_string()];
+        assert_eq!(check_folder(&d, &entry, &names, "linux").1, Some(PathBuf::from("game.sh")));
+        assert_eq!(check_folder(&d, &entry, &names, "windows").1, Some(PathBuf::from("Game.exe")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

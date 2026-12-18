@@ -26,11 +26,22 @@ pub struct Progress {
     pub speed: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub msg: Option<String>,
+    /// Which part of the work after the download is running (see `Progress::step`): the window says
+    /// it, so a long wait says what's happening to the game's folder instead of just a moving bar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<&'static str>,
 }
 
 impl Progress {
     pub fn new(id: &str, phase: &'static str, done: u64, total: u64) -> Self {
-        Progress { id: id.into(), phase, done, total, speed: 0, msg: None }
+        Progress { id: id.into(), phase, done, total, speed: 0, msg: None, step: None }
+    }
+
+    /// The unpack phase at one of its steps: `unpack` (the download into a folder beside the game),
+    /// `place` (a new install's files moved in), `swap` (an update's files swapped for the old ones),
+    /// `settings` (the player's settings put back) or `tidy` (the old version's files removed).
+    pub fn step(id: &str, step: &'static str) -> Self {
+        Progress { step: Some(step), ..Progress::new(id, "unpack", 0, 0) }
     }
 }
 
@@ -1781,6 +1792,19 @@ fn programs(dir: &Path, os: &str, names: &[&str]) -> Programs {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_step_is_sent_in_the_unpack_phase() {
+        let p = serde_json::to_value(super::Progress::step("hopper", "swap")).unwrap();
+        assert_eq!(p["phase"], "unpack");
+        assert_eq!(p["step"], "swap");
+    }
+
+    #[test]
+    fn progress_without_a_step_leaves_it_out() {
+        let p = serde_json::to_value(super::Progress::new("hopper", "download", 1, 2)).unwrap();
+        assert!(p.get("step").is_none());
+    }
+
     #[test]
     fn programs_from_windows_or_other_apps_are_told_apart() {
         assert!(super::system_program(std::path::Path::new(r"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vs_layout.exe")));

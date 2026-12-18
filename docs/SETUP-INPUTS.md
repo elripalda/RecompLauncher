@@ -60,15 +60,25 @@ shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NV
 
 **Multidisc content hashing is deferred.** The launcher checks that the declared files/folders
 exist and match their accepted format, and refuses assigning the same path to two named slots.
-It does not identify a renamed disc, prove that Disc 2 is really Disc 2, verify regions/revisions,
-or mark a multidisc set as a verified dump. Labels come from the manifest and the player's choices.
+Where the disc image says which disc it is, the launcher reads that number and puts each disc in
+the box with the same number (`disc1` to `discN`): an Xbox 360 disc's `default.xex` (its disc
+number and disc count) and a GameCube disc's header (byte 6, counted from 0). Easy Setup fills
+each box with the disc found for it, and turns away a disc picked for another disc's box ("This
+is Disc 4. This box needs Disc 1."). All discs of such a set share one game ID, so the number is
+what tells them apart. A disc that doesn't say its number (PlayStation discs, which have an ID
+per disc instead) is checked by its `check` as before. Nothing in `recomplauncher.json` changes
+for this. The launcher still doesn't verify regions/revisions, or mark a multidisc set as a
+verified dump. Labels come from the manifest and the player's choices.
 The project's prepare program must perform its own content validation. An input with `dumps` is
 read whole and compared by CRC32 (see below); nothing else is.
 
 ## Keys, only for XCI/NSP: never inferred from the extension
 
-Switch recomps take a `.nup` (unencrypted, no keys needed) and ask for keys only for an XCI or NSP,
-through `requires`:
+Recomps for either Switch console take a `.nup` first, and for a Switch NSP or XCI, ask for keys,
+through `requires`. `.nup` is the preferred format on both Switch consoles: one file can hold the
+base game with its update and DLC ([An update or DLC in the player's .nup](#an-update-or-dlc-in-the-players-nup)),
+it's unencrypted so no keys are needed, and a player makes one from their own extracted
+exefs/romfs folder or Switch XCI/NSP with the tools in [DEVELOPERS.md](DEVELOPERS.md#the-basics):
 
 ```json
 {
@@ -205,8 +215,8 @@ to read fonts from, say, and only for one format of the game. Ask for it with `"
 - Pass it as one argument with its flag, `--firmware={input:firmware}`: left out when it's empty.
 - Remembered with the game's other picks (`setup_inputs`): updates and Finish the Update don't ask
   again. Moved or deleted since, it's asked for again the way any other file is, unless the game
-  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, a file
-  only a format of the copy asks for isn't asked for either: your step builds from what it kept.
+  is built and its `start` doesn't name it. With `prepare.keeps_copy` and the copy gone, one
+  deleted since isn't asked for either: your step builds from what it kept.
 - **Your setup checks it.** The launcher hands it over unchecked, so a wrong file or folder is
   yours to refuse: print `wrong-input <id> <reason>` and exit with a code other than 0 (below).
 
@@ -226,7 +236,10 @@ exit 1
 
 `<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
 Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
-keeps every other pick, and lets the player choose again. It works for any input the player picks
+keeps every other pick, and lets the player choose again. The refused file leaves the row: setup
+waits until the player chooses another, or removes it when the input is optional. The row already
+names the refused file (its whole path on hover), so the reason needn't repeat the path; say what
+the file is and which one to choose instead. It works for any input the player picks
 (the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
 with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
 step that exits with 0 is set up, whatever it printed.
@@ -286,8 +299,11 @@ options `game` had, so anything `game` did, an input does too:
 
 - `check` (`file`, `iso9660`, `xdvdfs`, `nup_build_id`, `ids`): checked when the player picks it;
   another game's copy is refused with a plain reason. Never again on Play.
-- `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup, for the
-  verified badge; any other is checked by its shape and `check` only.
+- `dumps`: known good dumps (CRC32). Only an input with these is read whole on setup; any other
+  is checked by its shape and `check` only. Launcher Support's Verified Copies counts `dumps`,
+  `check.ids`, `check.nup_build_id` or `check.n64_id` on the game input (or the first disc); a
+  `check.file`, `xdvdfs` or `iso9660` alone doesn't count. See
+  [IDs for each console](DEVELOPERS.md#ids-for-each-console).
 - `into` and `name`: placed in that folder of your release before each start (links, or a copy on
   another drive). `contains` lists what the folder must hold; files the player already put there
   count as picked. Use `destination` instead for a file the launcher copies in and keeps.
@@ -299,10 +315,10 @@ A field the launcher doesn't know is ignored, so an input written for a newer la
 
 ## An update or DLC in the player's .nup
 
-A Switch `.nup` can hold the base game together with its update and DLC. When your game input
-accepts .nup and the player's .nup holds the update or DLC, those rows show as included and their
-`{input:...}` arguments are left out: your setup reads them from the .nup. You write nothing extra
-for this:
+A `.nup`, for a game on either Switch console, can hold the base game together with its update
+and DLC. When your game input accepts .nup and the player's .nup holds the update or DLC, those
+rows show as included and their `{input:...}` arguments are left out: your setup reads them from
+the .nup. You write nothing extra for this:
 
 ```json
 {

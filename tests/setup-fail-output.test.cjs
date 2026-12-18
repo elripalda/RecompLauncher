@@ -81,8 +81,8 @@ test('what the step printed is escaped', () => {
 });
 
 test('a build from what was kept keeps its sentence after the code', () => {
-  const f = helpers().setupFail('Its setup step stopped with code 3. Choose your copy of the game to build it from that.\nnothing kept');
-  assert.equal(f.head, 'Its setup step stopped with code 3. Choose your copy of the game to build it from that.');
+  const f = helpers().setupFail('Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.\nnothing kept');
+  assert.equal(f.head, 'Its setup step stopped with code 3. You can also choose your copy of the game to build it from that.');
 });
 
 test('a failed setup step is not blamed on the copy', () => {

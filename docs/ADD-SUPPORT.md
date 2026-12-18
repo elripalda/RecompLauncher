@@ -19,6 +19,7 @@ https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/DEVELOPERS.
 | [examples/streetball.json](examples/streetball.json) | A PS2 recomp with settings passed on the command line |
 | [examples/multidisc-inputs.json](examples/multidisc-inputs.json) | Several files from the player |
 | [FLATPAK.md](FLATPAK.md) | Your recomp in the RecompLauncher Flatpak |
+| [ANDROID.md](ANDROID.md) | Android builds: the APK, signing, releases and testing |
 
 For raw copies, put the file name after
 `https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/`.
@@ -27,8 +28,8 @@ For raw copies, put the file name after
 
 1. **Learn the project.** How it finds the game's files, what it needs from the player's copy (a
    disc image, a ROM, extracted files), how it starts, where it keeps settings, saves and logs, and
-   how releases are built. In DEVELOPERS.md: "Releases that install cleanly" and "Where your game
-   writes".
+   how releases are built. In DEVELOPERS.md: "Releases that install cleanly", "Where your game
+   writes" and "Not allowed".
 2. **Check the file it already has, if any.** When the project already has a
    `recomplauncher.json`, in its repo or its newest release, check it before you change anything:
    - it passes the schema;
@@ -47,7 +48,16 @@ For raw copies, put the file name after
      their copy, the launcher checks it, sets it up and starts the game. In DEVELOPERS.md:
      "Launch: plays from RecompLauncher". If it needs more than one file from the player:
      SETUP-INPUTS.md. A profile can ask for several files or folders (up to 32), one input each.
-   - **A Switch recomp accepts `.nup` (unencrypted, no keys) and asks for keys only for XCI/NSP.**
+   - **A recomp for either Switch console accepts `.nup` first; for a Switch NSP or XCI, it asks
+     for keys.** `.nup` is the preferred format on both Switch consoles, for three reasons: one
+     file can hold the base game with its update and DLC, so Easy Setup shows those rows as
+     included and asks for nothing more (SETUP-INPUTS.md: "An update or DLC in the player's .nup");
+     it's unencrypted, so no prod.keys or title.keys are needed; and a player makes one from what
+     they already have, an extracted exefs/romfs folder or a Switch XCI/NSP with their own keys
+     (DEVELOPERS.md: "Accept the formats people actually have" names the tools). Accept a Switch
+     XCI/NSP too where the project can read it, with the player's keys. List `nup` first in the
+     game input and in its label:
+     `"Your game (.nup, or .xci/.nsp with keys)"`.
      prod.keys and title.keys are two inputs of `"role": "key"` with
      `"formats": [{"type": "file", "extensions": ["keys"]}]`, named in `requires` on the XCI/NSP
      format only, so a .nup never asks for them. The player picks them per game. Don't write
@@ -55,7 +65,7 @@ For raw copies, put the file name after
      it still work, read as this input. In SETUP-INPUTS.md: "Keys, only for XCI/NSP".
    - Settings in the launcher (`config` and `settings`): the project's settings file or
      command-line options, shown in the launcher. In DEVELOPERS.md: "Settings: in the launcher".
-   - Setup step and verification (`prepare` and `game.dumps`): a windowless setup step with
+   - Setup step and verification (`prepare`, and `dumps` on the `game` input): a windowless setup step with
      progress lines, and the known good copies of the game. In DEVELOPERS.md: "Preparation and
      verification", and "Vendor SDKs the build needs" for DLSS and the like.
    - **The setup step runs again after every new release.** When the game is already set up, it
@@ -71,6 +81,20 @@ For raw copies, put the file name after
      only the `.exe`. With only a Windows program, the Linux or Mac download can't start, and
      recomplauncher.com doesn't show the file before the download. For an AppImage, see
      "AppImages" in DEVELOPERS.md.
+   - **A mods folder gets a button.** When the project keeps mods in a folder of its own
+     (`folders.mods`), add an `actions` button that opens it:
+     `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
+     where mods go. In DEVELOPERS.md: "`folders`, `actions` and `exit_codes`".
+   - **Its mod stores: `mods`.** When the game has a community on Thunderstore or a page on
+     GameBanana, and reads mods one of the ways DEVELOPERS.md lists, name them in `mods`. That gives
+     its page a Mods tab. In DEVELOPERS.md: "`mods`".
+   - **Several games, or one game for several consoles: `games`.** A release that plays more
+     than one game lists each in `games`, with the `args` that start it straight into that game.
+     When it's the same game from different consoles' copies, it's one game in editions: every
+     entry gets a `console`, and the others name the first one in `edition_of`. Keep the ids
+     recomplauncher.com already shows for the release's games: installs, saves and play time
+     follow them, so a new id is a new game to every player. In DEVELOPERS.md: "`games`: several
+     games, or one game for several consoles".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
@@ -79,6 +103,11 @@ For raw copies, put the file name after
    release workflow or packaging script so it's always included. Players only get the file in a
    release: one that's only in the repo does nothing for them. In DEVELOPERS.md: "Where the file
    goes".
+   - **The file is only in the release?** Some projects pack their releases by hand, with no
+     release workflow or packaging script in the repo, and keep `recomplauncher.json` only inside
+     the release archive. Start from that file and make your changes. Add it at the repo root in
+     the pull request, and ask the developer in the description to put it at the top of the next
+     release archive.
    - **Turn off every self-update.** Before you open a pull request, find each way the game or its
      setup step can update or replace itself: a check at start-up, a "check for updates" button,
      any download-and-replace, repair or self-patch path. Search the code, not only the menus.
@@ -91,8 +120,8 @@ For raw copies, put the file name after
 5. **Check the project against the Recomp Standards** (the "Recomp Standards" section of
    DEVELOPERS.md). Fix the ones that are small and safe, most of all accepting the standard file
    formats for its console (CHD for disc-based consoles, decrypted dumps for PS3, PS4, PS5 and
-   Vita, `.nup` for Switch with a `--prod-keys <path>` option only for XCI/NSP, and so on). Leave the
-   bigger ones for the report.
+   Vita, `.nup` first on both Switch consoles, with a `--prod-keys <path>` option only for a Switch
+   XCI/NSP, and so on). Leave the bigger ones for the report.
 6. **Add the "Get it on RecompLauncher" badge** near the top of the README, linking to the recomp's
    page. If it's listed on RecompLauncher, its page is `https://recomplauncher.com/game/RECOMP_ID`:
    find its `id` in https://recomplauncher.com/pc-catalog-web.json by matching its `repo`
@@ -115,6 +144,12 @@ For raw copies, put the file name after
    unset and `APPDIR` set to `{install}`. None may land under `{install}/usr/`, or on any other file
    or folder the release ships: every update replaces those. In DEVELOPERS.md: "Where your game
    writes".
+   - **Moving the game's data to `{data}`?** List only the new place. Don't keep the old one
+     anywhere in `recomplauncher.json` (`saves`, `folders`, `config`, logs, or an `if` that looks
+     for an old copy), inside `{install}` or outside it, and don't add code that copies the old
+     files over on first start. Change the `saves` entries in place, one new place per old entry
+     in the same order: the launcher's save backups and cloud saves carry the saves across, and a restore lands in the new place. Add a line to the
+     project's changelog telling existing players. In DEVELOPERS.md: "Moving to `{data}`".
 9. **Finish with the report** below, for the developer.
 
 ## Rules
@@ -123,6 +158,10 @@ For raw copies, put the file name after
   to it was closed without merging, or when its README or CONTRIBUTING says it doesn't want outside
   or automated pull requests.
 - **Never add game files**: no ROMs, disc images, extracted assets or keys.
+- **None of the workarounds in [Not allowed](DEVELOPERS.md#not-allowed)**: installers, writing
+  outside `{install}` and `{data}`, old data places kept listed, administrator rights, a
+  self-update under the launcher, a shared BIOS or firmware type, per-game data on the website,
+  and steps for one system only. Each one there has the way to do it instead.
 - **Fix the recomp, not the launcher.** If the release doesn't fit the guide (wrong folder layout, a
   broken AppImage entry point, odd file names), change the recomp's own release or packaging so it
   does. RecompLauncher doesn't add special code for one recomp.
@@ -139,6 +178,9 @@ For raw copies, put the file name after
 - **Never invent values.** For `game.dumps`, only use sizes and CRC32s you can verify from
   [Redump](http://redump.org), [No-Intro](https://no-intro.org) or the project's own docs. If you
   can't verify one, leave it out and say so in the report.
+- **`retroachievements` only when it's already true.** Set it only when the game already signs in
+  to RetroAchievements through the Recomp Achievements library. Don't add RetroAchievements to a
+  project yourself.
 - **If you open a pull request**, give it a short, friendly description: what it adds for players,
   then the code changes listed separately, noting they only apply when the launcher passes the new
   arguments. When the project already had a `recomplauncher.json`, say in plain words what was

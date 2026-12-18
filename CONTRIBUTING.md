@@ -31,21 +31,23 @@ Every pull request is reviewed against these rules, the ones an AI agent writes 
 
 6. **No code that goes stale.** A guard for something that runs once stays forever, and later nobody knows if it can go. Don't add fixes or guards for a one-time migration or a temporary path that's about to stop running. The exceptions are a bug that stays for good, and protecting data that can't be got back, like saves (#836 and #837 were closed for this).
 
-7. **Cover every path to the same bug.** A fix on one path leaves the bug on the others. Think through install, update, version switch, move, reinstall, uninstall, a second PC, an unplugged drive, offline, first launch, settings saved by an older version, and Windows, Linux, macOS and Proton. Say in the pull request which ones you checked.
+7. **Weigh whether it's worth adding.** Every feature stays, and someone has to keep it working. Say in the pull request how often the case really happens, whether the need lasts or is one-time, and how easily the code could break. A permanent addition for a rare or one-time need won't be taken, even when it works. If you're not sure, ask in an issue first.
 
-8. **Store values the way the rest of the code stores them.** A value stored in another form breaks every reader that expects the usual one. If the paths next to it are relative, a new path is relative too, and the same for absolute. This matters most in migrations, which rewrite data players already have.
+8. **Cover every path to the same bug.** A fix on one path leaves the bug on the others. Think through install, update, version switch, move, reinstall, uninstall, a second PC, an unplugged drive, offline, first launch, settings saved by an older version, and Windows, Linux, macOS and Proton. Say in the pull request which ones you checked.
 
-9. **Tests run the code.** A test that searches the source for a string still passes when the code is broken. Write Rust unit tests next to the code, or UI tests that load the real file in Node's `vm` and call it, like the ones in `tests/` that use `tests/steps-context.cjs`.
+9. **Store values the way the rest of the code stores them.** A value stored in another form breaks every reader that expects the usual one. If the paths next to it are relative, a new path is relative too, and the same for absolute. This matters most in migrations, which rewrite data players already have.
 
-10. **No administrator rights.** A recomp is unzip and play ([Recomp Standards](docs/DEVELOPERS.md#on-the-players-pc)). It never needs them, and the launcher never asks for them.
+10. **Tests run the code.** A test that searches the source for a string still passes when the code is broken. Write Rust unit tests next to the code, or UI tests that load the real file in Node's `vm` and call it, like the ones in `tests/` that use `tests/steps-context.cjs`.
 
-11. **Every text players see can be translated.** The launcher ships in many languages, and a text that skips this shows English to everyone. Use a fixed English key with `{placeholder}` for anything that changes, through `tf()` (`ui/i18n.js`), like `tf('Show All {n}', { n })`; never glue pieces of a sentence together. Add it to every file in `ui/i18n/` and run `python3 tools/launcher-i18n.py --check`.
+11. **No administrator rights.** A recomp is unzip and play ([Recomp Standards](docs/DEVELOPERS.md#on-the-players-pc)). It never needs them, and the launcher never asks for them.
 
-12. **When `recomplauncher.json` changes, everything that describes it changes too.** Developers write the file from the docs, and the website's SDK guide follows the schema. See [Changing what developers can write](#changing-what-developers-can-write). No new automatic downloads: see [Things the launcher won't do](#things-the-launcher-wont-do) and the closed list of shared types in [docs/SETUP-INPUTS.md](docs/SETUP-INPUTS.md). Keys are asked for only when the file declares them, [never guessed from an NSP or XCI](docs/SETUP-INPUTS.md#conditional-keys-never-inferred-from-nspxci).
+12. **Every text players see can be translated.** The launcher ships in many languages, and a text that skips this shows English to everyone. Use a fixed English key with `{placeholder}` for anything that changes, through `tf()` (`ui/i18n.js`), like `tf('Show All {n}', { n })`; never glue pieces of a sentence together. Add it to every file in `ui/i18n/` and run `python3 tools/launcher-i18n.py --check`.
 
-13. **A big UI change comes with screenshots.** Reviewers can't judge a screen they can't see. What counts as big, and which screens to show, is under [Pull requests](#pull-requests).
+13. **When `recomplauncher.json` changes, everything that describes it changes too.** Developers write the file from the docs, and the website's SDK guide follows the schema. See [Changing what developers can write](#changing-what-developers-can-write). No new automatic downloads: see [Things the launcher won't do](#things-the-launcher-wont-do) and the closed list of shared types in [docs/SETUP-INPUTS.md](docs/SETUP-INPUTS.md). Keys are asked for only when the file declares them, [never guessed from an NSP or XCI](docs/SETUP-INPUTS.md#conditional-keys-never-inferred-from-nspxci).
 
-14. **Before you open a pull request:** look for an open pull request that already does it, rebase on the newest `main`, link each issue it fully fixes with "Fixes #123", and say plainly what you didn't build or test.
+14. **A big UI change comes with screenshots.** Reviewers can't judge a screen they can't see. What counts as big, and which screens to show, is under [Pull requests](#pull-requests).
+
+15. **Before you open a pull request:** look for an open pull request that already does it, rebase on the newest `main`, link each issue it fully fixes with "Fixes #123", and say plainly what you didn't build or test.
 
 ## Pull requests
 

@@ -86,7 +86,7 @@ test('a build name shows as it is, a version number with a v', () => {
 });
 
 test('a game brought in from a folder where it plays never asks for its files again', () => {
-  const run = new Function('S', 'g', `${fn('needsCopySetup')} return needsCopySetup(g);`);
+  const run = new Function('S', 'g', `${konst('playsAlready')} ${fn('needsCopySetup')} return needsCopySetup(g);`);
   const S = { setup: {}, easy: new Set(['a']) };
   assert.equal(run(S, { id: 'a' }), true);
   assert.equal(run(S, { id: 'a', files_in_place: true }), false);

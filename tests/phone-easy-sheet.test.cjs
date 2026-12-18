@@ -9,7 +9,7 @@ const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8')
 const fn = (name) => { const i = phone.indexOf(`function ${name}(`); assert.ok(i > 0, name); return phone.slice(i, phone.indexOf('\n  }\n', i)); };
 
 test('a first install of a game that needs a copy opens the sheet, an update does not', () => {
-  const on = phone.slice(phone.indexOf("T.event.listen('install'"), phone.indexOf("T.event.listen('game'"));
+  const on = phone.slice(phone.indexOf("onInstall(({ payload: p })"), phone.indexOf("T.event.listen('game'"));
   assert.match(on, /if \(!S\.library\[p\.id\] && !P\.sheet\) easySheet\(p\.id\);/);
 });
 

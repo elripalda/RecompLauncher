@@ -33,7 +33,7 @@ Windows shows this for newer apps. Click **More info**, then **Run anyway**. Eac
 
 ## macOS cannot verify the developer
 
-Mac builds are ad-hoc signed, without an Apple Developer ID certificate or notarization. macOS may block the first launch because it cannot verify the developer or check the app for malicious software.
+Mac releases from 0.95 Beta 2 on are signed with RecompLauncher's Apple Developer ID and notarized by Apple, so macOS opens them normally. Older releases and test builds are ad-hoc signed, without a Developer ID certificate or notarization: macOS may block their first launch because it cannot verify the developer or check the app for malicious software.
 
 If you downloaded RecompLauncher from the project's [Releases](https://github.com/elripalda/RecompLauncher/releases) and trust that copy:
 
@@ -83,6 +83,8 @@ Windows-only recomps run through umu-run and GE-Proton on Linux. If the launcher
 It only needs the internet for the game list, updates, accounts and cloud saves. Installed games still play offline. It goes back online by itself once it can reach recomplauncher.com again.
 
 If the website opens in your browser but the launcher still says Offline, your network may block the site by its name (some school and office firewalls do). Check that **Settings > Networking > Hide the Site's Name** isn't set to **Never**: on **Automatic** the launcher hides the name the way browsers do when it's blocked. If your network needs a proxy, set it in the same place. The [FAQ](FAQ.md#does-it-talk-to-cloudflare-or-google) says what hiding the name asks Cloudflare and Google.
+
+If it keeps going Offline, send your logs (**Settings > About > Export Logs**): each time it stops asking the site, the log says what it asked for and why that failed.
 
 ## Cloud saves aren't syncing
 

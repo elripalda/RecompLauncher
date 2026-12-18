@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, OnceLock};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 type Handle = tauri::plugin::PluginHandle<tauri::Wry>;
 static APK: OnceLock<Handle> = OnceLock::new();
@@ -57,10 +57,33 @@ pub fn insets() -> Res<Value> {
 }
 
 /// What kind of screen the launcher is on: `{sw, pad}`, the screen's smaller side in the page's
-/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld).
+/// pixels (600 and up is a tablet) and whether it has a controller built in (a handheld), with the
+/// phone's Android (`sdk`) and processor types (`abis`, comma-separated, best first).
 pub fn device() -> Res<Value> {
     let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
     h.run_mobile_plugin::<Value>("device", json!({})).map_err(|e| Error::Msg(e.to_string()))
+}
+
+/// This phone's Android (its API level) and the processor types it runs apps for, best first, from
+/// `device`. Neither changes while the launcher runs, so Android is asked once. None until the
+/// window is ready, or when Android didn't say.
+pub fn phone() -> Option<(i64, Vec<String>)> {
+    static PHONE: OnceLock<(i64, Vec<String>)> = OnceLock::new();
+    if let Some(p) = PHONE.get() {
+        return Some(p.clone());
+    }
+    let d = device().ok()?;
+    let sdk = d.get("sdk").and_then(Value::as_i64).filter(|n| *n > 0)?;
+    let abis = d.get("abis").and_then(Value::as_str).unwrap_or("").split(',').map(str::trim).filter(|x| !x.is_empty()).map(String::from).collect();
+    Some(PHONE.get_or_init(|| (sdk, abis)).clone())
+}
+
+/// The page for a handheld's second, smaller screen: the page itself (once), what it shows now, or
+/// `off` to take it down. `{screen, shown}`. It's asked for every moment or so, so the wait for
+/// Android's answer holds none of the launcher's threads.
+pub async fn second(html: Option<String>, body: Option<String>, off: bool) -> Res<Value> {
+    let h = SCREEN.get().ok_or_else(|| Error::Msg("The window isn't ready yet.".into()))?;
+    h.run_mobile_plugin_async::<Value>("second", json!({ "html": html, "body": body, "off": off })).await.map_err(|e| Error::Msg(e.to_string()))
 }
 
 /// A light tick under the finger.
@@ -165,9 +188,7 @@ fn kept_download(cache: &std::path::Path, id: &str, asset: &str, tag: &str, size
 /// `do_install` in place of the PC's unpacking.
 /// `want`: an older release the player picked (Updates), else the one the list has.
 pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, cancel: Arc<AtomicBool>) -> Res<()> {
-    let report = |p: Progress| {
-        let _ = app.emit("install", p);
-    };
+    let report = |p: Progress| crate::tell_install(app, p);
     report(Progress::new(id, "prepare", 0, 0));
     let cat = crate::getting_ready(catalog::catalog(&st.http, &st.dir, false), &cancel).await?.data;
     let entry = catalog::app(&cat, id).ok_or_else(|| Error::Msg("This game isn't listed anymore.".into()))?.clone();
@@ -179,6 +200,14 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     let pattern = entry.get("assets").and_then(|a| a.get("android")).and_then(Value::as_str).unwrap_or("").to_string();
     if pattern.is_empty() {
         return Err(Error::Msg("This game has no Android version yet.".into()));
+    }
+    // One this phone can't run is never downloaded: Android would turn it down after the whole
+    // game came down (an app for a newer Android can't even be read).
+    if let Some((sdk, abis)) = phone() {
+        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+            crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
+            return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
+        }
     }
     crate::trail::note(format!("Install {id} (Android): {repo} {tag}"));
     let rels: Vec<Release> = serde_json::from_value(crate::getting_ready(catalog::releases_within(&st.http, &st.dir, &repo, 600), &cancel).await?.data)?;
@@ -388,7 +417,7 @@ pub fn uninstall(st: &App, id: &str) -> Res<Value> {
         call::<Value>("uninstall", json!({ "pkg": pkg }))?;
     }
     if let Some(g) = st.lib.lock().unwrap().forget(id) {
-        let _ = std::fs::remove_dir(&g.path);
+        remove_folder(&g.path);
     }
     st.save();
     Ok(json!({ "left": 0, "android": true }))
@@ -413,6 +442,7 @@ pub fn sync(st: &App) -> bool {
         crate::trail::note("Android sync: Android couldn't list the installed apps, so the Library was left as it is");
         return false;
     };
+    find_doors(&by_pkg, &own, &on_device);
     let mut changed = false;
     let lib_dir = st.lib.lock().unwrap().settings.library_dir.clone();
     let mut l = st.lib.lock().unwrap();
@@ -441,7 +471,7 @@ pub fn sync(st: &App) -> bool {
             changed = true;
         } else if !here && listed && !st.jobs.lock().unwrap().contains_key(id) {
             if let Some(g) = l.forget(id) {
-                let _ = std::fs::remove_dir(&g.path);
+                remove_folder(&g.path);
             }
             changed = true;
         }
@@ -449,7 +479,7 @@ pub fn sync(st: &App) -> bool {
     for pkg in &own {
         if !on_device.contains_key(pkg) {
             if let Some(g) = l.forget(&format!("{OWN}{pkg}")) {
-                let _ = std::fs::remove_dir(&g.path);
+                remove_folder(&g.path);
             }
             changed = true;
         }
@@ -459,6 +489,34 @@ pub fn sync(st: &App) -> bool {
         st.save();
     }
     changed
+}
+
+/// Which installed games carry a save door (door.rs), asked each time the Library follows the device:
+/// a game's update can add one. Left as it was when Android couldn't say.
+fn find_doors(by_pkg: &HashMap<String, &Value>, own: &[String], on_device: &HashMap<String, i64>) {
+    let mut ids: HashMap<String, String> = by_pkg.iter().map(|(pkg, e)| (pkg.clone(), str_of(e, "id").to_string())).collect();
+    ids.extend(own.iter().map(|pkg| (pkg.clone(), format!("{OWN}{pkg}"))));
+    let pkgs: Vec<&String> = ids.keys().filter(|p| on_device.contains_key(*p)).collect();
+    let Ok(v) = call::<Value>("doors", json!({ "pkgs": pkgs })) else { return };
+    let Some(found) = v.as_object() else { return };
+    let doors = found
+        .iter()
+        .filter_map(|(pkg, n)| Some((ids.get(pkg)?.clone(), (pkg.clone(), n.as_u64()? as usize))))
+        .collect();
+    crate::door::set(doors);
+}
+
+/// A game's folder in the launcher's storage, once the game is gone: empty but for the launcher's
+/// copy of saves behind its save door, which goes with it (the cloud and the copies keep the saves).
+fn remove_folder(path: &std::path::Path) {
+    let _ = std::fs::remove_dir_all(path.join(".savedoor"));
+    let _ = std::fs::remove_dir(path);
+}
+
+/// One of the save door commands (`doorPull`, `doorPush`) for a game's package and the launcher's
+/// copy of its saves. Waits for Android, so never on the async threads.
+pub fn door_call(cmd: &str, pkg: &str, dir: &std::path::Path) -> Res<()> {
+    call::<Value>(cmd, json!({ "pkg": pkg, "dir": dir.to_string_lossy() })).map(|_| ())
 }
 
 /// The start of the id an app the player added from the phone's own apps has in the Library

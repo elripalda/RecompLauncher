@@ -30,7 +30,7 @@ function kick(info) {
     tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)),
   });
   vm.runInContext([
-    code('const ago = (ts) => {', '};'), code('const date = (s) =>'),
+    code('const ago = (ts) => {', '};'), code('const DAY_ONLY ='), code('const date = (s) => {', '};'),
     code('window.bannerInfo = (id) =>'), code('const BANNER_KINDS = {'),
     code('const bannerWhen = (at) => {', '};'), code('window.bannerKick = (id) => {', '};'),
   ].join('\n').replace(/^window\.(\w+) =/gm, 'var $1 = window.$1 ='), c);

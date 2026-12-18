@@ -19,7 +19,7 @@ value, a shared type, a launcher feature in FEATURES) must, in the same commit:
 - update `docs/recomplauncher.schema.json` (recomplauncher.com copies it from main);
 - update the matching docs file (`docs/DEVELOPERS.md`, `docs/SETUP-INPUTS.md` or the one that covers
   it), with a small example;
-- add a line to the patch notes draft under "For the website (SDK guide)", saying in one or two
+- add a line to the patch notes draft (`patch-notes/<version>.md`) under "For the website (SDK guide)", saying in one or two
   plain sentences what the SDK guide on recomplauncher.com should add or change. That line is for
   Ruben to pass to the website chat, not for players: leave it out of the notes players see.
 
