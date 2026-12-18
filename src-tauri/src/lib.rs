@@ -9162,43 +9162,58 @@ fn behind_store(rels: &[Release], approved: &[String], age: u64) -> bool {
     age >= 600 && approved.iter().any(|t| !rels.iter().any(|r| same_tag(&r.tag_name, t)))
 }
 
-/// Whether a project's release list on disk (`f`) lacks a release the store lists for it, by the
-/// games list on disk only: a game's page shows its releases at once and never waits on the store.
-/// A list under ten minutes old isn't looked at (behind_store), and a list without a copy of the
-/// games list beside it can't be.
-fn lacks_store_release(dir: &Path, repo: &str, f: &catalog::Fetched) -> bool {
-    if f.age < 600 {
+/// Whether a project's release list on disk (`data`, `age` seconds old) lacks a release the store
+/// lists for it, by the games list on disk only, so it never waits on the store. A list under ten
+/// minutes old isn't looked at (behind_store), and a list without a copy of the games list beside
+/// it can't be.
+fn lacks_store_release(dir: &Path, repo: &str, data: &Value, age: u64) -> bool {
+    if age < 600 {
         return false;
     }
     let Some(cat) = catalog::list_on_disk(dir) else { return false };
-    let rels: Vec<Release> = serde_json::from_value(f.data.clone()).unwrap_or_default();
-    behind_store(&rels, &store_tags(&cat, repo), f.age)
+    let rels: Vec<Release> = serde_json::from_value(data.clone()).unwrap_or_default();
+    behind_store(&rels, &store_tags(&cat, repo), age)
 }
 
-/// A recomp's releases for its page. Without `force`, the copy on disk comes back at once and,
-/// when it's more than six hours old or lacks a release the store lists (`behind_store`), a new
-/// one is asked for in the background and announced as "releases-fresh". With nothing on disk,
-/// it's asked for now.
+/// A recomp's releases for its page. Without `force`, the copy on disk comes back at once. In the
+/// background, a copy more than six hours old is asked for again, and one that lacks a release the
+/// store lists (`lacks_store_release`) is asked of the site itself, since a copy that young would
+/// come back from disk. A newer copy is announced as "releases-fresh". With nothing on disk, it's
+/// asked for now.
 #[tauri::command]
 async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: bool) -> Res<catalog::Fetched> {
     if !force {
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
             // A Forgejo project's list comes from its own server, which rests on its own.
             let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            let stale = f.age >= catalog::RELEASES_FRESH || lacks_store_release(&st.dir, &repo, &f);
-            if stale && !net::resting(&from, false) {
-                let (app, repo) = (app.clone(), repo.clone());
-                tauri::async_runtime::spawn(async move {
-                    let st = app.state::<App>();
-                    if matches!(catalog::releases(&st.http, &st.dir, &repo, false).await, Ok(f) if !f.offline) {
-                        let _ = app.emit("releases-fresh", json!({ "repo": repo }));
-                    }
-                });
+            if f.age >= 600 && !net::resting(&from, false) {
+                let (app, repo, data, age) = (app.clone(), repo.clone(), f.data.clone(), f.age);
+                tauri::async_runtime::spawn(async move { releases_in_background(&app, repo, data, age).await });
             }
             return Ok(f);
         }
     }
     catalog::releases(&st.http, &st.dir, &repo, force).await
+}
+
+/// get_releases' look in the background at a release list on disk (`data`, `age` seconds old).
+async fn releases_in_background(app: &AppHandle, repo: String, data: Value, age: u64) {
+    let st = app.state::<App>();
+    let expired = age >= catalog::RELEASES_FRESH;
+    let behind = if expired {
+        false
+    } else {
+        // Reading and parsing the games list is file work: off the async workers.
+        let (dir, name) = (st.dir.clone(), repo.clone());
+        tauri::async_runtime::spawn_blocking(move || lacks_store_release(&dir, &name, &data, age)).await.unwrap_or(false)
+    };
+    if !expired && !behind {
+        return;
+    }
+    let got = if expired { catalog::releases(&st.http, &st.dir, &repo, false).await } else { catalog::releases_refresh(&st.http, &st.dir, &repo).await };
+    if matches!(got, Ok(f) if !f.offline) {
+        let _ = app.emit("releases-fresh", json!({ "repo": repo }));
+    }
 }
 
 /// Installed games with a newer release than the one installed: id -> the new tag.
@@ -13748,19 +13763,19 @@ mod tests {
     #[test]
     fn a_game_page_asks_again_when_the_games_list_on_disk_names_a_newer_release() {
         let (d, f) = page_releases("newer", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 3600);
-        assert!(super::lacks_store_release(&d, "a/b", &f));
+        assert!(super::lacks_store_release(&d, "a/b", &f.data, f.age));
     }
 
     #[test]
     fn a_game_page_without_a_games_list_on_disk_does_not_ask_again() {
         let (d, f) = page_releases("nolist", None, 3600);
-        assert!(!super::lacks_store_release(&d, "a/b", &f));
+        assert!(!super::lacks_store_release(&d, "a/b", &f.data, f.age));
     }
 
     #[test]
     fn a_game_page_with_a_release_list_under_ten_minutes_old_does_not_ask_again() {
         let (d, f) = page_releases("young", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 120);
-        assert!(!super::lacks_store_release(&d, "a/b", &f));
+        assert!(!super::lacks_store_release(&d, "a/b", &f.data, f.age));
     }
 
     #[test]
