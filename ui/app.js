@@ -5524,12 +5524,13 @@ function autoUpdateAllMods() {
 function modsFreeAgain(...ids) {
   for (const id of ids.filter(Boolean)) autoUpdateMods(id);
 }
-// The mods updated, one after another. Stops when the game can't take mod changes anymore.
+// The mods updated, one after another. Stops when the game can't take mod changes anymore, or
+// the player turned the switch off (the mod going in then finishes).
 async function autoModRun(id) {
   if (S.mods[id] === undefined) await loadMods(id);
   const done = [];
   for (const full of autoModPicks(id)) {
-    if (modsBlocked(id) || modsBusyHere(id)) break;
+    if (!modsAuto(id) || modsBlocked(id) || modsBusyHere(id)) break;
     const key = autoModKey(id, full);
     modAutoTried.add(key);
     const got = await autoModOne(id, full);
@@ -5573,6 +5574,9 @@ async function autoModOne(id, full) {
     delete modBusy[full];
     delete modProg[full];
     modWorkEnd(id);
+    // Its row stops saying Updating…, also when nothing went in and no reload follows.
+    if (S.view === 'game' && S.arg === id) refreshGame();
+    if (window.tvRefresh) window.tvRefresh();
   }
 }
 // One note for a game's automatic updates.
@@ -9292,7 +9296,7 @@ function locationModal(id) {
 // Moves a game to another library. When the place it would go already has its files (the player
 // copied it there), the launcher offers to use those instead. Gives back whether it moved.
 async function moveGame(id, to) {
-  try { await invoke('move_game', { id, to }); return true; } catch (e) {
+  try { await invoke('move_game', { id, to }); modsFreeAgain(id); return true; } catch (e) {
     const m = /^SAME_THERE\|(.*)$/s.exec(String(e && e.message ? e.message : e));
     if (!m) throw e;
     const g = S.library[id] || { name: id, path: '' };
@@ -9300,6 +9304,8 @@ async function moveGame(id, to) {
       [{ label: t('Use the Files Already There'), icon: 'folder', v: 'use', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
     if (v !== 'use') return false;
     await invoke('move_game', { id, to, useThere: true });
+    // Mod updates that waited for the move go now.
+    modsFreeAgain(id);
     toast(tf('{name} plays from {path} now.', { name: g.name, path: m[1] }));
     return true;
   }
@@ -9958,6 +9964,9 @@ window.addOwned = addOwned;
 // Taken out of the Library by the player (removed, or uninstalled): a look at their games doesn't
 // put it back.
 async function keepOut(id) {
+  // The core just took the game off its own lists in these settings (its skip mark for automatic
+  // mod updates among them): the copy held here is older, and saving it would put those back.
+  await refreshState();
   const ui = S.settings.ui || {};
   const skip = new Set(ui.found_skip || []);
   // One only a scan put in goes now, not at the next scan, as the Uninstall window said.

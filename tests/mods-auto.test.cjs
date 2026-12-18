@@ -16,7 +16,7 @@ const rules = [line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto')
 const runner = [
   fn(app, 'modsBlocked'), fn(app, 'modsBusyHere'), line('modWorkStart'), line('modWorkEnd'),
   line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
-  ...['autoUpdateMods', 'modsFreeAgain', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine'].map((n) => fn(app, n)),
+  ...['autoUpdateMods', 'modsFreeAgain', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine', 'checkModUpdates'].map((n) => fn(app, n)),
 ].join('\n');
 
 const cool = { full: 'A-Cool', name: 'Cool', version: '1.0.0' };
@@ -34,18 +34,19 @@ function state(over = {}) {
 }
 
 // The automatic run with what it calls written down. `install(cmd, args)`: what the core answers.
+// `hooks.onLoad(id)`: what a fresh answer about a game's mods does (loadModUpdates), when set.
 function autoRun(S = state(), install) {
-  const did = { invoked: [], toasts: [], reloads: 0 };
-  const modWork = {};
+  const did = { invoked: [], toasts: [], reloads: 0, redraws: 0 };
+  const modWork = {}, modBusy = {}, hooks = {};
   const answer = install || (async (cmd, args) => [{ full: args.full, name: args.full === 'A-Cool' ? 'Cool' : 'Lib', version: S.modUpd.g[args.full].version }]);
   const stubs = {
-    S, modWork, modBusy: {}, modProg: {}, window: {}, t: (s) => s, tf, parentId: (id) => id, refreshGame() {},
-    loadMods: async () => {}, loadModUpdates: async () => { did.reloads++; },
+    S, modWork, modBusy, modProg: {}, window: {}, t: (s) => s, tf, parentId: (id) => id, refreshGame: () => { did.redraws++; },
+    loadMods: async () => {}, loadModUpdates: async (id) => { did.reloads++; if (hooks.onLoad) await hooks.onLoad(id); },
     invoke: async (cmd, args) => { did.invoked.push([cmd, args]); return answer(cmd, args); },
     toast: (s) => did.toasts.push(s),
   };
-  const api = new Function(...Object.keys(stubs), `${rules}; ${runner}; return { autoUpdateMods, modsFreeAgain, modAutoTried, modWork: () => modWork };`)(...Object.values(stubs));
-  return { ...api, did };
+  const api = new Function(...Object.keys(stubs), `${rules}; ${runner}; return { autoUpdateMods, modsFreeAgain, checkModUpdates, modAutoTried, modWork: () => modWork };`)(...Object.values(stubs));
+  return { ...api, did, modBusy, hooks };
 }
 
 // modsAuto for one game, with these settings and this game record.
@@ -176,13 +177,28 @@ test('a failed update says nothing and is not tried again on the next answer', a
   assert.deepEqual(run.did.toasts, []);
 });
 
-test('a failed update gets another go once the tried list is cleared by the update check', async () => {
+test('a failed update gets another go at the next update check', async () => {
   const S = state({ modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
   const run = autoRun(S, async () => { throw new Error('Thunderstore answered 500'); });
   await run.autoUpdateMods('g');
-  run.modAutoTried.clear();
-  await run.autoUpdateMods('g');
+  run.hooks.onLoad = (id) => run.autoUpdateMods(id);
+  await run.checkModUpdates();
   assert.equal(run.did.invoked.length, 2);
+});
+
+test('turning the switch off mid-run lets the mod going in finish and starts no other', async () => {
+  const S = state();
+  const run = autoRun(S, async (cmd, args) => { S.library.g.mods_auto = false; return [{ ...cool, version: '1.1.0' }]; });
+  await run.autoUpdateMods('g');
+  assert.deepEqual(run.did.invoked.map(([, a]) => a.full), ['A-Cool']);
+});
+
+test('a row stops saying Updating once a failed update is over', async () => {
+  const S = state({ view: 'game', arg: 'g', modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  const run = autoRun(S, async () => { throw new Error('Thunderstore answered 500'); });
+  await run.autoUpdateMods('g');
+  assert.deepEqual(run.modBusy, {});
+  assert.equal(run.did.redraws, 2, 'once as it starts, once as it ends');
 });
 
 test('a second answer while a run is under way starts no second run', async () => {
@@ -191,12 +207,24 @@ test('a second answer while a run is under way starts no second run', async () =
   assert.equal(run.did.invoked.length, 2);
 });
 
-test('the check for updates clears the failed ones first', () => {
-  assert.match(fn(app, 'checkModUpdates'), /modAutoTried\.clear\(\)[^]*loadModUpdates/);
+test('a fresh answer about a game\'s mods starts its automatic run', async () => {
+  const started = [];
+  const S = { modUpd: {}, mods: { g: { installed: [cool] } }, view: 'home' };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), invoke: async () => ({ found: { 'A-Cool': { version: '1.1.0', file: 0 } }, failed: [] }) };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn(app, 'stillNewer')}; ${fn(app, 'loadModUpdates')}; return loadModUpdates;`;
+  const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  await load('g', true);
+  assert.deepEqual(started, ['g']);
 });
 
-test('a fresh answer about a game\'s mods starts its automatic run', () => {
-  assert.match(fn(app, 'loadModUpdates'), /autoUpdateMods\(id\);\n}$/);
+test('a store that does not answer starts no automatic run', async () => {
+  const started = [];
+  const S = { modUpd: {}, mods: { g: { installed: [cool] } }, view: 'home' };
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods: (id) => started.push(id), invoke: async () => { throw new Error('offline'); } };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn(app, 'stillNewer')}; ${fn(app, 'loadModUpdates')}; return loadModUpdates;`;
+  const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  await load('g', true);
+  assert.deepEqual(started, []);
 });
 
 // The game's own switch row on the desktop Mods tab.
@@ -228,13 +256,25 @@ test('Big Picture: the switch is a row A presses, showing the game is on', () =>
   assert.match(html, /class="switch" aria-checked="true"/);
 });
 
-test('Big Picture: the page puts the switch last when the game takes mods from a store', () => {
-  assert.match(fn(tv, 'pageMods', '  '), /<div class="tv-list">\$\{list\}<\/div>\$\{src && S\.library\[id\] \? tvModsAutoRow\(id\) : ''\}/);
+// Big Picture's whole Mods page for game `g`, drawn by the real pageMods.
+function tvPage(S) {
+  const shared = ['modStore', 'modsInOrder', 'modLine', 'modBusyWord', 'modsBlocked', 'modsBusyHere'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
+  const stubs = {
+    S, parentId: String, MI: { file: '', bin: '' }, modWork: {}, modBusy: {}, modProg: {}, t: String, tf: String, esc, byId: () => ({ id: 'g', name: 'G' }),
+    loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: () => '', hints: () => '', media: String, fmtN: String,
+  };
+  const src = `${rules}; ${shared}; ${fn(tv, 'tvModsAutoRow', '  ')}; ${fn(tv, 'pageMods', '  ')}; return pageMods('g');`;
+  return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+}
+const tvState = (over = {}) => state({ mods: { g: { community: 'x', gamebanana: 0, installed: [cool] } }, modSrc: {}, modList: { g: { list: [{ full: 'C-Other', name: 'Other', owner: 'o', downloads: 1, desc: '' }] } }, modUpd: {}, ...over });
+
+test('Big Picture: the switch is the page\'s last row when the game takes mods from a store', () => {
+  const html = tvPage(tvState());
+  assert.ok(html.indexOf('data-mods-auto="g"') > html.indexOf('data-mod="C-Other"'));
 });
 
-test('both Settings pages have Update Every Game\'s Mods Automatically', () => {
-  assert.match(app, /sw\('mods_auto_all', modsAutoAll\(\)/);
-  assert.match(tv, /sw\('mods_auto_all', t\('Update Every Game\\'s Mods Automatically'\)/);
+test('Big Picture: a game that is not installed has no switch', () => {
+  assert.doesNotMatch(tvPage(tvState({ library: {} })), /data-mods-auto/);
 });
 
 // Lets the runs started without being waited for (by the game listener) finish.
@@ -295,4 +335,52 @@ test('every refusal the window knows is said in those words by the core', () => 
   const core = fs.readFileSync(path.join(__dirname, '../src-tauri/src/lib.rs'), 'utf8');
   const refusals = new Function(`${app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0]}; return MOD_REFUSALS;`)();
   for (const text of refusals) assert.ok(core.includes(JSON.stringify(text)), `lib.rs doesn't say ${text}`);
+});
+
+// keepOut with the core's settings arriving through refreshState, and what it saves written down.
+async function keepOutWith(held, core) {
+  const saves = [];
+  const S = { settings: { ui: held } };
+  const stubs = {
+    S, refreshState: async () => { S.settings = { ui: core }; }, foundOnly: () => false, saved: () => ({}),
+    saveUi: async (patch) => saves.push({ ...S.settings.ui, ...patch }),
+  };
+  const keepOut = new Function(...Object.keys(stubs), `${fn(app, 'keepOut')}; return keepOut;`)(...Object.values(stubs));
+  await keepOut('g');
+  return saves;
+}
+
+test('removing a game saves the settings the core holds, so its skip mark stays gone', async () => {
+  const saves = await keepOutWith({ mods_auto_skip: ['g'] }, { mods_auto_skip: [] });
+  assert.deepEqual(saves[0].mods_auto_skip, []);
+});
+
+// moveGame with the core's answer to move_game and the player's answer to the question.
+async function moveWith(move, answer) {
+  const freed = [];
+  const stubs = {
+    S: { library: { g: { name: 'G', path: '/old/g' } } }, invoke: move, ask: async () => answer,
+    t: (s) => s, tf, esc, toast: () => {}, modsFreeAgain: (id) => freed.push(id),
+  };
+  const moveGame = new Function(...Object.keys(stubs), `${fn(app, 'moveGame')}; return moveGame;`)(...Object.values(stubs));
+  const moved = await moveGame('g', '/new');
+  return { moved, freed };
+}
+
+test('mod updates that waited for a move start once the game has moved', async () => {
+  const { freed } = await moveWith(async () => {}, null);
+  assert.deepEqual(freed, ['g']);
+});
+
+test('mod updates that waited for a move start once the game plays from the files already there', async () => {
+  const move = async (cmd, args) => { if (!args.useThere) throw new Error('SAME_THERE|/new/g'); };
+  const { freed } = await moveWith(move, 'use');
+  assert.deepEqual(freed, ['g']);
+});
+
+test('a move the player cancels starts no mod updates', async () => {
+  const move = async () => { throw new Error('SAME_THERE|/new/g'); };
+  const { moved, freed } = await moveWith(move, null);
+  assert.equal(moved, false);
+  assert.deepEqual(freed, []);
 });
