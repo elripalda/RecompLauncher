@@ -1168,30 +1168,48 @@ mod tests {
         let held = d.join("held");
         fs::create_dir_all(&held).unwrap();
         let old = vec![ours_at(&held, "Hookshot", false)];
-        lock_for_test(&old[0].file, &held, true);
+        let lock = Held::on(&old[0].file);
         let r = move_made(&old, |_| Ok(vec![ours_at(&d, "Longshot", false)]));
-        lock_for_test(&old[0].file, &held, false);
+        drop(lock);
         let moved = r.unwrap();
         assert_eq!(moved.new.len(), 1);
         assert_eq!(moved.left, old);
         let _ = fs::remove_dir_all(&d);
     }
 
-    /// Makes `file` impossible to delete (`on`), or deletable again: a read-only file on Windows,
-    /// a read-only folder elsewhere.
-    fn lock_for_test(file: &Path, dir: &Path, on: bool) {
+    /// A file that can't be deleted while this is kept: open without letting it be deleted on
+    /// Windows (which deletes read-only files), in a read-only folder elsewhere.
+    struct Held {
         #[cfg(windows)]
-        {
-            let _ = dir;
-            let mut p = fs::metadata(file).unwrap().permissions();
-            p.set_readonly(on);
-            fs::set_permissions(file, p).unwrap();
-        }
+        _open: fs::File,
         #[cfg(not(windows))]
-        {
+        dir: PathBuf,
+    }
+
+    impl Held {
+        fn on(file: &Path) -> Held {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                // FILE_SHARE_READ only: others can read it, not delete it.
+                let open = fs::OpenOptions::new().read(true).share_mode(1).open(file).unwrap();
+                Held { _open: open }
+            }
+            #[cfg(not(windows))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let dir = file.parent().unwrap().to_path_buf();
+                fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+                Held { dir }
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    impl Drop for Held {
+        fn drop(&mut self) {
             use std::os::unix::fs::PermissionsExt;
-            let _ = file;
-            fs::set_permissions(dir, fs::Permissions::from_mode(if on { 0o555 } else { 0o755 })).unwrap();
+            let _ = fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o755));
         }
     }
 
