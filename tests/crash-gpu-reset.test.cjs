@@ -70,3 +70,22 @@ test('a game that closed with DXGI\'s device removed code and nothing in its log
 test('a game that closed with another code and nothing in its log is not a driver reset', () => {
   assert.ok(!gpuResetFor('', 1));
 });
+
+// DXGI's device removed and hung codes (0x887A0005, 0x887A0006) printed as a decimal HRESULT,
+// unsigned or signed: the same driver reset as the hex form, when the log names it as an HRESULT.
+test('DXGI\'s device hung code as an unsigned decimal HRESULT is a driver reset', () => {
+  assert.ok(gpuReset().test('fatal device status HRESULT=2289696774'));
+});
+
+test('DXGI\'s device removed code as an unsigned decimal hr is a driver reset', () => {
+  assert.ok(gpuReset().test('Present failed, hr=2289696773'));
+});
+
+test('DXGI\'s device removed code as a signed decimal hr is a driver reset', () => {
+  assert.ok(gpuReset().test('CreateCommittedResource: hr = -2005270523'));
+});
+
+// Only as an HRESULT: a log's own counter or time can reach the same number.
+test('the same number that isn\'t an HRESULT is not a driver reset', () => {
+  assert.ok(!gpuReset().test('2289696774 settings-saved 0 201'));
+});
