@@ -27,6 +27,9 @@ function stepsRows(id, su, ns) {
   const rows = namedInputRows(su).map((r) => Object.assign({}, r));
   const picked = ns.picked || {};
   for (const r of rows) r.how = r.path ? (r.shared ? 'shared' : picked[r.id] ? '' : 'prev') : '';
+  // A disc the core found in the player's folders for its own box (by the number the disc says).
+  const found = su.found || {};
+  for (const r of rows) if (!r.path && found[r.id]) Object.assign(r, { path: found[r.id], how: 'found' });
   const game = rows.find((r) => r.legacy && r.id === 'game');
   if (!game) return rows;
   // A copy that is only a folder takes no file types, whatever files its console has.
@@ -226,7 +229,7 @@ function stepsView(id, su, ns, game) {
   const next = m.last ? `<button type="button" class="btn main big" data-ss="run"${m.blocked ? ' disabled' : ''}>${esc(ns.busy ? t('Working…') : t('Set Up'))}</button>`
     : `<button type="button" class="btn main big" data-ss="next"${m.cur.id === 'game' && (m.missing.length || m.broken) ? ' disabled' : ''}>${esc(t('Next'))}</button>`;
   return `<div class="ss-head"><span class="kick">${esc(t('Easy Setup'))} · ${esc(name)}</span>${rail}<h2>${esc(head)}</h2><p>${esc(lead)}</p></div>
-    <div class="ss-scroll">${body}${notice}${error ? `<p class="su-err" role="alert">${esc(t(error))}</p>` : ''}</div>
+    <div class="ss-scroll">${body}${notice}${error ? `<p class="su-err" role="alert">${esc(stepsSaid(error))}</p>` : ''}</div>
     <div class="ss-foot">${back}<p class="why" role="status">${ok ? CHECK : ''}${esc(status)}</p>${next}</div>`;
 }
 
@@ -348,6 +351,14 @@ async function stepsCopySync(id, ns, redraw) {
 function stepsWrong(text) {
   const m = /^WRONG_INPUT\|([^|\n]*)\|([^\n]*)(?:\n([\s\S]*))?$/.exec(String(text || ''));
   return m ? { id: m[1], reason: m[2].trim(), rest: m[3] || '' } : null;
+}
+
+// What the core said about a pick, in the player's language. A disc picked for another disc's box
+// comes with both numbers in it (inputs.rs, takes_disc), so they're filled in after translating.
+function stepsSaid(text) {
+  const disc = /^This is Disc (\d+)\. This box needs Disc (\d+)\.$/.exec(String(text || ''));
+  if (disc) return tf('This is Disc {disc}. This box needs Disc {box}.', { disc: Number(disc[1]), box: Number(disc[2]) });
+  return t(text);
 }
 
 // Back to the steps, on the step with that file's row, marked wrong with the step's reason. Every

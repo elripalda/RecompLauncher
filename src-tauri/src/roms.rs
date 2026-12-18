@@ -343,9 +343,10 @@ fn nintendo_disc(f: &mut fs::File) -> Option<([u8; 0x20], &'static str)> {
     None
 }
 
-/// The title ID ("454107EC") in an Xbox 360 program's header (XEX2) starting at `at`: in its
-/// execution info (optional header 0x00040006), after the media ID and two versions.
-fn xex_title(f: &mut fs::File, at: u64) -> Option<String> {
+/// The execution info (optional header 0x00040006) of an Xbox 360 program's header (XEX2) starting
+/// at `at`, up to its disc count: media ID, version, base version, title ID (each 4 bytes), then
+/// platform, executable table, disc number and disc count (1 byte each).
+fn xex_info(f: &mut fs::File, at: u64) -> Option<[u8; 20]> {
     let be = |b: &[u8], i: usize| u32::from_be_bytes([b[i], b[i + 1], b[i + 2], b[i + 3]]);
     let mut head = [0u8; 0x18];
     read_at(f, at, &mut head).ok()?;
@@ -356,10 +357,66 @@ fn xex_title(f: &mut fs::File, at: u64) -> Option<String> {
     let mut opt = vec![0u8; count * 8];
     read_at(f, at + 0x18, &mut opt).ok()?;
     let info = opt.chunks(8).find(|c| be(c, 0) == 0x0004_0006).map(|c| be(c, 4) as u64)?;
-    let mut e = [0u8; 16];
+    let mut e = [0u8; 20];
     read_at(f, at + info, &mut e).ok()?;
-    let id = be(&e, 12);
+    Some(e)
+}
+
+/// The title ID ("454107EC") in an Xbox 360 program's execution info.
+fn xex_title(f: &mut fs::File, at: u64) -> Option<String> {
+    let e = xex_info(f, at)?;
+    let id = u32::from_be_bytes([e[12], e[13], e[14], e[15]]);
     (id != 0).then(|| format!("{id:08X}"))
+}
+
+/// Which disc of its set an Xbox 360 program is on, from its execution info. None for a game on
+/// one disc, or numbers that can't be right (disc 0, a disc past the count).
+fn xex_disc(e: &[u8; 20]) -> Option<u32> {
+    let (number, count) = (e[18] as u32, e[19] as u32);
+    (count > 1 && number >= 1 && number <= count).then_some(number)
+}
+
+/// Where an Xbox 360 program's header starts in a file: a default.xex itself, or the one on a
+/// disc image.
+fn xex_at(f: &mut fs::File) -> Option<u64> {
+    let mut magic = [0u8; 4];
+    read_at(f, 0, &mut magic).ok()?;
+    if &magic == b"XEX2" {
+        return Some(0);
+    }
+    x360_default_xex(f)
+}
+
+/// The consoles whose disc images say which disc of a set they are (set_disc reads them).
+pub const DISC_NUMBERED: [&str; 2] = ["x360", "gc"];
+
+/// Which disc of its set the player's copy is (1 for the first), as the image itself says: an
+/// Xbox 360 disc's default.xex (an image or an extracted game), or a GameCube disc's header
+/// (byte 6, counted from 0). All discs of a set share one game ID, so this is what tells them
+/// apart. None when the copy doesn't say (a PlayStation disc has its own ID per disc instead).
+pub fn disc_number(p: &Path) -> Option<u32> {
+    set_disc(p, |_| true).map(|(_, n)| n)
+}
+
+/// An Xbox 360 or GameCube disc's game ID and disc number, read with the file opened once. The ID
+/// comes first, and the number only when `wanted` takes that ID: looking through a whole library
+/// for one game's discs reads no more of the others than their ID.
+pub fn set_disc(p: &Path, wanted: impl Fn(&str) -> bool) -> Option<(String, u32)> {
+    let folder = p.is_dir();
+    let mut f = fs::File::open(if folder { p.join("default.xex") } else { p.to_path_buf() }).ok()?;
+    if !folder {
+        if let Some((disc, "gc")) = nintendo_disc(&mut f) {
+            let id = game_code(&disc[..6]).unwrap_or_default();
+            return wanted(&id).then(|| (id, disc[6] as u32 + 1));
+        }
+    }
+    let at = xex_at(&mut f)?;
+    let e = xex_info(&mut f, at)?;
+    let id = format!("{:08X}", u32::from_be_bytes([e[12], e[13], e[14], e[15]]));
+    if !wanted(&id) {
+        return None;
+    }
+    Some((id, xex_disc(&e)?))
 }
 
 /// Where default.xex starts on an Xbox 360 disc image (its XDVDFS root folder), trimmed or full.
@@ -1810,8 +1867,9 @@ pub fn match_catalog(cat: &Value, roms: &[RomFile]) -> HashMap<String, RomFile> 
             .filter(|r| matches(game, r) || listed_set(a, r) || listed_playstation(a, r))
             // Its catalog entry lists the discs or cartridges it's made for: one with another ID isn't it.
             .filter(|r| fits_copy_ids(a, &r.path).is_ok())
-            // A US dump first: most recomps are built against it.
-            .max_by_key(|r| (r.region == "US") as u8);
+            // The first disc of a set before the others (they share its ID), then a US dump: most
+            // recomps are built against it.
+            .max_by_key(|r| (disc_number(&r.path).map_or(true, |n| n == 1), r.region == "US"));
         if let Some(r) = pick {
             out.insert(id.to_string(), r.clone());
         }
@@ -1832,6 +1890,134 @@ pub(crate) mod tests {
         b[0x1C..0x20].copy_from_slice(&0x28u32.to_be_bytes());
         b[0x28 + 12..0x28 + 16].copy_from_slice(&title.to_be_bytes());
         b
+    }
+
+    /// The same header, saying it's disc `number` of `count`.
+    pub(crate) fn xex_disc_of(title: u32, number: u8, count: u8) -> Vec<u8> {
+        let mut b = xex(title);
+        b[0x28 + 18] = number;
+        b[0x28 + 19] = count;
+        b
+    }
+
+    /// A trimmed Xbox 360 disc image holding this default.xex: the volume at sector 32, its root
+    /// folder at sector 40 naming default.xex at sector 48.
+    pub(crate) fn x360_iso(xex: &[u8]) -> Vec<u8> {
+        let mut img = vec![0u8; 50 * 2048];
+        img[32 * 2048..32 * 2048 + 20].copy_from_slice(b"MICROSOFT*XBOX*MEDIA");
+        img[32 * 2048 + 20..32 * 2048 + 24].copy_from_slice(&40u32.to_le_bytes());
+        img[32 * 2048 + 24..32 * 2048 + 28].copy_from_slice(&2048u32.to_le_bytes());
+        let r = 40 * 2048;
+        img[r + 4..r + 8].copy_from_slice(&48u32.to_le_bytes());
+        img[r + 8..r + 12].copy_from_slice(&(xex.len() as u32).to_le_bytes());
+        img[r + 13] = 11;
+        img[r + 14..r + 25].copy_from_slice(b"default.xex");
+        img[r + 28..r + 2048].fill(0xFF);
+        img[48 * 2048..48 * 2048 + xex.len()].copy_from_slice(xex);
+        img
+    }
+
+    /// A GameCube disc header with this game ID, saying it's disc `index` (0 for the first).
+    pub(crate) fn gc_disc(id: &[u8; 6], index: u8) -> Vec<u8> {
+        let mut h = vec![0u8; 0x400];
+        h[..6].copy_from_slice(id);
+        h[6] = index;
+        h[0x1C..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        h
+    }
+
+    #[test]
+    fn an_xbox_360_disc_image_says_which_disc_it_is() {
+        let d = tmp("x360-disc-number");
+        for n in 1..=4u8 {
+            let p = d.join(format!("disc{n}.iso"));
+            fs::write(&p, x360_iso(&xex_disc_of(0x4D53_07FA, n, 4))).unwrap();
+            assert_eq!(disc_number(&p), Some(n as u32));
+            assert_eq!(copy_id(&p).as_deref(), Some("4D5307FA"));
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_extracted_xbox_360_disc_says_which_disc_it_is() {
+        let d = tmp("x360-folder-disc-number");
+        fs::write(d.join("default.xex"), xex_disc_of(0x4D53_07FA, 3, 4)).unwrap();
+        assert_eq!(disc_number(&d), Some(3));
+        assert_eq!(disc_number(&d.join("default.xex")), Some(3));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_xbox_360_game_on_one_disc_has_no_disc_number() {
+        let d = tmp("x360-one-disc");
+        let p = d.join("game.iso");
+        fs::write(&p, x360_iso(&xex_disc_of(0x4541_07EC, 1, 1))).unwrap();
+        assert_eq!(disc_number(&p), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_xbox_360_disc_numbered_0_has_no_disc_number() {
+        let d = tmp("x360-disc-0");
+        let p = d.join("game.iso");
+        fs::write(&p, x360_iso(&xex_disc_of(0x4D53_07FA, 0, 4))).unwrap();
+        assert_eq!(disc_number(&p), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_xbox_360_disc_past_its_count_has_no_disc_number() {
+        let d = tmp("x360-disc-past-count");
+        let p = d.join("game.iso");
+        fs::write(&p, x360_iso(&xex_disc_of(0x4D53_07FA, 5, 4))).unwrap();
+        assert_eq!(disc_number(&p), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_gamecube_disc_says_which_disc_it_is() {
+        let d = tmp("gc-disc-number");
+        for index in 0..4u8 {
+            let p = d.join(format!("disc{index}.iso"));
+            fs::write(&p, gc_disc(b"GTOE8P", index)).unwrap();
+            assert_eq!(disc_number(&p), Some(index as u32 + 1));
+            assert_eq!(copy_id(&p).as_deref(), Some("GTOE8P"));
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_disc_of_another_game_gives_no_number_when_only_one_game_is_wanted() {
+        let d = tmp("set-disc-other-game");
+        let p = d.join("other.iso");
+        fs::write(&p, x360_iso(&xex_disc_of(0x4541_07EC, 2, 2))).unwrap();
+        let asked = std::cell::RefCell::new(vec![]);
+        let read = set_disc(&p, |id| {
+            asked.borrow_mut().push(id.to_string());
+            id.starts_with("4D5307FA")
+        });
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(read, None);
+        assert_eq!(asked.into_inner(), ["454107EC"]);
+    }
+
+    #[test]
+    fn a_disc_of_the_wanted_game_gives_its_id_and_number() {
+        let d = tmp("set-disc-wanted");
+        let p = d.join("disc3.iso");
+        fs::write(&p, x360_iso(&xex_disc_of(0x4D53_07FA, 3, 4))).unwrap();
+        let read = set_disc(&p, |id| id.starts_with("4D5307FA"));
+        let _ = fs::remove_dir_all(&d);
+        assert_eq!(read, Some(("4D5307FA".to_string(), 3)));
+    }
+
+    #[test]
+    fn a_file_that_isnt_a_disc_has_no_disc_number() {
+        let d = tmp("no-disc-number");
+        let p = d.join("notes.iso");
+        fs::write(&p, [0u8; 0x400]).unwrap();
+        assert_eq!(disc_number(&p), None);
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

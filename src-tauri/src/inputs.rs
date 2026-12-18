@@ -111,6 +111,26 @@ impl Input {
         format!("{head}\n{}", extensions.join(", "))
     }
 
+    /// The disc a disc box takes, by its id: `disc1` to `discN` (docs/SETUP-INPUTS.md). None for
+    /// any other input.
+    pub fn disc(&self) -> Option<u32> {
+        if self.role != "disc" {
+            return None;
+        }
+        self.id.strip_prefix("disc")?.parse().ok().filter(|n| *n > 0)
+    }
+
+    /// Whether a copy goes in this box by its disc number. All discs of an Xbox 360 or GameCube
+    /// set share one game ID, so the number the image carries is what keeps Disc 4 out of the
+    /// Disc 1 box. A box or a copy with no number takes any disc, as before.
+    pub fn takes_disc(&self, copy: &Path) -> Result<(), String> {
+        let Some(want) = self.disc() else { return Ok(()) };
+        match crate::roms::disc_number(copy) {
+            Some(have) if have != want => Err(format!("This is Disc {have}. This box needs Disc {want}.")),
+            _ => Ok(()),
+        }
+    }
+
     /// Its rules as the player's copy of the game: the same checks, unpacking and placing the
     /// `game` field always had, run by the same code.
     pub fn as_copy(&self) -> GameCopy {

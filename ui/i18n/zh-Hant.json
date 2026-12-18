@@ -4030,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 張螢幕截圖無法移動，仍在 {folder} 中。",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "該資料夾裡還有其他東西。請在其中新增一個只放螢幕截圖的資料夾（例如 Screenshots），然後選擇它。",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "那裡是你的遊戲所在位置。請在別處選擇或新增一個只放螢幕截圖的資料夾。",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} 張螢幕截圖無法移動，仍在 {folder} 中。"
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} 張螢幕截圖無法移動，仍在 {folder} 中。",
+ "This is Disc {disc}. This box needs Disc {box}.": "這是光碟 {disc}。此處需要光碟 {box}。"
 }

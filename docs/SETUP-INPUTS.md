@@ -60,8 +60,15 @@ shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NV
 
 **Multidisc content hashing is deferred.** The launcher checks that the declared files/folders
 exist and match their accepted format, and refuses assigning the same path to two named slots.
-It does not identify a renamed disc, prove that Disc 2 is really Disc 2, verify regions/revisions,
-or mark a multidisc set as a verified dump. Labels come from the manifest and the player's choices.
+Where the disc image says which disc it is, the launcher reads that number and puts each disc in
+the box with the same number (`disc1` to `discN`): an Xbox 360 disc's `default.xex` (its disc
+number and disc count) and a GameCube disc's header (byte 6, counted from 0). Easy Setup fills
+each box with the disc found for it, and turns away a disc picked for another disc's box ("This
+is Disc 4. This box needs Disc 1."). All discs of such a set share one game ID, so the number is
+what tells them apart. A disc that doesn't say its number (PlayStation discs, which have an ID
+per disc instead) is checked by its `check` as before. Nothing in `recomplauncher.json` changes
+for this. The launcher still doesn't verify regions/revisions, or mark a multidisc set as a
+verified dump. Labels come from the manifest and the player's choices.
 The project's prepare program must perform its own content validation. An input with `dumps` is
 read whole and compared by CRC32 (see below); nothing else is.
 

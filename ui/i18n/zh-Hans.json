@@ -4030,5 +4030,6 @@
  "1 screenshot couldn't be moved. It's still in {folder}.": "1 张截图无法移动，仍在 {folder} 中。",
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "该文件夹里还有其他东西。请在其中新建一个只放截图的文件夹（例如 Screenshots），然后选择它。",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "那里是你的游戏所在位置。请在别处选择或新建一个只放截图的文件夹。",
- "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} 张截图无法移动，仍在 {folder} 中。"
+ "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} 张截图无法移动，仍在 {folder} 中。",
+ "This is Disc {disc}. This box needs Disc {box}.": "这是光盘 {disc}。此处需要光盘 {box}。"
 }
