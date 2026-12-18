@@ -4033,5 +4033,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "هذا المجلد يضم أشياء أخرى أيضًا. أنشئ داخله مجلدًا للقطات الشاشة فقط، مثل Screenshots، واختره.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "هنا توجد ألعابك. اختر أو أنشئ مجلدًا للقطات الشاشة فقط في مكان آخر.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "تعذّر نقل لقطتَي شاشة. لا تزالان في {folder}.|تعذّر نقل {n} لقطات شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.|تعذّر نقل {n} لقطة شاشة. لا تزال في {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "هذا هو القرص {disc}. هذا المربع يحتاج إلى القرص {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "هذا هو القرص {disc}. هذا المربع يحتاج إلى القرص {box}.",
+ "Pack · 1 game": "حزمة · لعبة واحدة",
+ "Pack · {n} games": "حزمة · لعبتان|حزمة · {n} ألعاب|حزمة · {n} لعبة|حزمة · {n} لعبة",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "الأجهزة تحت الأسماء",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "سطر تحت اسم كل لعبة يذكر جهازها. أشر إليه أو انتقل إلى اللعبة لترى كل إصدار أو نسخة أو لعبة في الحزمة. يتوقف ما دام «شارات المنصات على الأغلفة» مفعّلًا.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "سطر تحت اسم كل لعبة يذكر جهازها. انتقل إلى لعبة لترى كل إصدار أو نسخة أو لعبة في الحزمة. يتوقف ما دام «شارات المنصات على الأغلفة» مفعّلًا."
 }

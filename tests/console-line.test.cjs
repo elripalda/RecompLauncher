@@ -1,0 +1,169 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
+const app = read('app.js'), games = read('games.js'), tv = read('tv.js');
+
+function fn(src, name) {
+  const start = src.indexOf(`function ${name}(`);
+  assert.ok(start >= 0, name);
+  return src.slice(start, src.indexOf('\n}', start) + 2);
+}
+const constLine = (name) => app.match(new RegExp(`^const ${name} = .*`, 'm'))[0];
+function fnTv(name) {
+  const start = tv.indexOf(`  function ${name}(`);
+  assert.ok(start >= 0, name);
+  return tv.slice(start, tv.indexOf('\n  }', start) + 4);
+}
+
+// The games: a plain one, one in two editions on two consoles, a pack (its own tile and one of its
+// games), all as the catalog sends them.
+const ORIGINS = [['n64', 'Nintendo 64'], ['switch', 'Nintendo Switch'], ['ps4', 'PlayStation 4'], ['ps2', 'PlayStation 2'], ['x360', 'Xbox 360']];
+const soh = { id: 'soh', name: 'Ship of Harkinian', game: 'Ocarina of Time', origin: 'n64' };
+const d3 = { id: 'd3', name: 'D3 Eternal Recomp', game: 'Diablo III', origin: 'switch', _consoles: ['switch', 'ps4'] };
+const pack = { id: 'gh', name: 'GHClassic', game: 'Guitar Hero', origin: 'ps2', games: [{ id: 'gh1', name: 'Guitar Hero' }, { id: 'gh2x', name: 'Guitar Hero II (Xbox 360)' }] };
+const gh2x = { id: 'gh--gh2x', name: 'Guitar Hero II (Xbox 360)', game: 'Guitar Hero II (Xbox 360)', parent: 'gh', parentName: 'GHClassic', origin: 'x360' };
+const gh1 = { id: 'gh--gh1', name: 'Guitar Hero', game: 'Guitar Hero', parent: 'gh', parentName: 'GHClassic', origin: 'ps2' };
+// The Catalog's Games view tile for a game with three versions, on two consoles.
+const zelda = { id: 'z64', name: 'Ocarina of Time', game: 'Ocarina of Time', origin: 'n64', _game: true, _versions: 3 };
+const VERSIONS = [{ id: 'z64', name: 'Zelda64Recomp', origin: 'n64' }, { id: 'soh', name: 'Ship of Harkinian', origin: 'n64' }, { id: 'ootsw', name: 'OoT Switch Port', origin: 'switch' }];
+
+// games.js as it is, and app.js's tile pieces, with the rest of the page reduced to stand-ins.
+function ctx(ui = {}) {
+  const apps = new Map([[gh1.id, gh1], [gh2x.id, gh2x]]);
+  const tf = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+  const c = vm.createContext({
+    S: { settings: { ui }, gameSets: {}, library: {}, jobs: {}, running: new Set(), cat: { origins: ORIGINS.map(([id, name]) => ({ id, name })) } },
+    t: (v) => v, tf, tn: (n, one, many) => tf(n === 1 ? one : many, { n }),
+    byId: (id) => apps.get(id), verGroup: (a) => (a._game ? { list: VERSIONS } : null), recompName: (a) => a.name,
+    listOf: (w) => w.join(', '), gameTileLine: (a) => `<span>Part of ${a.parentName}</span>`,
+    media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
+    poster: () => '<poster>', shortName: (v) => v, osMarks: () => '<span class="osm"></span>', shownName: (a) => a.name,
+    TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '<layers>', DISC_S: '<disc>',
+  });
+  for (const name of ['esc', 'originName', 'verText', 'showVer']) vm.runInContext(constLine(name), c);
+  const colors = app.indexOf('const CONSOLE_COLORS = ');
+  vm.runInContext(app.slice(colors, app.indexOf('};', colors) + 2), c);
+  vm.runInContext(games, c);
+  for (const name of ['isPackPage', 'tileBasedOn', 'tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(app, name), c);
+  const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);
+  vm.runInContext(disc, c);
+  return c;
+}
+const run = (code, vars, ui) => vm.runInContext(code, Object.assign(ctx(ui), vars));
+// A tile's text in order (name, console line, its own line), tags dropped.
+const lineOf = (html, cls) => {
+  const m = html.match(new RegExp(`<span class="${cls}[^"]*">([^]*?)(?:<span class="con-tip"|<span class="s"|</span></button>|$)`));
+  return m ? m[1].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() : null;
+};
+
+test('a plain game shows its console under its name, then the game it is based on', () => {
+  const html = run('tile(soh, {})', { soh });
+  assert.equal(lineOf(html, 'con-line'), 'Nintendo 64');
+  assert.ok(html.indexOf('class="t"') < html.indexOf('class="con-line') && html.indexOf('class="con-line') < html.indexOf('class="s"'));
+  assert.match(html, /<span class="s"><disc><span>Ocarina of Time<\/span>/);
+});
+
+test('a plain game has no list to open: the line already says it all', () => {
+  assert.doesNotMatch(run('tile(soh, {})', { soh }), /con-tip|has-tip/);
+});
+
+test('a game on two consoles shows a dot for each, the first console and +1', () => {
+  const html = run('tile(d3, {})', { d3 });
+  const line = html.slice(html.indexOf('class="con-line'), html.indexOf('class="con-tip'));
+  assert.equal((line.match(/<i class="con-dot"/g) || []).length, 2);
+  assert.match(html, /<span class="con-name">Nintendo Switch<\/span><span class="con-more">\+1<\/span>/);
+});
+
+test('a game on two consoles lists both consoles on hover or focus', () => {
+  const html = run('tile(d3, {})', { d3 });
+  assert.match(html, /class="con-line has-tip"/);
+  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b>/g)].map((m) => m[1]);
+  assert.deepEqual(rows, ['Nintendo Switch', 'PlayStation 4']);
+});
+
+test('a game of a pack shows its own console, not the pack\'s', () => {
+  const html = run('tile(gh2x, {})', { gh2x });
+  assert.equal(lineOf(html, 'con-line'), 'Xbox 360');
+  assert.match(html, /<span class="s"><span>Part of GHClassic<\/span>/);
+});
+
+test('a pack\'s own tile says Pack with its number of games', () => {
+  const html = run('tile(pack, { sub: "By Noah" })', { pack });
+  assert.match(html, /<i class="con-dot pack"><\/i><span class="con-name">Pack · 2 games<\/span>/);
+  assert.match(html, /<span class="s">By Noah/);
+});
+
+test('a pack\'s own tile lists each game with its own console', () => {
+  const html = run('tile(pack, {})', { pack });
+  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
+  assert.deepEqual(rows, ['Guitar Hero / PlayStation 2', 'Guitar Hero II (Xbox 360) / Xbox 360']);
+});
+
+test('a pack\'s own tile names its games where a tile says what it is based on', () => {
+  assert.match(run('tile(pack, {})', { pack }), /<span class="s"><disc><span>Guitar Hero, Guitar Hero II \(Xbox 360\)<\/span>/);
+});
+
+test('the Games view shows the game\'s name, then the console line, with no based-on line', () => {
+  const html = run('discTile(zelda)', { zelda });
+  assert.match(html, /<span class="s"><span class="con-line has-tip">/);
+  assert.doesNotMatch(html, /<disc>|<layers>/);
+  assert.equal((html.match(/class="con-line/g) || []).length, 1);
+});
+
+test('the Games view keeps the versions count and each version in the list', () => {
+  const html = run('discTile(zelda)', { zelda });
+  assert.match(html, /<span class="con-head">3 versions<\/span>/);
+  const rows = [...html.matchAll(/<span class="con-row">[^]*?<b>([^<]+)<\/b><small>([^<]+)<\/small>/g)].map((m) => `${m[1]} / ${m[2]}`);
+  assert.deepEqual(rows, ['Nintendo 64 / Zelda64Recomp', 'Nintendo 64 / Ship of Harkinian', 'Nintendo Switch / OoT Switch Port']);
+});
+
+test('with the setting off, tiles look as before', () => {
+  const off = { hide_tile_consoles: true };
+  assert.doesNotMatch(run('tile(d3, {})', { d3 }, off), /con-line|con-dot/);
+  assert.match(run('discTile(zelda)', { zelda }, off), /<span class="s"><layers><span>3 versions<\/span>/);
+  assert.match(run('tile(pack, {})', { pack }, off), /<span class="s"><disc><span>Guitar Hero<\/span>/);
+});
+
+test('Console Labels on Covers turns the line off, so the console isn\'t said twice', () => {
+  assert.doesNotMatch(run('tile(soh, {})', { soh }, { cover_labels: true }), /con-line/);
+});
+
+test('a recomp with no game of its own drops the console from its line once the console line says it', () => {
+  const bare = { id: 'b', name: 'Bare', origin: 'n64' };
+  assert.match(run('tile(bare, {})', { bare }, { hide_tile_consoles: true }), /<span class="s"><span>Nintendo 64<\/span>/);
+  assert.match(run('tile(bare, {})', { bare }), /<span class="s"><span class="osm">/);
+});
+
+// Big Picture's poster from tv.js, with the same games.js and console names.
+function tvPoster(a, ui = {}) {
+  const c = ctx(ui);
+  const same = (x) => x;
+  Object.assign(c, {
+    TV: { view: 'home' }, svg: () => '', sharpOf: same, android: () => false, sreqBadge: () => '', savedSoon: () => false, fmtNum: same, easyTag: () => false,
+    coverLabelPush: () => '', coverLabel: () => '', pct: () => 0, verGroup: () => null,
+  });
+  vm.runInContext([tv.match(/^ {2}const wideArt = .*$/m)[0], tv.match(/^ {2}const gridArt = .*$/m)[0], fnTv('poster')].join('\n'), c);
+  c.a = a;
+  return vm.runInContext('poster(a, "t:" + a.id, "By Noah")', c);
+}
+
+test('Big Picture puts the console line between a cover\'s name and its own line', () => {
+  const html = tvPoster(d3);
+  assert.ok(html.indexOf('class="tv-name"') < html.indexOf('class="tv-con') && html.indexOf('class="tv-con') < html.indexOf('class="tv-sub"'));
+  assert.match(html, /<span class="con-name">Nintendo Switch<\/span><span class="con-more">\+1<\/span>/);
+});
+
+test('Big Picture\'s focused cover opens its list: it follows the cover the focus ring is on', () => {
+  const html = tvPoster(pack);
+  // The list sits in the cell right after the cover's button, where the stylesheet opens it for .f.
+  assert.match(html, /<\/button>\s*<span class="tv-name">GHClassic<\/span><span class="tv-con has-tip">[^]*<span class="con-tip" role="tooltip">/);
+  const css = fs.readFileSync(path.join(__dirname, '../ui/tv.css'), 'utf8');
+  assert.match(css, /\.tv-poster\.f~\.tv-con \.con-tip\{display:flex\}/);
+});
+
+test('Big Picture leaves the line off with the setting off', () => {
+  assert.doesNotMatch(tvPoster(d3, { hide_tile_consoles: true }), /tv-con/);
+});

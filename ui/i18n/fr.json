@@ -4032,5 +4032,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Ce dossier contient aussi d'autres choses. Créez dedans un dossier rien que pour les captures, comme Screenshots, et choisissez-le.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "C'est là que sont vos jeux. Choisissez ou créez ailleurs un dossier rien que pour les captures.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} captures d'écran n'ont pas pu être déplacées. Elles sont toujours dans {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "C’est le Disque {disc}. Cette case attend le Disque {box}.",
+ "Pack · 1 game": "Pack · 1 jeu",
+ "Pack · {n} games": "Pack · {n} jeux",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Consoles sous les noms",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Une ligne sous le nom de chaque jeu avec sa console. Survolez-la, ou allez sur le jeu, pour voir chaque édition, version ou jeu d’un pack. Désactivé tant que « Bandeaux de console sur les jaquettes » est activé.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Une ligne sous le nom de chaque jeu avec sa console. Allez sur un jeu pour voir chaque édition, version ou jeu d’un pack. Désactivé tant que « Bandeaux de console sur les jaquettes » est activé."
 }

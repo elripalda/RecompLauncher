@@ -4033,5 +4033,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "В этой папке есть и другие файлы. Создайте в ней папку только для скриншотов, например Screenshots, и выберите её.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Там находятся ваши игры. Выберите или создайте папку только для скриншотов в другом месте.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} скриншот не удалось перенести. Он всё ещё в {folder}.|{n} скриншота не удалось перенести. Они всё ещё в {folder}.|{n} скриншотов не удалось перенести. Они всё ещё в {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Это Диск {disc}. Для этого поля нужен Диск {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Это Диск {disc}. Для этого поля нужен Диск {box}.",
+ "Pack · 1 game": "Набор · 1 игра",
+ "Pack · {n} games": "Набор · {n} игра|Набор · {n} игры|Набор · {n} игр",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Консоли под названиями",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Строка под названием каждой игры с её консолью. Наведите на неё или перейдите к игре, чтобы увидеть каждое издание, версию или игру из набора. Выключено, пока включено «Метки консолей на обложках».",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Строка под названием каждой игры с её консолью. Перейдите к игре, чтобы увидеть каждое издание, версию или игру из набора. Выключено, пока включено «Метки консолей на обложках»."
 }

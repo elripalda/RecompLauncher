@@ -3928,5 +3928,11 @@
  "Where screenshots you take while playing (F12 or View + RB) are saved.": "Πού αποθηκεύονται τα στιγμιότυπα που τραβάς ενώ παίζεις (F12 ή View + RB).",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} στιγμιότυπα δεν μπόρεσαν να μεταφερθούν. Είναι ακόμα στο {folder}.",
  "{n} screenshots moved there. New ones go there too.": "{n} στιγμιότυπα μεταφέρθηκαν εκεί. Και τα νέα θα πηγαίνουν εκεί.",
- "This is Disc {disc}. This box needs Disc {box}.": "Αυτός είναι ο Δίσκος {disc}. Αυτό το πλαίσιο χρειάζεται τον Δίσκο {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Αυτός είναι ο Δίσκος {disc}. Αυτό το πλαίσιο χρειάζεται τον Δίσκο {box}.",
+ "Pack · 1 game": "Πακέτο · 1 παιχνίδι",
+ "Pack · {n} games": "Πακέτο · {n} παιχνίδια",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Κονσόλες κάτω από τα ονόματα",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Μια γραμμή κάτω από το όνομα κάθε παιχνιδιού με την κονσόλα του. Δείξτε την ή πηγαίνετε στο παιχνίδι για κάθε έκδοση ή κάθε παιχνίδι ενός πακέτου. Ανενεργό όσο είναι ενεργό το «Ετικέτες κονσόλας στα εξώφυλλα».",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Μια γραμμή κάτω από το όνομα κάθε παιχνιδιού με την κονσόλα του. Πηγαίνετε σε ένα παιχνίδι για κάθε έκδοση ή κάθε παιχνίδι ενός πακέτου. Ανενεργό όσο είναι ενεργό το «Ετικέτες κονσόλας στα εξώφυλλα»."
 }

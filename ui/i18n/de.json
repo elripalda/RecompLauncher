@@ -4032,5 +4032,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "In diesem Ordner liegen noch andere Dinge. Erstelle darin einen Ordner nur für Screenshots, etwa Screenshots, und wähle ihn.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Dort sind deine Spiele. Wähle oder erstelle anderswo einen Ordner nur für Screenshots.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} Screenshots konnten nicht verschoben werden. Sie sind noch in {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Das ist Disc {disc}. Dieses Feld braucht Disc {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Das ist Disc {disc}. Dieses Feld braucht Disc {box}.",
+ "Pack · 1 game": "Paket · 1 Spiel",
+ "Pack · {n} games": "Paket · {n} Spiele",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Konsolen unter den Namen",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Eine Zeile unter dem Namen jedes Spiels mit seiner Konsole. Zeig darauf oder geh zum Spiel, um jede Edition, Version oder jedes Spiel eines Pakets zu sehen. Aus, solange „Konsolen-Banner auf Covern“ an ist.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Eine Zeile unter dem Namen jedes Spiels mit seiner Konsole. Geh zu einem Spiel, um jede Edition, Version oder jedes Spiel eines Pakets zu sehen. Aus, solange „Konsolen-Banner auf Covern“ an ist."
 }

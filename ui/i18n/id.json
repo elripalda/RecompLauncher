@@ -4032,5 +4032,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "Folder itu juga berisi hal lain. Buat folder khusus tangkapan layar di dalamnya, misalnya Screenshots, lalu pilih itu.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "Di situ game-gamemu berada. Pilih atau buat folder khusus tangkapan layar di tempat lain.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "{n} tangkapan layar tidak bisa dipindahkan. Masih ada di {folder}.",
- "This is Disc {disc}. This box needs Disc {box}.": "Ini Disc {disc}. Kotak ini butuh Disc {box}."
+ "This is Disc {disc}. This box needs Disc {box}.": "Ini Disc {disc}. Kotak ini butuh Disc {box}.",
+ "Pack · 1 game": "Paket · 1 game",
+ "Pack · {n} games": "Paket · {n} game",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Konsol di Bawah Nama",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Arahkan ke baris itu, atau pindah ke game-nya, untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Satu baris di bawah nama setiap game dengan konsolnya. Pindah ke sebuah game untuk setiap edisi, versi, atau game dalam paket. Mati selama \"Label Konsol di Sampul\" menyala."
 }

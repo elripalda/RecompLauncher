@@ -4032,5 +4032,11 @@
  "That folder holds other things too. Make a folder just for screenshots in it, like Screenshots, and pick that.": "그 폴더에는 다른 것도 들어 있습니다. 안에 스크린샷 전용 폴더(예: Screenshots)를 만들어 그 폴더를 선택하세요.",
  "That's where your games are. Pick or make a folder just for screenshots somewhere else.": "그곳은 게임이 있는 곳입니다. 다른 곳에 스크린샷 전용 폴더를 선택하거나 만드세요.",
  "{n} screenshots couldn't be moved. They're still in {folder}.": "스크린샷 {n}장을 옮기지 못했습니다. 아직 {folder}에 있습니다.",
- "This is Disc {disc}. This box needs Disc {box}.": "이것은 디스크 {disc}입니다. 이 칸에 필요한 것은 디스크 {box}입니다."
+ "This is Disc {disc}. This box needs Disc {box}.": "이것은 디스크 {disc}입니다. 이 칸에 필요한 것은 디스크 {box}입니다.",
+ "Pack · 1 game": "팩 · 게임 1개",
+ "Pack · {n} games": "팩 · 게임 {n}개",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "이름 아래 게임기",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 줄을 가리키거나 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다."
 }

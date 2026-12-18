@@ -22,10 +22,10 @@ function ctx(ui) {
     t: (v) => v, tf: (v) => v, tn: (n, one, many) => (n === 1 ? one : many),
     media: (v) => v, thumbOf: (v) => v, cssUrl: (v) => v, devOf: () => null, status: () => '', isSaved: () => false,
     poster: () => '<poster>', shortName: (v) => v, osMarks: () => '', originName: (v) => v, byId: () => ({}), shownName: (a) => a.name,
-    TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '',
+    TICK: () => '', PLAY: '', DOWN: '', PLUS: '', LAYERS: '', DISC_S: '', consoleLine: () => '', isPackPage: () => false,
   });
   for (const name of ['esc', 'verText', 'showVer', 'relKey', 'viaPx']) vm.runInContext(constLine(name), c);
-  for (const name of ['tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(name), c);
+  for (const name of ['tileBasedOn', 'tile', 'storeTag', 'storeVersion']) vm.runInContext(fn(name), c);
   const disc = app.slice(app.indexOf('const discTile = '), app.indexOf('\n};', app.indexOf('const discTile = ')) + 3);
   vm.runInContext(disc, c);
   return c;
