@@ -2383,6 +2383,8 @@
     const on = modsAuto(id);
     return `<div class="tv-list"><button type="button" class="tv-item" data-f data-key="mods-auto" data-mods-auto="${esc(id)}" data-sw="${on ? 1 : 0}"><span class="k">${esc(t('Update This Game\'s Mods Automatically'))}<small>${esc(modsAutoSub())}</small></span><span class="switch" aria-checked="${on}"></span></button></div>`;
   }
+  // A mod's name over its sheet, as its maker wrote it (Title Case leaves it alone).
+  const modHead = (name) => `<h3 data-raw>${esc(name)}</h3>`;
   // An installed mod: out it comes, or, with a newer version out, a choice of Update or Remove.
   // Update is greyed out, with the reason under it, while another mod of the game is going in or
   // coming out (see modsBusyHere) or the game can't take mod changes.
@@ -2392,8 +2394,8 @@
     const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full) || { name: full };
     const busy = modsBusyHere(id) ? t('Wait until the mod finishes going in or coming out, then try again.') : '';
     const why = busy || modsBlocked(id);
-    const update = { label: tf('Update to {v}', { v }), sub: why, icon: 'down', off: !!busy, run: () => updateMod(id, full) };
-    sheet(rec.name, [update, { label: t('Remove'), run: () => removeMod(id, full) }]);
+    const update = { label: tf('Update to {v}', { v }), raw: true, sub: why, icon: 'down', off: !!busy, run: () => updateMod(id, full) };
+    sheet(rec.name, [update, { label: t('Remove'), run: () => removeMod(id, full) }], '', modHead(rec.name));
   }
   // A GameBanana mod: an installed one as above; otherwise its file goes in (a list when it has a few).
   async function tvGbMod(id, modId) {
@@ -2417,11 +2419,11 @@
     // A mod in versions: which one.
     const choose = (list) => new Promise((resolve) => {
       let picked = null;
-      sheet(t('Which version?'), list.map((v) => ({ label: v, run: () => { picked = v; } })));
+      sheet(t('Which version?'), list.map((v) => ({ label: v, raw: true, run: () => { picked = v; } })));
       TV.sheet.onClose = () => setTimeout(() => resolve(picked), 0);
     });
     if (files.length === 1) return go(files[0]);
-    sheet(d.name, files.map((f) => ({ label: f.name, sub: [f.version ? 'v' + f.version : '', fmtB(f.size), f.desc].filter(Boolean).join(' · '), run: () => go(f) })));
+    sheet(d.name, files.map((f) => ({ label: f.name, raw: true, sub: [f.version ? 'v' + f.version : '', fmtB(f.size), f.desc].filter(Boolean).join(' · '), run: () => go(f) })), '', modHead(d.name));
   }
   window.tvGbFiles = tvGbFiles;
 
@@ -2582,12 +2584,13 @@
     await loadSetup(id);
   }
 
-  // A short list over the page (More on a game page): A picks, B closes.
+  // A short list over the page (More on a game page): A picks, B closes. An item marked `raw` (a mod's
+  // file name or version) is shown as it is: Title Case leaves it alone.
   function sheet(title, items, cls, head) {
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k"${x.raw ? ' data-raw' : ''}>${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
     stage().append(el);
     // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));
