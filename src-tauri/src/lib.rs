@@ -9969,9 +9969,18 @@ struct ModsState {
     /// The game's id on GameBanana, when it has a page there.
     gamebanana: u64,
     dir: PathBuf,
-    installed: Vec<mods::ModRec>,
+    installed: Vec<ShownMod>,
     /// Mods in the folder put there by hand.
     others: Vec<String>,
+}
+
+/// An installed mod as the Mods tab shows it: its record, and whether it's in only for another mod.
+#[derive(Serialize)]
+struct ShownMod {
+    #[serde(flatten)]
+    rec: mods::ModRec,
+    /// ModRec::needed, so the window doesn't work it out again.
+    needed: bool,
 }
 
 /// What the Mods tab shows. None: no tab. `install` and `dir`: the installed game's folder, and its
@@ -9986,6 +9995,7 @@ fn mods_shown(src: Option<mods::Source>, install: &Path, dir: Option<PathBuf>, r
     let by_hand = dir.as_ref().filter(|_| !community.is_empty());
     let others = by_hand.map(|d| mods::others(d, &installed)).unwrap_or_default();
     let dir = dir.or_else(|| installed.first()?.home(install, None)).unwrap_or_default();
+    let installed = installed.into_iter().map(|rec| ShownMod { needed: rec.needed(), rec }).collect();
     Some(ModsState { community, gamebanana, dir, installed, others })
 }
 
@@ -10081,6 +10091,8 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         dep: false,
         place: place.clone(),
         loader: src.loader.record(),
+        icon: d.icon.clone(),
+        needed_by: vec![],
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -10146,6 +10158,7 @@ async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mo
         let list = l.mods.entry(id.clone()).or_default();
         list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
         list.extend(done.recs.iter().cloned());
+        mods::link(list, &done.needs);
     }
     // Not saved: the records on disk still name the old files, so they stay.
     if st.try_save().is_ok() {
@@ -10174,12 +10187,16 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
         return Err(Error::Msg("Close the game first.".into()));
     }
     let _turn = mod_turn(&id).await;
-    // Files another mod also uses stay.
-    let (rec, others) = mod_rec(&st, &id, &full);
-    if let Some(r) = &rec {
+    let list = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    // A mod that was in only for this one comes out with it.
+    let gone = mods::taken_out(&list, &full);
+    let left: Vec<mods::ModRec> = list.iter().filter(|m| !gone.contains(&m.full)).cloned().collect();
+    for r in list.iter().filter(|m| gone.contains(&m.full)) {
+        // Files a mod that stays also uses stay.
+        let others = mods::used_by_others(&left, &r.full, &r.place);
         let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
         let (loader, dir) = mod_home(&st, &id, r, &g.path)?;
-        if let Some(mid) = full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
+        if let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
             gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
         } else {
             let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
@@ -10187,7 +10204,7 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<()> {
         }
     }
     if let Some(list) = st.lib.lock().unwrap().mods.get_mut(&id) {
-        list.retain(|m| m.full != full);
+        mods::forget(list, &gone);
     }
     st.save();
     Ok(())

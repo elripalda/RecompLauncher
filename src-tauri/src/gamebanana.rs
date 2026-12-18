@@ -161,6 +161,8 @@ pub struct Detail {
     /// The description as plain text.
     pub text: String,
     pub images: Vec<String>,
+    /// A small picture for lists (its first screenshot, at 220), or empty.
+    pub icon: String,
     pub files: Vec<File>,
     pub page: String,
     pub likes: u64,
@@ -245,6 +247,7 @@ pub fn parse_detail(v: &Value) -> Detail {
         name: s(v, "_sName"),
         author: v.get("_aSubmitter").map(|x| s(x, "_sName")).unwrap_or_default(),
         text: plain(&s(v, "_sText")),
+        icon: image_of(v, "220"),
         images,
         files,
         page: s(v, "_sProfileUrl"),
