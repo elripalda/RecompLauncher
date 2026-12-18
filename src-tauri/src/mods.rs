@@ -492,12 +492,13 @@ pub fn used_by_others(list: &[ModRec], full: &str, place: &str) -> Vec<String> {
 }
 
 /// Take a mod's files out of the mods folder.
-pub fn remove(mods: &Path, files: &[String]) {
-    for f in files {
-        if ok_file(f) {
-            let _ = std::fs::remove_file(mods.join(f));
-        }
+pub fn remove(mods: &Path, files: &[String]) -> bool {
+    let ours: Vec<&String> = files.iter().filter(|f| ok_file(f)).collect();
+    for f in &ours {
+        let _ = std::fs::remove_file(mods.join(f));
     }
+    // False when one is still there (in use, say), so a mod that needs another isn't left without it.
+    ours.iter().all(|f| !mods.join(f).exists())
 }
 
 fn ok_file(f: &str) -> bool {
@@ -746,6 +747,7 @@ mod tests {
         link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
         assert!(list[1].needed_by.is_empty());
     }
+
     #[test]
     fn an_old_record_stays_kept_when_the_store_lists_a_newer_version_of_an_installed_mod() {
         let mut list = old_lib_then_c_other();
@@ -755,6 +757,26 @@ mod tests {
         assert!(list[1].needed_by.is_empty());
     }
 
+    #[test]
+    fn remove_says_when_a_file_stays() {
+        let dir = std::env::temp_dir().join(format!("rl-mods-stays-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("busy.nrm")).unwrap();
+        std::fs::write(dir.join("busy.nrm").join("x"), b"x").unwrap();
+        std::fs::write(dir.join("cool.nrm"), b"x").unwrap();
+        let all_out = remove(&dir, &["cool.nrm".into(), "busy.nrm".into()]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!all_out);
+    }
+
+    #[test]
+    fn remove_says_when_every_file_is_out() {
+        let dir = std::env::temp_dir().join(format!("rl-mods-out-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("cool.nrm"), b"x").unwrap();
+        let all_out = remove(&dir, &["cool.nrm".into(), "gone-already.nrm".into()]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(all_out);
+    }
 
     #[test]
     fn removing_one_of_two_mods_that_need_the_same_one_keeps_it() {

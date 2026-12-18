@@ -10192,24 +10192,50 @@ async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<Str
     // A mod that was in only for this one comes out with it.
     let gone = mods::taken_out(&list, &full);
     let left: Vec<mods::ModRec> = list.iter().filter(|m| !gone.contains(&m.full)).cloned().collect();
-    for r in list.iter().filter(|m| gone.contains(&m.full)) {
-        // Files a mod that stays also uses stay.
-        let others = mods::used_by_others(&left, &r.full, &r.place);
-        let g = st.lib.lock().unwrap().installed.get(&id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
-        let (loader, dir) = mod_home(&st, &id, r, &g.path)?;
-        if let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
-            gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
-        } else {
-            let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
-            mods::remove(&dir, &mine);
+    // The mod clicked first, then down the line. One that doesn't come out stops the rest, so a
+    // needed mod never goes while the mod that needs it is still there. It stays listed, to try again.
+    let mut out: Vec<String> = vec![];
+    let mut failed = None;
+    for full in &gone {
+        let Some(r) = list.iter().find(|m| &m.full == full) else {
+            out.push(full.clone());
+            continue;
+        };
+        match take_out_mod(&st, &id, r, &left) {
+            Ok(()) => out.push(full.clone()),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
         }
     }
     if let Some(list) = st.lib.lock().unwrap().mods.get_mut(&id) {
-        mods::forget(list, &gone);
+        mods::forget(list, &out);
     }
     st.save();
-    let also = list.iter().filter(|m| m.full != full && gone.contains(&m.full)).map(|m| m.name.clone()).collect();
+    if let Some(e) = failed {
+        return Err(e);
+    }
+    let also = list.iter().filter(|m| m.full != full && out.contains(&m.full)).map(|m| m.name.clone()).collect();
     Ok(also)
+}
+
+/// One mod's files out of the game. Files a mod in `left` also uses stay. An error when one of a
+/// Thunderstore mod's files is still there afterwards (in use, say).
+fn take_out_mod(st: &App, id: &str, r: &mods::ModRec, left: &[mods::ModRec]) -> Res<()> {
+    let others = mods::used_by_others(left, &r.full, &r.place);
+    let g = st.lib.lock().unwrap().installed.get(id).cloned().ok_or_else(|| Error::Msg("Install the game first.".into()))?;
+    let (loader, dir) = mod_home(st, id, r, &g.path)?;
+    // GameBanana mods never need another mod, so nothing comes out after them.
+    if let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) {
+        gamebanana::remove(loader.as_ref(), &dir, &exe_folder(&g), mid, &r.files, &others);
+        return Ok(());
+    }
+    let mine: Vec<String> = r.files.iter().filter(|f| !mods::has(&others, f)).cloned().collect();
+    if !mods::remove(&dir, &mine) {
+        return Err(Error::Msg("A file in its folder is in use. Close the game and anything that has its folder open, then try again.".into()));
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
