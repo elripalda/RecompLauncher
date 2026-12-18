@@ -9142,16 +9142,40 @@ fn merged_mine(app: &AppHandle, st: &App, data: &mut Value) {
     let _ = app.emit("mine-merged", merged.iter().map(|(from, to, name)| json!({ "from": from, "to": to, "name": name })).collect::<Vec<_>>());
 }
 
+/// The releases the store let out for a project's games (`repo`): each game's checked release for
+/// this system, and its Windows one for a game played through Proton.
+fn store_tags(cat: &Value, repo: &str) -> Vec<String> {
+    let games = cat.get("apps").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let mut out = Vec::new();
+    for e in games.iter().filter(|e| str_of(e, "repo") == repo) {
+        out.extend(catalog_tag_for(e, assets::os_now()));
+        out.extend(catalog_tag(e));
+    }
+    out
+}
+
+/// Whether a release list on disk is older than a release the store has let out (`approved`): the
+/// list doesn't have it yet, so it's asked for again instead of hiding the release until the list
+/// expires. Not when the list is under ten minutes old, so a tag the project took down isn't asked
+/// for on every look.
+fn behind_store(rels: &[Release], approved: &[String], age: u64) -> bool {
+    age >= 600 && approved.iter().any(|t| !rels.iter().any(|r| same_tag(&r.tag_name, t)))
+}
+
 /// A recomp's releases for its page. Without `force`, the copy on disk comes back at once and,
-/// when it's more than six hours old, a new one is asked for in the background and announced as
-/// "releases-fresh". With nothing on disk, it's asked for now.
+/// when it's more than six hours old or lacks a release the store lists (`behind_store`), a new
+/// one is asked for in the background and announced as "releases-fresh". With nothing on disk,
+/// it's asked for now.
 #[tauri::command]
 async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: bool) -> Res<catalog::Fetched> {
     if !force {
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
             // A Forgejo project's list comes from its own server, which rests on its own.
             let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            if f.age >= catalog::RELEASES_FRESH && !net::resting(&from, false) {
+            let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|c| c.data).unwrap_or(Value::Null);
+            let rels: Vec<Release> = serde_json::from_value(f.data.clone()).unwrap_or_default();
+            let stale = f.age >= catalog::RELEASES_FRESH || behind_store(&rels, &store_tags(&cat, &repo), f.age);
+            if stale && !net::resting(&from, false) {
                 let (app, repo) = (app.clone(), repo.clone());
                 tauri::async_runtime::spawn(async move {
                     let st = app.state::<App>();
@@ -9206,13 +9230,11 @@ async fn check_updates_for(st: &App, app: Option<&AppHandle>, force: bool) -> Re
         };
         let age = f.age;
         let Ok(mut rels) = serde_json::from_value::<Vec<Release>>(f.data) else { continue };
-        // The store let out a release the list on disk doesn't have yet: that list is older than
-        // the approval, so it's asked for again instead of hiding the update until it expires. At
-        // most every ten minutes, so a tag the project took down isn't asked for on every check.
-        // The release checked for the build this game plays (a Linux or Mac build can have its own),
-        // as the badge reads it below.
+        // The store let out a release the list on disk doesn't have yet (behind_store): the release
+        // checked for the build this game plays (a Linux or Mac build can have its own), as the
+        // badge reads it below.
         let approved = checked_tag(&g, entry);
-        let behind = age >= 600 && approved.is_some_and(|t| !rels.iter().any(|r| same_tag(&r.tag_name, &t)));
+        let behind = behind_store(&rels, approved.as_slice(), age);
         if behind && !force {
             if let Some(newer) = catalog::releases_refresh(&st.http, &st.dir, &repo).await.ok().and_then(|f| serde_json::from_value(f.data).ok()) {
                 rels = newer;
@@ -13683,6 +13705,27 @@ mod tests {
     fn tagged_release(tag: &str, prerelease: bool) -> super::Release {
         let file = serde_json::json!({ "name": "game-linux-x64-windows-macos-arm64.zip", "browser_download_url": "https://github.com/a/b/releases/download/t/game.zip", "size": 10 });
         serde_json::from_value(serde_json::json!({ "tag_name": tag, "prerelease": prerelease, "published_at": "2026-11-01T00:00:00Z", "assets": [file] })).unwrap()
+    }
+
+    #[test]
+    fn a_release_list_without_the_stores_newer_release_is_asked_for_again() {
+        let cat = serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }, { "id": "other", "repo": "c/d", "tag": "v9.0.0" }] });
+        let rels = vec![tagged_release("v1.0.0", false)];
+        assert!(super::behind_store(&rels, &super::store_tags(&cat, "a/b"), 3600));
+    }
+
+    #[test]
+    fn a_release_list_with_the_stores_release_is_not_asked_for_again() {
+        let cat = serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "1.1.0" }] });
+        let rels = vec![tagged_release("v1.1.0", false), tagged_release("v1.0.0", false)];
+        assert!(!super::behind_store(&rels, &super::store_tags(&cat, "a/b"), 3600));
+    }
+
+    #[test]
+    fn a_release_list_under_ten_minutes_old_is_not_asked_for_again() {
+        let cat = serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] });
+        let rels = vec![tagged_release("v1.0.0", false)];
+        assert!(!super::behind_store(&rels, &super::store_tags(&cat, "a/b"), 120));
     }
 
     #[test]
