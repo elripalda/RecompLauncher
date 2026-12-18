@@ -1835,7 +1835,7 @@
       const line = [devName(v), v.adds || '', v.downloads ? `${fmtN(v.downloads)} ${t('Downloads')}` : ''].filter(Boolean).join(' · ');
       return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(recompName(v))}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span></span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
     };
-    sheet(`<p class="ph-eyebrow">${esc(tn(g.list.length, '1 version', '{n} versions'))}</p><h2 class="ph-disp">${esc(g.name)}</h2>${g.why ? `<p class="ph-mut" style="font-size:13px;margin:4px 0 10px">${esc(g.why)}</p>` : ''}<div class="ph-verlist">${g.list.map(row).join('')}</div>`);
+    sheet(`<p class="ph-eyebrow">${esc(tn(g.list.length, '1 version', '{n} versions'))}</p><h2 class="ph-disp">${esc(g.name)}</h2>${pickWhy(g) ? `<p class="ph-mut" style="font-size:13px;margin:4px 0 10px">${esc(pickWhy(g))}</p>` : ''}<div class="ph-verlist">${g.list.map(row).join('')}</div>`);
   }
   // What the developer wrote about it, and who helped make it.
   function notesSheet(id) {
@@ -3538,7 +3538,7 @@
   function bpGameHTML(a) {
     const id = esc(a.id), more = moreLike(a, 12), tags = tagsOf(a);
     const g = verGroup(a);
-    const vers = g ? pageRow('layers', tn(g.list.length, '1 version', '{n} versions'), g.why || g.name, `data-act="vers" data-id="${id}" data-key="vers:${id}"`) : '';
+    const vers = g ? pageRow('layers', tn(g.list.length, '1 version', '{n} versions'), pickWhy(g) || g.name, `data-act="vers" data-id="${id}" data-key="vers:${id}"`) : '';
     const right = `${vers}${pageRows(a)}${bpAchGame(a)}${tags.length ? `<div class="ph-chips ph-bpchips" data-key="tags">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}`;
     return `<div class="ph-bpscroll game" data-key="gp:${id}">
       <section class="ph-bpgtop" data-key="gtop">${bpInfo(a, true)}${bpSide(a)}</section>

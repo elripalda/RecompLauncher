@@ -957,7 +957,10 @@ function index() {
       every.sort((x, y) => (y.id === pick) - (x.id === pick) || (x.soon ? 1 : 0) - (y.soon ? 1 : 0) || byDl(x, y));
       // Only the versions this computer can run (or that are already installed) are offered.
       const list = every.filter((a) => forOS(a) || S.library[a.id]);
-      titles.set(ti.id, { id: ti.id, name: ti.name || every[0].game || every[0].name, pick: (list.find((a) => a.id === pick) || list[0] || every[0]).id, list, every, suggest: !!ti.suggest, saves: ['same', 'maybe', 'no'].includes(ti.saves) ? ti.saves : 'maybe', why: String(ti.why || '') });
+      const shown = (list.find((a) => a.id === pick) || list[0] || every[0]).id;
+      // The store's reason is about its own pick (whyFor), so pickWhy() keeps it off a version
+      // marked instead because the store's pick doesn't run here.
+      titles.set(ti.id, { id: ti.id, name: ti.name || every[0].game || every[0].name, pick: shown, list, every, suggest: !!ti.suggest, saves: ['same', 'maybe', 'no'].includes(ti.saves) ? ti.saves : 'maybe', why: String(ti.why || ''), whyFor: pick });
     }
     const devs = new Map(((S.cat && S.cat.developers) || []).filter((d) => d && d.slug).map((d) => [d.slug, d]));
     IDX = { key, cat: S.cat, ids, titles, devs };
@@ -1108,6 +1111,10 @@ const verGroup = (a) => {
   const g = a && a.title ? index().titles.get(a.title) : null;
   return g && (g.list.length >= 2 || (g.list.length && !g.list.includes(a))) ? g : null;
 };
+// Why the store recommends the version marked Recommended (titles[].why), or '' when the marked
+// version isn't the store's own pick: the reason is true only of the one the store chose. Every
+// screen shows the reason through this, desktop, Big Picture and phone alike.
+const pickWhy = (g) => (g && g.pick === g.whyFor ? g.why : '');
 // A recomp whose latest release isn't its first one: an update, not a new arrival.
 const wasUpdated = (a) => !!a.released && (Number(a.releases) || (a.releases || []).length || 0) > 1 && a.released !== a.first;
 // Recomps that put out a new version lately (not just their first one), each game once.
@@ -1367,7 +1374,7 @@ function betterNote(a) {
   const to = betterOf(a);
   if (!to) return '';
   const g = verGroup(a);
-  return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(g.why || tf('{name} is the version of {game} most players should use now.', { name: recompName(to), game: g.name }))}</span>
+  return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(pickWhy(g) || tf('{name} is the version of {game} most players should use now.', { name: recompName(to), game: g.name }))}</span>
     <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: recompName(to) }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
 }
 // Switching: the new version installs beside the old one; once it's in, the launcher offers to
@@ -3054,7 +3061,7 @@ const packTag = (v) => (v && v.parent ? `<span class="vtag pack">${esc(packLine(
 function verRow(v, cur, g) {
   const inst = S.library[v.id], here = v.id === cur;
   const play = recompPlaytime(v.id);
-  const rec = v.id === g.pick, dev = devOf(v);
+  const rec = v.id === g.pick, dev = devOf(v), why = rec ? pickWhy(g) : '';
   const STAR = '<svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="m12 2.8 2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4-4.7-4.4 6.4-.8z"/></svg>';
   const tags = [rec ? `<span class="vtag rec">${STAR}${esc(t('Recommended'))}</span>` : '', packTag(v), inst ? `<span class="vtag inst">${esc(S.running.has(v.id) ? t('Playing') : t('Installed'))}</span>` : '', v.soon ? `<span class="vtag">${esc(t('Soon'))}</span>` : ''].join('');
   const who = (dev || {}).name || v.author || '';
@@ -3063,7 +3070,7 @@ function verRow(v, cur, g) {
   const ic = verIcon(v);
   return `<button type="button" class="vm-row${here ? ' on' : ''}${rec ? ' rec' : ''}${inst ? ' inst' : ''}" role="option" aria-selected="${here}" data-act="ver-go" data-id="${esc(v.id)}">
     <span class="v-ic">${ic ? pic(ic, '', 'loading="lazy"') : ''}</span>
-    <span class="v-txt"><span class="v-n"><b>${esc(recompName(v))}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${rec && g.why ? `<small class="v-why" title="${esc(g.why)}">${esc(g.why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
+    <span class="v-txt"><span class="v-n"><b>${esc(recompName(v))}</b>${runScore(v.id)}${tags}</span>${line ? `<small>${line}</small>` : ''}${why ? `<small class="v-why" title="${esc(why)}">${esc(why)}</small>` : ''}${play?.last_played ? `<small>${esc(tf('{time} played', { time: playedFor(play) }))}</small>` : ''}</span>
     <span class="v-os">${os.map((k) => `<span title="${esc(OS_NAME[k])}">${osIcon(k)}</span>`).join('')}</span>
     <span class="v-dl"><b>${esc(v.downloads ? fmtN(v.downloads) : '—')}</b><small>${esc(t('downloads'))}</small></span></button>`;
 }
