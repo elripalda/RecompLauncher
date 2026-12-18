@@ -750,6 +750,18 @@ impl ArtSet {
     }
 }
 
+/// Play history kept from an uninstall, added to an installed game's own time.
+fn add_play_history(g: &mut Installed, history: PlayHistory) {
+    let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
+    recomp.absorb(history.recomp);
+    g.played_secs = recomp.played_secs;
+    g.last_played = recomp.last_played;
+    g.sessions = recomp.sessions;
+    for (sub, played) in history.games {
+        g.games.entry(sub).or_default().absorb(played);
+    }
+}
+
 impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
@@ -763,17 +775,19 @@ impl Library {
         }
         // Added to, not replaced: a record that already has time (a rename, a backup) keeps it.
         if let Some(history) = self.removed_play_history.remove(id) {
-            let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
-            recomp.absorb(history.recomp);
-            g.played_secs = recomp.played_secs;
-            g.last_played = recomp.last_played;
-            g.sessions = recomp.sessions;
-            for (sub, played) in history.games {
-                g.games.entry(sub).or_default().absorb(played);
-            }
+            add_play_history(&mut g, history);
         }
         g.exe = g.exe.map(|e| unix_path(&g.path, e));
         self.installed.insert(id.to_string(), g);
+    }
+
+    /// The play history kept for `from` (uninstalled) counts for `to` (installed) from now on:
+    /// switching completely to another version of a game. -> whether there was any.
+    pub fn take_play_history(&mut self, from: &str, to: &str) -> bool {
+        let Some(g) = self.installed.get_mut(to) else { return false };
+        let Some(history) = self.removed_play_history.remove(from) else { return false };
+        add_play_history(g, history);
+        true
     }
 
     /// A game out of the Library: keep its pictures and play history.
@@ -1400,6 +1414,28 @@ mod tests {
 
         assert_eq!(l.installed["new"].played_secs, 60);
         assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn switching_versions_brings_the_old_ones_play_time_along() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), played_secs: 600, last_played: 500, sessions: vec![[100, 600]], ..Default::default() });
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, last_played: 900, sessions: vec![[840, 60]], ..Default::default() });
+        l.forget("hookshot").unwrap();
+
+        assert!(l.take_play_history("hookshot", "longshot"));
+        let g = &l.installed["longshot"];
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (660, 900, &[[100, 600], [840, 60]][..]));
+        // Not counted twice if the old version is installed again.
+        assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn switching_from_a_version_never_played_moves_nothing() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, ..Default::default() });
+        assert!(!l.take_play_history("hookshot", "longshot"));
+        assert_eq!(l.installed["longshot"].played_secs, 60);
     }
 
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
