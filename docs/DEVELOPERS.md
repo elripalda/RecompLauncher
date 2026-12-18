@@ -28,7 +28,7 @@ runs is completely set up without a `prepare` step.
 | Launch | Drop in a disc, it's checked and set up, Play starts the game directly | `inputs` and `start` |
 | Settings | Your video and gameplay settings on the game's page and in Big Picture mode | `config` and `settings` |
 | Preparation | Your own setup step that runs once before Play | `prepare` |
-| Verification | A "verified" badge when the player's copy is the one your game needs | `check.ids`, `check.mac_bundle_ids` or `dumps` on the `game` input ([IDs for each console](#ids-for-each-console)) |
+| Verification | A "verified" badge when the player's copy matches a known good dump, and Verified Copies in Launcher Support when the check tells which copy it is | `dumps` for the badge; `dumps`, `check.ids`, `check.nup_build_id`, `check.n64_id` or `check.mac_bundle_ids` on the `game` input for Verified Copies ([IDs for each console](#ids-for-each-console)) |
 
 The rule: use `start` to pass inputs the game reads when it starts. Add `prepare` only when your
 game has separate work to do before Play, like importing assets or recompiling from the player's
