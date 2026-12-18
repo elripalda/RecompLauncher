@@ -3754,7 +3754,7 @@ mod tests {
     #[test]
     fn our_profile_can_have_only_mods() {
         let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
-        let p = find(Path::new(""), "v2", &e).unwrap();
+        let p = find(Path::new(""), "v2", &e, crate::assets::os_now()).unwrap();
         assert_eq!(p.origin, Origin::Ours);
         assert!(p.start.is_none() && p.inputs.is_empty());
         assert!(!p.easy_setup());
@@ -3765,14 +3765,14 @@ mod tests {
     fn mods_are_read_from_the_folders_own_file() {
         let d = tmp("mods-folder");
         std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
-        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null).unwrap()).unwrap().gamebanana, 5);
+        assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
     }
 
     #[test]
     fn mods_are_read_from_the_catalogs_copy_of_the_release() {
         let mut e = release_entry();
         e["launcher"]["mods"] = serde_json::json!({ "loader": "otr", "stores": { "gamebanana": 5 } });
-        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e).unwrap()).unwrap().gamebanana, 5);
+        assert_eq!(crate::mods::source(&find(Path::new(""), "", &e, crate::assets::os_now()).unwrap()).unwrap().gamebanana, 5);
     }
 
     /// A project file that names its store the old way (beside its settings), and ours that names it
@@ -3786,19 +3786,19 @@ mod tests {
 
     #[test]
     fn our_profile_adds_the_store_the_projects_mods_leaves_out() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(crate::mods::source(&p).unwrap().gamebanana, 6391);
     }
 
     #[test]
     fn the_projects_own_mods_settings_stay_theirs() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(crate::mods::source(&p).unwrap().loader, crate::gamebanana::Loader::Hmm { user: "NSMBU".into() });
     }
 
     #[test]
     fn launcher_support_says_ours_gave_the_store() {
-        let p = find(Path::new(""), "", &old_store_and_ours()).unwrap();
+        let p = find(Path::new(""), "", &old_store_and_ours(), crate::assets::os_now()).unwrap();
         assert_eq!(p.ours_parts, ["mods.stores"]);
     }
 
@@ -3807,7 +3807,7 @@ mod tests {
         for no in [Value::Null, Value::Bool(false)] {
             let mut e = old_store_and_ours();
             e["launcher"]["mods"] = no.clone();
-            let p = find(Path::new(""), "", &e).unwrap();
+            let p = find(Path::new(""), "", &e, crate::assets::os_now()).unwrap();
             assert_eq!(crate::mods::source(&p), None, "{no}");
         }
     }

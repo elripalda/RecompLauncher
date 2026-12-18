@@ -9771,7 +9771,12 @@ fn mods_profile(st: &App, id: &str) -> Option<profile::Profile> {
     let installed = st.lib.lock().unwrap().installed.get(id).cloned();
     match installed {
         Some(g) => profile_of(st, id, &g),
-        None => profile::find(Path::new(""), "", catalog::app(&cached_catalog(st), id)?),
+        None => {
+            // Not installed: the file for the build an install would get here.
+            let cat = cached_catalog(st);
+            let entry = catalog::app(&cat, id)?;
+            profile::find(Path::new(""), "", entry, os_for(st, entry, id))
+        }
     }
 }
 
