@@ -1553,6 +1553,10 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let temp = target.path.with_file_name(format!(".recomplauncher-save-{}-{n}.tmp", std::process::id()));
+        // A version that never saved may not have its save folder yet.
+        if let Some(parent) = target.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
         let mut file = fs::File::create_new(&temp)?;
         let staged = (|| -> Result<(), Error> {
             file.write_all(&bytes)?;
@@ -1643,6 +1647,59 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
     s.pending = None;
     set_state_saves_replaced(app_dir, id, &s);
     Ok(())
+}
+
+/// What switching completely to another version did with the old version's save (switch_save).
+#[derive(Debug, PartialEq, Eq)]
+pub enum SwitchSave {
+    /// The old version's save is in the new one now.
+    Copied,
+    /// The new version has a save of its own already, so it was kept.
+    KeptOwn,
+    /// Nothing to bring: the old version has no save, or both have the same one.
+    Nothing,
+}
+
+/// The old version's save isn't one file or one folder the launcher can copy.
+pub const SWITCH_SAVE_CANT: &str = "The launcher can't copy the saves of the version you're switching from.";
+/// The two versions keep their saves in different ways.
+pub const SWITCH_SAVE_LAYOUT: &str = "The two versions keep their saves in different ways, so the old one's can't go in the new one.";
+
+/// Switching completely from one version of a game (`from_spot`, `from_g`) to another (`spot`,
+/// `g`, under `id`): the old version's save goes into the new one only when the new one has none
+/// yet. One it already has is never written over, even when it's older: on a second PC, the new
+/// version's save may have just come back from the cloud, and the old one written over it would
+/// then go up to the cloud in its place.
+pub fn switch_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, from_spot: &Spot, from_g: &Installed) -> Result<SwitchSave, Error> {
+    if from_spot.template.contains('*') {
+        return Err(Error::Msg(SWITCH_SAVE_CANT.into()));
+    }
+    let Some(source) = share_file(from_spot, from_g, None) else {
+        let place = resolve_for(&from_spot.template, from_g);
+        if no_save_at(&place) {
+            return Ok(SwitchSave::Nothing);
+        }
+        return Err(Error::Msg(SWITCH_SAVE_CANT.into()));
+    };
+    let Some((source, target)) = share_pair(spot, g, source) else {
+        return Err(Error::Msg(SWITCH_SAVE_LAYOUT.into()));
+    };
+    if lower(&source.path) == lower(&target.path) || source.hash == target.hash {
+        return Ok(SwitchSave::Nothing);
+    }
+    if target.modified.is_some() {
+        return Ok(SwitchSave::KeptOwn);
+    }
+    share_save(app_dir, id, spot, g, &source, &target)?;
+    Ok(SwitchSave::Copied)
+}
+
+/// Nothing is saved at `place` yet: it isn't there, or it's an empty folder.
+fn no_save_at(place: &Path) -> bool {
+    match fs::read_dir(place) {
+        Ok(mut entries) => entries.next().is_none(),
+        Err(e) => e.kind() == io::ErrorKind::NotFound,
+    }
 }
 
 #[cfg(test)]
@@ -2122,6 +2179,92 @@ mod tests {
         let copy = dir_of(&d, "target", &target).join(&list(&d, "target", &target)[0].name);
         restore(&d, "target", &copy, &[spot], &target).unwrap();
         assert_eq!(fs::read(&to.path).unwrap(), b"old");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    // A save at `{install}/saves/slot.sav` of `g`, written `seconds` after 1970.
+    fn put_slot(g: &Installed, data: &[u8], seconds: u64) {
+        fs::create_dir_all(g.path.join("saves")).unwrap();
+        let mut file = fs::File::create(g.path.join("saves/slot.sav")).unwrap();
+        file.write_all(data).unwrap();
+        file.set_modified(UNIX_EPOCH + std::time::Duration::from_secs(seconds)).unwrap();
+    }
+
+    fn slot_spot() -> Spot {
+        Spot { template: "{install}/saves/slot.sav".into(), from: "developer" }
+    }
+
+    #[test]
+    fn a_switch_brings_the_old_save_when_the_new_version_has_none() {
+        let d = tmp("switch-copy");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        put_slot(&old, b"old progress", 1000);
+        let r = switch_save(&d, "new", &slot_spot(), &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::Copied);
+        assert_eq!(fs::read(new.path.join("saves/slot.sav")).unwrap(), b"old progress");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_never_writes_over_a_newer_save_from_the_cloud() {
+        // A second PC: the new version's save just came back from the cloud, newer than the old one's.
+        let d = tmp("switch-cloud");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        put_slot(&old, b"older", 1000);
+        put_slot(&new, b"from the cloud", 5000);
+        let r = switch_save(&d, "new", &slot_spot(), &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::KeptOwn);
+        assert_eq!(fs::read(new.path.join("saves/slot.sav")).unwrap(), b"from the cloud");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_keeps_the_new_versions_save_even_when_it_is_older() {
+        let d = tmp("switch-older");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        put_slot(&old, b"newer", 5000);
+        put_slot(&new, b"played once", 1000);
+        let r = switch_save(&d, "new", &slot_spot(), &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::KeptOwn);
+        assert_eq!(fs::read(new.path.join("saves/slot.sav")).unwrap(), b"played once");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_from_a_version_with_no_save_brings_nothing() {
+        let d = tmp("switch-none");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        let r = switch_save(&d, "new", &slot_spot(), &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::Nothing);
+        assert!(!new.path.join("saves/slot.sav").exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_between_versions_with_the_same_save_brings_nothing() {
+        let d = tmp("switch-same");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        put_slot(&old, b"same", 1000);
+        put_slot(&new, b"same", 2000);
+        let r = switch_save(&d, "new", &slot_spot(), &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::Nothing);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_from_saves_it_cant_copy_says_so() {
+        let d = tmp("switch-cant");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        let wild = Spot { template: "{install}/saves/*.sav".into(), from: "developer" };
+        put_slot(&old, b"old", 1000);
+        let r = switch_save(&d, "new", &slot_spot(), &new, &wild, &old);
+        assert!(r.is_err());
         let _ = fs::remove_dir_all(&d);
     }
 

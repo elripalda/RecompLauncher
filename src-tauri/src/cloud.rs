@@ -2306,6 +2306,69 @@ pub async fn saves_backup(app: AppHandle, id: String) -> Res<Option<saves::Copy>
     after_session(&app, &id).await
 }
 
+/// Nothing is using a version's files: no setup, download, file move or session.
+fn share_free(st: &App, id: &str) -> bool {
+    !crate::setup_busy(id)
+        && !st.jobs.lock().unwrap().contains_key(id) && crate::files_busy(st, id).is_none()
+        && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id)
+}
+
+/// Switching completely from `from` to `id` (another version of the same game), on `id`'s first
+/// start: `from`'s save goes into `id` when `id` has none yet (saves::switch_save).
+/// `bring`: false when the catalog says this game's saves don't work across its versions; only
+/// the folder is checked then.
+/// -> {result}: "copied", "kept" (`id` has a save of its own, which stays), "nothing" (no save to
+/// bring), or "missing": `from`'s folder isn't there (an unplugged drive, say), so nothing was done.
+#[tauri::command]
+pub async fn saves_switch(app: AppHandle, id: String, from: String, bring: bool) -> Res<Value> {
+    let _busy = busy().await?;
+    blocking(move || {
+        let st = app.state::<App>();
+        let (g, old) = {
+            let lib = st.lib.lock().unwrap();
+            let pair = lib.installed.get(&id).cloned().zip(lib.installed.get(&from).cloned());
+            pair.ok_or_else(|| Error::Msg("It isn't installed.".into()))?
+        };
+        if !old.path.is_dir() {
+            return Ok(json!({ "result": "missing" }));
+        }
+        if !bring {
+            return Ok(json!({ "result": "nothing" }));
+        }
+        let busy_now = || Error::Msg("The saves changed or one of the versions is busy. Try again.".into());
+        if !share_free(&st, &id) || !share_free(&st, &from) {
+            return Err(busy_now());
+        }
+        let from_spots = spots_of(&st, &from, &old);
+        let to_spots = spots_of(&st, &id, &g);
+        if from_spots.is_empty() || to_spots.is_empty() {
+            return Err(Error::Msg(SAVES_UNKNOWN.into()));
+        }
+        let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
+            return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+        };
+        // The launcher's copy behind a save door isn't the game's saves until it's pulled.
+        if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
+            return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+        }
+        let _reserved = {
+            let mut starting = crate::STARTING.lock().unwrap();
+            if [&id, &from].into_iter().any(|i| starting.contains(i)) {
+                return Err(busy_now());
+            }
+            starting.extend([id.clone(), from.clone()]);
+            (crate::Starting(id.clone()), crate::Starting(from.clone()))
+        };
+        let result = match saves::switch_save(&st.dir, &id, spot, &g, from_spot, &old)? {
+            saves::SwitchSave::Copied => "copied",
+            saves::SwitchSave::KeptOwn => "kept",
+            saves::SwitchSave::Nothing => "nothing",
+        };
+        crate::trail::note(format!("Switch from {from} to {id}: saves {result}"));
+        Ok(json!({ "result": result }))
+    }).await?
+}
+
 /// Checks a catalog title's other installed recomps, or copies the one the player just approved.
 #[tauri::command]
 pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -> Res<Option<Value>> {
@@ -2323,9 +2386,7 @@ pub async fn saves_share(app: AppHandle, id: String, selection: Option<Value>) -
             let peers: Vec<_> = lib.installed.values().filter(|g| g.id != id && title(&g.id) == Some(group)).cloned().collect();
             (target, peers)
         };
-        let available = |id: &str| !crate::setup_busy(id)
-            && !st.jobs.lock().unwrap().contains_key(id) && crate::files_busy(&st, id).is_none()
-            && !st.running.lock().unwrap().contains_key(id) && !st.pids.lock().unwrap().contains_key(id);
+        let available = |id: &str| share_free(&st, id);
         let offer = || {
             if !available(&id) || crate::STARTING.lock().unwrap().contains(&id) {
                 return None;
