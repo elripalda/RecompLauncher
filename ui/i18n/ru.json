@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Выберите свою копию игры для Mac (.app).",
+ "That Mac app is a different game.": "Это приложение для Mac относится к другой игре.",
  "What's In It": "Что внутри",
  "Only": "Только",
  "Taking longer than expected": "Занимает больше времени, чем ожидалось",
@@ -4198,5 +4200,7 @@
  "Memory": "Оперативная память",
  "{size} free on {drive}": "{size} свободно на {drive}",
  "Not stated by the developer": "Разработчик не указал",
- "{name} (build {build})": "{name} (сборка {build})"
+ "{name} (build {build})": "{name} (сборка {build})",
+ "Windows Blocked Its Setup Program": "Windows заблокировала программу настройки",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Интеллектуальное управление приложениями заблокировало {program}, программу настройки этой игры, потому что она не подписана. Windows не может разрешить одну отдельную программу: чтобы настроить игру, отключите интеллектуальное управление приложениями в «Безопасность Windows» → «Управление приложениями и браузером» → «Параметры интеллектуального управления приложениями» (Windows включает его снова только после сброса). На рабочем или учебном ПК обратитесь к тому, кто им управляет."
 }

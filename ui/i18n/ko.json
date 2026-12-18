@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "보유한 Mac 게임 사본(.app)을 선택하세요.",
+ "That Mac app is a different game.": "그 Mac 앱은 다른 게임입니다.",
  "What's In It": "포함된 기능",
  "Only": "다음만 표시",
  "Taking longer than expected": "예상보다 오래 걸리고 있습니다",
@@ -4198,5 +4200,7 @@
  "Memory": "메모리",
  "{size} free on {drive}": "{drive}에 {size} 남음",
  "Not stated by the developer": "개발자가 명시하지 않음",
- "{name} (build {build})": "{name} (빌드 {build})"
+ "{name} (build {build})": "{name} (빌드 {build})",
+ "Windows Blocked Its Setup Program": "Windows가 설치 프로그램을 차단했습니다",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "서명되지 않아 스마트 앱 컨트롤이 이 게임의 설치 프로그램인 {program}을(를) 차단했습니다. Windows에서는 프로그램 하나만 허용할 수 없습니다. 게임을 설정하려면 Windows 보안 → 앱 및 브라우저 컨트롤 → 스마트 앱 컨트롤 설정에서 스마트 앱 컨트롤을 끄세요(Windows는 초기화한 뒤에만 다시 켭니다). 회사나 학교 PC라면 관리자에게 문의하세요."
 }

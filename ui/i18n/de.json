@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Wähle deine Kopie des Mac-Spiels (.app).",
+ "That Mac app is a different game.": "Diese Mac-App gehört zu einem anderen Spiel.",
  "What's In It": "Das steckt drin",
  "Only": "Nur",
  "Taking longer than expected": "Dauert länger als erwartet",
@@ -4198,5 +4200,7 @@
  "Memory": "Arbeitsspeicher",
  "{size} free on {drive}": "{size} frei auf {drive}",
  "Not stated by the developer": "Vom Entwickler nicht angegeben",
- "{name} (build {build})": "{name} (Build {build})"
+ "{name} (build {build})": "{name} (Build {build})",
+ "Windows Blocked Its Setup Program": "Windows hat sein Setup-Programm blockiert",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Die intelligente App-Steuerung hat {program} blockiert, das Setup-Programm dieses Spiels, weil es nicht signiert ist. Windows kann nicht einzelne Programme zulassen: Um das Spiel einzurichten, schalte die intelligente App-Steuerung unter Windows-Sicherheit → App- und Browsersteuerung → Einstellungen für intelligente App-Steuerung aus (Windows schaltet sie erst nach einem Zurücksetzen wieder ein). Auf einem Arbeits- oder Schul-PC frag, wer ihn verwaltet."
 }

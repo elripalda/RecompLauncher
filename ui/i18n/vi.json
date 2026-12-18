@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Chọn bản trò chơi dành cho Mac của bạn (.app).",
+ "That Mac app is a different game.": "Ứng dụng Mac này là một trò chơi khác.",
  "What's In It": "Có gì bên trong",
  "Only": "Chỉ",
  "Taking longer than expected": "Mất nhiều thời gian hơn dự kiến",
@@ -4198,5 +4200,7 @@
  "Memory": "Bộ nhớ",
  "{size} free on {drive}": "Còn trống {size} trên {drive}",
  "Not stated by the developer": "Nhà phát triển không nêu",
- "{name} (build {build})": "{name} (bản dựng {build})"
+ "{name} (build {build})": "{name} (bản dựng {build})",
+ "Windows Blocked Its Setup Program": "Windows đã chặn chương trình thiết lập của trò chơi",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Smart App Control đã chặn {program}, chương trình thiết lập của trò chơi này, vì nó chưa được ký. Windows không thể cho phép riêng một chương trình: để thiết lập trò chơi, hãy tắt Smart App Control trong Bảo mật Windows → Kiểm soát ứng dụng và trình duyệt → Cài đặt Smart App Control (Windows chỉ bật lại sau khi đặt lại). Trên PC ở cơ quan hoặc trường học, hãy hỏi người quản lý máy."
 }

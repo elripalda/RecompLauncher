@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "请选择你的 Mac 游戏副本（.app）。",
+ "That Mac app is a different game.": "这个 Mac 应用是另一款游戏。",
  "What's In It": "包含内容",
  "Only": "仅显示",
  "Taking longer than expected": "所需时间比预期长",
@@ -4198,5 +4200,7 @@
  "Memory": "内存",
  "{size} free on {drive}": "{drive} 上可用 {size}",
  "Not stated by the developer": "开发者未注明",
- "{name} (build {build})": "{name}（内部版本 {build}）"
+ "{name} (build {build})": "{name}（内部版本 {build}）",
+ "Windows Blocked Its Setup Program": "Windows 阻止了它的设置程序",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "智能应用控制阻止了此游戏的设置程序 {program}，因为它没有签名。Windows 无法只允许某一个程序：要设置游戏，请在“Windows 安全中心”→“应用和浏览器控制”→“智能应用控制设置”中关闭智能应用控制（Windows 只有在重置后才会重新打开它）。如果是工作或学校的电脑，请询问管理它的人。"
 }

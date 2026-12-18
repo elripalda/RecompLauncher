@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "เลือกสำเนาเกมสำหรับ Mac ของคุณ (.app)",
+ "That Mac app is a different game.": "แอป Mac นี้เป็นเกมอื่น",
  "What's In It": "มีอะไรบ้าง",
  "Only": "เฉพาะ",
  "Taking longer than expected": "ใช้เวลานานกว่าที่คาดไว้",
@@ -4198,5 +4200,7 @@
  "Memory": "หน่วยความจำ",
  "{size} free on {drive}": "ว่าง {size} บน {drive}",
  "Not stated by the developer": "ผู้พัฒนาไม่ได้ระบุ",
- "{name} (build {build})": "{name} (บิลด์ {build})"
+ "{name} (build {build})": "{name} (บิลด์ {build})",
+ "Windows Blocked Its Setup Program": "Windows บล็อกโปรแกรมตั้งค่าของเกม",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Smart App Control บล็อก {program} ซึ่งเป็นโปรแกรมตั้งค่าของเกมนี้ เพราะโปรแกรมยังไม่ได้เซ็น Windows อนุญาตเฉพาะโปรแกรมเดียวไม่ได้ หากต้องการตั้งค่าเกม ให้ปิด Smart App Control ใน ความปลอดภัยของ Windows → การควบคุมแอปและเบราว์เซอร์ → การตั้งค่า Smart App Control (Windows จะเปิดกลับเฉพาะหลังจากรีเซ็ตเท่านั้น) หากเป็นพีซีของที่ทำงานหรือโรงเรียน ให้ถามผู้ดูแลเครื่อง"
 }

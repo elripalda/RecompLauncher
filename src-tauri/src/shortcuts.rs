@@ -5,6 +5,7 @@
 //! reads when it starts, so it has to be closed while the launcher adds to it.
 
 use crate::Error;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -19,11 +20,30 @@ fn safe_name(s: &str) -> String {
 
 // ---------- desktop ----------
 
+/// A shortcut file the launcher made, and whether it's in the app menu (the Start menu on
+/// Windows) rather than on the desktop. The Library keeps them, so uninstalling takes away these
+/// and never a shortcut someone else made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Made {
+    pub file: PathBuf,
+    #[serde(default)]
+    pub menu: bool,
+    /// The program it starts: the game's own, or the launcher. Read back before the file is
+    /// deleted, so one the player or another program put at the same place since is left alone.
+    #[serde(default)]
+    pub target: PathBuf,
+    /// It starts the game's program straight away, not through the launcher: it still works
+    /// while the game's files are there, even once the game has left the Library.
+    #[serde(default)]
+    pub direct: bool,
+}
+
 /// A shortcut on the desktop that plays the game. `icon` is the game's program, for its icon.
 /// With `direct`, the shortcut starts that program itself (with those arguments), the way a front
 /// end like RetroBat or Playnite expects; without it, it goes through the launcher (`--play`).
 /// `menu`: in the app menu only (the Start menu on Windows), not on the desktop.
-pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Option<(&Path, &[String])>, menu: bool) -> Result<PathBuf, Error> {
+/// -> every file it made, the one to show the player first.
+pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Option<(&Path, &[String])>, menu: bool) -> Result<Vec<Made>, Error> {
     let desk = if menu && cfg!(windows) {
         dirs::data_dir().map(|d| d.join(r"Microsoft\Windows\Start Menu\Programs")).ok_or_else(|| Error::Msg("Couldn't find your Start menu folder.".into()))?
     } else {
@@ -43,7 +63,7 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         let description = if direct.is_some() { format!("Play {name}") } else { format!("Play {name} with RecompLauncher") };
         crate::win::make_shortcut(crate::win::Shortcut { file: lnk.clone(), target: target.clone(), args, dir, icon: icon.map(Path::to_path_buf), description })
             .map_err(|e| Error::Msg(format!("Windows couldn't make the shortcut: {e}")))?;
-        Ok(lnk)
+        Ok(vec![lnk_made(lnk, menu, target, direct.is_some())])
     }
     #[cfg(not(windows))]
     {
@@ -56,32 +76,101 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
             .map(|i| i.display().to_string())
             .unwrap_or_else(|| "applications-games".into());
         let body = format!(
-            "[Desktop Entry]\nType=Application\nName={name}\nExec=\"{}\" {}\nPath={}\nIcon={icon}\nCategories=Game;\nTerminal=false\n",
-            target.display(),
+            "[Desktop Entry]\nType=Application\nName={name}\n{} {}\nPath={}\nIcon={icon}\nCategories=Game;\nTerminal=false\n",
+            exec_start(&target),
             args,
             dir.display(),
         );
+        // The desktop file first: one that can't be written leaves no menu entry behind that
+        // nothing keeps a record of.
+        if !menu {
+            fs::create_dir_all(&desk)?;
+            fs::write(&file, &body)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
+            }
+        }
         // In the applications menu (where launchers and Steam's Add a Game look), and on the desktop
         // unless it's for the menu only.
         // As a Flatpak, data_dir() is the sandbox's own: the PC's menu reads the real one.
         let apps = if crate::flatpak::sandboxed() { dirs::home_dir().map(|h| h.join(".local/share")) } else { dirs::data_dir() }.map(|d| d.join("applications"));
+        let mut in_menu = None;
         if let Some(apps) = &apps {
-            if fs::create_dir_all(apps).is_ok() {
-                let _ = fs::write(apps.join(&file_name), &body);
+            let entry = apps.join(&file_name);
+            if fs::create_dir_all(apps).is_ok() && fs::write(&entry, &body).is_ok() {
+                in_menu = Some(Made { file: entry, menu: true, target: target.clone(), direct: direct.is_some() });
             }
         }
         if menu {
-            return apps.map(|a| a.join(&file_name)).filter(|p| p.is_file()).ok_or_else(|| Error::Msg("Couldn't add it to your app menu.".into()));
+            return in_menu.map(|m| vec![m]).ok_or_else(|| Error::Msg("Couldn't add it to your app menu.".into()));
         }
-        fs::create_dir_all(&desk)?;
-        fs::write(&file, &body)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
-        }
-        Ok(file)
+        let on_desktop = Made { file, menu: false, target, direct: direct.is_some() };
+        Ok([Some(on_desktop), in_menu].into_iter().flatten().collect())
     }
+}
+
+/// Takes away shortcuts the launcher made. Only those: one it finds that it didn't make (a game's
+/// own installer makes some too) is never touched, nor one on a drive that isn't there right now
+/// being mistaken for a broken one. A file at a recorded place that no longer starts what the
+/// launcher put in it was written over by someone else since, so it stays too. `files_stay`: the
+/// game's files are still there, so a shortcut straight to its program still works and stays.
+/// -> how many went.
+pub fn remove_made(made: &[Made], files_stay: bool) -> usize {
+    let mut gone = 0;
+    for m in made {
+        if files_stay && m.direct {
+            continue;
+        }
+        if !still_ours(m) {
+            continue;
+        }
+        if fs::remove_file(&m.file).is_ok() {
+            gone += 1;
+        }
+    }
+    gone
+}
+
+/// The shortcut at `m.file` still starts the program the launcher put in it.
+fn still_ours(m: &Made) -> bool {
+    #[cfg(windows)]
+    {
+        crate::win::shortcut_target(&m.file).is_some_and(|t| crate::library::same_path(&t, &m.target))
+    }
+    #[cfg(not(windows))]
+    {
+        let Ok(body) = fs::read_to_string(&m.file) else { return false };
+        let exec = exec_start(&m.target);
+        // Only the main group's command: an action group ([Desktop Action ...]) can keep the old
+        // one after the entry itself was changed to start something else.
+        let mut main_group = body.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
+        main_group.any(|l| l.starts_with(&exec))
+    }
+}
+
+/// What's kept of a .lnk the launcher just made. Its target as Windows wrote it in, read back:
+/// a path with a short 8.3 name in it (C:\Users\RUNNER~1) is written long, and reading it back
+/// at uninstall has to match.
+#[cfg(windows)]
+fn lnk_made(file: PathBuf, menu: bool, target: PathBuf, direct: bool) -> Made {
+    let target = crate::win::shortcut_target(&file).unwrap_or(target);
+    Made { file, menu, target, direct }
+}
+
+/// The same shortcut file: on Windows, `Game.lnk` and `game.lnk` are one file.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        return crate::library::same_path(a, b);
+    }
+    a == b
+}
+
+/// How a desktop entry's command line starts when it runs `target`.
+#[cfg(not(windows))]
+fn exec_start(target: &Path) -> String {
+    format!("Exec=\"{}\"", target.display())
 }
 
 /// One argument as it goes on a shortcut's command line: in quotes when it has spaces.
@@ -823,9 +912,104 @@ pub fn remove_art(cfg: &Path, app_id: u32) {
     }
 }
 
+/// A shortcut to `target` at `stem` (.lnk on Windows, .desktop elsewhere), written the way
+/// `desktop_shortcut` writes one, for tests.
+#[cfg(test)]
+pub(crate) fn write_for_test(stem: &Path, target: &Path, direct: bool) -> Made {
+    #[cfg(windows)]
+    {
+        let file = stem.with_extension("lnk");
+        let s = crate::win::Shortcut { file: file.clone(), target: target.to_path_buf(), args: String::new(), dir: PathBuf::new(), icon: None, description: "Test".into() };
+        crate::win::make_shortcut(s).unwrap();
+        lnk_made(file, false, target.to_path_buf(), direct)
+    }
+    #[cfg(not(windows))]
+    {
+        let file = stem.with_extension("desktop");
+        fs::write(&file, format!("[Desktop Entry]\nType=Application\n{} --play test\n", exec_start(target))).unwrap();
+        Made { file, menu: false, target: target.to_path_buf(), direct }
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn shortcut_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-shortcuts-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn uninstalling_takes_away_only_the_shortcuts_the_launcher_made() {
+        let d = shortcut_dir("remove");
+        let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        // The game's own installer put one next to it, into the same game's folder.
+        let theirs = write_for_test(&d.join("Hookshot (installer)"), &d.join("Hookshot/hookshot"), false);
+        assert_eq!(remove_made(std::slice::from_ref(&ours), false), 1);
+        assert!(!ours.file.exists());
+        assert!(theirs.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_shortcut_already_gone_is_no_trouble() {
+        let d = shortcut_dir("gone");
+        let missing = Made { file: d.join("Nothing.desktop"), menu: false, target: d.join("recomplauncher"), direct: false };
+        assert_eq!(remove_made(&[missing], false), 0);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_shortcut_written_over_by_someone_else_stays() {
+        let d = shortcut_dir("replaced");
+        let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        // Another program made a shortcut of the same name since, to something else.
+        write_for_test(&d.join("Hookshot"), &d.join("Other/other"), false);
+        assert_eq!(remove_made(std::slice::from_ref(&ours), false), 0);
+        assert!(ours.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_desktop_entry_changed_to_start_something_else_stays_even_with_the_old_command_as_an_action() {
+        let d = shortcut_dir("action");
+        let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        let changed = format!("[Desktop Entry]\nExec=\"{}\"\n\n[Desktop Action old]\n{} --play test\n", d.join("Other/other").display(), exec_start(&ours.target));
+        fs::write(&ours.file, changed).unwrap();
+        assert_eq!(remove_made(std::slice::from_ref(&ours), false), 0);
+        assert!(ours.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_direct_shortcut_stays_while_the_games_files_do() {
+        let d = shortcut_dir("direct-stays");
+        let direct = write_for_test(&d.join("Hookshot"), &d.join("Hookshot/hookshot"), true);
+        assert_eq!(remove_made(std::slice::from_ref(&direct), true), 0);
+        assert!(direct.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_shortcut_through_the_launcher_goes_even_when_the_games_files_stay() {
+        let d = shortcut_dir("launcher-goes");
+        let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        assert_eq!(remove_made(std::slice::from_ref(&ours), true), 1);
+        assert!(!ours.file.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_direct_shortcut_goes_with_the_games_files() {
+        let d = shortcut_dir("direct-goes");
+        let direct = write_for_test(&d.join("Hookshot"), &d.join("Hookshot/hookshot"), true);
+        assert_eq!(remove_made(std::slice::from_ref(&direct), false), 1);
+        assert!(!direct.file.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
 
     #[cfg(not(windows))]
     #[test]

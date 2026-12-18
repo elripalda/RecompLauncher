@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Wybierz swoją kopię gry na Maca (.app).",
+ "That Mac app is a different game.": "Ta aplikacja na Maca to inna gra.",
  "What's In It": "Co zawiera",
  "Only": "Tylko",
  "Taking longer than expected": "Trwa to dłużej, niż przewidywano",
@@ -4198,5 +4200,7 @@
  "Memory": "Pamięć RAM",
  "{size} free on {drive}": "{size} wolnego miejsca na {drive}",
  "Not stated by the developer": "Twórca tego nie podał",
- "{name} (build {build})": "{name} (kompilacja {build})"
+ "{name} (build {build})": "{name} (kompilacja {build})",
+ "Windows Blocked Its Setup Program": "Windows zablokował jej program instalacyjny",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Inteligentna kontrola aplikacji zablokowała {program}, program instalacyjny tej gry, bo nie jest podpisany. Windows nie pozwala dopuścić pojedynczego programu: żeby skonfigurować grę, wyłącz Inteligentną kontrolę aplikacji w Zabezpieczeniach Windows → Kontrola aplikacji i przeglądarki → Ustawienia inteligentnej kontroli aplikacji (Windows włącza ją ponownie dopiero po resecie). Na komputerze służbowym lub szkolnym zapytaj osobę, która nim zarządza."
 }

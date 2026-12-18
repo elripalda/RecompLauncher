@@ -506,12 +506,15 @@ pub struct Check {
     /// a PlayStation disc's serial (crate::roms::copy_id).
     #[serde(default)]
     pub ids: Vec<String>,
+    /// Exact CFBundleIdentifier values for an installed Mac application folder.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mac_bundle_ids: Vec<String>,
 }
 
 impl Check {
     /// Nothing to check.
     pub fn is_empty(&self) -> bool {
-        self.file.is_empty() && self.xdvdfs.is_empty() && self.iso9660.is_empty() && self.nup_build_id.is_empty() && self.n64_region.is_empty() && self.n64_id.is_empty() && self.n64_rev.is_none() && self.ids.is_empty()
+        self.file.is_empty() && self.xdvdfs.is_empty() && self.iso9660.is_empty() && self.nup_build_id.is_empty() && self.n64_region.is_empty() && self.n64_id.is_empty() && self.n64_rev.is_none() && self.ids.is_empty() && self.mac_bundle_ids.is_empty()
     }
 }
 
@@ -523,11 +526,11 @@ impl GameCopy {
     }
 
     /// Verified Copies (Launcher Support): the check tells which copy it is, not only that a file
-    /// is there. Known good dumps, title ids, the exact build (nup_build_id) or the cartridge's game
-    /// code (n64_id) do; a file, an xdvdfs or iso9660 path, or a region or revision alone don't.
+    /// is there. Known good dumps, title IDs, build IDs, cartridge codes and Mac bundle IDs do.
     /// The website's rs_sdk_checks_copy is the same rule.
     pub fn knows_the_copy(&self) -> bool {
-        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty() || !self.check.n64_id.is_empty()
+        !self.dumps.is_empty() || !self.check.ids.is_empty() || !self.check.nup_build_id.is_empty()
+            || !self.check.n64_id.is_empty() || !self.check.mac_bundle_ids.is_empty()
     }
 }
 
@@ -2862,7 +2865,7 @@ impl GameCopy {
         let c = &self.check;
         let own = |f: &str| !f.is_empty() && !COMMON_FILES.iter().any(|x| f.eq_ignore_ascii_case(x));
         (build && !c.nup_build_id.is_empty()) || if folder {
-            own(&c.file)
+            !c.mac_bundle_ids.is_empty() || own(&c.file)
         } else {
             !c.n64_id.is_empty() || own(&c.xdvdfs) || own(&c.iso9660)
         }
@@ -2898,6 +2901,13 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if !kind_ok {
         let disc = g.label.to_lowercase().contains("iso") || g.label.to_lowercase().contains("disc");
         return Err(if !folder { "It needs the game's folder, not a file.".into() } else if disc { "It needs the disc image (.iso), not a folder.".into() } else { "It needs the file itself, not a folder.".into() });
+    }
+    if !g.check.mac_bundle_ids.is_empty() {
+        let id = crate::macos::bundle_identifier(p)
+            .ok_or("Pick your copy of the Mac game (.app).")?;
+        if !g.check.mac_bundle_ids.contains(&id) {
+            return Err("That Mac app is a different game.".into());
+        }
     }
     if folder {
         if !g.check.file.is_empty() && !p.join(&g.check.file).is_file() && !std::fs::read_dir(p).into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().eq_ignore_ascii_case(&g.check.file)) {

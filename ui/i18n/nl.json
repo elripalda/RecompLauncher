@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Kies je exemplaar van het Mac-spel (.app).",
+ "That Mac app is a different game.": "Die Mac-app is een ander spel.",
  "What's In It": "Wat erin zit",
  "Only": "Alleen",
  "Taking longer than expected": "Duurt langer dan verwacht",
@@ -4198,5 +4200,7 @@
  "Memory": "Geheugen",
  "{size} free on {drive}": "{size} vrij op {drive}",
  "Not stated by the developer": "Niet opgegeven door de ontwikkelaar",
- "{name} (build {build})": "{name} (build {build})"
+ "{name} (build {build})": "{name} (build {build})",
+ "Windows Blocked Its Setup Program": "Windows heeft het installatieprogramma geblokkeerd",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Slim app-beheer heeft {program} geblokkeerd, het installatieprogramma van deze game, omdat het niet ondertekend is. Windows kan niet één programma apart toestaan: zet om de game in te stellen Slim app-beheer uit in Windows-beveiliging → App- en browserbeheer → Instellingen voor Slim app-beheer (Windows zet het pas na een reset weer aan). Op een pc van werk of school vraag je het aan wie hem beheert."
 }

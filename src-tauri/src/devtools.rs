@@ -451,8 +451,14 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
 
 /// What "game.check" lets the launcher do with the player's copy.
 fn check_item(c: &profile::Check) -> Item {
-    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() {
+    if c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty() && c.mac_bundle_ids.is_empty() {
         return warn("No \"game.check\"", "Any disc or folder is accepted, and the launcher can't find the player's copy in their folders.");
+    }
+    // The game scanner doesn't look for Mac apps, so a bundle ID alone checks the app the player
+    // picks but finds nothing by itself.
+    let only_bundle_ids = c.file.is_empty() && c.xdvdfs.is_empty() && c.iso9660.is_empty() && c.nup_build_id.is_empty();
+    if only_bundle_ids {
+        return ok("Checks the Mac app the player picks by its bundle ID");
     }
     // Every PlayStation game folder has these, so without title IDs the folder is found only by
     // its title, and that often has an edition or subtitle the game's name doesn't.
@@ -1096,6 +1102,14 @@ mod tests {
     fn a_playstation_check_with_title_ids_is_fine() {
         let c = crate::profile::Check { file: "eboot.bin".into(), ids: vec!["CUSA00242".into()], ..Default::default() };
         assert_eq!(super::check_item(&c).level, "ok");
+    }
+
+    #[test]
+    fn a_bundle_id_check_doesnt_say_it_finds_the_copy() {
+        let c = crate::profile::Check { mac_bundle_ids: vec!["com.example.macgame".into()], ..Default::default() };
+        let item = super::check_item(&c);
+        assert_eq!(item.level, "ok");
+        assert!(!item.text.contains("finds it"), "{}", item.text);
     }
 
     #[test]

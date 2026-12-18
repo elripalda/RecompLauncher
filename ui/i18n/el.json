@@ -1,4 +1,6 @@
 {
+ "Pick your copy of the Mac game (.app).": "Διάλεξε το αντίγραφο του παιχνιδιού σου για Mac (.app).",
+ "That Mac app is a different game.": "Αυτή η εφαρμογή Mac είναι άλλο παιχνίδι.",
  ".NET itself failed": "Απέτυχε το ίδιο το .NET",
  "1 PC, last 90 days": "1 PC, τις τελευταίες 90 ημέρες",
  "1 Update Found": "Βρέθηκε 1 ενημέρωση",
@@ -3947,5 +3949,7 @@
  "Memory": "Μνήμη",
  "{size} free on {drive}": "{size} ελεύθερα στο {drive}",
  "Not stated by the developer": "Δεν το αναφέρει ο δημιουργός",
- "{name} (build {build})": "{name} (δομή {build})"
+ "{name} (build {build})": "{name} (δομή {build})",
+ "Windows Blocked Its Setup Program": "Τα Windows μπλόκαραν το πρόγραμμα εγκατάστασής του",
+ "Smart App Control blocked {program}, this game's setup program, because it isn't signed. Windows can't allow one program at a time: to set the game up, turn Smart App Control off in Windows Security → App & browser control → Smart App Control settings (Windows only turns it back on after a reset). On a work or school PC, ask whoever manages it.": "Το Smart App Control μπλόκαρε το {program}, το πρόγραμμα εγκατάστασης αυτού του παιχνιδιού, επειδή δεν είναι υπογεγραμμένο. Τα Windows δεν μπορούν να επιτρέψουν ένα μόνο πρόγραμμα: για να ρυθμιστεί το παιχνίδι, απενεργοποίησε το Smart App Control στην Ασφάλεια των Windows → Έλεγχος εφαρμογών και προγράμματος περιήγησης → Ρυθμίσεις Smart App Control (τα Windows το ενεργοποιούν ξανά μόνο μετά από επαναφορά). Σε PC δουλειάς ή σχολείου, ρώτα όποιον το διαχειρίζεται."
 }
