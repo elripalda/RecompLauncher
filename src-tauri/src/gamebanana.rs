@@ -268,6 +268,41 @@ pub async fn detail(http: &reqwest::Client, id: u64) -> Result<Detail, Error> {
     Ok(parse_detail(&v))
 }
 
+/// How long a mod's files are kept for the update check, and how long one that didn't answer
+/// isn't asked again.
+const UPDATE_CHECK_SECS: u64 = 6 * 3600;
+
+/// A mod's files for the update check: kept for six hours in `dir`/cache/gamebanana-updates, so
+/// opening the Mods tab again doesn't ask GameBanana again. None when it didn't answer (also kept
+/// for six hours, so a mod that's gone isn't asked about every time).
+pub async fn files_for_updates(http: &reqwest::Client, dir: &Path, id: u64) -> Option<Vec<File>> {
+    let file = dir.join("cache/gamebanana-updates").join(format!("{id}.json"));
+    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
+    if age.is_some_and(|a| a < UPDATE_CHECK_SECS) {
+        if let Some(kept) = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Option<Vec<File>>>(&b).ok()) {
+            return kept;
+        }
+    }
+    let got = detail(http, id).await.ok().map(|d| d.files);
+    let _ = std::fs::create_dir_all(file.parent().unwrap_or(dir));
+    let _ = std::fs::write(&file, serde_json::to_vec(&got).unwrap_or_default());
+    got
+}
+
+/// The update for an installed mod whose file went up at `added`: the newest file added after it
+/// that installs from here. `file` names it when it's the only newer one; with more (a lite and a
+/// full one, say) the player picks. None for records that don't say when (`added` 0).
+pub fn newer(added: u64, files: &[File]) -> Option<crate::mods::Upd> {
+    if added == 0 {
+        return None;
+    }
+    let later: Vec<&File> = files.iter().filter(|f| f.ok && f.added > added).collect();
+    let top = later.iter().max_by_key(|f| f.added)?;
+    let version = if top.version.is_empty() { top.name.clone() } else { top.version.clone() };
+    let file = if later.len() == 1 { top.id } else { 0 };
+    Some(crate::mods::Upd { version, file })
+}
+
 /// Download one of a mod's files to `to`. `progress` hears (done, total).
 pub async fn download(http: &reqwest::Client, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
     use futures_util::StreamExt;
@@ -561,20 +596,22 @@ fn copy_in(files: &[(PathBuf, String)], mods: &Path, owned: &[String]) -> Result
     if let Some((_, f)) = files.iter().find(|(_, f)| mods.join(f).exists() && !crate::mods::has(owned, f)) {
         return Err(Error::Msg(format!("{f} is already in the game's mods folder, from another mod. Take that one out first.")));
     }
+    // Copied beside the mods folder first, then moved in: a failure on the way leaves the folder as
+    // it was, the older copy's files included, so trying again works.
+    let staged = crate::mods::staging_for(mods);
     let mut put: Vec<String> = vec![];
-    for (from, name) in files {
-        if !put.contains(name) {
-            put.push(name.clone());
+    let done = (|| -> Result<(), Error> {
+        std::fs::create_dir_all(&staged)?;
+        for (from, name) in files {
+            std::fs::copy(from, staged.join(name)).map_err(|e| crate::defender_msg(e, name))?;
+            if !put.contains(name) {
+                put.push(name.clone());
+            }
         }
-        if let Err(e) = std::fs::copy(from, mods.join(name)) {
-            // The new files come out again: with no record, the next try would take them for another
-            // mod's.
-            let new: Vec<String> = put.into_iter().filter(|f| !crate::mods::has(owned, f)).collect();
-            crate::mods::remove(mods, &new);
-            return Err(crate::defender_msg(e, name));
-        }
-    }
-    Ok(put)
+        crate::mods::swap_in(&staged, mods, &put)
+    })();
+    let _ = std::fs::remove_dir_all(&staged);
+    done.map(|_| put)
 }
 
 /// Take a mod out of `mods` again. `loader` None: one this launcher doesn't know, so only its files
@@ -944,6 +981,33 @@ mod tests {
         assert!(!remove(None, &d.join("mods"), &d, 1, &["busy.pak".into()], &[]));
     }
 
+    /// A file on a mod's page, added at `added`.
+    fn page_file(id: u64, added: u64, ok: bool) -> File {
+        File { id, name: format!("file{id}.zip"), size: 1, version: format!("v{id}"), desc: String::new(), added, downloads: 0, ok, why: String::new() }
+    }
+
+    #[test]
+    fn a_record_that_doesnt_say_when_its_file_went_up_shows_no_update() {
+        assert_eq!(newer(0, &[page_file(2, 200, true)]), None);
+    }
+
+    #[test]
+    fn one_newer_file_is_the_update_to_install() {
+        let u = newer(100, &[page_file(1, 100, true), page_file(2, 200, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v2", 2));
+    }
+
+    #[test]
+    fn with_two_newer_files_the_player_picks() {
+        let u = newer(100, &[page_file(2, 200, true), page_file(3, 300, true)]).unwrap();
+        assert_eq!((u.version.as_str(), u.file), ("v3", 0));
+    }
+
+    #[test]
+    fn a_newer_file_that_cant_install_from_here_is_no_update() {
+        assert_eq!(newer(100, &[page_file(2, 200, false)]), None);
+    }
+
     #[test]
     fn a_failed_install_leaves_nothing_and_the_retry_works() {
         let d = tmp("halfway");
@@ -967,7 +1031,7 @@ mod tests {
         std::fs::write(d.join("a.o2r"), b"new").unwrap();
         let files = [(d.join("a.o2r"), "a.o2r".to_string()), (d.join("gone.o2r"), "gone.o2r".to_string())];
         assert!(copy_in(&files, &mods, &["a.o2r".to_string()]).is_err());
-        assert!(mods.join("a.o2r").is_file());
+        assert_eq!(std::fs::read(mods.join("a.o2r")).unwrap(), b"old");
     }
 
     #[test]

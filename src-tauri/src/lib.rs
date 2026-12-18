@@ -10082,8 +10082,8 @@ async fn gb_mod(st: State<'_, App>, mod_id: u64) -> Res<gamebanana::Detail> {
 /// Install one of a GameBanana mod's files.
 #[tauri::command]
 async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64, file_id: u64, variant: Option<String>) -> Res<mods::ModRec> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
     let GameMods { src, install, exe_dir, dir } = game_mods(&st, &id)?;
@@ -10141,6 +10141,7 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, mod_id: u64,
         loader: src.loader.record(),
         icon: d.icon.clone(),
         needed_by: vec![],
+        added: file.added,
     };
     {
         let mut l = st.lib.lock().unwrap();
@@ -10172,6 +10173,48 @@ async fn mod_turn(id: &str) -> tokio::sync::OwnedMutexGuard<()> {
     m.lock_owned().await
 }
 
+/// Why a game's mods can't change right now, or None: while the game runs, installs, updates,
+/// sets up, moves or is uninstalled, its folder is in use or about to change.
+fn mods_blocked(st: &App, id: &str) -> Option<&'static str> {
+    if st.running.lock().unwrap().contains_key(id) {
+        return Some("Close the game first.");
+    }
+    if st.jobs.lock().unwrap().contains_key(id) || setup_busy(id) {
+        return Some("Wait until the game finishes installing or setting up, then try again.");
+    }
+    files_busy(st, id)
+}
+
+/// The installed mods of a game that have a newer version, by `full`. Thunderstore from its list
+/// (kept for an hour); GameBanana from each mod's files (kept for six hours). A store the game no
+/// longer names isn't asked: its mods can't be installed from here anyway.
+#[tauri::command]
+async fn mods_updates(st: State<'_, App>, id: String) -> Res<HashMap<String, mods::Upd>> {
+    let recs = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
+    let mut out = HashMap::new();
+    if recs.is_empty() {
+        return Ok(out);
+    }
+    let GameMods { src, .. } = game_mods(&st, &id)?;
+    let ts: Vec<&mods::ModRec> = recs.iter().filter(|r| !r.full.starts_with("gb:")).collect();
+    let all = if ts.is_empty() || src.community.is_empty() { vec![] } else { mods::list(&st.http, &st.dir, &src.community).await.unwrap_or_default() };
+    for r in ts {
+        let found = all.iter().find(|p| p.full == r.full).and_then(|p| mods::newer(&r.version, p));
+        if let Some(version) = found {
+            out.insert(r.full.clone(), mods::Upd { version, file: 0 });
+        }
+    }
+    let gb = recs.iter().filter(|r| r.added > 0 && src.gamebanana != 0);
+    for r in gb {
+        let Some(mid) = r.full.strip_prefix("gb:").and_then(|x| x.parse::<u64>().ok()) else { continue };
+        let Some(files) = gamebanana::files_for_updates(&st.http, &st.dir, mid).await else { continue };
+        if let Some(u) = gamebanana::newer(r.added, &files) {
+            out.insert(r.full.clone(), u);
+        }
+    }
+    Ok(out)
+}
+
 /// A mod is going in or coming out for this game right now.
 fn mods_busy(id: &str) -> bool {
     MOD_TURNS.get().and_then(|t| t.lock().unwrap().get(id).cloned()).is_some_and(|m| m.try_lock().is_err())
@@ -10190,8 +10233,8 @@ fn mod_rec(st: &App, id: &str, full: &str) -> (Option<mods::ModRec>, Vec<String>
 /// Install a mod (and the mods it needs) from Thunderstore.
 #[tauri::command]
 async fn mod_install(st: State<'_, App>, id: String, full: String) -> Res<Vec<mods::ModRec>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
     let GameMods { src, install, dir, .. } = game_mods(&st, &id)?;
@@ -10232,8 +10275,8 @@ async fn mod_download(http: reqwest::Client, p: mods::Pkg) -> Res<Vec<u8>> {
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.
 #[tauri::command]
 async fn mod_remove(st: State<'_, App>, id: String, full: String) -> Res<Vec<String>> {
-    if st.running.lock().unwrap().contains_key(&id) {
-        return Err(Error::Msg("Close the game first.".into()));
+    if let Some(why) = mods_blocked(&st, &id) {
+        return Err(Error::Msg(why.into()));
     }
     let _turn = mod_turn(&id).await;
     let list = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
@@ -12818,7 +12861,7 @@ pub fn run() {
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
             desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
-            mod_install, mod_remove, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
+            mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
             set_prepare_opts,
             edition_pick,
