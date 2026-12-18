@@ -204,7 +204,7 @@ pub async fn install(app: &AppHandle, st: &App, id: &str, want: Option<String>, 
     // One this phone can't run is never downloaded: Android would turn it down after the whole
     // game came down (an app for a newer Android can't even be read).
     if let Some((sdk, abis)) = phone() {
-        if let Some(why) = catalog::android_needs(&entry, sdk, &abis) {
+        if let Some(why) = catalog::android_needs_of(&entry, &tag, sdk, &abis) {
             crate::trail::note(format!("Install {id} (Android): needs {why}, this phone has Android {} ({})", catalog::android_name(sdk), abis.join(",")));
             return Err(Error::Msg(if why.get("android").is_some() { catalog::ANDROID_TOO_OLD } else { catalog::ANDROID_WRONG_CHIP }.into()));
         }
