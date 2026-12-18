@@ -1526,11 +1526,26 @@ fn open_sessions(saves_dir: &Path) -> Vec<String> {
         .collect()
 }
 
+/// How long a cloud save's download may take.
+const DOWNLOAD_WAIT: std::time::Duration = std::time::Duration::from_secs(300);
+
+/// The time left until `by` (a pack's other game before Play), else `wait`.
+fn left_until(by: Option<std::time::Instant>, wait: std::time::Duration) -> std::time::Duration {
+    by.map_or(wait, |by| by.saturating_duration_since(std::time::Instant::now()))
+}
+
+/// A request that has to be answered by `by`, when there is one. Safe to cut short: it only reads.
+async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<Output = Res<T>>) -> Res<T> {
+    let Some(by) = by else { return f.await };
+    let left = by.saturating_duration_since(std::time::Instant::now());
+    tokio::time::timeout(left, f).await.map_err(|_| Error::Msg("No time was left before Play.".into()))?
+}
+
 /// Gets a cloud copy and puts it in place (what's there now is kept as a local copy first).
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
 /// this cloud save themselves, over whatever is there.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>) -> Res<usize> {
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1540,7 +1555,7 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         .get(&url)
         .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
-        .timeout(std::time::Duration::from_secs(300));
+        .timeout(left_until(by, DOWNLOAD_WAIT));
     let r = crate::net::send(req, &save_url("save-get"), true).await?;
     if r.status().as_u16() != 200 {
         answer(app, r).await?;
@@ -1710,11 +1725,10 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         return Ok(json!({"action": "play"}));
     }
     // A pack's other game waits for the lock only as long as Play waits for it.
-    let wait = clean_by.map_or(BUSY_WAIT, |by| by.saturating_duration_since(std::time::Instant::now()));
-    let _busy = busy_for(wait).await?;
+    let _busy = busy_for(left_until(clean_by, BUSY_WAIT)).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
-    let (list, _) = match cloud_list(&app, &id).await {
+    let (list, _) = match within(clean_by, cloud_list(&app, &id)).await {
         Ok(x) => x,
         Err(Error::Net(_)) => return Ok(json!({"action": "offline"})),
         Err(e) => return Err(e),
@@ -1754,7 +1768,9 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
         // Said only for the game pressed: a pack's other game wasn't asked for.
-        if clean_by.is_none() && first_time_paused(&id) {
+        if clean_by.is_some() {
+            crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: a save place is too big to look through"));
+        } else if first_time_paused(&id) {
             let _ = app.emit("toast", SYNC_PAUSED);
         }
         return Ok(json!({"action": "play"}));
@@ -1794,7 +1810,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
             return Ok(json!({"action": "play"}));
         }
-        let taken = take_cloud(&app, &id, top, Some(&local)).await;
+        let taken = take_cloud(&app, &id, top, Some(&local), clean_by).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -1896,7 +1912,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, Some(&hash)).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, Some(&hash), None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -2363,7 +2379,7 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     if let Some(v) = v {
         let (list, _) = cloud_list(&app, &id).await?;
         let c = list.into_iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
-        return take_cloud(&app, &id, &c, None).await;
+        return take_cloud(&app, &id, &c, None, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -3603,5 +3619,33 @@ mod ultra_tests {
         assert_eq!(ultra_names(&v), vec!["Ana".to_string(), "Bo".to_string()]);
         assert!(ultra_names(&json!({"tiers": {}})).is_empty());
         assert!(ultra_names(&json!(null)).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn without_a_deadline_the_usual_wait_holds() {
+        assert_eq!(left_until(None, DOWNLOAD_WAIT), DOWNLOAD_WAIT);
+    }
+
+    #[test]
+    fn a_passed_deadline_leaves_no_time() {
+        let by = Instant::now() - Duration::from_secs(1);
+        assert_eq!(left_until(Some(by), DOWNLOAD_WAIT), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_request_still_going_at_the_deadline_is_cut_short() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_millis(20);
+        let slow = async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Ok(())
+        };
+        assert!(rt.block_on(within(Some(by), slow)).is_err());
     }
 }
