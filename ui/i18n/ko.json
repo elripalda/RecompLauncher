@@ -1403,6 +1403,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "이 모드에는 mod.ini가 없어서 게임의 모드 로더가 쓸 수 없습니다. 설정 방법은 GameBanana 페이지에 있습니다.",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "이 모드에는 게임이 그대로 읽을 수 있는 것이 없습니다. 설정 방법은 GameBanana 페이지에 있습니다.",
  "This mod unpacks to more than the launcher will put on your disk.": "이 모드는 압축을 풀면 런처가 디스크에 저장할 수 있는 크기를 넘습니다.",
+ "This mod's download has no files in it.": "이 모드의 다운로드에는 파일이 없습니다.",
+ "This mod's folders are nested too deeply to install.": "이 모드는 폴더가 너무 깊이 중첩되어 있어 설치할 수 없습니다.",
  "This month": "이번 달",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "이 게임은 플레이하기 전에 PC에 몇 가지가 필요합니다. 한 번만, 순서대로 하세요:",
  "This plugin is off.": "이 플러그인은 꺼져 있습니다.",

@@ -39,6 +39,8 @@ pub fn source(p: &Profile) -> Option<Source> {
         "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
         "otr" => Loader::Otr,
         "hmm" if ok_name(user) => Loader::Hmm { user: user.into() },
+        // Plain folders have no usual place to go, so the file has to name one.
+        "folder" if named => Loader::Folder,
         _ => return None,
     };
     // What's installed from Thunderstore is .nrm mods.
@@ -63,6 +65,7 @@ pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> O
         Loader::Nrm { data } if data.is_empty() => None,
         Loader::Nrm { data } => Some(mods_dir(install, data)),
         Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
+        Loader::Folder => None,
     }
 }
 
@@ -1374,7 +1377,7 @@ mod tests {
     fn the_folder_the_file_names_comes_first_for_every_loader() {
         let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{install}/user/mods" }] } }));
         let game = std::env::temp_dir().join("rl-a");
-        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }] {
+        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }, Loader::Folder] {
             assert_eq!(folder(&p, &loader, &game, &game.join("bin")).unwrap(), PathBuf::from(format!("{}/user/mods", game.display())));
         }
     }
@@ -1385,6 +1388,19 @@ mod tests {
         assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
         assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
         assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
+        assert_eq!(folder(&p, &Loader::Folder, &game, &game), None);
+    }
+
+    #[test]
+    fn folder_mods_go_in_the_folder_the_file_names() {
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" } }));
+        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 12961, loader: Loader::Folder });
+    }
+
+    #[test]
+    fn folder_mods_need_the_file_to_name_their_folder() {
+        let p = file(serde_json::json!({ "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" } }));
+        assert_eq!(source(&p), None);
     }
 
     #[test]
