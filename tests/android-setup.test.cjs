@@ -15,9 +15,9 @@ function context(os) {
     needsSetup: () => false,
     t: (s) => s, tf: (s) => s, esc: String,
     status: () => 'get', buildWaits: () => false, copyState: () => null, setupStatus: () => null, copyNotNeeded: () => false,
-    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [], systemRows: () => [{ k: 'Windows 10 or newer' }],
+    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [],
   });
-  vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\n${fn('alsoNeedsRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
+  vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
   return c;
 }
 const easy = { id: 'gt3', name: 'GT3 Revisited', origin: 'x360' };
@@ -30,7 +30,6 @@ test('On Android no game is set up by the launcher: the game asks for its own co
   assert.equal(c.turnkey(easy), false);
   // Nothing to check before playing either: no copy to insert, and none of the PC's parts.
   assert.deepEqual(Array.from(c.readyRows(easy)), []);
-  assert.deepEqual(Array.from(c.alsoNeedsRows(easy, {})), []);
   // The core has no profile for any game there, so nothing offers Easy Setup or Game Settings.
   assert.match(profile, /pub fn find\(game_dir: &Path, tag: &str, entry: &Value, build_os: &str\) -> Option<Profile> \{[^}]*if cfg!\(target_os = "android"\) \{\s*return None;/);
 });
@@ -43,7 +42,4 @@ test('On a PC Easy Setup games are still set up by the launcher', () => {
   assert.equal(c.turnkey(easy), true);
   const rows = Array.from(c.readyRows(easy)).map((r) => r.k);
   assert.ok(rows.includes('Your copy of the game'));
-  // What its recomplauncher.json says it needs from the PC is in the System requirements card's Also needs list.
-  assert.ok(!rows.includes('Windows 10 or newer'));
-  assert.deepEqual(Array.from(c.alsoNeedsRows(easy, {})).map((r) => r.k), ['Windows 10 or newer']);
 });

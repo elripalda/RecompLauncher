@@ -3440,11 +3440,6 @@
  "Game A to Z": "Game A sampai Z",
  "Checked by the RecompStore team": "Diperiksa oleh tim RecompStore",
  "Open the VirusTotal report": "Buka laporan VirusTotal",
- "{what} or newer": "{what} atau lebih baru",
- "This PC has {version}": "PC ini punya {version}",
- "This PC has {version}. The game may not start.": "PC ini punya {version}. Gamenya mungkin tidak mau jalan.",
- "Graphics: {api} {version}": "Grafis: {api} {version}",
- "Your graphics card and its driver need to support it": "Kartu grafis dan drivernya harus mendukungnya",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} butuh {what} atau lebih baru, dan PC ini punya {have}. Gamenya mungkin tidak mau jalan.",
  "Safe": "Aman",
  "Safe Update": "Pembaruan aman",
@@ -4203,5 +4198,5 @@
  "Memory": "Memori",
  "{size} free on {drive}": "{size} kosong di {drive}",
  "Not stated by the developer": "Tidak disebutkan oleh pengembang",
- "Also needs": "Juga perlu"
+ "{name} (build {build})": "{name} (build {build})"
 }

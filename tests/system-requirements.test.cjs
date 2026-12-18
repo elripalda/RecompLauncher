@@ -4,11 +4,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../ui', f), 'utf8');
 const app = read('app.js'), tv = read('tv.js'), appCss = read('app.css'), tvCss = read('tv.css');
+const fnOf = (name) => app.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
+const constOf = (name) => app.match(new RegExp(`^const ${name} = [^]*?;$`, 'm'))[0];
 
 // The System requirements card out of app.js, with the core's answer (system_requirements) given
-// as already read. Other calls (install_room) are counted and answered with `room`. `also` stands in
-// for alsoNeedsRows (tested in system-needs.test.cjs), and `cover` keeps what the card passed it.
-function load(answer, room = null, also = []) {
+// as already read. Other calls (install_room) are counted and answered with `room`. The pills' words
+// (pillName, tested in system-needs.test.cjs) come along.
+function load(answer, room = null) {
   const start = app.indexOf('S.sysreq = {};');
   const end = app.indexOf('const parseSize');
   assert.ok(start >= 0 && end > start);
@@ -18,15 +20,13 @@ function load(answer, room = null, also = []) {
   const fmtB = (b) => `${Math.round(b / 1073741824)} GB`;
   const calls = [];
   const invoke = (cmd) => { calls.push(cmd); return Promise.resolve(room); };
-  const seen = {};
-  const alsoNeedsRows = (a, cover) => { seen.cover = cover; return also; };
-  const okMark = (v) => `<i class="mark" data-v="${v}"></i>`;
-  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame', 'alsoNeedsRows', 'okMark',
-    `${app.slice(start, end)} return { sysReqCard, sysReqTable, sysReqCover };`);
+  const names = [constOf('GRAPHICS_NAMES'), constOf('WINDOWS_RELEASES'), fnOf('windowsName'), fnOf('graphicsName'), fnOf('pillName')].join('\n');
+  const fns = new Function('S', 'N_', 't', 'tf', 'esc', 'fmtB', 'osIcon', 'OS_NAME', 'invoke', 'refreshGame',
+    `${names}\n${app.slice(start, end)} return { sysReqCard, sysReqTable };`);
   const out = fns(S, (s) => s, (s) => s, tf, esc, fmtB, () => '', { windows: 'Windows', linux: 'Linux', macos: 'macOS' },
-    invoke, () => {}, alsoNeedsRows, okMark);
+    invoke, () => {});
   S.sysreq['g@'] = answer;
-  return Object.assign(out, { S, calls, seen });
+  return Object.assign(out, { S, calls });
 }
 const line = (key, text) => ({ key, text });
 const pc = { os: 'Windows 11 Pro 23H2', cpu: 'Intel Core i7-12700K', gpu: 'NVIDIA GeForce RTX 3070', ram_gb: 16 };
@@ -141,49 +141,65 @@ test('notes go under the table', () => {
   assert.match(load(r).sysReqCard({ id: 'g' }), /<p class="sr-notes" dir="auto">Tested on a Steam Deck.<\/p><\/div>$/);
 });
 
-// A line from the json's `system` part (systemRows), as alsoNeedsRows gives it.
-const osRow = { k: 'Windows 10 or newer', v: true, d: 'This PC has 10.0.22631', fix: '' };
+// The core's pills (sysneeds::Pill), as LAS on an old PC gives them.
+const pill = (row, what, version, have, level = 'minimum') => ({ row, level, what, version, have });
+const lasOld = {
+  systems: [shared([line('os', 'Windows 10 or 11'), line('cpu', 'Haswell or newer'), line('gpu', 'GTX 900')])], yours: '', pc,
+  pills: [pill('os', 'windows', '10.0.19041', false), pill('gpu', 'vulkan', '1.3', true), pill('gpu', 'd3d12', '12_0', null), pill('cpu', 'avx2', '', false)],
+};
 
-test('a game whose json gives only a system version still has the card, with only the list', () => {
-  const html = load(null, null, [osRow]).sysReqCard({ id: 'g' });
-  assert.match(html, /<h4>Also needs<\/h4>/);
-  assert.doesNotMatch(html, /sr-grid|sr-os/);
+test('a pill goes under its row\'s text in the Minimum column, unmarked', () => {
+  const html = load(lasOld).sysReqCard({ id: 'g' });
+  assert.match(html, /title="Haswell or newer"><span>Haswell or newer<\/span><span class="sr-pills"><span class="sr-pill" dir="auto">AVX2<\/span><\/span><\/span>/);
 });
 
-test('an Also needs row shows its name, what this PC has and its mark', () => {
-  const html = load(null, null, [osRow]).sysReqCard({ id: 'g' });
-  assert.match(html, /<b>Windows 10 or newer<\/b><span>This PC has 10\.0\.22631<\/span><\/div><div class="acts"><i class="mark" data-v="true"><\/i><\/div>/);
+test('under Your PC a pill this PC has gets a tick', () => {
+  const html = load(lasOld).sysReqCard({ id: 'g' });
+  assert.match(html, /<span class="sr-pill ok" dir="auto" title="Yes"><svg[^>]*aria-label="Yes">[^]*?<\/svg>Vulkan 1\.3<\/span>/);
 });
 
-test('the list has only what the json says: no drivers, runtimes or build tools', () => {
-  const fn = app.match(/^function alsoNeedsRows\([^]*?^}/m)[0];
-  assert.match(fn, /return systemRows\(/);
-  assert.doesNotMatch(fn, /vulkan|vcredist|avx2|build_tools|clang|python/);
+test('under Your PC a pill this PC lacks gets a cross, said as Missing', () => {
+  const html = load(lasOld).sysReqCard({ id: 'g' });
+  assert.match(html, /<span class="sr-pill no" dir="auto" title="Missing"><svg[^>]*aria-label="Missing">[^]*?<\/svg>AVX2<\/span>/);
+  assert.match(html, /<span class="sr-pill no"[^>]*><svg[^>]*>[^]*?<\/svg>Windows 10 2004<\/span>/);
 });
 
-test('the list goes under the table and the notes', () => {
-  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', notes: 'Note.', pc: {} };
-  const html = load(r, null, [osRow]).sysReqCard({ id: 'g' });
-  assert.ok(html.indexOf('sr-grid') < html.indexOf('sr-notes'));
-  assert.ok(html.indexOf('sr-notes') < html.indexOf('sr-also'));
+test('under Your PC a pill the launcher cannot tell is grey, with no mark', () => {
+  const html = load(lasOld).sysReqCard({ id: 'g' });
+  assert.match(html, /<span class="sr-pill unk" dir="auto" title="Not sure">Direct3D 12<\/span>/);
 });
 
-test('the list is told what the table already shows', () => {
-  const r = { systems: [shared([line('os', 'Windows 10'), line('gpu', 'Vulkan 1.3 card')])], yours: '', pc: {} };
-  const card = load(r);
-  card.sysReqCard({ id: 'g' });
-  assert.deepEqual({ ...card.seen.cover }, { os: true, gpu: 'Vulkan 1.3 card' });
+test('pills alone give the table their rows and the Minimum column', () => {
+  const r = { systems: [], yours: '', pc: {}, pills: [pill('os', 'windows', '10', true), pill('gpu', 'd3d11', '11_0', null)] };
+  const tb = load(r).sysReqTable(r);
+  assert.deepEqual(tb.rows.map((x) => x.label), ['Operating system', 'Graphics card']);
+  assert.deepEqual(tb.cols.map((c) => c.label), ['Minimum', 'Your PC']);
 });
 
-test('with no table the list is told nothing is covered', () => {
-  const card = load(null, null, [osRow]);
-  card.sysReqCard({ id: 'g' });
-  assert.deepEqual({ ...card.seen.cover }, {});
+test('a row with only a pill gets no dash', () => {
+  const r = { systems: [], yours: '', pc: {}, pills: [pill('gpu', 'd3d11', '11_0', null)] };
+  const html = load(r).sysReqCard({ id: 'g' });
+  assert.doesNotMatch(html, /sr-none/);
+  assert.match(html, /<span class="sr-pill" dir="auto">Direct3D 11<\/span>/);
 });
 
-test('Big Picture lists the same rows under its table', () => {
-  assert.match(tv, /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);
-  assert.match(tv, /<div class="tv-sr-also"><h4>/);
+test('a recommended pill goes in the Recommended column, and Your PC shows it once', () => {
+  const r = { systems: [shared([line('ram', '8 GB')])], yours: '', pc: {}, pills: [pill('cpu', 'avx2', '', true, 'recommended'), pill('cpu', 'avx2', '', true)] };
+  const tb = load(r).sysReqTable(r);
+  const cpu = tb.rows.find((x) => x.label === 'Processor');
+  assert.deepEqual(cpu.pills.map((list) => list.length), [1, 1, 1]);
+  assert.deepEqual(tb.cols.map((c) => c.label), ['Minimum', 'Recommended', 'Your PC']);
+});
+
+test('Big Picture shows the same pills, and no list under its table', () => {
+  assert.match(tv, /sysReqGrid\(tb, 'tv'\)/);
+  assert.match(tvCss, /\.sr-grid\.tv \.sr-pill\.no\{/);
+  assert.doesNotMatch(tv, /tv-sr-also/);
+});
+
+test('a pill\'s marks use the theme\'s colours, light and dark alike', () => {
+  assert.match(appCss, /\.sr-pill\.ok\{color:var\(--ok/);
+  assert.match(appCss, /\.sr-pill\.no\{color:var\(--bad\)/);
 });
 
 test('Big Picture shows the same table', () => {

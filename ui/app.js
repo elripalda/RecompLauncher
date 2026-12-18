@@ -1905,7 +1905,7 @@ const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg 
     : `<span class="mark no" title="${esc(t('Missing'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Missing'))}"><path d="M12 7v6M12 17h.01"/></svg></span>`);
 
 // Before playing: are the game's own files here? Your copy of the game and its other files. What
-// it needs from the PC is under System requirements (alsoNeedsRows).
+// it needs from the PC is in System requirements (sysReqTable).
 // Everything found for a game (its discs, update and extra content), loaded once per scan.
 async function loadCopies(id) {
   S.copyFiles = S.copyFiles || {};
@@ -1983,45 +1983,40 @@ function readyRows(a) {
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   return rows;
 }
-// What the game's own recomplauncher.json says it needs from the PC (`system`: the system's
-// version, glibc and graphics API), for the System requirements card's "Also needs" list. Only
-// what the project wrote: drivers, runtimes and build tools are for its README or setup steps.
-// `cover` is what the card's table already says (sysReqCover), so a line isn't shown twice.
-function alsoNeedsRows(a, cover) {
-  // Android: what a PC build needs says nothing about a phone. Android itself refuses an app the
-  // device can't run.
-  if (S.os === 'android') return [];
-  return systemRows(S.setup[a.id], S.pc || {}, cover);
-}
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
-// What the installed build says it needs from the PC (`system` in its recomplauncher.json). The
-// system's version and glibc are checked (in red when this PC is older; the game still starts);
-// the graphics API is only shown. Nothing when the PC can't tell its own version.
-// `cover` (sysReqCover) is what the System requirements table already shows, so nothing is said
-// twice: the system and glibc lines are left out when the table has an Operating system row and
-// this PC isn't older (the row plus Your PC say it all; a PC that is older still gets its
-// warning, which the table never gives), and a graphics API line is left out when the table's
-// Graphics card row names that API.
-function systemRows(su, pc, cover = {}) {
-  const need = su && su.system;
-  if (!need) return [];
-  const old = (what) => (su.system_old || []).find((o) => o.what === what);
-  const rows = [];
-  const row = (label, have, o) => {
-    if (cover.os && !o) return;
-    rows.push({ k: tf('{what} or newer', { what: label }), v: have ? !o : null,
-      d: o ? tf('This PC has {version}. The game may not start.', { version: o.have }) : have ? tf('This PC has {version}', { version: have }) : '', fix: '' });
-  };
-  const osName = { windows: 'Windows', macos: 'macOS' }[S.os];
-  if (need.version && osName) row(`${osName} ${need.version}`, pc.os_version, old(S.os));
-  if (need.glibc && S.os === 'linux') row(`glibc ${need.glibc}`, pc.glibc, old('glibc'));
-  for (const [api, version] of Object.entries(need.graphics || {})) {
-    const name = GRAPHICS_NAMES[api] || api;
-    if ((cover.gpu || '').toLowerCase().includes(name.toLowerCase())) continue;
-    rows.push({ k: tf('Graphics: {api} {version}', { api: name, version }), v: null, d: t('Your graphics card and its driver need to support it'), fix: '' });
-  }
-  return rows;
+// Windows 10 and 11 by their build numbers, as players know them ("Windows 10 2004").
+const WINDOWS_RELEASES = {
+  10240: '1507', 10586: '1511', 14393: '1607', 15063: '1703', 16299: '1709', 17134: '1803', 17763: '1809', 18362: '1903', 18363: '1909',
+  19041: '2004', 19042: '20H2', 19043: '21H1', 19044: '21H2', 19045: '22H2', 22000: '21H2', 22621: '22H2', 22631: '23H2', 26100: '24H2', 26200: '25H2',
+};
+// A Windows version from recomplauncher.json ("10", "11" or "10.0.19041") as players know it:
+// "Windows 10 2004", or "Windows 10 (build 19041)" for a build that isn't in the list.
+function windowsName(version) {
+  const parts = String(version).split('.');
+  const build = Number(parts[2]);
+  if (!build) return `Windows ${parts[0]}`;
+  const name = `Windows ${build >= 22000 ? 11 : parts[0]}`;
+  const release = WINDOWS_RELEASES[build];
+  return release ? `${name} ${release}` : tf('{name} (build {build})', { name, build });
+}
+// A graphics API and its version as players know them: "Vulkan 1.3", "Direct3D 11" (a feature
+// level that only repeats the API's number, like 11_0, is left out) or "Direct3D 12 (12_1)".
+function graphicsName(api, version) {
+  const name = GRAPHICS_NAMES[api] || api;
+  if (!version) return name;
+  const number = (api.match(/^d3d(\d+)$/) || [])[1];
+  if (!number) return `${name} ${version}`;
+  const repeats = new RegExp(`^${number}([._]0)*$`).test(version);
+  return repeats ? name : `${name} (${version})`;
+}
+// A pill's words (sysneeds::Pill): the system and its version, the graphics API, or the processor
+// feature ("AVX2").
+function pillName(p) {
+  if (p.row === 'cpu') return String(p.what).toUpperCase();
+  if (p.row === 'gpu') return graphicsName(p.what, p.version);
+  if (p.what === 'windows') return windowsName(p.version);
+  return `${p.what === 'macos' ? 'macOS' : p.what} ${p.version}`;
 }
 // Said when the game starts on a PC older than it says it needs (the game page shows it too).
 function systemOldText(name, o) {
@@ -2070,65 +2065,85 @@ function sysRoomOf(id, redraw) {
 // their names), and a column for each level it gives, plus the player's system, processor,
 // graphics card, memory and free space when the launcher knows them. A cell the developer left
 // empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
+// The core's pills (what the build asks for that can be checked: its system's version, graphics
+// API, processor features) go in their row under their level, and again under Your PC with the
+// core's mark for this PC. A pill gives its row and column even with no text.
 function sysReqTable(r, room) {
-  const sys = r.systems.find((s) => s.os === r.yours);
-  if (!sys) return null;
+  const pills = r.pills || [];
+  const sys = r.systems.find((s) => s.os === r.yours) || { minimum: [], recommended: [] };
+  const lines = sys.minimum.concat(sys.recommended);
+  if (!lines.length && !pills.length) return null;
   const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
-  const keys = [...new Set(sys.minimum.concat(sys.recommended).map((l) => l.key))].sort((x, y) => rank(x) - rank(y));
+  const keys = [...new Set(lines.map((l) => l.key).concat(pills.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
   const pc = r.pc || {};
   const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
   const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
-  const textOf = (lines, k) => (lines.find((l) => l.key === k) || {}).text || '';
+  const textOf = (list, k) => (list.find((l) => l.key === k) || {}).text || '';
+  const pillsAt = (level) => (k) => pills.filter((p) => p.row === k && p.level === level);
+  // Under Your PC, each need once, though both levels may ask for it.
+  const yourPills = (k) => pills.filter((p, i) => p.row === k && pills.findIndex((q) => q.what === p.what && q.version === p.version) === i);
   const cols = [
-    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), on: sys.minimum.length > 0 },
-    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), on: sys.recommended.length > 0 },
-    { label: t('Your PC'), cell: (k) => yours[k] || '', on: Object.values(yours).some(Boolean), you: true },
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
+    { label: t('Your PC'), cell: (k) => yours[k] || '', pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
   ].filter((c) => c.on);
-  const rows = keys.map((k) => ({ label: SYSREQ_LABELS[k] ? t(SYSREQ_LABELS[k]) : k, cells: cols.map((c) => c.cell(k)) }));
+  const rows = keys.map((k) => ({
+    label: SYSREQ_LABELS[k] ? t(SYSREQ_LABELS[k]) : k,
+    cells: cols.map((c) => c.cell(k)),
+    pills: cols.map((c) => c.pills(k)),
+  }));
   return { sys, cols, rows };
+}
+// One pill: its words, and under Your PC its mark (a tick when this PC has it, a cross when it
+// doesn't, none in grey when the launcher can't tell). The mark carries its words for a screen
+// reader.
+const PILL_TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
+const PILL_CROSS = '<path d="M7 7l10 10M17 7 7 17"/>';
+function pillHtml(p, you) {
+  const name = esc(pillName(p));
+  if (!you) return `<span class="sr-pill" dir="auto">${name}</span>`;
+  if (p.have === null || p.have === undefined) return `<span class="sr-pill unk" dir="auto" title="${esc(t('Not sure'))}">${name}</span>`;
+  const word = esc(p.have ? t('Yes') : t('Missing'));
+  const mark = `<svg class="sr-pm" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${word}">${p.have ? PILL_TICK : PILL_CROSS}</svg>`;
+  return `<span class="sr-pill ${p.have ? 'ok' : 'no'}" dir="auto" title="${word}">${mark}${name}</span>`;
 }
 // The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
 // (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
 // last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
-// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum".
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum". Pills go
+// under a cell's text.
 function sysReqGrid(tb, cls) {
   if (!tb) return '';
   const youCls = (c) => (c.you ? ' you' : '');
   const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
   const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
-  const cell = (v, c, end) => {
-    if (!v && !c.you) return notStated(end);
-    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}><span>${esc(v)}</span></span>`;
+  const cell = (v, c, end, pills) => {
+    if (!v && !pills.length && !c.you) return notStated(end);
+    const text = v || !pills.length ? `<span>${esc(v)}</span>` : '';
+    const pillRow = pills.length ? `<span class="sr-pills">${pills.map((p) => pillHtml(p, c.you)).join('')}</span>` : '';
+    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}>${text}${pillRow}</span>`;
   };
   const body = tb.rows.map((row, ri) => {
     const end = ri === tb.rows.length - 1 ? ' end' : '';
-    return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${row.cells.map((v, i) => cell(v, tb.cols[i], end)).join('')}`;
+    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.pills[i] || [])).join('');
+    return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${cells}`;
   }).join('');
   return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
 }
-// What the table already shows, for systemRows not to say it twice: whether it has an Operating
-// system row, and the text of its Graphics card row.
-function sysReqCover(tb) {
-  if (!tb) return {};
-  const lines = tb.sys.minimum.concat(tb.sys.recommended);
-  return { os: lines.some((l) => l.key === 'os'), gpu: lines.filter((l) => l.key === 'gpu').map((l) => l.text).join(' ') };
-}
-// One row of Ready to Play or of Also needs: its name and state, and its button while it's missing.
+// One row of Ready to Play: its name and state, and its button while it's missing.
 const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
-// The desktop game page's card, above Reviews: the table for this player's system, the project's
-// notes, and what its recomplauncher.json says it needs from the PC (alsoNeedsRows). Shown when it
-// has the table or the list, so a game whose file gives only `system.windows.version` still has it.
+// The desktop game page's card, above Reviews: the table for this player's system and the
+// project's notes. Only what its recomplauncher.json says; nothing when it says nothing for this
+// player's system.
 function sysReqCard(a) {
   const redraw = () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); };
   const r = sysReqOf(a.id, redraw);
-  const tb = r ? sysReqTable(r, sysRoomOf(a.id, redraw)) : null;
-  const also = alsoNeedsRows(a, sysReqCover(tb));
-  const notesText = r ? r.notes : '';
-  if (!tb && !notesText && !also.length) return '';
+  if (!r) return '';
+  const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
+  if (!tb && !r.notes) return '';
   const forOs = tb && r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
-  const notes = notesText ? `<p class="sr-notes" dir="auto">${esc(notesText)}</p>` : '';
-  const list = also.length ? `<div class="sr-also"><h4>${esc(t('Also needs'))}</h4>${also.map(checkRow).join('')}</div>` : '';
-  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}${list}</div>`;
+  const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
+  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}</div>`;
 }
 const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|GB)/i); return m ? parseFloat(m[1]) * { KB: 1024, MB: 1048576, GB: 1073741824 }[m[2].toUpperCase()] : 0; };
 

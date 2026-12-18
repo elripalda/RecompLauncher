@@ -3440,11 +3440,6 @@
  "Game A to Z": "Gioco dalla A alla Z",
  "Checked by the RecompStore team": "Controllato dal team di RecompStore",
  "Open the VirusTotal report": "Apri il report di VirusTotal",
- "{what} or newer": "{what} o successivo",
- "This PC has {version}": "Questo PC ha {version}",
- "This PC has {version}. The game may not start.": "Questo PC ha {version}. Il gioco potrebbe non avviarsi.",
- "Graphics: {api} {version}": "Grafica: {api} {version}",
- "Your graphics card and its driver need to support it": "La scheda grafica e il suo driver devono supportarlo",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} richiede {what} o successivo, e questo PC ha {have}. Potrebbe non avviarsi.",
  "Safe": "Sicuro",
  "Safe Update": "Aggiornamento sicuro",
@@ -4203,5 +4198,5 @@
  "Memory": "Memoria",
  "{size} free on {drive}": "{size} liberi su {drive}",
  "Not stated by the developer": "Non indicato dallo sviluppatore",
- "Also needs": "Serve anche"
+ "{name} (build {build})": "{name} (build {build})"
 }

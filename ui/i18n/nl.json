@@ -3440,11 +3440,6 @@
  "Game A to Z": "Spel A tot Z",
  "Checked by the RecompStore team": "Gecontroleerd door het RecompStore-team",
  "Open the VirusTotal report": "VirusTotal-rapport openen",
- "{what} or newer": "{what} of nieuwer",
- "This PC has {version}": "Deze pc heeft {version}",
- "This PC has {version}. The game may not start.": "Deze pc heeft {version}. Het spel start misschien niet.",
- "Graphics: {api} {version}": "Graphics: {api} {version}",
- "Your graphics card and its driver need to support it": "Je videokaart en de driver ervan moeten het ondersteunen",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} heeft {what} of nieuwer nodig, en deze pc heeft {have}. Het start misschien niet.",
  "Safe": "Veilig",
  "Safe Update": "Veilige update",
@@ -4203,5 +4198,5 @@
  "Memory": "Geheugen",
  "{size} free on {drive}": "{size} vrij op {drive}",
  "Not stated by the developer": "Niet opgegeven door de ontwikkelaar",
- "Also needs": "Heeft ook nodig"
+ "{name} (build {build})": "{name} (build {build})"
 }

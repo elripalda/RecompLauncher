@@ -1014,7 +1014,6 @@
  "Graded color, fine grain and a soft vignette.": "Διαβαθμισμένο χρώμα, λεπτός κόκκος και απαλό βινιετάρισμα.",
  "Graphics Mode": "Λειτουργία γραφικών",
  "Graphics Mode changes the next time the launcher opens.": "Η Λειτουργία γραφικών αλλάζει την επόμενη φορά που θα ανοίξει ο launcher.",
- "Graphics: {api} {version}": "Γραφικά: {api} {version}",
  "Great": "Τέλειο",
  "Great on Deck": "Τέλειο στο Deck",
  "Great on Deck: Steam Deck players say it plays great": "Τέλειο στο Deck: οι παίκτες του Steam Deck λένε ότι παίζει τέλεια",
@@ -3022,8 +3021,6 @@
  "This PC and the cloud both changed since they last synced. Press Play, or Sync Now in its Saves tab, to pick the one to keep; the other stays as a backup on this PC.": "Αυτός ο υπολογιστής και το cloud άλλαξαν και τα δύο από τον τελευταίο συγχρονισμό. Πάτα Παίξε, ή Συγχρονισμός τώρα στην καρτέλα Αποθηκεύσεις, για να διαλέξεις ποια θα κρατήσεις· η άλλη μένει ως αντίγραφο ασφαλείας σε αυτόν τον υπολογιστή.",
  "This PC and the cloud have the same save.": "Αυτός ο υπολογιστής και το cloud έχουν την ίδια αποθήκευση.",
  "This PC has two graphics cards, and it may have started on the slower one. Use the Faster Graphics Card and Windows starts it on the faster one; if it still won't start, update your graphics drivers.": "Αυτός ο υπολογιστής έχει δύο κάρτες γραφικών και ίσως το ξεκίνησε στην πιο αργή. Πάτα «Χρήση της ταχύτερης κάρτας γραφικών» και τα Windows θα το ξεκινούν στην πιο γρήγορη· αν και πάλι δεν ξεκινά, ενημέρωσε τους drivers της κάρτας γραφικών σου.",
- "This PC has {version}": "Αυτός ο υπολογιστής έχει {version}",
- "This PC has {version}. The game may not start.": "Αυτός ο υπολογιστής έχει {version}. Το παιχνίδι μπορεί να μην ξεκινήσει.",
  "This PC is a handheld, so the launcher keeps out of the way while you play. Change it here.": "Αυτός ο υπολογιστής είναι φορητή κονσόλα, οπότε ο launcher φεύγει από τη μέση όσο παίζεις. Άλλαξέ το εδώ.",
  "This PC's Name": "Όνομα αυτού του υπολογιστή",
  "This Phone's Name": "Όνομα αυτού του κινητού",
@@ -3563,7 +3560,6 @@
  "Your games show up here once you install one.": "Τα παιχνίδια σου εμφανίζονται εδώ μόλις εγκαταστήσεις ένα.",
  "Your games take {size}": "Τα παιχνίδια σου πιάνουν {size}",
  "Your games' art in 4K when nothing's been pressed for a while": "Οι εικόνες των παιχνιδιών σου σε 4K όταν δεν έχει πατηθεί τίποτα για λίγο",
- "Your graphics card and its driver need to support it": "Η κάρτα γραφικών σου και ο driver της πρέπει να το υποστηρίζουν",
  "Your graphics card or its driver can't run it: it needs DirectX 12 or Vulkan. Update your graphics driver from NVIDIA, AMD or Intel, then play again.": "Η κάρτα γραφικών σου ή ο driver της δεν μπορεί να το τρέξει: χρειάζεται DirectX 12 ή Vulkan. Ενημέρωσε τον driver γραφικών από την NVIDIA, την AMD ή την Intel και μετά παίξε ξανά.",
  "Your graphics card ran out of memory for it. Close other games and apps using it, lower its resolution in Game settings, then play again.": "Η κάρτα γραφικών σου έμεινε χωρίς μνήμη γι' αυτό. Κλείσε άλλα παιχνίδια και εφαρμογές που τη χρησιμοποιούν, χαμήλωσε την ανάλυσή του στις Ρυθμίσεις παιχνιδιού και μετά παίξε ξανά.",
  "Your graphics driver couldn't start OpenGL for it. Switch {setting} in its Game settings, or update your graphics driver, then play again.": "Ο driver γραφικών σου δεν μπόρεσε να ξεκινήσει το OpenGL γι' αυτό. Άλλαξε το {setting} στις Ρυθμίσεις παιχνιδιού του ή ενημέρωσε τον driver γραφικών σου και μετά παίξε ξανά.",
@@ -3913,7 +3909,6 @@
  "Wait until the game finishes installing or setting up, then try again.": "Περίμενε να ολοκληρωθεί η εγκατάσταση ή η ρύθμιση του παιχνιδιού και δοκίμασε ξανά.",
  "{name} is there because another mod needs it. A newer version can break that mod if it needs this one. Update anyway?": "Το {name} υπάρχει επειδή το χρειάζεται ένα άλλο mod. Μια νεότερη έκδοση μπορεί να χαλάσει εκείνο το mod αν χρειάζεται αυτήν. Ενημέρωση παρ' όλα αυτά;",
  "{v}: no reviews yet": "{v}: καμία κριτική ακόμα",
- "{what} or newer": "{what} ή νεότερο",
  "{what}. Open Downloads.": "{what}. Άνοιξε τις Λήψεις.",
  "{who} ships their own setup file. Ask them to sign up as a developer and verify, so their name gets the tick.": "Ο developer {who} δίνει δικό του αρχείο ρύθμισης. Ζήτα του να εγγραφεί ως developer και να επαληθευτεί, ώστε το όνομά του να πάρει το τικ.",
  "{who}'s repo has a setup file, but their releases don't include it yet. Ask them to add it to their next release, and to sign up as a developer and verify.": "Το repo του {who} έχει αρχείο ρύθμισης, αλλά τα releases του δεν το περιέχουν ακόμα. Ζήτα του να το προσθέσει στο επόμενο release και να εγγραφεί ως developer και να επαληθευτεί.",
@@ -3952,5 +3947,5 @@
  "Memory": "Μνήμη",
  "{size} free on {drive}": "{size} ελεύθερα στο {drive}",
  "Not stated by the developer": "Δεν το αναφέρει ο δημιουργός",
- "Also needs": "Χρειάζεται επίσης"
+ "{name} (build {build})": "{name} (δομή {build})"
 }

@@ -3440,11 +3440,6 @@
  "Game A to Z": "按游戏名称排序",
  "Checked by the RecompStore team": "已由 RecompStore 团队检查",
  "Open the VirusTotal report": "打开 VirusTotal 报告",
- "{what} or newer": "{what} 或更高版本",
- "This PC has {version}": "此电脑为 {version}",
- "This PC has {version}. The game may not start.": "此电脑为 {version}，游戏可能无法启动。",
- "Graphics: {api} {version}": "图形：{api} {version}",
- "Your graphics card and its driver need to support it": "需要显卡及其驱动支持",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} 需要 {what} 或更高版本，而此电脑为 {have}，可能无法启动。",
  "Safe": "安全",
  "Safe Update": "安全的更新",
@@ -4203,5 +4198,5 @@
  "Memory": "内存",
  "{size} free on {drive}": "{drive} 上可用 {size}",
  "Not stated by the developer": "开发者未注明",
- "Also needs": "另外需要"
+ "{name} (build {build})": "{name}（内部版本 {build}）"
 }

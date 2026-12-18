@@ -3429,11 +3429,6 @@
  "Game A to Z": "Juego de la A a la Z",
  "Checked by the RecompStore team": "Revisado por el equipo de RecompStore",
  "Open the VirusTotal report": "Abrir el informe de VirusTotal",
- "{what} or newer": "{what} o posterior",
- "This PC has {version}": "Esta PC tiene {version}",
- "This PC has {version}. The game may not start.": "Esta PC tiene {version}. Es posible que el juego no inicie.",
- "Graphics: {api} {version}": "Gráficos: {api} {version}",
- "Your graphics card and its driver need to support it": "Tu tarjeta de video y su controlador tienen que admitirlo",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} necesita {what} o posterior, y esta PC tiene {have}. Es posible que no inicie.",
  "Safe": "Seguro",
  "Safe Update": "Actualización segura",
@@ -4184,5 +4179,6 @@
  "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Pasa el mouse por encima, o ve al juego, para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
  "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Una línea bajo el nombre de cada juego con su consola. Ve a un juego para ver cada edición, versión o juego de un pack. Desactivado mientras \"Etiquetas de Consola en las Portadas\" está activado.",
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} se detuvo con el código {code} antes de que empezara el juego. Está en las opciones de inicio de este juego: revísalas o quítalo de ahí para jugar sin él.",
- "Graphics card": "Tarjeta de video"
+ "Graphics card": "Tarjeta de video",
+ "{name} (build {build})": "{name} (compilación {build})"
 }

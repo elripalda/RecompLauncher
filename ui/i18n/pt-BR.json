@@ -3437,11 +3437,6 @@
  "Game A to Z": "Jogo de A a Z",
  "Checked by the RecompStore team": "Verificado pela equipe da RecompStore",
  "Open the VirusTotal report": "Abrir o relatório do VirusTotal",
- "{what} or newer": "{what} ou mais recente",
- "This PC has {version}": "Este PC tem {version}",
- "This PC has {version}. The game may not start.": "Este PC tem {version}. O jogo pode não abrir.",
- "Graphics: {api} {version}": "Gráficos: {api} {version}",
- "Your graphics card and its driver need to support it": "Sua placa de vídeo e o driver dela precisam ter suporte",
  "{name} needs {what} or newer, and this PC has {have}. It may not start.": "{name} precisa de {what} ou mais recente, e este PC tem {have}. Ele pode não abrir.",
  "Safe": "Seguro",
  "Safe Update": "Atualização segura",
@@ -4197,5 +4192,6 @@
  "{wrapper} stopped with code {code} before the game started. It's set in this game's launch options: check them, or remove it there to play without it.": "{wrapper} parou com o código {code} antes de o jogo começar. Ele está nas opções de inicialização deste jogo: confira-as ou remova-o de lá para jogar sem ele.",
  "Operating system": "Sistema operacional",
  "Graphics card": "Placa de vídeo",
- "Not stated by the developer": "Não informado pelo desenvolvedor"
+ "Not stated by the developer": "Não informado pelo desenvolvedor",
+ "{name} (build {build})": "{name} (compilação {build})"
 }

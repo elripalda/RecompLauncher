@@ -2220,20 +2220,16 @@
   }
 
   // System requirements, as on the desktop page (sysReqTable in app.js): a block under About with
-  // the lines for this player's system only, and what it also needs from the PC. Nothing when it
-  // has neither.
+  // the lines and pills for this player's system only. Nothing for a game that gives nothing for it.
   function tvSysReq(a) {
     const redraw = () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true);
     const r = sysReqOf(a.id, redraw);
-    const tb = r ? sysReqTable(r, sysRoomOf(a.id, redraw)) : null;
-    // What it also needs from the PC, from its recomplauncher.json, as the desktop card lists it (alsoNeedsRows).
-    const also = alsoNeedsRows(a, sysReqCover(tb));
-    const notesText = r ? r.notes : '';
-    if (!tb && !notesText && !also.length) return '';
+    if (!r) return '';
+    const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
+    if (!tb && !r.notes) return '';
     const forOs = tb && r.yours ? `<span class="tv-sr-os">${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
-    const notes = notesText ? `<p class="tv-sr-notes" dir="auto">${esc(notesText)}</p>` : '';
-    const list = also.length ? `<div class="tv-sr-also"><h4>${esc(t('Also needs'))}</h4><dl>${also.map((x) => `<div><dt>${esc(x.k)}<small>${esc(x.d || '')}</small></dt><dd>${okMark(x.v)}</dd></div>`).join('')}</dl></div>` : '';
-    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3><div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}${notes}${list}</div></section>`;
+    const notes = r.notes ? `<p class="tv-sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
+    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3><div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}${notes}</div></section>`;
   }
 
   function pageGame(id) {

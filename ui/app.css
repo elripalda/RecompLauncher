@@ -3697,11 +3697,17 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
 .sr-v{font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}
 .sr-v>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
 .sr-v.sr-none{color:var(--dim);font-weight:400;opacity:.65}
+/* Pills: what the build asks for that can be checked, under a cell's text. Under Your PC each is
+   marked: green with a tick when this PC has it, red with a cross when it doesn't, grey when the
+   launcher can't tell. */
+.sr-v>.sr-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;-webkit-line-clamp:none;overflow:visible;white-space:normal}
+.sr-v>.sr-pills:first-child{margin-top:0}
+.sr-pill{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;line-height:1.35;color:var(--ink);background:var(--fill2);border:1px solid var(--line2)}
+.sr-pill.ok{color:var(--ok,#3ee08f);border-color:currentColor}
+.sr-pill.no{color:var(--bad);border-color:currentColor}
+.sr-pill.unk{color:var(--dim)}
+.sr-pm{flex:none}
 .sr-grid>.you{background:color-mix(in srgb,var(--cyan) 8%,transparent);border-top-color:color-mix(in srgb,var(--cyan) 16%,transparent)}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}
 .sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
-/* Also needs: what the game's recomplauncher.json says it needs from the PC (`system`), under the table. */
-.sr-also{margin-top:18px}
-.sr-also h4{margin:0;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
-.sr-also h4+.set-row{padding-top:10px}
