@@ -1161,19 +1161,20 @@ alone.
 
 Names the mod stores your game has a page on. Its page in the launcher then gets a Mods tab: it
 lists the most popular mods, installs them with a click and takes them out again. Thunderstore and
-GameBanana are supported, and you can name one or both.
+GameBanana are supported, and you can name one or both in `stores`.
 
 ```json
 "mods": {
-  "thunderstore": "your-community",
-  "gamebanana": 12345,
+  "stores": { "thunderstore": "your-community", "gamebanana": 12345 },
   "loader": "nrm",
   "data": "YourRecomp"
 }
 ```
 
-- `thunderstore`: your community on thunderstore.io. It's for games that read `.nrm` mods.
-- `gamebanana`: your game's id from its GameBanana address. It needs `loader`.
+- `stores`: each store your game has a page on, by its name. The launcher skips names it doesn't
+  know.
+  - `thunderstore`: your community on thunderstore.io. It's for games that read `.nrm` mods.
+  - `gamebanana`: your game's id from its GameBanana address. It needs `loader`.
 - `loader`: how your game reads mods, and where they go:
   - `nrm`: `.nrm` files in the `mods` folder of your data folder, which `data` names (in
     `AppData\Local` on Windows, `~/.config` on Linux), or in the game's own `mods` folder when
@@ -1188,10 +1189,10 @@ them there for every loader. `nrm` then needs no `data`, unless every folder you
 
 ```json
 "folders": { "mods": [{ "path": "{data}/mods" }] },
-"mods": { "gamebanana": 12345, "loader": "nrm" }
+"mods": { "stores": { "gamebanana": 12345 }, "loader": "nrm" }
 ```
 
-Without a store in `mods` there's no Mods tab. A mods folder can still have its own button: see the
+Without a store in `stores` there's no Mods tab. A mods folder can still have its own button: see the
 next section. When a release of yours drops a store, players can still take out the mods they
 installed from it.
 

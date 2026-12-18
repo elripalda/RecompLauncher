@@ -3654,7 +3654,7 @@ mod tests {
     /// the game starts, and asks for its own files, as it does without a profile.
     #[test]
     fn our_profile_can_have_only_mods() {
-        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "gamebanana": 5, "loader": "otr" } } } });
+        let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
         let p = find(Path::new(""), "v2", &e).unwrap();
         assert_eq!(p.origin, Origin::Ours);
         assert!(p.start.is_none() && p.inputs.is_empty());
@@ -3665,14 +3665,14 @@ mod tests {
     #[test]
     fn mods_are_read_from_the_folders_own_file() {
         let d = tmp("mods-folder");
-        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"gamebanana":5,"loader":"otr"}}"#).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"mods":{"loader":"otr","stores":{"gamebanana":5}}}"#).unwrap();
         assert_eq!(crate::mods::source(&find(&d, "v1", &Value::Null).unwrap()).unwrap().gamebanana, 5);
     }
 
     #[test]
     fn mods_are_read_from_the_catalogs_copy_of_the_release() {
         let mut e = release_entry();
-        e["launcher"]["mods"] = serde_json::json!({ "gamebanana": 5, "loader": "otr" });
+        e["launcher"]["mods"] = serde_json::json!({ "loader": "otr", "stores": { "gamebanana": 5 } });
         assert_eq!(crate::mods::source(&find(Path::new(""), "", &e).unwrap()).unwrap().gamebanana, 5);
     }
 

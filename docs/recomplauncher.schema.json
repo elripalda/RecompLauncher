@@ -888,22 +888,28 @@
     },
     "mods": {
       "type": "object",
-      "description": "Where players get mods for your game, for the Mods tab on its page: your Thunderstore community, your GameBanana page or both. Mods go in folders.mods when you name that folder, else where 'loader' says.",
+      "description": "Where players get mods for your game, for the Mods tab on its page: the stores in 'stores', and how your game reads mods. Mods go in folders.mods when you name that folder, else where 'loader' says.",
       "properties": {
-        "thunderstore": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9._-]+$",
-          "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data', or a folder in folders.mods without 'if'."
+        "stores": {
+          "type": "object",
+          "description": "The mod stores your game has a page on, by name. This launcher reads thunderstore and gamebanana, and skips names it doesn't know.",
+          "properties": {
+            "thunderstore": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9._-]+$",
+              "description": "Your Thunderstore community, as in thunderstore.io/c/<community>. For .nrm mods only. Needs 'data', or a folder in folders.mods without 'if'."
+            },
+            "gamebanana": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
+            }
+          }
         },
         "data": {
           "type": "string",
           "pattern": "^[A-Za-z0-9._ -]+$",
           "description": "For nrm: your data folder's name (in AppData\\Local on Windows, ~/.config on Linux). Mods go in its mods folder, or in the game's own mods folder when portable.txt is there. Not needed when folders.mods has a folder without 'if'."
-        },
-        "gamebanana": {
-          "type": "integer",
-          "minimum": 1,
-          "description": "Your game's id on GameBanana, as in gamebanana.com/games/<id>. Needs 'loader'."
         },
         "loader": {
           "enum": [

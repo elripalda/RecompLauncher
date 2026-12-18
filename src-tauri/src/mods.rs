@@ -44,8 +44,10 @@ pub fn source(p: &Profile) -> Option<Source> {
     };
     // What's installed from Thunderstore is .nrm mods.
     let takes_nrm = matches!(loader, Loader::Nrm { .. });
-    let community = Some(s("thunderstore")).filter(|c| takes_nrm && ok_name(c)).unwrap_or("").to_string();
-    let gamebanana = m.get("gamebanana").and_then(Value::as_u64).filter(|_| !s("loader").is_empty()).unwrap_or(0);
+    // The stores sit in their own `stores`, by name: a new store never shares a key with a setting.
+    let store = |k: &str| m.get("stores").and_then(|st| st.get(k));
+    let community = store("thunderstore").and_then(Value::as_str).filter(|c| takes_nrm && ok_name(c)).unwrap_or("").to_string();
+    let gamebanana = store("gamebanana").and_then(Value::as_u64).filter(|_| !s("loader").is_empty()).unwrap_or(0);
     if community.is_empty() && gamebanana == 0 {
         return None;
     }
@@ -664,7 +666,7 @@ mod tests {
 
     #[test]
     fn the_games_file_names_its_mod_stores() {
-        let p = file(serde_json::json!({ "mods": { "thunderstore": "dk64-recompiled", "data": "DK64Recompiled", "gamebanana": 12, "loader": "nrm" } }));
+        let p = file(serde_json::json!({ "mods": { "data": "DK64Recompiled", "loader": "nrm", "stores": { "thunderstore": "dk64-recompiled", "gamebanana": 12 } } }));
         let s = source(&p).unwrap();
         assert_eq!((s.community.as_str(), s.gamebanana), ("dk64-recompiled", 12));
         assert_eq!(s.loader, Loader::Nrm { data: "DK64Recompiled".into() });
@@ -672,40 +674,52 @@ mod tests {
 
     #[test]
     fn a_file_without_a_mod_store_has_no_source() {
-        for mods in [serde_json::json!({}), serde_json::json!({ "loader": "otr" }), serde_json::json!({ "thunderstore": "x" })] {
+        for mods in [serde_json::json!({}), serde_json::json!({ "loader": "otr" }), serde_json::json!({ "stores": { "thunderstore": "x" } })] {
             assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
         }
         assert_eq!(source(&Profile::default()), None);
     }
 
     #[test]
+    fn stores_named_beside_the_settings_arent_read() {
+        let p = file(serde_json::json!({ "mods": { "loader": "hmm", "user": "NSMBU", "gamebanana": 6391 } }));
+        assert_eq!(source(&p), None);
+    }
+
+    #[test]
+    fn a_store_this_launcher_doesnt_know_leaves_the_others() {
+        let p = file(serde_json::json!({ "mods": { "loader": "otr", "stores": { "modio": "x", "gamebanana": 5 } } }));
+        assert_eq!(source(&p).unwrap().gamebanana, 5);
+    }
+
+    #[test]
     fn thunderstore_is_only_for_nrm_mods() {
-        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "gamebanana": 5, "loader": "otr" } }));
+        let p = file(serde_json::json!({ "mods": { "loader": "otr", "stores": { "thunderstore": "x", "gamebanana": 5 } } }));
         assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 5, loader: Loader::Otr });
     }
 
     #[test]
     fn thunderstore_needs_no_loader() {
-        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "data": "Y" } }));
+        let p = file(serde_json::json!({ "mods": { "data": "Y", "stores": { "thunderstore": "x" } } }));
         assert_eq!(source(&p).unwrap().community, "x");
     }
 
     #[test]
     fn a_loader_that_cant_be_read_isnt_taken_for_nrm() {
-        let p = file(serde_json::json!({ "mods": { "thunderstore": "x", "data": "Y", "loader": { "kind": "otr" } } }));
+        let p = file(serde_json::json!({ "mods": { "data": "Y", "loader": { "kind": "otr" }, "stores": { "thunderstore": "x" } } }));
         assert_eq!(source(&p), None);
     }
 
     #[test]
     fn names_that_leave_their_folder_are_refused() {
-        for mods in [serde_json::json!({ "thunderstore": "x", "data": "../y" }), serde_json::json!({ "gamebanana": 5, "loader": "hmm", "user": "../y" })] {
+        for mods in [serde_json::json!({ "data": "../y", "stores": { "thunderstore": "x" } }), serde_json::json!({ "loader": "hmm", "user": "../y", "stores": { "gamebanana": 5 } })] {
             assert_eq!(source(&file(serde_json::json!({ "mods": mods.clone() }))), None, "{mods}");
         }
     }
 
     #[test]
     fn a_mistake_in_mods_costs_only_the_mods() {
-        for mods in [serde_json::json!("nope"), serde_json::json!([1]), serde_json::json!({ "gamebanana": "5", "loader": ["otr"] }), serde_json::json!({ "gamebanana": 5, "loader": "newer" })] {
+        for mods in [serde_json::json!("nope"), serde_json::json!([1]), serde_json::json!({ "loader": ["otr"], "stores": { "gamebanana": "5" } }), serde_json::json!({ "loader": "newer", "stores": { "gamebanana": 5 } })] {
             let p = file(serde_json::json!({ "start": { "program": ["Game.exe"] }, "game": {}, "mods": mods.clone() }));
             assert!(p.easy_setup(), "{mods}");
             assert_eq!(source(&p), None, "{mods}");
@@ -731,14 +745,14 @@ mod tests {
 
     #[test]
     fn nrm_needs_no_data_folder_when_the_file_names_the_mods_folder() {
-        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "thunderstore": "x" } }));
+        let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "thunderstore": "x" } } }));
         assert_eq!(source(&p).unwrap().loader, Loader::Nrm { data: String::new() });
     }
 
     #[test]
     fn a_mods_folder_that_may_not_be_there_yet_doesnt_replace_data() {
         let maybe = serde_json::json!({ "path": "{data}/mods", "if": "{data}" });
-        let with = |places: serde_json::Value| file(serde_json::json!({ "folders": { "mods": places }, "mods": { "thunderstore": "x" } }));
+        let with = |places: serde_json::Value| file(serde_json::json!({ "folders": { "mods": places }, "mods": { "stores": { "thunderstore": "x" } } }));
         assert_eq!(source(&with(serde_json::json!([maybe.clone()]))), None);
         assert!(source(&with(serde_json::json!([maybe, { "path": "{install}/mods" }]))).is_some());
     }
