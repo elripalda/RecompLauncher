@@ -18,7 +18,7 @@ function state(over = {}) {
   return {
     mods: { g: { installed: [cool, lib] } },
     modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 }, 'B-Lib': { version: '2.1.0', file: 0 } } },
-    running: new Set(), jobs: {}, setupJobs: {},
+    running: new Set(), jobs: {}, setupJobs: {}, uninstalling: new Set(),
     ...over,
   };
 }
@@ -27,7 +27,7 @@ function state(over = {}) {
 async function update(full, { S = state(), answer = true, install = async () => [{ ...cool, version: '1.1.0' }] } = {}) {
   const did = { asked: 0, invoked: [], toasts: [], failed: [], gb: [], opened: [], updChecks: 0 };
   const stubs = {
-    S, modBusy: {}, window: {}, tf, t: (s) => s, render() {}, inTV: () => false, gbChoose: () => null,
+    S, modBusy: {}, modWork: {}, window: {}, tf, t: (s) => s, render() {}, inTV: () => false, gbChoose: () => null,
     parentId: (id) => id, loadMods: async () => {},
     loadModUpdates: async () => { did.updChecks++; },
     okToUpdateNeeded: async () => { did.asked++; return answer; },
@@ -37,7 +37,7 @@ async function update(full, { S = state(), answer = true, install = async () => 
     gbInstallFile: async (...a) => { did.gb.push(a); },
     gbOpen: (...a) => { did.opened.push(a); },
   };
-  const src = `${fn('modsBlocked')}; ${fn('modsBusyHere')}; ${fn('updateMod')}; return updateMod;`;
+  const src = `${fn('modsBlocked')}; ${fn('modsBusyHere')}; ${line('modWorkStart')}; ${line('modWorkEnd')}; ${fn('updateMod')}; return updateMod;`;
   const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   await run('g', full);
   return did;
@@ -45,7 +45,7 @@ async function update(full, { S = state(), answer = true, install = async () => 
 
 test('updating a mod the player picked installs it and says the new version', async () => {
   const did = await update('A-Cool');
-  assert.deepEqual(did.invoked, [['mod_install', { id: 'g', full: 'A-Cool' }]]);
+  assert.deepEqual(did.invoked, [['mod_install', { id: 'g', full: 'A-Cool', update: true }]]);
   assert.deepEqual(did.toasts, [['Updated Cool to 1.1.0.', false]]);
   assert.equal(did.asked, 0);
 });
@@ -99,13 +99,14 @@ test('a GameBanana mod with one newer file installs that file', async () => {
 test('a GameBanana mod with a few newer files opens its window to pick one', async () => {
   const S = state({ mods: { g: { installed: [{ full: 'gb:7', name: 'Skin', version: '1' }] } }, modUpd: { g: { 'gb:7': { version: '3', file: 0 } } } });
   const did = await update('gb:7', { S });
-  assert.deepEqual(did.opened, [['g', '7']]);
+  assert.deepEqual(did.opened.map((a) => a.slice(0, 2)), [['g', '7']]);
+  assert.equal(typeof did.opened[0][2], 'function', 'the window says Updating and Updated');
   assert.deepEqual(did.gb, []);
 });
 
 // The Installed tab's rows, drawn by the real modsYours.
-function rows(S, modBusy = {}) {
-  const stubs = { S, modBusy, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id };
+function rows(S, modWork = {}) {
+  const stubs = { S, modBusy: {}, modWork, t: (s) => s, tf, esc, media: (s) => s, MI: { file: '' }, parentId: (id) => id };
   const src = [fn('modsInOrder'), fn('modLine'), fn('modsBlocked'), fn('modsBusyHere'), fn('modsYours'), line('modNewer'), line('modIcon'), line('modPic')].join('\n');
   const run = new Function(...Object.keys(stubs), `${src}; return modsYours;`)(...Object.values(stubs));
   const btn = (p) => `<bin ${p.full}>`;
@@ -130,9 +131,10 @@ test('while the game runs, Update is greyed out and its tip says why', () => {
   assert.match(html, /data-full="A-Cool" disabled title="Close the game first.">Update</);
 });
 
-test('while another mod of the game comes out, no mod shows Update', () => {
-  // Taking out Cool can take out Lib, and updating Lib then would put it back as the player's.
-  const html = rows(state(), { 'A-Cool': 'out' });
+test('while another mod of the game goes in or comes out, no mod shows Update', () => {
+  // Taking out Cool can take out Lib, and updating Lib then would put it back as the player's. A mod
+  // from Browse isn't listed as installed yet: only the game's count of mod changes knows.
+  const html = rows(state(), { g: 1 });
   assert.doesNotMatch(html, /mod-update/);
 });
 
@@ -140,19 +142,39 @@ test('while another mod of the game comes out, no mod shows Update', () => {
 function updatesLoader(S) {
   const pending = [];
   const stubs = { S, window: {}, refreshGame() {}, invoke: () => new Promise((resolve) => pending.push(resolve)) };
-  const src = `${line('modUpdAsk')}; ${fn('loadModUpdates')}; return loadModUpdates;`;
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; return loadModUpdates;`;
   const load = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
   return { load, pending };
 }
 
 test('an answer that asked before an update and comes after it is not used', async () => {
-  const S = { modUpd: {}, view: 'library' };
+  const S = { modUpd: {}, mods: {}, view: 'library' };
   const { load, pending } = updatesLoader(S);
   const early = load('g', true);
   const late = load('g', true);
-  pending[1]({});
+  pending[1]({ found: {}, failed: [] });
   await late;
-  pending[0]({ 'A-Cool': { version: '1.1.0', file: 0 } });
+  pending[0]({ found: { 'A-Cool': { version: '1.1.0', file: 0 } }, failed: [] });
   await early;
   assert.deepEqual(S.modUpd.g, {});
+});
+
+test('a store that does not answer keeps the update known before, and the next look asks again', async () => {
+  const S = state();
+  const { load, pending } = updatesLoader(S);
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: ['A-Cool'] });
+  await first;
+  assert.deepEqual(S.modUpd.g['A-Cool'], { version: '1.1.0', file: 0 });
+  load('g');
+  assert.equal(pending.length, 2);
+});
+
+test('a store that does not answer drops what was known about a mod since updated to it', async () => {
+  const S = state({ mods: { g: { installed: [{ ...cool, version: '1.1.0' }] } } });
+  const { load, pending } = updatesLoader(S);
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: ['A-Cool'] });
+  await first;
+  assert.equal(S.modUpd.g['A-Cool'], undefined);
 });

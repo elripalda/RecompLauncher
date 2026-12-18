@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} テスト {b}",
  "{v} is out": "{v} 公開",
  "Updating…": "更新中…",
+ "Wait until the mod finishes going in or coming out, then try again.": "MOD のインストールまたは削除が終わるまで待ってから、もう一度お試しください。",
+ "That mod isn't installed anymore.": "その MOD はもうインストールされていません。",
  "Updated {name} to {v}.": "{name} を {v} に更新しました。",
  "Update to {v}": "{v} に更新",
  "Wait until the game finishes installing or setting up, then try again.": "ゲームのインストールまたはセットアップが終わるまで待ってから、もう一度お試しください。",

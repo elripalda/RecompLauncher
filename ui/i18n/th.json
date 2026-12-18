@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} ทดสอบ {b}",
  "{v} is out": "{v} ออกแล้ว",
  "Updating…": "กำลังอัปเดต…",
+ "Wait until the mod finishes going in or coming out, then try again.": "รอให้ม็อดติดตั้งหรือถอดออกเสร็จก่อน แล้วลองอีกครั้ง",
+ "That mod isn't installed anymore.": "ม็อดนั้นไม่ได้ติดตั้งอยู่แล้ว",
  "Updated {name} to {v}.": "อัปเดต {name} เป็น {v} แล้ว",
  "Update to {v}": "อัปเดตเป็น {v}",
  "Wait until the game finishes installing or setting up, then try again.": "รอให้เกมติดตั้งหรือตั้งค่าเสร็จก่อน แล้วลองอีกครั้ง",

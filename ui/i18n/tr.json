@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} çıktı",
  "Updating…": "Güncelleniyor…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Modun yüklenmesi veya kaldırılması bitene kadar bekleyin, sonra tekrar deneyin.",
+ "That mod isn't installed anymore.": "O mod artık yüklü değil.",
  "Updated {name} to {v}.": "{name}, {v} sürümüne güncellendi.",
  "Update to {v}": "{v} sürümüne güncelle",
  "Wait until the game finishes installing or setting up, then try again.": "Oyunun kurulumu veya ayarlanması bitene kadar bekleyin, sonra tekrar deneyin.",

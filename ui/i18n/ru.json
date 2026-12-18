@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} Тест {b}",
  "{v} is out": "Вышла версия {v}",
  "Updating…": "Обновление…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Дождитесь окончания установки или удаления мода и попробуйте снова.",
+ "That mod isn't installed anymore.": "Этот мод больше не установлен.",
  "Updated {name} to {v}.": "{name} обновлён до {v}.",
  "Update to {v}": "Обновить до {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Дождитесь окончания установки или настройки игры и попробуйте снова.",

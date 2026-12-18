@@ -2321,7 +2321,9 @@
     const both = ready && m.community && m.gamebanana;
     const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
-    const word = (full) => (have.has(full) ? (modNewer(id, full) ? t('Update') : t('Installed')) : t('Install'));
+    // Update waits while another mod of the game is going in or coming out (see modsBusyHere).
+    const canUpdate = (full) => modNewer(id, full) && !modsBusyHere(id);
+    const word = (full) => (have.has(full) ? (canUpdate(full) ? t('Update') : t('Installed')) : t('Install'));
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? modBusyWord(full) : word(full))}</span>`;
     const newNote = (full) => (modNewer(id, full) ? ' · ' + tf('{v} is out', { v: modNewer(id, full) }) : '');
     // The file icon sits under the picture, so it shows when the picture can't load.
@@ -2359,9 +2361,10 @@
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
   }
   // An installed mod: out it comes, or, with a newer version out, a choice of Update or Remove.
+  // Update waits while another mod of the game is going in or coming out (see modsBusyHere).
   function tvInstalledMod(id, full) {
     const v = modNewer(id, full);
-    if (!v) return removeMod(id, full);
+    if (!v || modsBusyHere(id)) return removeMod(id, full);
     const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full) || { name: full };
     const items = [{ label: tf('Update to {v}', { v }), sub: modsBlocked(id), icon: 'down', run: () => updateMod(id, full) }, { label: t('Remove'), run: () => removeMod(id, full) }];
     sheet(rec.name, items);

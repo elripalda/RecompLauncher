@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} 测试版 {b}",
  "{v} is out": "{v} 已发布",
  "Updating…": "正在更新…",
+ "Wait until the mod finishes going in or coming out, then try again.": "请等模组安装或移除完成后再试。",
+ "That mod isn't installed anymore.": "该模组已不再安装。",
  "Updated {name} to {v}.": "已将 {name} 更新到 {v}。",
  "Update to {v}": "更新到 {v}",
  "Wait until the game finishes installing or setting up, then try again.": "请等游戏安装或设置完成后再试。",

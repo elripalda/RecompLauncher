@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} is uit",
  "Updating…": "Bijwerken…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Wacht tot de mod klaar is met installeren of verwijderen en probeer het dan opnieuw.",
+ "That mod isn't installed anymore.": "Die mod is niet meer geïnstalleerd.",
  "Updated {name} to {v}.": "{name} is bijgewerkt naar {v}.",
  "Update to {v}": "Bijwerken naar {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Wacht tot het spel klaar is met installeren of instellen en probeer het dan opnieuw.",

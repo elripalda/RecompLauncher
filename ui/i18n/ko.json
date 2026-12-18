@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} 테스트 {b}",
  "{v} is out": "{v} 출시됨",
  "Updating…": "업데이트 중…",
+ "Wait until the mod finishes going in or coming out, then try again.": "모드 설치 또는 제거가 끝날 때까지 기다린 후 다시 시도하세요.",
+ "That mod isn't installed anymore.": "그 모드는 더 이상 설치되어 있지 않습니다.",
  "Updated {name} to {v}.": "{name}을(를) {v}(으)로 업데이트했습니다.",
  "Update to {v}": "{v}(으)로 업데이트",
  "Wait until the game finishes installing or setting up, then try again.": "게임 설치 또는 설정이 끝날 때까지 기다린 후 다시 시도하세요.",

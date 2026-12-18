@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} تجريبي {b}",
  "{v} is out": "صدر {v}",
  "Updating…": "جارٍ التحديث…",
+ "Wait until the mod finishes going in or coming out, then try again.": "انتظر حتى ينتهي تثبيت التعديل أو إزالته، ثم حاول مرة أخرى.",
+ "That mod isn't installed anymore.": "هذا التعديل لم يعد مثبتًا.",
  "Updated {name} to {v}.": "تم تحديث {name} إلى {v}.",
  "Update to {v}": "التحديث إلى {v}",
  "Wait until the game finishes installing or setting up, then try again.": "انتظر حتى ينتهي تثبيت اللعبة أو إعدادها، ثم حاول مرة أخرى.",

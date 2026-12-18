@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} ist da",
  "Updating…": "Wird aktualisiert…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Warte, bis die Mod fertig installiert oder entfernt ist, und versuche es dann erneut.",
+ "That mod isn't installed anymore.": "Diese Mod ist nicht mehr installiert.",
  "Updated {name} to {v}.": "{name} wurde auf {v} aktualisiert.",
  "Update to {v}": "Auf {v} aktualisieren",
  "Wait until the game finishes installing or setting up, then try again.": "Warte, bis das Spiel fertig installiert oder eingerichtet ist, und versuche es dann erneut.",

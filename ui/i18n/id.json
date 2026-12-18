@@ -1831,6 +1831,8 @@
  "{version} Test {b}": "{version} Test {b}",
  "{v} is out": "{v} sudah keluar",
  "Updating…": "Memperbarui…",
+ "Wait until the mod finishes going in or coming out, then try again.": "Tunggu sampai mod selesai dipasang atau dilepas, lalu coba lagi.",
+ "That mod isn't installed anymore.": "Mod itu sudah tidak terpasang.",
  "Updated {name} to {v}.": "{name} diperbarui ke {v}.",
  "Update to {v}": "Perbarui ke {v}",
  "Wait until the game finishes installing or setting up, then try again.": "Tunggu sampai game selesai dipasang atau disiapkan, lalu coba lagi.",

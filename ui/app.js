@@ -5311,20 +5311,32 @@ async function loadMods(id, force) {
 // Which of a game's installed mods have a newer version, by `full` ({ version, file }). Asked once
 // per game and kept, so drawing the page never asks again; `force` after an update or the game
 // update check. The core keeps the stores' answers for an hour (Thunderstore) or six (GameBanana).
+// A store that didn't answer isn't "no update": what was known stays, and the next look asks again.
 const modUpdAsk = {};
+const modUpdRetry = {};
 async function loadModUpdates(id, force) {
-  if (!force && S.modUpd[id] !== undefined) return;
+  if (!force && S.modUpd[id] !== undefined && !modUpdRetry[id]) return;
   if (!S.modUpd[id]) S.modUpd[id] = {};
   // Only the newest answer counts: one that asked before an update and answers after it would
   // bring that mod's Update button back.
   const ask = (modUpdAsk[id] || 0) + 1;
   modUpdAsk[id] = ask;
   let got;
-  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { return; }
+  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { modUpdRetry[id] = true; return; }
   if (modUpdAsk[id] !== ask) return;
-  S.modUpd[id] = got;
+  const failed = got.failed || [];
+  S.modUpd[id] = { ...stillNewer(id, failed), ...(got.found || {}) };
+  modUpdRetry[id] = failed.length > 0;
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// What was known about the mods whose store didn't answer, while it still says something newer
+// than the version installed (not when that version is the one just installed).
+function stillNewer(id, fulls) {
+  const known = S.modUpd[id] || {};
+  const installed = (S.mods[id] || {}).installed || [];
+  const newer = (full) => { const rec = installed.find((x) => x.full === full); return known[full] && rec && rec.version !== known[full].version; };
+  return Object.fromEntries(fulls.filter(newer).map((full) => [full, known[full]]));
 }
 // After the game update check: the mods of each installed game, one game at a time. A game the
 // launcher put no mods in answers at once, without asking a store.
@@ -5336,12 +5348,18 @@ function modsBlocked(id) {
   const rid = parentId(id), setup = S.setupJobs || {};
   if (S.running.has(id)) return t('Close the game first.');
   if (S.jobs[rid] || setup[id] || setup[rid]) return t('Wait until the game finishes installing or setting up, then try again.');
+  if (S.uninstalling.has(rid)) return t('It\'s being uninstalled right now.');
   return '';
 }
-// A mod of the game is going in, being updated or coming out. Update waits: removing one mod can
-// take out another, and that one's update would put it back as one the player picked.
+// How many mod changes (installs, updates, removals) each game has under way, by game id.
+const modWork = {};
+const modWorkStart = (id) => { modWork[id] = (modWork[id] || 0) + 1; };
+const modWorkEnd = (id) => { modWork[id] = Math.max(0, (modWork[id] || 0) - 1); };
+// A mod of the game is going in, being updated or coming out (also one from Browse, not listed as
+// installed yet). Update waits: removing one mod can take out another, and that one's update would
+// put it back as one the player picked.
 function modsBusyHere(id) {
-  return ((S.mods[id] || {}).installed || []).some((x) => modBusy[x.full]);
+  return (modWork[id] || 0) > 0;
 }
 async function loadModList(id) {
   if (S.modList[id]) return;
@@ -5353,16 +5371,19 @@ async function loadModList(id) {
 const modBusy = {};
 async function installMod(id, full) {
   modBusy[full] = 'in';
+  modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   try { const got = await invoke('mod_install', { id, full }); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
   catch (e) { fail(e); }
   delete modBusy[full];
+  modWorkEnd(id);
   await loadMods(id, true);
   // A mod installed again from Browse is the newest: an answer from before it went in is out of date.
   loadModUpdates(id, true);
 }
 async function removeMod(id, full) {
   modBusy[full] = 'out';
+  modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full);
   // One click can take out more than the mod clicked: say which.
@@ -5371,6 +5392,7 @@ async function removeMod(id, full) {
     if (rec && also && also.length) toast(tf('{name} is out, and so is what only it needed: {mods}.', { name: rec.name, mods: listOf(also) }));
   } catch (e) { fail(e); }
   delete modBusy[full];
+  modWorkEnd(id);
   await loadMods(id, true);
   loadModUpdates(id, true);
 }
@@ -5387,16 +5409,18 @@ async function updateMod(id, full) {
   if (rec.needed && !(await okToUpdateNeeded(rec))) return;
   const said = (r) => tf('Updated {name} to {v}.', { name: r.name, v: r.version });
   const modId = full.slice(3);
-  if (full.startsWith('gb:') && !up.file) return inTV() && window.tvGbFiles ? window.tvGbFiles(id, modId, said) : gbOpen(id, modId);
+  if (full.startsWith('gb:') && !up.file) return inTV() && window.tvGbFiles ? window.tvGbFiles(id, modId, said) : gbOpen(id, modId, said);
   if (full.startsWith('gb:')) return gbInstallFile(id, { id: Number(modId), name: rec.name }, up.file, gbChoose(), said);
   modBusy[full] = 'up';
+  modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   try {
-    const got = await invoke('mod_install', { id, full });
+    const got = await invoke('mod_install', { id, full, update: true });
     const mine = got.find((r) => r.full === full);
     if (mine) toast(said(mine));
   } catch (e) { fail(e); }
   delete modBusy[full];
+  modWorkEnd(id);
   await loadMods(id, true);
   await loadModUpdates(id, true);
 }
@@ -5573,6 +5597,7 @@ async function gbInstallFile(id, d, fileId, choose, said) {
   const full = 'gb:' + d.id;
   if (modBusy[full]) return;
   modBusy[full] = said ? 'up' : 'in'; gbFile[d.id] = fileId;
+  modWorkStart(id);
   // An update starts from the mod's row, which shows it's busy.
   if (said) render(true);
   if (window.tvRefresh) window.tvRefresh();
@@ -5589,7 +5614,7 @@ async function gbInstallFile(id, d, fileId, choose, said) {
         if (!variant) break;
       }
     }
-  } finally { delete modBusy[full]; delete modProg[full]; }
+  } finally { delete modBusy[full]; delete modProg[full]; modWorkEnd(id); }
   await loadMods(id, true);
   // A newer file put in from the mod's window is an update too: its Update button goes.
   if (said || (S.modUpd[id] || {})[full]) await loadModUpdates(id, true);
@@ -5606,8 +5631,9 @@ function gbChooseDesk(list, d) {
     new MutationObserver((_, o) => { if (!m.isConnected) { o.disconnect(); resolve(picked); } }).observe(document.body, { childList: true });
   });
 }
-// A mod's page: pictures, what it does, and its files to install.
-async function gbOpen(id, modId) {
+// A mod's page: pictures, what it does, and its files to install. `said(rec)`: the note when it
+// opened for an update (see gbInstallFile).
+async function gbOpen(id, modId, said) {
   const m = modal(`<div class="gb-detail"><p class="muted">${esc(t('Loading…'))}</p></div><button type="button" class="sr" data-x="no">${esc(t('Close'))}</button>`, null, t('Mod'));
   m.querySelector('.modal').classList.add('gb-modal');
   let d, img = 0;
@@ -5648,7 +5674,7 @@ async function gbOpen(id, modId) {
     if (x.dataset.x === 'gb-page') return invoke('open_url', { url: d.page }).catch(fail);
     if (x.dataset.x === 'gb-remove') { if (modBusy['gb:' + d.id]) return; await removeMod(id, 'gb:' + d.id); return draw(); }
     if (x.dataset.x === 'gb-file') {
-      const p = gbInstallFile(id, d, Number(x.dataset.file), gbChooseDesk);
+      const p = gbInstallFile(id, d, Number(x.dataset.file), gbChooseDesk, said);
       draw();
       await p;
       if (m.isConnected) draw();
