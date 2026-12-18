@@ -1953,7 +1953,12 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     if st.jobs.lock().unwrap().contains_key(&id) {
         return Err(Error::Msg(MOVING.into()));
     }
-    // A mod going in would land in the folder as it moves.
+    // Marked as moving before its mods are looked at: a mod that takes its turn from now on sees the
+    // move (mods_blocked), and one that took it already is seen here, so a mod never lands in the
+    // folder as it moves. Held until the library has the new folder.
+    let Some(_moving) = start_moving(&st, &id) else {
+        return Err(Error::Msg(MOVING.into()));
+    };
     if mods_busy_under(&id) {
         return Err(Error::Msg(MODS_BUSY.into()));
     }
@@ -1980,7 +1985,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
         return Ok(out);
     }
     looks::tidy(&st.dir, &id);
-    st.moving.lock().unwrap().insert(id.clone());
     let (from, d2, app2, id2) = (g.path.clone(), dest.clone(), app.clone(), id.clone());
     let r = tokio::task::spawn_blocking(move || {
         let last = std::cell::Cell::new(Instant::now());
@@ -1993,7 +1997,6 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     })
     .await
     .map_err(|e| Error::Msg(e.to_string()))?;
-    st.moving.lock().unwrap().remove(&id);
     r.map_err(|e| match e {
         Error::Io(io) if setup_temp::io_too_long(&io) => Error::Msg(setup_temp::TOO_LONG.into()),
         e => e,
@@ -2007,6 +2010,23 @@ async fn move_game(app: AppHandle, st: State<'_, App>, id: String, to: String, u
     st.save();
     let _ = app.emit("move", json!({"id": id, "done": 1, "total": 1, "finished": true}));
     Ok(out)
+}
+
+/// Holds a game in `App::moving` while `move_game` runs. Dropped on every way out of it, an error
+/// included, so the game is never left marked as moving.
+struct Moving<'a>(&'a App, String);
+
+impl Drop for Moving<'_> {
+    fn drop(&mut self) {
+        self.0.moving.lock().unwrap().remove(&self.1);
+    }
+}
+
+/// Marks a game as moving, or None when it already is (a second Move while the first one still
+/// copies): that one's mark stays, so the game stays refused until the first move is done.
+fn start_moving<'a>(st: &'a App, id: &str) -> Option<Moving<'a>> {
+    let fresh = st.moving.lock().unwrap().insert(id.to_string());
+    fresh.then(|| Moving(st, id.to_string()))
 }
 
 /// A moved game's backups (the copies of its saves inside) go where they belong now: along to its
@@ -15572,6 +15592,26 @@ mod tests {
         st.moving.lock().unwrap().insert("g".into());
         assert_eq!(refusal(uninstall_game(&st, "g".into(), true, None)), MOVING);
         assert!(st.uninstalling.lock().unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_game_marked_as_moving_keeps_its_mods_still_until_the_move_lets_go() {
+        let (d, st) = one_game("moving-mods");
+        let moving = start_moving(&st, "g").unwrap();
+        assert_eq!(mods_blocked(&st, "g"), Some(MOVING));
+        drop(moving);
+        assert_eq!(mods_blocked(&st, "g"), None);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_second_move_of_the_same_game_is_refused_and_leaves_the_first_ones_mark() {
+        let (d, st) = one_game("moving-twice");
+        let first = start_moving(&st, "g").unwrap();
+        assert!(start_moving(&st, "g").is_none());
+        assert!(st.moving.lock().unwrap().contains("g"));
+        drop(first);
         let _ = std::fs::remove_dir_all(&d);
     }
 

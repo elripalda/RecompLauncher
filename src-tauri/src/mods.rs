@@ -492,15 +492,18 @@ fn put_back(staged: &Path) -> bool {
     all
 }
 
+/// The swap's two moves undone in reverse: the new file back to staging, then the old one back in.
+/// Each step leaves the name as the swap had it before that move, so a put-back cut short is safe
+/// to run again: an old file already back is never taken for a new one.
 fn put_one_back(staged: &Path, mods: &Path, n: &str) -> std::io::Result<()> {
+    let new = staged.join(n);
+    let moved_in = !new.exists() && mods.join(n).is_file();
+    if moved_in {
+        std::fs::rename(mods.join(n), &new)?;
+    }
     let was = staged.join(OLD).join(n);
     if was.is_file() {
         return std::fs::rename(&was, mods.join(n));
-    }
-    // Moved in, with no older copy: it goes.
-    let moved_in = !staged.join(n).exists() && mods.join(n).is_file();
-    if moved_in {
-        return std::fs::remove_file(mods.join(n));
     }
     Ok(())
 }
@@ -886,6 +889,27 @@ mod tests {
         std::fs::remove_dir_all(mods.join("a.nrm")).unwrap();
         let _ = staging_for(&mods);
         assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+        assert!(!left.exists());
+    }
+
+    #[test]
+    fn a_put_back_cut_short_after_one_old_file_went_back_keeps_that_file_on_the_next_try() {
+        let (game, mods, _) = with_cool("stopped-half");
+        let left = game.join(format!("{STAGING}0-3"));
+        std::fs::create_dir_all(left.join(OLD)).unwrap();
+        std::fs::write(left.join(OLD).join("a.nrm"), b"old a").unwrap();
+        std::fs::write(left.join(OLD).join("b.nrm"), b"old b").unwrap();
+        std::fs::write(mods.join("a.nrm"), b"new a").unwrap();
+        // b.nrm can't go back the first time: a folder stands where it goes.
+        std::fs::create_dir_all(mods.join("b.nrm").join("x")).unwrap();
+        std::fs::write(left.join(TARGET), mods.to_string_lossy().as_bytes()).unwrap();
+        std::fs::write(left.join(NAMES), "a.nrm\nb.nrm").unwrap();
+        let _ = staging_for(&mods);
+        assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old a");
+        std::fs::remove_dir_all(mods.join("b.nrm")).unwrap();
+        let _ = staging_for(&mods);
+        assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old a");
+        assert_eq!(std::fs::read(mods.join("b.nrm")).unwrap(), b"old b");
         assert!(!left.exists());
     }
 
