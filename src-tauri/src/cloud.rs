@@ -2322,51 +2322,131 @@ fn share_free(st: &App, id: &str) -> bool {
 #[tauri::command]
 pub async fn saves_switch(app: AppHandle, id: String, from: String, bring: bool) -> Res<Value> {
     let _busy = busy().await?;
-    blocking(move || {
-        let st = app.state::<App>();
-        let (g, old) = {
-            let lib = st.lib.lock().unwrap();
-            let pair = lib.installed.get(&id).cloned().zip(lib.installed.get(&from).cloned());
-            pair.ok_or_else(|| Error::Msg("It isn't installed.".into()))?
-        };
-        if !old.path.is_dir() {
-            return Ok(json!({ "result": "missing" }));
-        }
-        if !bring {
-            return Ok(json!({ "result": "nothing" }));
-        }
-        let busy_now = || Error::Msg("The saves changed or one of the versions is busy. Try again.".into());
-        if !share_free(&st, &id) || !share_free(&st, &from) {
+    blocking(move || switch_saves(&app.state::<App>(), &id, &from, bring)).await?
+}
+
+fn switch_saves(st: &App, id: &str, from: &str, bring: bool) -> Res<Value> {
+    let (g, old) = {
+        let lib = st.lib.lock().unwrap();
+        let pair = lib.installed.get(id).cloned().zip(lib.installed.get(from).cloned());
+        pair.ok_or_else(|| Error::Msg("It isn't installed.".into()))?
+    };
+    if !old.path.is_dir() {
+        return Ok(json!({ "result": "missing" }));
+    }
+    if !bring {
+        return Ok(json!({ "result": "nothing" }));
+    }
+    let busy_now = || Error::Msg("The saves changed or one of the versions is busy. Try again.".into());
+    if !share_free(st, id) || !share_free(st, from) {
+        return Err(busy_now());
+    }
+    let from_spots = spots_of(st, from, &old);
+    let to_spots = spots_of(st, id, &g);
+    if from_spots.is_empty() || to_spots.is_empty() {
+        return Err(Error::Msg(SAVES_UNKNOWN.into()));
+    }
+    let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
+        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+    };
+    // The launcher's copy behind a save door isn't the game's saves until it's pulled.
+    if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
+        return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
+    }
+    let _reserved = {
+        let mut starting = crate::STARTING.lock().unwrap();
+        if [id, from].into_iter().any(|i| starting.iter().any(|s| s == i)) {
             return Err(busy_now());
         }
-        let from_spots = spots_of(&st, &from, &old);
-        let to_spots = spots_of(&st, &id, &g);
-        if from_spots.is_empty() || to_spots.is_empty() {
-            return Err(Error::Msg(SAVES_UNKNOWN.into()));
-        }
-        let ([from_spot], [spot]) = (from_spots.as_slice(), to_spots.as_slice()) else {
-            return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
-        };
-        // The launcher's copy behind a save door isn't the game's saves until it's pulled.
-        if crate::door::is_door(&from_spot.template) || crate::door::is_door(&spot.template) {
-            return Err(Error::Msg(saves::SWITCH_SAVE_CANT.into()));
-        }
-        let _reserved = {
-            let mut starting = crate::STARTING.lock().unwrap();
-            if [&id, &from].into_iter().any(|i| starting.contains(i)) {
-                return Err(busy_now());
-            }
-            starting.extend([id.clone(), from.clone()]);
-            (crate::Starting(id.clone()), crate::Starting(from.clone()))
-        };
-        let result = match saves::switch_save(&st.dir, &id, spot, &g, from_spot, &old)? {
-            saves::SwitchSave::Copied => "copied",
-            saves::SwitchSave::KeptOwn => "kept",
-            saves::SwitchSave::Nothing => "nothing",
-        };
-        crate::trail::note(format!("Switch from {from} to {id}: saves {result}"));
-        Ok(json!({ "result": result }))
-    }).await?
+        starting.extend([id.to_string(), from.to_string()]);
+        (crate::Starting(id.to_string()), crate::Starting(from.to_string()))
+    };
+    let result = match saves::switch_save(&st.dir, id, spot, &g, from_spot, &old)? {
+        saves::SwitchSave::Copied => "copied",
+        saves::SwitchSave::KeptOwn => "kept",
+        saves::SwitchSave::Nothing => "nothing",
+    };
+    crate::trail::note(format!("Switch from {from} to {id}: saves {result}"));
+    Ok(json!({ "result": result }))
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::*;
+    use crate::library::{Installed, Library};
+
+    // Two versions of a game in `d`, each saving to `{install}/saves` (the player's pick), with
+    // the old one's folder at `old_dir`.
+    // -> the launcher, and the new and old versions' ids: each test its own, as the versions being
+    // switched are held while their saves are copied, and the tests run side by side.
+    fn two_versions(d: &Path, old_dir: &Path) -> (App, String, String) {
+        let tag = d.file_name().unwrap().to_string_lossy().into_owned();
+        let (new, old) = (format!("{tag}-new"), format!("{tag}-old"));
+        let place = Some("{install}/saves".to_string());
+        let mut lib = Library::default();
+        lib.installed.insert(old.clone(), Installed { id: old.clone(), name: "Old".into(), path: old_dir.to_path_buf(), save_place: place.clone(), ..Default::default() });
+        lib.installed.insert(new.clone(), Installed { id: new.clone(), name: "New".into(), path: d.join("new"), save_place: place, ..Default::default() });
+        (crate::tests::app_in(d, lib), new, old)
+    }
+
+    fn put_save(dir: &Path, data: &[u8], seconds: u64) {
+        std::fs::create_dir_all(dir.join("saves")).unwrap();
+        let mut file = std::fs::File::create(dir.join("saves/slot.sav")).unwrap();
+        std::io::Write::write_all(&mut file, data).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds)).unwrap();
+    }
+
+    fn temp(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("rl-switch-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("new")).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_switch_from_a_version_on_an_unplugged_drive_touches_nothing() {
+        let d = temp("unplugged");
+        put_save(&d.join("new"), b"new", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("drive-gone/Old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "missing");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"new");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_keeps_the_save_the_new_version_brought_back_from_the_cloud() {
+        let d = temp("cloud");
+        put_save(&d.join("old"), b"older, from this PC", 1000);
+        put_save(&d.join("new"), b"newer, from the cloud", 5000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "kept");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"newer, from the cloud");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_brings_the_old_save_to_a_version_that_has_none() {
+        let d = temp("copy");
+        put_save(&d.join("old"), b"progress", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, true).unwrap();
+        assert_eq!(r["result"], "copied");
+        assert_eq!(std::fs::read(d.join("new/saves/slot.sav")).unwrap(), b"progress");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_whose_saves_dont_carry_over_only_checks_the_folder() {
+        let d = temp("no-saves");
+        put_save(&d.join("old"), b"progress", 1000);
+        let (st, new, old) = two_versions(&d, &d.join("old"));
+        let r = switch_saves(&st, &new, &old, false).unwrap();
+        assert_eq!(r["result"], "nothing");
+        assert!(!d.join("new/saves/slot.sav").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
 
 /// Checks a catalog title's other installed recomps, or copies the one the player just approved.
