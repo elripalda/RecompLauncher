@@ -3816,6 +3816,11 @@ function toggleRel(el) {
   row.querySelector('.rel-t').setAttribute('aria-expanded', String(open));
   row.querySelector('.rel-body').inert = !open;
 }
+// The player picked a tab of the game's page. Mods asks again a store that didn't answer the last time.
+function openTab(k) {
+  if (k === 'mods') modsOpened(S.arg);
+  return showTab(k);
+}
 // Switching tabs redraws only the part below them: the banner and cover stay where they are.
 function showTab(k) {
   const id = S.arg, a = byId(id) || (S.library[id] && libApp(S.library[id]));
@@ -10973,7 +10978,7 @@ async function act(el, e) {
     case 'scan-report': e.preventDefault(); e.stopPropagation(); return invoke('open_url', { url: el.dataset.url }).catch(fail);
     case 'open': e.preventDefault(); closeMenu(); return go('game', id, el.closest('.tile') ? el : null);
     case 'back': return back();
-    case 'tab': if (el.dataset.tab === 'mods') modsOpened(S.arg); return showTab(el.dataset.tab);
+    case 'tab': return openTab(el.dataset.tab);
     case 'slide': return showSlide(Number(el.dataset.i));
     case 'slide-step': return showSlide((S.slide || 0) + Number(el.dataset.d));
     case 'shelf': { const sh = el.closest('.shelf'); S.shelf[sh.dataset.shelf] = (S.shelf[sh.dataset.shelf] || 0) + Number(el.dataset.d); return layoutShelves(sh.parentElement); }

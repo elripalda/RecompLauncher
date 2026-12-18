@@ -197,8 +197,33 @@ test('opening Mods again asks nothing when every store answered', async () => {
   assert.equal(pending.length, 1);
 });
 
-test('the desktop Mods tab tells modsOpened it was opened', () => {
-  assert.match(app, /case 'tab': if \(el\.dataset\.tab === 'mods'\) modsOpened\(S\.arg\); return showTab/);
+// The desktop tab action (openTab) with the real loader behind it, the stores' answers held until
+// the test gives them.
+function desktopTabs(S) {
+  const pending = [], shown = [];
+  const stubs = { S, window: {}, refreshGame() {}, showTab: (k) => shown.push(k), invoke: () => new Promise((resolve) => pending.push(resolve)) };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('openTab')}; return { load: loadModUpdates, openTab };`;
+  const { load, openTab } = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  return { load, openTab, pending, shown };
+}
+
+test('the desktop Mods tab, opened after a failed check, asks the store again', async () => {
+  const { load, openTab, pending, shown } = desktopTabs(state({ arg: 'g' }));
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: ['A-Cool'] });
+  await first;
+  openTab('mods');
+  assert.equal(pending.length, 2);
+  assert.deepEqual(shown, ['mods']);
+});
+
+test('another desktop tab, opened after a failed check, asks nothing', async () => {
+  const { load, openTab, pending } = desktopTabs(state({ arg: 'g' }));
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: ['A-Cool'] });
+  await first;
+  openTab('saves');
+  assert.equal(pending.length, 1);
 });
 
 // Big Picture's go, by the real function, with what it opens written down.
