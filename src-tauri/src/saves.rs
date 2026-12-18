@@ -1451,7 +1451,10 @@ pub fn share_file(spot: &Spot, g: &Installed, peer: Option<&ShareFile>) -> Optio
     if let Ok(install) = g.path.canonicalize() {
         if place.canonicalize().is_ok_and(|p| p == install) { return None; }
     }
-    let folder = spot.from == "player" || place.is_dir();
+    // A version that never ran hasn't made its save folder yet: an empty folder, when the save
+    // that would go in it is a folder too.
+    let not_made = peer.is_some_and(|p| p.is_dir) && fs::symlink_metadata(&place).is_err_and(|e| e.kind() == io::ErrorKind::NotFound);
+    let folder = spot.from == "player" || place.is_dir() || not_made;
     if !folder || peer.is_some_and(|p| !p.is_dir) {
         if peer.is_some_and(|p| p.is_dir) { return None; }
         let path = if folder {
@@ -1552,11 +1555,13 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
         }
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let temp = target.path.with_file_name(format!(".recomplauncher-save-{}-{n}.tmp", std::process::id()));
+        let parent = target.path.parent().ok_or_else(changed)?;
         // A version that never saved may not have its save folder yet.
-        if let Some(parent) = target.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
+        fs::create_dir_all(parent)?;
+        // Not inside a folder the player picked: checked again below, it must hold only the save.
+        let place = resolve_for(&spot.template, g);
+        let beside = if parent == place { place.parent().ok_or_else(changed)? } else { parent };
+        let temp = beside.join(format!(".recomplauncher-save-{}-{n}.tmp", std::process::id()));
         let mut file = fs::File::create_new(&temp)?;
         let staged = (|| -> Result<(), Error> {
             file.write_all(&bytes)?;
@@ -2265,6 +2270,38 @@ mod tests {
         put_slot(&old, b"old", 1000);
         let r = switch_save(&d, "new", &slot_spot(), &new, &wild, &old);
         assert!(r.is_err());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_switch_brings_a_save_folder_into_a_version_that_never_ran() {
+        // Both declare `{install}/saves`; the new version hasn't made its folder yet.
+        let d = tmp("switch-folder");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        let spot = Spot { template: "{install}/saves".into(), from: "developer" };
+        fs::create_dir_all(old.path.join("saves")).unwrap();
+        fs::write(old.path.join("saves/a.sav"), b"first").unwrap();
+        fs::write(old.path.join("saves/b.sav"), b"second").unwrap();
+        let r = switch_save(&d, "new", &spot, &new, &spot, &old).unwrap();
+        assert_eq!(r, SwitchSave::Copied);
+        assert_eq!(fs::read(new.path.join("saves/a.sav")).unwrap(), b"first");
+        assert_eq!(fs::read(new.path.join("saves/b.sav")).unwrap(), b"second");
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_save_file_copies_into_an_empty_folder_the_player_picked() {
+        // The copy's temp file sits in that folder while it's checked again.
+        let d = tmp("share-player-folder");
+        let old = game(&d.join("old"));
+        let new = game(&d.join("new"));
+        let picked = Spot { template: "{install}/mine".into(), from: "player" };
+        put_slot(&old, b"old progress", 1000);
+        fs::create_dir_all(new.path.join("mine")).unwrap();
+        let r = switch_save(&d, "new", &picked, &new, &slot_spot(), &old).unwrap();
+        assert_eq!(r, SwitchSave::Copied);
+        assert_eq!(fs::read(new.path.join("mine/slot.sav")).unwrap(), b"old progress");
         let _ = fs::remove_dir_all(&d);
     }
 
