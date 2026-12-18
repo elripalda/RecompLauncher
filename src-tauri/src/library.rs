@@ -805,6 +805,7 @@ impl Library {
         let g = self.installed.remove(id)?;
         // Installed again, its mods go by Settings again.
         drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
+        drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
@@ -825,6 +826,14 @@ impl Library {
         }
         Some(g)
     }
+}
+
+/// A switch waiting to happen (`ui.switch_completely`: {new id: old id}) ends when either version
+/// leaves the Library: the player said Switch Completely about that install of the old one, and a
+/// version installed again later is asked about again.
+fn drop_switches(ui: &mut Value, id: &str) {
+    let Some(all) = ui.get_mut("switch_completely").and_then(Value::as_object_mut) else { return };
+    all.retain(|new, old| new != id && old.as_str() != Some(id));
 }
 
 /// Take `id` off the window's list `ui[list]`, when it's there.
@@ -1438,6 +1447,24 @@ mod tests {
         assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (660, 900, &[[100, 600], [840, 60]][..]));
         // Not counted twice if the old version is installed again.
         assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn uninstalling_the_old_version_ends_the_switch_waiting_for_it() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot", "other": "third" } });
+        l.forget("hookshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({ "other": "third" }));
+    }
+
+    #[test]
+    fn uninstalling_the_new_version_ends_its_switch() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot" } });
+        l.forget("longshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({}));
     }
 
     #[test]
