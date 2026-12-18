@@ -469,9 +469,10 @@ fn sweep_staging(beside: &Path) {
     }
 }
 
-/// Moves the files (or a mod's folders) named from `staged` into `mods`, each replacing the one of
-/// the same name. When one can't go in, the ones already in are put back as they were, so the
-/// folder never holds a mix of an older copy and a newer one.
+/// Moves the files named from `staged` into `mods`, each replacing the one of the same name. A
+/// name written `dir:<folder>` is a mod's folder, and replaces only a folder. When one can't go in,
+/// the ones already in are put back as they were, so the folder never holds a mix of an older copy
+/// and a newer one.
 pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error> {
     std::fs::create_dir_all(staged.join(OLD))?;
     // What to put back if this stops partway, also when the launcher closes in the middle: the next
@@ -479,12 +480,13 @@ pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error
     std::fs::write(staged.join(TARGET), mods.to_string_lossy().as_bytes())?;
     std::fs::write(staged.join(NAMES), names.join("\n"))?;
     for n in names {
-        let moved = keep_old(mods, &staged.join(OLD), n).and_then(|_| std::fs::rename(staged.join(n), mods.join(n)));
+        let (name, dir) = entry(n);
+        let moved = keep_old(mods, &staged.join(OLD), name, dir).and_then(|_| std::fs::rename(staged.join(name), mods.join(name)));
         if let Err(e) = moved {
             if put_back(staged) {
                 let _ = std::fs::remove_file(staged.join(NAMES));
             }
-            return Err(crate::defender_msg(e, n));
+            return Err(crate::defender_msg(e, name));
         }
     }
     let _ = std::fs::remove_file(staged.join(NAMES));
@@ -506,12 +508,23 @@ const OLD: &str = ".old";
 const TARGET: &str = ".target";
 const NAMES: &str = ".names";
 
+/// A name in a swap, as the name in `mods` and whether it's a mod's folder (`dir:<folder>`).
+fn entry(n: &str) -> (&str, bool) {
+    n.strip_prefix("dir:").map_or((n, false), |d| (d, true))
+}
+
+/// Whether `p` is a folder when `dir`, else a file. Only the same kind is replaced or put back: a
+/// folder of the player's where a mod's file goes stays theirs, and that file can't go in.
+fn is_kind(p: &Path, dir: bool) -> bool {
+    if dir { p.is_dir() } else { p.is_file() }
+}
+
 /// The file (or folder) a new one is about to replace, moved aside to put back if a later one can't
 /// go in. Moved, not copied: `old` is on the same drive, and a copy of a big pack would need its
 /// size again in free space. The game isn't running (see mods_blocked), so nothing misses it meanwhile.
-fn keep_old(mods: &Path, old: &Path, name: &str) -> std::io::Result<()> {
+fn keep_old(mods: &Path, old: &Path, name: &str, dir: bool) -> std::io::Result<()> {
     let at = mods.join(name);
-    if at.exists() {
+    if is_kind(&at, dir) {
         std::fs::rename(&at, old.join(name))?;
     }
     Ok(())
@@ -539,14 +552,15 @@ fn put_back(staged: &Path) -> bool {
 /// Each step leaves the name as the swap had it before that move, so a put-back cut short is safe
 /// to run again: an old file already back is never taken for a new one.
 fn put_one_back(staged: &Path, mods: &Path, n: &str) -> std::io::Result<()> {
-    let new = staged.join(n);
-    let moved_in = !new.exists() && mods.join(n).exists();
+    let (name, dir) = entry(n);
+    let new = staged.join(name);
+    let moved_in = !new.exists() && is_kind(&mods.join(name), dir);
     if moved_in {
-        std::fs::rename(mods.join(n), &new)?;
+        std::fs::rename(mods.join(name), &new)?;
     }
-    let was = staged.join(OLD).join(n);
-    if was.exists() {
-        return std::fs::rename(&was, mods.join(n));
+    let was = staged.join(OLD).join(name);
+    if is_kind(&was, dir) {
+        return std::fs::rename(&was, mods.join(name));
     }
     Ok(())
 }
@@ -1215,7 +1229,21 @@ mod tests {
     }
 
     #[test]
+    fn a_mods_folder_whose_new_copy_cant_go_in_gets_its_old_copy_back() {
+        let (_, mods, _) = with_cool("swap-folder");
+        std::fs::create_dir_all(mods.join("Pack")).unwrap();
+        std::fs::write(mods.join("Pack/a.bin"), b"old").unwrap();
+        let staged = staging_for(&mods);
+        // Pack isn't staged: moving it in fails after the old one is aside.
+        std::fs::create_dir_all(&staged).unwrap();
+        assert!(swap_in(&staged, &mods, &["dir:Pack".into()]).is_err());
+        let _ = std::fs::remove_dir_all(&staged);
+        assert_eq!(std::fs::read(mods.join("Pack/a.bin")).unwrap(), b"old");
+    }
+
+    #[test]
     fn a_failed_move_takes_out_a_new_file_that_had_no_older_copy() {
+
         let (_, mods, _) = with_cool("swap-new");
         std::fs::create_dir_all(mods.join("b.nrm/x")).unwrap();
         let staged = staging_for(&mods);
