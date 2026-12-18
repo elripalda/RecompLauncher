@@ -962,8 +962,11 @@ pub fn copies_to_keep(g: &crate::library::Installed, entry: &Value) -> Option<Ke
 
 /// `find`'s choice, as the files are written (before the older `game` field is read as an input).
 fn find_as_written(game_dir: &Path, tag: &str, entry: &Value, build_os: &str) -> Option<Profile> {
-    let release = if tag.is_empty() { listed_release(entry) } else { tag };
-    let ours = ours_for(entry, release);
+    // Before install, the release this build would be installed from (a Linux or Mac build can have
+    // one of its own), as Install picks it: ours pinned to another release isn't this build's, before
+    // install or after.
+    let release = if tag.is_empty() { crate::catalog_tag_for(entry, build_os).unwrap_or_default() } else { tag.to_string() };
+    let ours = ours_for(entry, &release);
     match (project_file(game_dir, tag, entry, build_os), ours) {
         (Some((base, origin)), Some(ours)) => with_ours(base, origin, &ours),
         (Some((base, origin)), None) => from_value(base, origin),
@@ -3751,6 +3754,25 @@ mod tests {
 
     /// A project that wants no launcher support still gets its Mods tab from us: `mods` alone, and
     /// the game starts, and asks for its own files, as it does without a profile.
+    // Our profile pinned to v1; the Linux build comes from a release of its own, v0.9-linux.
+    fn ours_and_a_linux_release() -> Value {
+        serde_json::json!({ "tag": "v1", "linux_tag": "v0.9-linux", "ours": { "tag": "v1", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } })
+    }
+
+    #[test]
+    fn ours_is_on_a_build_from_its_release_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        assert_eq!(find(Path::new(""), "", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+        assert_eq!(find(Path::new(""), "v1", &e, "windows").map(|p| p.origin), Some(Origin::Ours));
+    }
+
+    #[test]
+    fn ours_is_off_a_build_from_another_release_before_and_after_install() {
+        let e = ours_and_a_linux_release();
+        assert!(find(Path::new(""), "", &e, "linux").is_none());
+        assert!(find(Path::new(""), "v0.9-linux", &e, "linux").is_none());
+    }
+
     #[test]
     fn our_profile_can_have_only_mods() {
         let e = serde_json::json!({ "tag": "v2", "ours": { "tag": "v2", "profile": { "format": 1, "mods": { "loader": "otr", "stores": { "gamebanana": 5 } } } } });
