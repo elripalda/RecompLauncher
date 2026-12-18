@@ -1153,7 +1153,8 @@ fn handle(app: &AppHandle, game: &str, m: &Value) {
             let name = m.get("name").and_then(Value::as_str).unwrap_or("");
             let list = live(|x| x.get(game).and_then(|l| l.list.clone())).or_else(|| list_for(&dir, game));
             match list.as_ref().map(entries).unwrap_or_default().iter().find(|a| a.get("event").and_then(Value::as_str) == Some(name)).and_then(|a| num(a, "id")) {
-                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), false, None),
+                // "earlier": the player already had it (a save's), so it's kept but never Ranked.
+                Some(aid) => record(app, game, aid as u32, "event", num(m, "frame"), m.get("earlier").and_then(Value::as_bool).unwrap_or(false), None),
                 None => log_line(game, "!", &format!("no achievement for event \"{name}\"")),
             }
         }
@@ -1801,8 +1802,7 @@ fn tracker(app: &AppHandle, t: Option<Value>) {
         };
         if show {
             place_toast(&a, &w);
-            let _ = w.set_ignore_cursor_events(true);
-            let _ = w.show();
+            show_toast_window(&w);
         }
         let _ = a.emit_to("toast", "ach-tracker", t.unwrap_or(Value::Null));
         if !show && TOASTS.lock().unwrap().is_empty() {
@@ -2472,10 +2472,17 @@ pub fn toast(app: &AppHandle, mut card: Value) {
             },
         };
         place_toast(&a, &w);
-        let _ = w.set_ignore_cursor_events(true);
-        let _ = w.show();
+        show_toast_window(&w);
         let _ = a.emit_to("toast", "ach-toast", json!({}));
     });
+}
+
+/// On screen first, then clicks go through it to the game. In that order: on Linux, letting clicks
+/// through needs the window's GDK window, which the toast window (built hidden) only has once it's
+/// shown. Asked the other way round, the launcher aborted on the first unlock (#871).
+fn show_toast_window(w: &tauri::WebviewWindow) {
+    let _ = w.show();
+    let _ = w.set_ignore_cursor_events(true);
 }
 
 fn build_toast(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {

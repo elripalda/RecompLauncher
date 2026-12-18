@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// A copy read whole, with no errors: which file, as it was then, and its checksum.
@@ -125,6 +125,10 @@ pub struct Installed {
     /// unpacked folder (in `setup_inputs`), so Free Up Space can offer the image.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub unpacked_from: BTreeMap<String, PathBuf>,
+    /// The inputs whose picked files Free Up Space moved to the trash (their picks are forgotten):
+    /// a setup step run again from what it kept goes on without them. Picked again, they're not.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub freed_inputs: BTreeSet<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub input_staged: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -159,6 +163,10 @@ pub struct Installed {
     /// A recomp that carries several games: each one's play time and setup (games.rs), by game id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub games: BTreeMap<String, crate::games::Played>,
+    /// A game that comes in several editions (games.rs): the one the player plays, by the game's
+    /// first entry. One at a time; picked on Easy Setup's first page or with Change Edition.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub editions: BTreeMap<String, String>,
     /// The player's own launch options, added after everything else.
     #[serde(default)]
     pub args: String,
@@ -169,6 +177,10 @@ pub struct Installed {
     /// nothing has to be asked (the launcher queues them, one at a time). Off: Play builds it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub rebuild_after_update: bool,
+    /// Install new versions of its mods as soon as the launcher finds them (its Mods tab), like
+    /// `auto_update` for the game. The window runs them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mods_auto: bool,
     /// A developer's own build, added from a folder on this PC: never updated, moved or deleted.
     #[serde(default)]
     pub local: bool,
@@ -231,20 +243,15 @@ pub struct Installed {
     /// breaks it. Empty until it has been updated.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub prev_tag: String,
-    /// The fingerprint of how its profile started it at the last Play (boot::start_hash_of): a new
-    /// one from the catalog is applied on the next Play.
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub boot_hash: String,
-    /// The move to one road (one_road.rs), done once: "moved" (it's the player's own now, with what
-    /// our profile did kept in its launch options), or "again: <why>" (left as it was; set up again
-    /// once the catalog stops carrying our profile).
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub one_road: String,
     /// The catalog's copy of this release's own recomplauncher.json (and our profile, when one is
     /// pinned to this release), kept while the catalog is at this release: once a newer release is
     /// out, the catalog carries that one's, and this install still gets its own (profile::find_for).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub release_file: Option<serde_json::Value>,
+    /// The one system whose build `release_file` is for ("windows" for one played through Proton);
+    /// empty when it's good for every system's. Change Build can keep the release and change this.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub release_file_for: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ours_file: Option<serde_json::Value>,
     /// The files Easy Setup read whole, by input id, and what it read: Set Up Again with the same
@@ -343,6 +350,9 @@ pub struct Settings {
     /// A folder the player picked for the copies of their saves (none: the launcher's own).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub save_dir: Option<PathBuf>,
+    /// A folder the player picked for screenshots (none: Pictures\RecompLauncher).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub screenshots_dir: Option<PathBuf>,
     /// TV mode's size: "small", "medium" or "large" (empty: picked from the screen).
     #[serde(default)]
     pub tv_size: String,
@@ -426,6 +436,11 @@ pub struct Settings {
     /// so nobody's games start updating by themselves after the launcher updates.
     #[serde(default)]
     pub auto_update_all: bool,
+    /// Settings → Update Every Game's Mods Automatically: each game's mods take a new version as
+    /// soon as the launcher finds it, like each game's own switch in its Mods tab. A game turned off
+    /// there while this is on is on the window's list `ui.mods_auto_skip`. Off by default.
+    #[serde(default)]
+    pub mods_auto_all: bool,
 }
 
 fn yes() -> bool {
@@ -474,6 +489,7 @@ impl Default for Settings {
             notify_owned: false,
             backup_before_update: true,
             save_dir: None,
+            screenshots_dir: None,
             tv_size: String::new(),
             tv_monitor: String::new(),
             sounds: true,
@@ -486,6 +502,7 @@ impl Default for Settings {
             steam_sync: false,
             auto_install: true,
             auto_update_all: false,
+            mods_auto_all: false,
         }
     }
 }
@@ -724,6 +741,8 @@ impl Library {
     /// A game out of the Library: keep its pictures and play history.
     pub fn forget(&mut self, id: &str) -> Option<Installed> {
         let g = self.installed.remove(id)?;
+        // Installed again, its mods go by Settings again.
+        drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
@@ -744,6 +763,12 @@ impl Library {
         }
         Some(g)
     }
+}
+
+/// Take `id` off the window's list `ui[list]`, when it's there.
+fn drop_from_list(ui: &mut Value, list: &str, id: &str) {
+    let Some(a) = ui.get_mut(list).and_then(Value::as_array_mut) else { return };
+    a.retain(|x| x.as_str() != Some(id));
 }
 
 impl Settings {
@@ -1060,6 +1085,31 @@ pub fn folder_name(id: &str) -> String {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn a_game_saved_with_fields_since_removed_still_loads() {
+        // boot_hash (the old boot profile's start fingerprint) and one_road (the one-time move), as
+        // launchers before their removal wrote them: the game stays, the rest of it as saved.
+        let mut v = serde_json::to_value(super::Installed { id: "game".into(), tag: "v1".into(), ..Default::default() }).unwrap();
+        v["boot_hash"] = "0123456789ab".into();
+        v["one_road"] = "moved".into();
+        let lib = serde_json::json!({ "installed": { "game": v } });
+        let lib: super::Library = serde_json::from_value(lib).unwrap();
+        let g = &lib.installed["game"];
+        assert_eq!((g.id.as_str(), g.tag.as_str()), ("game", "v1"));
+        let again = serde_json::to_value(g).unwrap();
+        assert!(again.get("boot_hash").is_none() && again.get("one_road").is_none());
+    }
+
+    #[test]
+    fn screenshots_dir_defaults_to_none_and_roundtrips_when_set() {
+        assert!(super::Settings::default().screenshots_dir.is_none());
+        let old: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(old.screenshots_dir.is_none());
+        let custom: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","screenshots_dir":"D:\\Shots"}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&custom).unwrap()).unwrap();
+        assert_eq!(restored.screenshots_dir, Some(std::path::PathBuf::from("D:\\Shots")));
+    }
+
+    #[test]
     fn auto_install_is_on_by_default_and_for_settings_saved_before_it() {
         // On keeps what every launcher before the switch did.
         assert!(super::Settings::default().auto_install);
@@ -1118,6 +1168,27 @@ mod tests {
         let saved = serde_json::to_string(&settings).unwrap();
         let restored: super::Settings = serde_json::from_str(&saved).unwrap();
         assert!(restored.auto_update_all);
+    }
+
+    #[test]
+    fn update_every_games_mods_automatically_is_off_by_default_and_for_settings_saved_before_it() {
+        assert!(!super::Settings::default().mods_auto_all);
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games"}"#).unwrap();
+        assert!(!settings.mods_auto_all);
+    }
+
+    #[test]
+    fn update_every_games_mods_automatically_turned_on_stays_on() {
+        let settings: super::Settings = serde_json::from_str(r#"{"library_dir":"/games","mods_auto_all":true}"#).unwrap();
+        let restored: super::Settings = serde_json::from_str(&serde_json::to_string(&settings).unwrap()).unwrap();
+        assert!(restored.mods_auto_all);
+    }
+
+    #[test]
+    fn a_games_own_mods_switch_turned_on_stays_on() {
+        let g = Installed { id: "x".into(), mods_auto: true, ..Default::default() };
+        let restored: Installed = serde_json::from_str(&serde_json::to_string(&g).unwrap()).unwrap();
+        assert!(restored.mods_auto);
     }
 
     #[test]
@@ -1186,6 +1257,15 @@ mod tests {
         assert!(!l.arts.contains_key("y"));
     }
 
+    #[test]
+    fn an_uninstalled_game_leaves_the_list_of_games_whose_mods_wait() {
+        let mut l = Library::default();
+        l.settings.ui = serde_json::json!({ "mods_auto_skip": ["x", "y"] });
+        l.installed.insert("x".into(), Installed { id: "x".into(), ..Default::default() });
+        l.forget("x");
+        assert_eq!(l.settings.ui["mods_auto_skip"], serde_json::json!(["y"]));
+    }
+
     use super::*;
 
     /// A library file with one game this launcher can't read (a number saved as text), beside a
@@ -1224,6 +1304,18 @@ mod tests {
         let l = Library::lenient(&v);
         assert_eq!(l.seen_apps, vec!["x".to_string()]);
         assert!(l.mods.is_empty());
+    }
+
+    #[test]
+    fn a_mod_read_in_a_way_this_launcher_does_not_know_keeps_every_mod() {
+        let v = serde_json::json!({"mods": {"x": [
+            {"full": "gb:1", "name": "New", "version": "1", "files": ["dir:New"], "place": "{install}/mods", "loader": {"kind": "from-a-newer-launcher", "names": ["cars"]}},
+            {"full": "gb:2", "name": "Old", "version": "1", "files": ["a.o2r"]}
+        ]}});
+        let l: Library = serde_json::from_value(v).unwrap();
+        assert_eq!(l.mods["x"].len(), 2);
+        // Written back as it was, for the launcher that does know it.
+        assert_eq!(serde_json::to_value(&l).unwrap()["mods"]["x"][0]["loader"]["names"][0], "cars");
     }
 
     #[test]

@@ -18,13 +18,14 @@
 //! record over DNS-over-HTTPS (Cloudflare's resolver, then Google's), since a network that filters
 //! by name usually answers plain DNS for it wrongly too.
 
+use crate::clock::Mark;
 use base64::Engine;
 use serde_json::Value;
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// The sites asked over ECH, each with its subdomains. Both are behind Cloudflare, which publishes
 /// a key for each.
@@ -89,7 +90,8 @@ struct Record {
 struct Slot {
     client: Option<reqwest::Client>,
     addrs: Vec<SocketAddr>,
-    until: Instant,
+    /// On the clock that counts sleep: a key whose time ran out while the PC slept is old when it wakes.
+    until: Mark,
 }
 
 /// One per site. Held while a key is looked up, so requests that fail together wait for one
@@ -229,7 +231,7 @@ struct Route<'a> {
 async fn client(plain: &reqwest::Client, host: &str, route: &Route<'_>) -> Option<reqwest::Client> {
     let mut slots = SLOTS.lock().await;
     let slots = slots.get_or_insert_with(HashMap::new);
-    if let Some(slot) = slots.get(host).filter(|slot| Instant::now() < slot.until) {
+    if let Some(slot) = slots.get(host).filter(|slot| Mark::now() < slot.until) {
         return slot.client.clone();
     }
     let found = lookup(plain, host, route.resolvers).await;
@@ -240,7 +242,7 @@ async fn client(plain: &reqwest::Client, host: &str, route: &Route<'_>) -> Optio
         crate::trail::note(format!("note: no ECH key found for {host}"));
     }
     let keep = if client.is_some() { keep } else { RETRY };
-    slots.insert(host.to_string(), Slot { client: client.clone(), addrs, until: Instant::now() + keep });
+    slots.insert(host.to_string(), Slot { client: client.clone(), addrs, until: Mark::now() + keep });
     client
 }
 
@@ -302,7 +304,7 @@ async fn rekey(plain: &reqwest::Client, host: &str, after: Next, route: &Route<'
             let old = slots.remove(host);
             let addrs = old.as_ref().map(|slot| slot.addrs.clone()).unwrap_or_default();
             // The server doesn't say how long its keys last: as long as the record's would have.
-            let until = old.map_or(Instant::now() + KEEP, |slot| slot.until);
+            let until = old.map_or(Mark::now() + KEEP, |slot| slot.until);
             let client = hidden_client((route.base)(), host, keys, &addrs)?;
             crate::trail::note(format!("note: {host} turned down its old ECH key; using the new one it sent"));
             slots.insert(host.to_string(), Slot { client: Some(client.clone()), addrs, until });
@@ -358,7 +360,7 @@ async fn send_hidden(plain: &reqwest::Client, hidden: reqwest::Client, request: 
 async fn forget(host: &str) {
     mark_needed(host, false);
     let mut slots = SLOTS.lock().await;
-    let slot = Slot { client: None, addrs: Vec::new(), until: Instant::now() + RETRY };
+    let slot = Slot { client: None, addrs: Vec::new(), until: Mark::now() + RETRY };
     slots.get_or_insert_with(HashMap::new).insert(host.to_string(), slot);
 }
 
@@ -694,7 +696,7 @@ mod tests {
     fn slot_of(host: &str) -> (Duration, bool) {
         let slots = SLOTS.blocking_lock();
         let slot = slots.as_ref().and_then(|s| s.get(host)).expect("a slot");
-        (slot.until.saturating_duration_since(Instant::now()), slot.client.is_some())
+        (slot.until.saturating_duration_since(Mark::now()), slot.client.is_some())
     }
 
     /// The error rustls fails with when the server turns the key down, with the keys it sent back,
@@ -763,7 +765,7 @@ mod tests {
         let host = "renew.recomplauncher.com";
         let addrs = vec![SocketAddr::from(([127, 0, 0, 1], 0))];
         let old = hidden_client(no_proxy(), host, decode(KEYS).unwrap(), &addrs);
-        let until = Instant::now() + Duration::from_secs(200);
+        let until = Mark::now() + Duration::from_secs(200);
         block_on(async { SLOTS.lock().await.get_or_insert_with(HashMap::new).insert(host.into(), Slot { client: old, addrs, until }) });
         // No resolvers: the keys come from the refusal, not a lookup.
         let route = Route { mode: Mode::Always, resolvers: &[], base: no_proxy };

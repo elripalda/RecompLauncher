@@ -1,0 +1,180 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// All stores: both of a game's mod stores in one list. The real functions from app.js and tv.js run
+// against small stand-ins; the core's merge and cap have their own tests in mods.rs and gamebanana.rs.
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
+const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const tf = (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const stores = [fn(app, 'modStore'), fn(app, 'modStoreChoices'), fn(app, 'modStoreNext'), line('modStoreName'), fn(app, 'allState'), fn(app, 'modsRedraw')].join('\n');
+const page = { document: { activeElement: null }, $: () => null };
+const both = { community: 'banjo-recompiled', gamebanana: 24169, installed: [] };
+
+const tsMod = { full: 'A-Wide', name: 'Wide', owner: 'A', desc: 'Widescreen', downloads: 10, version: '1.0.0', page: 'https://ts/x', categories: [] };
+const gbMod = { id: 7, name: 'Hats', author: 'B', category: 'Skins', likes: 3, image: '' };
+
+// The store functions against a state with these picks and these answers from the core.
+function storesWith(S, invoke = async () => []) {
+  const stubs = { S, t: String, invoke, refreshGame() {}, window: {}, ...page };
+  return new Function(...Object.keys(stubs), `${stores}; ${fn(app, 'allLoad')}; return { modStore, modStoreChoices, modStoreNext, allState, allLoad };`)(...Object.values(stubs));
+}
+const fresh = (over = {}) => ({ modSrc: {}, allSt: {}, view: 'home', ...over });
+
+test('a game with both stores starts on All stores', () => {
+  assert.equal(storesWith(fresh()).modStore('g', both), 'all');
+});
+
+test('a store the player picked for the game wins over All stores', () => {
+  assert.equal(storesWith(fresh({ modSrc: { g: 'gb' } })).modStore('g', both), 'gb');
+});
+
+test('a game with one store lists that store, with no switch', () => {
+  const s = storesWith(fresh());
+  assert.equal(s.modStore('g', { community: 'x', gamebanana: 0 }), 'ts');
+  assert.deepEqual(s.modStoreChoices('g', { community: 'x', gamebanana: 0 }), []);
+});
+
+test('the switch offers All stores first', () => {
+  assert.deepEqual(storesWith(fresh()).modStoreChoices('g', both), ['all', 'ts', 'gb']);
+});
+
+test('with too many GameBanana mods there is no All stores, and a pick of it falls back to the first store', () => {
+  const s = storesWith(fresh({ modSrc: { g: 'all' }, allSt: { g: { tooMany: true } } }));
+  assert.deepEqual(s.modStoreChoices('g', both), ['ts', 'gb']);
+  assert.equal(s.modStore('g', both), 'ts');
+});
+
+test('Big Picture\'s X goes through the stores in the switch\'s order', () => {
+  const S = fresh();
+  const s = storesWith(S);
+  const seen = [];
+  for (let i = 0; i < 3; i++) { S.modSrc.g = s.modStoreNext('g', both); seen.push(S.modSrc.g); }
+  assert.deepEqual(seen, ['ts', 'gb', 'all']);
+});
+
+test('the core saying nothing back means too many: the switch goes without All stores', async () => {
+  const s = storesWith(fresh(), async () => null);
+  await s.allLoad('g');
+  assert.equal(s.allState('g').tooMany, true);
+});
+
+test('the list is asked for in the sort picked', async () => {
+  const asked = [];
+  const S = fresh();
+  const s = storesWith(S, async (cmd, args) => { asked.push([cmd, args.sort]); return []; });
+  s.allState('g').sort = 'new';
+  await s.allLoad('g');
+  assert.deepEqual(asked, [['mods_all', 'new']]);
+});
+
+test('a sort picked while the list is on its way is asked for once it arrives', async () => {
+  const asked = [];
+  const S = fresh();
+  let s;
+  s = storesWith(S, async (cmd, args) => { asked.push(args.sort); if (asked.length === 1) s.allState('g').sort = 'new'; return []; });
+  await s.allLoad('g');
+  assert.deepEqual(asked, ['popular', 'new']);
+});
+
+// The desktop's Browse tab for a game with both stores, with the core's rows already in.
+function browse(st, modQ = '') {
+  const S = fresh({ modQ, allSt: { g: { sort: 'popular', rows: null, loading: false, error: '', tooMany: false, ...st } } });
+  const stubs = {
+    S, t: String, tf, esc, invoke: async () => [], refreshGame() {}, window: {}, modBusy: {}, MI: { web: '', file: '' },
+    sMatch: (hay, q) => hay.toLowerCase().includes(q.toLowerCase()), fmtN: String, media: String,
+    modIcon: () => '', modPic: () => '', tsList: () => 'TS', gbList: () => 'GB', ...page,
+  };
+  const src = `${stores}; ${['allLoad', 'allList', 'tsRow', 'gbRow', 'modsBrowse'].map((n) => fn(app, n)).join('\n')}; ${line('allWords')}; return modsBrowse({ id: 'g' }, ${JSON.stringify(both)}, (p) => 'BTN:' + p.full);`;
+  return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+}
+const rows = [{ ts: tsMod }, { gb: gbMod }];
+
+test('each row of All stores says which store it is on', () => {
+  const html = browse({ rows });
+  assert.match(html, /on Thunderstore/);
+  assert.match(html, /on GameBanana/);
+});
+
+test('a GameBanana row in All stores opens its window to pick a file', () => {
+  assert.match(browse({ rows }), /data-act="gb-open" data-id="g" data-mod="7"/);
+});
+
+test('one search looks through both stores', () => {
+  const html = browse({ rows }, 'skins');
+  assert.match(html, /Hats/);
+  assert.doesNotMatch(html, /Wide/);
+});
+
+test('a list that could not be read says why, with Try again', () => {
+  assert.match(browse({ error: 'GameBanana answered 500' }), /GameBanana answered 500[^]*data-act="all-retry"/);
+});
+
+test('with too many GameBanana mods the switch has no All stores', () => {
+  const html = browse({ tooMany: true });
+  assert.doesNotMatch(html, /data-v="all"/);
+  assert.match(html, /data-v="ts"/);
+});
+
+test('a sort clicked while the list is loading redraws at once with that sort picked', () => {
+  const S = fresh({ view: 'game', arg: 'g', tab: 'mods', modQ: '', allSt: { g: { sort: 'popular', rows: rows, loading: true, error: '', tooMany: false } } });
+  const drawn = [];
+  let api;
+  const stubs = {
+    S, t: String, tf, esc, invoke: () => new Promise(() => {}), window: {}, modBusy: {}, MI: { web: '', file: '' }, ...page,
+    sMatch: () => true, fmtN: String, media: String, modIcon: () => '', modPic: () => '',
+    refreshGame: () => drawn.push(api.allList({ id: 'g' }, both, () => '')),
+  };
+  api = new Function(...Object.keys(stubs), `${stores}; ${['allLoad', 'allList', 'tsRow', 'gbRow'].map((n) => fn(app, n)).join('\n')}; ${line('allWords')}; return { allState, allLoad, allList };`)(...Object.values(stubs));
+  const click = app.match(/^ +case 'all-sort': .*$/m)[0];
+  new Function('allState', 'allLoad', 'el', 'id', `switch ('all-sort') { ${click} }`)(api.allState, api.allLoad, { dataset: { v: 'new' } }, 'g');
+  assert.equal(drawn.length, 1);
+  assert.match(drawn[0], /aria-checked="true" data-act="all-sort" data-id="g" data-v="new"/);
+});
+
+// Big Picture's Mods page for a game with both stores.
+function tvPage(st) {
+  const S = fresh({ mods: { g: both }, library: { g: {} }, modUpd: {}, allSt: { g: { sort: 'popular', rows: null, loading: false, error: '', tooMany: false, ...st } } });
+  const shared = ['modsInOrder', 'modLine', 'modBusyWord', 'allLoad'].map((n) => fn(app, n)).concat(line('modNewer')).join('\n');
+  const stubs = {
+    S, parentId: String, MI: { file: '' }, modBusy: {}, modProg: {}, t: String, tf, esc, byId: () => ({ id: 'g', name: 'G' }), invoke: async () => [], refreshGame() {}, window: {},
+    loadMods() {}, loadModList() {}, gbLoad() {}, gbState: () => ({ mods: [], tried: true }), backdrop: () => '', gameBar: () => '', region: String, pageHead: (a, b) => b, hints: (h) => h.map((x) => x.join(':')).join(' '), media: String, fmtN: String,
+    tvModsAutoRow: () => '', ...page,
+  };
+  const src = `${stores}; ${shared}; ${fn(tv, 'pageMods', '  ')}; return pageMods('g');`;
+  return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+}
+
+test('Big Picture: All stores lists both stores, and A on a GameBanana row opens its file picker', () => {
+  const html = tvPage({ rows });
+  assert.match(html, /data-mod="A-Wide"/);
+  assert.match(html, /data-gbmod="7"/);
+  assert.match(html, /on GameBanana/);
+});
+
+test('Big Picture: X names the next store', () => {
+  assert.match(tvPage({ rows }), /X:Thunderstore/);
+});
+
+test('a new sort shows the loading line, not the old order, until its list is in', () => {
+  const html = browse({ rows, loading: true });
+  assert.match(html, /Loading the mods…/);
+  assert.doesNotMatch(html, /Wide/);
+});
+
+test('Big Picture: a list that could not be read has a Try again a controller can reach', () => {
+  assert.match(tvPage({ error: 'GameBanana answered 500' }), /data-f data-key="all-retry" data-all-retry="g"/);
+});
+
+test('Big Picture redraws as soon as a load starts, before the answer comes', () => {
+  let redraws = 0;
+  const stubs = { S: fresh(), t: String, invoke: () => new Promise(() => {}), refreshGame() {}, window: { tvRefresh: () => { redraws++; } }, ...page };
+  const s = new Function(...Object.keys(stubs), `${stores}; ${fn(app, 'allLoad')}; return { allLoad };`)(...Object.values(stubs));
+  s.allLoad('g');
+  assert.equal(redraws, 1);
+});

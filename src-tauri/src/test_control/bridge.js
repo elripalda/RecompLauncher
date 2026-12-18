@@ -33,6 +33,12 @@
     if (evalsDue.length && /SyntaxError/.test(String(e.message))) send(evalsDue.pop(), false, `The code doesn't parse: ${e.message}`);
   });
   addEventListener('unhandledrejection', (e) => push(consoleLog, { t: Date.now(), level: 'unhandled-rejection', text: clip(e.reason && (e.reason.stack || e.reason.message) || e.reason, 2000) }));
+  // What stopped while the page's own scripts first ran, before this was put in (early.js).
+  const early = window.__rlTestEarly;
+  if (early && !early.done) {
+    early.done = true;
+    for (const e of early.kept) push(consoleLog, e);
+  }
 
   function safeJson(x) {
     try { return JSON.stringify(x); } catch (e) { return String(x); }

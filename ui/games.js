@@ -3,6 +3,12 @@
 // updates and removal stay the recomp's. The core lists the installed ones' games (recomp_games:
 // the developer's list wins over the catalog's); for the rest, the catalog entry's list is used.
 // One game, or none: the recomp as before.
+//
+// Editions (games.rs): entries that are the same game for different consoles name the first one in
+// edition_of. They're one game, and the player plays one edition at a time (the core's pick,
+// recomp_games' `editions`). Only the developer's list groups them: the core's list, or for a recomp
+// not installed the catalog's copy of it (setupFileOf). A recomp whose entries are all one
+// game's editions is that game: no games of its own, and it wears the edition played.
 
 const GAME_SEP = '--';
 const gameIdOk = (id) => typeof id === 'string' && /^[a-z0-9]{1,16}$/.test(id);
@@ -18,11 +24,113 @@ function gameList(list) {
   return out.length < 2 ? [] : out;
 }
 
-// A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none.
-function gamesOf(rid, entry) {
+// An edition_of that doesn't fit is left out (as games.rs settle_editions): it has to name an entry
+// that is no edition itself, and that entry and each of its editions need a console, one each.
+function settleEditions(list) {
+  const by = new Map(list.map((g) => [g.id, g])), taken = new Map();
+  return list.map((g) => {
+    if (!g.edition_of) return g;
+    const l = by.get(g.edition_of);
+    let ok = !!l && g.edition_of !== g.id && !l.edition_of && !!l.console && !!g.console && l.console !== g.console;
+    if (ok) { const t = taken.get(l.id) || new Set(); ok = !t.has(g.console); t.add(g.console); taken.set(l.id, t); }
+    return ok ? g : Object.assign({}, g, { edition_of: '' });
+  });
+}
+const editionLead = (g) => (g && g.edition_of) || (g && g.id);
+
+// The catalog's copy of a recomp's recomplauncher.json, for what the window shows before install:
+// the one good for every system, else the one for the build Install gets here, as the core picked
+// it (game_support). Null for none.
+const setupFileOf = (a) => (a && (a.launcher || ((S.sup || {})[a.parent || a.id] || {}).file)) || null;
+
+// A recomp's whole list, each edition an entry: the core's (installed), else the catalog entry's,
+// grouped as its developer's list (the games of its setup file) groups it.
+function allGamesOf(rid, entry) {
   const set = (S.gameSets || {})[rid];
   if (set && set.games && set.games.length) return set.games;
-  return gameList(entry && entry.games);
+  const cat = gameList(entry && entry.games);
+  const dev = settleEditions(gameList((setupFileOf(entry) || {}).games));
+  const grouped = new Map(dev.filter((g) => g.edition_of || dev.some((x) => x.edition_of === g.id)).map((g) => [g.id, g]));
+  return settleEditions(cat.map((g) => {
+    const d = grouped.get(g.id);
+    return d ? Object.assign({}, g, { edition_of: d.edition_of || '', console: d.console }) : g.edition_of ? Object.assign({}, g, { edition_of: '' }) : g;
+  }));
+}
+
+// The edition of a game the player plays, by its first entry's id: the core's answer ('' for none yet).
+const shownEditionId = (rid, lead) => (((S.gameSets || {})[rid] || {}).editions || {})[lead] || '';
+
+// A list's games, one per game whatever its editions: the edition played (else the first), with all
+// of them in `editions` and the first's id in `lead`. Fewer than two games: none.
+function groupGames(rid, all) {
+  const out = [];
+  for (const g of all) {
+    if (g.edition_of) continue;
+    const eds = all.filter((x) => editionLead(x) === g.id);
+    if (eds.length < 2) { out.push(g); continue; }
+    const shown = eds.find((x) => x.id === shownEditionId(rid, g.id)) || g;
+    out.push(Object.assign({}, shown, { editions: eds, lead: g.id }));
+  }
+  return out.length < 2 ? [] : out;
+}
+
+// A recomp's games: the core's (installed), else the catalog entry's. [] for one that has none, and
+// for one that is a single game in several editions.
+function gamesOf(rid, entry) {
+  return groupGames(rid, allGamesOf(rid, entry));
+}
+
+// Whether a game is on a console: its own, or (a game in several editions) any edition's.
+const onConsole = (a, o) => !!a && (a.origin === o || (Array.isArray(a._consoles) && a._consoles.includes(o)));
+// The consoles a game's page names: every edition's until one is played, else its own.
+const consolesOf = (a) => (a && Array.isArray(a._consoles) && a._consoles.length && !a._edition ? a._consoles : a && a.origin ? [a.origin] : []);
+
+// A recomp that is one game in several editions: its editions (the first first). [] for any other.
+function editionsOf(rid, entry) {
+  const all = allGamesOf(rid, entry);
+  return all.length > 1 && all.filter((g) => !g.edition_of).length === 1 ? all : [];
+}
+// The edition of such a recomp the player plays: its entry, or null before one is picked or set up.
+function shownEdition(rid, entry) {
+  const eds = editionsOf(rid, entry);
+  return eds.find((g) => g.id === shownEditionId(rid, eds.length ? eds[0].id : '')) || null;
+}
+
+// A recomp that is one game in several editions wears the edition played: its art, its console and its
+// game (Based on). Before one is, it shows every edition's console and game. Every edition's console
+// stays in `_consoles` (the console filters find it under each). Undone when it isn't any more.
+function wearEdition(a) {
+  if (!a || a.parent) return;
+  const eds = editionsOf(a.id, a);
+  if (!eds.length && !a._edWas) return;
+  if (!a._edWas) a._edWas = Object.fromEntries(['origin', 'game', 'media_design', ...GAME_ART].map((k) => [k, a[k]]));
+  Object.assign(a, a._edWas);
+  delete a._consoles; delete a._basedOn; delete a._edition;
+  if (!eds.length) { delete a._edWas; return; }
+  const conOf = (g) => [g.console, g.origin].find((c) => typeof c === 'string' && /^[a-z0-9]{1,12}$/.test(c)) || '';
+  a._consoles = [...new Set(eds.map(conOf).filter(Boolean))];
+  const shown = shownEdition(a.id, a);
+  a._basedOn = (shown ? [shown] : eds).map((g) => g.name);
+  if (!shown) return;
+  a._edition = shown.id;
+  // Its art and media design: the catalog's for that edition (matched by id), else what the core's
+  // list carries (art only).
+  const mine = (Array.isArray(a.games) ? a.games : []).find((x) => x && x.id === shown.id) || {};
+  const art = Object.assign({}, shown, mine);
+  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(a, a._edWas, art, k);
+  const md = gameDesign(mine);
+  if (md) a.media_design = md;
+  if (conOf(shown)) a.origin = conOf(shown);
+  a.game = shown.name;
+}
+
+// The game a recomp is based on, as its page says it (HTML, each name in <b>): a game in several
+// editions names the edition played, else each edition's, one or the other.
+function basedGame(a) {
+  const names = !a || a.parent ? [] : a._basedOn || (a.game ? [a.game] : []);
+  const b = (n) => `<b>${esc(n)}</b>`;
+  if (names.length < 2) return names.length ? b(names[0]) : '';
+  return htmlFill(t('{list} or {last}'), { list: names.slice(0, -1).map(b).join(', '), last: b(names[names.length - 1]) });
 }
 
 // A full id taken apart, when it's one of a recomp's games: { rid, game, entry }.
@@ -41,7 +149,14 @@ function childArt(c, a, g, k) {
 }
 
 // A game's pictures in the catalog: its own, and its project's (set on the website).
-const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'project_cover', 'project_hero', 'project_logo', 'project_icon'];
+const GAME_ART = ['cover', 'hero', 'logo', 'icon', 'grid', 'project_cover', 'project_hero', 'project_logo', 'project_icon', 'project_grid'];
+// A game's own media design (its cartridge, card or disc on the setup screen), when the catalog's entry
+// for it has one; the core's list never carries one. Without it the game keeps its recomp's. It is only
+// how the game looks: Easy Setup reads nothing from it.
+function gameDesign(x) {
+  const m = x && x.media_design;
+  return m && typeof m === 'object' && !Array.isArray(m) ? m : null;
+}
 // One game as an app the pages and tiles can show: the recomp's details, the game's name and art
 // (falling back to the recomp's). Not part of the version groups; Discover lists it through withGames.
 function childApp(a, g) {
@@ -54,11 +169,23 @@ function childApp(a, g) {
     id: a.id + GAME_SEP + g.id, name: g.name, game: g.name, parent: a.id, parentName: a.name, sub: g.id,
     menuPick: !(Array.isArray(g.args) && g.args.length),
   });
-  for (const k of ['cover', 'hero', 'logo', 'icon']) childArt(c, a, g, k);
+  // Its own console when it isn't the release's (NSD3Recomp's Switch copy beside its PS4 one): the
+  // catalog's "origin", else the developer's "console" (the core's list carries it as "console").
+  const con = (mine && mine.origin) || g.origin || g.console;
+  if (typeof con === 'string' && /^[a-z0-9]{1,12}$/.test(con)) c.origin = con;
+  // A game in several editions: every edition's console (its page shows them all until one is played).
+  if (Array.isArray(g.editions)) {
+    c._consoles = [...new Set(g.editions.map((x) => x.console || x.origin).filter((x) => typeof x === 'string' && /^[a-z0-9]{1,12}$/.test(x)))];
+    if (shownEditionId(a.id, g.lead)) c._edition = g.id;
+  }
+  for (const k of ['cover', 'hero', 'logo', 'icon', 'grid']) childArt(c, a, g, k);
+  // Its own media design; an edition's only once the player picked that edition.
+  const md = gameDesign(mine);
+  if (md && (!Array.isArray(g.editions) || c._edition)) c.media_design = md;
   // The recomp's game info is about one game of them (Red's for all of Gen 1): a game's page asks
   // for its own instead, unless the catalog gives it one.
   if (g.about) c.about = g.about; else delete c.about;
-  delete c.title; delete c.games; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon;
+  delete c.title; delete c.games; delete c._edWas; delete c._basedOn; delete c._name; delete c._cov; delete c._hero; delete c._logo; delete c._icon; delete c._grid;
   return c;
 }
 
@@ -73,11 +200,11 @@ function addGameApps(ids) {
     }
   }
   // Installed ones the catalog doesn't list (added by the player): from the core's list.
-  for (const [rid, set] of Object.entries(S.gameSets || {})) {
+  for (const [rid] of Object.entries(S.gameSets || {})) {
     if (ids.has(rid) || !S.library[rid]) continue;
     const g0 = S.library[rid];
     const base = { id: rid, name: g0.name, repo: g0.repo, systems: [S.os], cover: '', hero: '', logo: '', icon: '' };
-    for (const g of set.games || []) { const c = childApp(base, g); ids.set(c.id, c); subs[c.id] = { rid, game: g }; }
+    for (const g of gamesOf(rid, null)) { const c = childApp(base, g); ids.set(c.id, c); subs[c.id] = { rid, game: g }; }
   }
   S.subs = subs;
 }
@@ -86,6 +213,63 @@ function addGameApps(ids) {
 function shownGames(a) {
   return gamesOf(a.id, a).map((g) => byId(a.id + GAME_SEP + g.id)).filter((c) => c && !isHidden(c.id));
 }
+// The console line under a tile's name, on the desktop and in Big Picture. On unless the player turns
+// it off, and off while Console Labels on Covers is on (the cover already names the console).
+const conLineOn = () => { const ui = S.settings.ui || {}; return !ui.hide_tile_consoles && !ui.cover_labels; };
+const conIdOk = (o) => typeof o === 'string' && /^[a-z0-9]{1,12}$/.test(o);
+
+// What a tile's console line says, only from what the catalog sends: a game's console, every
+// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games'.
+// { pack, cons, label, head, rows }: `rows` is the list its hover or focus opens ([] when the line
+// already says it all), `head` that list's heading. null when the line is off or there's no console.
+function tileConsoles(a) {
+  if (!a || !conLineOn()) return null;
+  // A row per console: a game or version in several editions has one for each of its consoles.
+  const rowsOf = (x, name, fallback) => { const cs = x ? consolesOf(x) : []; return (cs.length ? cs : [fallback]).map((con) => ({ con, name })); };
+  if (isPackPage(a)) {
+    const games = gamesOf(a.id, a);
+    const rows = games.flatMap((g) => rowsOf(byId(a.id + GAME_SEP + g.id), g.name, a.origin));
+    return { pack: true, cons: [], label: tn(games.length, 'Pack · 1 game', 'Pack · {n} games'), head: '', rows };
+  }
+  const vg = a._game ? verGroup(a) : null;
+  const rows = vg ? vg.list.flatMap((x) => rowsOf(x, recompName(x), x.origin)) : consolesOf(a).map((o) => ({ con: o, name: '' }));
+  const cons = [...new Set(rows.map((r) => r.con).filter(conIdOk))];
+  if (!cons.length) return null;
+  // The Games view's tile drops its "N versions" line, so the list keeps the count and every version.
+  const versions = !!vg && vg.list.length > 1;
+  const head = versions ? tn(vg.list.length, '1 version', '{n} versions') : '';
+  return { pack: false, cons, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
+}
+
+const conDot = (o) => (conIdOk(o) ? `<i class="con-dot" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>` : '<i class="con-dot pack"></i>');
+// One row of the list: a pack's game then its console, or a console then the version's name.
+function conRow(m, r) {
+  const main = m.pack ? r.name : originName(r.con);
+  const side = m.pack ? originName(r.con) : r.name;
+  return `<span class="con-row">${conDot(r.con)}<b>${esc(main)}</b>${side ? `<small>${esc(side)}</small>` : ''}</span>`;
+}
+// The line itself: a dot per console (three at most), the first one's name and "+N" for the rest,
+// or a pack's hollow dot. `cls`: con-line on the desktop, tv-con in Big Picture. `id`: for the tile's
+// aria-describedby, so a screen reader reads the line and its list with the game's name.
+function consoleLine(a, cls = 'con-line', id = '') {
+  const m = tileConsoles(a);
+  if (!m) return '';
+  const dots = m.pack ? conDot('') : `<span class="con-dots">${m.cons.slice(0, 3).map(conDot).join('')}</span>`;
+  const more = m.cons.length > 1 ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
+  const head = m.head ? `<span class="con-head">${esc(m.head)}</span>` : '';
+  // A long list stops at CON_ROWS and says how many more, so it fits on the screen over the tile;
+  // a pack's page lists every game.
+  const rest = m.rows.length - CON_ROWS;
+  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map((r) => conRow(m, r)).join('');
+  const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: m.rows.length - CON_ROWS }))}</span>` : '';
+  const tip = m.rows.length ? `<span class="con-tip" role="tooltip">${head}${shown}${tail}</span>` : '';
+  return `<span class="${cls}${tip ? ' has-tip' : ''}"${id ? ` id="${id}"` : ''}>${dots}<span class="con-name">${esc(m.label)}</span>${more}${tip}</span>`;
+}
+// The longest list a console line opens; a fresh id for each line (a game can be on a page twice).
+const CON_ROWS = 8;
+let conIds = 0;
+const newConId = () => `con-${++conIds}`;
+
 // Discover's list as a player picks from it: a recomp that carries several games shows as those
 // games, each a store entry of its own. Its own page is one press away, from their "Part of" pill.
 function withGames(list) {
@@ -106,7 +290,7 @@ function expandLib() {
   for (const [rid, set] of Object.entries(S.gameSets || {})) {
     const p = lib[rid];
     if (!p) continue;
-    for (const g of set.games || []) {
+    for (const g of gamesOf(rid, null)) {
       const mine = (p.games || {})[g.id] || {};
       lib[rid + GAME_SEP + g.id] = Object.assign({}, p, {
         id: rid + GAME_SEP + g.id, name: g.name, game: g.name, parent: rid, sub: g.id, _sub: true,
@@ -119,7 +303,7 @@ function expandLib() {
 }
 
 // A recomp with several games installed: its games stand in for it in the lists.
-const hasGames = (id) => !!((S.gameSets || {})[id] && S.gameSets[id].games && S.gameSets[id].games.length && S.library[id] && !S.library[id]._sub);
+const hasGames = (id) => !!((S.gameSets || {})[id] && gamesOf(id, null).length && S.library[id] && !S.library[id]._sub);
 // The Library's records as the lists show them: each game of a recomp, not the recomp itself.
 const libRecs = () => Object.values(S.library).filter((g) => !hasGames(g.id));
 // The game of a recomp the player installed it from (its full id): the one whose setup opens after
@@ -221,15 +405,35 @@ function playtimeRows(a, total) {
 // folder, settings): those get the recomp's id. Playing it, its setup, shortcuts and achievements
 // go by the game's own id, and so do its saves when it keeps its own. A setup run is kept under the
 // id it started with, so stopping it has to send that same id.
-const GAME_CMDS = new Set(['play', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
+const GAME_CMDS = new Set(['play', 'saves_pull_pack', 'edition_pick', 'game_info', 'game_setup', 'setup_copy', 'setup_inputs_run', 'setup_cancel', 'desktop_shortcut', 'add_to_steam', 'ach_game', 'ach_set_disc', 'ach_set_folder']);
 const SAVE_CMDS = new Set(['saves_check', 'saves_pick', 'saves_play_without_cloud', 'saves_info', 'saves_status', 'saves_peek', 'saves_upload_now', 'saves_backup', 'saves_restore', 'saves_cloud_delete', 'saves_open', 'saves_open_backups']);
 function gameArgs(cmd, args) {
   if (!args || typeof args.id !== 'string') return args;
   const s = subOf(args.id);
-  if (!s) return args;
+  if (!s) {
+    // A recomp that is one game in several editions: its game's commands go to the edition played
+    // (else its first), as a game of several does.
+    const eds = editionsOf(args.id, typeof byId === 'function' ? byId(args.id) : null);
+    if (!eds.length) return args;
+    const ed = shownEdition(args.id, typeof byId === 'function' ? byId(args.id) : null) || eds[0];
+    const own = GAME_CMDS.has(cmd) || (SAVE_CMDS.has(cmd) && Array.isArray(ed.saves) && ed.saves.length);
+    return own ? Object.assign({}, args, { id: args.id + GAME_SEP + ed.id }) : args;
+  }
   if (GAME_CMDS.has(cmd)) return args;
   if (SAVE_CMDS.has(cmd) && Array.isArray(s.game.saves) && s.game.saves.length) return args;
   return Object.assign({}, args, { id: s.rid });
+}
+
+// The id the page knows a game by, from the one the core uses: gameArgs sends a recomp that is one
+// game in several editions as the edition played, so the core's events and lists about it name that
+// edition ("duo--ps"), an id no page, window or Library record goes by.
+function idOnPage(id) {
+  if (typeof id !== 'string' || (S.library || {})[id] || subOf(id)) return id;
+  const at = id.lastIndexOf(GAME_SEP);
+  if (at < 1) return id;
+  const rid = id.slice(0, at), sub = id.slice(at + GAME_SEP.length);
+  const eds = editionsOf(rid, typeof byId === 'function' ? byId(rid) : null);
+  return eds.some((g) => g.id === sub) ? rid : id;
 }
 
 // The core's list of installed recomps' games.
@@ -238,4 +442,4 @@ async function loadGameSets() {
   expandLib();
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { gameList, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, loadGameSets });
+if (typeof window !== 'undefined') Object.assign(window, { gameList, settleEditions, setupFileOf, allGamesOf, groupGames, editionsOf, shownEdition, shownEditionId, wearEdition, basedGame, onConsole, consolesOf, gamesOf, subOf, parentId, childApp, addGameApps, expandLib, hasGames, libRecs, jumpRecs, packPick, libInstalls, gameArgs, idOnPage, loadGameSets });

@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 const FILE: &str = "recomplauncher.json";
-const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system"];
+const TOP_KEYS: &[&str] = &["$schema", "format", "name", "repo", "game", "start", "config", "folders", "exit_codes", "settings", "groups", "actions", "prepare", "looks", "mods", "saves", "android_saves", "android_saves_shared", "inputs", "games", "system", "retroachievements"];
 /// Written by manifests from before, and ignored: what a release's own manifest describes is the
 /// release, so it never has to tell an older launcher what to leave out.
 const IGNORED_KEYS: &[&str] = &["requires", "min"];
@@ -138,11 +138,17 @@ fn read_raw(dir: &Path) -> Option<Value> {
 /// The program Play starts: the file's own `start.program`, or the likeliest one in the folder.
 fn program_in(dir: &Path, p: Option<&profile::Profile>, name: &str) -> Option<PathBuf> {
     if let Some(start) = p.and_then(|p| p.start.as_ref()) {
-        if let Some(found) = start.program.iter().map(|x| PathBuf::from(profile::fill(x, dir, None))).find(|x| profile::named_program(dir.join(x)).is_some()) {
-            return Some(found);
+        if let Some((i, _)) = listed_here(dir, &start.program) {
+            return Some(PathBuf::from(profile::fill(&start.program[i], dir, None)));
         }
     }
     install::find_exe(dir, crate::assets::os_now(), &[name])
+}
+
+/// Which of a `program` list runs from this folder on this PC, and its place in the list.
+fn listed_here(dir: &Path, program: &[String]) -> Option<(usize, PathBuf)> {
+    let filled: Vec<String> = program.iter().map(|x| profile::fill(x, dir, None)).collect();
+    profile::listed_program(dir, &filled, cfg!(windows))
 }
 
 /// Add a build from a folder on this PC. It shows in the Library like any game, marked as a local
@@ -378,10 +384,19 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
                         if let Some(list) = o.get("games") {
                             match crate::games::check(list) {
                                 Err(why) => items.push(err("\"games\" can't be used as it is", why)),
-                                Ok(()) => match list.as_array().map(Vec::len).unwrap_or(0) {
-                                    0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
-                                    n => items.push(ok(format!("Carries {n} games, each with its own tile"))),
-                                },
+                                Ok(()) => {
+                                    let all: Vec<crate::games::Game> = serde_json::from_value(list.clone()).unwrap_or_default();
+                                    // An edition_of that doesn't fit: left out, the rest is used.
+                                    for why in crate::games::edition_problems(&all) {
+                                        items.push(warn("An edition_of is left out", why));
+                                    }
+                                    let groups = crate::games::of(Some(list), &serde_json::Value::Null).iter().filter(|g| g.edition_of.is_empty()).count();
+                                    match all.len() {
+                                        0 | 1 => items.push(warn("\"games\" lists fewer than two games", "With one game or none, the recomp shows as one game, as before.")),
+                                        n if groups == 1 => items.push(ok(format!("One game in {n} editions: players pick theirs in Easy Setup"))),
+                                        _ => items.push(ok(format!("Carries {groups} games, each with its own tile"))),
+                                    }
+                                }
                             }
                         }
                     } else {
@@ -402,11 +417,11 @@ pub fn dev_check(st: State<'_, App>, id: String) -> Res<Report> {
     let entry = catalog::app(&cat, &id).cloned().unwrap_or(Value::Null);
     let used = profile::find_for(&g, &entry);
     // Where it comes from is find's own answer (profile::Origin): the catalog's copy of the
-    // release's own file, or our profile (turned on for the game, or an older one).
+    // release's own file, or our profile turned on for the game.
     let source = match used.as_ref().map(|p| p.origin) {
         Some(profile::Origin::Folder) => if embedded.is_some() { "appimage" } else { "folder" },
         Some(profile::Origin::Release) => "release",
-        Some(profile::Origin::Ours | profile::Origin::Store | profile::Origin::Boot) => "ours",
+        Some(profile::Origin::Ours) => "ours",
         Some(profile::Origin::None) | None => "none",
     };
     let mut level = 0u8;
@@ -490,8 +505,9 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
     match p.start.as_ref() {
         None => items.push(warn("No \"start\"", "Play starts the program the launcher found, with no arguments of yours.")),
         Some(s) if s.program.is_empty() => items.push(err("\"start.program\" is empty", "List the path of your program, from the top of your release.")),
-        Some(s) => match s.program.iter().find_map(|x| profile::named_program(dir.join(profile::fill(x, dir, None))).map(|path| (x, path))) {
-            Some((x, path)) => {
+        Some(s) => match listed_here(dir, &s.program) {
+            Some((i, path)) => {
+                let x = &s.program[i];
                 items.push(ok(format!("Play starts {x}{}", if s.args.is_empty() { String::new() } else { format!(" {}", s.args.join(" ")) })));
                 items.extend(inside_appimage_item("start.program", &path, dir));
                 level = 1;
@@ -754,7 +770,7 @@ fn keeps_copy_items(p: &profile::Profile, dir: &Path) -> Vec<Item> {
         out.push(warn("\"{input:game}\" is an argument of its own in \"prepare.args\"", "With keeps_copy, the launcher leaves out every argument with {input:game} in it when it builds again without the copy. Write the copy as one argument, like \"--game={input:game}\"."));
     }
     if p.build_home(dir).is_none() {
-        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as the first \"folders.game\" (not the game's own folder). Without it, players are asked for their copy again."));
+        out.push(warn("\"prepare.keeps_copy\" has no build folder to look in", "List the folder your step keeps the copy's files in as \"folders.game\" (in a list, the first entry whose \"if\" exists; not the game's own folder). Without it, players are asked for their copy again."));
     }
     if pr.done.is_empty() {
         out.push(warn("\"prepare.keeps_copy\" without \"prepare.done\"", "List the files a finished build has, so the launcher can tell when it has to build again."));
@@ -1168,14 +1184,14 @@ mod tests {
         }
         let games = &props["games"]["items"];
         assert_eq!(games["required"], serde_json::json!(["id", "name"]));
-        for f in ["id", "name", "args", "title_id", "inputs", "saves"] {
+        for f in ["id", "name", "args", "title_id", "inputs", "saves", "console", "edition_of"] {
             assert!(games["properties"].get(f).is_some(), "games[].{f}");
         }
     }
 
     #[test]
     fn requires_and_min_are_the_stores_not_the_sdks() {
-        // boot::FEATURES stays for the store's catalog profiles (boot::fit); a developer's manifest
+        // They were the store's old catalog profiles' (gone); a developer's manifest
         // ships in its own release, so it never says which launcher it needs.
         let s = schema();
         for k in IGNORED_KEYS {
@@ -1206,7 +1222,7 @@ mod tests {
     #[test]
     fn every_field_a_developer_writes_is_in_the_schema() {
         // Read from profile.rs itself, so a new field can't be added without one or the other.
-        const INTERNAL: [&str; 7] = ["input_paths", "skipped_inputs", "windows_build", "from_boot", "origin", "ours_parts", "slider_vals"];
+        const INTERNAL: [&str; 6] = ["input_paths", "skipped_inputs", "windows_build", "origin", "ours_parts", "slider_vals"];
         // A Windows checkout has CRLF line endings.
         let src = include_str!("profile.rs").replace("\r\n", "\n");
         let body = &src[src.find("pub struct Profile {").unwrap() + "pub struct Profile {".len()..];

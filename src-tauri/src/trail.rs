@@ -14,7 +14,7 @@ pub fn start(data: &std::path::Path) {
     note(format!("RecompLauncher {} started on {}", env!("CARGO_PKG_VERSION"), crate::assets::os_now()));
 }
 
-/// One line, with the time.
+/// One line, with the date and time.
 pub fn note(text: impl AsRef<str>) {
     let Some(f) = FILE.get() else { return };
     let _g = LOCK.lock();
@@ -41,12 +41,16 @@ fn write(f: &std::path::Path, text: &str) {
             let _ = std::fs::write(f, &keep[from..]);
         }
     }
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-    let (h, m, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
     if let Ok(mut o) = std::fs::OpenOptions::new().create(true).append(true).open(f) {
-        let line: String = text.chars().take(600).collect();
-        let _ = writeln!(o, "{h:02}:{m:02}:{s:02} UTC  {}", line.replace('\n', " "));
+        let _ = writeln!(o, "{}", line(chrono::Utc::now(), text));
     }
+}
+
+/// "2026-12-10 05:20:26 UTC  text": the day too, since the trail can cover weeks (#1055). Lines
+/// already in players' logs have the time only; everything that reads the trail takes both.
+fn line(at: chrono::DateTime<chrono::Utc>, text: &str) -> String {
+    let text: String = text.chars().take(600).collect();
+    format!("{}  {}", at.format("%Y-%m-%d %H:%M:%S UTC"), text.replace('\n', " "))
 }
 
 /// For a report about one game: its own lines first (the newest of them), under a heading with its
@@ -108,5 +112,41 @@ mod tests {
         let all = "09:00:00 UTC  RecompLauncher 0.90.0 started on windows\n09:01:00 UTC  Play a: a.exe\n10:00:00 UTC  RecompLauncher 0.90.0 started on windows\n10:01:00 UTC  Play b: b.exe\n";
         assert_eq!(since_start(all), "10:00:00 UTC  RecompLauncher 0.90.0 started on windows\n10:01:00 UTC  Play b: b.exe\n");
         assert_eq!(since_start("x\ny\n"), "x\ny\n");
+    }
+
+    #[test]
+    fn a_line_has_the_date_and_time() {
+        let at = chrono::DateTime::from_timestamp(1_796_880_026, 0).unwrap();
+        assert_eq!(line(at, "Play sm64:\nsm64.exe"), "2026-12-10 05:20:26 UTC  Play sm64: sm64.exe");
+    }
+
+    #[test]
+    fn a_written_line_starts_with_todays_date() {
+        let dir = std::env::temp_dir().join(format!("trail-date-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("launcher-trail.log");
+        let before = chrono::Utc::now().format("%Y-%m-%d ").to_string();
+        write(&f, "Play sm64: sm64.exe");
+        let after = chrono::Utc::now().format("%Y-%m-%d ").to_string();
+        let got = std::fs::read_to_string(&f).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(got.starts_with(&before) || got.starts_with(&after), "{got}");
+        let time = &got.as_bytes()[11..19];
+        assert!(time.iter().enumerate().all(|(i, c)| if i == 2 || i == 5 { *c == b':' } else { c.is_ascii_digit() }), "{got}");
+        assert_eq!(&got[19..], " UTC  Play sm64: sm64.exe\n");
+    }
+
+    #[test]
+    fn a_log_mixing_old_time_only_lines_and_dated_ones_still_reads() {
+        let all = "09:00:00 UTC  RecompLauncher 0.90.0 started on windows\n09:01:00 UTC  Play sm64: sm64.exe\n2026-12-10 10:00:00 UTC  RecompLauncher 0.91.0 started on windows\n2026-12-10 10:01:00 UTC  Play sos-ps5: SonsOfSparta-PS5.exe\n";
+        assert_eq!(since_start(all), "2026-12-10 10:00:00 UTC  RecompLauncher 0.91.0 started on windows\n2026-12-10 10:01:00 UTC  Play sos-ps5: SonsOfSparta-PS5.exe\n");
+        // A newer launcher went back to an older one: its time-only start is still the last start.
+        let back = "2026-12-09 09:00:00 UTC  RecompLauncher 0.91.0 started on windows\n10:00:00 UTC  RecompLauncher 0.90.0 started on windows\n10:01:00 UTC  Play sm64: sm64.exe\n";
+        assert_eq!(since_start(back), "10:00:00 UTC  RecompLauncher 0.90.0 started on windows\n10:01:00 UTC  Play sm64: sm64.exe\n");
+        let sm64: Vec<&str> = all.lines().filter(|l| mentions(l, "sm64")).collect();
+        assert_eq!(sm64, ["09:01:00 UTC  Play sm64: sm64.exe"]);
+        let sos: Vec<&str> = all.lines().filter(|l| mentions(l, "sos-ps5")).collect();
+        assert_eq!(sos, ["2026-12-10 10:01:00 UTC  Play sos-ps5: SonsOfSparta-PS5.exe"]);
+        assert!(!mentions("2026-12-10 12:00:00 UTC  Play sos-ps5-demo: x.exe", "sos-ps5"));
     }
 }

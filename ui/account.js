@@ -161,7 +161,7 @@ function accountSection(group, row) {
   if (!a.signedIn) {
     return group(t('Account'), `<div class="acc-hero">${CLOUD_ICON}<div><b>${esc(t('Keep your saves safe'))}</b><span>${esc(t('With a RecompStore account, your saves go to the cloud after you play and are there on any PC. It\'s free, and the launcher works the same without one.'))}</span></div></div>
       <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="acc-create">${esc(t('Create an account'))}</button><button type="button" class="btn main" data-act="acc-signin">${esc(t('Sign in'))}</button></div>`)
-      + group(t('Save backups'), row(t('On this PC'), t('After every session the launcher keeps a copy of each game\'s saves, the newest ten. They\'re on each game\'s Saves tab.'), ''));
+      + group(t('Save backups'), row(t('On this PC'), t('After every session the launcher keeps a copy of each game\'s saves, the newest ten. They\'re on each game\'s Saves tab.'), '') + deviceNameRow());
   }
   const used = a.used || 0, quota = a.quota || 150 * 1024 * 1024, pct = Math.min(100, Math.round((used / quota) * 100));
   // Back Up Every Game says what it does now, like a game's own switch in its Manage tab.
@@ -171,8 +171,11 @@ function accountSection(group, row) {
   // itself stays when the website can't be reached, since that's where it says so.
   const card = myCard();
   const line = `<div class="acc-me">${card ? '' : avatar(a.user, 48)}<div>${card ? '' : `<b>${esc(a.user.username)}</b>`}<span>${esc(a.offline ? t('Signed in on this PC. The website can\'t be reached right now.') : t('Signed in on this PC'))}${a.offline && a.why ? `<small class="muted" style="display:block">${esc(a.why)}</small>` : ''}</span></div>${a.offline ? `<button type="button" class="btn sm" data-act="acc-retry">${esc(t('Try again'))}</button>` : ''}</div>`;
-  return group(t('Account'), `${card ? pfCard(card) : ''}${card && !a.offline ? '' : line}
-      <div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`)
+  // The player card is a box of its own, so it isn't put inside the section's box (it read as a box
+  // in a box), and the buttons sit under it, outside. Without a card the line has the box.
+  const boxes = (card ? pfCard(card) : '') + (card && !a.offline ? '' : `<div class="card">${line}</div>`);
+  const acts = `<div class="acts grid2 acc-acts"><button type="button" class="btn" data-act="url" data-url="${SITE}/account">${esc(t('Your account'))}</button><button type="button" class="btn" data-act="acc-signout">${esc(t('Sign out'))}</button></div>`;
+  return `<section class="set-group"><div class="set-gh"><h3>${esc(t('Account'))}</h3></div>${boxes}${acts}</section>`
     + pfSettings(group, row)
     + group(t('Cloud saves'), `<div class="acc-space"><div class="acc-bar"><i style="width:${pct}%"></i></div><span>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</span></div>
       <p class="set-note" style="margin:12px 0 0">${esc(t('Turn them on or off for one game in its Manage tab. The newest five copies of each game are kept.'))}</p>`
@@ -863,9 +866,22 @@ function noSavesLine(x) {
   if (x.found) return t('Saves found, copied after you play');
   return (S.library[x.id] || {}).played_secs > 0 ? t('Played, but no saves found yet') : t('Not played yet');
 }
+// The Saves page's heading, the same while its list is read and once it's in.
+const savesHead = () => `<div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>`;
+// While the list is read: the page in its own shape, with soft pulsing bars where its numbers, folder
+// and games will be, instead of a small line of text. The list then fills in where the bars were.
+function savesWait() {
+  const bar = '<i class="bar"></i>';
+  const card = (cls, icon, title) => `<div class="mc${cls}"><div class="mc-top"><span class="mc-ico">${icon}</span><div><b>${esc(title)}</b>${bar}</div>${bar}</div>${blocks(0)}${bar}</div>`;
+  const row = `<div class="slot"><span class="slot-main"><span class="slot-art"></span><span class="slot-txt">${bar}${bar}</span></span></div>`;
+  return `<div class="page saves-page waiting" aria-busy="true">${savesHead()}
+    <div class="mcs">${card('', CARD_ICON, t('On this PC'))}${card(' cloud', CLOUD_ICON, t('Cloud saves'))}</div>
+    <div class="card"><div class="set-row"><div class="k"><b>${esc(t('Backup Folder'))}</b>${bar}${bar}${bar}</div></div></div>
+    <section class="shelf"><div class="shelf-h">${bar}</div><div class="slots">${row.repeat(6)}</div></section></div>`;
+}
 function pageSaves() {
   const o = S.savesAll;
-  if (!o) { loadSavesAll(); return `<div class="loading">${esc(t('Loading…'))}</div>`; }
+  if (!o) { loadSavesAll(); return savesWait(); }
   const acc = S.account || {};
   const games = (o.games || []).map((x) => ({ ...x, g: S.library[x.id] || {}, a: byId(x.id) })).filter((x) => x.g.name || x.a);
   const withSaves = games.filter((x) => x.copies).sort((a, b) => (b.newest?.when || 0) - (a.newest?.when || 0));
@@ -882,10 +898,13 @@ function pageSaves() {
       <p>${esc(tf('{used} of {quota} used', { used: fmtB(used) || '0 KB', quota: fmtB(quota) }))}</p></div>`
     : `<div class="mc cloud off"><div class="mc-top"><span class="mc-ico">${CLOUD_ICON}</span><div><b>${esc(t('Cloud saves'))}</b><span>${esc(t('Sign in to keep your saves on any PC.'))}</span></div></div>
       <div class="acts grid2"><button type="button" class="btn" data-act="acc-create">${esc(t('Create an account'))}</button><button type="button" class="btn main" data-act="acc-signin">${esc(t('Sign in'))}</button></div></div>`;
+  // Covers from the website's small copy, at the size they're shown: full-size ones made a long list
+  // slow to scroll (each was decoded from its full size as it came into view) and held more memory.
+  const cover = (a) => (a.cover ? pic(sharpOf(a.cover, 52)) : '');
   const slot = (x, i) => {
     const a = x.a || { id: x.id, name: x.g.name }, n = x.newest;
     const cloud = x.cloudOn === true ? (x.pending ? `<span class="tag wait">${esc(t('Going up'))}</span>` : `<span class="tag on">${esc(t('In the cloud'))}</span>`) : `<span class="tag">${esc(t('This PC'))}</span>`;
-    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span>
+    return `<div class="slot" style="--i:${i}"><button type="button" class="slot-main" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span>
         <span class="slot-txt"><b>${esc(a.name)}</b><span title="${esc(whenText(n.when))}">${esc(tf('Last saved {when}', { when: ago(n.when) }))}${n.device ? ' · ' + esc(n.device) : ''}</span></span>
         <span class="slot-meta">${cloud}<span class="slot-n">${esc(tn(x.copies, '1 copy', '{n} copies'))}<small>${esc(fmtB(x.size))}</small></span></span></button>
       <button type="button" class="icon-btn" data-act="saves-now" data-id="${esc(x.id)}" title="${esc(t('Back up now'))}" aria-label="${esc(t('Back up now'))} · ${esc(a.name)}"${S.running.has(x.id) || x.known === false ? ' disabled' : ''}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/></svg></button></div>`;
@@ -893,12 +912,12 @@ function pageSaves() {
   const empty = !games.length
     ? `<div class="empty">${CARD_ICON.replace('width="20" height="20"', 'width="44" height="44"')}<h2>${esc(t('No games yet'))}</h2><p>${esc(t('Install a game and play it once. Its saves are copied here after every session.'))}</p></div>`
     : '';
-  return `<div class="page saves-page"><div class="head"><div><h1>${esc(t('Saves'))}</h1><p>${esc(t('After every session the launcher keeps a copy of each game\'s saves. Pick a game to restore an older one.'))}</p></div></div>
+  return `<div class="page saves-page">${savesHead()}
     ${o.error ? `<div class="card"><p style="margin:0">${esc(t(o.error))}</p></div>` : ''}
     <div class="mcs">${pcCard}${cloudCard}</div>
     ${rootCard(o)}
     ${withSaves.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('Games'))}</h2></div><div class="slots">${withSaves.map(slot).join('')}</div></section>` : ''}
-    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${a.cover ? pic(a.cover) : ''}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
+    ${none.length ? `<section class="shelf"><div class="shelf-h"><h2>${esc(t('No saves yet'))}</h2><span class="muted">${esc(t('Play them once and their saves show up here.'))}</span></div><div class="slots dim">${none.map((x) => { const a = x.a || { id: x.id, name: x.g.name }; return `<button type="button" class="slot-main mini" data-act="saves-game" data-id="${esc(x.id)}"><span class="slot-art">${cover(a)}</span><span class="slot-txt"><b>${esc(a.name)}</b><span>${esc(noSavesLine(x))}</span></span></button>`; }).join('')}</div></section>` : ''}
     ${empty}</div>`;
 }
 window.pageSaves = pageSaves;
@@ -1060,6 +1079,13 @@ async function beforeCloudPlay(id) {
     try { if (!(await pickCloudSave(id, r))) return false; } catch (e) { fail(e); return false; }
   }
   savesChanged(id);
+  // A game of a pack may open the release's own menu, where any of its games can be picked: the
+  // core brings down the others' newer cloud saves too, when that needs no question, and tells
+  // each as any save change ("saves"). Not something the player asked for: nothing to show if it
+  // fails, and Play goes on. The copy after the session still won't send a save up over a newer one.
+  if (subOf(id)) {
+    try { await invoke('saves_pull_pack', { id }); } catch { /* nothing to show */ }
+  }
   return true;
 }
 
@@ -1074,6 +1100,26 @@ async function playWithoutCloud(id, r) {
   if ((await ask(title, text, buttons, false, tvHead)) !== 'play') return false;
   try { await invoke('saves_play_without_cloud', { id, v: r.cloud.v, hash: r.cloud.hash || '', why: r.why }); } catch (e) { fail(e); return false; }
   return true;
+}
+
+// Puts a save copy back, for the Restore buttons on the desktop, in Big Picture and on the phone.
+// A restore that didn't happen (the save there now couldn't be copied first, a folder that can't be
+// written) gets failedWindow, not a toast.
+async function restoreSave(id, name, v) {
+  try { await invoke('saves_restore', { id, name, v }); } catch (e) { return failedWindow(t('Save Not Restored'), e); }
+  toast(t('That save is back in place.'));
+}
+// Something that didn't happen and that the player should read why, said in a window, not a toast:
+// it's rare and matters. The core's error says what happened on its first line and the system's
+// reason on the lines after. OK only closes it; nothing is tried again.
+function failedWindow(title, e) {
+  const message = String(e && e.message ? e.message : e).replace(/^[A-Z_]+\|/, '');
+  const lines = message.split('\n').filter(Boolean).map((l) => t(l));
+  const said = lines[0] || '';
+  const why = lines.slice(1);
+  const text = `<p>${esc(said)}</p>${why.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}`;
+  const tvHead = `<h3>${esc(title)}</h3><p class="tv-sreq-p">${esc(said)}</p>${why.map((l) => `<p class="tv-sreq-p dim">${esc(l)}</p>`).join('')}`;
+  return ask(title, text, [{ label: t('OK'), icon: 'check', v: 'ok', main: true, focus: true }], false, tvHead);
 }
 
 async function pickCloudSave(id, { local, cloud }) {
@@ -1260,7 +1306,7 @@ window.accountAct = async (act, el) => {
       const v = await ask(t('Restore this save?'), `<p>${esc(t('The game goes back to this save. What\'s there now is kept as a copy first, so you can switch back.'))}</p>`,
         [{ label: t('Cancel'), v: null }, { label: t('Restore'), v: 'yes', main: true }]);
       if (v !== 'yes') return;
-      try { await invoke('saves_restore', { id, name: el.dataset.name || null, v: el.dataset.v || null }); toast(t('That save is back in place.')); } catch (e) { fail(e); }
+      await restoreSave(id, el.dataset.name || null, el.dataset.v || null);
       return loadSaves(id);
     }
   }
@@ -1268,11 +1314,26 @@ window.accountAct = async (act, el) => {
 };
 
 T.event.listen('account', ({ payload }) => { if (payload && payload.signedIn === false) { S.account = { signedIn: false }; S.saves = {}; forgetSaveStatus(); renderAccountBits(); } else loadAccount(true); });
-T.event.listen('saves', ({ payload }) => { if (S.view === 'saves') loadSavesAll(); if (payload && payload.id) { delete S.saves[payload.id]; loadSaveStatus(payload.id); if (S.view === 'game' && S.arg === payload.id && S.tab === 'saves') loadSaves(payload.id); } });
+T.event.listen('saves', ({ payload }) => {
+  if (S.view === 'saves') loadSavesAll();
+  const sid = payload && idOnPage(payload.id);
+  if (!sid) return;
+  delete S.saves[sid];
+  loadSaveStatus(sid);
+  if (S.view === 'game' && S.arg === sid && S.tab === 'saves') loadSaves(sid);
+  // A release's saves are also the saves of its games that keep none of their own, and their pages
+  // keep them under the game's id.
+  for (const k of Object.keys(S.saves)) {
+    const sub = subOf(k);
+    if (!sub || sub.rid !== sid || (sub.game.saves || []).length) continue;
+    delete S.saves[k];
+    if (S.view === 'game' && S.arg === k && S.tab === 'saves') loadSaves(k);
+  }
+});
 // A check, upload or download for a game started or ended: the badge says so, and asks for the
 // outcome once it's over.
 T.event.listen('save-sync', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   if (!sid) return;
   if (payload.phase === 'up') upProgress[sid] = { at: Date.now(), pct: null };
   if (payload.phase !== 'idle') {
@@ -1287,7 +1348,7 @@ T.event.listen('save-sync', ({ payload }) => {
 // How far a save going up has got, a few times a second. Only the status text is redrawn, not the
 // whole Saves tab, so the page doesn't rebuild under the player while it goes up.
 T.event.listen('save-progress', ({ payload }) => {
-  const sid = payload && payload.id;
+  const sid = payload && idOnPage(payload.id);
   const p = sid && upProgress[sid];
   if (!p) return;
   p.pct = payload.pct;

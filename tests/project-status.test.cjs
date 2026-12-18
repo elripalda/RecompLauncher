@@ -7,7 +7,7 @@ const source = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 function context(response = {}) {
   const ctx = vm.createContext({ S: { rels: {}, view: 'home' }, t: s => s, tn: (n, one, many) => n === 1 ? one : many,
     invoke: async () => response, render: () => {}, window: {}, document: { body: { classList: { contains: () => false } } } });
-  for (const name of ['projectState', 'loadRels']) vm.runInContext(source.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0], ctx);
+  for (const name of ['projectState', 'loadRels', 'relsKey']) vm.runInContext(source.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0], ctx);
   return ctx;
 }
 test('abandoned projects display the existing ended warning and supplied note', () => {

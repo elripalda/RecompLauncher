@@ -9,7 +9,7 @@ const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const phone = read('ui/phone.js'), lib = read('src-tauri/src/lib.rs');
 
 test('Help and Privacy has Copy Logs', () => {
-  const help = phone.slice(phone.indexOf('data-key="help"'), phone.indexOf('data-key="over"'));
+  const help = phone.slice(phone.indexOf("help: () => panel('help'"), phone.indexOf("about: () => panel('about'"));
   assert.match(help, /link\('notes', t\('Copy Logs'\), t\('What the launcher did lately, to paste for the developer when something goes wrong'\), 'data-act="copy-logs"'\)/);
 });
 

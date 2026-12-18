@@ -23,10 +23,28 @@ function discRows(own) {
 
 // The rows, with where each one's file came from (how): 'found' (the folder scan), 'prev' (kept
 // from before this window opened), 'shared' (keys kept on this PC), or '' (picked just now).
+// A file the game's setup step refused (ns.wrong) is never a row's file, wherever it came from:
+// the row is empty, so the footer asks for it and Set Up waits, and it keeps the refused file
+// (refused) only to say what was wrong with it, also once the core's answer has the row empty.
+// Choosing any other file fills the row again; removing it clears the mark (stepsAction). Once the
+// core says the player's .nup holds it (included), that's what setup uses, not the refused file:
+// the row shows that instead.
 function stepsRows(id, su, ns) {
+  const rows = stepsRowsGiven(id, su, ns);
+  const w = ns.wrong;
+  const emptied = (r) => !r.path && !r.included;
+  const refused = w && rows.find((r) => r.id === w.id && (emptied(r) || r.path === w.path));
+  if (refused) Object.assign(refused, { path: '', how: '', refused: w.path });
+  return rows;
+}
+
+function stepsRowsGiven(id, su, ns) {
   const rows = namedInputRows(su).map((r) => Object.assign({}, r));
   const picked = ns.picked || {};
   for (const r of rows) r.how = r.path ? (r.shared ? 'shared' : picked[r.id] ? '' : 'prev') : '';
+  // A disc the core found in the player's folders for its own box (by the number the disc says).
+  const found = su.found || {};
+  for (const r of rows) if (!r.path && found[r.id]) Object.assign(r, { path: found[r.id], how: 'found' });
   const game = rows.find((r) => r.legacy && r.id === 'game');
   if (!game) return rows;
   // A copy that is only a folder takes no file types, whatever files its console has.
@@ -73,8 +91,11 @@ function stepsModel(id, su, ns) {
   const at = Math.max(0, Math.min(ns.at || 0, steps.length - 1));
   const last = at === steps.length - 1;
   const broken = !!su.inputs_error;
-  const blocked = missing.length > 0 || reqOff || broken || !!ns.busy;
-  return { rows, own, keys, addons, runtime, opts, fresh, kept, missing, reqOff, steps, at, cur: steps[at], last, broken, blocked };
+  // An optional file its setup step refused isn't missing, but it isn't given either: setup waits
+  // until another is chosen or it's removed, so the box's reason and the footer never disagree.
+  const refused = addons.find((r) => r.refused) || null;
+  const blocked = missing.length > 0 || !!refused || reqOff || broken || !!ns.busy;
+  return { rows, own, keys, addons, runtime, opts, fresh, kept, missing, refused, reqOff, steps, at, cur: steps[at], last, broken, blocked };
 }
 
 const ssTag = (r) => {
@@ -103,23 +124,25 @@ function ssPickBtns(r, busy) {
   return file + folder;
 }
 
-// The file the game's setup step said isn't right (`wrong-input <id> <reason>`), while it's still
-// the one picked: choosing another clears it. The project's own reason, else a plain one.
+// Why the game's setup step refused the file it was given for this row (`wrong-input <id>
+// <reason>`): the project's own reason, else a plain one. Choosing another file clears it.
 function ssWrong(r, ns) {
-  const w = ns.wrong;
-  if (!w || w.id !== r.id || !r.path || r.path !== w.path) return '';
-  return w.reason || t('Its setup says this isn\'t the right one.');
+  if (!r.refused || !ns.wrong) return '';
+  return ns.wrong.reason || t('Its setup says this isn\'t the right one.');
 }
 
-// The one big box, for a game that needs one thing: three lines whatever its state (what it is,
-// the file or what to choose, and where it came from or the formats it takes).
+// The one big box, for a game that needs one thing: what it is, the file or what to choose, and
+// where it came from or the formats it takes. A refused file's reason goes under its name and the
+// box grows with it, however long the reason or the path in it.
 function ssBox(id, su, ns, r, title) {
   const on = !!r.path;
   const wrong = ssWrong(r, ns);
-  const line = on ? baseName(r.path) : r.label;
-  const meta = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : on ? ssTag(r) : ssEmptyMeta(r);
+  const file = r.path || r.refused;
+  const line = file ? baseName(file) : r.label;
+  const bad = wrong ? `<p class="ss-bad" role="alert">${esc(wrong)}</p>` : '';
+  const meta = on ? ssTag(r) : ssEmptyMeta(r);
   const icon = wrong ? SS_WARN : on ? CHECK : r.file ? DISC_L : SS_FOLDER;
-  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(on ? r.path : r.label)}">${esc(line)}</span></div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
+  return `<div class="ss-box${on ? ' on' : ''}${wrong ? ' bad' : ''}"><span class="ss-ic">${icon}</span><div class="k"><b>${esc(title)}</b><span title="${esc(file || r.label)}">${esc(line)}</span>${bad}</div><div class="low"><div class="meta">${meta}</div><div class="acts">${ssPickBtns(r, ns.busy)}</div></div></div>`;
 }
 
 // A compact row: discs, keys, updates, add-ons. Remove keeps its place while the row is empty.
@@ -128,12 +151,13 @@ function ssRow(r, ns) {
   // Held in the player's .nup: shown as in, and choosing a file still overrides it.
   const on = !!r.path || !!r.included;
   const wrong = ssWrong(r, ns);
-  const sub = r.included ? ssIncluded(r) : on ? (r.shared ? t('Kept once on this PC for every game that needs it') : baseName(r.path)) : r.legacy || ssFolderOnly(r) ? '' : ssFmts(r) ? '' : t('Not chosen yet');
+  // A refused file stays named (it's what the reason under it is about), but the row is empty.
+  const sub = r.refused ? baseName(r.refused) : r.included ? ssIncluded(r) : on ? (r.shared ? t('Kept once on this PC for every game that needs it') : baseName(r.path)) : r.legacy || ssFolderOnly(r) ? '' : ssFmts(r) ? '' : t('Not chosen yet');
   const fmts = on ? '' : ssFolderOnly(r) ? ssFolderHint(r) : ssFmts(r) ? `<span class="fmts">${ssFmts(r)}</span>` : '';
   const canRemove = r.optional || (r.shared && !r.legacy);
-  const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${r.path && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
+  const rm = canRemove ? `<button type="button" class="btn sm rm" data-ss="${r.shared ? 'remove-key' : 'clear'}" data-input="${esc(r.id)}" aria-label="${esc(t('Remove') + ': ' + r.label)}" title="${esc(t('Remove'))}"${(r.path || r.refused) && !ns.busy ? '' : ' disabled'}>${XMARK}</button>` : '';
   // A shared key's path is the launcher's private copy: never shown, not even as a tooltip.
-  const tip = r.shared ? '' : ` title="${esc(r.path || '')}"`;
+  const tip = r.shared ? '' : ` title="${esc(r.path || r.refused || '')}"`;
   const help = r.help ? `<span class="ss-help">${esc(r.help)}</span>` : '';
   const bad = wrong ? `<span class="ss-bad" role="alert">${esc(wrong)}</span>` : '';
   const tag = on && !wrong ? ssTag(r) : '';
@@ -213,6 +237,8 @@ function stepsView(id, su, ns, game) {
     if (m.cur.id !== 'game') status = m.missing.length ? tn(m.missing.length, '1 file missing on step 1.', '{n} files missing on step 1.') : m.reqOff ? prepReq() : t('Ready to set up.');
     else if (!m.missing.length) status = m.reqOff ? prepReq() : t('Ready to set up.');
   }
+  const refusedHere = m.refused && m.cur.id === 'addons';
+  if (refusedHere) status = tf('Choose another file for {name}, or remove it.', { name: m.refused.label });
   // Rather set it up yourself: Easy Setup off for this game, from its first step. Its Manage tab
   // has the switch to turn it back on.
   const skippable = m.at === 0 && S.easyAll && S.easyAll.has(id);
@@ -224,9 +250,9 @@ function stepsView(id, su, ns, game) {
   // Back keeps its place on the first step too (hidden), so the footer doesn't move between steps.
   const back = m.steps.length > 1 ? `<button type="button" class="btn big${m.at ? '' : ' ghost'}" data-ss="back"${m.at ? '' : ' tabindex="-1" aria-hidden="true" disabled'}>${esc(t('Back'))}</button>` : '';
   const next = m.last ? `<button type="button" class="btn main big" data-ss="run"${m.blocked ? ' disabled' : ''}>${esc(ns.busy ? t('Working…') : t('Set Up'))}</button>`
-    : `<button type="button" class="btn main big" data-ss="next"${m.cur.id === 'game' && (m.missing.length || m.broken) ? ' disabled' : ''}>${esc(t('Next'))}</button>`;
+    : `<button type="button" class="btn main big" data-ss="next"${(m.cur.id === 'game' && (m.missing.length || m.broken)) || refusedHere ? ' disabled' : ''}>${esc(t('Next'))}</button>`;
   return `<div class="ss-head"><span class="kick">${esc(t('Easy Setup'))} · ${esc(name)}</span>${rail}<h2>${esc(head)}</h2><p>${esc(lead)}</p></div>
-    <div class="ss-scroll">${body}${notice}${error ? `<p class="su-err" role="alert">${esc(t(error))}</p>` : ''}</div>
+    <div class="ss-scroll">${body}${notice}${error ? `<p class="su-err" role="alert">${esc(stepsSaid(error))}</p>` : ''}</div>
     <div class="ss-foot">${back}<p class="why" role="status">${ok ? CHECK : ''}${esc(status)}</p>${next}</div>`;
 }
 
@@ -277,6 +303,8 @@ async function stepsAction(id, act, input, ns) {
   }
   const verb = { file: 'file', folder: 'folder', clear: 'clear', 'remove-key': 'remove-key', 'remove-confirm': 'remove-confirm', 'cancel-remove': 'cancel-remove', 'dlss-on': 'dlss-on', 'dlss-off': 'dlss-off', 'dlss-retry': 'dlss-retry' }[act];
   if (!verb) return;
+  // A refused file removed: the row is plainly empty, with nothing left to say about it.
+  if (act === 'clear' && ns.wrong && ns.wrong.id === input) ns.wrong = null;
   const before = row && row.path;
   await namedInputsAction(id, verb, input, ns);
   const after = stepsRows(id, S.setup[id], ns).find((r) => r.id === input);
@@ -293,7 +321,9 @@ async function stepsDrop(id, path, ns) {
   if (!empty) return;
   try {
     await invoke('setup_input_set', { id, input: empty.id, path, pending: true });
-    S.setup[id] = await invoke('game_setup', { id });
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
     ns.picked = Object.assign({}, ns.picked, { [empty.id]: true });
   } catch (e) { ns.error = String(e && e.message ? e.message : e); }
 }
@@ -332,7 +362,9 @@ async function stepsCopySync(id, ns, redraw) {
     // After the window's opening has cleared what an earlier window left.
     if (typeof setupClosing !== 'undefined') await setupClosing;
     await invoke('setup_window_copy', { id, path: copy });
-    S.setup[id] = await invoke('game_setup', { id });
+    forgetSetup(id);
+    await loadSetup(id);
+    if (SETUP_ERRORS[id]) throw SETUP_ERRORS[id];
     // Its rows are now the core's answer for this copy (stepsRows trusts their `included`).
     ns.rowsCopy = copy;
   } catch (e) { return; }
@@ -344,6 +376,14 @@ async function stepsCopySync(id, ns, redraw) {
 function stepsWrong(text) {
   const m = /^WRONG_INPUT\|([^|\n]*)\|([^\n]*)(?:\n([\s\S]*))?$/.exec(String(text || ''));
   return m ? { id: m[1], reason: m[2].trim(), rest: m[3] || '' } : null;
+}
+
+// What the core said about a pick, in the player's language. A disc picked for another disc's box
+// comes with both numbers in it (inputs.rs, takes_disc), so they're filled in after translating.
+function stepsSaid(text) {
+  const disc = /^This is Disc (\d+)\. This box needs Disc (\d+)\.$/.exec(String(text || ''));
+  if (disc) return tf('This is Disc {disc}. This box needs Disc {box}.', { disc: Number(disc[1]), box: Number(disc[2]) });
+  return t(text);
 }
 
 // Back to the steps, on the step with that file's row, marked wrong with the step's reason. Every

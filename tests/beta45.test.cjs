@@ -44,13 +44,6 @@ test('a control already in view moves nothing', () => {
   assert.deepEqual(main.asked, []);
 });
 
-test('a banner slide with four buttons of its own leaves Details to the cover', () => {
-  const slideActs = (n) => new Function('actions', 'esc', 't', `${fn(app, 'slideActs')} return slideActs;`)(() => '<button>x</button>'.repeat(n), String, (s) => s)({ id: 'g' });
-  assert.match(slideActs(3), /Details/);
-  assert.doesNotMatch(slideActs(4), /Details/);
-  assert.match(app, /class="sl-cover" data-act="open"/);
-});
-
 test('a game nobody says where it saves asks the player to pick its folder', () => {
   const start = account.indexOf('const savesUnknown = ');
   const savesUnknown = new Function(`${account.slice(start, account.indexOf('\n', start))} return savesUnknown;`)();

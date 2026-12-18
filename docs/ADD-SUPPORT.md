@@ -19,6 +19,7 @@ https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/DEVELOPERS.
 | [examples/streetball.json](examples/streetball.json) | A PS2 recomp with settings passed on the command line |
 | [examples/multidisc-inputs.json](examples/multidisc-inputs.json) | Several files from the player |
 | [FLATPAK.md](FLATPAK.md) | Your recomp in the RecompLauncher Flatpak |
+| [ANDROID.md](ANDROID.md) | Android builds: the APK, signing, releases and testing |
 
 For raw copies, put the file name after
 `https://raw.githubusercontent.com/elripalda/RecompLauncher/main/docs/`.
@@ -84,6 +85,16 @@ For raw copies, put the file name after
      (`folders.mods`), add an `actions` button that opens it:
      `{"id": "mods", "label": "Open Mods Folder", "open": "mods"}`. Without it, players don't know
      where mods go. In DEVELOPERS.md: "`folders`, `actions` and `exit_codes`".
+   - **Its mod stores: `mods`.** When the game has a community on Thunderstore or a page on
+     GameBanana, and reads mods one of the ways DEVELOPERS.md lists, name them in `mods`. That gives
+     its page a Mods tab. In DEVELOPERS.md: "`mods`".
+   - **Several games, or one game for several consoles: `games`.** A release that plays more
+     than one game lists each in `games`, with the `args` that start it straight into that game.
+     When it's the same game from different consoles' copies, it's one game in editions: every
+     entry gets a `console`, and the others name the first one in `edition_of`. Keep the ids
+     recomplauncher.com already shows for the release's games: installs, saves and play time
+     follow them, so a new id is a new game to every player. In DEVELOPERS.md: "`games`: several
+     games, or one game for several consoles".
    - **`repo` is this project's** (`owner/name`), or leave it out. A file copied from another
      project still names that one: change it, or the file is taken for the other project's.
    - The three examples above are complete files to copy from.
@@ -167,6 +178,9 @@ For raw copies, put the file name after
 - **Never invent values.** For `game.dumps`, only use sizes and CRC32s you can verify from
   [Redump](http://redump.org), [No-Intro](https://no-intro.org) or the project's own docs. If you
   can't verify one, leave it out and say so in the report.
+- **`retroachievements` only when it's already true.** Set it only when the game already signs in
+  to RetroAchievements through the Recomp Achievements library. Don't add RetroAchievements to a
+  project yourself.
 - **If you open a pull request**, give it a short, friendly description: what it adds for players,
   then the code changes listed separately, noting they only apply when the launcher passes the new
   arguments. When the project already had a `recomplauncher.json`, say in plain words what was

@@ -8,6 +8,9 @@
 // morph(), so covers stay, nothing blinks and nothing jumps under the finger. Everything is laid
 // out at one design size and scaled to the screen (see fit()).
 (function () {
+  // Android only. On Windows, Linux and Mac nothing here runs: no listener, timer or event of the
+  // phone layout is there to empty the desktop's Saves list or ask for achievements twice (droid.js).
+  if (window.__RL_OS__ !== 'android') return;
   const root = document.getElementById('phone');
   if (!root) return;
 
@@ -55,7 +58,9 @@
     bold: () => ui().phone_bold === true,
     solid: () => ui().phone_solid === true,
     theme: () => (ui().theme === 'light' ? 'light' : ui().oled ? 'oled' : 'dark'),
-    libview: () => (ui().phone_libview === 'list' ? 'list' : 'grid'),
+    // The Library's games: covers (grid), Grid art (wide) or a list. Home's rows: covers or Grid art.
+    libview: () => (['list', 'wide'].includes(ui().phone_libview) ? ui().phone_libview : 'grid'),
+    rows: () => (ui().phone_rows === 'wide' ? 'wide' : 'covers'),
     sort: () => (SORTS.some(([k]) => k === ui().phone_sort) ? ui().phone_sort : 'popular'),
     // A controller's first press in the phone layout: Ask (the default), switch to the controller
     // view (Big Picture), or keep the phone view and move around it with the controller.
@@ -85,7 +90,7 @@
   const ALL_STEP = 30;
   // Home's rows of a kind of game (Shooters, Racing…) come in a few at a time as it scrolls down.
   const HOME_STEP = 3;
-  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP };
+  const P = { on: false, booted: false, tab: 'home', libi: 0, stack: [], subs: [], search: false, src: null, land: false, z: 1, allN: ALL_STEP, homeN: HOME_STEP, panes: 1, short: false, flex: false, auto: false, quiet: '' };
   let el = {};
   // Big Picture mode, while it's open (its own section, further down).
   let bp = null;
@@ -94,6 +99,8 @@
   const ICON = {
     home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
     catalog: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+    wide: '<rect x="3" y="4" width="18" height="7" rx="1.5"/><rect x="3" y="13" width="18" height="7" rx="1.5"/>',
     library: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     downloads: '<path d="M12 3v12m0 0-5-5m5 5 5-5M4 21h16"/>',
@@ -128,6 +135,8 @@
     saves: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/>',
     cloud: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.5 1.6A3.8 3.8 0 0 1 17.5 18z"/>',
     up: '<path d="M12 20V9m0 0-4.5 4.5M12 9l4.5 4.5M5 4h14"/>',
+    rowup: '<path d="m6 15 6-6 6 6"/>',
+    rowdown: '<path d="m6 9 6 6 6-6"/>',
     phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
     pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
     key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9m-4 4 3 3"/>',
@@ -136,6 +145,7 @@
     star: '<path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2 6.3 20.3l1.2-6.4-4.7-4.4 6.4-.8z"/>',
     trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',
     pen: '<path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/>',
+    brush: '<path d="M14.5 4.5 19.5 9.5 11 18l-5-5zM6 13l-2 2c-1 1-1 3-1 5 2 0 4 0 5-1l2-2"/>',
     notes: '<path d="M5 4h14v16H5zM9 8h6M9 12h6M9 16h3"/>',
     sort: '<path d="M3 6h18M6 12h12M10 18h4"/>',
     pad: '<path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.3 5H6.7a4 4 0 0 0-4 3.6l-.9 7.2a2.6 2.6 0 0 0 2.6 2.9c1 0 1.7-.5 2.3-1.3L8 15.5h8l1.3 1.9c.6.8 1.3 1.3 2.3 1.3a2.6 2.6 0 0 0 2.6-2.9l-.9-7.2a4 4 0 0 0-4-3.6z"/>',
@@ -149,11 +159,23 @@
   const ic = (k, cls = '') => `<svg class="ph-ic ${cls}${k === 'back' || k === 'chev' ? ' ph-dir' : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const MARK = '<svg width="W" height="W" viewBox="0 0 256 256" role="img" aria-label="RecompLauncher"><defs><linearGradient id="ph-mg" x1="0" y1="38" x2="0" y2="218" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#34f2e8"/><stop offset="1" stop-color="#377bb6"/></linearGradient></defs><g fill="url(#ph-mg)" transform="translate(4 -2)"><path d="M40 40H88V168H116L64 220L12 168H40Z"/><path d="M104 40H172L216 84V116L180 152H104V116H164L180 100V92L164 76H104Z"/><path d="M132 168H184L236 220H184Z"/></g></svg>';
   const mark = (w) => MARK.replace(/W/g, w);
+  // A pre-release (0.95.0-beta.2) says so beside the logo at the top, so players know it's an early
+  // build. A stable version shows none.
+  const preTag = () => /-(alpha|beta|rc)\b/i.test(String(S.version || ''));
+  const betaTag = () => (preTag() ? `<span class="ph-betatag">${esc(t('Beta'))}</span>` : '');
   const RANK_COLORS = ['#f5c518', '#c0c8d4', '#d08a4e'];
   // Android and the web engine drawing this (Android System WebView), for telling what a phone has.
   const engine = () => { const u = navigator.userAgent, a = /Android ([\d.]+)/.exec(u), c = /Chrome\/(\d+)/.exec(u); return [a ? 'Android ' + a[1] : '', c ? tf('web engine {n}', { n: c[1] }) : ''].filter(Boolean).join(' · '); };
   // A light tick under the finger, when the player wants them.
-  const buzz = (kind = 'tap') => { if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind }).catch(() => {}); };
+  // In Big Picture each buzz in the hand comes with the sound the TV-style Big Picture makes for it
+  // (tv.js sfx, under the same Sounds switch): a move, a section, opening something, going back,
+  // picking. The phone's Big Picture made none.
+  const BP_SFX = { tick: 'move', tab: 'tab', open: 'open', back: 'back', tap: 'select' };
+  const bpSound = (n) => { if (bp && n && window.tvSfx) window.tvSfx(n); };
+  const buzz = (kind = 'tap') => {
+    bpSound(BP_SFX[kind]);
+    if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind }).catch(() => {});
+  };
 
   // A picture that has loaded before shows at once instead of fading in again.
   const SEEN = new Set();
@@ -165,7 +187,11 @@
   const coverUrl = (a, css = 130) => (a && a.cover ? media(sharpOf(a.cover, css)) : '');
   // Art sized for how wide it shows, at this screen's sharpness (sharpOf). A backdrop fills the screen's long side when it's
   // cropped to fit, and a wide card is at most about 440 wide.
-  const screenW = () => Math.max(window.innerWidth || 0, window.innerHeight || 0, 360);
+  // Kept until the screen turns or changes size: asked once for every game on a page, reading the
+  // window's size made the phone lay the page out again each time (a long stall on every tab change).
+  let scrW = 0;
+  addEventListener('resize', () => { scrW = 0; });
+  const screenW = () => scrW || (scrW = Math.max(window.innerWidth || 0, window.innerHeight || 0, 360));
   const cardW = () => Math.min(window.innerWidth || 440, 440);
   // Wide art, else the cover.
   const heroUrl = (a, css = screenW()) => (!a ? '' : a.hero ? media(sharpOf(a.hero, css)) : a.cover ? media(sharpOf(a.cover, Math.min(css, 300))) : '');
@@ -173,6 +199,10 @@
   const pageArt = (a) => heroUrl(a, a && a.hero ? screenW() : 60);
   // With Console Labels on Covers, the console's band across the top, as on a real game box. A band
   // the site marks to push the art down sits above the picture rather than over its top (app.js).
+  // Grid art: the website's wide picture of a game (920x430, its title in it), for wide tiles. A game
+  // without one shows its background with its name over it (not with Covers Only on).
+  const gridUrl = (a, css = 240) => (a && a.grid ? media(sharpOf(a.grid, css)) : '');
+  const wideBox = (a, cls = '', css = 240) => { const g = gridUrl(a, css); return `<span class="ph-cover wide ${cls}"><i>${esc(a.name)}</i>${img(g || heroUrl(a, css))}${g || ui().hide_names ? '' : `<b class="cap" dir="auto">${esc(a.name)}</b>`}${easyDot(a)}</span>`; };
   const coverBox = (a, cls = '', id = '', css = 130, url = coverUrl(a, css)) => `<span class="ph-cover ${cls}${coverLabelPush(a)}"${id ? ` id="${id}"` : ''}><i>${esc(a.name)}</i>${img(url)}${coverLabel(a)}${easyDot(a)}</span>`;
   // The green disc in a cover's corner: an Easy Setup game, one that takes the player's own copy and
   // gets it from the launcher (the same disc as the website and the PC launcher, without the words).
@@ -324,7 +354,7 @@
     return `<svg class="ph-ring" width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle class="tr" cx="${sz / 2}" cy="${sz / 2}" r="${r}"/><circle class="pr" data-pr="${esc(id)}" data-c="${c}" cx="${sz / 2}" cy="${sz / 2}" r="${r}" stroke-dasharray="${c}" stroke-dashoffset="${off}"/></svg>`;
   };
 
-  const card = (a, sub) => `<button type="button" class="ph-gcard ph-press" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${coverBox(a)}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
+  const card = (a, sub, wide) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}">${wide ? wideBox(a) : coverBox(a)}<span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${sub == null ? listLine(a) : sub}</span></button>`;
   // The small button beside a game in a list, as an app store has it: Get installs right there,
   // Open starts the game, and a download shows its ring (a tap cancels it).
   function getBtn(a) {
@@ -399,7 +429,7 @@
   }
   function row(key, title, list, sub, more) {
     if (!list.length) return '';
-    return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null)).join('')}</div></section>`;
+    return `<section class="ph-sec" data-key="${key}">${secHead(title, more)}<div class="ph-hs">${list.slice(0, 14).map((a) => card(a, sub ? sub(a) : null, pref.rows() === 'wide')).join('')}</div></section>`;
   }
   // A row of Home and its See All page: its name, its games in order, and the line under each one.
   const verLine = (a) => esc(a.version ? verText(a.version) : '');
@@ -434,25 +464,66 @@
     for (const a of pool()) if (GENRES[a.genre]) n[a.genre] = (n[a.genre] || 0) + 1;
     return Object.keys(n).filter((g) => n[g] >= 4).sort((x, y) => (mine[y] || 0) - (mine[x] || 0) || n[y] - n[x]);
   }
+  // Home Rows (Settings): which rows Home shows, and their order, for the phone layout's Home and for
+  // Big Picture's, each its own ({ order, hide }, row keys). A row the player hasn't placed (new in
+  // this version) keeps its place among the others they haven't placed, after theirs.
+  const ROWS = { home: ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres'], bp: ['cont', 'trend', 'saved', 'upd', 'new', 'pop'] };
+  const ROWS_KEY = { home: 'phone_home_rows', bp: 'phone_bp_rows' };
+  const ROW_TITLE = { continue: N_('Continue Playing'), cont: N_('Continue Playing'), trend: N_('Trending This Week'), popular: N_('Popular on Android'), pop: N_('Popular on Android'), easy: N_('Easy Setup'), updated: N_('Recently Updated'), upd: N_('Recently Updated'), new: N_('Just Added'), played: N_('More Like What You Play'), genres: N_('Genre Rows'), saved: N_('Saved for Later') };
+  function myRows(kind) {
+    const m = ui()[ROWS_KEY[kind]] || {};
+    return { order: Array.isArray(m.order) ? m.order.filter((k) => ROWS[kind].includes(k)) : [], hide: Array.isArray(m.hide) ? m.hide.filter((k) => ROWS[kind].includes(k)) : [] };
+  }
+  function rowOrder(kind) {
+    const { order } = myRows(kind), ids = ROWS[kind];
+    const rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length + ids.indexOf(k));
+    return [...ids].sort((p, q) => rank(p) - rank(q));
+  }
+  const shownRows = (kind) => { const { hide } = myRows(kind); return rowOrder(kind).filter((k) => !hide.includes(k)); };
+  // The list of rows, each with a switch to show it and arrows to move it, and Reset to Default once
+  // anything changed.
+  function rowsSheet(kind, at) {
+    const ids = rowOrder(kind), { order, hide } = myRows(kind);
+    const line = (k, i) => {
+      const off = hide.includes(k);
+      const mv = (to, icon, label) => `<button type="button" class="ph-ibtn ph-press" data-act="row-move" data-kind="${kind}" data-k="${k}" data-to="${to}" data-key="rm:${k}:${icon}" aria-label="${esc(label)}"${to < 0 || to >= ids.length ? ' disabled' : ''}>${ic(icon, 's')}</button>`;
+      return `<div class="ph-step ph-rowpick${off ? ' off' : ''}" data-key="rp:${k}"><span class="ph-col ph-grow"><b dir="auto">${esc(t(ROW_TITLE[k]))}</b><small>${esc(off ? t('Hidden') : t('On Home'))}</small></span>${mv(i - 1, 'rowup', t('Move Up'))}${mv(i + 1, 'rowdown', t('Move Down'))}${sw(`row:${kind}:${k}`, !off)}</div>`;
+    };
+    const reset = order.length || hide.length ? `<button type="button" class="ph-step ph-press" data-act="row-reset" data-kind="${kind}" data-key="rr"><span class="ph-col ph-grow"><b>${esc(t('Reset to Default'))}</b><small>${esc(t('The rows in the usual order, all shown'))}</small></span>${ic('undo', 's')}</button>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Home Rows'))}</p><p class="ph-rowsub">${esc(t('Pick which rows Home shows, and their order'))}</p>${ids.map(line).join('')}${reset}`);
+    // Back on the arrow or switch that was pressed, so a row can be moved several places in a row.
+    const hit = at && $(`[data-key="${at}"]`, el.sheet);
+    if (hit && bp) { bp.sf = at; bpLight(false); }
+  }
+  async function saveRows(kind, order, hide, at) {
+    await save(ROWS_KEY[kind], order.length || hide.length ? { order, hide } : null);
+    if (kind === 'bp') { if (bp) bpDraw(); } else drawView('home');
+    rowsSheet(kind, at);
+  }
   function viewHome() {
     const all = pool();
     if (!all.length) {
       const why = S.listGate ? gate() : empty('home', esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('Loading…')));
-      return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher</h1></header>${why}${continueRow()}`;
+      return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">RecompLauncher${betaTag()}</h1></header>${why}${continueRow()}`;
     }
     const feats = featured(), top = ranked(), genres = homeGenres();
+    // A small cover screen (a Flip's outside screen): no banner, which filled it and put the menu
+    // over its buttons. The player's card and the games they play, then the rows.
+    if (P.short) return `${hubHTML(true)}${continueRow()}${['popular', 'updated', 'new'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub); }).join('')}`;
     // Each row's See All opens that row's whole list.
     const seeAll = (k) => `<button type="button" data-sub="list" data-k="${k}">${esc(t('See All'))}</button>`;
     const chart = top.slice(0, 10).map((a, i) => `<button type="button" class="ph-rk ph-press" data-open="${esc(a.id)}" data-key="k:${esc(a.id)}" aria-label="${esc(a.name)}"><span class="num">${i + 1}</span>${coverBox(a)}</button>`).join('');
-    return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false"><span class="ph-grow"></span>
+    return `<div class="ph-hhd" data-key="hd"><div>${mark(30)}<img class="ph-wm" src="img/${pref.theme() === 'light' ? 'wordmark-dark' : 'wordmark'}.svg" alt="RecompLauncher" draggable="false">${betaTag()}<span class="ph-grow"></span>
       <button type="button" class="ph-ibtn glass ph-press" data-act="search" aria-label="${esc(t('Search'))}">${ic('search', 's')}</button>${avatarBtn()}</div></div>
       <div class="ph-hero" data-key="hero">${feats.map(heroSlide).join('')}</div>
       <div class="ph-dots" data-key="dots">${feats.map((a, i) => `<i class="${i === (P.slide || 0) ? 'on' : ''}"></i>`).join('')}</div>
-      ${continueRow()}
-      <section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>
-      ${['popular', 'easy', 'updated', 'new', 'played'].map((k) => { const L = rowList(k); return row(k, L.name, L.list, L.sub, seeAll(k)); }).join('')}
-      ${genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('')}
-      ${P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : ''}`;
+      ${shownRows('home').map((k) => {
+        if (k === 'continue') return hubShown() ? '' : continueRow();
+        if (k === 'trend') return `<section class="ph-sec" data-key="trend">${secHead(t('Trending This Week'), `<button type="button" data-sub="trend">${esc(tf('Top {n}', { n: top.length }))}</button>`)}<div class="ph-hs" style="gap:6px">${chart}</div></section>`;
+        if (k === 'genres') return genres.slice(0, P.homeN).map((g) => { const L = rowList('genre:' + g); return row('g-' + g, L.name, L.list, null, seeAll('genre:' + g)); }).join('') + (P.homeN < genres.length ? '<div class="ph-gridmore" data-key="homemore"><span class="ph-spin"></span></div>' : '');
+        const L = rowList(k);
+        return row(k, L.name, L.list, L.sub, seeAll(k));
+      }).join('')}`;
   }
 
   // ---------- Catalog ----------
@@ -530,10 +601,10 @@
     if (!mine.length && !savedList.length) return gate() + empty('library', esc(t('Your games show up here once you install one.')));
     const last = mine.find((a) => S.library[a.id] && S.library[a.id].last_played && a.hero && !isBusy(a));
     const jump = last ? `<button type="button" class="ph-jump ph-press" data-open="${esc(last.id)}" data-soft="1" data-key="jump">${img(heroUrl(last), 'bg')}<span class="ph-shade"></span><span class="foot"><span class="ph-col ph-grow"><span class="eye">${esc(t('Jump Back In'))}</span><span class="ph-disp">${esc(last.name)}</span><small>${esc(playedFor(S.library[last.id]))}</small></span><span class="ph-btn pri sm">${ic('play', 's')}${esc(t('Play'))}</span></span></button>` : '';
-    const grid = pref.libview() === 'grid';
-    const tile = (a) => `<button type="button" class="ph-gcard ph-press" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
+    const view = pref.libview(), grid = view !== 'list', wide = view === 'wide';
+    const tile = (a) => `<button type="button" class="ph-gcard ph-press${wide ? ' wide' : ''}" data-open="${esc(a.id)}" data-key="g:${esc(a.id)}"><span style="position:relative;display:block">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 320) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${libOver(a)}</span><span class="ph-gname">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></button>`;
     const line = (a) => lrow(a, { sub: libLine(a) });
-    const games = mine.length ? `<div class="ph-libh" data-key="lh"><b>${esc(t('All Games'))} <span>${mine.length}</span></b><button type="button" class="ph-ibtn solid ph-press" data-act="libview" aria-label="${esc(t('Change View'))}">${ic(grid ? 'list' : 'library', 's')}</button></div>${grid ? `<div class="ph-grid" data-key="lg">${mine.map(tile).join('')}</div>` : mine.map(line).join('')}` : '';
+    const games = mine.length ? `<div class="ph-libh" data-key="lh"><b>${esc(t('All Games'))} <span>${mine.length}</span></b><div class="ph-libv" data-key="lv" role="group" aria-label="${esc(t('Library View'))}">${[['grid', 'library', t('Covers')], ['wide', 'wide', t('Wide')], ['list', 'list', t('List')]].map(([k, icon, name]) => `<button type="button" class="ph-ibtn${k === view ? ' on' : ''} ph-press" data-act="libview" data-v="${k}" aria-label="${esc(name)}" aria-pressed="${k === view}">${ic(icon, 's')}</button>`).join('')}</div></div>${grid ? `<div class="ph-grid${wide ? ' wide' : ''}" data-key="lg">${mine.map(tile).join('')}</div>` : mine.map(line).join('')}` : '';
     const later = savedList.length ? `<div class="ph-libh" data-key="sh"><b>${esc(t('Saved for Later'))} <span>${savedList.length}</span></b></div>${savedList.map((a) => lrow(a)).join('')}` : '';
     return jump + games + later;
   }
@@ -599,11 +670,10 @@
     return `<div class="ph-panel ph-note ph-copy" data-key="copy:${id}"><span class="ib">${ic('file', 's')}</span><span class="ph-col ph-grow"><b>${esc(t('Your Copy'))}</b><small>${esc(line)}</small>${what ? `<small class="ph-copywhat" dir="auto">${esc(what)}</small>` : ''}<span class="ph-row">${copyBtn()}</span></span></div>`;
   }
   // Which file it wants, as its profile asks for it ("Your Twilight Princess GameCube or Wii disc
-  // image (.iso or .rvz)…"), else the launcher's line for that kind of copy (setupGuide in app.js).
+  // image (.iso or .rvz)…").
   function copyWhat(a) {
-    const said = ((a.launcher || {}).game || {}).label || ((a.boot || {}).files || {}).what || '';
-    if (said && !/no game data/i.test(said)) return String(said);
-    return typeof setupGuide === 'function' ? setupGuide(a) : '';
+    const said = ((a.launcher || {}).game || {}).label || '';
+    return said && !/no game data/i.test(said) ? String(said) : '';
   }
   // Easy Setup on a phone: right after a game that needs the player's own copy is installed (not
   // updated), a sheet says what it needs and looks for it, the way a PC opens its Easy Setup
@@ -786,9 +856,31 @@
   // Optimization Mode's line says when it came on by itself, so a player who wonders why it's flat
   // knows; turning it off (or on) is theirs from then on.
   const liteLine = () => t('Flat and still: no blurs, glows or moving extras. Smoother on older phones.') + (typeof ui().phone_lite !== 'boolean' && weakPhone() ? ' ' + t('On by itself on this phone.') : '');
+  // Settings is a short list of groups, each opening its own page (as Android's own Settings does):
+  // one long page of everything was hard to find your way around. The rows are the same as before.
+  const SET_GROUPS = [
+    { k: 'look', icon: 'pen', c: '#7c6cff', title: N_('Appearance'), line: N_('Theme, display size, vibration and the menu bar') },
+    { k: 'covers', icon: 'layers', c: '#ff8a3d', title: N_('Covers and Names'), line: N_('Home rows, the Library view and how covers look') },
+    { k: 'bp', icon: 'tv', c: '#2fb7ff', title: N_('Big Picture Mode'), line: N_('Controllers, the home screen and when it opens') },
+    { k: 'cat', icon: 'catalog', c: '#23c483', title: N_('Catalog and Updates'), line: N_('The list of recomps, game updates and reviews') },
+    { k: 'stor', icon: 'box', c: '#f5b928', title: N_('Storage'), line: N_('Your game copies and the space your games take') },
+    { k: 'ease', icon: 'eye', c: '#ff5c8a', title: N_('Accessibility'), line: N_('Bold text, contrast, motion and Optimization Mode') },
+    { k: 'help', icon: 'shield', c: '#8a97a8', title: N_('Help and Privacy'), line: N_('Report a problem, logs and what\'s shared') },
+    { k: 'about', icon: 'phone', c: '#5d7bff', title: N_('About'), line: N_('Language, Discord, the version and starting over') },
+  ];
+  const SET_SPLIT = [['look', 'covers', 'bp'], ['cat', 'stor'], ['ease', 'help', 'about']];
   function viewSettings() {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const face = user && user.avatar ? img(user.avatar) : user ? esc((user.username || '?').slice(0, 1).toUpperCase()) : ic('user');
+    const row = (g) => `<button type="button" class="ph-srow ph-press ph-setgo" data-sub="set" data-k="${g.k}" data-key="sg:${g.k}"><span class="ph-settile" style="--c:${g.c}">${ic(g.icon, 's')}</span><div class="t"><b>${esc(t(g.title))}</b><span>${esc(t(g.line))}</span></div><span class="ph-mut">${ic('chev', 's')}</span></button>`;
+    const byK = Object.fromEntries(SET_GROUPS.map((g) => [g.k, g]));
+    return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Settings'))}</h1></header>
+      <button type="button" class="ph-panel ph-set link ph-press" data-sub="account" data-key="acc"><span class="ph-ibtn ph-avatar big">${face}</span><span class="ph-col ph-grow"><b>${esc(user ? user.username : t('Sign In'))}</b><small>${esc(user ? t('Signed in. Your saved games follow you.') : t('Keep your saved games with your account.'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>
+      <div class="ph-setcols ph-setgroups" data-key="cols">${SET_SPLIT.map((ks, i) => `<div class="ph-panel ph-set" data-key="sgp${i}">${ks.map((k) => row(byK[k])).join('')}</div>`).join('')}</div>`;
+  }
+  // One group's page: its rows, in one panel or a few with their own headings.
+  function setGroupHTML(k) {
+    const g = SET_GROUPS.find((x) => x.k === k) || SET_GROUPS[0];
     const mine = Object.keys(S.library).map(appOf).filter(Boolean);
     const bytes = mine.map((a) => parseSize(sizeOf(a)));
     const total = bytes.reduce((x, y) => x + y, 0);
@@ -798,62 +890,58 @@
     const tabs = pref.tabs();
     const tabRow = (k) => `<div class="ph-srow">${ic(k, 's')}<div class="t"><b>${esc(t(TABS[k]))}</b></div>${sw('tab:' + k, tabs.includes(k), TABS_FIXED.includes(k))}</div>`;
     const stor = (a, i) => `<div class="ph-srow" data-key="st:${esc(a.id)}"><span class="thumb">${img(coverUrl(a, 60))}</span><div class="t"><b>${esc(a.name)}</b><span>${esc(sizeOf(a))}</span></div><button type="button" class="ph-ibtn ph-press ph-mut" data-act="uninstall" data-id="${esc(a.id)}" aria-label="${esc(tf('Uninstall {name}', { name: a.name }))}">${ic('trash', 's')}</button></div>`;
-    return `<header class="ph-vhd" data-key="hd"><h1 class="ph-disp ph-vt">${esc(t('Settings'))}</h1></header>
-      <button type="button" class="ph-panel ph-set link ph-press" data-sub="account" data-key="acc"><span class="ph-ibtn ph-avatar big">${face}</span><span class="ph-col ph-grow"><b>${esc(user ? user.username : t('Sign In'))}</b><small>${esc(user ? t('Signed in. Your saved games follow you.') : t('Keep your saved games with your account.'))}</small></span><span class="ph-mut">${ic('chev', 's')}</span></button>
-      <div class="ph-setcols" data-key="cols">
-      <div class="ph-panel ph-set" data-key="look"><h3>${esc(t('Appearance'))}</h3>
-        ${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
+    const panel = (key, title, body) => `<div class="ph-panel ph-set" data-key="${key}">${title ? `<h3>${esc(title)}</h3>` : ''}${body}</div>`;
+    const P_ = {
+      look: () => panel('look', '', `${srow(t('Theme'), t('OLED is pure black to save battery'), `<div class="ph-pick" style="width:188px">${seg('theme', [esc(t('Dark')), 'OLED', esc(tc('Light|theme'))], THEMES.indexOf(pref.theme()))}</div>`)}
         ${srow(t('Display Size'), t('Bigger or smaller text, buttons and covers'), `<div class="ph-pick" style="width:204px">${seg('size', SIZE_LABELS, SIZE_KEYS.indexOf(pref.size()))}</div>`)}
         ${srow(t('Menu Labels'), t('Show names under the menu icons'), sw('labels', pref.labels()))}
-        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}</div>
-      <div class="ph-panel ph-set" data-key="covers"><h3>${esc(t('Covers and Names'))}</h3>
+        ${srow(t('Vibrate on Taps'), '', sw('haptics', pref.haptics()))}
+        ${window.secondHere && window.secondHere() ? srow(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), sw('second', ui().second_screen !== 'off')) : ''}`) + panel('menu', t('Menu Bar'), `<div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
+        ${Object.keys(TABS).map(tabRow).join('')}`),
+      covers: () => panel('covers', '', `${srow(t('Home Rows'), t('Covers, or each game\'s wide Grid picture'), `<div class="ph-pick" style="width:150px">${seg('rows', [esc(t('Covers')), esc(t('Wide'))], pref.rows() === 'wide' ? 1 : 0)}</div>`)}
+        ${link('home', t('Show and Order Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="home"')}
+        ${srow(t('Library View'), t('Covers, wide Grid pictures, or a list'), `<div class="ph-pick" style="width:204px">${seg('libview', [esc(t('Covers')), esc(t('Wide')), esc(t('List'))], ['grid', 'wide', 'list'].indexOf(pref.libview()))}</div>`)}
         ${srow(t('Covers Only'), t('Hide the names under game covers.'), sw('bare', !!ui().hide_names))}
         ${srow(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cvl', !!ui().cover_labels))}
         ${srow(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), sw('gnames', !!ui().game_names))}
-        ${srow(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), sw('gmedia', !!ui().game_media))}</div>
-      <div class="ph-panel ph-set" data-key="menu"><h3>${esc(t('Menu Bar'))}</h3>
-        <div class="ph-srow" style="min-height:0;padding:8px 0 4px"><span class="ph-mut" style="font-size:12.5px">${esc(tf('Pick 3 to 5 tabs. {n} chosen.', { n: tabs.length }))}</span></div>
-        ${Object.keys(TABS).map(tabRow).join('')}</div>
-      <div class="ph-panel ph-set" data-key="bp"><h3>${esc(t('Big Picture Mode'))}</h3>
-        ${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
+        ${srow(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), sw('gmedia', !!ui().game_media))}`),
+      bp: () => panel('bp', '', `${srow(t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), `<div class="ph-pick" style="width:150px">${seg('bpstyle', [esc(t('Phone')), esc(t('Full'))], pref.bpStyle() === 'full' ? 1 : 0)}</div>`)}
         ${pref.bpStyle() === 'phone' ? srow(t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), `<div class="ph-pick" style="width:204px">${seg('bpsize', SIZE_LABELS, SIZE_KEYS.indexOf(pref.bpSize()))}</div>`) : ''}
         ${srow(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), sw('bpstart', !!S.settings.start_in_tv))}
         ${srow(t('When a Controller Connects'), t('Ask each time, switch to the controller view, or keep the phone view and use the controller in it.'), `<div class="ph-pick" style="width:230px">${seg('padmode', [esc(t('Ask')), esc(t('Controller')), esc(t('Phone'))], PAD_MODES.indexOf(pref.padMode()))}</div>`)}
-        <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div></div>
-      <div class="ph-panel ph-set" data-key="cat"><h3>${esc(t('Catalog and Updates'))}</h3>
-        ${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
+        <div class="ph-srow"><button type="button" class="ph-btn sec wide ph-press" data-act="tv">${ic('tv', 's')}${esc(t('Open Big Picture Now'))}</button></div>`),
+      cat: () => panel('cat', '', `${srow(t('Hide AI-assisted Recomps'), t('Recomps whose developers used AI tools for code, art, writing or voice won\'t show in the Catalog.'), sw('hideai', !!S.settings.hide_ai))}
         ${PC_DISCOVERY ? srow(t('PC Discovery'), t('Look through the recomps that play on a computer too, in the Catalog and search, and save them for your PC.'), sw('pcdisc', pcOn())) : ''}
         ${link('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat"')}
         ${link('downloads', t('Check for Game Updates'), updatesList().length ? tn(updatesList().length, '1 update ready', '{n} updates ready') : t('Looks for new releases of your games now'), 'data-act="check-upd"')}
         ${link('phone', t('Check for Launcher Updates'), tf('You have {v}', { v: S.version || '' }), 'data-act="self-upd"')}
-        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}</div>
-      <div class="ph-panel ph-set" data-key="rev"><h3>${esc(t('Reviews'))}</h3>
-        ${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
-        ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}</div>
-      ${S.os === 'android' ? `<div class="ph-panel ph-set" data-key="ezs"><h3>${esc(t('Easy Setup'))}</h3>
-        ${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}</div>` : ''}
-      ${mine.length ? `<div class="ph-panel ph-set" data-key="stor"><h3>${esc(t('Storage'))}</h3><div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
-        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}</div>` : ''}
-      <div class="ph-panel ph-set" data-key="ease"><h3>${esc(t('Accessibility'))}</h3>
-        ${srow(t('Bold Text'), t('Heavier letters everywhere, easier to read'), sw('bold', pref.bold()))}
+        ${link('box', t('Bring Your Own Recomps'), t('Adds recomps and other games on this phone to your Library'), 'data-act="find-recomps"')}`) + panel('rev', t('Reviews'), `${srow(t('Ask After Playing'), t('After you play a game for a while, the launcher asks how it ran. Never again for a game you\'ve reviewed.'), sw('revask', window.reviewAskOn ? window.reviewAskOn() : true))}
+        ${link('star', t('Your Reviews'), t('Every review you wrote, with any answer from its developer'), 'data-act="my-revs"')}`),
+      stor: () => (S.os === 'android' ? panel('ezs', t('Easy Setup'), `${link('file', t('Your Game Copies'), copiesLine(), 'data-sub="copies"')}`) : '') + (mine.length ? panel('stor', '', `<div class="ph-storh"><b>${esc(total ? fmtB(total) : '')}</b><span>${esc(tn(mine.length, '1 game', '{n} games'))}</span></div>
+        ${total ? `<div class="ph-stor">${mine.map((a, i) => `<i style="flex:${(bytes[i] || 0) / total};--c:${conColor(a.origin)};animation-delay:${i * 60}ms"></i>`).join('')}</div>` : ''}${mine.map(stor).join('')}`) : ''),
+      ease: () => panel('ease', '', `${srow(t('Bold Text'), t('Heavier letters everywhere, easier to read'), sw('bold', pref.bold()))}
         ${srow(t('High Contrast'), t('Stronger text and edges'), sw('contrast', pref.contrast()))}
         ${srow(t('Reduce Transparency'), t('Solid menus and buttons instead of see-through ones'), sw('solid', pref.solid()))}
         ${srow(t('Reduce Motion'), t('Pages change without sliding or zooming'), sw('still', pref.still() || pref.lite(), pref.lite()))}
-        ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}</div>
-      <div class="ph-panel ph-set" data-key="help"><h3>${esc(t('Help and Privacy'))}</h3>
-        ${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
+        ${srow(t('Optimization Mode'), liteLine(), sw('lite', pref.lite()))}`),
+      help: () => panel('help', '', `${link('bug', t('Report a Problem'), t('Something broke, an idea, or what you think so far. It goes straight to the developer.'), 'data-act="report"')}
         ${link('notes', t('Copy Logs'), t('What the launcher did lately, to paste for the developer when something goes wrong'), 'data-act="copy-logs"')}
         ${srow(t('Share Usage and Diagnostics'), t('Your phone\'s model, which games you play and for how long, and what went wrong when one won\'t install. No names, no files.'), sw('usage', !!S.settings.share_usage))}
-        ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}</div>
-      <div class="ph-panel ph-set" data-key="over"><h3>${esc(t('Start Over'))}</h3>
-        ${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
-        ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}</div>
-      <div class="ph-panel ph-set" data-key="about"><h3>${esc(t('About'))}</h3>
-        ${link('lang', t('Language'), lang, 'data-act="lang"')}
+        ${srow(t('Share Anonymous Usage Stats'), t('When the launcher is open and which recomps are being played, under a random ID that isn\'t linked to you or your account.'), sw('stats', !!S.settings.share_stats))}`),
+      about: () => panel('about', '', `${link('lang', t('Language'), lang, 'data-act="lang"')}
         ${link('discord', 'Discord', t('Help, news and other players'), 'data-act="discord"')}
         ${link('heart', t('Support Us'), t('Help keep it running and growing'), 'data-act="support"')}
         ${link('globe', 'recomplauncher.com', '', 'data-act="site"')}
-        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}</div></div>`;
+        ${srow(tf('RecompLauncher {v}', { v: S.version || '' }), engine(), '')}`) + panel('over', t('Start Over'), `${link('undo', t('Reset Settings'), t('Every setting goes back to how it started. Your games and saves stay.'), 'data-act="reset-set"')}
+        ${link('spark', t('Run First-Time Setup Again'), t('Nothing is deleted.'), 'data-act="reset-setup"')}`),
+    };
+    return subHead(t(g.title), t(g.line)) + `<div class="ph-in ph-setpage" style="padding-bottom:40px" data-key="sgpage:${g.k}"><div class="ph-setcols">${P_[g.k]()}</div></div>`;
+  }
+  // A setting that changes other rows: Settings and the group's page open on it are drawn again.
+  function drawSettings() {
+    drawView('settings');
+    const s = P.subs[P.subs.length - 1];
+    if (s && s.t === 'set') { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; }
   }
 
   // Achievements as a tab of its own, when it's picked for the menu (Settings, Menu Bar).
@@ -875,7 +963,7 @@
     if (st === 'soon') return `<button type="button" class="ph-btn pri" disabled>${esc(t('Coming Soon'))}</button>${saveBtn}`;
     if (st === 'get') return `<button type="button" class="ph-btn pri ph-press" data-act="install" data-id="${id}">${ic('downloads', 's')}${esc([t('Install'), sizeOf(a)].filter(Boolean).join(' · '))}</button>${saveBtn}`;
     if (a.pc_only) return `<div class="ph-onpc">${ic('tv', 's')}<span class="ph-col"><b>${esc(t('Plays on PC'))}</b><small>${esc(pcWhere(a))}</small></span></div>${saveBtn}`;
-    return `<button type="button" class="ph-btn pri" disabled>${esc(tf('No {os} version yet', { os: OS_NAME[S.os] || 'Android' }))}</button>`;
+    return `<button type="button" class="ph-btn pri" disabled>${esc(noBuildText(a))}</button>`;
   }
   function gameHTML(a) {
     const id = esc(a.id), wide = !!a.hero;
@@ -919,9 +1007,95 @@
     const r = node.getBoundingClientRect(), u = el.ui.getBoundingClientRect(), k = zk();
     return { x: (r.left - u.left) / k, y: (r.top - u.top) / k, w: r.width / k, h: r.height / k };
   }
+  // ---------- side by side, and the player's own corner ----------
+  // The game whose page is open beside the list, marked in the list.
+  function picked() {
+    if (!el.ui) return;
+    const id = P.panes > 1 ? P.stack[P.stack.length - 1] : '';
+    for (const n of el.ui.querySelectorAll('.ph-base [data-open].on-pick')) if (n.dataset.open !== id) n.classList.remove('on-pick');
+    if (id) for (const n of el.ui.querySelectorAll(`.ph-base [data-open="${CSS.escape(id)}"]`)) n.classList.add('on-pick');
+  }
+  // With nothing tapped yet, the page beside the list shows the game played last (or the first one
+  // featured), so the space is never empty.
+  function paneFill() {
+    // Not before the list has come in: a game known only from the Library has no art yet.
+    if (P.panes < 2 || P.stack.length || bp || !el.gp || !pool().length) return;
+    const a = mineList().find((x) => appOf(x.id) && appOf(x.id).cover) || featured()[0] || pool()[0];
+    if (!a) return;
+    openGame(a.id, null, true);
+  }
+  // The player's own card at the top of the corner: their gamer card, just their name, or Sign In.
+  function hubWho(c, u, compact) {
+    if (c) return `<button type="button" class="ph-pf ph-hubpf ph-press" data-sub="account">${window.pfHero(c, '', compact ? 44 : 60)}</button>`;
+    if (u) return `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${u.avatar ? img(u.avatar) : esc((u.username || '?').slice(0, 1).toUpperCase())}</span><b>${esc(u.username || t('Player'))}</b></button>`;
+    return `<button type="button" class="ph-panel ph-hubme ph-press" data-sub="account"><span class="ph-ibtn ph-avatar">${ic('user', 's')}</span><span class="ph-col"><b>${esc(t('Sign In'))}</b><small class="ph-mut">${esc(t('Keep your saved games with your account.'))}</small></span></button>`;
+  }
+  // The player's card, how they're doing, what they play and what's coming down: the left panel of
+  // a TriFold opened all the way, the lower half of a phone stood half-open, and (compact)
+  // the top of Home on a small cover screen.
+  function hubHTML(compact) {
+    const u = S.account && S.account.signedIn ? S.account.user : null;
+    const c = u && window.myCard ? window.myCard() : null;
+    const st = (c && c.stats) || {};
+    const who = hubWho(c, u, compact);
+    if (compact) return `<div class="ph-hub-c" data-key="hubc">${who}</div>`;
+    const played = st.played ? (st.played < 3600 ? fmtTimeShort(st.played) : fmtTimeShort(Math.round(st.played / 3600) * 3600)) : '';
+    const stats = c ? `<div class="ph-hubst">${[[fmtNum(st.points || 0), t('Points')], [fmtNum(st.unlocks || 0), t('Unlocks')], [fmtNum(st.mastered || 0), t('Mastered')], [played || '0', t('Played')]].map(([v, k]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join('')}</div>` : '';
+    const dl = dlIds().map(appOf).filter(Boolean).slice(0, 3);
+    const downloads = dl.length ? `<section class="ph-sec" data-key="hubdl">${secHead(t('Downloads'), `<button type="button" data-tab="downloads">${esc(t('See All'))}</button>`)}<div class="ph-hubdl">${dl.map((a) => `<button type="button" class="ph-panel ph-press" data-open="${esc(a.id)}">${img(coverUrl(a, 60))}<span class="ph-col ph-grow"><b class="ph-gname">${esc(a.name)}</b><small data-pt="${esc(a.id)}">${esc(jobText(a.id))}</small><span class="ph-bar"><i data-pw="${esc(a.id)}" style="width:${pct(jobOf(a.id))}%"></i></span></span></button>`).join('')}</div></section>` : '';
+    return `<div class="ph-hubtop" data-key="hubtop">${who}${stats}</div>${continueRow()}${downloads}`;
+  }
+  // The corner shows Continue Playing, so Home beside it doesn't again.
+  const hubShown = () => P.panes > 2 || P.flex;
+  function drawHub() {
+    const on = hubShown();
+    root.classList.toggle('ph-hubon', on);
+    if (!on) { if (el.hub.childNodes.length) el.hub.innerHTML = ''; return; }
+    paint(el.hub, hubHTML(false));
+  }
+  // How many pages fit side by side.
+  function paneCount(w, h) {
+    if (bp || P.flex || h < 540) return 1;
+    if (w >= 1180 && edges.folds >= 2) return 3;
+    if (w >= 740) return 2;
+    return 1;
+  }
+  // Which layout the screen gets: one page (a phone), the player's corner at the top on a small cover
+  // screen, two pages side by side (an open Fold, a tablet), three on a TriFold opened all the way
+  // (two folds: a tablet stays at two), or split at the fold when a phone stands half-open (Flex mode).
+  function layout() {
+    const w = innerWidth, h = innerHeight;
+    const was = P.panes, flexWas = P.flex, shortWas = P.short;
+    P.flex = !bp && edges.foldTop > 0 && edges.foldBottom >= edges.foldTop && h > 600;
+    P.panes = paneCount(w, h);
+    P.short = !bp && !P.flex && P.panes === 1 && w < 480 && h < 480;
+    return was !== P.panes || flexWas !== P.flex || shortWas !== P.short;
+  }
+  // After the layout changed: the page beside the list comes or goes, and the corner is drawn.
+  function relayout() {
+    if (!el.ui) return;
+    for (const k of pref.tabs()) stale.add(k);
+    if (P.panes < 2 && P.auto && P.stack.length) closeGame(true, true);
+    if (P.panes > 1) { if (P.stack.length > 1) P.stack = [P.stack[P.stack.length - 1]]; depth(); covered(false); paneFill(); }
+    drawView(P.tab);
+    drawHub();
+    picked();
+  }
   function depth() {
     el.ui.classList.toggle('ph-deep', P.stack.length > 0);
     el.ui.classList.toggle('ph-side', P.subs.length > 0 && !P.stack.length);
+    hideUnder();
+  }
+  // Only what's on screen can be reached: the tabs beside the one showing, and whatever lies under
+  // the page on top (a game's page, the search, a page inside a tab), are inert. TalkBack listed
+  // Home's buttons, at their places on screen, while Catalog or a game's page was showing, and a
+  // swipe could land on them. Big Picture makes the whole phone layout inert on its own (under).
+  function hideUnder() {
+    if (!el || !el.pager || bp) return;
+    const top = topPage(), layers = [el.sp, el.so, el.gp], at = layers.indexOf(top);
+    for (const v of el.pager.children) v.inert = !!top || v.id.slice(5) !== P.tab;
+    // Side by side, the game's page is beside the list, not over the others.
+    layers.forEach((x, i) => { if (x) x.inert = i < at && !(P.panes > 1 && x === el.gp); });
   }
   // A cover flies from where it was tapped to its place on the game's page (and back).
   function fly(src, a, b, rad, done) {
@@ -955,17 +1129,36 @@
   }
   // A game's page is in: its README is asked for, and its cover sharpened (see shownFirst).
   function pageReady(a) {
-    loadReadme(a);
+    if (asked(a)) loadReadme(a);
     sharpen($('#ph-gpcover img', el.gp), coverUrl(a, 180));
   }
-  function openGame(id, from) {
+  // auto: the page shown by itself beside the list (paneFill). Until the player picks that game it
+  // doesn't look through the phone for their copies, or ask for its README, its reviews or their
+  // achievements in it: it shows what's already here. That holds for as long as its page is on
+  // screen, while it slides away too, and ends only when the player opens that game themselves.
+  function asked(a) { return a.id !== P.quiet; }
+  function openGame(id, from, auto) {
     const a = appOf(id);
     if (!a) return toast(t('This recomp isn\'t listed anymore.'), true);
-    if (needsCopy(a) && !a.pc_only) copyWant();
-    buzz('open');
+    if (!auto && needsCopy(a) && !a.pc_only) copyWant();
+    if (!auto) buzz('open');
+    if (auto) P.quiet = id;
+    else if (P.quiet === id) P.quiet = '';
+    // Side by side, the page beside the list shows the game that was tapped in place of the last.
+    if (P.panes > 1 && P.stack.length) {
+      const wasAuto = P.auto;
+      P.auto = false;
+      if (P.stack[P.stack.length - 1] === id) { if (wasAuto) { loadReadme(a); soon(); } return; }
+      // The page sliding away keeps quiet (see asked); the one coming in is the player's pick.
+      P.stack = [id];
+      picked();
+      return swapGame(a, 1);
+    }
     if (P.stack.length) { P.stack.push(id); return swapGame(a, 1); }
     const gp = el.gp;
     P.stack = [id];
+    P.auto = !!auto;
+    picked();
     // Where the tapped cover sits is read first, while the screen is still laid out, and the page is
     // built and laid out once after that.
     const soft = from && from.dataset.soft;
@@ -1017,8 +1210,10 @@
     const off = r.y < 0 || r.y + r.h > el.ui.offsetHeight || r.x < -10 || r.x + r.w > el.ui.offsetWidth + 10;
     return off ? null : node;
   }
-  function closeGame(slide) {
+  function closeGame(slide, force) {
     if (!P.stack.length) return;
+    // Side by side, the game's page stays beside the list: only a change of layout closes it.
+    if (P.panes > 1 && !force) return;
     const gp = el.gp, a = appOf(P.stack[0]);
     P.stack = [];
     covered(false);
@@ -1039,12 +1234,16 @@
       gp.style.opacity = '0';
       gp.style.transform = 'translateY(40px) scale(.97)';
     }
-    setTimeout(() => { if (!P.stack.length) { gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = ''; } }, 470);
-    void a;
+    setTimeout(() => {
+      if (P.stack.length) return;
+      gp.classList.remove('on'); gp.style.cssText = ''; gp.innerHTML = '';
+      // The page shown by itself is gone: that game asks as usual from now on (see asked).
+      if (a && P.quiet === a.id) P.quiet = '';
+    }, 470);
     // The tab it uncovers is drawn again once the page has gone, and only if something changed
     // meanwhile (it's marked stale then; the pages over it were kept up to date all along). Once, and
     // never while the page slides away: drawing it twice, once mid-slide, made closing stutter.
-    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); } }, 480);
+    setTimeout(() => { if (!P.stack.length) { fresh(P.tab); drawLater(); paneFill(); } }, 480);
   }
 
   // ---------- pages inside a tab: a console, all consoles, the chart, the account ----------
@@ -1197,6 +1396,7 @@
     }
     if (s.t === 'account') return accountHTML();
     if (s.t === 'copies') return copiesHTML();
+    if (s.t === 'set') return setGroupHTML(s.k);
     if (s.t === 'ach') return subHead(t('Achievements'), '') + `<div class="ph-in">${achHTML()}</div>`;
     if (s.t === 'player') return playerHTML(s.k);
     if (s.t === 'saves') return subHead(t('Saves'), savesLine()) + `<div class="ph-in" style="padding-bottom:40px">${viewSaves(true)}</div>`;
@@ -1312,6 +1512,7 @@
     so.innerHTML = `<div class="ph-sobar"><label class="ph-sfield live ph-grow">${ic('search')}<input id="ph-q" type="search" placeholder="${esc(t('Search games, consoles, developers'))}" autocomplete="off" enterkeyhint="search"></label><button type="button" data-act="search-close">${esc(t('Cancel'))}</button></div><div class="ph-sores" id="ph-sores">${searchResults('')}</div>`;
     so.classList.add('on');
     so.scrollTop = 0;
+    hideUnder();
     setTimeout(() => { const q = $('#ph-q', so); if (q && P.search) q.focus({ preventScroll: true }); }, 260);
     buzz();
   }
@@ -1319,6 +1520,7 @@
     const q = $('#ph-q', el.so);
     P.search = false;
     el.so.classList.remove('on');
+    hideUnder();
     if (q) q.blur();
     // Once it has faded out, the old results go, so they never flash up the next time search opens.
     setTimeout(() => { if (!P.search) el.so.innerHTML = ''; }, 300);
@@ -1331,6 +1533,7 @@
     el.sheet.scrollTop = 0;
     el.scrim.classList.add('on');
     P.sheet = true;
+    P.sheetN = (P.sheetN || 0) + 1;
     requestAnimationFrame(() => el.sheet.classList.add('on'));
     // In Big Picture mode a controller moves around the sheet, from its first button.
     if (bp) { bp.sf = ''; bpLight(false); }
@@ -1447,6 +1650,7 @@
   function achBox(a) {
     const AT = achAT();
     if (!AT || !a || a.pc_only || a.soon) return '';
+    if (!asked(a) && AT.A.allowed && AT.A.games[a.id] === undefined) return '';
     const set = achSet(a.id), d = achData(a.id), id = esc(a.id);
     const head = `<h2>${esc(t('Achievements'))}</h2>`;
     if (!d) {
@@ -1482,13 +1686,16 @@
     if (!reviewable(a) || (!force && S.reports[a.id] !== undefined)) return;
     loadReports(a.id, force).then(soon);
   }
-  // Reviews with words in them first, newest first within each (the order they came in).
+  // Reviews with words in them first, each kept in the order they came in: from PCs like this one,
+  // then the newest.
   const written = (list) => [...list.filter((x) => x.note && String(x.note).trim()), ...list.filter((x) => !(x.note && String(x.note).trim()))];
   function revItem(x) {
     const when = x.when ? ago(Date.parse(x.when) / 1000 || x.when) : '';
     const meta = [RV_SYS[x.sys] || '', x.version || '', when].filter(Boolean).join(' · ');
     const dev = (x.replies || []).filter((r) => r.dev).map((r) => `<div class="dev"><b>${esc(r.name || t('Developer'))}</b><span class="ph-tag">${esc(t('Developer'))}</span><p dir="auto">${esc(r.text)}</p></div>`).join('');
-    return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
+    // One from a PC like this one says so (the core puts those first).
+    const like = x.like_this_pc ? `<span class="ph-tag acc">${esc(t('PC Like Yours'))}</span>` : '';
+    return `<div class="ph-revi"><div class="top">${rvPill(x.verdict)}${like}<small>${esc(meta)}</small></div>${x.note ? `<p dir="auto">${esc(x.note)}</p>` : ''}${x.specs ? `<p class="pc">${esc(x.specs)}</p>` : ''}${dev}</div>`;
   }
   // The score as an app store has it: this version's once three or more said, else every version's.
   // This version's says every version's beside it, as the game page on a PC does: its count and
@@ -1505,7 +1712,7 @@
     return `<button type="button" class="ph-btn sec ph-press" data-act="rev-say" data-id="${esc(a.id)}" data-key="rsay:${esc(a.id)}">${ic('pen', 's')}${esc(mine ? t('Edit Your Review') : t('Write a Review'))}</button>`;
   }
   function revSection(a) {
-    if (!reviewable(a)) return '';
+    if (!reviewable(a) || (!asked(a) && S.reports[a.id] === undefined)) return '';
     const rep = S.reports[a.id];
     revLoad(a);
     const id = esc(a.id), say = revSay(a), mine = myReviewOf(a.id);
@@ -1626,9 +1833,9 @@
     const row = (v) => {
       const tags = [v.id === g.pick ? `<span class="ph-tag acc">${esc(t('Recommended'))}</span>` : '', S.library[v.id] ? `<span class="ph-tag">${esc(t('Installed'))}</span>` : ''].join('');
       const line = [devName(v), v.adds || '', v.downloads ? `${fmtN(v.downloads)} ${t('Downloads')}` : ''].filter(Boolean).join(' · ');
-      return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(v.name)}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span></span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
+      return `<button type="button" class="ph-lmain ph-press ph-verrow${v.id === a.id ? ' on' : ''}" data-close="1" ${v.id === a.id ? '' : `data-open="${esc(v.id)}"`} data-key="v:${esc(v.id)}">${coverBox(v)}<span class="ph-col ph-grow"><span class="ph-gname">${esc(recompName(v))}</span><span class="ph-vtags">${tags}</span><span class="ph-gsub">${esc(line)}</span></span>${v.id === a.id ? ic('check', 's') : ic('chev', 's')}</button>`;
     };
-    sheet(`<p class="ph-eyebrow">${esc(tn(g.list.length, '1 version', '{n} versions'))}</p><h2 class="ph-disp">${esc(g.name)}</h2>${g.why ? `<p class="ph-mut" style="font-size:13px;margin:4px 0 10px">${esc(g.why)}</p>` : ''}<div class="ph-verlist">${g.list.map(row).join('')}</div>`);
+    sheet(`<p class="ph-eyebrow">${esc(tn(g.list.length, '1 version', '{n} versions'))}</p><h2 class="ph-disp">${esc(g.name)}</h2>${pickWhy(g) ? `<p class="ph-mut" style="font-size:13px;margin:4px 0 10px">${esc(pickWhy(g))}</p>` : ''}<div class="ph-verlist">${g.list.map(row).join('')}</div>`);
   }
   // What the developer wrote about it, and who helped make it.
   function notesSheet(id) {
@@ -1647,10 +1854,11 @@
     const a = appOf(id);
     if (!a || !a.repo) return;
     P.rels = id;
-    const r = S.rels[a.repo];
-    if (!r) loadRels(a.repo).then(() => { if (P.rels === id && P.sheet) relsSheet(id); });
-    const list = r && !r.loading ? (r.list || []).filter((x) => !x.draft).slice(0, 15) : null;
+    const r = relsFor(a.repo);
     const lib = S.library[id], droid = S.os === 'android';
+    const on = relPickOn(id, r && r.list);
+    // While a newer list is read, the one it had stays.
+    const list = !r.loading || r.list.length ? shownRels(r.list, 15, lib && lib.tag, on) : null;
     const row = (x, n) => {
       const latest = a.tag ? sameTag(x.tag_name, a.tag) : n === 0;
       const have = !!lib && !!lib.tag && sameTag(x.tag_name, lib.tag);
@@ -1662,9 +1870,32 @@
     };
     const body = !list ? `<div class="ph-row" style="gap:12px;padding:26px 0"><span class="ph-spin"></span><span class="ph-mut">${esc(t('Loading the releases…'))}</span></div>`
       : !list.length ? `<p class="ph-mut">${esc(r.error ? t(r.error) : t('No releases yet.'))}</p>`
-      : `<div class="ph-rels">${list.map(row).join('')}</div>`;
-    sheet(`<p class="ph-eyebrow">${esc(t('Updates'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${body}`);
+      : `${r.error ? `<p class="ph-mut">${esc(t(r.error))}</p>` : ''}<div class="ph-rels">${list.map(row).join('')}</div>`;
+    // The same pick as the desktop's Updates tab, as phone chips.
+    const chips = relChipsNeeded(r && r.list) ? `<div class="ph-row" style="gap:8px;margin:2px 0 14px">
+      <button type="button" class="ph-chip ph-press${on ? '' : ' on'}" data-act="rel-channel" data-id="${esc(id)}" data-on="">${esc(t('All Versions'))}</button>
+      <button type="button" class="ph-chip ph-press${on ? ' on' : ''}" data-act="rel-channel" data-id="${esc(id)}" data-on="1">${esc(t('Stable Only'))}</button></div>` : '';
+    sheet(`<p class="ph-eyebrow">${esc(t('Updates'))}</p><h2 class="ph-disp">${esc(a.name)}</h2>${chips}${body}`);
+    P.relsN = P.sheetN;
+    if (r.loading) redrawRelsWhenRead(id, r.wait);
   }
+  // Whether the Updates sheet of `id` is the sheet showing: not after it closed, nor once another
+  // sheet opened over it (a review being written), which a redraw would wipe.
+  const relsShowing = (id) => P.sheet && P.sheetN === P.relsN && P.rels === id;
+  // The Updates sheet drawn again once a read of its releases is in, while it's still showing.
+  function redrawRelsWhenRead(id, wait) {
+    wait.then(() => { if (relsShowing(id)) relsSheet(id); });
+  }
+  // A newer list of its releases came in the background while the sheet is open: read and shown.
+  // After app.js' own listener, which marks the copy it had as out of date (relsKey).
+  T.event.listen('releases-fresh', ({ payload }) => setTimeout(() => {
+    const a = relsShowing(P.rels) ? appOf(P.rels) : null;
+    if (!a || !payload || a.repo !== payload.repo) return;
+    // The read app.js started may already be in by now: then the sheet is drawn with it at once.
+    const r = relsFor(a.repo);
+    if (r.loading) redrawRelsWhenRead(P.rels, r.wait);
+    else relsSheet(P.rels);
+  }, 0));
   // A release picked from Updates. Newer than the one installed (or nothing installed): installed
   // over it. Older: Android won't put an older app over a newer one, so it's uninstalled first.
   function relPick(id, tag) {
@@ -1973,8 +2204,9 @@
     const ab = a.about && (a.about.summary || aboutFacts(a.about).length) ? a.about : null;
     const own = [a.blurb || notesLine(a.description)].filter(Boolean);
     let wiki = null;
-    if (!ab && !a.local && !a.custom) {
-      if (S.info[a.id] === undefined) loadInfo(a.id).then(soon);
+    // A pack's Wikipedia article would be one of its games': a pack shows only the About set for it on the site.
+    if (!ab && !isPackPage(a) && !a.local && !a.custom) {
+      if (S.info[a.id] === undefined && asked(a)) loadInfo(a.id).then(soon);
       wiki = S.info[a.id] && S.info[a.id] !== 'loading' && S.info[a.id].text ? S.info[a.id] : null;
     }
     if (!ab && !wiki && !own.length) return '';
@@ -1993,6 +2225,21 @@
   function paint(node, html) {
     if (!node) return;
     if (node.childNodes.length) morph(node, html); else node.innerHTML = html;
+    watchMore(node);
+  }
+  // The spinner at the end of a long list (more rows coming) turns only while it's on screen. It sits
+  // below the fold of Catalog's All games, and the tabs either side of the one showing are kept drawn,
+  // so on Home, Catalog and Library it turned out of sight all the time: a quarter of a core with the
+  // phone untouched, until the launcher went idle a minute later.
+  // (Kept on the element too: a redraw puts its class back as the page's HTML has it.)
+  const moreIO = typeof IntersectionObserver === 'function' ? new IntersectionObserver((ents) => { for (const e of ents) { e.target.phNear = e.isIntersecting; e.target.classList.toggle('near', e.isIntersecting); } }) : null;
+  const moreSeen = new Set();
+  function watchMore(node) {
+    for (const x of moreSeen) if (!x.isConnected) { moreSeen.delete(x); if (moreIO) moreIO.unobserve(x); }
+    for (const x of node.querySelectorAll('.ph-gridmore')) {
+      if (!moreSeen.has(x)) { moreSeen.add(x); if (moreIO) moreIO.observe(x); else x.phNear = true; }
+      x.classList.toggle('near', !!x.phNear);
+    }
   }
   // Tabs off screen aren't drawn again on every change: they're marked, and drawn when they're about to
   // show (the tab's neighbours too, so a swipe never uncovers an old page), or when the phone is idle.
@@ -2021,6 +2268,7 @@
     pcMix();
     stale.delete(k);
     paint(v, (VIEW[k] || viewHome)());
+    if (P.panes > 1) picked();
     // Emptied while it was out of sight (letGo): back where it was.
     if (v.dataset.y) { v.scrollTop = Number(v.dataset.y); delete v.dataset.y; }
     // A tall screen shows the end of All games without a scroll: the next rows come in right away.
@@ -2065,6 +2313,7 @@
     el.pager.classList.toggle('anim', !!anim);
     el.pager.style.transform = `translateX(${-idx() * 100 * sx()}%)`;
     placeInd(idx());
+    hideUnder();
   }
   function drawNav() {
     el.nav.classList.toggle('nolab', !pref.labels());
@@ -2109,8 +2358,11 @@
     if (bp) return bpDraw();
     // Only what's on screen now: the tab showing (none while a game's page covers the tabs).
     for (const k of pref.tabs()) stale.add(k);
-    if (!P.stack.length) drawView(P.tab);
+    // Side by side the tabs are always in sight.
+    if (!P.stack.length || P.panes > 1) drawView(P.tab);
     drawLater();
+    if (el.hub && el.hub.childNodes.length) paint(el.hub, hubHTML(false));
+    paneFill();
     const s = P.subs[P.subs.length - 1];
     if (s) { const y = el.sp.scrollTop; paint(el.sp, subHTML(s)); el.sp.scrollTop = y; consFlow(); }
     for (const box of root.querySelectorAll('[data-cta]')) { const a = appOf(box.dataset.cta); if (a) paint(box, ctaHTML(a)); }
@@ -2133,17 +2385,20 @@
   }
 
   // ---------- the screen: its size, its edges, which way it's held ----------
-  let edges = { top: 0, right: 0, bottom: 0, left: 0 };
+  let edges = { top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 };
   // The design is drawn 433 wide on a phone held upright. A narrower phone scales it down to fit, a
   // tablet keeps it at full size and shows more of everything; S and L are a step either side.
   function fit() {
     // The design is drawn for a phone about 400 px across. A tablet (or a big phone held sideways in
     // a window) is drawn bigger in proportion, as if it were a large phone, so words, buttons and
     // covers keep their size against the screen instead of turning into a sea of small things.
-    const short = Math.min(innerWidth, innerHeight);
-    const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(1.7, short / 560);
+    const changed = layout();
+    // Side by side each page is drawn at a phone's size for its own width; split at the fold, each
+    // half is as wide as the phone.
+    const short = P.panes > 1 ? innerWidth / P.panes : Math.min(innerWidth, innerHeight);
+    const base = short <= 433 ? short / 433 : short < 560 ? 1 : Math.min(P.panes > 1 ? 1.3 : 1.7, short / 560);
     P.z = base * SIZES[bp ? pref.bpSize() : pref.size()];
-    P.land = innerWidth > innerHeight;
+    P.land = P.panes === 1 && !P.flex && innerWidth > innerHeight;
     const px = (v) => (v / P.z).toFixed(2) + 'px';
     // Big Picture mode hides the system's bars. It draws under the camera hole like the phone layout
     // (no black strip down that side): its art runs to the edge and its words and buttons keep clear.
@@ -2158,22 +2413,59 @@
     root.style.setProperty('--pnl', px(insets.left));
     root.style.setProperty('--pnr', px(insets.right));
     root.classList.toggle('ph-land', P.land);
+    root.classList.toggle('ph-two', P.panes === 2);
+    root.classList.toggle('ph-panes', P.panes > 1);
+    root.classList.toggle('ph-three', P.panes === 3);
+    root.classList.toggle('ph-short', P.short);
+    root.classList.toggle('ph-flex', P.flex);
+    // Where the fold runs, in the design's pixels: the half above it and the half below.
+    root.style.setProperty('--fold', P.flex ? px(edges.foldTop) : '0px');
+    root.style.setProperty('--foldb', P.flex ? px(innerHeight - edges.foldBottom) : '0px');
     // The menu goes down the side away from the camera.
     root.classList.toggle('ph-flip', P.land && insets.right > insets.left);
     root.classList.toggle('ph-cam', side > 0);
     // The launcher's own short messages sit above the menu.
     document.body.style.setProperty('--ph-toast', String(Math.round(insets.bottom + (P.land ? 20 : 104 * P.z))));
     if (el.pager) { setPager(false); drawNav(); }
+    if (changed && el.pager) relayout();
   }
   async function syncInsets() {
     if (S.os !== 'android') return fit();
-    try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
+    try { edges = Object.assign({ top: 0, right: 0, bottom: 0, left: 0, foldTop: 0, foldBottom: 0, folds: 0 }, await invoke('android_insets')); } catch (e) { /* the last known sizes stay */ }
     fit();
   }
   window.phoneInsets = () => { if (P.on) syncInsets(); };
-  // The announcement bar's button, for a game the launcher has (announce.js).
-  window.phoneGame = (id) => { if (P.on) openGame(id); };
-  addEventListener('resize', () => { if (P.on) { fit(); syncInsets(); } });
+  // The announcement bar's button, for a game the launcher has (announce.js), and a tap on a handheld's
+  // second screen (second.js): a sheet open over the page goes first.
+  window.phoneGame = (id) => { if (!P.on) return; if (P.sheet) closeSheet(); openGame(id); };
+  // The game whose page is open, here or in the phone's own Big Picture, for a handheld's second
+  // screen (second.js).
+  window.phoneTop = () => (!P.on ? '' : bp ? bp.game || '' : P.stack.length ? P.stack[P.stack.length - 1] : '');
+  // A Fold opened or closed, or a window resized: the device is asked again what it is (a phone or a
+  // tablet picks which Big Picture mode it gets, app.js droidPhone), and the layout follows.
+  addEventListener('resize', () => {
+    if (!P.on) return;
+    fit();
+    syncInsets();
+    devAsk();
+  });
+  function devAsk() {
+    if (S.os === 'android') invoke('android_device').then((d) => { if (d) devNow(d); }).catch(() => {});
+  }
+  // What the device is decides which Big Picture mode a controller gets (app.js droidPhone, tv.js
+  // phoneBp). While the phone's own Big Picture is up it stays what it was, so the controller keeps
+  // going to the mode on screen; the new answer counts once that mode closes (bpLeave).
+  let devLater = null;
+  function devNow(d) {
+    if (bp) { devLater = d; return; }
+    S.droidDev = d;
+  }
+  // The phone's Big Picture closed (back to the phone layout, or over to the big-screen one).
+  function bpDone() {
+    bp = null;
+    if (devLater) S.droidDev = devLater;
+    devLater = null;
+  }
   function applyLook() {
     const theme = pref.theme();
     root.classList.toggle('ph-lite', lite());
@@ -2296,8 +2588,17 @@
       case 'save': buzz(); if (isSaved(id)) await removeFromLibrary(id); else await addToLibrary(id); return refresh();
       case 'project': { const a = appOf(id); return a && a.repo ? invoke('open_url', { url: repoHome(a.repo) }).catch(fail) : null; }
       case 'sort': return sortSheet();
+      case 'rows': return rowsSheet(b.dataset.kind || 'home');
+      case 'row-move': {
+        const kind = b.dataset.kind, k = b.dataset.k, to = Number(b.dataset.to), ids = rowOrder(kind).filter((x) => x !== k);
+        if (!(to >= 0 && to <= ids.length)) return;
+        ids.splice(to, 0, k);
+        buzz('tick');
+        return saveRows(kind, ids, myRows(kind).hide, `rm:${k}:${b.dataset.key.split(':').pop()}`);
+      }
+      case 'row-reset': buzz(); return saveRows(b.dataset.kind, [], [], '');
       case 'sort-pick': await save('phone_sort', b.dataset.k); P.allN = ALL_STEP; return drawView('catalog');
-      case 'libview': await save('phone_libview', pref.libview() === 'grid' ? 'list' : 'grid'); return drawView('library');
+      case 'libview': { const v = b.dataset.v; if (!v || v === pref.libview()) return; buzz(); await save('phone_libview', v === 'grid' ? null : v); return drawView('library'); }
       case 'signin': return window.signIn && window.signIn(false);
       case 'signup': return window.signIn && window.signIn(true);
       case 'signout': if (typeof signOut === 'function') await signOut(); return refresh();
@@ -2363,6 +2664,7 @@
       case 'reset-go': return resetGo(b.dataset.k === 'setup');
       case 'perm-ask': buzz(); return invoke('android_install_allowed', { ask: true }).catch(fail);
       case 'rel-t': { const box = b.closest('.ph-relx'); if (box) { box.classList.toggle('open'); b.setAttribute('aria-expanded', String(box.classList.contains('open'))); } return buzz(); }
+      case 'rel-channel': buzz(); await setStableOnly(id, !!b.dataset.on); return relsSheet(id);
       case 'rel-pick': return relPick(id, b.dataset.tag);
       case 'down-go': return downGo(id, b.dataset.tag);
       case 'url': return invoke('open_url', { url: b.dataset.url }).catch(fail);
@@ -2410,7 +2712,7 @@
       case 'restore-go':
         buzz('ok');
         closeSheet();
-        try { await invoke('saves_restore', { id, name: b.dataset.name || null, v: b.dataset.v || null }); toast(t('That save is back in place.')); } catch (err) { fail(err); }
+        await restoreSave(id, b.dataset.name || null, b.dataset.v || null);
         S.savesAll = null;
         return refresh();
       case 'backup':
@@ -2424,6 +2726,11 @@
   // A switch flips at once under the finger; what it changes follows.
   async function flip(b) {
     const key = b.dataset.sw, on = b.getAttribute('aria-checked') !== 'true';
+    if (key.startsWith('row:')) {
+      const [, kind, k] = key.split(':'), { order, hide } = myRows(kind);
+      buzz();
+      return saveRows(kind, order, on ? hide.filter((x) => x !== k) : [...hide, k], `rp:${k}`);
+    }
     if (key.startsWith('tab:')) {
       const k = key.slice(4), tabs = pref.tabs();
       if (!on && tabs.length <= 3) return toast(t('Keep at least 3 tabs.'));
@@ -2435,12 +2742,15 @@
       buildPager();
       drawNav();
       viewEl('settings').scrollTop = y;
-      return;
+      return drawSettings();
     }
     b.setAttribute('aria-checked', String(on));
     buzz(on ? 'on' : 'off');
     if (key === 'labels') { await save('phone_labels', on); return drawNav(); }
     if (key === 'haptics') return save('phone_haptics', on);
+    if (key === 'sounds') return saveSettings({ sounds: on }, true);
+    // A handheld's second screen (second.js): on unless turned off.
+    if (key === 'second') return saveUi({ second_screen: on ? '' : 'off' }, true);
     if (key === 'padtv') return save('pad_tv', on);
     if (key === 'padkeep') { P.padKeep = on; b.setAttribute('aria-checked', String(on)); return; }
     if (key === 'padstick') return saveSettings({ pad_stick: on }, true);
@@ -2449,7 +2759,7 @@
       await save({ lite: 'phone_lite', still: 'phone_still', contrast: 'phone_contrast' }[key], on);
       applyLook();
       if (bp) bpDraw();
-      return drawView('settings');
+      return drawSettings();
     }
     if (key === 'bold' || key === 'solid') { await save(key === 'bold' ? 'phone_bold' : 'phone_solid', on); applyLook(); if (bp) bpDraw(); return; }
     // The desktop's own settings, so a PC and this phone agree on them.
@@ -2500,7 +2810,9 @@
     }
     if (key === 'size') { const saving = save('phone_size', SIZE_KEYS[i]); fit(); return saving; }
     if (key === 'bpsize') { const saving = save('phone_bp_size', SIZE_KEYS[i]); fit(); return saving; }
-    if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawView('settings'); }
+    if (key === 'bpstyle') { await save('bp_style', i ? 'full' : 'phone'); drawSettings(); }
+    if (key === 'rows') { await save('phone_rows', i ? 'wide' : null); return drawView('home'); }
+    if (key === 'libview') { await save('phone_libview', [null, 'wide', 'list'][i] || null); return drawView('library'); }
   }
 
   let dragged = false, pressed = false, hold = 0;
@@ -2809,7 +3121,8 @@
 
   // The page on top, in the order they stack: a game's page over the search (a game opened from its
   // results), the search over a console's page, that over the tabs.
-  const topPage = () => (P.stack.length ? el.gp : P.search ? el.so : P.subs.length ? el.sp : null);
+  // Side by side, the game's page isn't over anything: search and pages inside a tab are, over the list.
+  const topPage = () => (P.panes > 1 ? (P.search ? el.so : P.subs.length ? el.sp : null) : P.stack.length ? el.gp : P.search ? el.so : P.subs.length ? el.sp : null);
   // Android's Back: the nearest thing closes, then Home, then out of the app (false). A game opened
   // from search goes back to the results, which close on the next press.
   function back() {
@@ -2854,7 +3167,14 @@
     const p = padArt(ui().tv_glyphs || (typeof padKind === 'function' ? padKind() : S.padKind) || 'xbox', n);
     return `<i class="glyph" style="--m:url(${p.url})" role="img" aria-label="${esc(t(p.name))}"></i>`;
   };
-  const bpCover = (a, key, sub) => `<button type="button" class="ph-bpc ph-press" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
+  // Big Picture's Home Row and Library View, shared with the full Big Picture mode: Wide shows each
+  // game's Grid art.
+  const bpDockWide = () => ui().tv_dock === 'wide';
+  const BP_VIEWS = ['', 'wide', 'list', 'flow'];
+  const bpView = () => (BP_VIEWS.includes(ui().tv_view) ? ui().tv_view || '' : '');
+  const BP_VIEW_NAME = { '': N_('Covers'), wide: N_('Wide'), list: N_('List'), flow: N_('Cover Flow') };
+  const BP_VIEW_ICON = { '': 'library', wide: 'wide', list: 'list', flow: 'layers' };
+  const bpCover = (a, key, sub, wide) => `<button type="button" class="ph-bpc ph-press${wide ? ' wide' : ''}" data-bp="game" data-id="${esc(a.id)}" data-key="${esc(key)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, isBusy(a) ? 'dim' : '', 300) : coverBox(a, isBusy(a) ? 'dim' : '', '', 180)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}${sub == null ? '' : `<span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${sub}</span>`}</button>`;
   function bpInfo(a, full) {
     const id = esc(a.id), lib = S.library[a.id];
     const tags = (a.origin ? `<span class="ph-tag lt">${esc(conName(a))}</span>` : '') + (GENRES[a.genre] ? `<span class="ph-tag dark">${esc(t(GENRES[a.genre]))}</span>` : '') + (stateOf(a) === 'update' ? `<span class="ph-tag acc">${esc(t('Update Ready'))}</span>` : '');
@@ -2888,14 +3208,16 @@
       ['new', t('Just Added'), [...all].sort(byNew), null],
       ['pop', t('Popular on Android'), [...all].sort(byDl), null],
     ];
-    return rows.filter((r) => r[2].length).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a))).join('')}</div></section>`).join('');
+    const mine = shownRows('bp');
+    return rows.filter((r) => mine.includes(r[0]) && r[2].length).sort((p, q) => mine.indexOf(p[0]) - mine.indexOf(q[0])).map(([k, title, list, sub]) => `<section class="ph-bpsec" data-key="row:${k}"><h3>${esc(title)}</h3><div class="ph-bpline" data-key="line:${k}">${list.slice(0, 14).map((a, i) => bpCover(a, `${k}:${a.id}`, sub ? sub(a) : k === 'trend' ? `#${i + 1}` : listLine(a), bpDockWide())).join('')}</div></section>`).join('');
   }
   function bpHome() {
     const sh = bpShelf();
     if (!sh.length) return `<div class="ph-bpnone" data-key="none">${S.listGate ? gate() : `<span class="ph-spin"></span><span>${esc(S.offline ? t("Can't reach recomplauncher.com right now.") : t('Loading…'))}</span>`}</div>`;
     if (!sh.some((a) => a.id === bp.focus)) bp.focus = sh[0].id;
-    const shelf = sh.map((a) => `<button type="button" class="ph-press${a.id === bp.focus ? ' f' : ''}" data-bp="focus" data-id="${esc(a.id)}" data-key="s:${esc(a.id)}" aria-label="${esc(a.name)}">${coverBox(a, '', '', 180)}</button>`).join('');
-    return `<div class="ph-bpscroll home" data-key="home"><section class="ph-bphero" data-key="hero">${bpInfo(appOf(bp.focus))}<div class="ph-bpshelf" data-key="shelf">${shelf}</div></section><div class="ph-bprows" data-key="rows">${bpRows()}</div></div>`;
+    const wide = bpDockWide();
+    const shelf = sh.map((a) => `<button type="button" class="ph-press${a.id === bp.focus ? ' f' : ''}" data-bp="focus" data-id="${esc(a.id)}" data-key="s:${esc(a.id)}" aria-label="${esc(a.name)}">${wide ? wideBox(a, '', 300) : coverBox(a, '', '', 180)}</button>`).join('');
+    return `<div class="ph-bpscroll home" data-key="home"><section class="ph-bphero" data-key="hero">${bpInfo(appOf(bp.focus))}<div class="ph-bpshelf${wide ? ' wide' : ''}" data-key="shelf">${shelf}</div></section><div class="ph-bprows" data-key="rows">${bpRows()}</div></div>`;
   }
   // Library and Catalog: covers in a grid, a few rows at a time. The Catalog narrows by console or
   // by a search.
@@ -2904,10 +3226,11 @@
     const list = bpGrid(), shown = list.slice(0, bp.n);
     let head = '';
     if (lib) {
-      const n = Object.keys(S.library).length, flow = flowOn();
-      const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(flow ? 'layers' : 'library', 's')}${esc(flow ? t('Cover Flow') : t('Grid'))}</button>`;
+      const n = Object.keys(S.library).length, flow = flowOn(), v = bpView();
+      const view = `<button type="button" class="ph-chip ph-press ph-bpview" data-bp="libview" data-key="lv" aria-label="${esc(t('Library View'))}">${ic(BP_VIEW_ICON[v], 's')}${esc(t(BP_VIEW_NAME[v]))}</button>`;
       head = `<div class="ph-bphead" data-key="lh"><h2>${esc(t('Library'))}</h2><span class="ph-mut">${esc(tn(n, '1 game', '{n} games'))}</span>${list.length ? `<span class="ph-grow"></span>${view}` : ''}</div>`;
       if (flow && list.length) return bpFlowHTML(list, head);
+      if (v === 'list' && list.length) return bpListHTML(list, head);
     } else {
       const cons = consoles();
       const chip = (k, name) => `<button type="button" class="ph-chip ph-press${(bp.con || '') === k ? ' on' : ''}" data-bp="con" data-k="${esc(k)}" data-key="con:${esc(k)}">${k ? conDot(k) : ''}${esc(name)}</button>`;
@@ -2917,23 +3240,134 @@
     const none = lib ? t('Your games show up here once you install one.') : pool().length ? t('Nothing matches that.') : t('Loading…');
     const saved = lib ? savedItems().map((x) => x.a).filter((a) => a && forOS(a) && !a.soon) : [];
     const later = saved.length ? `<div class="ph-bphead" data-key="sv"><h2>${esc(t('Saved for Later'))}</h2></div><div class="ph-bpgrid" data-key="svg">${saved.map((a) => bpCover(a, 'sv:' + a.id, listLine(a))).join('')}</div>` : '';
-    return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a))).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
+    const wide = lib && bpView() === 'wide';
+    return `<div class="ph-bpscroll" data-key="grid:${bp.tab}">${head}${shown.length ? `<div class="ph-bpgrid${wide ? ' wide' : ''}" data-key="gg">${shown.map((a) => bpCover(a, 'g:' + a.id, lib ? libLine(a) : listLine(a), wide)).join('')}</div>${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}` : `<div class="ph-bpnone">${esc(none)}</div>`}${later}</div>`;
+  }
+  // Library as a List (Library View, shared with the full Big Picture mode): a row per game with its
+  // Grid picture, and beside the rows the game in focus: its art and logo, when it was played, what
+  // it's based on, its version, time played and size. Moving down the rows changes it.
+  function bpListAt(list) { const i = list.findIndex((a) => a.id === bp.lv); return i < 0 ? 0 : i; }
+  function bpListPanel(a) {
+    const lib = S.library[a.id] || {};
+    const art = a.hero ? img(heroUrl(a, 560), 'bg') : a.cover ? img(coverUrl(a, 200), 'bg blur') : '';
+    const title = a.logo ? img(media(a.logo), 'logo', 'data-logo') + `<b class="nm" dir="auto" hidden>${esc(a.name)}</b>` : `<b class="nm" dir="auto">${esc(a.name)}</b>`;
+    const when = lib.last_played ? tf('Played {when}', { when: ago(lib.last_played) }) : '';
+    const based = [a.game && a.game !== a.name ? tf('Based on {game}', { game: a.game }) : '', conName(a)].filter(Boolean).join(' · ');
+    const facts = [[t('Version'), a.version ? String(verText(a.version)) : lib.version ? String(verText(lib.version)) : ''], [t('Played'), lib.played_secs ? playedFor(lib) : ''], [t('Size'), sizeOf(a)]].filter(([, v]) => v);
+    return `<div class="art">${art}<span class="ph-shade"></span><div class="tt">${title}</div></div>
+      <div class="in">${when ? `<span class="eye">${esc(when)}</span>` : ''}${based ? `<p dir="auto">${esc(based)}</p>` : ''}
+      ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b dir="auto">${esc(v)}</b></div>`).join('')}</div>` : ''}</div>`;
+  }
+  function bpListHTML(list, head) {
+    const shown = list.slice(0, bp.n), at = bpListAt(list);
+    bp.lv = list[at].id;
+    const row = (a) => `<button type="button" class="ph-bplr ph-press" data-bp="game" data-id="${esc(a.id)}" data-lv="${esc(a.id)}" data-key="l:${esc(a.id)}" aria-label="${esc(a.name)}">${wideBox(a, isBusy(a) ? 'dim' : '', 200)}<span class="ph-col ph-grow"><span class="ph-gname" dir="auto">${esc(a.name)}</span><span class="ph-gsub">${libLine(a)}</span></span>${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 30)}</span>` : ''}</button>`;
+    return `<div class="ph-bpscroll ph-bplistv" data-key="list:${bp.tab}">${head}<div class="ph-bplv"><div class="rows" data-key="lvr">${shown.map(row).join('')}${shown.length < list.length ? '<div class="ph-gridmore" data-key="more"><span class="ph-spin"></span></div>' : ''}</div><aside class="ph-bplvp" data-key="lvp">${bpListPanel(list[at])}</aside></div></div>`;
+  }
+  // The row in focus: the panel beside the rows shows its game, and the art behind follows it.
+  function bpListTo(id) {
+    const a = appOf(id), box = el.bpin && $('.ph-bplvp', el.bpin);
+    if (!a || !box || bp.lv === id) return;
+    bp.lv = id;
+    box.innerHTML = bpListPanel(a);
+    bpBg(a);
   }
   // Library as Cover Flow (Library View, shared with the full Big Picture mode): the covers in a row
   // turned toward the one in the middle, its name under it and its art behind. Only transforms move.
   const flowOn = () => ui().tv_view === 'flow';
   function bpFlowAt(list) { const i = list.findIndex((a) => a.id === bp.flow); return i < 0 ? 0 : i; }
+  // Where a cover stands, d places from the one in front, for each Cover Flow Layout (Settings,
+  // shared with the full Big Picture mode, with its numbers: px for a 346 px case, so here a share of
+  // the cover's width, --fw). t is how far d is into its first step (0 to 1), al fades a cover out
+  // before the edge, dim darkens it.
+  // - Open, the default: the one in front faces you; every cover on the left turns the same way
+  //   toward the middle, every cover on the right the other way, at one depth and one even spacing.
+  // - Flat: no turn, the covers either side a little smaller and darker, evenly spaced.
+  // - Arc: fanned out along a gentle curve, like cards held in a hand.
+  const FLOW_LAY = {
+    '': (a, sg, t) => ({ x: sg * (t * 314 + Math.max(0, a - 1) * 162), z: -t * 162, ry: -sg * t * 42, al: 1 - (a - 5.5), dim: Math.min(0.35, t * 0.12 + Math.max(0, a - 1) * 0.05) }),
+    flat: (a, sg, t) => ({ x: sg * (t * 350 + Math.max(0, a - 1) * 309), s: 1 - 0.2 * t, al: 1 - (a - 3.4), dim: Math.min(0.5, t * 0.3 + Math.max(0, a - 1) * 0.06) }),
+    arc: (a, sg) => ({ x: sg * a * 249, y: Math.min(a, 4) ** 2 * 15, z: -a * 43, rz: sg * Math.min(a, 5) * 5, s: 1 - Math.min(a, 4) * 0.07, al: 1 - (a - 3.8), dim: Math.min(0.4, a * 0.1) }),
+  };
+  const flowLayKey = () => (FLOW_LAY[ui().tv_flow] ? ui().tv_flow || '' : '');
+  // How the row moves to the game you go to (Cover Flow Motion): Spring, the default, overshoots a
+  // touch and settles; Snap is fast and crisp; Ease is an eased move of about a third of a second.
+  const flowMotion = () => ({ snap: 'snap', ease: 'ease' })[ui().tv_motion] || '';
+  // The line under the cover in front (Cover Flow Details): each fact after its icon, or (Pill) all
+  // of them in one soft strip.
+  const flowDet = () => (ui().tv_details === 'pill' ? 'pill' : '');
+  const FLOW_NAMES = { lay: { '': N_('Open|layout'), flat: N_('Flat|layout'), arc: N_('Arc|layout') }, mot: { '': N_('Spring|motion'), snap: N_('Snap|motion'), ease: N_('Ease|motion') }, det: { '': N_('Icons|details'), pill: N_('Pill|details') } };
   function flowPose(d) {
-    const a = Math.abs(d), s = Math.sign(d);
-    if (!a) return 'transform:none;z-index:60';
-    return `transform:translateX(${s * (82 + (a - 1) * 44)}%) translateZ(${-110 - (a - 1) * 30}px) rotateY(${-s * 52}deg);z-index:${60 - a}${a > 7 ? ';visibility:hidden' : ''}`;
+    const a = Math.abs(d), sg = Math.sign(d), g = FLOW_LAY[flowLayKey()](a, sg, Math.min(a, 1));
+    const u = (v) => `calc(var(--fw) * ${((v || 0) / 346).toFixed(4)})`;
+    const s = g.s || 1, al = Math.max(0, Math.min(1, g.al)), dim = Math.max(0, g.dim || 0);
+    return `transform:translate3d(${u(g.x)},${u(g.y)},${u(g.z)}) rotateY(${(g.ry || 0).toFixed(2)}deg)${g.rz ? ` rotateZ(${g.rz.toFixed(2)}deg)` : ''}${s !== 1 ? ` scale(${s.toFixed(3)})` : ''};z-index:${Math.round(200 - a * 10)};--al:${al.toFixed(3)};--dim:${dim.toFixed(3)}${al <= 0 ? ';visibility:hidden' : ''}`;
   }
-  const flowCap = (a) => `<b dir="auto">${esc(a.name)}</b><small>${libLine(a)}</small>`;
+  // The row moves under a frame-by-frame step, so the three motions feel the same as the full
+  // Big Picture's. Only transforms change.
+  const PF = { pos: 0, target: 0, vel: 0, raf: 0, last: 0, tw: null };
+  function flowPaint() {
+    const row = el.bpin && $('.ph-flowrow', el.bpin);
+    if (!row) return false;
+    for (const b of row.children) b.setAttribute('style', flowPose(Number(b.dataset.i) - PF.pos));
+    return true;
+  }
+  function flowStop() { if (PF.raf) cancelAnimationFrame(PF.raf); PF.raf = 0; PF.last = 0; PF.vel = 0; PF.tw = null; }
+  function flowTick(now) {
+    const dt = PF.last ? Math.min(0.05, (now - PF.last) / 1000) : 1 / 60;
+    PF.last = now;
+    const diff = PF.target - PF.pos, m = flowMotion();
+    if (m === 'ease') {
+      // A new move from wherever the row is whenever the target moves, so a quick run never jumps.
+      if (!PF.tw || PF.tw.to !== PF.target) PF.tw = { from: PF.pos, to: PF.target, t0: now - dt * 1000, dur: 330 * Math.min(2.4, Math.sqrt(Math.max(1, Math.abs(diff)))) };
+      const k = Math.min(1, (now - PF.tw.t0) / PF.tw.dur);
+      PF.pos = PF.tw.from + (PF.tw.to - PF.tw.from) * (1 - (1 - k) ** 3);
+    } else if (m === 'snap') {
+      PF.pos += diff * (1 - Math.exp(-dt * 26));
+    } else {
+      // A spring a little under its critical damping (0.55 of it), stepped once a frame.
+      PF.vel += (diff * 190 - PF.vel * 15.2) * dt;
+      PF.pos += PF.vel * dt;
+    }
+    if ((Math.abs(PF.target - PF.pos) < 0.002 && Math.abs(PF.vel) < 0.02) || !flowPaint()) { PF.pos = PF.target; flowPaint(); PF.raf = 0; PF.last = 0; PF.vel = 0; PF.tw = null; return; }
+    PF.raf = requestAnimationFrame(flowTick);
+  }
+  function flowTo(j) {
+    PF.target = j;
+    if (still()) { flowStop(); PF.pos = j; flowPaint(); return; }
+    if (!PF.raf) PF.raf = requestAnimationFrame(flowTick);
+  }
+  const FACT_ICON = {
+    last: 'M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0-19 0zM11.1 7.1h1.8v4.55l3.05 1.8-.9 1.55-3.95-2.3zM11.3 3.6h1.4v2.1h-1.4zM11.3 18.3h1.4v2.1h-1.4zM18.3 11.3h2.1v1.4h-2.1zM3.6 11.3h2.1v1.4H3.6z',
+    time: 'M7.2 5.2h9.6c2.5 0 4.3 1.5 4.9 4l1.3 5.9c.5 2.4-1 4.4-3.1 4.4-1.2 0-2.2-.6-2.9-1.6l-1.2-1.8c-.4-.6-1-.9-1.7-.9H9.9c-.7 0-1.3.3-1.7.9L7 17.9c-.7 1-1.7 1.6-2.9 1.6-2.1 0-3.6-2-3.1-4.4l1.3-5.9c.6-2.5 2.4-4 4.9-4zM6.45 7.5h1.5v1.65H9.6v1.5H7.95v1.65h-1.5v-1.65H4.8v-1.5h1.65zM16.05 8.3a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM17.7 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM16.05 11.5a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM14.4 9.9a.85.85 0 1 0 1.7 0a.85.85 0 1 0-1.7 0zM8.15 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM13.35 13.3a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0z',
+    ach: 'M6.5 3h11v1.6h2.6c.5 0 .9.4.9.9v1.3c0 2.6-1.9 4.6-4.4 4.9-.9 1.6-2.4 2.7-4.1 3V17h2.4c.6 0 1 .4 1 1v1.5H18v1.9H6v-1.9h2.1V18c0-.6.4-1 1-1h2.4v-2.3c-1.7-.3-3.2-1.4-4.1-3C4.9 11.4 3 9.4 3 6.8V5.5c0-.5.4-.9.9-.9h2.6zM4.6 6.2v.6c0 1.5.9 2.8 2.2 3.3-.2-.6-.3-1.3-.3-2V6.2zM19.4 6.2v.6c0 1.5-.9 2.8-2.2 3.3.2-.6.3-1.3.3-2V6.2zM12 5.2l.95 1.95 2.15.3-1.55 1.5.37 2.13L12 10.07l-1.92 1.01.37-2.13-1.55-1.5 2.15-.3z',
+    size: 'M6.5 2.5h11a2 2 0 0 1 2 2v15a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2v-15a2 2 0 0 1 2-2zM6.9 9.6a5.1 5.1 0 1 0 10.2 0a5.1 5.1 0 1 0-10.2 0zM10.75 9.6a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0zM6.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.3 19a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0zM16.6 18.3l-3.2-5.4 1.05-.6 3.2 5.4z',
+  };
+  // Solid shapes with their details cut out (a clock, a gamepad, a trophy, a storage card).
+  const factIcon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="${FACT_ICON[k]}"/></svg>`;
+  // When you last played the game, for how long, your achievements in it and the room it takes.
+  // Anything not known yet is left out. A game on its way shows how its download is going instead.
+  function flowFacts(a) {
+    const g = S.library[a.id];
+    if (!g || isBusy(a)) return [];
+    const out = [['last', g.last_played ? agoCap(g.last_played) : t('Not played yet')]];
+    if (g.last_played) out.push(['time', playedFor(g)]);
+    const ach = window.achTV && window.achTV.count && window.achTV.count(a.id);
+    if (ach && ach.total) out.push(['ach', tf('{n} of {total}', { n: fmtN(ach.got), total: fmtN(ach.total) })]);
+    if (sizeOf(a)) out.push(['size', sizeOf(a)]);
+    return out;
+  }
+  function flowCap(a) {
+    const facts = flowFacts(a).map(([k, v]) => `<span>${factIcon(k)}${esc(v)}</span>`);
+    return `<b dir="auto">${esc(a.name)}</b>${facts.length ? `<div class="ph-flowdet${flowDet() ? ' pill' : ''}">${facts.join(flowDet() ? '<i></i>' : '')}</div>` : `<small>${libLine(a)}</small>`}`;
+  }
   function bpFlowHTML(list, head) {
     const at = bpFlowAt(list);
     bp.flow = list[at].id;
+    flowStop();
+    PF.pos = PF.target = at;
     const box = (a, i) => `<button type="button" class="ph-fc${i === at ? ' f' : ''}" data-bp="flow" data-id="${esc(a.id)}" data-i="${i}" data-key="f:${esc(a.id)}" aria-label="${esc(a.name)}" style="${flowPose(i - at)}">${coverBox(a, isBusy(a) ? 'dim' : '', '', 240)}${isBusy(a) ? `<span class="ph-ringp">${ring(a.id, 40)}</span>` : ''}</button>`;
-    return `<div class="ph-bpscroll ph-bpflow" data-key="flow:${bp.tab}">${head}<div class="ph-flow" data-key="fl"><div class="ph-flowrow">${list.map(box).join('')}</div></div><div class="ph-flowcap" data-key="cap">${flowCap(list[at])}</div></div>`;
+    return `<div class="ph-bpscroll ph-bpflow" data-key="flow:${bp.tab}">${head}<div class="ph-flow lay-${flowLayKey() || 'open'}" data-key="fl"><div class="ph-flowrow">${list.map(box).join('')}</div></div><div class="ph-flowcap" data-key="cap">${flowCap(list[at])}</div></div>`;
   }
   // To the i-th cover: the row turns to it, its name and art come up.
   function bpFlowGo(i) {
@@ -2944,7 +3378,8 @@
     bp.flow = list[j].id;
     bp.f = 'f:' + bp.flow;
     const row = el.bpin && $('.ph-flowrow', el.bpin);
-    if (row) for (const b of row.children) { const d = Number(b.dataset.i) - j; b.setAttribute('style', flowPose(d)); b.classList.toggle('f', !d); }
+    if (row) for (const b of row.children) b.classList.toggle('f', Number(b.dataset.i) === j);
+    flowTo(j);
     const cap = el.bpin && $('.ph-flowcap', el.bpin);
     if (cap) cap.innerHTML = flowCap(list[j]);
     buzz('tick');
@@ -3103,7 +3538,7 @@
   function bpGameHTML(a) {
     const id = esc(a.id), more = moreLike(a, 12), tags = tagsOf(a);
     const g = verGroup(a);
-    const vers = g ? pageRow('layers', tn(g.list.length, '1 version', '{n} versions'), g.why || g.name, `data-act="vers" data-id="${id}" data-key="vers:${id}"`) : '';
+    const vers = g ? pageRow('layers', tn(g.list.length, '1 version', '{n} versions'), pickWhy(g) || g.name, `data-act="vers" data-id="${id}" data-key="vers:${id}"`) : '';
     const right = `${vers}${pageRows(a)}${bpAchGame(a)}${tags.length ? `<div class="ph-chips ph-bpchips" data-key="tags">${tags.map((x) => `<span class="ph-chip">${esc(x)}</span>`).join('')}</div>` : ''}`;
     return `<div class="ph-bpscroll game" data-key="gp:${id}">
       <section class="ph-bpgtop" data-key="gtop">${bpInfo(a, true)}${bpSide(a)}</section>
@@ -3131,7 +3566,7 @@
     return `<div class="ph-bpmenu" data-key="m:${id}"><div class="ph-bpwho">${coverBox(a)}<b dir="auto">${esc(a.name)}</b><small>${esc([a.version ? verText(a.version) : '', sizeOf(a)].filter(Boolean).join(' · '))}</small></div><div class="rows">${rows.join('')}</div></div>`;
   }
   // Settings: the phone layout's, and the big-screen Big Picture mode's, that matter on a phone.
-  function bpSettings() {
+  function bpSettings(custom) {
     const acc = S.account || {}, user = acc.signedIn && acc.user ? acc.user : null;
     const head = (k, title) => `<h3 class="ph-bph3" data-key="sh:${k}">${esc(title)}</h3>`;
     const row = (title, sub, key, on, off) => `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(title)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${sw(key, on, off)}</div>`;
@@ -3139,23 +3574,38 @@
     const g = GLYPHS.find(([k]) => k === (ui().tv_glyphs || '')) || GLYPHS[0];
     const lang = (LANGS.find((l) => l[0] === ui().lang) || [])[1] || t('Same as Your Phone');
     const ups = updatesList().length;
+    // Customization: how Big Picture looks, on a page of its own (Back returns to Settings).
+    if (custom) return `<div class="ph-bpscroll" data-key="setc"><div class="ph-bpset">
+      ${head('look', t('Look'))}
+      ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
+      ${head('covers', t('Covers and Names'))}
+      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', t(BP_VIEW_NAME[bpView()]))}
+      ${flowOn() ? `${go('layers', t('Cover Flow Layout'), t('How the games either side of the one in front are laid out'), 'data-bp="flowlay" data-key="s-flay"', tc(FLOW_NAMES.lay[flowLayKey()]))}
+      ${go('layers', t('Cover Flow Motion'), t('How the row moves when you go to another game'), 'data-bp="flowmot" data-key="s-fmot"', tc(FLOW_NAMES.mot[flowMotion()]))}
+      ${go('layers', t('Cover Flow Details'), t('How your play time, achievements and size show under the game in front'), 'data-bp="flowdet" data-key="s-fdet"', tc(FLOW_NAMES.det[flowDet()]))}` : ''}
+      ${go('spark', t('Accent Color'), t('The color of buttons and highlights. Game Art takes it from the game you\'re on.'), 'data-bp="accent" data-key="s-acc2"', t(ACCENT_NAME[accentKey()]))}
+      ${go('home', t('Home Rows'), t('Pick which rows Home shows, and their order'), 'data-act="rows" data-kind="bp" data-key="s-rows"')}
+      ${go('image', t('Screensaver'), t('Your games\' art in 4K when nothing\'s been pressed for a while'), 'data-bp="saver" data-key="s-saver"', psMins() ? tf('{n} min', { n: psMins() }) : t('Off'))}
+      ${go('wide', t('Home Row'), t('Covers, or each game\'s wide Grid picture'), 'data-bp="dockview" data-key="s-dock"', bpDockWide() ? t('Wide') : t('Covers'))}
+      ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
+      ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
+      ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
+      ${row(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), 'gmedia', !!ui().game_media)}
+    </div></div>`;
     return `<div class="ph-bpscroll" data-key="set"><div class="ph-bpset">
       ${head('acc', t('Account'))}
       ${user ? go('user', tf('Signed in as {name}', { name: user.username }), t('Your saved games and reviews follow you.'), 'data-act="account-site" data-key="s-acc"') : go('user', t('Sign In'), t('Keep your saved games with your account, and write reviews.'), 'data-act="signin" data-key="s-acc"')}
       ${head('bp', t('Big Picture Mode'))}
       ${go('tv', t('Big Picture Style'), t('Phone is made for this screen. Full is the big-screen one tablets and PCs have.'), 'data-act="bpstyle-roll" data-key="s-style"', pref.bpStyle() === 'full' ? t('Full') : t('Phone'))}
-      ${go('text', t('Big Picture Size'), t('Bigger or smaller text, buttons and covers in Big Picture'), 'data-act="bpsize-roll" data-key="s-size"', SIZE_LABELS[SIZE_KEYS.indexOf(pref.bpSize())])}
+      ${go('brush', t('Customization'), t('How Big Picture mode looks'), 'data-bp="custom" data-key="s-custom"')}
       ${row(t('Start in Big Picture Mode'), t('Opens full screen, ready for a controller. Good for a TV or a handheld.'), 'bpstart', !!S.settings.start_in_tv)}
       ${go('pad', t('When a Controller Connects'), t('In the phone view: ask, switch to this view, or keep the phone view.'), 'data-act="padmode-roll" data-key="s-pad"', t(PAD_NAMES[pref.padMode()]))}
       ${go('pad', t('Button Icons'), t('Which controller\'s buttons are shown. Automatic follows the one you use.'), 'data-bp="glyphs" data-key="s-gl"', t(g[1]))}
+      ${go('pad', t('Controller Test'), t('The last buttons you pressed, and any press that came in twice'), 'data-bp="padtest" data-key="s-padtest"')}
       ${row(t('Move with the left stick'), t('Turn it off if your stick drifts. The d-pad still works.'), 'padstick', S.settings.pad_stick !== false)}
       ${row(t('Vibrate on Taps'), '', 'haptics', pref.haptics())}
-      ${head('covers', t('Covers and Names'))}
-      ${go('library', t('Library View'), t('How your games are laid out in the Library'), 'data-bp="libview" data-key="s-lv"', flowOn() ? t('Cover Flow') : t('Grid'))}
-      ${row(t('Covers Only'), t('Hide the names under game covers.'), 'bare', !!ui().hide_names)}
-      ${row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), 'cvl', !!ui().cover_labels)}
-      ${row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), 'gnames', !!ui().game_names)}
-      ${row(t('Show Game Media'), t('Every version of a game shows the same cover, background and logo: the recommended version\'s.'), 'gmedia', !!ui().game_media)}
+      ${S.noSound ? '' : row(t('Sounds'), t('The start-up sound and a soft click as you move around'), 'sounds', S.settings.sounds !== false)}
+      ${window.secondHere && window.secondHere() ? row(t('Second Screen'), t('The smaller screen shows your player card and your games. Tap a game there to open it here.'), 'second', ui().second_screen !== 'off') : ''}
       ${head('cat', t('Catalog and Updates'))}
       ${row(t('Hide AI-assisted Recomps'), t('They won\'t show in the Catalog'), 'hideai', !!S.settings.hide_ai)}
       ${go('refresh', t('Refresh Catalog'), t('Get the newest list of recomps, their releases and their art now'), 'data-act="refresh-cat" data-key="s-ref"')}
@@ -3192,7 +3642,7 @@
     const n = dlIds().length;
     const tabs = `<div class="ph-bptabs" data-key="tabs">${pad ? glyph('lb') : ''}<div class="in"><span class="th"></span>${BP_TABS.map(([key, name], i) => `<button type="button" class="${i === bp.tab ? 'on' : ''}" data-bp="tab" data-i="${i}" data-key="t:${i}" aria-label="${esc(t(name))}">${ic(BP_ICON[key], 's')}<span>${esc(t(name))}</span>${key === 'downloads' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</div>${pad ? glyph('rb') : ''}</div>`;
     const hints = pad ? `<div class="ph-bphints" data-key="hints">${[['a', t('Select')], ['b', t('Back')], ['y', t('Options')]].map(([g, l]) => `<span>${glyph(g)}${esc(l)}</span>`).join('')}</div>` : '';
-    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
+    const top = `<div class="ph-bpshade" data-key="shade"></div><div class="ph-bptop" data-key="top">${bp.menu || bp.game || bp.player || bp.sub ? back : tabs}<span class="ph-grow"></span>${hints}<button type="button" class="ph-ibtn glass ph-press" data-bp="exit" data-key="exit" aria-label="${esc(t('Leave Big Picture Mode'))}">${ic('x', 's')}</button></div>`;
     let body;
     if (bp.player) body = bpPlayerHTML(bp.player);
     else if (bp.menu && appOf(bp.menu)) body = bpMenuHTML(appOf(bp.menu));
@@ -3201,12 +3651,38 @@
     else if (k === 'downloads') body = bpDownloads();
     else if (k === 'ach') body = bpAch();
     else if (k === 'saves') body = bpSaves();
-    else if (k === 'settings') body = bpSettings();
+    else if (k === 'settings') body = bpSettings(bp.sub === 'custom');
     else body = bpGridHTML();
     return top + body;
   }
   // The focused game's art fades in over the last one.
+  // Accent Color (Settings, shared with the full Big Picture mode): Game Art, the default, takes the
+  // colour of the game in view from its cover (the full one's own reading of it); Teal is the
+  // launcher's own; Purple, Orange and Pink stay put. It colours the focus rings, the main button
+  // and the small highlights.
+  const ACCENTS = { purple: { h: 268, s: 80 }, orange: { h: 28, s: 90 }, pink: { h: 330, s: 80 } };
+  const ACCENT_KEYS = ['', 'teal', 'purple', 'orange', 'pink'];
+  const ACCENT_NAME = { '': N_('Game Art'), teal: N_('Teal'), purple: N_('Purple'), orange: N_('Orange'), pink: N_('Pink') };
+  const accentKey = () => (ACCENT_KEYS.includes(ui().tv_accent) ? ui().tv_accent || '' : '');
+  function bpTone(a) {
+    const box = el.bp, want = a ? a.id : '';
+    if (!box) return;
+    box.dataset.tone = want;
+    const paint = (tn) => {
+      if (!bp || box.dataset.tone !== want) return;
+      box.classList.toggle('tone', !!tn);
+      if (!tn) { box.style.removeProperty('--acc'); box.style.removeProperty('--accg'); return; }
+      box.style.setProperty('--acc', `hsl(${tn.h} ${tn.s}% 64%)`);
+      box.style.setProperty('--accg', `hsl(${tn.h} ${tn.s}% 64% / .55)`);
+    };
+    const k = accentKey();
+    if (k === 'teal') return paint(null);
+    if (ACCENTS[k]) return paint(ACCENTS[k]);
+    if (!a || !window.tvToneOf) return paint(null);
+    window.tvToneOf(a).then((tn) => paint(tn && !tn.grey ? tn : null), () => paint(null));
+  }
   function bpBg(a) {
+    bpTone(a);
     const box = el.bpbg, u = a ? pageArt(a) : '';
     if (!box || box.dataset.u === u) return;
     box.dataset.u = u;
@@ -3230,7 +3706,7 @@
     if (!bp || !el.bpin || bp.busy) return;
     // What players say about each game (once an hour at most), for the score under its name.
     wantCounts();
-    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : k === 'library' && flowOn() ? bp.flow : '');
+    const k = bpTabKey(), art = bp.menu || bp.game || (k === 'home' ? bp.focus : k === 'library' && flowOn() ? bp.flow : k === 'library' && bpView() === 'list' ? bp.lv : '');
     paint(el.bpin, bpHTML());
     el.bp.classList.toggle('dim', !art || !!bp.menu || bp.low);
     el.bp.classList.toggle('pad', bp.pad);
@@ -3291,7 +3767,7 @@
     if (P.sheet) bp.sf = bpKey(b); else bp.f = bpKey(b);
     // On Home, the shelf's cover in focus is the game shown above it.
     if (!P.sheet && b.dataset.bp === 'focus' && b.dataset.id !== bp.focus) { bp.focus = b.dataset.id; bpDraw(); }
-    else bpLight(false);
+    else { if (!P.sheet && b.dataset.lv) bpListTo(b.dataset.lv); bpLight(false); }
     bpShow(b);
   }
   // The nearest thing that way. Coming into a row or the tabs lands on the one picked there. With
@@ -3382,7 +3858,7 @@
     const how = bp.game || bp.menu ? 'back' : i > bp.tab ? 'right' : 'left';
     buzz('tab');
     bpTurn(how, () => {
-      Object.assign(bp, { tab: i, game: '', menu: '', f: '', n: BP_STEP, low: false });
+      Object.assign(bp, { tab: i, game: '', menu: '', sub: '', f: '', n: BP_STEP, low: false });
       bpDraw();
       const sc = $('.ph-bpscroll', el.bpin);
       if (sc) sc.scrollTop = 0;
@@ -3390,6 +3866,8 @@
   }
   function bpGame(id) {
     if (!appOf(id)) return;
+    // Picked by the player, so it asks for its reviews and achievements (see asked).
+    if (P.quiet === id) P.quiet = '';
     const sc = $('.ph-bpscroll', el.bpin);
     bp.back = { f: bp.menu ? bp.mback : bp.f, y: sc && !bp.game ? sc.scrollTop : 0, game: bp.game };
     buzz('open');
@@ -3416,6 +3894,7 @@
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches('input,textarea')) { document.activeElement.blur(); return true; }
     if (bp.player) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { player: '', f: bp.pback || '' }); bpDraw(); }); return true; }
     if (bp.menu) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { menu: '', f: bp.mback || '' }); bpDraw(); }); return true; }
+    if (bp.sub && !bp.game) { buzz('back'); bpTurn('back', () => { Object.assign(bp, { sub: '', f: bp.subback || '' }); bpDraw(); }); return true; }
     if (bp.game) {
       const b = bp.back || {};
       buzz('back');
@@ -3436,11 +3915,26 @@
       case 'tab': return bpTab(Number(d.i));
       case 'exit': return bpLeave();
       case 'back': return bpBack();
+      case 'custom':
+        bp.subback = bp.f;
+        buzz('open');
+        return bpTurn('deep', () => {
+          Object.assign(bp, { sub: 'custom', f: '' });
+          bpDraw();
+          const sc = $('.ph-bpscroll', el.bpin);
+          if (sc) sc.scrollTop = 0;
+        });
       case 'game': bp.player = ''; return bpGame(d.id);
       case 'player': if (window.achTV && window.achTV.isMine(d.id)) return; buzz(); bp.pback = bp.f; bp.player = d.id; bp.f = ''; return bpDraw();
       // Cover Flow: a cover at the side comes to the middle; the one in the middle opens.
       case 'flow': if (performance.now() - (bp.swiped || 0) < 350) return; return d.id === bp.flow ? bpGame(d.id) : bpFlowGo(Number(d.i));
-      case 'libview': buzz('tab'); await save('tv_view', flowOn() ? null : 'flow'); return bpDraw();
+      case 'libview': { buzz('tab'); const v = BP_VIEWS[(BP_VIEWS.indexOf(bpView()) + 1) % BP_VIEWS.length]; await save('tv_view', v || null); return bpDraw(); }
+      case 'flowlay': { buzz('tab'); const k = ['', 'flat', 'arc']; await save('tv_flow', k[(k.indexOf(flowLayKey()) + 1) % k.length] || null); return bpDraw(); }
+      case 'flowmot': { buzz('tab'); const k = ['', 'snap', 'ease']; await save('tv_motion', k[(k.indexOf(flowMotion()) + 1) % k.length] || null); return bpDraw(); }
+      case 'flowdet': buzz('tab'); await save('tv_details', flowDet() ? null : 'pill'); return bpDraw();
+      case 'accent': { buzz('tab'); await save('tv_accent', ACCENT_KEYS[(ACCENT_KEYS.indexOf(accentKey()) + 1) % ACCENT_KEYS.length] || null); return bpDraw(); }
+      case 'saver': { buzz('tab'); const k = ['', '5', '10', '30']; await save('tv_saver', k[(k.indexOf(String(psMins() || '')) + 1) % k.length] || null); return bpDraw(); }
+      case 'dockview': buzz('tab'); await save('tv_dock', bpDockWide() ? null : 'wide'); return bpDraw();
       case 'con': bp.con = d.k || ''; bp.n = BP_STEP; buzz(); return bpDraw();
       // Sort: each press moves to the next order (a controller has no list to drop down).
       case 'sort': {
@@ -3449,6 +3943,14 @@
         await save('phone_sort', SORTS[(i + 1) % SORTS.length][0]);
         bp.n = BP_STEP;
         return bpDraw();
+      }
+      case 'padtest': {
+        // The last presses, newest first (tv.js padLog): the road each came by, and the second
+        // arrivals of a press that were left out. Refresh shows the presses made since.
+        const log = window.padLog ? window.padLog().reverse().slice(0, 14) : [];
+        const rows = log.map((x, i) => `<div class="ph-bprow set"><span class="ph-col ph-grow"><span>${esc(x.b.toUpperCase())} · ${esc(x.from)}</span><small>${esc([log[i + 1] ? `+${x.at - log[i + 1].at} ms` : '', x.twin ? t('Same press, left out') : ''].filter(Boolean).join(' · '))}</small></span></div>`).join('');
+        sheet(`<p class="ph-eyebrow">${esc(t('Controller Test'))}</p><button type="button" class="ph-bprow ph-press" data-bp="padtest">${ic('refresh', 's')}<span class="ph-grow">${esc(t('Refresh'))}</span></button>${rows || `<p>${esc(t('Nothing pressed yet'))}</p>`}`);
+        return;
       }
       case 'glyphs': {
         const i = GLYPHS.findIndex(([k]) => k === (ui().tv_glyphs || ''));
@@ -3463,6 +3965,7 @@
   // A controller's button (from tv.js) or a key. True: Big Picture took it.
   function bpPad(b, kind) {
     if (!bp) return false;
+    if (psStir()) return true; // the screensaver up: any button only wakes it
     if (bp.busy) return true;
     const was = bp.pad, k = S.padKind;
     bp.pad = true;
@@ -3525,6 +4028,8 @@
   // screen readers don't list its menu and pages as if they were on screen.
   function under(on) {
     for (const x of [$('.ph-base', el.ui), el.mini, el.nav, el.sp, el.so, el.gp, el.edge]) if (x) x.inert = on;
+    // Back from Big Picture: what's under the page on top stays out of reach.
+    if (!on) hideUnder();
   }
   async function bpEnter(byPad) {
     if (bp) return;
@@ -3541,7 +4046,9 @@
     // Under the start-up screen, when it's still up.
     el.ui.insertBefore(box, el.boot);
     Object.assign(el, { bp: box, bpbg: box.firstChild, bpin: box.lastChild });
-    buzz();
+    // Coming in plays the start-up sound, as the TV-style Big Picture does, not a pick.
+    bpSound('boot');
+    if (pref.haptics() && S.os === 'android') invoke('android_haptic', { kind: 'tap' }).catch(() => {});
     if (!still()) await wait(200);
     if (!bp || el.bp !== box) return;
     root.classList.add('ph-bpon');
@@ -3556,16 +4063,18 @@
     bp.busy = '';
     box.classList.remove('cover');
     bpDraw();
+    psWatch(true);
   }
   async function bpLeave() {
     if (!bp || bp.busy === 'out') return;
     const box = el.bp;
     bp.busy = 'out';
+    psWatch(false);
     if (P.sheet) closeSheet();
     // Big Picture's own things fade first; the dark stays while the phone turns back.
     box.classList.add('cover', 'out');
     if (!still()) await wait(190);
-    bp = null;
+    bpDone();
     el.bp = el.bpbg = el.bpin = null;
     box.lastChild.innerHTML = '';
     invoke('android_orientation', { landscape: false }).catch(() => {});
@@ -3586,11 +4095,12 @@
     const full = pref.bpStyle() !== 'full';
     buzz();
     await save('bp_style', full ? 'full' : 'phone');
-    if (!bp || !full) return bp ? bpDraw() : drawView('settings');
+    if (!bp || !full) return bp ? bpDraw() : drawSettings();
     const box = el.bp;
     bp.busy = 'out';
+    psWatch(false);
     await toTV();
-    bp = null;
+    bpDone();
     el.bp = el.bpbg = el.bpin = null;
     if (box) box.remove();
     under(false);
@@ -3603,11 +4113,165 @@
   // Android's Back: a step back, and from Home out of Big Picture (or, when it's how the launcher
   // opens, out of the way like any app).
   function bpSysBack() {
+    if (psStir()) return;
     if (bpBack()) return;
     if (S.settings.start_in_tv) invoke('android_to_back').catch(() => {});
     else bpLeave();
   }
+  // ---------- the screensaver ----------
+  // Settings, Screensaver (ui.tv_saver, shared with the full Big Picture mode: '' off, or '5', '10' or
+  // '30' minutes). After that long with nothing pressed or touched, the phone's Big Picture shows the
+  // art of the player's games full screen, one after another, with its logo, when it was last played
+  // and the time. Any button, key or touch brings back the page as it was, and does nothing else.
+  // Only 4K pictures (at least 3840 wide, checked as each loads), as in the full one: the website's 4K
+  // copies, or a background the player set themselves. Never while a game runs or a sheet is up. Still,
+  // and without fades, in Optimization Mode or where motion is reduced.
+  const PS = { el: null, list: [], i: -1, run: 0, timer: 0, tick: 0, check: 0, at: Date.now(), tried: -1 };
+  const PS_MIN = 3840, PS_MAX = 12, PS_EACH = 20000;
+  const psMins = () => (['5', '10', '30'].includes(ui().tv_saver) ? Number(ui().tv_saver) : 0);
+  const psPic = (a) => (!a ? '' : /^local:/.test(a.hero || '') ? a.hero : a.project_hero_4k || a.hero_4k || '');
+  // The player's games, last played first, then popular ones from the Catalog in a new order each
+  // time, 12 in all. [{ a, lib, pic }]
+  function psList(rand = Math.random) {
+    const out = [], seen = new Set();
+    const libs = Object.values(S.library).sort((x, y) => (y.last_played || 0) - (x.last_played || 0) || (y.installed_at || 0) - (x.installed_at || 0));
+    for (const g of libs) {
+      const a = appOf(g.id) || libApp(g), pic = psPic(a);
+      if (a && pic && !seen.has(a.id)) { seen.add(a.id); out.push({ a, lib: g, pic }); }
+    }
+    const more = pool().filter((a) => !seen.has(a.id) && !S.library[a.id] && psPic(a)).sort((x, y) => (y.downloads || 0) - (x.downloads || 0)).slice(0, 30);
+    for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
+    for (const a of more) out.push({ a, lib: null, pic: psPic(a) });
+    return out.slice(0, PS_MAX);
+  }
+  const psRunning = () => !!(S.running && S.running.size);
+  const psMay = () => !!bp && !bp.busy && psMins() > 0 && !psRunning() && !P.sheet && !document.hidden && !document.querySelector('.scrim');
+  // A picture loaded and decoded, or null when it doesn't load or is under 3840 wide.
+  function psLoad(pic) {
+    return new Promise((done) => {
+      const im = new Image();
+      im.decoding = 'async';
+      im.onload = () => (im.decode ? im.decode() : Promise.resolve()).catch(() => {}).then(() => done(im.naturalWidth >= PS_MIN ? im : null));
+      im.onerror = () => done(null);
+      im.src = media(pic);
+    });
+  }
+  // The next one that loads, taking out the ones that don't. -> { item, im } or null.
+  async function psPick(run) {
+    while (PS.list.length) {
+      const k = (PS.i + 1) % PS.list.length, item = PS.list[k];
+      const im = await psLoad(item.pic);
+      if (run !== PS.run) return null;
+      if (im) { PS.i = k; return { item, im }; }
+      PS.list.splice(k, 1);
+      if (k <= PS.i) PS.i--;
+    }
+    return null;
+  }
+  const psClock = () => new Date().toLocaleTimeString(document.documentElement.lang || undefined, { hour: 'numeric', minute: '2-digit' });
+  function psShow(item, im) {
+    const box = PS.el, calm = still();
+    const pics = box.querySelector('.ps-pics');
+    im.className = 'ps-pic' + (calm ? '' : PS.i % 2 ? ' drift r' : ' drift');
+    im.alt = '';
+    const old = [...pics.children];
+    pics.append(im);
+    if (calm) old.forEach((x) => x.remove());
+    else setTimeout(() => old.forEach((x) => x.remove()), 1300);
+    const a = item.a, info = box.querySelector('.ps-info');
+    const when = item.lib && item.lib.last_played ? tf('Played {when}', { when: ago(item.lib.last_played) }) : conName(a);
+    const fill = () => {
+      info.innerHTML = `${a.logo ? `<img class="ps-logo" src="${esc(media(a.logo))}" alt="">` : `<b class="nm" dir="auto">${esc(a.name)}</b>`}${when ? `<p dir="auto">${esc(when)}</p>` : ''}`;
+      const logo = info.querySelector('.ps-logo');
+      if (logo) logo.onerror = () => logo.replaceWith(Object.assign(document.createElement('b'), { className: 'nm', textContent: a.name }));
+      info.classList.remove('swap');
+    };
+    if (calm || !info.childElementCount) fill(); else { info.classList.add('swap'); setTimeout(() => { if (PS.el === box) fill(); }, 450); }
+    box.querySelector('.ps-dots').innerHTML = PS.list.length > 1 ? PS.list.map((x, k) => `<i class="${k === PS.i ? 'on' : ''}"></i>`).join('') : '';
+  }
+  async function psOpen() {
+    if (PS.el || !psMay()) return false;
+    const run = ++PS.run;
+    PS.list = psList();
+    PS.i = -1;
+    const first = await psPick(run);
+    if (!first || run !== PS.run || !psMay()) return false;
+    const box = document.createElement('div');
+    box.className = 'ph-saver' + (still() ? '' : ' in');
+    box.setAttribute('role', 'presentation');
+    box.innerHTML = `<div class="ps-pics"></div><div class="ps-shade"></div><div class="ps-clock"></div><div class="ps-info"></div><div class="ps-wake">${bp.pad ? glyph('a') : ''}<span>${esc(t('Press any button'))}</span></div><div class="ps-dots"></div>`;
+    PS.el = box;
+    el.bp.append(box);
+    psShow(first.item, first.im);
+    const clk = box.querySelector('.ps-clock');
+    clk.textContent = psClock();
+    PS.tick = setInterval(() => { clk.textContent = psClock(); }, 15000);
+    if (box.classList.contains('in')) requestAnimationFrame(() => requestAnimationFrame(() => box.classList.remove('in')));
+    const step = async () => {
+      if (run !== PS.run) return;
+      if (document.hidden) { PS.timer = setTimeout(step, 5000); return; }
+      const next = await psPick(run);
+      if (run !== PS.run) return;
+      if (next) psShow(next.item, next.im);
+      PS.timer = setTimeout(step, PS_EACH);
+    };
+    PS.timer = setTimeout(step, PS_EACH);
+    return true;
+  }
+  // -> whether it was up.
+  function psClose() {
+    PS.run++;
+    clearTimeout(PS.timer);
+    clearInterval(PS.tick);
+    const box = PS.el;
+    if (!box) return false;
+    PS.el = null;
+    PS.list = [];
+    if (still() || !box.animate) box.remove();
+    else box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: 'ease-out', fill: 'forwards' }).onfinish = () => box.remove();
+    return true;
+  }
+  // Anything the player does counts: a button (bpPad), a key, a touch.
+  function psStir() {
+    PS.at = Date.now();
+    return psClose();
+  }
+  // Every 10 seconds while the phone's Big Picture is up: up once nothing has been pressed for the time
+  // picked (once each time it's left alone), down when a game starts or a sheet opens.
+  function psWatch(on) {
+    clearInterval(PS.check);
+    PS.check = 0;
+    PS.at = Date.now();
+    if (!on) { psClose(); return; }
+    PS.check = setInterval(() => {
+      if (PS.el) { if (!bp || psRunning() || P.sheet) psClose(); return; }
+      if (!psMay() || PS.at === PS.tried || Date.now() - PS.at < psMins() * 60000) return;
+      PS.tried = PS.at;
+      psOpen();
+    }, 10000);
+  }
+  // A touch or key while it's up only wakes it (nothing under it is pressed).
+  for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    document.addEventListener(type, (e) => {
+      if (!bp) return;
+      if (PS.el && !(type === 'keydown' && e.key === 'F11')) { e.preventDefault(); e.stopImmediatePropagation(); }
+      psStir();
+    }, { capture: true, passive: false });
+  }
+  window.phoneSaver = { open: psOpen, close: psClose, list: psList };
+
   window.phoneBp = { enter: bpEnter, leave: bpLeave, on: () => !!bp, pad: bpPad, padGone: bpPadGone, back: bpSysBack };
+  // A game's page, from a handheld's second screen (second.js).
+  // A tap on the second screen. A sheet open goes first. Its own page with a menu or a profile over it:
+  // take those off, with no new step back.
+  window.phoneBp.game = (id) => {
+    if (!bp || bp.busy) return;
+    if (P.sheet) closeSheet();
+    if (bp.game !== id) { bp.player = ''; return bpGame(id); }
+    if (!bp.menu && !bp.player) return;
+    buzz('back');
+    bpTurn('back', () => { Object.assign(bp, { player: '', menu: '', f: '' }); bpDraw(); });
+  };
   // A keyboard works as a controller: arrows, Enter, Escape, Q and E for the sections.
   addEventListener('keydown', (e) => {
     if (!bp || e.ctrlKey || e.altKey || e.metaKey || (e.target.closest && e.target.closest('input,textarea'))) return;
@@ -3615,6 +4279,8 @@
     if (!n) return;
     e.preventDefault();
     e.stopPropagation();
+    // The D-pad's second arrival as an arrow key (tv.js padKeyTwin).
+    if (window.padKeyTwin && window.padKeyTwin(e, n)) return;
     bpPad(n);
   }, true);
 
@@ -3626,20 +4292,24 @@
     root.hidden = false;
     root.innerHTML = `<div class="ph-ui"><div class="ph-base"><div class="ph-pager"></div></div>
       <button type="button" class="ph-mini ph-glassy ph-press"></button><nav class="ph-nav ph-glassy" aria-label="${esc(t('Sections'))}"></nav>
-      <div class="ph-sp"></div><div class="ph-so"></div><div class="ph-gp"></div>
+      <div class="ph-hub"></div><div class="ph-sp"></div><div class="ph-so"></div><div class="ph-gp"></div>
       <div class="ph-edgehint">${ic('back', 's')}</div><div class="ph-scrim"></div><div class="ph-sheet"></div>
       <div class="ph-safe-t"></div><div class="ph-safe-s"></div><div class="ph-boot" hidden></div></div>`;
     const q = (s) => $(s, root);
-    el = { ui: q('.ph-ui'), pager: q('.ph-pager'), nav: q('.ph-nav'), mini: q('.ph-mini'), sp: q('.ph-sp'), so: q('.ph-so'), gp: q('.ph-gp'), edge: q('.ph-edgehint'), scrim: q('.ph-scrim'), sheet: q('.ph-sheet'), boot: q('.ph-boot') };
+    el = { ui: q('.ph-ui'), pager: q('.ph-pager'), nav: q('.ph-nav'), mini: q('.ph-mini'), sp: q('.ph-sp'), so: q('.ph-so'), gp: q('.ph-gp'), hub: q('.ph-hub'), edge: q('.ph-edgehint'), scrim: q('.ph-scrim'), sheet: q('.ph-sheet'), boot: q('.ph-boot') };
     Object.assign(P, { stack: [], subs: [], search: false, sheet: false, src: null });
     invoke('android_orientation', { landscape: false }).catch(() => {});
     applyLook();
     fit();
     syncInsets();
+    // Back from the big-screen Big Picture: a Fold closed while it was up is a phone again.
+    devAsk();
     if (window.hookAndroidBack) window.hookAndroidBack();
     buildPager();
     drawNav();
     drawMini();
+    drawHub();
+    paneFill();
     filesCheck();
     // Easy Setup's last look, for the game pages (a new look waits until something needs one).
     if (CP.files === null) setTimeout(() => cpLoad(false), 3000);
@@ -3648,7 +4318,7 @@
   }
   function leave() {
     P.on = false;
-    bp = null;
+    bpDone();
     document.body.classList.remove('phone-on');
     document.body.style.removeProperty('--ph-toast');
     root.hidden = true;
@@ -3702,12 +4372,20 @@
     requestAnimationFrame(() => padNav('start'));
   }
   // Where the controller is now: the sheet when one is up, else the page on top, and the tabs.
+  // LB and RB change tabs while the tabs are what's on screen. Side by side, a game's page sits beside
+  // them, so they still change.
+  function padTabs() { return !P.sheet && !(P.panes < 2 && P.stack.length) && !P.subs.length && !P.search; }
   function padScope() {
     if (P.sheet) return [el.sheet];
     const page = topPage() || $('#ph-v-' + P.tab, root);
-    return [page, el.nav, el.mini].filter(Boolean);
+    // Pages side by side: the game's page beside the list, and the player's corner, are on screen too.
+    const side = P.panes > 1 && P.stack.length ? el.gp : null;
+    const hub = hubShown() ? el.hub : null;
+    return [page, side, hub, el.nav, el.mini].filter(Boolean);
   }
-  const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter((b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length);
+  // On screen and can be seen (the Back button on a page beside the list is kept in place, hidden).
+  const padSeen = (b) => b.offsetParent && !b.closest('[hidden]') && b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden';
+  const padItems = () => padScope().flatMap((sc) => [...sc.querySelectorAll('button:not(:disabled),input,[data-open],a[href]')]).filter(padSeen);
   function padLight(b) {
     for (const x of root.querySelectorAll('.ph-padon')) if (x !== b) x.classList.remove('ph-padon');
     if (!b) return;
@@ -3756,7 +4434,7 @@
       case 'b': if (P.asking) { closeSheet(); P.asking = false; P.padChoice = P.padChoice || 'phone'; } else back(); requestAnimationFrame(() => padNav('start')); break;
       case 'x': case 'y': { const id = cur.dataset.open || cur.dataset.id; if (id && appOf(id) && !P.sheet) menuSheet(id); requestAnimationFrame(() => padNav('start')); break; }
       case 'lb': case 'rb': {
-        if (P.sheet || P.stack.length || P.subs.length || P.search) break;
+        if (!padTabs()) break;
         const tabs = pref.tabs(), i = tabs.indexOf(P.tab);
         buzz('tab');
         go(tabs[(i + (b === 'rb' ? 1 : tabs.length - 1)) % tabs.length]);
@@ -3789,7 +4467,7 @@
   T.event.listen('game', () => soon());
   // New unlocks or a new list for a game whose achievements are showing.
   T.event.listen('ach-changed', ({ payload }) => {
-    const id = payload && payload.game, AT = achAT();
+    const id = payload && idOnPage(payload.game), AT = achAT();
     if (!id || !AT || AT.A.games[id] === undefined) return;
     invoke('ach_game', { id, fresh: false }).then((r) => { AT.A.games[id] = r; soon(); }, () => {});
   });

@@ -588,7 +588,52 @@ pub fn system_device_name() -> String {
         let n = PHONE_NAME.lock().unwrap_or_else(|e| e.into_inner()).clone();
         return if n.is_empty() { "Android".into() } else { n };
     }
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_else(|_| "This PC".into())
+    // Read once: it's asked for every copy and cloud call, and the computer's name doesn't change
+    // while the launcher runs.
+    static SYSTEM: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SYSTEM.get_or_init(|| first_name(computer_name_sources())).clone()
+}
+
+/// The first source that gives a name, trimmed and capped like a chosen one; "This PC" when none do.
+/// "localhost" (some Linux installs leave the host name at it) tells PCs apart no better than nothing.
+fn first_name(sources: impl IntoIterator<Item = Option<String>>) -> String {
+    sources
+        .into_iter()
+        .flatten()
+        .map(|n| n.trim().chars().take(DEVICE_NAME_MAX).collect::<String>())
+        .find(|n| !n.is_empty() && !n.eq_ignore_ascii_case("localhost") && !n.eq_ignore_ascii_case("localhost.localdomain"))
+        .unwrap_or_else(|| "This PC".into())
+}
+
+/// A name file's first line (Linux keeps the host name in /proc/sys/kernel/hostname and
+/// /etc/hostname, both readable inside Flatpak).
+fn name_from_file(path: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines().map(str::trim).find(|l| !l.is_empty() && !l.starts_with('#')).map(String::from)
+}
+
+/// Where each system keeps the computer's name, best first. HOSTNAME is a shell variable that
+/// apps started from Steam or the desktop usually don't get, so it only comes last.
+fn computer_name_sources() -> Vec<Option<String>> {
+    let env = |k: &str| std::env::var(k).ok();
+    if cfg!(windows) {
+        return vec![env("COMPUTERNAME")];
+    }
+    let mut out = Vec::new();
+    if cfg!(target_os = "macos") {
+        // The name the Mac shows in Sharing settings ("Ana's MacBook Air"), then the host name.
+        let run = |cmd: &str, args: &[&str]| {
+            let o = std::process::Command::new(cmd).args(args).output().ok()?;
+            if o.status.success() { String::from_utf8(o.stdout).ok() } else { None }
+        };
+        out.push(run("/usr/sbin/scutil", &["--get", "ComputerName"]));
+        out.push(run("/bin/hostname", &[]));
+    } else {
+        out.push(name_from_file(Path::new("/proc/sys/kernel/hostname")));
+        out.push(name_from_file(Path::new("/etc/hostname")));
+    }
+    out.push(env("HOSTNAME"));
+    out
 }
 
 /// Shown next to each save copy ("from DESKTOP-ABC"), so a player can tell their PCs apart. Copies
@@ -1216,6 +1261,9 @@ fn not_written(path: &Path, e: io::Error) -> Error {
     Error::Msg(format!("{SAVE_NOT_WRITTEN}\n{}: {e}", path.display()))
 }
 
+/// Said when the saves here now couldn't be copied, so nothing was put over them.
+const CURRENT_NOT_KEPT: &str = "The existing save could not be backed up. It was kept in place.";
+
 /// Puts a copy's files back where the game reads them, on this PC. Saves that are there now and
 /// aren't in the copy are taken away, so the game sees exactly what was copied; what was there is
 /// kept as a copy first, so this can be undone.
@@ -1252,6 +1300,9 @@ pub fn restore(app_dir: &Path, id: &str, zip_file: &Path, spots_now: &[Spot], g:
     let kept = match backup(app_dir, id, spots_now, g) {
         Ok(Some(_)) => true,
         Ok(None) => found_now,
+        // Saves are here and no copy of them could be made (a full drive): the other save would
+        // replace the only one there is, so they stay.
+        Err(why) if found_now => return Err(Error::Msg(format!("{CURRENT_NOT_KEPT}\n{why}"))),
         Err(_) => false,
     };
     let mut z = zip::ZipArchive::new(fs::File::open(zip_file)?).map_err(|e| Error::Msg(e.to_string()))?;
@@ -1473,21 +1524,21 @@ pub fn share_save(app_dir: &Path, id: &str, spot: &Spot, g: &Installed, source: 
             let mut copy = Vec::new();
             zip.by_name(&entry).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut copy)?;
             if copy.len() as u64 > MAX_FILE || hex::encode(Sha256::digest(&copy)) != target.hash {
-                return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
             }
         } else {
             let man = read_manifest(&zip_path).ok_or_else(changed)?;
             let mut zip = zip::ZipArchive::new(fs::File::open(&zip_path)?)
                 .map_err(|e| Error::Msg(e.to_string()))?;
             if man.hash != target.hash || set_hash(&man.files) != target.hash {
-                return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
             }
             for file in &man.files {
                 let mut bytes = Vec::new();
                 let name = format!("0/{}", file.rel);
                 zip.by_name(&name).map_err(|e| Error::Msg(e.to_string()))?.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
                 if bytes.len() as u64 != file.size || hex::encode(Sha256::digest(&bytes)) != file.sha256 {
-                    return Err(Error::Msg("The existing save could not be backed up. It was kept in place.".into()));
+                    return Err(Error::Msg(CURRENT_NOT_KEPT.into()));
                 }
             }
         }
@@ -2741,6 +2792,47 @@ mod tests {
         (g, archive, place)
     }
 
+    /// A save to put back, and a game whose own copies can't be written anymore: a file sits where
+    /// their folder goes, which stops them the way a full drive does.
+    fn copy_with_no_room_for_another(d: &Path) -> (Installed, PathBuf, Vec<Spot>) {
+        let (g, s, app) = game_with_a_save(d);
+        let copy = backup(&app, "g", &s, &g).unwrap().unwrap();
+        let copies = dir_of(&app, "g", &g);
+        let archive = d.join("earlier.zip");
+        fs::rename(copies.join(copy.name), &archive).unwrap();
+        fs::remove_dir_all(&copies).unwrap();
+        fs::write(&copies, "not a folder").unwrap();
+        (g, archive, s)
+    }
+
+    #[test]
+    fn restore_leaves_saves_it_couldnt_copy_first() {
+        let d = tmp("restore-not-kept");
+        let (g, archive, s) = copy_with_no_room_for_another(&d);
+        let save = d.join("lib/Game/save/slot.sav");
+        fs::write(&save, "newer").unwrap();
+
+        let result = restore(&d.join("app"), "g", &archive, &s, &g);
+
+        assert_eq!(fs::read_to_string(&save).unwrap(), "newer");
+        let why = result.unwrap_err().to_string();
+        assert_eq!(why.lines().next(), Some(CURRENT_NOT_KEPT));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn restore_with_no_saves_here_needs_no_copy_first() {
+        let d = tmp("restore-nothing-to-keep");
+        let (g, archive, s) = copy_with_no_room_for_another(&d);
+        let save = d.join("lib/Game/save/slot.sav");
+        fs::remove_file(&save).unwrap();
+
+        assert_eq!(restore(&d.join("app"), "g", &archive, &s, &g).unwrap(), 1);
+
+        assert_eq!(fs::read_to_string(&save).unwrap(), "one");
+        let _ = fs::remove_dir_all(&d);
+    }
+
     #[test]
     fn restore_that_cant_write_says_so_first() {
         let d = tmp("restore-unwritable-first");
@@ -2837,6 +2929,35 @@ mod tests {
             assert!(t.starts_with('{'), "{t}");
             assert_eq!(resolve(&t, &inst), h.join("Some Game"));
         }
+    }
+
+    #[test]
+    fn linux_host_name_is_read_from_its_file() {
+        let d = std::env::temp_dir().join(format!("rl-hostname-{}", std::process::id()));
+        fs::create_dir_all(&d).unwrap();
+        let f = d.join("hostname");
+        fs::write(&f, "steamdeck\n").unwrap();
+        assert_eq!(name_from_file(&f).as_deref(), Some("steamdeck"));
+        // /etc/hostname may start with a comment or blank lines.
+        fs::write(&f, "# set by the installer\n\n  living-room \n").unwrap();
+        assert_eq!(name_from_file(&f).as_deref(), Some("living-room"));
+        fs::write(&f, "\n").unwrap();
+        assert_eq!(name_from_file(&f), None);
+        assert_eq!(name_from_file(&d.join("missing")), None);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn the_first_source_with_a_name_wins() {
+        let s = |v: &str| Some(v.to_string());
+        assert_eq!(first_name([s("steamdeck"), s("etc-name"), s("shell")]), "steamdeck");
+        // A missing or empty source is skipped, not taken.
+        assert_eq!(first_name([None, s("  \n"), s("etc-name")]), "etc-name");
+        assert_eq!(first_name([s("localhost"), s("LocalHost.LocalDomain\n"), s("etc-name")]), "etc-name");
+        assert_eq!(first_name([s("localhost")]), "This PC");
+        assert_eq!(first_name([s(&"x".repeat(60))]), "x".repeat(DEVICE_NAME_MAX));
+        assert_eq!(first_name([None, s(""), None]), "This PC");
+        assert_eq!(first_name(Vec::<Option<String>>::new()), "This PC");
     }
 }
 

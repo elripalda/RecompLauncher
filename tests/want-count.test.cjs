@@ -68,7 +68,7 @@ test('the number follows the label, with the full sentence on hover', () => {
 
 test('Save and Add to Library carry the count on the game page only', () => {
   const acts = fn(app, 'actions');
-  assert.match(acts, /function actions\(a, size = 'big', \{ want = false \} = \{\}\)/);
+  assert.match(acts, /function actions\(a, size = 'big', \{ want = false, lone = false \} = \{\}\)/);
   assert.match(acts, /want && !a\.custom \? wantTag\(wantCount\(a\.id\)\)/);
   assert.match(acts, /'Save'\)\), SAVE_ICON\(18\), wants\(\)\)/);
   assert.match(acts, /'Saved'\)\), SAVE_ICON\(18, true\), wants\(\)\)/);

@@ -1,46 +1,47 @@
-// Home has more rows: one for the game played longest, then one per kind of game (Shooters,
-// Racing…), a few at a time as it scrolls down, each with a See All of its whole list.
+// Home Rows on phones: which rows Home shows and their order, for the phone layout's Home and for
+// the phone's own Big Picture, each kept on its own.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
-const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8').replace(/\r\n/g, '\n');
-const body = (name) => phone.match(new RegExp(`function ${name}\\([^)]*\\) \\{[^]*?\\n  \\}\\n`))[0];
+const phone = fs.readFileSync(path.join(__dirname, '..', 'ui/phone.js'), 'utf8');
 
-function genresOf(library, apps) {
-  const run = new Function('S', 'pool', 'libApp', 'GENRES', `${body('homeGenres')} return homeGenres();`);
-  const byId = Object.fromEntries(apps.map((a) => [a.id, a]));
-  return run({ library }, () => apps, (g) => byId[g.id], { action: 'Action', racing: 'Racing', shooter: 'Shooters', puzzle: 'Puzzle' });
+function rows(ui = {}) {
+  const start = phone.indexOf('  const ROWS = {');
+  const end = phone.indexOf('  // The list of rows, each with a switch');
+  assert.ok(start > 0 && end > start);
+  const ctx = { ui: () => ui, N_: (s) => s };
+  vm.runInNewContext(phone.slice(start, end) + ';this.rowOrder = rowOrder; this.shownRows = shownRows; this.myRows = myRows;', ctx);
+  return ctx;
 }
 
-test('kinds of game with a few games get a row, the ones played most first', () => {
-  const apps = [];
-  for (let i = 0; i < 6; i++) apps.push({ id: 'a' + i, genre: 'action' });
-  for (let i = 0; i < 4; i++) apps.push({ id: 'r' + i, genre: 'racing' });
-  for (let i = 0; i < 5; i++) apps.push({ id: 's' + i, genre: 'shooter' });
-  for (let i = 0; i < 3; i++) apps.push({ id: 'p' + i, genre: 'puzzle' });
-  assert.deepEqual(genresOf({}, apps), ['action', 'shooter', 'racing']);
-  assert.deepEqual(genresOf({ r1: { id: 'r1', played_secs: 600 } }, apps), ['racing', 'action', 'shooter']);
+test('nothing picked: every row, in the usual order', () => {
+  const r = rows();
+  assert.deepEqual([...r.shownRows('home')], ['continue', 'trend', 'popular', 'easy', 'updated', 'new', 'played', 'genres']);
+  assert.deepEqual([...r.shownRows('bp')], ['cont', 'trend', 'saved', 'upd', 'new', 'pop']);
 });
 
-test('Home shows the played row and a few kinds, and more as it scrolls', () => {
-  const home = body('viewHome');
-  assert.match(home, /\['popular', 'easy', 'updated', 'new', 'played'\]/);
-  assert.match(home, /genres\.slice\(0, P\.homeN\)/);
-  assert.match(home, /seeAll\('genre:' \+ g\)/);
-  assert.match(body('moreRows'), /P\.homeN \+= HOME_STEP/);
-  assert.match(phone, /if \(n\.id === 'ph-v-home'\) moreRows\(n\);\n      if \(still\(\)\) return;/);
+test('the player\'s order first, rows they never placed after, hidden ones out', () => {
+  const r = rows({ phone_home_rows: { order: ['popular', 'continue'], hide: ['easy'] } });
+  assert.deepEqual([...r.shownRows('home')], ['popular', 'continue', 'trend', 'updated', 'new', 'played', 'genres']);
+  // Big Picture keeps its own.
+  assert.deepEqual([...r.shownRows('bp')], ['cont', 'trend', 'saved', 'upd', 'new', 'pop']);
 });
 
-test('Because You Played leaves out the game itself and games already here', () => {
-  const rl = body('rowList');
-  assert.match(rl, /const like = \(a\) => a\.id !== top\.id && !haveAny\(a\);/);
-  assert.match(rl, /tf\('Because You Played \{name\}', \{ name: top\.name \}\)/);
+test('a row name the launcher no longer has is ignored', () => {
+  const r = rows({ phone_bp_rows: { order: ['gone', 'new'], hide: ['old'] } });
+  assert.deepEqual([...r.myRows('bp').order], ['new']);
+  assert.deepEqual([...r.myRows('bp').hide], []);
+  assert.equal(r.shownRows('bp')[0], 'new');
 });
 
-test('an Easy Setup row lists every game that takes the player\'s own copy, and their covers carry the disc', () => {
-  assert.match(phone, /if \(k === 'easy'\) return \{ name: t\('Easy Setup'\), list: all\.filter\(\(a\) => needsCopy\(a\) && !a\.soon\)\.sort\(byDl\)/);
-  assert.match(phone, /const easyDot = \(a\) => \(a && !a\.pc_only && !a\.soon && needsCopy\(a\) \?/);
-  assert.match(phone, /\$\{coverLabel\(a\)\}\$\{easyDot\(a\)\}<\/span>/);
+test('Home and Big Picture draw their rows in that order, and Settings opens the list', () => {
+  assert.match(phone, /\$\{shownRows\('home'\)\.map\(\(k\) => \{/);
+  assert.match(phone, /const mine = shownRows\('bp'\);\n    return rows\.filter\(\(r\) => mine\.includes\(r\[0\]\) && r\[2\]\.length\)\.sort/);
+  assert.match(phone, /data-act="rows" data-kind="home"/);
+  assert.match(phone, /data-act="rows" data-kind="bp"/);
+  assert.match(phone, /if \(key\.startsWith\('row:'\)\) \{/);
+  assert.match(phone, /case 'row-reset': buzz\(\); return saveRows\(b\.dataset\.kind, \[\], \[\], ''\);/);
 });

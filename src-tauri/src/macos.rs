@@ -53,6 +53,31 @@ pub fn bundle_executable(app: &Path, arch: &str) -> Option<PathBuf> {
     Some(exe)
 }
 
+/// How a Mac program starts (Mach-O, for one processor or several, in either byte order), and what
+/// the launcher starts some other way: a Windows program, and a script that names what runs it.
+const STARTS_WITH: [&[u8]; 10] = [
+    &[0xcf, 0xfa, 0xed, 0xfe],
+    &[0xce, 0xfa, 0xed, 0xfe],
+    &[0xfe, 0xed, 0xfa, 0xcf],
+    &[0xfe, 0xed, 0xfa, 0xce],
+    &[0xca, 0xfe, 0xba, 0xbe],
+    &[0xca, 0xfe, 0xba, 0xbf],
+    &[0xbe, 0xba, 0xfe, 0xca],
+    &[0xbf, 0xba, 0xfe, 0xca],
+    b"MZ",
+    b"#!",
+];
+
+/// Whether a file is plain data to a Mac: not a program it knows, and not text (a script without a
+/// "#!" line). A Mac doesn't refuse to start one: it hands it to the shell, which reads the data as
+/// commands and closes with code 126, as if the game had crashed.
+pub fn is_data(path: &Path) -> bool {
+    let mut head = [0u8; 512];
+    let n = fs::File::open(path).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    let head = &head[..n];
+    head.contains(&0) && !STARTS_WITH.iter().any(|s| head.starts_with(s))
+}
+
 fn word(bytes: &[u8], little: bool) -> u32 {
     let bytes: [u8; 4] = bytes.try_into().unwrap();
     if little { u32::from_le_bytes(bytes) } else { u32::from_be_bytes(bytes) }
@@ -127,4 +152,51 @@ pub fn is_executable(path: &Path, arch: &str) -> bool {
         Some(false)
     };
     check().unwrap_or(false)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn data_to_a_mac(tag: &str, bytes: &[u8]) -> bool {
+        let p = std::env::temp_dir().join(format!("rl-mac-data-{tag}-{}", std::process::id()));
+        fs::write(&p, bytes).unwrap();
+        let said = is_data(&p);
+        let _ = fs::remove_file(&p);
+        said
+    }
+
+    #[test]
+    fn a_consoles_program_is_data() {
+        assert!(data_to_a_mac("console", b"\x4f\x15\x3d\x1d\x00\x01\x01\x12"));
+    }
+
+    #[test]
+    fn a_linux_program_is_data() {
+        assert!(data_to_a_mac("linux", b"\x7fELF\x02\x01\x01\x00\x00"));
+    }
+
+    #[test]
+    fn a_mac_program_isnt_data() {
+        assert!(!data_to_a_mac("thin", b"\xcf\xfa\xed\xfe\x0c\x00\x00\x01"));
+        assert!(!data_to_a_mac("universal", b"\xca\xfe\xba\xbe\x00\x00\x00\x02"));
+    }
+
+    #[test]
+    fn a_windows_program_isnt_data() {
+        assert!(!data_to_a_mac("windows", b"MZ\x90\x00\x03\x00"));
+    }
+
+    #[test]
+    fn a_script_isnt_data() {
+        assert!(!data_to_a_mac("script", b"./game --start\n"));
+        // One with its files packed behind the script, as some installers are.
+        assert!(!data_to_a_mac("packed", b"#!/bin/sh\nexit\n\x00\x01"));
+    }
+
+    #[test]
+    fn an_empty_or_missing_file_isnt_called_data() {
+        assert!(!data_to_a_mac("empty", b""));
+        assert!(!is_data(Path::new("/nowhere/at/all")));
+    }
 }
