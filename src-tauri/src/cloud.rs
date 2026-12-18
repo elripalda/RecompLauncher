@@ -2355,7 +2355,8 @@ fn switch_saves(st: &App, id: &str, from: &str, bring: bool) -> Res<Value> {
     }
     let _reserved = {
         let mut starting = crate::STARTING.lock().unwrap();
-        if [id, from].into_iter().any(|i| starting.iter().any(|s| s == i)) {
+        // Checked again while held: a game could have started since the check above.
+        if [id, from].into_iter().any(|i| starting.iter().any(|s| s == i) || !share_free(st, i)) {
             return Err(busy_now());
         }
         starting.extend([id.to_string(), from.to_string()]);
