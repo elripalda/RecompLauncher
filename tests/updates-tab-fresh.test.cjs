@@ -133,3 +133,28 @@ test('a check on its own leaves the games list to its own news', async () => {
   await c.checkUpdates(false);
   assert.deepEqual(read, []);
 });
+
+// The production jump to the page's Update button, with the page given by the test: `pad` says
+// whether a controller is moving around the window.
+function jumpToUpdate(pad) {
+  const seen = { padFocus: null, focus: 0 };
+  const button = { scrollIntoView() {}, classList: { add() {}, remove() {} }, offsetWidth: 0, focus() { seen.focus++; } };
+  const c = vm.createContext({
+    $: () => button, matchMedia: () => ({ matches: false }),
+    document: { body: { classList: { contains: (k) => pad && k === 'pad-nav' } } },
+    padFocus: (el) => { seen.padFocus = el; },
+  });
+  vm.runInContext(fn('toPageUpdate'), c);
+  c.toPageUpdate();
+  return { seen, button };
+}
+
+test('with a controller, its selection moves to the page\'s Update button', () => {
+  const { seen, button } = jumpToUpdate(true);
+  assert.equal(seen.padFocus, button);
+});
+
+test('with a mouse or keyboard, the page\'s Update button takes the focus', () => {
+  const { seen } = jumpToUpdate(false);
+  assert.equal(seen.focus, 1);
+});

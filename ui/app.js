@@ -3799,7 +3799,9 @@ function toPageUpdate() {
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   button.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
   button.classList.remove('upd-flash'); void button.offsetWidth; button.classList.add('upd-flash');
-  button.focus({ preventScroll: true });
+  // With a controller, its selection moves there too, so the next A press starts the update.
+  if (document.body.classList.contains('pad-nav')) padFocus(button);
+  else button.focus({ preventScroll: true });
 }
 // Opening or closing a drawer only flips its class, so the slide plays and the page stays put.
 function toggleRel(el) {
