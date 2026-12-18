@@ -2219,15 +2219,16 @@
     return `<p class="tv-partof"><button type="button" class="tv-tag" data-f data-key="g-parent" data-go-game="${esc(a.parent)}">${esc(tf('Part of {name}', { name }))}${count}</button>${pick}</p>`;
   }
 
-  // System requirements, as on the desktop page (sysReqTable in app.js): a block under About, a
-  // button for each system when they differ. Nothing for a game that gives none.
+  // System requirements, as on the desktop page (sysReqTable in app.js): a block under About with
+  // the lines for this player's system only. Nothing for a game that gives nothing for it.
   function tvSysReq(a) {
     const r = sysReqOf(a.id, () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true));
     if (!r) return '';
-    const tb = sysReqTable(r, a.id);
-    const tabs = r.systems.length > 1 ? `<div class="tv-acts tv-sr-tabs">${r.systems.map((s) => `<button type="button" class="tv-tag${tb && s === tb.sys ? ' on' : ''}" aria-pressed="${tb && s === tb.sys}" data-f data-key="sr-os:${esc(s.os)}" data-tvact="sysreq-os" data-id="${esc(a.id)}" data-os="${esc(s.os)}"><span>${esc(OS_NAME[s.os] || s.os)}</span></button>`).join('')}</div>` : '';
+    const tb = sysReqTable(r);
+    if (!tb && !r.notes) return '';
+    const forOs = r.yours ? `<span class="tv-sr-os">${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
     const notes = r.notes ? `<p class="tv-sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
-    return `<section class="tv-block"><h3>${esc(t('System requirements'))}</h3>${tabs}<div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}${notes}</div></section>`;
+    return `<section class="tv-block"><h3>${esc(t('System requirements'))}${forOs}</h3><div class="tv-panel tv-sysreq" data-f data-key="g-sysreq">${sysReqGrid(tb, 'tv')}${notes}</div></section>`;
   }
 
   function pageGame(id) {
@@ -4057,7 +4058,6 @@
       case 'dsearch': return tvSearch();
       case 'recomp-req': return tvRequest();
       case 'signin': sfx('select'); return window.signIn && window.signIn(false);
-      case 'sysreq-os': sfx('select'); S.sysreqOs[id] = el.dataset.os; return draw(true);
       case 'tag': sfx('select'); TV.dtag = el.dataset.tag; TV.genre = ''; TV.dq = ''; TV.dorigin = ''; TV.gridShown = {}; return go('discover');
       case 'dtagclear': sfx('back'); TV.dtag = ''; TV.focusKey = 'g:@filter'; return discoverRedraw();
       case 'dfilter': return tvFilter();

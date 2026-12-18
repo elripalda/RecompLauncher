@@ -169,9 +169,15 @@ pub const NOTES_MAX: usize = 600;
 /// The minimum and recommended PC a game gives, for its page: every line as the developer wrote it.
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 pub struct Requirements {
-    /// One for each system the file has a part for, the one the player's build is for first; one
-    /// for every system ("") when there's no part or every system has the same lines.
+    /// Every system's lines, for whatever shows them all: one for every system ("") from the shared
+    /// levels, and one for each system whose part gives levels of its own (with the shared ones
+    /// under it) that don't come out the same as the shared list.
     pub systems: Vec<SystemReqs>,
+    /// The one of `systems` this player's page shows: their build's system when the file has
+    /// lines of its own for it, otherwise "" (the shared one). The launcher shows only this one,
+    /// so a player on Windows never sees the lines for a Mac. Missing from `systems` when the
+    /// file has nothing for them.
+    pub yours: String,
     /// `system.notes`, for every system.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notes: String,
@@ -240,29 +246,30 @@ fn level_lines(shared: Option<&Value>, own: Option<&Value>) -> Vec<Line> {
 }
 
 /// The game's minimum and recommended PC for its page, only shown, never checked. `build_os` is the
-/// system the player's build is for, shown first. None when the file gives neither level nor notes.
+/// system the player's build is for (Windows for the Windows build through Proton): `yours` names
+/// the lines the launcher shows for it. None when the file gives neither level nor notes.
 pub fn requirements(needs: &SystemNeeds, build_os: &str) -> Option<Requirements> {
-    let parts = [("windows", &needs.windows), ("linux", &needs.linux), ("macos", &needs.macos)];
-    let mut systems: Vec<(&str, Option<&OsNeeds>)> = parts.iter().filter_map(|(os, p)| p.as_ref().map(|p| (*os, Some(p)))).collect();
-    if systems.is_empty() {
-        systems.push(("", None));
-    }
-    // The player's own system first, so the page opens on it.
-    systems.sort_by_key(|(os, _)| *os != build_os);
     let notes = needs.notes.as_ref().map(|n| as_written(n, NOTES_MAX)).unwrap_or_default();
-    let mut out = Requirements { systems: vec![], notes, pc: YourPc::default() };
-    for (os, part) in systems {
-        let minimum = level_lines(needs.minimum.as_ref(), part.and_then(|p| p.minimum.as_ref()));
-        let recommended = level_lines(needs.recommended.as_ref(), part.and_then(|p| p.recommended.as_ref()));
-        if minimum.is_empty() && recommended.is_empty() {
+    let mut out = Requirements { systems: vec![], yours: String::new(), notes, pc: YourPc::default() };
+    let shared_min = level_lines(needs.minimum.as_ref(), None);
+    let shared_rec = level_lines(needs.recommended.as_ref(), None);
+    if !shared_min.is_empty() || !shared_rec.is_empty() {
+        out.systems.push(SystemReqs { os: String::new(), minimum: shared_min.clone(), recommended: shared_rec.clone() });
+    }
+    let parts = [("windows", &needs.windows), ("linux", &needs.linux), ("macos", &needs.macos)];
+    for (os, part) in parts {
+        // A part with only `version`, `glibc` or `graphics` has no lines of its own.
+        let Some(part) = part.as_ref().filter(|p| p.minimum.is_some() || p.recommended.is_some()) else { continue };
+        let minimum = level_lines(needs.minimum.as_ref(), part.minimum.as_ref());
+        let recommended = level_lines(needs.recommended.as_ref(), part.recommended.as_ref());
+        let same = minimum == shared_min && recommended == shared_rec;
+        if same || (minimum.is_empty() && recommended.is_empty()) {
             continue;
         }
         out.systems.push(SystemReqs { os: os.to_string(), minimum, recommended });
     }
-    // The same lines for every system: one list, no tabs.
-    let first = out.systems.first().cloned();
-    if let Some(one) = first.filter(|f| out.systems.len() > 1 && out.systems.iter().all(|s| s.minimum == f.minimum && s.recommended == f.recommended)) {
-        out.systems = vec![SystemReqs { os: String::new(), ..one }];
+    if out.systems.iter().any(|s| s.os == build_os) {
+        out.yours = build_os.to_string();
     }
     (!out.systems.is_empty() || !out.notes.is_empty()).then_some(out)
 }
@@ -430,24 +437,50 @@ mod tests {
         let n = needs(r#"{"windows":{"version":"10"},"macos":{"minimum":{"cpu":"Apple M1 or newer"}},"minimum":{"cpu":"Intel 4th gen","ram":"8 GB"}}"#);
         let r = requirements(&n, "windows").unwrap();
         let mac = r.systems.iter().find(|s| s.os == "macos").unwrap();
-        let win = r.systems.iter().find(|s| s.os == "windows").unwrap();
+        let shared = r.systems.iter().find(|s| s.os.is_empty()).unwrap();
         assert_eq!(lines(&mac.minimum), [("cpu", "Apple M1 or newer"), ("ram", "8 GB")]);
-        assert_eq!(lines(&win.minimum), [("cpu", "Intel 4th gen"), ("ram", "8 GB")]);
+        assert_eq!(lines(&shared.minimum), [("cpu", "Intel 4th gen"), ("ram", "8 GB")]);
     }
 
     #[test]
-    fn the_players_own_system_comes_first() {
-        let n = needs(r#"{"windows":{},"linux":{"minimum":{"os":"SteamOS 3.6"}},"minimum":{"ram":"8 GB"}}"#);
-        assert_eq!(requirements(&n, "linux").unwrap().systems[0].os, "linux");
-        assert_eq!(requirements(&n, "windows").unwrap().systems[0].os, "windows");
+    fn a_player_sees_their_own_systems_lines() {
+        let n = needs(r#"{"linux":{"minimum":{"os":"SteamOS 3.6"}},"minimum":{"ram":"8 GB"}}"#);
+        assert_eq!(requirements(&n, "linux").unwrap().yours, "linux");
+    }
+
+    #[test]
+    fn a_windows_player_sees_the_shared_lines_and_never_the_macs() {
+        let n = needs(r#"{"macos":{"minimum":{"cpu":"Apple M1"}},"minimum":{"ram":"8 GB"}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        assert_eq!(r.yours, "");
+        // The Mac's lines are still there for whatever shows every system.
+        assert!(r.systems.iter().any(|s| s.os == "macos"));
+    }
+
+    #[test]
+    fn the_windows_build_through_proton_gets_the_windows_lines() {
+        // On Linux with only a Windows build, the core asks for "windows" (catalog_build_os).
+        let n = needs(r#"{"windows":{"minimum":{"os":"Windows 10"}},"linux":{"minimum":{"os":"SteamOS"}}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        let yours = r.systems.iter().find(|s| s.os == r.yours).unwrap();
+        assert_eq!(lines(&yours.minimum), [("os", "Windows 10")]);
+    }
+
+    #[test]
+    fn a_system_with_nothing_of_its_own_has_nothing_to_show_for_it() {
+        // Only the Mac has lines and there are no shared ones: a Windows player sees no list.
+        let n = needs(r#"{"macos":{"minimum":{"cpu":"Apple M1"}}}"#);
+        let r = requirements(&n, "windows").unwrap();
+        assert!(!r.systems.iter().any(|s| s.os == r.yours));
     }
 
     #[test]
     fn the_same_lines_on_every_system_are_one_list() {
-        let n = needs(r#"{"windows":{"version":"10"},"linux":{"glibc":"2.35"},"minimum":{"ram":"8 GB"}}"#);
+        let n = needs(r#"{"windows":{"version":"10","minimum":{"ram":"8 GB"}},"linux":{"glibc":"2.35"},"minimum":{"ram":"8 GB"}}"#);
         let r = requirements(&n, "windows").unwrap();
         assert_eq!(r.systems.len(), 1);
         assert_eq!(r.systems[0].os, "");
+        assert_eq!(r.yours, "");
     }
 
     #[test]

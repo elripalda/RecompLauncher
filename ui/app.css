@@ -3673,15 +3673,18 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
 .su-r .ed-warn{padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);color:var(--ink);font-size:13px;line-height:1.45}
 
 /* System requirements (sysReqCard): the project's minimum and recommended PC as written, and the
-   player's own beside them. Plain text, line breaks kept. */
-.sysreq .card-h{margin-bottom:12px}
-.sr-tabs{display:inline-flex;margin:0 0 14px}
-.sr-tabs button{display:inline-flex;gap:7px;align-items:center}
-.sr-grid{display:grid;grid-template-columns:minmax(96px,auto) repeat(var(--sr-cols),minmax(0,1fr));column-gap:18px}
-.sr-grid>*{padding:9px 0;border-top:1px solid var(--line);min-width:0}
-.sr-grid>:first-child,.sr-grid>.sr-h{border-top:0}
-.sr-h{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding-top:0}
-.sr-k{color:var(--muted);font-size:13px}
-.sr-v{font-size:14px;line-height:1.4;white-space:pre-line;overflow-wrap:anywhere}
-.sr-v.you,.sr-h.you{color:var(--muted)}
-.sr-notes{margin:12px 0 0;color:var(--muted);font-size:13px;line-height:1.45;white-space:pre-line;overflow-wrap:anywhere}
+   player's own beside them, tinted with the theme's accent so it's found at once. Plain text, line
+   breaks kept; a long value stops after three lines (its tooltip has it all) so rows stay even. */
+.sysreq .card-h{margin-bottom:10px}
+.sr-os{display:inline-flex;gap:6px;align-items:center}
+.sr-grid{display:grid;grid-template-columns:minmax(110px,max-content) repeat(var(--sr-cols),minmax(0,1fr))}
+.sr-grid>*{padding:11px 12px;border-top:1px solid var(--line);min-width:0}
+.sr-grid>.sr-c,.sr-grid>.sr-h{border-top:0;padding-top:9px;padding-bottom:9px}
+.sr-h{font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.sr-k{padding-left:0;color:var(--dim);font-size:13px;line-height:1.35}
+.sr-v{font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}
+.sr-v>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.sr-grid>.you{background:color-mix(in srgb,var(--cyan) 8%,transparent);border-top-color:color-mix(in srgb,var(--cyan) 16%,transparent)}
+.sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
+.sr-v.you.end{border-radius:0 0 12px 12px}
+.sr-notes{margin:16px 0 0;padding:12px 14px;border-radius:12px;background:var(--fill);border:1px solid var(--line);color:var(--muted);font-size:13px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}

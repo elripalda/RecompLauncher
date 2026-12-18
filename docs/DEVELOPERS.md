@@ -1023,8 +1023,10 @@ graphics card and memory beside them:
 - The page labels `os`, `cpu`, `gpu`, `ram` and `storage` in the player's language. Any other key
   is shown with its own name as the label (`"vram": "2 GB"` shows as "vram").
 - `minimum` and `recommended` count for every system. `windows`, `linux` and `macos` can each have
-  their own, which replaces the shared one key by key. With the same lines for every system the
-  page shows one list; otherwise it has a button for each system, opening on the player's.
+  their own, which replaces the shared one key by key. A player sees only the lines for the
+  system their build is for (on Linux with the Windows build through Proton, the Windows lines),
+  or the shared ones when that system has none of its own: a player on Windows never sees what
+  you wrote for macOS.
 - Nothing of it is checked against the player's PC, and it never stops an install or Play. The
   launcher keeps no list of graphics cards or processors, so name the ones you know work and the
   player compares them with their own. The `version`, `glibc` and `graphics` above are what the
