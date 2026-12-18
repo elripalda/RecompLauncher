@@ -686,6 +686,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(starts_with_item(p));
     items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
     level
@@ -702,6 +703,19 @@ fn system_item(p: &profile::Profile) -> Option<Item> {
         format!("Not read in \"system\": {}", bad.join(", ")),
         format!("Versions are numbers with dots (\"10\", \"2.35\", \"1.3\"), and graphics APIs are {}. Linux builds give glibc, not a version.", crate::sysneeds::GRAPHICS.join(", ")),
     ))
+}
+
+/// `mods.starts_with` that the Mods tab doesn't read: a list it can't read, or one with a loader
+/// other than folder. Mods then go in as if it weren't there.
+fn starts_with_item(p: &profile::Profile) -> Option<Item> {
+    let m = p.mods.as_ref().filter(|m| m.get("starts_with").is_some())?;
+    if let Err(why) = crate::mods::starts_with(m) {
+        return Some(warn("\"mods.starts_with\" isn't read", why));
+    }
+    if m.get("loader").and_then(Value::as_str) != Some("folder") {
+        return Some(warn("\"mods.starts_with\" isn't read", "It's only for \"loader\": \"folder\"."));
+    }
+    None
 }
 
 /// A step that builds the game from the player's copy, without `prepare.done`: the launcher can't
@@ -1059,6 +1073,30 @@ mod tests {
         let item = super::system_item(&p).unwrap();
         assert_eq!(item.level, "warn");
         assert!(item.text.contains("system.linux.glibc"), "{}", item.text);
+    }
+
+    fn with_mods(mods: Value) -> profile::Profile {
+        serde_json::from_value(serde_json::json!({ "format": 1, "mods": mods })).unwrap()
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_is_named() {
+        let p = with_mods(serde_json::json!({ "loader": "folder", "starts_with": ["../cars"] }));
+        let item = super::starts_with_item(&p).unwrap();
+        assert_eq!(item.text, "\"mods.starts_with\" isn't read");
+        assert_eq!(item.detail, "Not plain file or folder names: \"../cars\"");
+    }
+
+    #[test]
+    fn a_starts_with_for_another_loader_is_named() {
+        let p = with_mods(serde_json::json!({ "loader": "otr", "starts_with": ["cars"] }));
+        assert_eq!(super::starts_with_item(&p).unwrap().detail, "It's only for \"loader\": \"folder\".");
+    }
+
+    #[test]
+    fn a_starts_with_that_reads_well_is_left_alone() {
+        let p = with_mods(serde_json::json!({ "loader": "folder", "starts_with": ["romfs", "exefs"] }));
+        assert!(super::starts_with_item(&p).is_none());
     }
 
     #[test]

@@ -1406,6 +1406,7 @@
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "Mod ini tidak berisi apa pun yang bisa dibaca game dengan sendirinya. Halamannya di GameBanana menjelaskan cara menyiapkannya.",
  "This mod unpacks to more than the launcher will put on your disk.": "Setelah diekstrak, mod ini lebih besar dari yang akan disimpan launcher di disk kamu.",
  "This mod's download has no files in it.": "Unduhan mod ini tidak berisi file apa pun.",
+ "This mod's files aren't laid out the way {game} reads them. Tell the mod's author or the game's developer.": "File mod ini tidak tersusun seperti yang dibaca {game}. Beri tahu pembuat mod atau pengembang game.",
  "This mod's folders are nested too deeply to install.": "Folder mod ini bersarang terlalu dalam untuk dipasang.",
  "This month": "Bulan ini",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "Game ini butuh beberapa hal di PC-mu sebelum bisa dimainkan. Lakukan sekali, berurutan:",

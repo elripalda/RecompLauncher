@@ -1,0 +1,40 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+// A GameBanana mod whose files don't start with a name the game's mods.starts_with gives: the core
+// says MOD_LAYOUT, and the window names the game the way the player sees it. The real gbInstallFile
+// from app.js runs against small stand-ins.
+const app = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
+const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
+const line = (name) => app.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
+const tf = (s, values) => s.replace(/\{(\w+)\}/g, (_, k) => values[k]);
+
+async function installRefused(error) {
+  const did = { toasts: [], failed: [] };
+  const stubs = {
+    S: { modUpd: {}, library: { g: { name: 'Game Folder Name' } } }, modBusy: {}, modProg: {}, gbFile: {}, modWork: {}, window: {},
+    N_: (s) => s, tf, render() {}, loadMods: async () => {}, loadModUpdates: async () => {},
+    byId: () => ({ name: 'DiRT 3' }),
+    invoke: async () => { throw new Error(error); },
+    toast: (s, bad) => did.toasts.push([s, !!bad]),
+    fail: (e) => did.failed.push(String(e && e.message ? e.message : e)),
+  };
+  const src = `${line('modWorkStart')}; ${line('modWorkEnd')}; ${line('MOD_LAYOUT')}; ${fn('gbInstallFile')}; return gbInstallFile;`;
+  const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  await run('g', { id: 243076, name: 'SLASH DRIVE' }, 1, async () => null);
+  return did;
+}
+
+test('a mod laid out the wrong way names the game as the player sees it', async () => {
+  const did = await installRefused('MOD_LAYOUT|');
+  assert.deepEqual(did.toasts, [["This mod's files aren't laid out the way DiRT 3 reads them. Tell the mod's author or the game's developer.", true]]);
+  assert.deepEqual(did.failed, []);
+});
+
+test('any other refusal is shown as before', async () => {
+  const did = await installRefused("This mod's download has no files in it.");
+  assert.deepEqual(did.failed, ["This mod's download has no files in it."]);
+  assert.deepEqual(did.toasts, []);
+});

@@ -261,6 +261,7 @@ function pressA(S, modWork = {}) {
   const stubs = {
     S, modWork, modBusy: {}, t: (s) => s, tf, parentId: (id) => id,
     sheet: (title, items) => did.sheets.push(items), removeMod: (id, full) => did.removed.push(full), updateMod() {},
+    modHead: (name) => name,
   };
   const own = tv.match(/^ {2}function tvInstalledMod\([^]*?^ {2}}/m)[0];
   const src = [fn('modsBlocked'), fn('modsBusyHere'), line('modNewer'), own].join('\n');

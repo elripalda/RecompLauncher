@@ -39,8 +39,9 @@ pub fn source(p: &Profile) -> Option<Source> {
         "nrm" | "" if data_ok => Loader::Nrm { data: data.into() },
         "otr" => Loader::Otr,
         "hmm" if ok_name(user) => Loader::Hmm { user: user.into() },
-        // Plain folders have no usual place to go, so the file has to name one.
-        "folder" if named => Loader::Folder,
+        // Plain folders have no usual place to go, so the file has to name one. A `starts_with` that
+        // can't be read counts as left out, as the developer tools say (devtools.rs).
+        "folder" if named => Loader::Folder { starts_with: starts_with(m).unwrap_or_default() },
         _ => return None,
     };
     // What's installed from Thunderstore is .nrm mods.
@@ -65,7 +66,7 @@ pub fn folder(p: &Profile, loader: &Loader, install: &Path, exe_dir: &Path) -> O
         Loader::Nrm { data } if data.is_empty() => None,
         Loader::Nrm { data } => Some(mods_dir(install, data)),
         Loader::Otr | Loader::Hmm { .. } => Some(exe_dir.join("mods")),
-        Loader::Folder => None,
+        Loader::Folder { .. } => None,
     }
 }
 
@@ -80,6 +81,24 @@ pub fn still_there(recs: Vec<ModRec>, install: &Path, now: Option<&Path>) -> Vec
         })
     };
     recs.into_iter().filter(here).collect()
+}
+
+/// The names a folder mod's files start with (`mods.starts_with`): empty when the file gives none.
+/// Err says what's wrong with the list, for the developer tools. Plain names only: a name with a
+/// slash or `..` in it would reach past the folder it's looked for in.
+pub fn starts_with(m: &Value) -> Result<Vec<String>, String> {
+    let Some(v) = m.get("starts_with") else { return Ok(vec![]) };
+    let Some(list) = v.as_array().filter(|l| (1..=16).contains(&l.len())) else {
+        // The developer tools' words, in English like the rest of them: not a text players see.
+        return Err(String::from("It needs to be a list of 1 to 16 names."));
+    };
+    let names: Vec<&str> = list.iter().filter_map(Value::as_str).collect();
+    let plain = |n: &&str| !n.trim().is_empty() && !n.contains(['/', '\\']) && *n != "." && *n != "..";
+    let bad: Vec<String> = list.iter().filter(|x| x.as_str().filter(plain).is_none()).map(Value::to_string).collect();
+    if !bad.is_empty() {
+        return Err(format!("Not plain file or folder names: {}", bad.join(", ")));
+    }
+    Ok(names.into_iter().map(str::to_string).collect())
 }
 
 fn ok_name(s: &str) -> bool {
@@ -1376,7 +1395,7 @@ mod tests {
     fn the_folder_the_file_names_comes_first_for_every_loader() {
         let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{install}/user/mods" }] } }));
         let game = std::env::temp_dir().join("rl-a");
-        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }, Loader::Folder] {
+        for loader in [Loader::Otr, Loader::Hmm { user: "U".into() }, Loader::Nrm { data: "D".into() }, Loader::Nrm { data: String::new() }, Loader::Folder { starts_with: vec![] }] {
             assert_eq!(folder(&p, &loader, &game, &game.join("bin")).unwrap(), PathBuf::from(format!("{}/user/mods", game.display())));
         }
     }
@@ -1387,13 +1406,54 @@ mod tests {
         assert_eq!(folder(&p, &Loader::Otr, &game, &game.join("bin")), Some(game.join("bin").join("mods")));
         assert_eq!(folder(&p, &Loader::Nrm { data: "D".into() }, &game, &game), Some(mods_dir(&game, "D")));
         assert_eq!(folder(&p, &Loader::Nrm { data: String::new() }, &game, &game), None);
-        assert_eq!(folder(&p, &Loader::Folder, &game, &game), None);
+        assert_eq!(folder(&p, &Loader::Folder { starts_with: vec![] }, &game, &game), None);
     }
 
     #[test]
     fn folder_mods_go_in_the_folder_the_file_names() {
         let p = file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" } }));
-        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 12961, loader: Loader::Folder });
+        assert_eq!(source(&p).unwrap(), Source { community: String::new(), gamebanana: 12961, loader: Loader::Folder { starts_with: vec![] } });
+    }
+
+    fn folder_with(starts_with: serde_json::Value) -> Profile {
+        file(serde_json::json!({ "folders": { "mods": [{ "path": "{data}/mods" }] }, "mods": { "stores": { "gamebanana": 5199 }, "loader": "folder", "starts_with": starts_with } }))
+    }
+
+    #[test]
+    fn folder_mods_read_the_names_their_files_start_with() {
+        let got = source(&folder_with(serde_json::json!(["romfs", "exefs"]))).unwrap().loader;
+        assert_eq!(names_of(&got), ["romfs", "exefs"]);
+    }
+
+    /// A folder loader's starts_with: two Folder loaders count as equal whatever theirs is.
+    fn names_of(l: &Loader) -> Vec<String> {
+        let Loader::Folder { starts_with } = l else { panic!("not a folder loader: {l:?}") };
+        starts_with.clone()
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_counts_as_left_out() {
+        let seventeen: Vec<String> = (0..17).map(|i| format!("d{i}")).collect();
+        for bad in [serde_json::json!([]), serde_json::json!("cars"), serde_json::json!(["a/cars"]), serde_json::json!([".."]), serde_json::json!([""]), serde_json::json!([1]), serde_json::json!(seventeen)] {
+            assert!(names_of(&source(&folder_with(bad.clone())).unwrap().loader).is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_starts_with_name_with_one_slash_is_refused() {
+        assert!(starts_with(&serde_json::json!({ "starts_with": ["romfs/cars"] })).is_err());
+        assert!(starts_with(&serde_json::json!({ "starts_with": ["romfs\\cars"] })).is_err());
+    }
+
+    #[test]
+    fn a_starts_with_name_with_dots_or_spaces_inside_is_plain() {
+        assert_eq!(starts_with(&serde_json::json!({ "starts_with": ["a..b", "My Mods"] })).unwrap(), ["a..b", "My Mods"]);
+    }
+
+    #[test]
+    fn a_starts_with_that_cant_be_read_says_why() {
+        let m = serde_json::json!({ "starts_with": ["cars", "a\\b"] });
+        assert_eq!(starts_with(&m).unwrap_err(), "Not plain file or folder names: \"a\\\\b\"");
     }
 
     #[test]
