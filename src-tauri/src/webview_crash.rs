@@ -142,8 +142,8 @@ pub fn watch(w: &tauri::WebviewWindow) {
 }
 
 /// Why WebKitGTK's web process stopped, in words, or None when there's nothing to recover: the
-/// launcher ended it itself, or it's closing for good (the web process often stops on the way
-/// out, #873, and nothing needs it any more).
+/// launcher ended it itself (webview_end.rs), or it's closing for good and nothing needs it any
+/// more.
 #[cfg(target_os = "linux")]
 fn page_stopped(reason: webkit2gtk::WebProcessTerminationReason, quitting: bool) -> Option<&'static str> {
     use webkit2gtk::WebProcessTerminationReason as Why;

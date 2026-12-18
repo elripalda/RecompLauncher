@@ -184,14 +184,21 @@ mod imp {
 
     /// A running program's file.
     pub fn process_file(pid: u32) -> Option<PathBuf> {
-        use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
         let h = open_process(pid)?;
-        let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
-        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
+        let file = process_file_of(h);
         unsafe {
             let _ = CloseHandle(h);
         }
+        file
+    }
+
+    /// The file of a program the caller holds open (with at least
+    /// PROCESS_QUERY_LIMITED_INFORMATION): held open, its id can't go to another program.
+    pub fn process_file_of(h: HANDLE) -> Option<PathBuf> {
+        use windows::Win32::System::Threading::{QueryFullProcessImageNameW, PROCESS_NAME_WIN32};
+        let mut buf = vec![0u16; 1024];
+        let mut len = buf.len() as u32;
+        let ok = unsafe { QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len) }.is_ok();
         ok.then(|| PathBuf::from(String::from_utf16_lossy(&buf[..len as usize])))
     }
 

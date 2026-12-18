@@ -102,7 +102,8 @@ test('a wrong file marks its row with the reason, keeps the other picks, and goe
   assert.equal(ns.copy, '/roms/G.nsp', 'the copy stays');
   for (const tv of [false, true]) {
     const html = c.stepsShell('g', su, ns, { name: 'R', game: 'G' }, tv);
-    assert.match(html, /<div class="ss-row on bad">/);
+    assert.match(html, /<div class="ss-row bad">/, 'shown as not given');
+    assert.match(html, /<span title="\/fw-empty">fw-empty<\/span>/, 'the refused folder is still named');
     assert.match(html, /<span class="ss-bad" role="alert">No \.nca files in that folder\.<\/span>/);
   }
   assert.match(c.stepsView('g', su, ns, { name: 'R' }), /data-ss="folder" data-input="firmware"/, 'it can be chosen again');
@@ -126,8 +127,8 @@ test('a wrong copy marks the copy box; one without a reason gets a plain one', (
   const ns = { copy: '/roms/G.nsp' };
   assert.ok(c.stepsMarkWrong('g', ns, 'WRONG_INPUT|game|\nIts setup step stopped with code 1.'));
   const html = c.stepsView('g', su, ns, { name: 'R', game: 'G' });
-  assert.match(html, /<div class="ss-box on bad">/);
-  assert.match(html, /<span class="ss-bad" role="alert">Its setup says this isn&#39;t the right one\.<\/span>/);
+  assert.match(html, /<div class="ss-box bad">/);
+  assert.match(html, /<p class="ss-bad" role="alert">Its setup says this isn&#39;t the right one\.<\/p>/);
 });
 
 test('a wrong-input naming no row of the window fails as any setup does', () => {

@@ -13,7 +13,8 @@ function fnApp(name) {
   return app.slice(start, app.indexOf('\n}', start) + 2);
 }
 function fnTv(name) {
-  const start = tv.indexOf(`  function ${name}(`);
+  const plain = tv.indexOf(`  function ${name}(`);
+  const start = plain >= 0 ? plain : tv.indexOf(`  async function ${name}(`);
   assert.ok(start >= 0, name);
   return tv.slice(start, tv.indexOf('\n  }', start) + 4);
 }
@@ -41,7 +42,7 @@ function ctx(S) {
   vm.runInContext(line(app, 'const HOME_ROWS') + line(app, 'const HOME_GO') + line(app, 'const homeClosed') + line(app, 'const HOME_ICONS = {').replace('{', '{};'), c);
   vm.runInContext(line(app, 'const homeIcon') + line(app, 'const HOME_TR_BASE') + '\n' + line(app, 'const sponsLocalOff') + line(app, 'const sponsAccountOff') + line(app, 'const sponsOff'), c);
   vm.runInContext(fnApp('homePlan') + fnApp('homeBoxShows') + fnApp('homeWord') + fnApp('homeBoxAct'), c);
-  vm.runInContext(line(tv, 'const TV_HOME_ROWS') + fnTv('tvHomeRows') + fnTv('tvFoundBox') + fnTv('tvHomeBox') + fnTv('tvHomeBanner'), c);
+  vm.runInContext(line(tv, 'const TV_HOME_ROWS') + line(tv, 'const sitePlan') + fnTv('myRows') + fnTv('rowOrder') + fnTv('homePlanMine') + fnTv('tvHomeRows') + fnTv('tvFoundBox') + fnTv('tvHomeBox') + fnTv('tvHomeBanner'), c);
   return c;
 }
 function page(home, kind = 'mine', S = {}) {
@@ -174,4 +175,98 @@ test('A box whose only button label is a translation still gets its button', () 
   const c = ctx({});
   c.lang = 'fr';
   assert.deepEqual({ ...vm.runInContext('homeBoxAct({ act: "go:library", tr: { fr: { btn: "Bibliothèque" } } })', c) }, { act: 'go', view: 'library' });
+});
+
+// Settings > Home Rows: the player's own order and hidden rows, over the website's list.
+const mine = (tvRows) => ({ settings: { ui: { tv_rows: tvRows } } });
+
+test('A row the player hid stays out of Home', () => {
+  assert.equal(page(null, 'mine', mine({ hide: ['ready', 'news'] })), '[own][disc][upd][new][top]');
+});
+
+test('The rows the player moved come first, the rest in their usual order', () => {
+  assert.equal(page(null, 'mine', mine({ order: ['trend', 'news'] })), '[top][news][own][ready][disc][upd][new]');
+});
+
+test('The website\'s info boxes keep their places while the rows around them change places', () => {
+  const home = { v: 1, items: [{ k: 'row', id: 'ready' }, { k: 'box', id: 4, title: 'Hi' }, { k: 'row', id: 'new' }], hide: ALL.filter((x) => x !== 'ready' && x !== 'new') };
+  const html = page(home, 'mine', mine({ order: ['new', 'ready'] }));
+  assert.match(html, /^\[new\]<section class="tv-sec tv-hbox[^]*\[ready\]$/);
+});
+
+test('A row hidden on the website stays out, even where the player placed it', () => {
+  const home = { v: 1, items: [{ k: 'row', id: 'new' }], hide: ALL.filter((x) => x !== 'new') };
+  assert.equal(page(home, 'mine', mine({ order: ['trend', 'new'] })), '[new]');
+});
+
+test('Settings that aren\'t a list of rows are passed over', () => {
+  assert.equal(page(null, 'mine', mine({ order: 'trend', hide: 5 })), page(null));
+});
+
+// The Home Rows sheets, with sheet() keeping its items and saveUi keeping what's saved.
+function rowSheets(tvRows) {
+  const c = ctx(mine(tvRows));
+  c.N_ = (s) => s;
+  c.sheets = []; c.saved = [];
+  c.sheet = (title, items) => c.sheets.push({ title, items });
+  c.saveUi = async (p) => { c.saved.push(p); c.S.settings.ui = Object.assign({}, c.S.settings.ui, p); };
+  c.draw = () => {}; c.setTimeout = () => {}; c.focus = () => {}; c.stage = () => null; c.$ = () => null;
+  vm.runInContext(line(tv, 'const ROW_NAMES') + line(tv, 'const rowName') + fnTv('tvRowsSheet') + fnTv('tvRowSheet') + fnTv('saveRows'), c);
+  return c;
+}
+const pick = (c, label) => c.sheets.at(-1).items.find((x) => x.label === label);
+
+test('The Home Rows list has every row, in the player\'s order, the hidden ones marked', () => {
+  const c = rowSheets({ order: ['news'], hide: ['ready'] });
+  c.tvRowsSheet();
+  const items = c.sheets[0].items;
+  assert.deepEqual([...items.slice(0, 3).map((x) => x.label)], ['What\'s new for your games', 'Continue playing', 'Favorites']);
+  assert.equal(items.find((x) => x.label === 'Ready to Play').sub, 'Hidden');
+  assert.equal(items.at(-1).label, 'Reset to Default');
+});
+
+test('Move Up puts the row before the one above it', async () => {
+  const c = rowSheets({});
+  c.tvRowSheet('news');
+  await pick(c, 'Move Up').run();
+  assert.deepEqual([...c.saved[0].tv_rows.order.slice(4, 7)], ['news', 'easy', 'updated']);
+});
+
+test('Move to Top puts the row first', async () => {
+  const c = rowSheets({});
+  c.tvRowSheet('trend');
+  await pick(c, 'Move to Top').run();
+  assert.equal(c.saved[0].tv_rows.order[0], 'trend');
+});
+
+test('Hide from Home and Show on Home change only whether the row shows', async () => {
+  const c = rowSheets({});
+  c.tvRowSheet('ready');
+  await pick(c, 'Hide from Home').run();
+  assert.deepEqual([...c.saved[0].tv_rows.hide], ['ready']);
+  c.tvRowSheet('ready');
+  await pick(c, 'Show on Home').run();
+  assert.equal(c.saved[1].tv_rows, null, 'nothing of the player\'s left: back to the usual');
+});
+
+test('The first row can\'t move up and the last can\'t move down', () => {
+  const c = rowSheets({});
+  c.tvRowSheet('played');
+  assert.equal(pick(c, 'Move Up'), undefined);
+  c.tvRowSheet('trend');
+  assert.equal(pick(c, 'Move Down'), undefined);
+});
+
+test('Reset to Default clears the player\'s rows', async () => {
+  const c = rowSheets({ hide: ['ready'] });
+  c.tvRowsSheet();
+  await pick(c, 'Reset to Default').run();
+  assert.equal(c.saved[0].tv_rows, null);
+});
+
+test('Hiding a row doesn\'t fix the order of rows the player never moved', async () => {
+  const c = rowSheets({});
+  c.tvRowSheet('ready');
+  await pick(c, 'Hide from Home').run();
+  assert.equal(c.saved[0].tv_rows.order.length, 0);
 });

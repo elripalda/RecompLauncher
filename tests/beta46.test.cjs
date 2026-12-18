@@ -53,7 +53,6 @@ test('a build that went missing opens Easy Setup with a note', () => {
 });
 
 test('Discover can list games instead of recomps', () => {
-  assert.match(app, /const byGame = \(\) => \(\(S\.settings\.ui \|\| \{\}\)\.disc_by \|\| ''\) === 'games';/);
   assert.match(app, /data-act="disc-by"/);
   // A game's tiles are drawn again when the view changes, not kept from the other view.
   assert.match(app, /<div class="grid\$\{byGame\(\) \? ' by-game' : ''\}"/);

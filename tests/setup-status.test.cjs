@@ -8,7 +8,7 @@ const tv = read('tv.js');
 
 // The core's answer (game_setup's status) is the one rule for Set up against Play.
 const src = app.slice(app.indexOf('// Easy Setup\'s answer for a game, worked out by the core'), app.indexOf('// Turnkey:'));
-const load = (S) => new Function('S', 'tf', 'byId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => null);
+const load = (S) => new Function('S', 'tf', 'byId', 'parentId', `${src} return { setupStatus, easyNotReady, copyNotNeeded, copyGoneText };`)(S, (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), () => null, (id) => id);
 
 test('a game built from its copy is not asked to set up again when the copy is gone', () => {
   const S = { easy: new Set(['hookshot']), setup: { hookshot: { needs: 'Your copy', copy: null, status: { ready: true, reason: 'built' } } } };
@@ -45,7 +45,7 @@ test('Easy Setup tells the core when its window opens and closes, in both modes'
   assert.match(tv, /if \(TS\.id !== id\) setupOpened\(id\);/);
   // Closed: as it closes, sent to the background, or cancelled.
   assert.match(app, /SU\.el = null;\r?\n\s*setupClosed\(closingId\);/);
-  assert.match(app, /function suBackground\(\) \{\r?\n\s*suDrive\.stop\(\); suTickStop\(\);\r?\n[^\n]*\r?\n\s*setupClosed\(id\);/);
+  assert.match(app, /function suBackground\(\) \{\r?\n\s*suDrive\.stop\(\); suTickStop\(\);(?:\r?\n[^\n]*){1,4}\r?\n\s*setupClosed\(id\);/);
   assert.match(app, /invoke\('setup_cancel', \{ id \}\)\.catch\(\(\) => \{\}\);\r?\n\s*setupClosed\(id\);/);
   assert.match(tv, /setupClosed\(id\);\r?\n\s*TS\.id = null;/);
 });

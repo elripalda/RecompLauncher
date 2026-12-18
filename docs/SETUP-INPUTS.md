@@ -60,8 +60,15 @@ shared type the launcher downloads itself, from NVIDIA's own GitHub. No other NV
 
 **Multidisc content hashing is deferred.** The launcher checks that the declared files/folders
 exist and match their accepted format, and refuses assigning the same path to two named slots.
-It does not identify a renamed disc, prove that Disc 2 is really Disc 2, verify regions/revisions,
-or mark a multidisc set as a verified dump. Labels come from the manifest and the player's choices.
+Where the disc image says which disc it is, the launcher reads that number and puts each disc in
+the box with the same number (`disc1` to `discN`): an Xbox 360 disc's `default.xex` (its disc
+number and disc count) and a GameCube disc's header (byte 6, counted from 0). Easy Setup fills
+each box with the disc found for it, and turns away a disc picked for another disc's box ("This
+is Disc 4. This box needs Disc 1."). All discs of such a set share one game ID, so the number is
+what tells them apart. A disc that doesn't say its number (PlayStation discs, which have an ID
+per disc instead) is checked by its `check` as before. Nothing in `recomplauncher.json` changes
+for this. The launcher still doesn't verify regions/revisions, or mark a multidisc set as a
+verified dump. Labels come from the manifest and the player's choices.
 The project's prepare program must perform its own content validation. An input with `dumps` is
 read whole and compared by CRC32 (see below); nothing else is.
 
@@ -229,7 +236,10 @@ exit 1
 
 `<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
 Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
-keeps every other pick, and lets the player choose again. It works for any input the player picks
+keeps every other pick, and lets the player choose again. The refused file leaves the row: setup
+waits until the player chooses another, or removes it when the input is optional. The row already
+names the refused file (its whole path on hover), so the reason needn't repeat the path; say what
+the file is and which one to choose instead. It works for any input the player picks
 (the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
 with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
 step that exits with 0 is set up, whatever it printed.

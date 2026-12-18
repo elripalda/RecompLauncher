@@ -51,10 +51,7 @@ pub struct Input {
     /// The one known file (an update): checked when it's picked.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
-    /// From the catalog's boot profile only: its check is a common file, not this game's alone.
-    #[serde(skip)]
-    pub generic: bool,
-    /// Made from a manifest's `game` field (or a store profile's copy), not written as an input:
+    /// Made from a manifest's `game` field, not written as an input:
     /// its label may be empty, as `game.label` could be.
     #[serde(skip)]
     pub lifted: bool,
@@ -114,6 +111,26 @@ impl Input {
         format!("{head}\n{}", extensions.join(", "))
     }
 
+    /// The disc a disc box takes, by its id: `disc1` to `discN` (docs/SETUP-INPUTS.md). None for
+    /// any other input.
+    pub fn disc(&self) -> Option<u32> {
+        if self.role != "disc" {
+            return None;
+        }
+        self.id.strip_prefix("disc")?.parse().ok().filter(|n| *n > 0)
+    }
+
+    /// Whether a copy goes in this box by its disc number. All discs of an Xbox 360 or GameCube
+    /// set share one game ID, so the number the image carries is what keeps Disc 4 out of the
+    /// Disc 1 box. A box or a copy with no number takes any disc, as before.
+    pub fn takes_disc(&self, copy: &Path) -> Result<(), String> {
+        let Some(want) = self.disc() else { return Ok(()) };
+        match crate::roms::disc_number(copy) {
+            Some(have) if have != want => Err(format!("This is Disc {have}. This box needs Disc {want}.")),
+            _ => Ok(()),
+        }
+    }
+
     /// Its rules as the player's copy of the game: the same checks, unpacking and placing the
     /// `game` field always had, run by the same code.
     pub fn as_copy(&self) -> GameCopy {
@@ -130,7 +147,6 @@ impl Input {
             into: self.into.clone(),
             name: self.name.clone(),
             extract: self.extract.clone(),
-            generic: self.generic,
             contains: self.contains.clone(),
             update: None,
             takes_extras: self.role != "game",
@@ -179,7 +195,6 @@ impl Input {
             into: g.into.clone(),
             name: g.name.clone(),
             extract: g.extract.clone(),
-            generic: g.generic,
             lifted: true,
             ..Default::default()
         }
