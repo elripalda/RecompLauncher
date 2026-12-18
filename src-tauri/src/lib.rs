@@ -16782,6 +16782,21 @@ mod prepare_env_tests {
         assert!(!g.setup_inputs.contains_key("base"));
     }
 
+    /// A manifest written with the older `game` block has its copy as the input `game` (lift_game),
+    /// so the `wrong-input game` its step prints is the copy's own id.
+    #[test]
+    fn a_refused_copy_of_a_game_block_manifest_leaves_the_window_picks() {
+        let mut p: profile::Profile = serde_json::from_value(serde_json::json!({ "game": { "label": "Your game", "kind": "folder" } })).unwrap();
+        p.lift_game();
+        let rid = "refused-game-block-test";
+        let mut kept = super::Installed::default();
+        kept.setup_inputs.insert("game".into(), PathBuf::from("/roms/CUSA00242"));
+        refuse(rid, &p, "game", &BTreeMap::new());
+        let g = super::with_pending(rid, kept);
+        super::clear_pending(rid);
+        assert!(!g.setup_inputs.contains_key("game"));
+    }
+
     #[test]
     fn a_refused_input_named_game_that_isnt_the_copy_leaves_only_itself() {
         let rid = "refused-named-game-test";
