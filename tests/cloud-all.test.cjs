@@ -102,18 +102,16 @@ test('Play asks nothing about cloud saves for a game never switched', async () =
   assert.deepEqual(invoked, ['saves_check']);
 });
 
-test('Play on a pack game brings down its other games\' cloud saves the core pulled', async () => {
+test('Play on a pack game asks the core for its other games\' cloud saves', async () => {
   const invoked = [];
-  const changed = [];
   const S = { library: { 'pack--one': { name: 'One', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
-  const answers = { saves_check: { action: 'play' }, saves_pull_pack: ['pack--two'] };
+  const answers = { saves_check: { action: 'play' } };
   const invoke = async (c, a) => { invoked.push([c, a]); return answers[c]; };
-  const context = { S, invoke, toast() {}, savesChanged: (id) => changed.push(id), subOf: (id) => (id.includes('--') ? {} : null), fail: assert.fail, t: String, tf: String };
+  const context = { S, invoke, toast() {}, savesChanged() {}, subOf: (id) => (id.includes('--') ? {} : null), fail: assert.fail, t: String, tf: String };
   context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
   const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
   assert.equal(await play('pack--one'), true);
   assert.equal(JSON.stringify(invoked), JSON.stringify([['saves_check', { id: 'pack--one' }], ['saves_pull_pack', { id: 'pack--one' }]]));
-  assert.deepEqual(changed, ['pack--one', 'pack--two']);
 });
 
 test('Play goes on without a word when the pack\'s other saves can\'t be looked at', async () => {
@@ -123,4 +121,20 @@ test('Play goes on without a word when the pack\'s other saves can\'t be looked 
   context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
   const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
   assert.equal(await play('pack--one'), true);
+});
+
+test('a release\'s saves changing reads them again on its games that share them', () => {
+  const listenSrc = between(account, 'T.event.listen(\'saves\',', '// A check, upload or download for a game started');
+  let handler = null;
+  const subs = { 'pack--one': { rid: 'pack', game: { saves: [] } }, 'pack--two': { rid: 'pack', game: { saves: ['{data}/two'] } } };
+  const S = { view: 'game', arg: 'pack--one', tab: 'saves', saves: { pack: {}, 'pack--one': {}, 'pack--two': {}, other: {} } };
+  const loaded = [];
+  const context = {
+    S, T: { event: { listen: (_, f) => { handler = f; } } }, idOnPage: (id) => id, subOf: (id) => subs[id] || null,
+    loadSaveStatus() {}, loadSaves: (id) => loaded.push(id), loadSavesAll() {},
+  };
+  runInNewContext(listenSrc, context);
+  handler({ payload: { id: 'pack' } });
+  assert.deepEqual(Object.keys(S.saves).sort(), ['other', 'pack--two']);
+  assert.deepEqual(loaded, ['pack--one']);
 });

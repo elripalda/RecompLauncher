@@ -4226,7 +4226,8 @@ fn start_game_with_monitor_context(
     let _ = std::fs::write(&marker, std::process::id().to_string());
     // Its save may change from here: copied after the session, or at the next start if the
     // launcher closes before that.
-    for s in &save_ids {
+    let own_marks = marks_to_set(&save_ids, |s| saves::state(&st.dir, s).after_play);
+    for s in &own_marks {
         cloud::set_after_play(&st.dir, s, true);
     }
     ingame::set_hotkeys(app, true, quick_menu);
@@ -4366,7 +4367,7 @@ fn start_game_with_monitor_context(
             let _ = std::fs::remove_file(playing_file(&st.dir, &id));
             // Under five seconds there's no copy after it (below): nothing left to finish.
             if secs < 5 {
-                for s in &save_ids {
+                for s in &own_marks {
                     cloud::set_after_play(&st.dir, s, false);
                 }
             }
@@ -8666,36 +8667,55 @@ fn session_saves(recomp: &str, all: &[games::Game], game: Option<&games::Game>, 
 
 /// Before Play of a game picked in its release's menu: the pack's other games' newer cloud saves
 /// are put in place when it needs no question (cloud::pull_if_clean). The game pressed had its own
-/// check already (saves_check, which may ask). Returns the save ids whose cloud save came down.
+/// check already: the window's (saves_check, which may ask) or a shortcut's (cloud::sync_quiet).
 #[tauri::command]
-async fn saves_pull_pack(app: AppHandle, id: String) -> Vec<String> {
+async fn saves_pull_pack(app: AppHandle, id: String) {
+    pull_pack_saves(&app, &id).await;
+}
+
+/// saves_pull_pack's work, for the window and for launches without one. Each save that came down
+/// is told as any other save change ("saves"), so every page showing it reads it again.
+pub(crate) async fn pull_pack_saves(app: &AppHandle, id: &str) {
     let others = {
         let st = app.state::<App>();
-        let Some(p) = game_of(&st, &id) else { return vec![] };
+        let Some(p) = game_of(&st, id) else { return };
         let own = own_road(&st, &p.recomp, &p.g).is_some();
         if !picked_in_menu(&p.all, &p.game, own) {
-            return vec![];
+            return;
         }
         let pressed = session_saves(&p.recomp, &p.all, Some(&p.game), false);
         let all = session_saves(&p.recomp, &p.all, Some(&p.game), true);
         all.into_iter().filter(|s| !pressed.contains(s)).collect::<Vec<_>>()
     };
     // One at a time, as every save check is (the cloud's lock is held across its request, so a
-    // list can't go stale against this PC's own upload). So the wait is capped: no game is begun
-    // after the time one request may take, and Play starts.
-    let until = std::time::Instant::now() + net::QUICK;
-    let mut pulled = vec![];
+    // list can't go stale against this PC's own upload). So the wait is capped at the time one
+    // request may take: no lock is waited for and no download begun after it, and Play starts.
+    let by = std::time::Instant::now() + net::QUICK;
     for sid in others {
-        if std::time::Instant::now() >= until {
+        if std::time::Instant::now() >= by {
             trail::note(format!("Cloud saves: no time left before Play to look at {sid}'s cloud save"));
             continue;
         }
-        if cloud::pull_if_clean(&app, &sid).await {
+        if cloud::pull_if_clean(app, &sid, by).await {
             trail::note(format!("Cloud saves: {sid}'s newer cloud save put in place before its release's menu opens"));
-            pulled.push(sid);
+            let _ = app.emit("saves", json!({"id": sid}));
         }
     }
-    pulled
+}
+
+/// Whether a save may be changing now: its game runs, or the recomp it's one game of does (a start
+/// in the release's menu may play any of its games, and runs under the recomp's id).
+pub(crate) fn save_in_play(st: &App, save_id: &str) -> bool {
+    let recomp = recomp_of(st, save_id);
+    let running = st.running.lock().unwrap();
+    running.contains_key(save_id) || running.contains_key(&recomp)
+}
+
+/// The save ids of a session that it marks open itself (cloud::set_after_play): those not marked
+/// already. A mark left by an earlier copy that failed stays that copy's, so a session too short to
+/// copy anything doesn't clear it.
+fn marks_to_set(save_ids: &[String], marked: impl Fn(&str) -> bool) -> Vec<String> {
+    save_ids.iter().filter(|s| !marked(s)).cloned().collect()
 }
 
 /// A session's play time: the recomp's, and the game's own when it's one of several (`sub`, None

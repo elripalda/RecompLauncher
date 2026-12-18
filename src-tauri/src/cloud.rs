@@ -851,10 +851,17 @@ pub fn shown_root(st: &App) -> PathBuf {
 /// One game's saves at the same time: two backups of one game never overlap.
 static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
+/// How long a save step waits for another to finish before it gives up.
+const BUSY_WAIT: std::time::Duration = std::time::Duration::from_secs(90);
+
 /// Waits its turn for the saves, but not forever: something else that's stuck can't keep a
 /// backup spinning.
 async fn busy() -> Res<tokio::sync::MutexGuard<'static, ()>> {
-    tokio::time::timeout(std::time::Duration::from_secs(90), BUSY.lock())
+    busy_for(BUSY_WAIT).await
+}
+
+async fn busy_for(wait: std::time::Duration) -> Res<tokio::sync::MutexGuard<'static, ()>> {
+    tokio::time::timeout(wait, BUSY.lock())
         .await
         .map_err(|_| Error::Msg("Another save copy is still being made. Try again in a minute.".into()))
 }
@@ -1495,7 +1502,7 @@ pub(crate) async fn finish_open_sessions(app: &AppHandle) {
     let st = app.state::<App>();
     for id in open_sessions(&st.dir.join("saves")) {
         // A game being uninstalled: its session stays open until the folder is gone or kept.
-        if st.running.lock().unwrap().contains_key(&id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
+        if crate::save_in_play(&st, &id) || crate::uninstalling(&st, &id) || game(&st, &id).is_err() {
             continue;
         }
         let _step = after_play_step(app, &id);
@@ -1667,9 +1674,10 @@ pub async fn saves_check(app: AppHandle, id: String, manual: Option<bool>) -> Re
 /// Before Play, for a game of the pack other than the one pressed (its release's menu picks the
 /// game): its newer cloud save is put in place only when this PC's hasn't changed since the last
 /// sync, so nothing needs asking. True when it came down. Saves changed on both sides are left to
-/// the copy after the session, which won't send them up over the cloud's.
-pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str) -> bool {
-    match check_saves(app.clone(), id.to_string(), Check::Clean).await {
+/// the copy after the session, which won't send them up over the cloud's. It waits
+/// for the cloud's lock only until `by`, and no download begins after it.
+pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str, by: std::time::Instant) -> bool {
+    match check_saves(app.clone(), id.to_string(), Check::Clean(by)).await {
         Ok(v) => v["action"] == "restored",
         Err(e) => {
             crate::trail::note(format!("Cloud saves: {id}'s cloud save wasn't looked at before Play: {}", e.to_string().replace('\n', " ")));
@@ -1678,16 +1686,21 @@ pub(crate) async fn pull_if_clean(app: &AppHandle, id: &str) -> bool {
     }
 }
 
-/// Who asks check_saves: Play for the game pressed, Sync Now, or Play for a pack's other games.
+/// Who asks check_saves: Play for the game pressed, Sync Now, or Play for a pack's other games
+/// (with the time Play waits for them until).
 #[derive(PartialEq)]
 enum Check {
     Play,
     Manual,
-    Clean,
+    Clean(std::time::Instant),
 }
 
 async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
     let manual = how == Check::Manual;
+    let clean_by = match how {
+        Check::Clean(by) => Some(by),
+        _ => None,
+    };
     let st = app.state::<App>();
     let g = game(&st, &id)?;
     if g.cloud != Some(true) || !signed_in(&st.dir) {
@@ -1696,7 +1709,9 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         }
         return Ok(json!({"action": "play"}));
     }
-    let _busy = busy().await?;
+    // A pack's other game waits for the lock only as long as Play waits for it.
+    let wait = clean_by.map_or(BUSY_WAIT, |by| by.saturating_duration_since(std::time::Instant::now()));
+    let _busy = busy_for(wait).await?;
     let _reserved = reserve_sync(&st, &id)?;
     let _working = working(&app, &id, "check");
     let (list, _) = match cloud_list(&app, &id).await {
@@ -1738,7 +1753,8 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         if manual {
             return Err(saves::too_big_error(&g, &spots, &too_big));
         }
-        if first_time_paused(&id) {
+        // Said only for the game pressed: a pack's other game wasn't asked for.
+        if clean_by.is_none() && first_time_paused(&id) {
             let _ = app.emit("toast", SYNC_PAUSED);
         }
         return Ok(json!({"action": "play"}));
@@ -1774,6 +1790,10 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             let why = format!("{PROGRAM_OPEN_PLAY}\n{program}");
             return Ok(json!({"action": "not-restored", "why": why, "cloud": top}));
         }
+        if clean_by.is_some_and(|by| std::time::Instant::now() >= by) {
+            crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
+            return Ok(json!({"action": "play"}));
+        }
         let taken = take_cloud(&app, &id, top, Some(&local)).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
@@ -1793,7 +1813,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
         return Ok(json!({"action": "play"}));
     }
     // Not the game pressed: nobody is asked about it now.
-    if how == Check::Clean {
+    if clean_by.is_some() {
         return Ok(json!({"action": "play"}));
     }
     // Both changed: kept until the player picks, so the game's page can ask after this prompt.
@@ -1848,6 +1868,8 @@ pub async fn sync_quiet(app: &AppHandle, id: &str) -> Res<()> {
         let why = result["why"].as_str().unwrap_or_default();
         return Err(Error::Msg(format!("{NOT_RESTORED}\n{why}")));
     }
+    // A pack's game that opens its release's menu: the other games' too, as the window's Play does.
+    crate::pull_pack_saves(app, id).await;
     Ok(())
 }
 

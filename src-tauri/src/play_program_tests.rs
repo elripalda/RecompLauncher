@@ -432,3 +432,22 @@ fn a_start_with_the_games_options_counts_its_time_for_that_game_too() {
     assert_eq!(g.played_secs, 7200);
     assert_eq!(g.games["two"].played_secs, 7200);
 }
+
+#[test]
+fn a_session_marks_open_only_the_saves_not_marked_already() {
+    let ids = vec!["pack--one".to_string(), "pack--two".to_string(), "pack".to_string()];
+    let marks = marks_to_set(&ids, |s| s == "pack--two");
+    assert_eq!(marks, ["pack--one", "pack"]);
+}
+
+#[test]
+fn a_packs_save_is_in_play_while_its_release_runs() {
+    let d = pack_folder("pack-running");
+    let g = game(&d, Some(PathBuf::from("hopper.exe")));
+    let st = app_with(&d, &g);
+    assert!(!save_in_play(&st, "hopper--two"));
+    let (tx, _rx) = tokio::sync::oneshot::channel();
+    st.running.lock().unwrap().insert("hopper".into(), tx);
+    assert!(save_in_play(&st, "hopper--two"));
+    let _ = std::fs::remove_dir_all(&d);
+}
