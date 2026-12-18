@@ -139,7 +139,7 @@ có thể đọc chính xác nó làm gì, hoặc tự build nó bằng các bư
 
 ## Giới thiệu
 
-Được làm bởi [Ripalda](https://github.com/elripalda). Nếu bạn muốn ủng hộ dự án: [Ko-fi](https://ko-fi.com/recomp).
+Được làm bởi [Ripalda](https://github.com/elripalda). Nếu bạn muốn ủng hộ dự án: [Ko-fi](https://ko-fi.com/ripalda).
 
 RecompLauncher miễn phí để tải xuống và sử dụng. Nó không liên kết với, cũng không được xác nhận bởi, bất kỳ
 nhà sản xuất game hay chủ sở hữu nền tảng nào.
