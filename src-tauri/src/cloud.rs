@@ -1557,12 +1557,19 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         .query(&[("a", "save-get"), ("game", &cloud_id(&st, id)), ("v", &c.v)])
         .bearer_auth(&a.token).header("X-RL-Token", a.token.as_str())
         .timeout(left_until(by, DOWNLOAD_WAIT));
-    let r = crate::net::send(req, &save_url("save-get"), true).await?;
-    if r.status().as_u16() != 200 {
-        answer(app, r).await?;
+    // The whole read, retries and all, keeps to `by`: nothing is written until it's done.
+    let fetch = async {
+        let r = crate::net::send(req, &save_url("save-get"), true).await?;
+        if r.status().as_u16() != 200 {
+            answer(app, r).await?;
+            return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
+        }
+        r.bytes().await.map_err(net)
+    };
+    let Some(fetched) = within(by, fetch).await else {
         return Err(Error::Msg("That cloud save couldn't be downloaded.".into()));
-    }
-    let bytes = r.bytes().await.map_err(net)?;
+    };
+    let bytes = fetched?;
     let g = game(&st, id)?;
     // Checked after the download too: a big save takes a while, and the game can be opened
     // from its folder meanwhile.
@@ -3649,5 +3656,13 @@ mod deadline_tests {
         let by = Instant::now() + Duration::from_millis(20);
         let cut = rt.block_on(async { within(Some(by), tokio::time::sleep(Duration::from_secs(5))).await });
         assert!(cut.is_none());
+    }
+
+    #[test]
+    fn a_request_done_before_the_deadline_keeps_its_answer() {
+        let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        let by = Instant::now() + Duration::from_secs(5);
+        let done = rt.block_on(async { within(Some(by), async { 7 }).await });
+        assert_eq!(done, Some(7));
     }
 }
