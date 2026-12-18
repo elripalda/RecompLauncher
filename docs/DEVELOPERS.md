@@ -1001,9 +1001,12 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page lists these with the rest of what it needs, and the launcher checks the system's
-version and glibc against the player's PC: when the PC is older, the page shows it in red and the
-player is told when they press Play. The game still starts, since the PC may manage anyway. The
+The game's page lists these under System requirements, in its **Also needs** list with the rest
+of what the game needs from the PC (the graphics driver, the Visual C++ runtime and the like). The
+launcher checks the system's version and glibc against the player's PC: when the PC is older, the
+list shows it in red and the player is told when they press Play. A line the table below already
+shows (an `os` line, or a `gpu` line naming the same API) is left out of the list, unless the PC
+is older. The game still starts, since the PC may manage anyway. The
 graphics version is only shown. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
 
@@ -1034,7 +1037,8 @@ processor, graphics card, memory and free space beside them:
 - Copy what your README says. Leave out a line you have nothing to say about. Where you give
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
-  `recommended` or `notes`, the page has no System requirements at all.
+  `recommended` or `notes`, there's no table: the card shows only its Also needs list, or
+  nothing when the game needs nothing from the PC.
 
 A minimum only:
 
