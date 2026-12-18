@@ -794,6 +794,7 @@
  "N64 ROMs": "N64 ROM",
  "Name": "名稱",
  "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.": "每個重製都以它的遊戲名稱顯示，例如 Tears of the Kingdom 而不是 TotK Recomp。你自己取的名稱會保留。",
+ "Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.": "每個重製都以它的遊戲名稱顯示，例如 Tears of the Kingdom 而不是 TotK Recomp。你自己取的名稱會保留。目錄會以「遊戲」開啟，那裡的名稱由「顯示」切換決定。",
  "Needs your copy": "需要您的副本",
  "New": "新安裝",
  "New IDs made": "已產生新的 ID",

@@ -981,16 +981,24 @@ function usualArt(a, k) {
   const lead = g && g.pick !== a.id ? index().ids.get(g.pick) : null;
   return catalogArt(lead || a, k);
 }
+// The name the player gave a game themselves (Rename), for this version or every one, or ''.
+function ownName(a, id) {
+  const names = (S.settings.ui || {}).names || {}, gk = gameKey(a);
+  return names[id] || (gk && names[gk]) || '';
+}
+// A recomp's own name, whatever Show Game Names put in its place (applyCover keeps that in
+// _name). A name the player gave it still wins.
+const recompName = (a) => ownName(a, a.id) || (a._name !== undefined ? a._name : a.name);
 // A cover the player picked for a game (Change Cover) shows instead of the catalog's, and a name
 // they gave it (Rename) instead of its own.
 function applyCover(a, id) {
   if (!a) return a;
   const ui = S.settings.ui || {};
-  const names = ui.names || {}, gk = gameKey(a);
+  const gk = gameKey(a);
   // Show Game Names: the game's own name instead of the recomp's ("Tears of the Kingdom", not
   // "TotK Recomp"), unless the player named it themselves. A pack keeps its own name: its games
   // each show theirs.
-  const nm = names[id] || (gk && names[gk]) || (ui.game_names && a.game && !isPackPage(a) ? a.game : '');
+  const nm = ownName(a, id) || (ui.game_names && a.game && !isPackPage(a) ? a.game : '');
   if (nm) { if (a._name === undefined) a._name = a.name; a.name = nm; } else if (a._name !== undefined) { a.name = a._name; delete a._name; }
   // On the installed game, or kept for one that isn't (Customize from Discover, or uninstalled).
   const own = S.library[id] || (S.arts || {})[id] || {};
@@ -2493,27 +2501,40 @@ function layoutShelves(scope = document) {
 // With `ended`, the ended ones the filters would otherwise show (what "Hide ended" took out).
 // With `leftOut`, the recomps those filters match that Linux hides because Proton is off.
 // Discover by game: one tile per game, named for the game, with how many versions it has, and the
-// search looks at games' names only. By recomp (the usual): each game's recomps, by name.
-const byGame = () => ((S.settings.ui || {}).disc_by || '') === 'games';
+// search looks at games' names only. By recomp: each game's recomps, by their own names.
+// The Show switch alone picks the names here, so Show Game Names doesn't make Recomps look like
+// Games; that setting only picks the view Discover opens on. A view the player picks lasts while
+// the app is open (S.discBy, never saved), and only under the setting it was picked with:
+// changing the setting opens Discover on the setting's view again (saveSettings drops the pick;
+// the setting it was picked with covers settings that change any other way, like a reset).
+const byGame = () => {
+  const gameNames = !!(S.settings.ui || {}).game_names;
+  const pick = S.discBy;
+  if (pick && pick.gameNames === gameNames) return pick.view === 'games';
+  return gameNames;
+};
+const pickDiscView = (view) => { S.discBy = { view, gameNames: !!(S.settings.ui || {}).game_names }; };
 function asGame(a) {
-  const g = verGroup(a), name = (g && g.name) || a.game || a.name;
-  return Object.assign({}, a, { name, _game: true, _versions: g ? g.list.length : 1 });
+  const g = verGroup(a), name = (g && g.name) || a.game || recompName(a);
+  return Object.assign({}, a, { name, _recomp: recompName(a), _game: true, _versions: g ? g.list.length : 1 });
 }
+// By recomp, a tile wears the recomp's own name, and the game's goes on the line under it.
+const asRecomp = (a) => Object.assign({}, a, { name: recompName(a) });
 function discoverList(ended = false, leftOut = false) {
   const f = S.find, q = S.q.trim();
   const games = byGame();
   const onThisPC = leftOut ? hiddenByProton : forOS;
   let list = withGames(visible()).filter((a) => (!f.genre || a.genre === f.genre) && (!f.origin || onConsole(a, f.origin)) && (!f.tag || tagsOf(a).includes(f.tag)) && showOk(a, f.show) && onThisPC(a) && runsFits(a, runsPick()) && (!f.great || playsGreat(a)) && (!f.deckgreat || !onHandheld() || greatOnDeck(a)) && (!f.easy || easyTag(a)) && (!f.mp || isMulti(a)) && (ended ? isEnded(a) : keepEnded(a, f))
-    && (!q || sMatch((games ? [a.game, (verGroup(a) || {}).name, a.parentName] : [a.name, a.game, a.parentName, a.author, originName(a.origin), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)]).filter(Boolean).join(' '), q)));
+    && (!q || sMatch((games ? [a.game, (verGroup(a) || {}).name, a.parentName] : [recompName(a), a.game, a.parentName, a.author, originName(a.origin), GENRES[a.genre], t(GENRES[a.genre]), ...tagsOf(a)]).filter(Boolean).join(' '), q)));
   const soonLast = (x, y) => (x.soon ? 1 : 0) - (y.soon ? 1 : 0);
-  if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => x.name.localeCompare(y.name)); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
+  if (f.sort === 'new') list.sort(byNew); else if (f.sort === 'updated') list.sort(byUpdated); else if (f.sort === 'az') list.sort((x, y) => recompName(x).localeCompare(recompName(y))); else if (f.sort === 'stars') list.sort((x, y) => (y.stars || 0) - (x.stars || 0)); else list.sort(byDlConsolesFirst);
   if (!ended && !leftOut) S.findCount = recompCount(list);
   let out = q && !games ? sideBySide(list.sort(soonLast)) : oneEach(list.sort(soonLast), f.sort === 'new');
   if (games) {
     out = out.map(asGame);
     if (f.sort === 'az') out.sort((x, y) => x.name.localeCompare(y.name));
     if (!ended && !leftOut) S.findCount = recompCount(out);
-  }
+  } else out = out.map(asRecomp);
   // Discover's own order (Popular, not picked by the player): turnkey recomps first.
   if (f.sort === 'popular' && !f.picked) out = turnkeyFirst(out);
   return out;
@@ -2682,7 +2703,7 @@ const showVer = () => !!(S.settings.ui || {}).show_versions;
 // A Discover tile: by game, the game's name with how many versions it has under it.
 const discTile = (a) => {
   const ver = showVer() ? storeVersion(a) : null;
-  const sub = a._game ? `${LAYERS}<span>${esc(a._versions > 1 ? tn(a._versions, '1 version', '{n} versions') : a.name === a.game ? originName(a.origin) : byId(a.id).name)}</span>` : undefined;
+  const sub = a._game ? `${LAYERS}<span>${esc(a._versions > 1 ? tn(a._versions, '1 version', '{n} versions') : a.name === a.game ? originName(a.origin) : a._recomp)}</span>` : undefined;
   return tile(a, { quick: true, ver, sub });
 };
 // Opening "Ended projects" scrolls the page down with it, so the first row is in view. The box is still
@@ -6175,7 +6196,7 @@ function pageSettings() {
         + row(t('Covers Only'), t('Hide the names under game covers in the Library and on Home.'), sw('hide_names', ui.hide_names, t('Covers Only'), 'ui-toggle'))
         + row(t('Show Versions Under Names'), t('The newest version of each recomp in the Catalog, and the version you have installed in the Library.'), sw('show_versions', ui.show_versions, t('Show Versions Under Names'), 'ui-toggle'))
         + row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cover_labels', ui.cover_labels, t('Console Labels on Covers'), 'ui-toggle'))
-        + row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay.'), sw('game_names', ui.game_names, t('Show Game Names'), 'game-names'))
+        + row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.'), sw('game_names', ui.game_names, t('Show Game Names'), 'game-names'))
         + row(t('Show Game Media'), t('Every version of a game shows the same cover, background, logo and icon: the recommended version\'s. The versions list keeps each one\'s own icon, and pictures you picked yourself stay.'), sw('game_media', ui.game_media, t('Show Game Media'), 'ui-toggle'))
         // Linux: how the window is drawn, read when the launcher starts.
         + (S.os === 'linux' ? `<div class="set-row"><div class="k"><b>${esc(t('Graphics Mode'))}</b><span>${esc(t('How the launcher draws its window. Faster is smoother; Safer fixes a blank or flickering window. Takes effect the next time the launcher opens.'))}</span></div><div class="seg" role="radiogroup" aria-label="${esc(t('Graphics Mode'))}">${[['', t('Auto')], ['fast', t('Faster')], ['safe', t('Safer')]].map(([k, n]) => `<button type="button" role="radio" aria-checked="${(st.linux_graphics || '') === k}" data-act="gfx-mode" data-k="${k}">${esc(n)}</button>`).join('')}</div></div>` : ''))
@@ -7305,8 +7326,12 @@ function startAtLoginNote() {
 }
 
 function saveSettings(patch, quiet) {
+  const gameNamesWas = !!(S.settings.ui || {}).game_names;
   S.settings = Object.assign({}, S.settings, patch);
   applyEasySkip();
+  // Show Game Names picks the view Discover opens on: changing it, even back again, drops the
+  // view the player picked by hand (byGame).
+  if (!!(S.settings.ui || {}).game_names !== gameNamesWas) S.discBy = null;
   setClock((S.settings.ui || {}).clock);
   settingsSaving = settingsSaving.then(() => (S.settingsMissing ? null : invoke('save_settings', { settings: S.settings }))).catch((e) => fail(e)).then(() => { if (!quiet) render(true); });
   return settingsSaving;
@@ -10631,7 +10656,7 @@ async function act(el, e) {
     case 'disc-by': {
       const k = el.dataset.k || '';
       for (const b of $$('[data-act="disc-by"]')) b.setAttribute('aria-checked', String((b.dataset.k || '') === k));
-      await saveUi({ disc_by: k }, true);
+      pickDiscView(k);
       for (const q of $$('#dq, #dqs')) q.placeholder = byGame() ? t('Search games') : t('Search games, recomps or developers');
       return updateDiscover();
     }
