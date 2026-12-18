@@ -4451,6 +4451,59 @@ static SETUP_NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::
 static INPUT_WORKERS: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static SETUP_STATUS: Mutex<Option<HashMap<String, SetupEv>>> = Mutex::new(None);
 
+/// Setups take turns, one at a time, in the order they were started: two builds at once fight over
+/// the drive and the processor. Every setup (Easy Setup's Set Up, a build after an update, Build Now,
+/// a rebuild) goes through setup_run, which joins this line, so none can start beside another.
+struct BuildLine(Mutex<std::collections::VecDeque<u64>>);
+
+static BUILDS: BuildLine = BuildLine(Mutex::new(std::collections::VecDeque::new()));
+
+impl BuildLine {
+    /// A setup's place at the back of the line, kept until it ends.
+    fn join(&self, run: u64) -> InLine<'_> {
+        self.0.lock().unwrap().push_back(run);
+        InLine { line: self, run }
+    }
+
+    fn first(&self) -> Option<u64> {
+        self.0.lock().unwrap().front().copied()
+    }
+}
+
+/// One setup's place in the line. Dropping it (the setup ended, failed or was stopped) lets the
+/// next one go.
+struct InLine<'a> {
+    line: &'a BuildLine,
+    run: u64,
+}
+
+impl InLine<'_> {
+    /// Waits until it's first in line. `waiting` is called once if it has to wait, so its window
+    /// and tile can say so. False: it was stopped while it waited.
+    fn wait_turn(&self, waiting: &dyn Fn(), stopped: &dyn Fn() -> bool) -> bool {
+        let mut said = false;
+        loop {
+            if stopped() {
+                return false;
+            }
+            if self.line.first() == Some(self.run) {
+                return true;
+            }
+            if !said {
+                waiting();
+                said = true;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(60));
+        }
+    }
+}
+
+impl Drop for InLine<'_> {
+    fn drop(&mut self) {
+        self.line.0.lock().unwrap().retain(|r| *r != self.run);
+    }
+}
+
 /// A setup is going for `id`. For a recomp's id that counts a run kept under one of its games'
 /// ids too: every game of a recomp is set up in the same install, so two at once would each write
 /// the record back and the last one would drop the other's picks.
@@ -4497,7 +4550,8 @@ fn kill_process_tree(child: &mut std::process::Child) {
 #[derive(Serialize, Clone, Default)]
 struct SetupEv {
     id: String,
-    /// "read", "verify", "extras", "setup", "done" or "error".
+    /// "queued" (waiting for the setup before it, BuildLine), "read", "verify", "extras", "setup",
+    /// "done" or "error".
     step: String,
     /// The step's progress, 0 to 1.
     pct: f32,
@@ -4618,6 +4672,8 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
     INPUT_WORKERS.lock().unwrap().push(id.clone());
     let run = SETUP_NEXT.fetch_add(1, Ordering::Relaxed);
     SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert(id.clone(), run);
+    // Its place is taken now, not in the thread, so setups started one after another run in that order.
+    let turn = BUILDS.join(run);
     let dir = st.dir.clone();
     std::thread::spawn(move || {
         let stopped = || setup_stopped(&id, run);
@@ -4630,8 +4686,11 @@ fn setup_run(app: AppHandle, st: &App, id: String, copy: Option<String>) -> Res<
             let _ = app.emit("setup", ev);
         };
         let job = SetupJob { app: &app, id: &id, rid: &rid, sub: sub.as_deref(), p: &run_p, from_kept, dir: &dir };
-        let result = setup_work(&job, &mut g, &emit, &stopped);
-        if !stopped() {
+        let waiting = || emit(SetupEv { step: "queued".into(), ..Default::default() });
+        // Stopped while it waited: it never ran, so there's nothing to say.
+        let result = turn.wait_turn(&waiting, &stopped).then(|| setup_work(&job, &mut g, &emit, &stopped));
+        drop(turn);
+        if let Some(result) = result.filter(|_| !stopped()) {
             match result {
                 Ok((verified, text)) => emit(SetupEv { step: "done".into(), pct: 1.0, text, verified, ..Default::default() }),
                 Err(why) => emit(SetupEv { step: "error".into(), text: why, ..Default::default() }),

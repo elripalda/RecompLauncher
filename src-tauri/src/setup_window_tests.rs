@@ -187,3 +187,94 @@ fn finished_steps_keep_their_own_last_line() {
     assert_eq!(said.get("extras").map(String::as_str), Some("Translating the game code: main (4 of 4)"));
     assert_eq!(said.get("verify").map(String::as_str), Some("Checked: matches USA"));
 }
+
+/// A line of its own for each test: the launcher's (BUILDS) is shared by every setup.
+fn new_line() -> &'static BuildLine {
+    Box::leak(Box::new(BuildLine(Mutex::new(std::collections::VecDeque::new()))))
+}
+
+/// A setup started while another builds waits, says it waits, and runs once that one ends.
+#[test]
+fn a_setup_started_during_another_build_waits_then_runs() {
+    let line = new_line();
+    let building = line.join(1);
+    let waited = Arc::new(AtomicBool::new(false));
+    let ran = Arc::new(AtomicBool::new(false));
+    let (w, r) = (waited.clone(), ran.clone());
+    let second = std::thread::spawn(move || {
+        let turn = line.join(2);
+        let got = turn.wait_turn(&|| w.store(true, Ordering::SeqCst), &|| false);
+        r.store(got, Ordering::SeqCst);
+    });
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert!(waited.load(Ordering::SeqCst), "said it waits");
+    assert!(!ran.load(Ordering::SeqCst), "didn't run beside the build");
+    drop(building);
+    second.join().unwrap();
+    assert!(ran.load(Ordering::SeqCst), "ran after the build ended");
+}
+
+/// The first setup in line doesn't wait, and doesn't say it waits.
+#[test]
+fn a_setup_with_nothing_before_it_runs_at_once() {
+    let line = new_line();
+    let turn = line.join(1);
+    let waited = AtomicBool::new(false);
+    assert!(turn.wait_turn(&|| waited.store(true, Ordering::SeqCst), &|| false));
+    assert!(!waited.load(Ordering::SeqCst));
+}
+
+/// Two setups started while a build runs go one after the other, in the order they were started.
+#[test]
+fn two_setups_run_one_after_the_other() {
+    let line = new_line();
+    let building = line.join(1);
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let busy = Arc::new(AtomicBool::new(false));
+    let side_by_side = Arc::new(AtomicBool::new(false));
+    // Joined here, in order, as setup_run does before it starts the setup's thread.
+    let turns = vec![line.join(2), line.join(3)];
+    let threads: Vec<_> = turns
+        .into_iter()
+        .map(|turn| {
+            let (order, busy, side_by_side) = (order.clone(), busy.clone(), side_by_side.clone());
+            std::thread::spawn(move || {
+                assert!(turn.wait_turn(&|| {}, &|| false));
+                if busy.swap(true, Ordering::SeqCst) {
+                    side_by_side.store(true, Ordering::SeqCst);
+                }
+                order.lock().unwrap().push(turn.run);
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                busy.store(false, Ordering::SeqCst);
+            })
+        })
+        .collect();
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    assert!(order.lock().unwrap().is_empty(), "both wait for the build");
+    drop(building);
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert_eq!(*order.lock().unwrap(), vec![2, 3]);
+    assert!(!side_by_side.load(Ordering::SeqCst));
+}
+
+/// Stopping a setup that waits takes it out of the line: it never runs, and the one behind it moves up.
+#[test]
+fn cancelling_a_waiting_setup_takes_it_out_of_the_line() {
+    let line = new_line();
+    let building = line.join(1);
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = stop.clone();
+    let waiting = std::thread::spawn(move || {
+        let turn = line.join(2);
+        turn.wait_turn(&|| {}, &|| s.load(Ordering::SeqCst))
+    });
+    std::thread::sleep(std::time::Duration::from_millis(150));
+    stop.store(true, Ordering::SeqCst);
+    assert!(!waiting.join().unwrap(), "a stopped setup doesn't get its turn");
+    assert_eq!(*line.0.lock().unwrap(), vec![1]);
+    let next = line.join(3);
+    drop(building);
+    assert!(next.wait_turn(&|| {}, &|| false));
+}
