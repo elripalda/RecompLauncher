@@ -170,3 +170,11 @@ test('a new sort shows the loading line, not the old order, until its list is in
 test('Big Picture: a list that could not be read has a Try again a controller can reach', () => {
   assert.match(tvPage({ error: 'GameBanana answered 500' }), /data-f data-key="all-retry" data-all-retry="g"/);
 });
+
+test('Big Picture redraws as soon as a load starts, before the answer comes', () => {
+  let redraws = 0;
+  const stubs = { S: fresh(), t: String, invoke: () => new Promise(() => {}), refreshGame() {}, window: { tvRefresh: () => { redraws++; } }, ...page };
+  const s = new Function(...Object.keys(stubs), `${stores}; ${fn(app, 'allLoad')}; return { allLoad };`)(...Object.values(stubs));
+  s.allLoad('g');
+  assert.equal(redraws, 1);
+});

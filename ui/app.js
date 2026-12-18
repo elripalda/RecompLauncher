@@ -5737,6 +5737,7 @@ async function allLoad(id) {
   // The sort picked and the loading line show at once, also while an answer is on its way (that
   // answer then asks again for the sort picked since).
   modsRedraw(id);
+  if (window.tvRefresh) window.tvRefresh();
   if (busy) return;
   const sort = st.sort;
   try {
