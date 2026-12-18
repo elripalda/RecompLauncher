@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n} 分前",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} 件の実績解除がこの PC に保存され、プロフィールへの反映を待っています。",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 件の実績解除がこの PC に保存されていますが、Web サイトがまだこのゲームを知らないため、プロフィールには載っていません。",
- "{ready} of {total} ready": "{total} 個中 {ready} 個準備完了"
+ "{ready} of {total} ready": "{total} 個中 {ready} 個準備完了",
+ "Choose another file for {name}, or remove it.": "{name} に別のファイルを選ぶか、外してください。"
 }

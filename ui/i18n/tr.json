@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n} dk önce",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı ve profilinize ulaşmayı bekliyor.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} açılan başarım bu bilgisayarda kayıtlı, ama web sitesi bu oyunu henüz tanımıyor, bu yüzden profilinizde değiller.",
- "{ready} of {total} ready": "{ready} / {total} hazır"
+ "{ready} of {total} ready": "{ready} / {total} hazır",
+ "Choose another file for {name}, or remove it.": "{name} için başka bir dosya seç ya da kaldır."
 }

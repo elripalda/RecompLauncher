@@ -4188,5 +4188,6 @@
  "{n} min ago": "il y a {n} min",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} déblocages sont enregistrés sur ce PC et attendent d'arriver sur votre profil.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} déblocages sont enregistrés sur ce PC, mais le site ne connaît pas encore ce jeu, ils ne sont donc pas sur votre profil.",
- "{ready} of {total} ready": "{ready} sur {total} prêts"
+ "{ready} of {total} ready": "{ready} sur {total} prêts",
+ "Choose another file for {name}, or remove it.": "Choisis un autre fichier pour {name}, ou retire-le."
 }

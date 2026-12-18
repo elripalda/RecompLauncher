@@ -236,7 +236,10 @@ exit 1
 
 `<id>` is the input's id, the rest of the line the reason, in words a player can act on. Easy
 Setup goes back to that row, marks it wrong with your reason (a plain one when you give none),
-keeps every other pick, and lets the player choose again. It works for any input the player picks
+keeps every other pick, and lets the player choose again. The refused file leaves the row: setup
+waits until the player chooses another, or removes it when the input is optional. The row already
+names the refused file (its whole path on hover), so the reason needn't repeat the path; say what
+the file is and which one to choose instead. It works for any input the player picks
 (the copy, a disc, DLC, an update or role `other`), never for a shared key. Without the line, or
 with an id the manifest doesn't have, the failure shows as any other: the step's last lines. A
 step that exits with 0 is set up, whatever it printed.

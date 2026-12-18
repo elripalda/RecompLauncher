@@ -933,12 +933,18 @@ body.light .ss-src.prev{color:#1f5f99}
 /* Remove keeps its place while the row is empty, so the buttons beside it stay put. */
 .ss-row .acts .rm{min-width:34px;width:34px;padding:0}
 .ss-row:not(.on) .rm{visibility:hidden}
+/* A refused file can be removed, so setup can go on without it. */
+.ss-row.bad .rm{visibility:visible}
 /* A project's help line under a row's label, and the file its setup step said is wrong. */
 .ss-row .ss-help{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .ss-bad{font-size:12px;font-weight:600;color:var(--bad);overflow-wrap:anywhere}
 .ss-row.bad .st{border:0;background:rgba(255,122,122,.14);color:var(--bad)}
 .ss-box.bad{border-color:rgba(255,122,122,.45);background:rgba(255,122,122,.06)}
 .ss-box.bad .ss-ic{background:rgba(255,122,122,.16);color:var(--bad)}
+/* A refused file's reason sits under its name, in the box's first row, which grows with it: a long
+   reason, or a path in it with no spaces, wraps anywhere and never runs over the lines around it. */
+.ss-box .k .ss-bad{margin:2px 0 0;line-height:1.35;color:var(--bad)}
+.ss-row .line>span:not(.ss-src):not(.fmts){min-width:0;overflow-wrap:anywhere}
 .ss-opts{display:flex;flex-direction:column;flex:none}
 .ss-opts .su-opt{padding:10px 0}
 .ss-opts .su-opt.off{opacity:.5;cursor:default}
@@ -960,6 +966,9 @@ body.light .ss-src.prev{color:#1f5f99}
 .ss-foot .btn.ghost{visibility:hidden}
 @media(max-width:1060px){.su-in.ss-in{grid-template-columns:1fr;grid-template-rows:180px minmax(0,1fr);height:min(760px,90vh)}.ss-in .su-stage{min-height:0}.ss-in .su-media{width:170px;margin-bottom:30px}.ss-in .su-drop b,.ss-in .su-drop span{display:none}.ss-in .drive{bottom:26px;left:20%;right:20%}.ss-in .ni-disc-summary{bottom:5px;font-size:12px}}
 @media(max-width:600px){.su-r.ss{padding:20px 18px}.ss-box .acts .btn{min-width:0}.ss-row{flex-wrap:wrap}.ss-row .acts{margin-left:38px}}
+/* A short, narrow window (the smallest is 560x400) has no room for the game's art above the steps:
+   it goes, so the box and its reason can be seen. Its buttons choose the file as before. */
+@media(max-width:1060px) and (max-height:560px){.su-in.ss-in{grid-template-rows:minmax(0,1fr)}.ss-in .su-stage{display:none}}
 
 /* ---------- moving in ---------- */
 @keyframes rise{from{opacity:0;transform:translateY(14px)}}

@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n}분 전",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "업적 {n}개가 이 PC에 저장되어 프로필에 올라가기를 기다리고 있습니다.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "업적 {n}개가 이 PC에 저장되어 있지만, 웹사이트가 아직 이 게임을 몰라서 프로필에는 없습니다.",
- "{ready} of {total} ready": "{total}개 중 {ready}개 준비됨"
+ "{ready} of {total} ready": "{total}개 중 {ready}개 준비됨",
+ "Choose another file for {name}, or remove it.": "{name}에 쓸 다른 파일을 고르거나 빼 주세요."
 }

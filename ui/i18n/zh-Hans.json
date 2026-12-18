@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n} 分钟前",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} 项解锁已保存在这台电脑上，正在等待同步到你的个人资料。",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} 项解锁已保存在这台电脑上，但网站还不认识这款游戏，所以它们不在你的个人资料中。",
- "{ready} of {total} ready": "{ready}/{total} 已就绪"
+ "{ready} of {total} ready": "{ready}/{total} 已就绪",
+ "Choose another file for {name}, or remove it.": "为 {name} 选择另一个文件，或将其移除。"
 }

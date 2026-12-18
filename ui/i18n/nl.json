@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n} min. geleden",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} vrijgespeelde prestaties staan op deze pc en wachten om naar je profiel te gaan.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} vrijgespeelde prestaties staan op deze pc, maar de website kent deze game nog niet, dus staan ze niet op je profiel.",
- "{ready} of {total} ready": "{ready} van {total} klaar"
+ "{ready} of {total} ready": "{ready} van {total} klaar",
+ "Choose another file for {name}, or remove it.": "Kies een ander bestand voor {name} of verwijder het."
 }

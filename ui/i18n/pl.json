@@ -4188,5 +4188,6 @@
  "{n} min ago": "{n} min temu|{n} min temu|{n} min temu",
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} odblokowanie jest zapisane na tym komputerze i czeka na przesłanie do twojego profilu.|{n} odblokowania są zapisane na tym komputerze i czekają na przesłanie do twojego profilu.|{n} odblokowań jest zapisanych na tym komputerze i czeka na przesłanie do twojego profilu.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} odblokowanie jest zapisane na tym komputerze, ale strona nie zna jeszcze tej gry, więc nie ma go w twoim profilu.|{n} odblokowania są zapisane na tym komputerze, ale strona nie zna jeszcze tej gry, więc nie ma ich w twoim profilu.|{n} odblokowań jest zapisanych na tym komputerze, ale strona nie zna jeszcze tej gry, więc nie ma ich w twoim profilu.",
- "{ready} of {total} ready": "{ready} z {total} gotowe"
+ "{ready} of {total} ready": "{ready} z {total} gotowe",
+ "Choose another file for {name}, or remove it.": "Wybierz inny plik dla: {name} albo go usuń."
 }

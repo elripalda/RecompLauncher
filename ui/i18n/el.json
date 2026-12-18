@@ -3937,5 +3937,6 @@
  "This is Disc {disc}. This box needs Disc {box}.": "Αυτός είναι ο Δίσκος {disc}. Αυτό το πλαίσιο χρειάζεται τον Δίσκο {box}.",
  "Choose project…": "Διάλεξε project…",
  "{name} is in your Start menu.": "Το {name} είναι στο μενού Έναρξη.",
- "{name} is in your app menu.": "Το {name} είναι στο μενού εφαρμογών σου."
+ "{name} is in your app menu.": "Το {name} είναι στο μενού εφαρμογών σου.",
+ "Choose another file for {name}, or remove it.": "Διάλεξε άλλο αρχείο για {name} ή αφαίρεσέ το."
 }
