@@ -60,6 +60,11 @@ test('once the page scrolls, Back moves into the top strip and sits above it', (
   assert.match(css, /^\.topbar\.solid~#main \.gp-back\.btn\.glass\{top:4px;height:34px;/m);
 });
 
+test('Back still takes the pointer while the rest of the page ignores it during a scroll', () => {
+  assert.match(css, /^#main\.scrolling>\*,#main\.scrolling \.viewport>\.track\{pointer-events:none\}$/m);
+  assert.match(css, /^#main\.scrolling \.gp-back\{pointer-events:auto\}$/m);
+});
+
 test('the strip turns solid as soon as the page scrolls, which is what moves Back', () => {
   assert.match(app, /const s = \$\('#main'\)\.scrollTop > 10; const bar = \$\('\.topbar'\); if \(bar\.classList\.contains\('solid'\) !== s\) bar\.classList\.toggle\('solid', s\);/);
 });
