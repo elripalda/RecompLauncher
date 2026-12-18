@@ -4225,5 +4225,7 @@
  "Operating system": "OS",
  "Processor": "プロセッサー",
  "Graphics card": "グラフィックカード",
- "Memory": "メモリ"
+ "Memory": "メモリ",
+ "{size} free on {drive}": "{drive} の空き容量 {size}",
+ "Not stated by the developer": "開発者の記載なし"
 }

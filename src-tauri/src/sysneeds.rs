@@ -186,9 +186,11 @@ pub struct Requirements {
     pub pc: YourPc,
 }
 
-/// The player's processor, graphics card and memory (usage::PcInfo); empty or None when not known.
+/// The player's system, processor, graphics card and memory (usage::PcInfo); empty or None when not
+/// known. The free space beside Storage is read on its own (install_room), each time it's shown.
 #[derive(Debug, Clone, Serialize, PartialEq, Default)]
 pub struct YourPc {
+    pub os: String,
     pub cpu: String,
     pub gpu: String,
     pub ram_gb: Option<u32>,

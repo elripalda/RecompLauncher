@@ -4225,5 +4225,7 @@
  "Operating system": "ระบบปฏิบัติการ",
  "Processor": "โปรเซสเซอร์",
  "Graphics card": "การ์ดจอ",
- "Memory": "หน่วยความจำ"
+ "Memory": "หน่วยความจำ",
+ "{size} free on {drive}": "ว่าง {size} บน {drive}",
+ "Not stated by the developer": "ผู้พัฒนาไม่ได้ระบุ"
 }

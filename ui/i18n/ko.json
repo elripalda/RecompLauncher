@@ -4225,5 +4225,7 @@
  "Operating system": "운영 체제",
  "Processor": "프로세서",
  "Graphics card": "그래픽 카드",
- "Memory": "메모리"
+ "Memory": "메모리",
+ "{size} free on {drive}": "{drive}에 {size} 남음",
+ "Not stated by the developer": "개발자가 명시하지 않음"
 }

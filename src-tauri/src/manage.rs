@@ -16,6 +16,43 @@ pub fn free_space(p: &Path) -> Option<u64> {
     fs2::available_space(&q).ok()
 }
 
+/// The drive a path is on, the way a player knows it: its letter on Windows ("D:"), its mount point
+/// elsewhere ("/run/media/deck/SD"). Empty when the path has no part that exists.
+pub fn drive_of(p: &Path) -> String {
+    #[cfg(windows)]
+    {
+        use std::path::Component;
+        match p.components().next() {
+            Some(Component::Prefix(pre)) => pre.as_os_str().to_string_lossy().to_string(),
+            _ => String::new(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        mount_point(p).map(|m| m.display().to_string()).unwrap_or_default()
+    }
+}
+
+/// The folder a path's file system is mounted at: going up from the nearest folder that exists
+/// until the next one up is on another device.
+#[cfg(not(windows))]
+fn mount_point(p: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut here = p.to_path_buf();
+    while !here.exists() {
+        here = here.parent()?.to_path_buf();
+    }
+    let dev = fs::metadata(&here).ok()?.dev();
+    while let Some(up) = here.parent() {
+        let same = fs::metadata(up).is_ok_and(|m| m.dev() == dev);
+        if !same {
+            break;
+        }
+        here = up.to_path_buf();
+    }
+    Some(here)
+}
+
 /// Size of everything under a folder.
 pub fn dir_size(p: &Path) -> u64 {
     let mut total = 0;
@@ -367,6 +404,23 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_on_windows_is_its_letter() {
+        assert_eq!(drive_of(Path::new(r"D:\Games\Not There Yet")), "D:");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_drive_elsewhere_is_its_mount_point() {
+        // A folder not made yet is on the drive of the nearest one that is.
+        let d = tmp("drive").join("not there yet");
+        let mount = drive_of(&d);
+        assert!(!mount.is_empty());
+        assert!(d.starts_with(&mount), "{mount}");
+        assert_eq!(drive_of(Path::new("/")), "/");
     }
 
     #[test]

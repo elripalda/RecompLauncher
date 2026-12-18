@@ -4225,5 +4225,7 @@
  "Operating system": "نظام التشغيل",
  "Processor": "المعالج",
  "Graphics card": "بطاقة الرسومات",
- "Memory": "الذاكرة"
+ "Memory": "الذاكرة",
+ "{size} free on {drive}": "{size} متاحة على {drive}",
+ "Not stated by the developer": "لم يذكره المطوّر"
 }

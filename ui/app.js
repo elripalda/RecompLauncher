@@ -2046,19 +2046,39 @@ function sysReqOf(id, redraw) {
   invoke('system_requirements', { id }).catch(() => null).then((r) => { S.sysreq[k] = r || null; redraw(); });
   return null;
 }
+// The free space beside Storage (install_room): on the game's drive once installed, before install
+// on the drive an install would use. Asked for anew each time the card is drawn, so it's never an
+// old figure; the card is drawn again only when the text it shows changes.
+S.sysroom = {};
+const sysRoomBusy = new Set();
+const sysRoomText = (room) => (room && room.free && room.drive ? tf('{size} free on {drive}', { size: fmtB(room.free), drive: room.drive }) : '');
+function sysRoomOf(id, redraw) {
+  if (!sysRoomBusy.has(id)) {
+    sysRoomBusy.add(id);
+    invoke('install_room', { id }).catch(() => null).then((room) => {
+      sysRoomBusy.delete(id);
+      const before = sysRoomText(S.sysroom[id]);
+      S.sysroom[id] = room || null;
+      if (sysRoomText(room) !== before) redraw();
+    });
+  }
+  return S.sysroom[id] || null;
+}
 // The player's own system's table, for the desktop and Big Picture alike. The core sends every
 // system's lines (for whatever shows them all) and names the one for this player's build in
 // `yours`: only that one is shown here, so a player on Windows never sees the lines for a Mac.
 // A row for each key either level gives (ours first, in their order, then the project's own under
-// their names), and a column for each level it gives, plus the player's processor, graphics card
-// and memory when the launcher knows them.
-function sysReqTable(r) {
+// their names), and a column for each level it gives, plus the player's system, processor,
+// graphics card, memory and free space when the launcher knows them. A cell the developer left
+// empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
+function sysReqTable(r, room) {
   const sys = r.systems.find((s) => s.os === r.yours);
   if (!sys) return null;
   const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
   const keys = [...new Set(sys.minimum.concat(sys.recommended).map((l) => l.key))].sort((x, y) => rank(x) - rank(y));
   const pc = r.pc || {};
-  const yours = { cpu: pc.cpu || '', gpu: pc.gpu || '', ram: pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '' };
+  const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
+  const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
   const textOf = (lines, k) => (lines.find((l) => l.key === k) || {}).text || '';
   const cols = [
     { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), on: sys.minimum.length > 0 },
@@ -2070,12 +2090,17 @@ function sysReqTable(r) {
 }
 // The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
 // (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
-// last row's cells are marked so the Your PC column's tint can round off at its foot.
+// last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum".
 function sysReqGrid(tb, cls) {
   if (!tb) return '';
   const youCls = (c) => (c.you ? ' you' : '');
   const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
-  const cell = (v, c, end) => `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}><span>${esc(v)}</span></span>`;
+  const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
+  const cell = (v, c, end) => {
+    if (!v && !c.you) return notStated(end);
+    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}><span>${esc(v)}</span></span>`;
+  };
   const body = tb.rows.map((row, ri) => {
     const end = ri === tb.rows.length - 1 ? ' end' : '';
     return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${row.cells.map((v, i) => cell(v, tb.cols[i], end)).join('')}`;
@@ -2085,9 +2110,10 @@ function sysReqGrid(tb, cls) {
 // The desktop game page's card, above Reviews. Nothing at all for a game that gives nothing for
 // this player's system.
 function sysReqCard(a) {
-  const r = sysReqOf(a.id, () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); });
+  const redraw = () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); };
+  const r = sysReqOf(a.id, redraw);
   if (!r) return '';
-  const tb = sysReqTable(r);
+  const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
   if (!tb && !r.notes) return '';
   const forOs = r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
   const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';

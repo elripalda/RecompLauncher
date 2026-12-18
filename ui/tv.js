@@ -2222,9 +2222,10 @@
   // System requirements, as on the desktop page (sysReqTable in app.js): a block under About with
   // the lines for this player's system only. Nothing for a game that gives nothing for it.
   function tvSysReq(a) {
-    const r = sysReqOf(a.id, () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true));
+    const redraw = () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true);
+    const r = sysReqOf(a.id, redraw);
     if (!r) return '';
-    const tb = sysReqTable(r);
+    const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
     if (!tb && !r.notes) return '';
     const forOs = r.yours ? `<span class="tv-sr-os">${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
     const notes = r.notes ? `<p class="tv-sr-notes" dir="auto">${esc(r.notes)}</p>` : '';

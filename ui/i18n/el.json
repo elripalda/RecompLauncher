@@ -3974,5 +3974,7 @@
  "Operating system": "Λειτουργικό σύστημα",
  "Processor": "Επεξεργαστής",
  "Graphics card": "Κάρτα γραφικών",
- "Memory": "Μνήμη"
+ "Memory": "Μνήμη",
+ "{size} free on {drive}": "{size} ελεύθερα στο {drive}",
+ "Not stated by the developer": "Δεν το αναφέρει ο δημιουργός"
 }

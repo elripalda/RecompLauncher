@@ -3697,6 +3697,7 @@ body.anb-fixed #anbar.anb-phone{padding-right:46px}
 .sr-k{padding-left:0;color:var(--dim);font-size:13px;line-height:1.35}
 .sr-v{font-size:14px;font-weight:600;line-height:1.35;color:var(--ink)}
 .sr-v>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;white-space:pre-line;overflow-wrap:anywhere}
+.sr-v.sr-none{color:var(--dim);font-weight:400;opacity:.65}
 .sr-grid>.you{background:color-mix(in srgb,var(--cyan) 8%,transparent);border-top-color:color-mix(in srgb,var(--cyan) 16%,transparent)}
 .sr-h.you{color:var(--cyan);border-radius:12px 12px 0 0}
 .sr-v.you.end{border-radius:0 0 12px 12px}

@@ -4225,5 +4225,7 @@
  "Operating system": "Besturingssysteem",
  "Processor": "Processor",
  "Graphics card": "Videokaart",
- "Memory": "Geheugen"
+ "Memory": "Geheugen",
+ "{size} free on {drive}": "{size} vrij op {drive}",
+ "Not stated by the developer": "Niet opgegeven door de ontwikkelaar"
 }

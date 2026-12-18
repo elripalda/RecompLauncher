@@ -4225,5 +4225,7 @@
  "Operating system": "Sistem operasi",
  "Processor": "Prosesor",
  "Graphics card": "Kartu grafis",
- "Memory": "Memori"
+ "Memory": "Memori",
+ "{size} free on {drive}": "{size} kosong di {drive}",
+ "Not stated by the developer": "Tidak disebutkan oleh pengembang"
 }

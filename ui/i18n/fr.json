@@ -4225,5 +4225,7 @@
  "Operating system": "Système d'exploitation",
  "Processor": "Processeur",
  "Graphics card": "Carte graphique",
- "Memory": "Mémoire"
+ "Memory": "Mémoire",
+ "{size} free on {drive}": "{size} libres sur {drive}",
+ "Not stated by the developer": "Non précisé par le développeur"
 }

@@ -4225,5 +4225,7 @@
  "Operating system": "作業系統",
  "Processor": "處理器",
  "Graphics card": "顯示卡",
- "Memory": "記憶體"
+ "Memory": "記憶體",
+ "{size} free on {drive}": "{drive} 上可用 {size}",
+ "Not stated by the developer": "開發者未註明"
 }

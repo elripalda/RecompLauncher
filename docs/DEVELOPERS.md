@@ -1010,8 +1010,8 @@ nothing: its Windows version means nothing there.
 #### System requirements: a minimum and a recommended PC
 
 Give a minimum and a recommended PC, and the game's page shows them as **System requirements**,
-before and after install, on the desktop and in Big Picture mode, with the player's own processor,
-graphics card and memory beside them:
+before and after install, on the desktop and in Big Picture mode, with the player's own system,
+processor, graphics card, memory and free space beside them:
 
 ![System requirements on a game's page](images/system-requirements.png)
 
@@ -1031,7 +1031,9 @@ graphics card and memory beside them:
   launcher keeps no list of graphics cards or processors, so name the ones you know work and the
   player compares them with their own. The `version`, `glibc` and `graphics` above are what the
   launcher checks.
-- Copy what your README says. Leave out a line you have nothing to say about. With no `minimum`,
+- Copy what your README says. Leave out a line you have nothing to say about. Where you give
+  a line for one level but not the other, the other shows a dash ("not stated"): the page never
+  guesses it or copies it across. With no `minimum`,
   `recommended` or `notes`, the page has no System requirements at all.
 
 A minimum only:

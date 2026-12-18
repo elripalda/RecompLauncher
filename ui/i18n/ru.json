@@ -4225,5 +4225,7 @@
  "Operating system": "Операционная система",
  "Processor": "Процессор",
  "Graphics card": "Видеокарта",
- "Memory": "Оперативная память"
+ "Memory": "Оперативная память",
+ "{size} free on {drive}": "{size} свободно на {drive}",
+ "Not stated by the developer": "Разработчик не указал"
 }
