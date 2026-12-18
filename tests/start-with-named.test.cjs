@@ -18,7 +18,7 @@ test('picking the program for a game the launcher can\'t place still sees every 
 
 test('the core has the Start With command', () => {
   const lib = fs.readFileSync(path.join(__dirname, '../src-tauri/src/lib.rs'), 'utf8');
-  assert.match(lib, /game_programs, start_with_programs, run_program/);
+  assert.match(lib, /game_programs, start_with_programs, game_root/);
 });
 
 test('a game Easy Setup runs has no Start With', () => {

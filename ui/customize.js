@@ -83,7 +83,7 @@
       <h2>${esc(tf('Customize {name}', { name: a.name }))}</h2>
       <div class="seg cz-tabs" role="tablist">${[{ k: 'name', label: N_('Info') }, ...KINDS].map((x) => `<button type="button" role="tab" data-x="tab" data-k="${x.k}">${esc(t(x.label))}</button>`).join('')}</div>
       <div class="cz-body" id="cz-body"></div>
-      ${group ? `<label class="cz-every"><input type="checkbox" id="cz-every"><span>${esc(tf('Use this for every version of {game}', { game: group.name }))}</span></label>` : ''}
+      ${group ? `<label class="cz-every sw-row"><span>${esc(tf('Use this for every version of {game}', { game: group.name }))}</span><input type="checkbox" class="sw" role="switch" id="cz-every"></label>` : ''}
       <div class="acts grid2"><button type="button" class="btn" data-x="no">${esc(t('Cancel'))}</button><button type="button" class="btn main" data-x="save">${esc(t('Save'))}</button></div>`, onClick, t('Customize'));
     const box = $('.modal', m);
     box.classList.add('cz');

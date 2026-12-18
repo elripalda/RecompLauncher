@@ -161,10 +161,16 @@ test('the last step says what Set Up starts, in the developer\'s words', () => {
   assert.match(html, /<span>Builds into<\/span><b>\/home\/p\/Games\/Hop<\/b>/);
 });
 
-test('shared keys are their own group and say they are kept once', () => {
+test('keys are their own group; only a shared key says it is kept once', () => {
   const c = context();
-  const su = { needs: 'x', kind: '', inputs: [{ id: 'base', label: 'Your game', role: 'game', file: true, active: true, path: '/g.nsp' }, { id: 'prod', label: 'prod.keys', role: 'key', shared: 'switch.prod-keys', file: true, active: true, path: 'kept' }], prepare_options: [] };
-  const html = c.stepsView('g', su, {}, { name: 'R' });
+  const base = { id: 'base', label: 'Your game', role: 'game', file: true, active: true, path: '/g.nsp' };
+  const prod = { id: 'prod', label: 'prod.keys', role: 'key', file: true, extensions: ['keys'], active: true, path: '/me/prod.keys' };
+  const own = c.stepsView('g', { needs: 'x', kind: '', inputs: [base, prod], prepare_options: [] }, {}, { name: 'R' });
+  assert.match(own, /<p class="ss-cap">Keys<\/p>/);
+  assert.match(own, /class="ss-box on"/, 'the copy keeps its big box beside a key row');
+  assert.doesNotMatch(own, /ss-src shared/);
+  const common = { id: 'common', label: 'common.key', role: 'key', shared: 'wiiu.common-key', file: true, active: true, path: 'kept' };
+  const html = c.stepsView('g', { needs: 'x', kind: '', inputs: [base, common], prepare_options: [] }, {}, { name: 'R' });
   assert.match(html, /<p class="ss-cap">Keys <i>/);
   assert.match(html, /<span class="ss-src shared">Already on this PC<\/span>/);
 });

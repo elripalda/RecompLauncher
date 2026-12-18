@@ -27,7 +27,7 @@ function ctx(S) {
     httpsOnly: (u) => (/^https:\/\/\S+$/i.test(String(u || '')) ? String(u) : '')
   });
   vm.runInContext(line('const HOME_ROWS') + line('const HOME_GO') + line('const homeClosed') + line('const HOME_ICONS = {').replace('{', '{};'), c);
-  vm.runInContext(line('const homeIcon') + line('const HOME_TR_BASE') + '\n' + line('const sponsOff'), c);
+  vm.runInContext(line('const homeIcon') + line('const HOME_TR_BASE') + '\n' + line('const sponsLocalOff') + line('const sponsAccountOff') + line('const sponsOff'), c);
   vm.runInContext(fn('homePlan') + fn('homeLayout') + fn('homeBoxShows') + fn('homeWord') + fn('homeBoxAct') + fn('homeBox') + fn('homeBanner'), c);
   return c;
 }

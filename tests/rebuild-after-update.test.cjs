@@ -169,6 +169,6 @@ test('the switch is per game, in its Manage tab, and Settings has none', () => {
   assert.match(app, /data-act="rebuild-up" data-id="\$\{esc\(id\)\}"/);
   assert.match(app, /aria-checked="\$\{!!inst\.rebuild_after_update\}"/);
   assert.doesNotMatch(app, /sw\('rebuild_after_update'/);
-  assert.match(app, /else if \(S\.easy\.has\(id\) && wasInstalled\) afterUpdate\(id, name\);/);
+  assert.match(app, /if \(S\.easy\.has\(id\) && wasInstalled\) afterUpdate\(id, name\);/);
   assert.doesNotMatch(app, /build-now|buildNow/);
 });

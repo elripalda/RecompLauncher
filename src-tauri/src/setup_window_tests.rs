@@ -31,6 +31,7 @@ impl Fixture {
             overlay_open: AtomicBool::new(false),
             looked: Mutex::default(),
             headless: AtomicBool::new(false),
+            saving: Default::default(),
         })
     }
 
@@ -81,45 +82,6 @@ fn picks_waiting_in_one_game_never_show_in_another() {
     pend("sw-one", "game", Some(PathBuf::from("/games/other.nup")));
     assert_eq!(with_pending("sw-two", f.game("sw-one")).setup_inputs["game"], PathBuf::from("/games/hopper.nup"));
     clear_pending("sw-one");
-}
-
-/// A game that ships its own setup (HopperSetup.exe beside it), set up and playable, whose last
-/// output asked for that setup again.
-fn own_setup_game(f: &Fixture, id: &str) -> Installed {
-    let dir = f.0.dir.join(id);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("hopper.exe"), b"x").unwrap();
-    std::fs::write(dir.join("HopperSetup.exe"), b"x").unwrap();
-    let g = Installed {
-        id: id.into(),
-        name: "Hopper".into(),
-        path: dir,
-        exe: Some(PathBuf::from("hopper.exe")),
-        exe_rules: install::EXE_RULES,
-        setup: Some(PathBuf::from("HopperSetup.exe")),
-        setup_done: true,
-        setup_checked: true,
-        ..Default::default()
-    };
-    f.0.lib.lock().unwrap().installed.insert(id.into(), g.clone());
-    let out = game_output_path(&f.0.dir, id);
-    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
-    std::fs::write(&out, "Run HopperSetup.exe first.\n").unwrap();
-    g
-}
-
-#[test]
-fn a_games_own_setup_asked_for_again_is_never_written_down() {
-    let f = Fixture::new("os-asked");
-    let g = own_setup_game(&f, "os-asked-game");
-    // A shortcut or the page asking leaves it for Play: asked again, as often as they look.
-    assert!(own_setup::pending(&f.0, "os-asked-game", &g).is_some());
-    assert!(own_setup::pending(&f.0, "os-asked-game", &g).is_some());
-    // Play runs it, once for what the game said.
-    assert!(own_setup::pending_for_play(&f.0, "os-asked-game", &g).is_some());
-    // Closed before it finished: nothing was recorded, so the version that played plays again.
-    assert!(f.game("os-asked-game").setup_done);
-    assert!(own_setup::pending_for_play(&f.0, "os-asked-game", &g).is_none());
 }
 
 /// A game built from the player's copy (its manifest in its folder), set up on release v2.
@@ -200,9 +162,151 @@ fn a_games_file_copy_keeps_its_recomp_busy() {
 }
 
 #[test]
+fn a_recomps_setup_run_keeps_its_games_mods_waiting() {
+    SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert("mods-cogbox".into(), 1);
+    let busy = mods_setup_busy("mods-cogbox--gow1", "mods-cogbox");
+    SETUP_RUN.lock().unwrap().as_mut().unwrap().remove("mods-cogbox");
+    assert!(busy);
+}
+
+#[test]
 fn a_games_setup_run_leaves_other_recomps_free() {
     SETUP_RUN.lock().unwrap().get_or_insert_with(HashMap::new).insert("free-cogbox2--gow1".into(), 1);
     let busy = setup_busy("free-cogbox");
     SETUP_RUN.lock().unwrap().as_mut().unwrap().remove("free-cogbox2--gow1");
     assert!(!busy);
+}
+
+/// A window opened again while setup runs: each finished step keeps the last line it said, and
+/// the running step's progress lines don't land on the ones before it.
+#[test]
+fn finished_steps_keep_their_own_last_line() {
+    let ev = |step: &str, text: &str| SetupEv { step: step.into(), text: text.into(), ..Default::default() };
+    let mut lines = StepLines::default();
+    assert!(lines.note(&ev("read", "")).is_empty());
+    assert!(lines.note(&ev("verify", "")).is_empty());
+    assert!(lines.note(&ev("verify", "Checked: matches USA")).is_empty());
+    let said = lines.note(&ev("extras", "Translating the game code: main (1 of 4)"));
+    assert_eq!(said.get("verify").map(String::as_str), Some("Checked: matches USA"));
+    // The read step said nothing of its own: the window names the copy for it.
+    assert!(!said.contains_key("read"));
+    assert!(!said.contains_key("extras"));
+    lines.note(&ev("extras", "Translating the game code: main (4 of 4)"));
+    let said = lines.note(&ev("setup", ""));
+    assert_eq!(said.get("extras").map(String::as_str), Some("Translating the game code: main (4 of 4)"));
+    assert_eq!(said.get("verify").map(String::as_str), Some("Checked: matches USA"));
+}
+
+/// A line of its own for each test: the launcher's (BUILDS) is shared by every setup.
+fn new_line() -> &'static BuildLine {
+    Box::leak(Box::new(BuildLine(Mutex::new(std::collections::VecDeque::new()))))
+}
+
+/// How long a test waits for a setup's thread to get to its wait: far longer than it ever takes.
+const REACHED: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// A setup started while another builds waits, says it waits, and runs once that one ends.
+#[test]
+fn a_setup_started_during_another_build_waits_then_runs() {
+    let line = new_line();
+    let building = line.join(1);
+    let (said_tx, said) = std::sync::mpsc::channel();
+    let ran = Arc::new(AtomicBool::new(false));
+    let r = ran.clone();
+    let second = std::thread::spawn(move || {
+        let turn = line.join(2);
+        let got = turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| false);
+        r.store(got, Ordering::SeqCst);
+    });
+    said.recv_timeout(REACHED).expect("said it waits");
+    assert!(!ran.load(Ordering::SeqCst), "didn't run beside the build");
+    drop(building);
+    second.join().unwrap();
+    assert!(ran.load(Ordering::SeqCst), "ran after the build ended");
+}
+
+/// The first setup in line doesn't wait, and doesn't say it waits.
+#[test]
+fn a_setup_with_nothing_before_it_runs_at_once() {
+    let line = new_line();
+    let turn = line.join(1);
+    let waited = AtomicBool::new(false);
+    assert!(turn.wait_turn(&|| waited.store(true, Ordering::SeqCst), &|| false));
+    assert!(!waited.load(Ordering::SeqCst));
+}
+
+/// Two setups started while a build runs go one after the other, in the order they were started.
+#[test]
+fn two_setups_run_one_after_the_other() {
+    let line = new_line();
+    let building = line.join(1);
+    let order = Arc::new(Mutex::new(Vec::new()));
+    let busy = Arc::new(AtomicBool::new(false));
+    let side_by_side = Arc::new(AtomicBool::new(false));
+    let (said_tx, said) = std::sync::mpsc::channel();
+    // Joined here, in order, as setup_run does before it starts the setup's thread.
+    let turns = vec![line.join(2), line.join(3)];
+    let mut threads = vec![];
+    for turn in turns {
+        let (order, busy, side_by_side, said_tx) = (order.clone(), busy.clone(), side_by_side.clone(), said_tx.clone());
+        threads.push(std::thread::spawn(move || {
+            assert!(turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| false));
+            if busy.swap(true, Ordering::SeqCst) {
+                side_by_side.store(true, Ordering::SeqCst);
+            }
+            order.lock().unwrap().push(turn.run);
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            busy.store(false, Ordering::SeqCst);
+        }));
+    }
+    said.recv_timeout(REACHED).expect("the first one waits");
+    said.recv_timeout(REACHED).expect("the second one waits");
+    assert!(order.lock().unwrap().is_empty(), "both wait for the build");
+    drop(building);
+    for t in threads {
+        t.join().unwrap();
+    }
+    assert_eq!(*order.lock().unwrap(), vec![2, 3]);
+    assert!(!side_by_side.load(Ordering::SeqCst));
+}
+
+/// Stopping a setup that waits takes it out of the line: it never runs, and the one behind it moves up.
+#[test]
+fn cancelling_a_waiting_setup_takes_it_out_of_the_line() {
+    let line = new_line();
+    let building = line.join(1);
+    let stop = Arc::new(AtomicBool::new(false));
+    let s = stop.clone();
+    let (said_tx, said) = std::sync::mpsc::channel();
+    let waiting = std::thread::spawn(move || {
+        let turn = line.join(2);
+        turn.wait_turn(&|| said_tx.send(()).unwrap(), &|| s.load(Ordering::SeqCst))
+    });
+    said.recv_timeout(REACHED).expect("it waits before it's stopped");
+    stop.store(true, Ordering::SeqCst);
+    assert!(!waiting.join().unwrap(), "a stopped setup doesn't get its turn");
+    assert_eq!(*line.0.lock().unwrap(), vec![1]);
+    let next = line.join(3);
+    drop(building);
+    assert!(next.wait_turn(&|| {}, &|| false));
+}
+
+/// A setup marks the release it started on as set up.
+#[test]
+fn a_setup_marks_the_release_it_started_on() {
+    assert_eq!(release_set_up("v2", "v2"), Ok("v2".to_string()));
+}
+
+/// An update that put another release in during setup (one already downloading when it started):
+/// the new release isn't marked set up, and the player is told to set it up again.
+#[test]
+fn a_release_put_in_during_setup_isnt_marked_set_up() {
+    let got = release_set_up("v3", "v2");
+    assert_eq!(got, Err("The game was updated during setup. Set it up again.".to_string()));
+}
+
+/// The same release spelled another way meanwhile is still the one it set up.
+#[test]
+fn a_release_spelled_another_way_is_still_the_one_set_up() {
+    assert_eq!(release_set_up("v1.0.0", "1.0.0"), Ok("v1.0.0".to_string()));
 }

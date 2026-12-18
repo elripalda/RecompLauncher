@@ -41,8 +41,26 @@ test('a phone uses only its Android save places, and keeps its cloud copies apar
   const spots = cloud.match(/pub fn spots_of\([^]*?\n}\n/)[0];
   assert.match(spots, /if cfg!\(target_os = "android"\) \{[^}]*catalog_saves\(&entry, true\)/);
   for (const a of ['save-put', 'save-get']) assert.match(cloud, new RegExp(`"${a}"\\), \\("game", &cloud_id\\(`), a);
-  assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(id\)\)/);
-  assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&id\)/);
+  assert.match(cloud, /\("a", "saves"\), \("game", &cloud_id\(&app\.state::<App>\(\), id\)\)/);
+  assert.match(cloud, /"save-delete", json!\(\{"game": cloud_id\(&app\.state::<App>\(\), &id\)/);
+});
+
+test('a game whose phone and PC builds share saves uses one cloud name on both', () => {
+  const id = cloud.match(/fn cloud_id\(st: &App, id: &str\) -> String \{[^]*?\n}\n/)[0];
+  assert.match(id, /shared = android && catalog::app\(&crate::cached_catalog\(st\), id\)\.is_some_and\(\|e\| shares_saves\(e, has_door\)\)/);
+  assert.match(id, /cloud_id_for\(id, android && !shared\)/);
+  const shares = cloud.match(/fn shares_saves\(entry: &Value, has_door: bool\) -> bool \{[^]*?\n}\n/)[0];
+  assert.match(shares, /if !catalog_saves\(entry, true\)\.is_empty\(\) \{\r?\n        return says\(android_side\(entry\)\);/);
+  assert.match(shares, /has_door && /);
+});
+
+test("a developer's recomplauncher.json can name the Android save places, and the listing's own win", () => {
+  const side = cloud.match(/fn android_side\(entry: &Value\) -> &Value \{[^]*?\n}\n/)[0];
+  assert.match(side, /if has\(entry\) \{\r?\n        return entry;/);
+  assert.match(side, /entry\.get\("launcher"\)/);
+  assert.match(cloud, /string_list\(android_side\(entry\), "android_saves"\)/);
+  const saves = read('src-tauri/src/saves.rs');
+  assert.match(saves, /\} else if made_elsewhere\(&man\.spots, cfg!\(target_os = "android"\)\) \{[^]*?return Err\(/);
 });
 
 test('without All files access the game still plays, with a word on why', () => {
@@ -54,7 +72,9 @@ test('the phone has a Saves tab with restore and a way to allow access', () => {
   assert.match(phone, /saves: N_\('Saves'\)/);
   assert.match(phone, /TABS_FIRST = \[[^\]]*'saves'/);
   assert.match(phone, /saves: viewSaves/);
-  for (const c of ['android_files_access', 'android_ask_files_access', 'saves_backup', 'saves_info', 'saves_restore']) assert.match(phone, new RegExp(`invoke\\('${c}'`), c);
+  for (const c of ['android_files_access', 'android_ask_files_access', 'saves_backup', 'saves_info']) assert.match(phone, new RegExp(`invoke\\('${c}'`), c);
+  // Restore goes through account.js restoreSave, which says a failed restore in a window.
+  assert.match(phone, /await restoreSave\(id, /);
 });
 
 test("a tap in the phone layout doesn't also run the desktop's action of the same name", () => {

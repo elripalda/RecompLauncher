@@ -9,7 +9,7 @@ const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async )?function ${name}\\([^]*?^${indent}}`, 'm'))[0];
 
 function settingsContext(os, on) {
-  return vm.createContext({
+  return vm.createContext({ sponsAccountOff: () => false,
     S: {
       os, settings: { close_to_tray: on }, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab: 'general', view: 'settings',
@@ -20,7 +20,7 @@ function settingsContext(os, on) {
     SET_SECTIONS: [['general', 'General']], SET_ICONS: {},
     okMark: () => '', portableRow: () => '', geRow: () => '', igOn: () => false,
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English', clockSelect: () => '', clockRow: () => '', hideNameItem: () => '', setClock: () => {}, window: { monitorPicked: () => null, monitorName: () => '' },
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English', clockSelect: () => '', clockRow: () => '', hideNameItem: () => '', setClock: () => {}, window: { monitorPicked: () => null, monitorName: () => '' },
     svg: () => '', hints: () => '', HEART: '',
   });
 }
@@ -51,7 +51,7 @@ test('the background toggle saves both choices through the existing settings com
   c.invoke = async (command, args) => saved.push({ command, on: args.settings.close_to_tray });
   c.render = () => {};
   c.fail = (error) => { throw error; };
-  vm.runInContext('let settingsSaving = Promise.resolve();' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
   const toggle = { dataset: { act: 'toggle', k: 'close_to_tray' } };
   await c.act(toggle);
   await c.act(toggle);

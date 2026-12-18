@@ -50,7 +50,7 @@ test('a version picked in Big Picture is installed by name, the newest too', () 
 
 test('a picked nightly says it goes back to the store version', () => {
   const c = context();
-  vm.runInContext(fn('pinnedCard'), c);
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
   const card = c.pinnedCard('longshot', { tag: 'nightly-680' }, nightlies, 'v3.0.0');
   assert.match(card, /Go Back to v3\.0\.0/);
   assert.match(card, /data-act="version" data-tag="v3\.0\.0"/);
@@ -58,10 +58,47 @@ test('a picked nightly says it goes back to the store version', () => {
 
 test('a picked older version goes to the newest', () => {
   const c = context();
-  vm.runInContext(fn('pinnedCard'), c);
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
   const card = c.pinnedCard('mkw', { tag: 'v0.1.10' }, [{ tag_name: 'v0.1.12' }, { tag_name: 'v0.1.10' }], 'v0.1.12');
   assert.match(card, /Go to the newest/);
   assert.match(card, /data-tag="v0\.1\.12"/);
+});
+
+// Bloodborne PC played as its Linux build: the store's version (windows-v1.9.8.6) is Windows
+// only, the Linux beta is a pre-release, and windows-v1.9.8.4 and windows-v1.9.8.2 carry a Linux
+// AppImage too. update_info said which have a build for it.
+const bloodborne = [
+  { tag_name: 'windows-v1.9.8.6' },
+  { tag_name: 'linux-beta.1', prerelease: true },
+  { tag_name: 'windows-v1.9.8.4' },
+  { tag_name: 'windows-v1.9.8.2' },
+];
+function linuxBuildCard(tag, builds) {
+  const c = context();
+  c.S.updInfo = { bb: { builds } };
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
+  return c.pinnedCard('bb', { tag }, bloodborne, 'windows-v1.9.8.6');
+}
+
+test('Go to the newest skips a store version with no build for the installed one', () => {
+  const card = linuxBuildCard('windows-v1.9.8.2', ['linux-beta.1', 'windows-v1.9.8.4', 'windows-v1.9.8.2']);
+  assert.match(card, /data-tag="windows-v1\.9\.8\.4"/);
+});
+
+test('no card when the version picked is the newest with a build for the installed one', () => {
+  assert.equal(linuxBuildCard('windows-v1.9.8.4', ['linux-beta.1', 'windows-v1.9.8.4', 'windows-v1.9.8.2']), '');
+});
+
+test('Go to the newest leaves out a pre-release for a game not on one', () => {
+  assert.equal(linuxBuildCard('windows-v1.9.8.2', ['linux-beta.1', 'windows-v1.9.8.2']), '');
+});
+
+test('Go to the newest can go to a newer pre-release for a game on one', () => {
+  const c = context();
+  c.S.updInfo = { bb: { builds: ['linux-beta.2', 'linux-beta.1'] } };
+  vm.runInContext(fn('pinnedCard') + '\n' + fn('newestForBuild'), c);
+  const list = [{ tag_name: 'windows-v1.9.8.6' }, { tag_name: 'linux-beta.2', prerelease: true }, { tag_name: 'linux-beta.1', prerelease: true }];
+  assert.match(c.pinnedCard('bb', { tag: 'linux-beta.1' }, list, 'windows-v1.9.8.6'), /data-tag="linux-beta\.2"/);
 });
 
 // pickBuild's own install, through Big Picture's picker (which calls back with the file).

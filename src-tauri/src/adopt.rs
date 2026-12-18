@@ -621,13 +621,6 @@ pub async fn adopt_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
     let p = PathBuf::from(&path);
     let os = crate::assets::os_now();
     let mut out = vec![];
-    // Games in the Library waiting for the program their own installer built (it put the game in a
-    // folder the launcher didn't know): found in the folder picked, they're connected to it.
-    let look = if p.is_dir() { p.clone() } else { p.parent().map(Path::to_path_buf).unwrap_or_default() };
-    for (id, folder, exe) in crate::own_setup::attach_built(&st, &look) {
-        let name = st.lib.lock().unwrap().installed.get(&id).map(|g| g.name.clone()).unwrap_or_default();
-        out.push(Found { id, name, path: folder, exe: exe.file_name().map(PathBuf::from), tag: String::new(), from: "linked".into(), have: true, ..Default::default() });
-    }
     let other = if is_library(&p) { Some(p.clone()) } else { p.parent().filter(|d| is_library(d)).map(Path::to_path_buf) };
     if let Some(root) = other {
         out.extend(from_library(&cat, &root, os).into_iter().filter(|f| !f.missing));
@@ -688,10 +681,7 @@ pub async fn adopt_pick(st: State<'_, App>, path: String) -> Res<Vec<Found>> {
         return Err(Error::Msg("That isn't there.".into()));
     }
     let have: Vec<Installed> = st.lib.lock().unwrap().installed.values().cloned().collect();
-    let linked: Vec<PathBuf> = out.iter().filter(|f| f.from == "linked").map(|f| f.path.clone()).collect();
     mark(&mut out, &have);
-    // Connected just now: shown as in the Library, once.
-    out.retain(|f| f.from == "linked" || !linked.contains(&f.path));
     Ok(out)
 }
 
@@ -718,10 +708,14 @@ pub fn check_folder(dir: &Path, entry: &Value, names: &[String], os: &str) -> (P
         if !theirs.is_empty() && !repo.is_empty() && name_of(&theirs) != name_of(repo) {
             continue;
         }
-        if let Some(start) = crate::profile::find(root, repo, entry).and_then(|p| p.start) {
+        if let Some(start) = crate::profile::find(root, "", entry, os).and_then(|p| p.start) {
+            // The one Play starts: of a release for every system (Game.exe and game.sh), the one
+            // for this system, so a native build isn't taken for a Windows one through Proton.
             // On a Mac the program can be an app (start.program names "Game.app").
-            let present = |p: &String| root.join(p).is_file() || is_app(&root.join(p));
-            if let Some(prog) = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string()).find(present) {
+            let present = |p: &PathBuf| p.is_file() || is_app(p);
+            let listed = start.program.iter().map(|p| p.trim_start_matches("{install}/").to_string());
+            let found: Vec<(String, PathBuf)> = listed.map(|p| (p.clone(), root.join(p))).filter(|(_, path)| present(path)).collect();
+            if let Some((prog, _)) = crate::profile::made_for_build(found, os == "windows") {
                 return (root.clone(), Some(PathBuf::from(prog)), true);
             }
             // A profile written for Windows and Linux names no Mac program: the Mac build is
@@ -934,8 +928,6 @@ pub(crate) fn move_listing_in(st: &App, cat: &Value, from: &str, to: &str) -> Re
         next.size = k.size;
         next.verified = k.verified;
         next.files = k.files.clone();
-        next.setup = k.setup.clone();
-        next.setup_done = k.setup_done;
         next.cloud = k.cloud;
     }
     {
@@ -943,7 +935,7 @@ pub(crate) fn move_listing_in(st: &App, cat: &Value, from: &str, to: &str) -> Re
         if let Some(x) = l.installed.get_mut(&to) {
             *x = next.clone();
         }
-        l.save(&st.dir)?;
+        st.save_held(&l)?;
     }
     crate::trail::note(format!("Moved {from} to its new listing {to}{}", if same { "" } else { " (its new release installs next)" }));
     Ok(serde_json::json!({ "id": to, "reinstall": !same, "game": next }))
@@ -969,8 +961,6 @@ fn associated_game(g: &Installed, id: &str, entry: Option<&Value>) -> Installed 
     // These describe files supplied by the previous project's release. Treat the files as
     // the player's own until an explicit installation supplies a new manifest.
     next.files.clear();
-    next.setup = None;
-    next.setup_done = false;
     next.setup_checked = true;
     // Remote saves belong to the old project. Keep local backups, and ask before using the
     // new project's cloud saves instead of silently uploading to a different namespace.
@@ -1017,8 +1007,11 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     let next = associated_game(&g, &new, entry);
     // Library ids also key this PC's save notes and looks. Rename them before committing the
     // library; reject collisions, and roll back if moving data or saving the library fails.
-    // The save copies move after (see below).
-    let copies = (crate::saves::dir_of(&st.dir, old, &g), crate::saves::dir_of(&st.dir, &new, &next));
+    // The save copies and the backups kept by id (a game outside the libraries) move after (see below).
+    let copies = [
+        (crate::saves::dir_of(&st.dir, old, &g), crate::saves::dir_of(&st.dir, &new, &next)),
+        (crate::backups_dir(&st.dir, &g), crate::backups_dir(&st.dir, &next)),
+    ];
     let mut dirs = vec![
         (st.dir.join("saves").join(old), st.dir.join("saves").join(&new)),
         (st.dir.join("looks").join(old), st.dir.join("looks").join(&new)),
@@ -1049,7 +1042,7 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     l.move_shortcut_records(old, &new);
     l.seen_versions.remove(old);
     crate::rename_id(&mut l.settings.ui, old, &new);
-    if let Err(err) = l.save(&st.dir) {
+    if let Err(err) = st.save_held(&l) {
         *l = before;
         for (from, to) in moved.iter().rev() { let _ = std::fs::rename(to, from); }
         return Err(err.into());
@@ -1059,10 +1052,9 @@ pub(crate) fn change_project(st: &App, old: &str, project: &str, cat: &Value) ->
     // checked before its original goes, and they join any copies already there; ones that can't
     // move stay where they were, where nothing is lost.
     drop(l);
-    if copies.0 != copies.1 {
-        if let Err(err) = crate::saves::move_copies(std::slice::from_ref(&copies)) {
-            crate::trail::note(format!("{new}: its save copies stayed in {} ({err})", copies.0.display()));
-        }
+    let pairs: Vec<(PathBuf, PathBuf)> = copies.into_iter().filter(|(from, to)| from != to).collect();
+    if let Err(err) = crate::saves::move_copies(&pairs) {
+        crate::trail::note(format!("{new}: its save copies and backups stayed where they were ({err})"));
     }
     Ok(next)
 }
@@ -1232,12 +1224,27 @@ mod tests {
         let prof = d.join("prof");
         std::fs::create_dir_all(prof.join("bin")).unwrap();
         std::fs::write(prof.join("bin/game.exe"), b"MZ").unwrap();
-        let entry2 = json!({ "id": "x", "boot": { "start": { "program": ["bin/game.exe"] } } });
-        let has_start = crate::profile::find(&prof, "", &entry2).and_then(|p| p.start).is_some();
+        let entry2 = json!({ "id": "x", "tag": "v1", "launcher_from": "release", "launcher": { "format": 1, "start": { "program": ["bin/game.exe"] } } });
+        let has_start = crate::profile::find(&prof, "", &entry2, os).and_then(|p| p.start).is_some();
         if has_start {
             let (_, exe, fits) = check_folder(&prof, &entry2, &["Other".to_string()], os);
             assert!(fits && exe == Some(PathBuf::from("bin/game.exe")));
         }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_release_for_every_system_is_brought_in_by_its_program_for_this_one() {
+        let d = std::env::temp_dir().join(format!("rl-adopt-every-system-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join("recomplauncher.json"), r#"{"format":1,"start":{"program":["Game.exe","game.sh"]}}"#).unwrap();
+        std::fs::write(d.join("Game.exe"), b"MZ").unwrap();
+        std::fs::write(d.join("game.sh"), b"#!/bin/sh\n").unwrap();
+        let entry = json!({ "id": "x" });
+        let names = ["Game".to_string()];
+        assert_eq!(check_folder(&d, &entry, &names, "linux").1, Some(PathBuf::from("game.sh")));
+        assert_eq!(check_folder(&d, &entry, &names, "windows").1, Some(PathBuf::from("Game.exe")));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -26,6 +26,8 @@ rustPlatform.buildRustPackage {
   src = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
+      # The build settings every build needs (aws-lc starting on first use, #1055).
+      ../../.cargo
       ../../src-tauri
       ../../ui
     ];

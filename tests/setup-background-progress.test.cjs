@@ -3,13 +3,14 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { setupReads } = require('./steps-context.cjs');
 
 const appSrc = fs.readFileSync(path.join(__dirname, '../ui/app.js'), 'utf8');
 const tvSrc = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
 
 test('status returns settingup when setupJobs has an active setup', () => {
   const c = vm.createContext({
-    S: { running: new Set(), uninstalling: new Set(), settingUp: new Set(), setupJobs: { 'test-game': { step: 'verify', pct: 0.5 } }, jobs: {}, library: {} },
+    S: { running: new Set(), uninstalling: new Set(), setupJobs: { 'test-game': { step: 'verify', pct: 0.5 } }, jobs: {}, library: {} },
     parentId: (id) => id.split('@')[0],
     forOS: () => true,
   });
@@ -22,7 +23,7 @@ test('status returns settingup when setupJobs has an active setup', () => {
 // The game page's main buttons while a setup runs, with the real status, actions and setupProg.
 function actionsWhile(ev) {
   const c = vm.createContext({
-    S: { running: new Set(), uninstalling: new Set(), settingUp: new Set(), setupJobs: { 'test-game': ev }, jobs: {}, library: {} },
+    S: { running: new Set(), uninstalling: new Set(), setupJobs: { 'test-game': ev }, jobs: {}, library: {} },
     parentId: (id) => id.split('@')[0],
     t: (s) => s,
     esc: String,
@@ -87,7 +88,7 @@ test('onSetupFinished auto-adds to library and sets setup_ok', async () => {
   });
   c.window = c;
   const fnOnFinished = appSrc.match(/async function onSetupFinished\(id, watching\) \{[^]*?\n\}/)[0];
-  vm.runInContext(fnOnFinished, c);
+  vm.runInContext(`${fnOnFinished}\n${setupReads()}`, c);
 
   await c.onSetupFinished('test-game');
   assert.ok(savedUi);
@@ -100,7 +101,7 @@ test('onSetupFinished auto-adds to library and sets setup_ok', async () => {
 // Big Picture's main button and Home's words for it while a setup runs, with the real helpers.
 function tvWhile(ev) {
   const c = vm.createContext({
-    S: { running: new Set(), uninstalling: new Set(), settingUp: new Set(), setupJobs: { 'test-game': ev }, jobs: {}, library: {} },
+    S: { running: new Set(), uninstalling: new Set(), setupJobs: { 'test-game': ev }, jobs: {}, library: {} },
     parentId: (id) => id.split('@')[0],
     t: (s) => s,
     esc: String,
@@ -125,4 +126,10 @@ test("Big Picture's button says Building the game and the build step's %", () =>
 test("before its build step, Big Picture's button has no %", () => {
   const c = tvWhile({ step: 'verify', pct: 0.42, extras: true });
   assert.equal(c.mainWords({ id: 'test-game' }), 'Building the game');
+});
+
+test('a setup waiting for the build before it says so on the game page, with a cross that cancels it', () => {
+  const html = actionsWhile({ step: 'queued', extras: true });
+  assert.match(html, /<div class="track busy"><i style="width:0%"><\/i><\/div><div class="lbl"><span>Waiting for the build before it<\/span><span><\/span>/);
+  assert.match(html, /data-act="setup-cancel"/);
 });

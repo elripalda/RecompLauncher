@@ -13,17 +13,12 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 test('cards show only Easy Setup and the versions count', () => {
   const poster = fn(app, 'poster');
   assert.doesNotMatch(poster, /deckb|stb|greatOnDeck|STATE_NAME/);
-  const tvPoster = tv.match(/  function poster\(a, key, sub, rank\) \{[^]*?\n  \}/)[0];
+  const tvPoster = tv.match(/  function poster\(a, key, sub, rank, move, wide\) \{[^]*?\n  \}/)[0];
   assert.doesNotMatch(tvPoster, /deckb|stb|greatOnDeck|STATE_NAME/);
-  assert.match(tvPoster, /turnkey\(a\) \? `<span class="tv-easyb\$\{vers \? ' ico' : ''\}"/);
+  assert.match(tvPoster, /easyTag\(a\) \? `<span class="tv-easyb\$\{vers \? ' ico' : ''\}"/);
   // The game page keeps the project's state and Great on Deck.
-  assert.match(app, /const chips = \[quiet \? '' : sp, inst && setUpByYou\(id\) \? setUpByYouPill\(id\) : turnkey\(a\)/);
+  assert.match(app, /const chips = \[quiet \? '' : sp, inst && setUpByYou\(id\) \? setUpByYouPill\(id\) : easyTag\(a\)/);
   assert.match(tv, /\$\{deckChip\}\$\{stChip\}/);
-});
-
-test("the recommended version says why, in one line", () => {
-  assert.match(fn(app, 'verRow'), /rec && g\.why \? `<small class="v-why" title="\$\{esc\(g\.why\)\}">/);
-  assert.match(tv, /v\.id === g\.pick \? \(g\.why \? `\$\{t\('Recommended'\)\}: \$\{g\.why\}` : t\('Recommended'\)\)/);
 });
 
 test('the score follows the release out now once 3 of its players said, like an app store', () => {

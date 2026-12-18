@@ -4,14 +4,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const app = read('ui/app.js'), tv = read('ui/tv.js'), more = read('ui/more.js'), adopt = read('ui/adopt.js');
-const rust = read('src-tauri/src/lib.rs'), catalog = read('src-tauri/src/catalog.rs'), own = read('src-tauri/src/own_setup.rs');
+const rust = read('src-tauri/src/lib.rs'), catalog = read('src-tauri/src/catalog.rs');
 const fn = (src, name) => src.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 
 test('the window opens without waiting long for the scans of the player\'s copies', () => {
   const start = app.slice(app.indexOf('(async function start()'));
   assert.match(start, /const scans = Promise\.all\(\[loadOwned\(\), loadEasy\(true\)\]\);/);
   assert.match(start, /await Promise\.race\(\[scans, new Promise\(\(ok\) => setTimeout\(ok, 400\)\)\]\);/);
-  assert.match(start, /if \(!scanned\) scans\.finally\(\(\) => render\(\)\);/);
+  assert.match(start, /if \(!scanned\) scans\.finally\(\(\) => startDraw\(\)\);/);
   assert.doesNotMatch(start, /await Promise\.all\(\[loadOwned\(\), loadEasy\(true\)\]\)/);
   // Each disc image is read once per scan, the list on disk once per change, and the project
   // files once per launch.
@@ -72,14 +72,33 @@ test('Free Up Space: on the Your Copy card when the game plays without the copy,
   assert.match(read('src-tauri/src/files.rs'), /FOF_WANTNUKEWARNING/);
 });
 
+// The question Free Up Space asks, for a game whose setup step does or doesn't keep what it needs.
+async function freeUpSpaceAsks(kept) {
+  let said = '';
+  const make = new Function('S', 'ask', 't', 'tf', 'esc', `const binName = () => 'Trash'; ${fn(app, 'freeUpSpace')}; return freeUpSpace;`);
+  const S = { setup: { g: { kept, spare: { path: '/home/me/Game.iso' } } } };
+  const ask = async (_title, html) => { said = html; return null; };
+  await make(S, ask, (x) => x, (x, o) => x.replace(/\{(\w+)\}/g, (_, k) => o[k]), (x) => x)('g');
+  return said;
+}
+
+test('Free Up Space says updates build from what the game kept when its setup step keeps it', async () => {
+  const html = await freeUpSpaceAsks(true);
+  assert.match(html, /Updates build it again from what the game kept\. Setting it up again from the start asks for your copy again\./);
+  assert.doesNotMatch(html, /or an update that builds it again/);
+});
+
+test('Free Up Space says an update asks for the copy again when nothing was kept', async () => {
+  const html = await freeUpSpaceAsks(false);
+  assert.match(html, /Setting the game up again, or an update that builds it again, asks for your copy again\./);
+});
+
 test('there is no Move Build: the build is the launcher\'s own, in the folder the manifest names', () => {
   assert.doesNotMatch(app, /move-build|moveBuild|move_build/);
   assert.doesNotMatch(rust, /fn move_build|build_at/);
 });
 
-test('a setup the game asks for runs, and a setup step that stops says what it said', () => {
-  // (Only Play answers it: a shortcut or the page asking doesn't use up the game's request.)
-  assert.match(own, /if g\.setup_done && asked_for_setup\(st, id, &g, play\) \{/);
+test('a setup step that stops says what it said', () => {
   assert.match(rust, /format!\("Its setup step stopped with code \{code\}\."\);/);
   assert.match(rust, /format!\("\{head\}\\n\{said\}"\)/);
   assert.match(read('src-tauri/src/nup.rs'), /fn wrong_folder\(dir: &Path\) -> String/);

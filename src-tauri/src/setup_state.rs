@@ -99,6 +99,22 @@ fn set_up_on_this_release(f: &Facts) -> bool {
     brought_built || (!f.set_up.is_empty() && f.set_up == g.tag)
 }
 
+/// The release a game counts as set up on after an update put a new one in its folder (`p` is the
+/// new release's profile). What it was, except for a build brought in with the game by another
+/// launcher, which counts as set up on whatever release is installed: that build belongs to the
+/// release it came with, so the new release builds again, as every new release does.
+pub fn set_up_after_update(prev: &Installed, p: Option<&Profile>) -> String {
+    let built_here = p.is_some_and(|p| p.build_done(&prev.path) == Some(true));
+    let brought_built = prev.files_in_place && prev.set_up.is_empty() && built_here;
+    if !brought_built {
+        return prev.set_up.clone();
+    }
+    if prev.tag.is_empty() {
+        return crate::SET_UP_BEFORE.to_string();
+    }
+    prev.tag.clone()
+}
+
 pub fn of(f: &Facts) -> Status {
     let (p, g) = (f.profile, f.game);
     if f.own_program {
@@ -109,11 +125,11 @@ pub fn of(f: &Facts) -> Status {
         return ready("skipped");
     }
     let main = p.main_input().map(|i| i.id.as_str());
-    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none()).collect();
-    // Settings only (the game finds its copy itself): only the files the manifest names as inputs,
-    // and a copy only its own setup takes, are asked for.
+    let missing: Vec<&Row> = f.rows.iter().filter(|r| r.active && !r.optional && !r.runtime && r.path.is_none() && !r.included).collect();
+    // Settings only (the game finds its copy itself): only the files the manifest names as inputs
+    // are asked for.
     if p.start.is_none() {
-        let asked = |r: &&&Row| p.inputs.iter().any(|i| i.id == r.id && (!i.lifted || i.for_setup));
+        let asked = |r: &&&Row| p.inputs.iter().any(|i| i.id == r.id && !i.lifted);
         return match missing.iter().find(asked) {
             Some(r) if Some(r.id.as_str()) == main => needs("copy", r.label.clone()),
             Some(r) => needs("files", r.label.clone()),
@@ -133,7 +149,7 @@ pub fn of(f: &Facts) -> Status {
         }
         let is_main = Some(r.id.as_str()) == main;
         // The copy's gone, and its setup step kept what it needs: built again from that.
-        if is_main && (changed || !finished) && builds_from_kept(p, g) {
+        if is_main && (changed || !finished) && builds_from_kept(p, g, f.set_up) {
             return if changed { needs_after_update("rebuild", "kept") } else { needs("rebuild", "kept") };
         }
         return needs(if is_main { "copy" } else { "files" }, r.label.clone());
@@ -161,9 +177,12 @@ pub fn of(f: &Facts) -> Status {
 }
 
 /// Its setup step can run again without the copy (`prepare.keeps_copy`): what the step kept is
-/// still there, and starting it doesn't take the copy either.
-pub fn builds_from_kept(p: &Profile, g: &Installed) -> bool {
-    !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
+/// still there, and starting it doesn't take the copy either. Only for a game with a setup mark
+/// (`mark`, as Play reads it: a game of several its own, else the release's; an edition its own
+/// only): the step keeps one folder for the whole release, so for a game never set up it holds
+/// another game's files. A release set up as a whole marks every game, so each builds again.
+pub fn builds_from_kept(p: &Profile, g: &Installed, mark: &str) -> bool {
+    !mark.is_empty() && !p.start_uses_game() && p.kept_from_copy(&g.path).is_some()
 }
 
 #[cfg(test)]
@@ -335,6 +354,26 @@ mod tests {
     }
 
     #[test]
+    fn a_build_brought_in_with_the_game_is_built_again_after_an_update() {
+        let d = dir("brought-update");
+        let mut g = set_up(&d);
+        g.setup_inputs.clear();
+        g.set_up.clear();
+        g.files_in_place = true;
+        let p = profile(serde_json::json!({
+            "game": { "kind": "folder", "label": "Your copy" },
+            "prepare": { "program": ["Builder.exe"], "done": ["{install}/Hookshot/image.bin"] },
+            "start": { "program": ["Hookshot/bin/hookshot"] }
+        }));
+        fs::write(d.join("Hookshot").join("image.bin"), b"built").unwrap();
+        // The record an update writes for the next release, with the old build still in the folder.
+        let updated = Installed { tag: "v3".into(), set_up: set_up_after_update(&g, Some(&p)), ..g.clone() };
+        // The new release builds again, from the player's copy, which it asks for.
+        assert_eq!(status(&p, &updated), needs("copy", "Your copy"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_game_without_a_setup_step_is_ready_once_its_copy_is_picked() {
         let d = dir("no-step");
         let mut g = set_up(&d);
@@ -398,15 +437,20 @@ mod tests {
     }
 
     #[test]
-    fn a_settings_only_profile_asks_only_for_a_copy_its_own_setup_takes() {
-        let d = dir("settings-only");
-        let mut g = set_up(&d);
-        g.setup_inputs.clear();
-        let p = profile(serde_json::json!({ "game": { "kind": "folder", "label": "Your copy" } }));
+    fn a_required_update_the_nup_holds_is_not_asked_for() {
+        let d = dir("update-in-nup");
+        let g = set_up(&d);
+        let p = profile(serde_json::json!({
+            "inputs": [
+                { "id": "game", "label": "Your .nup", "formats": [{ "type": "file", "extensions": ["nup"] }] },
+                { "id": "update", "label": "The update", "role": "update", "formats": [{ "type": "file", "extensions": ["nsp"] }] }
+            ],
+            "start": { "program": ["game.exe"], "args": ["{game}", "{input:update}"] }
+        }));
+        assert_eq!(status(&p, &g), needs("files", "The update"));
+        let base = 0x0100_f430_08c4_4000u64;
+        fs::write(d.join("game.nup"), crate::nup::tests::titles(&[(base, 0), (base, 65536)])).unwrap();
         assert_eq!(status(&p, &g), ready("ready"));
-        let mut p = p;
-        p.inputs[0].for_setup = true;
-        assert_eq!(status(&p, &g), needs("copy", "Your copy"));
         let _ = fs::remove_dir_all(&d);
     }
 
@@ -465,6 +509,76 @@ mod tests {
         g.tag = "v3".into();
         fs::remove_dir_all(d.join("Hookshot")).unwrap();
         assert_eq!(status(&keeps_copy(), &g), needs("copy", "Your copy"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A release of separate games whose step keeps the copy, and keeps it in one folder for all of
+    /// them: game A was set up (its copy deleted since), game B never was. B asks for its own copy;
+    /// built from what A's setup kept, it would be A.
+    #[test]
+    fn a_game_of_several_never_set_up_asks_for_its_copy_not_what_anothers_setup_kept() {
+        let d = dir("kept-several");
+        let mut g = built_copy_gone(&d);
+        // A's own setup marks A only (setup_run for one game), not the release.
+        g.set_up.clear();
+        g.games.entry("ga".into()).or_default().set_up = "v2".into();
+        let p = keeps_copy();
+        // Its mark as Play reads it: its own, else the release's.
+        let answer = |g: &Installed, sub: &str| {
+            let rows = crate::inputs::rows(&p, g, &g.path).unwrap();
+            of(&Facts { profile: &p, game: g, rows: &rows, set_up: crate::mark_of(g, Some(sub)), cut: false, own_program: false, skipped: false })
+        };
+        // Its build half gone: A builds again from what it kept, B asks for its copy.
+        fs::remove_file(d.join("Hookshot").join("hookshot")).unwrap();
+        fs::write(d.join("Hookshot").join(".hookshot_exefs"), b"kept").unwrap();
+        assert_eq!(answer(&g, "ga"), needs("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("copy", "Your copy"));
+        // A new release: the same.
+        g.tag = "v3".into();
+        assert_eq!(answer(&g, "ga"), needs_after_update("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("copy", "Your copy"));
+        assert!(builds_from_kept(&p, &g, crate::mark_of(&g, Some("ga"))) && !builds_from_kept(&p, &g, crate::mark_of(&g, Some("gb"))));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// The same release set up as a whole (one setup for every game, or from before games had
+    /// marks of their own): only the release's mark. Every game builds again from what it kept.
+    #[test]
+    fn a_release_of_several_set_up_as_a_whole_builds_every_game_again_from_what_it_kept() {
+        let d = dir("kept-whole");
+        let mut g = built_copy_gone(&d);
+        g.set_up = "v2".into();
+        g.games.clear();
+        let p = keeps_copy();
+        let answer = |g: &Installed, sub: &str| {
+            let rows = crate::inputs::rows(&p, g, &g.path).unwrap();
+            of(&Facts { profile: &p, game: g, rows: &rows, set_up: crate::mark_of(g, Some(sub)), cut: false, own_program: false, skipped: false })
+        };
+        fs::remove_file(d.join("Hookshot").join("hookshot")).unwrap();
+        fs::write(d.join("Hookshot").join(".hookshot_exefs"), b"kept").unwrap();
+        assert_eq!(answer(&g, "ga"), needs("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs("rebuild", "kept"));
+        g.tag = "v3".into();
+        assert_eq!(answer(&g, "ga"), needs_after_update("rebuild", "kept"));
+        assert_eq!(answer(&g, "gb"), needs_after_update("rebuild", "kept"));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// `folders.game` as a list: the first entry whose `if` exists is the build folder, as for
+    /// every other list, else the one without `if`.
+    fn keeps_copy_in_a_listed_folder() -> Profile {
+        let mut p = keeps_copy();
+        let listed = serde_json::json!([{ "path": "{install}/Other", "if": "{install}/Other/marker" }, { "path": "{install}/Hookshot" }]);
+        p.folders.insert("game".into(), serde_json::from_value(listed).unwrap());
+        p
+    }
+
+    #[test]
+    fn a_new_release_that_kept_the_copy_finds_it_in_the_listed_folder_that_applies() {
+        let d = dir("kept-listed");
+        let mut g = built_copy_gone(&d);
+        g.tag = "v3".into();
+        assert_eq!(status(&keeps_copy_in_a_listed_folder(), &g), needs_after_update("rebuild", "kept"));
         let _ = fs::remove_dir_all(&d);
     }
 

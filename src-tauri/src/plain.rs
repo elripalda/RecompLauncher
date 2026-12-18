@@ -5,6 +5,8 @@
 //! AppImage can be deleted after, and a folder needs no FUSE, no mount and no sandbox exception.
 //! Also the check that a library folder's drive can hold a Linux game at all.
 
+use crate::assets::Asset;
+use crate::catalog::Release;
 use crate::library::{folder_name, now, Installed};
 use crate::{install, swap, trail, App, Error};
 use serde::Serialize;
@@ -13,8 +15,8 @@ use std::path::{Path, PathBuf};
 /// What to tell the player when a library folder's drive can't hold a Linux game.
 pub const BAD_DRIVE: &str = "Your library folder is on a drive Linux games can't play from: it's formatted for Windows (exFAT, NTFS or FAT), or set up so programs can't run from it. Games there lose their run permission and their links. Pick a library folder on a Linux drive, like your home folder, in Settings → Games and folders.";
 
-/// Kinds of drive that can't keep a program's run permission or a link (fuseblk is how NTFS-3G
-/// and exFAT-FUSE show up).
+/// Kinds of drive that often can't keep a program's run permission or a link, so they're tried
+/// before a game goes there (fuseblk is how NTFS-3G and exFAT-FUSE show up).
 const WINDOWS_DRIVES: [&str; 7] = ["exfat", "vfat", "msdos", "fat", "ntfs", "ntfs3", "fuseblk"];
 
 /// Why the drive `dir` is on can't hold a Linux game, for the trail; None when it can, or when it
@@ -23,10 +25,41 @@ pub fn drive_problem(dir: &Path) -> Option<String> {
     let info = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
     let at = nearest_existing(dir)?;
     let (kind, noexec) = mount_of(&info, &at)?;
-    if WINDOWS_DRIVES.contains(&kind.as_str()) {
-        return Some(format!("it's on a {kind} drive"));
+    if noexec {
+        return Some("its drive is mounted noexec".to_string());
     }
-    noexec.then(|| "its drive is mounted noexec".to_string())
+    if !WINDOWS_DRIVES.contains(&kind.as_str()) {
+        return None;
+    }
+    // A Windows-formatted drive mounted to keep permissions (ntfs3, or NTFS-3G with
+    // `permissions`) plays Linux games fine, so the drive is tried rather than judged by its kind.
+    if keeps_programs(&at) {
+        return None;
+    }
+    Some(format!("it's on a {kind} drive that can't keep a run permission or a link"))
+}
+
+/// Whether a program made in `dir` keeps its run permission and a link to it can be made there:
+/// tried with two throwaway files, removed after. Each try has names of its own, so two installs
+/// or updates checking one library at once don't remove each other's files.
+fn keeps_programs(dir: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static TRIES: AtomicU64 = AtomicU64::new(0);
+    let name = format!(".recomplauncher-drive-test-{}-{}", std::process::id(), TRIES.fetch_add(1, Ordering::Relaxed));
+    let file = dir.join(&name);
+    let link = dir.join(format!("{name}-link"));
+    let tried = || -> std::io::Result<bool> {
+        std::fs::write(&file, b"#!/bin/sh\n")?;
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755))?;
+        let runs = std::fs::metadata(&file)?.permissions().mode() & 0o100 != 0;
+        std::os::unix::fs::symlink(&name, &link)?;
+        Ok(runs && std::fs::read_link(&link)? == Path::new(&name))
+    };
+    let kept = tried().unwrap_or(false);
+    let _ = std::fs::remove_file(&link);
+    let _ = std::fs::remove_file(&file);
+    kept
 }
 
 /// Err with `BAD_DRIVE` when a game can't play from `dir`'s drive.
@@ -173,6 +206,7 @@ pub fn bring_in(st: &App, id: &str, image: &Path) -> Result<Brought, Error> {
     next.unpacked = !players_folder;
     next.from_appimage = image_key(image);
     next.updated_at = now();
+    as_native(st, &g, &mut next, image);
     // A game the player added before this version is named after its folder (Downloads, say):
     // the name its desktop file gives, now that it's unpacked.
     if next.local && next.name == g.path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default() {
@@ -182,10 +216,6 @@ pub fn bring_in(st: &App, id: &str, image: &Path) -> Result<Brought, Error> {
     }
     let target = if in_place { g.path.clone() } else { new_folder(&default_lib, &next) };
     next.path = target.clone();
-    // A setup that was the AppImage is nothing to run anymore.
-    if next.setup.as_deref().is_some_and(|s| g.path.join(s) == image) {
-        next.setup = None;
-    }
     if in_place {
         put_in_place(st, &g, next, image, &staged, &staging)?;
     } else {
@@ -221,7 +251,8 @@ fn put_in_place(st: &App, g: &Installed, next: Installed, image: &Path, staged: 
     }
     // What the game's record says it has (an older launcher's release, or what an earlier unpack put
     // there) may be set aside where the unpacked files need its place; nothing else of the folder.
-    let placed = swap::put_in_place(&target, &staged.root, &staged.files, &g.sha256, &dropped, &g.files);
+    // The marker carries the record as it's saved, so swap::recover can tell the swap finished.
+    let placed = swap::put_in_place(&target, &staged.root, &staged.files, &next.sha256, &dropped, &g.files);
     let _ = std::fs::remove_dir_all(staging);
     let update = placed?;
     // The new files count once the saved library has them (see swap::recover).
@@ -233,6 +264,56 @@ fn put_in_place(st: &App, g: &Installed, next: Installed, image: &Path, staged: 
         }
     }
     Ok(())
+}
+
+/// The record of a game that plays from an unpacked AppImage. An AppImage is a Linux build, so a
+/// game installed as a Windows build through Proton plays natively from now on: left as it was, its
+/// updates and versions list would still look for Windows builds, and call every Linux release
+/// "No build for your system". The record names the release the AppImage came from when the list
+/// on disk has it, so updates go on from there.
+fn as_native(st: &App, g: &Installed, next: &mut Installed, image: &Path) {
+    next.proton = false;
+    let size = std::fs::metadata(image).map(|m| m.len()).unwrap_or(0);
+    if let Some((tag, asset)) = release_with(&st.dir, &g.repo, size) {
+        name_release(next, &tag, &asset.name, asset.size);
+        return;
+    }
+    // No release on disk has it: a Windows build's release says nothing true about these files.
+    if g.proton {
+        let name = image.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        name_release(next, "", &name, size);
+    }
+}
+
+/// The release on disk with an AppImage of exactly `size` bytes, and that file. The name on the
+/// player's disk may have changed (another letter case, a browser's " (1)"); its size doesn't.
+fn release_with(dir: &Path, repo: &str, size: u64) -> Option<(String, Asset)> {
+    if size == 0 {
+        return None;
+    }
+    let list = crate::catalog::releases_on_disk(dir, repo)?.data;
+    let rels: Vec<Release> = serde_json::from_value(list).ok()?;
+    rels.into_iter().filter(|r| !r.draft).find_map(|r| {
+        let asset = r.assets.into_iter().find(|a| is_image_sized(a, size))?;
+        Some((r.tag_name, asset))
+    })
+}
+
+fn is_image_sized(a: &Asset, size: u64) -> bool {
+    a.size == size && a.name.to_ascii_lowercase().ends_with(".appimage")
+}
+
+/// The record says it's `tag`'s `asset`. What it said of the files it had before (their checksum,
+/// checked or not) is for another file, unless it's that same release's.
+fn name_release(next: &mut Installed, tag: &str, asset: &str, size: u64) {
+    if crate::same_tag(&next.tag, tag) && next.asset == asset {
+        return;
+    }
+    next.tag = tag.to_string();
+    next.asset = asset.to_string();
+    next.size = size;
+    next.sha256.clear();
+    next.verified = false;
 }
 
 fn save(st: &App, id: &str, next: Installed) -> Result<(), Error> {
@@ -304,6 +385,43 @@ mod tests {
         assert_eq!(unescape("/run/media/me/SD\\040Card"), PathBuf::from("/run/media/me/SD Card"));
         assert_eq!(unescape("/a\\134b"), PathBuf::from("/a\\b"));
         assert_eq!(unescape("/plain\\0"), PathBuf::from("/plain\\0"));
+    }
+
+    #[test]
+    fn a_drive_that_keeps_programs_and_links_passes_and_is_left_clean() {
+        let d = std::env::temp_dir().join(format!("rl-plain-drive-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        assert!(keeps_programs(&d));
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_checks_at_once_in_one_folder_both_pass_and_leave_it_clean() {
+        let d = std::env::temp_dir().join(format!("rl-plain-drive-twice-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        for _ in 0..50 {
+            let start = std::sync::Barrier::new(2);
+            let check = || {
+                start.wait();
+                keeps_programs(&d)
+            };
+            let (a, b) = std::thread::scope(|s| {
+                let a = s.spawn(check);
+                let b = s.spawn(check);
+                (a.join().unwrap(), b.join().unwrap())
+            });
+            assert!(a && b);
+            assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0);
+        }
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_folder_that_cant_be_written_doesnt_pass() {
+        assert!(!keeps_programs(Path::new("/nonexistent-rl-drive-test")));
     }
 
     #[test]
@@ -386,6 +504,108 @@ mod tests {
         assert!(!image.exists());
         assert_eq!(std::fs::read(d.join("lib/game/settings.ini")).unwrap(), b"player's");
         assert!(!d.join("lib/game").join(swap::FOLDER).exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// A game installed as its Windows build through Proton, with a Linux AppImage put in its
+    /// folder as the program it starts (Game Executable).
+    fn proton_game(d: &Path, lib: &mut crate::Library, image: &Path) {
+        put_image(image);
+        let g = Installed {
+            id: "game".into(),
+            name: "Game".into(),
+            repo: "dev/game".into(),
+            path: d.join("lib/game"),
+            exe: Some(image.to_path_buf()),
+            tag: "windows-v1".into(),
+            asset: "Game-Windows.zip".into(),
+            sha256: "win".into(),
+            verified: true,
+            proton: true,
+            ..Default::default()
+        };
+        lib.installed.insert(g.id.clone(), g);
+    }
+
+    /// The project's release list on disk: `tag`, with a Linux AppImage of `size` bytes.
+    fn releases_on_disk(d: &Path, tag: &str, size: u64) {
+        let asset = serde_json::json!({ "name": "Game-Linux-x86_64.AppImage", "size": size, "browser_download_url": "https://example.com/g" });
+        let list = serde_json::json!([{ "tag_name": tag, "assets": [asset] }]);
+        std::fs::create_dir_all(d.join("cache/releases")).unwrap();
+        std::fs::write(d.join("cache/releases/dev__game.json"), list.to_string()).unwrap();
+    }
+
+    #[test]
+    fn a_windows_build_brought_in_as_an_appimage_plays_natively() {
+        let (d, mut lib) = place("proton-native");
+        let image = d.join("lib/game/Game-Linux-x86_64.appimage");
+        proton_game(&d, &mut lib, &image);
+        let st = crate::tests::app_in(&d, lib);
+
+        bring_in(&st, "game", &image).unwrap();
+
+        assert!(!st.lib.lock().unwrap().installed["game"].proton);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_appimage_brought_in_is_the_release_with_a_file_its_size() {
+        let (d, mut lib) = place("proton-release");
+        // Renamed on the player's disk: another letter case than the release's file.
+        let image = d.join("lib/game/Game-Linux-x86_64.appimage");
+        proton_game(&d, &mut lib, &image);
+        let size = std::fs::metadata(&image).unwrap().len();
+        releases_on_disk(&d, "linux-beta.1", size);
+        let st = crate::tests::app_in(&d, lib);
+
+        bring_in(&st, "game", &image).unwrap();
+
+        let g = st.lib.lock().unwrap().installed["game"].clone();
+        assert_eq!(g.tag, "linux-beta.1");
+        assert_eq!(g.asset, "Game-Linux-x86_64.AppImage");
+        assert!(g.sha256.is_empty() && !g.verified, "the Windows build's checksum isn't this file's");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_appimage_no_release_has_drops_the_windows_builds_release() {
+        let (d, mut lib) = place("proton-unknown");
+        let image = d.join("lib/game/Game-Linux-x86_64.appimage");
+        proton_game(&d, &mut lib, &image);
+        releases_on_disk(&d, "linux-beta.1", 1);
+        let st = crate::tests::app_in(&d, lib);
+
+        bring_in(&st, "game", &image).unwrap();
+
+        let g = st.lib.lock().unwrap().installed["game"].clone();
+        assert_eq!(g.tag, "");
+        assert_eq!(g.asset, "Game-Linux-x86_64.appimage");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_appimage_of_the_release_installed_keeps_its_checksum() {
+        let (d, mut lib) = place("same-release");
+        let image = d.join("lib/game/Game-Linux-x86_64.AppImage");
+        put_image(&image);
+        let size = std::fs::metadata(&image).unwrap().len();
+        releases_on_disk(&d, "v1", size);
+        let g = Installed {
+            id: "game".into(),
+            repo: "dev/game".into(),
+            path: d.join("lib/game"),
+            exe: Some("Game-Linux-x86_64.AppImage".into()),
+            tag: "v1".into(),
+            asset: "Game-Linux-x86_64.AppImage".into(),
+            sha256: "abc".into(),
+            ..Default::default()
+        };
+        lib.installed.insert(g.id.clone(), g);
+        let st = crate::tests::app_in(&d, lib);
+
+        bring_in(&st, "game", &image).unwrap();
+
+        assert_eq!(st.lib.lock().unwrap().installed["game"].sha256, "abc");
         let _ = std::fs::remove_dir_all(&d);
     }
 

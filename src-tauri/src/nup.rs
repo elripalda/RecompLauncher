@@ -168,6 +168,45 @@ fn wrong_folder(dir: &Path) -> String {
     "That folder doesn't have exefs/main. Pick your game package (.nup), or the folder from your dump that has exefs and romfs in it.".into()
 }
 
+
+/// What a `.nup` holds besides its base game, from its title table alone: whether it carries the
+/// game's update (and that update's version number) and how many of the game's DLC titles.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Contents {
+    pub base: u64,
+    /// The update's version number as the table has it (a Switch title version, e.g. 393216).
+    pub update: Option<u32>,
+    pub dlc: usize,
+}
+
+/// The titles of a `.nup` package, None when it isn't one or its table can't be read.
+pub fn contents_of_package(path: &Path) -> Option<Contents> {
+    let mut f = std::fs::File::open(path).ok()?;
+    contents_in(&mut f)
+}
+
+/// The base game is the program title (low 12 bits clear) with the lowest version. Its update is
+/// the same id at a higher version (how real packages store it) or the id with 0x800 (an update's
+/// own id). DLC are the add-on ids: the base id plus 0x1000, numbered from 1.
+fn contents_in<R: Read + Seek>(r: &mut R) -> Option<Contents> {
+    let head = at(r, 0, 0xb0)?;
+    if &head[..4] != b"NUP\x01" || &head[0x80..0x84] != b"TOC\x01" {
+        return None;
+    }
+    let nt = u32le(&head, 0x84) as usize;
+    if nt == 0 || nt > 64 {
+        return None;
+    }
+    let table = at(r, 0xb0, nt * 0x40)?;
+    let titles: Vec<(u64, u32)> = (0..nt).map(|i| (u64le(&table, i * 0x40), u32le(&table, i * 0x40 + 20))).collect();
+    let (base, base_version) = titles.iter().filter(|(id, _)| id & 0xfff == 0).min_by_key(|(_, v)| *v).copied()?;
+    let is_update = |id: u64, v: u32| (id == base && v > base_version) || id == base | 0x800;
+    let update = titles.iter().filter(|(id, v)| is_update(*id, *v)).map(|(_, v)| *v).max();
+    let addons = base + 0x1000;
+    let dlc = titles.iter().filter(|(id, _)| id & !0xfff == addons && id & 0xfff != 0).count();
+    Some(Contents { base, update, dlc })
+}
+
 /// Whether a build ID (hex) is the one wanted: the wanted ID may be a prefix (8 hex digits is
 /// what a recomp usually states). Err when the wanted ID isn't hex of at least 8 digits.
 pub fn matches(have: &str, want: &str) -> Result<bool, String> {
@@ -272,6 +311,64 @@ pub(crate) mod tests {
 
     fn read(bytes: &[u8]) -> Result<String, String> {
         build_id_in(&mut Cursor::new(bytes), bytes.len() as u64)
+    }
+
+
+    /// Just the header and title table of a package: (title id, version) per title.
+    pub(crate) fn titles(list: &[(u64, u32)]) -> Vec<u8> {
+        let mut out = vec![0u8; 0xb0 + 0x40 * list.len()];
+        out[..4].copy_from_slice(b"NUP\x01");
+        out[0x80..0x84].copy_from_slice(b"TOC\x01");
+        out[0x84..0x88].copy_from_slice(&(list.len() as u32).to_le_bytes());
+        for (i, (id, version)) in list.iter().enumerate() {
+            let o = 0xb0 + 0x40 * i;
+            out[o..o + 8].copy_from_slice(&id.to_le_bytes());
+            out[o + 20..o + 24].copy_from_slice(&version.to_le_bytes());
+        }
+        out
+    }
+
+    fn contents(bytes: &[u8]) -> Option<Contents> {
+        contents_in(&mut Cursor::new(bytes))
+    }
+
+    const BASE: u64 = 0x0100_f430_08c4_4000;
+
+    #[test]
+    fn a_base_only_package_holds_no_update_or_dlc() {
+        assert_eq!(contents(&titles(&[(BASE, 0)])), Some(Contents { base: BASE, update: None, dlc: 0 }));
+    }
+
+    #[test]
+    fn an_update_under_the_base_id_is_found_with_its_version() {
+        // How real packages store it: the update keeps the base game's id, at a higher version.
+        let c = contents(&titles(&[(BASE, 0), (BASE, 393216)])).unwrap();
+        assert_eq!((c.base, c.update, c.dlc), (BASE, Some(393216), 0));
+    }
+
+    #[test]
+    fn an_update_under_its_own_id_is_found_too() {
+        let c = contents(&titles(&[(BASE, 0), (BASE | 0x800, 131072)])).unwrap();
+        assert_eq!(c.update, Some(131072));
+    }
+
+    #[test]
+    fn base_update_and_dlc_are_all_found() {
+        let c = contents(&titles(&[(BASE, 0), (BASE, 393216), (BASE + 0x1002, 0)])).unwrap();
+        assert_eq!((c.base, c.update, c.dlc), (BASE, Some(393216), 1));
+    }
+
+    #[test]
+    fn another_games_titles_are_not_its_update_or_dlc() {
+        let other = 0x0100_0000_0000_2000u64;
+        let c = contents(&titles(&[(BASE, 0), (other | 0x800, 65536), (other + 0x1001, 0)])).unwrap();
+        assert_eq!((c.update, c.dlc), (None, 0));
+    }
+
+    #[test]
+    fn what_is_not_a_package_holds_nothing() {
+        assert_eq!(contents(b"not a package"), None);
+        assert_eq!(contents(&titles(&[])), None);
     }
 
     #[test]

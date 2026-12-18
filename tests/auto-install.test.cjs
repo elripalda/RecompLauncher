@@ -10,11 +10,12 @@ const fn = (src, name, indent = '') => src.match(new RegExp(`^${indent}(?:async 
 const autoInstallSrc = app.match(/^const autoInstall = .*$/m)[0];
 // The Updates page also draws Update All Games Automatically.
 const autoUpdateAllSrc = app.match(/^const autoUpdateAll = .*$/m)[0];
+const modsAutoAllSrc = app.match(/^const modsAutoAll = .*$/m)[0];
 // The part of the download-finished handler that decides what opens next.
-const doneHandler = app.slice(app.indexOf("T.event.listen('install'"), app.indexOf("T.event.listen('game'"));
+const doneHandler = app.slice(app.indexOf("onInstall(({ payload: p })"), app.indexOf("T.event.listen('game'"));
 
 function settingsContext(settings, setTab = 'updates') {
-  const c = vm.createContext({
+  const c = vm.createContext({ sponsAccountOff: () => false,
     S: {
       os: 'windows', settings, libs: [], library: {}, owned: {},
       ids: { usage: 'usage-id', stats: 'stats-id' }, setTab, view: 'settings',
@@ -25,12 +26,12 @@ function settingsContext(settings, setTab = 'updates') {
     SET_SECTIONS: [['updates', 'Updates']], SET_ICONS: {}, DL_LIMITS: [0],
     okMark: () => '', portableRow: () => '', geRow: () => '', networkGroup: () => '', selfUpdatesGroup: () => '',
     backdrop: () => '', bar: () => '', region: (s) => s, pageHead: (s) => s,
-    homePinned: () => false, ownedGames: () => [], bgMode: () => '', langName: () => 'English',
+    homePinned: () => false, ownedGames: () => [], bgMode: () => '', ownBg: () => '', langName: () => 'English',
     svg: () => '', hints: () => '', HEART: '', setClock: () => {},
   });
   c.window = c;
   c.clockRow = () => ''; c.hideNameItem = () => ''; c.monitorPicked = () => ''; c.monitorName = () => '';
-  vm.runInContext(autoInstallSrc + '\n' + autoUpdateAllSrc, c);
+  vm.runInContext(autoInstallSrc + '\n' + autoUpdateAllSrc + '\n' + modsAutoAllSrc, c);
   return c;
 }
 
@@ -60,7 +61,7 @@ test('the desktop switch turns an unset Auto-Install off, then on again', async 
   c.invoke = async (command, args) => saved.push({ command, on: args.settings.auto_install });
   c.render = () => {};
   c.fail = (error) => { throw error; };
-  vm.runInContext('let settingsSaving = Promise.resolve();' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
+  vm.runInContext('let settingsSaving = Promise.resolve(); const renewSupport = () => {};' + fn(app, 'applyEasySkip') + fn(app, 'saveSettings') + fn(app, 'act'), c);
   const toggle = { dataset: { act: 'toggle', k: 'auto_install' } };
   await c.act(toggle);
   await c.act(toggle);
@@ -74,13 +75,8 @@ test('Big Picture treats an unset Auto-Install as on', () => {
   assert.match(tv, /k === 'auto_install' \? S\.settings\[k\] !== false/);
 });
 
-test('a finished installer download opens its installer only with Auto-Install on', () => {
-  assert.match(doneHandler, /const auto = autoInstall\(\);/);
-  assert.match(doneHandler, /if \(isInstallerApp\(byId\(id\)\)\) \{ if \(auto && !busy/);
-});
-
 test('a finished Easy Setup download opens its setup only with Auto-Install on', () => {
-  assert.match(doneHandler, /su\.needs && su\.status && !su\.status\.ready && !auto\) toast\(tf\('\{name\} is installed\. Set it up from its page\.'/);
+  assert.match(doneHandler, /su\.needs && su\.status && !su\.status\.ready && \(!auto \|\| busy\(\)\)\) toast\(tf\('\{name\} is installed\. Set it up from its page\.'/);
 });
 
 test('Easy Setup starts the download without opening a file picker', () => {
