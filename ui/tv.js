@@ -2347,7 +2347,8 @@
       if (!st.rows && !st.loading && !st.error) allLoad(id);
       const mine = (r) => have.has(r.ts ? r.ts.full : 'gb:' + r.gb.id);
       const item = (r) => (r.ts ? tsItem(r.ts, 'Thunderstore') : gbItem(r.gb, 'GameBanana'));
-      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>` : !st.rows ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
+      const retry = `<button type="button" class="tv-item" data-f data-key="all-retry" data-all-retry="${esc(id)}"><span class="k">${esc(t('Try again'))}</span></button>`;
+      list = st.error ? `<p class="tv-empty">${esc(t(st.error))}</p>${retry}` : !st.rows || st.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : st.rows.filter((r) => !mine(r)).slice(0, 30).map(item).join('');
       head = t('From GameBanana and Thunderstore');
     } else if (src === 'ts') {
       if (!S.modList[id]) loadModList(id);
@@ -3980,6 +3981,7 @@
     if (el.dataset.shotI !== undefined) { sfx('select'); return shotView(Number(el.dataset.shotI)); }
     if (el.dataset.gset) return cycleSetting(el, 1);
     if (el.dataset.gbmod) return tvGbMod(TV.arg, el.dataset.gbmod);
+    if (el.dataset.allRetry) { sfx('select'); return allLoad(el.dataset.allRetry); }
     if (el.dataset.mod) {
       const full = el.dataset.mod, have = ((S.mods[TV.arg] || {}).installed || []).some((x) => x.full === full);
       if (modBusy[full]) return;

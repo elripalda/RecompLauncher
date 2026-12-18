@@ -160,3 +160,13 @@ test('Big Picture: All stores lists both stores, and A on a GameBanana row opens
 test('Big Picture: X names the next store', () => {
   assert.match(tvPage({ rows }), /X:Thunderstore/);
 });
+
+test('a new sort shows the loading line, not the old order, until its list is in', () => {
+  const html = browse({ rows, loading: true });
+  assert.match(html, /Loading the mods…/);
+  assert.doesNotMatch(html, /Wide/);
+});
+
+test('Big Picture: a list that could not be read has a Try again a controller can reach', () => {
+  assert.match(tvPage({ error: 'GameBanana answered 500' }), /data-f data-key="all-retry" data-all-retry="g"/);
+});

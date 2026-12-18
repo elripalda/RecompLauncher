@@ -5621,7 +5621,7 @@ function modStoreNext(id, m) {
   const list = modStoreChoices(id, m);
   return list[(list.indexOf(modStore(id, m)) + 1) % list.length];
 }
-const modStoreName = (src) => (src === 'all' ? t('All stores') : src === 'ts' ? 'Thunderstore' : 'GameBanana');
+const modStoreName = (src) => (src === 'all' ? t('All Stores') : src === 'ts' ? 'Thunderstore' : 'GameBanana');
 // The installed mods in the order both Mods pages show them: each mod right after the one that
 // needs it, then needed mods whose mod isn't installed or isn't known (records from before the
 // launcher kept who needs what). `by`: the name of the mod it's in for.
@@ -5762,13 +5762,13 @@ function allList(a, m, btn) {
   const sorts = [['popular', t('Popular')], ['new', t('Newest')]];
   const sortBtn = ([k, n]) => `<button type="button" role="radio" aria-checked="${st.sort === k}" data-act="all-sort" data-id="${esc(id)}" data-v="${k}">${esc(n)}</button>`;
   const body = st.error ? `<p class="err" style="margin:0">${esc(t(st.error))} <button type="button" class="btn sm" data-act="all-retry" data-id="${esc(id)}">${esc(t('Try again'))}</button></p>`
-    : !st.rows ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>`
+    : !st.rows || st.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>`
       : rows.length ? rows.map(row).join('') : `<p class="muted" style="margin:0">${esc(t('Nothing matches.'))}</p>`;
   return `<div class="sec-h mod-subh"><h3>${esc(t('From GameBanana and Thunderstore'))}</h3>
       <div class="gb-ctl"><div class="seg" role="radiogroup" aria-label="${esc(t('Sort'))}">${sorts.map(sortBtn).join('')}</div>
       <input class="field" type="search" placeholder="${esc(t('Search mods'))}" value="${esc(S.modQ)}" data-modq aria-label="${esc(t('Search mods'))}"></div></div>
     ${body}
-    <p class="muted" style="margin:14px 0 0;font-size:13px">${esc(t('Mods come from GameBanana and Thunderstore, made by the community. Only files that passed GameBanana\'s virus scan can be installed.'))}</p>`;
+    <p class="muted" style="margin:14px 0 0;font-size:13px">${esc(t('Mods come from GameBanana and Thunderstore, made by the community. Files from GameBanana can be installed only if they passed its virus scan.'))}</p>`;
 }
 function tsList(a, m, btn) {
   const id = a.id, ml = S.modList[id];
