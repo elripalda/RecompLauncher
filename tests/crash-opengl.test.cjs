@@ -28,6 +28,7 @@ test('another X error is not an OpenGL failure', () => {
 // The crash window for one exit on Linux, with the game's log, as crash-gpu-reset-window.test.cjs
 // runs it: what it says. setup is what game_setup gives for the game.
 const vm = require('node:vm');
+const { setupReads } = require('./steps-context.cjs');
 const fn = (name) => app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, 'm'))[0];
 const OPENGL = 'couldn\'t start OpenGL';
 const NO_FILES = 'couldn\'t find your game files';
@@ -42,11 +43,12 @@ async function crashWindow(code, secs, log, setup = null) {
     modal: (h) => { html = h; return {}; },
     troubleshootModal() {},
     byId: () => null, isServer: () => false, bootNote: () => '', toast() {}, fail() {},
+    window: {}, refreshGame() {},
     N_: (s) => s, t: (s) => s, tf: (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => v[k]), esc: (s) => String(s),
   });
   const code_ = ['codeMeaning', 'evenActs', 'knownFix', 'badVersion', 'updateBroke', 'crashModal'].map(fn).join('\n');
   const lines = ['verKey', 'noReports'].map((k) => app.match(new RegExp(`^const ${k} = .*$`, 'm'))[0]).join('\n');
-  vm.runInContext(`${lines}\n${code_}`, c);
+  vm.runInContext(`${lines}\n${code_}\n${setupReads()}`, c);
   await c.crashModal({ id: 'g', code, secs, started: 0 });
   return html;
 }

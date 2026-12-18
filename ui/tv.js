@@ -2520,7 +2520,7 @@
     if (b) { b.textContent = o.choices[i]; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
     setPanel(el);
     try { await invoke('set_game_setting', { id, setting: k, choice: i }); } catch (e) { fail(e); }
-    delete S.setup[id];
+    forgetSetup(id);
     await loadSetup(id);
   }
 
@@ -2942,7 +2942,7 @@
     // A game in several editions asks which one the player has first, as the desktop's window does.
     const ed = editionsFor(id);
     if (ed && !shownEditionId(ed.rid, ed.lead)) return tvEdition(id, ed, false);
-    if (S.setup[id] === undefined || S.setup[id] === 'loading') { try { S.setup[id] = await invoke('game_setup', { id }); } catch (e) { S.setup[id] = null; } }
+    if (S.setup[id] === undefined || S.setup[id] === 'loading') await loadSetup(id);
     const su = S.setup[id];
     if (!su || !su.needs) return toast(t('This game asks for your copy itself the first time it starts.'));
     if (TV.sheet) closeSheet();
@@ -2980,7 +2980,11 @@
     if (S.setupJobs && (S.setupJobs[id] || S.setupJobs[parentId(id)])) return tvSetup(id);
     if (TS.id && TS.stage === 'run' && TS.id !== id) return toast(t('Finish the setup that\'s running first.'));
     let su = S.setup[id];
-    if (su === undefined || su === 'loading') { try { su = S.setup[id] = await invoke('game_setup', { id }); } catch (e) { return fail(e); } }
+    if (su === undefined || su === 'loading') {
+      await loadSetup(id);
+      su = S.setup[id];
+      if (SETUP_ERRORS[id]) return fail(SETUP_ERRORS[id]);
+    }
     const a = byId(id) || { name: (S.library[id] || {}).name || id };
     const answers = {};
     for (const o of newPrepOpts(su)) {
@@ -3148,7 +3152,7 @@
         if (TS.stage === 'run') {
           toast(tf('Setup for {name} will continue in the background.', { name: a.name }));
         }
-        if (TS.stage === 'ready') { delete S.setup[id]; loadSetup(id); }
+        if (TS.stage === 'ready') { forgetSetup(id); loadSetup(id); }
         setupClosed(id);
         TS.id = null;
         TS.upd = false;
@@ -3246,7 +3250,8 @@
       if (ev.step === 'done') {
         TS.result = ev;
         const sid = TS.id;
-        invoke('game_setup', { id: sid }).then((x) => { S.setup[sid] = x; }).catch(() => {}).finally(() => {
+        forgetSetup(sid);
+        loadSetup(sid).catch(() => {}).finally(() => {
           if (TS.id !== sid) return;
           TS.stage = 'ready';
           sfx('select'); tsDraw();
@@ -3980,7 +3985,7 @@
         return;
       }
       case 'bind': return bindSheet(id, el.dataset.k, Number(el.dataset.a));
-      case 'bindreset': { sfx('select'); try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } delete S.setup[id]; TV.focusKey = el.dataset.key; return loadSetup(id); }
+      case 'bindreset': { sfx('select'); try { await invoke('reset_game_bindings', { id, setting: el.dataset.k }); } catch (e) { fail(e); } forgetSetup(id); TV.focusKey = el.dataset.key; return loadSetup(id); }
       case 'gadv': sfx('select'); await saveUi({ adv_open: Object.assign({}, (S.settings.ui || {}).adv_open || {}, { [id]: !advOpen(id) }) }, true); TV.focusKey = 'gs:@adv'; return draw(true);
       case 'gaction': {
         const run = async () => { try { const r = await invoke('game_action', { id, action: el.dataset.k }); if (r) toast(t(r)); } catch (e) { fail(e); } };
