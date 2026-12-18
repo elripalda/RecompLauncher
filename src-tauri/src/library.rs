@@ -643,7 +643,7 @@ impl Library {
     /// shortcuts of the same name, and the newer one is written over the older one.
     pub fn note_shortcuts(&mut self, id: &str, made: &[crate::shortcuts::Made]) {
         for list in self.shortcuts.values_mut() {
-            list.retain(|m| !made.iter().any(|n| n.file == m.file));
+            list.retain(|m| !made.iter().any(|n| crate::shortcuts::same_file(&n.file, &m.file)));
         }
         self.shortcuts.retain(|_, list| !list.is_empty());
         self.shortcuts.entry(id.to_string()).or_default().extend(made.iter().cloned());
@@ -1415,6 +1415,16 @@ mod tests {
         assert_eq!(l.shortcuts["longshot"], [shortcut("/desk/Ocarina-of-Time.desktop", false)]);
         // Uninstalling Hookshot no longer takes away Longshot's.
         assert_eq!(l.take_shortcuts("hookshot"), [shortcut("/menu/Ocarina-of-Time.desktop", true)]);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn on_windows_a_shortcut_of_the_same_name_in_another_case_is_the_same_one() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut(r"C:\desk\Game.lnk", false)]);
+        l.note_shortcuts("longshot", &[shortcut(r"C:\desk\game.lnk", false)]);
+        assert!(l.take_shortcuts("hookshot").is_empty());
+        assert_eq!(l.take_shortcuts("longshot").len(), 1);
     }
 
     #[test]

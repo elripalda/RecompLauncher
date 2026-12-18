@@ -63,7 +63,7 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         let description = if direct.is_some() { format!("Play {name}") } else { format!("Play {name} with RecompLauncher") };
         crate::win::make_shortcut(crate::win::Shortcut { file: lnk.clone(), target: target.clone(), args, dir, icon: icon.map(Path::to_path_buf), description })
             .map_err(|e| Error::Msg(format!("Windows couldn't make the shortcut: {e}")))?;
-        Ok(vec![Made { file: lnk, menu, target, direct: direct.is_some() }])
+        Ok(vec![lnk_made(lnk, menu, target, direct.is_some())])
     }
     #[cfg(not(windows))]
     {
@@ -81,6 +81,17 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
             args,
             dir.display(),
         );
+        // The desktop file first: one that can't be written leaves no menu entry behind that
+        // nothing keeps a record of.
+        if !menu {
+            fs::create_dir_all(&desk)?;
+            fs::write(&file, &body)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
+            }
+        }
         // In the applications menu (where launchers and Steam's Add a Game look), and on the desktop
         // unless it's for the menu only.
         // As a Flatpak, data_dir() is the sandbox's own: the PC's menu reads the real one.
@@ -94,13 +105,6 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         }
         if menu {
             return in_menu.map(|m| vec![m]).ok_or_else(|| Error::Msg("Couldn't add it to your app menu.".into()));
-        }
-        fs::create_dir_all(&desk)?;
-        fs::write(&file, &body)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&file, fs::Permissions::from_mode(0o755))?;
         }
         let on_desktop = Made { file, menu: false, target, direct: direct.is_some() };
         Ok([Some(on_desktop), in_menu].into_iter().flatten().collect())
@@ -139,8 +143,28 @@ fn still_ours(m: &Made) -> bool {
     {
         let Ok(body) = fs::read_to_string(&m.file) else { return false };
         let exec = exec_start(&m.target);
-        body.lines().any(|l| l.starts_with(&exec))
+        // Only the main group's command: an action group ([Desktop Action ...]) can keep the old
+        // one after the entry itself was changed to start something else.
+        let mut main_group = body.lines().skip_while(|l| l.trim() != "[Desktop Entry]").skip(1).take_while(|l| !l.starts_with('['));
+        main_group.any(|l| l.starts_with(&exec))
     }
+}
+
+/// What's kept of a .lnk the launcher just made. Its target as Windows wrote it in, read back:
+/// a path with a short 8.3 name in it (C:\Users\RUNNER~1) is written long, and reading it back
+/// at uninstall has to match.
+#[cfg(windows)]
+fn lnk_made(file: PathBuf, menu: bool, target: PathBuf, direct: bool) -> Made {
+    let target = crate::win::shortcut_target(&file).unwrap_or(target);
+    Made { file, menu, target, direct }
+}
+
+/// The same shortcut file: on Windows, `Game.lnk` and `game.lnk` are one file.
+pub fn same_file(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        return crate::library::same_path(a, b);
+    }
+    a == b
 }
 
 /// How a desktop entry's command line starts when it runs `target`.
@@ -893,21 +917,19 @@ pub fn remove_art(cfg: &Path, app_id: u32) {
 #[cfg(test)]
 pub(crate) fn write_for_test(stem: &Path, target: &Path, direct: bool) -> Made {
     #[cfg(windows)]
-    let file = {
+    {
         let file = stem.with_extension("lnk");
         let s = crate::win::Shortcut { file: file.clone(), target: target.to_path_buf(), args: String::new(), dir: PathBuf::new(), icon: None, description: "Test".into() };
         crate::win::make_shortcut(s).unwrap();
-        file
-    };
+        lnk_made(file, false, target.to_path_buf(), direct)
+    }
     #[cfg(not(windows))]
-    let file = {
+    {
         let file = stem.with_extension("desktop");
         fs::write(&file, format!("[Desktop Entry]\nType=Application\n{} --play test\n", exec_start(target))).unwrap();
-        file
-    };
-    Made { file, menu: false, target: target.to_path_buf(), direct }
+        Made { file, menu: false, target: target.to_path_buf(), direct }
+    }
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -945,6 +967,18 @@ mod tests {
         let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
         // Another program made a shortcut of the same name since, to something else.
         write_for_test(&d.join("Hookshot"), &d.join("Other/other"), false);
+        assert_eq!(remove_made(std::slice::from_ref(&ours), false), 0);
+        assert!(ours.file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_desktop_entry_changed_to_start_something_else_stays_even_with_the_old_command_as_an_action() {
+        let d = shortcut_dir("action");
+        let ours = write_for_test(&d.join("Hookshot"), &d.join("recomplauncher"), false);
+        let changed = format!("[Desktop Entry]\nExec=\"{}\"\n\n[Desktop Action old]\n{} --play test\n", d.join("Other/other").display(), exec_start(&ours.target));
+        fs::write(&ours.file, changed).unwrap();
         assert_eq!(remove_made(std::slice::from_ref(&ours), false), 0);
         assert!(ours.file.is_file());
         let _ = fs::remove_dir_all(&d);
