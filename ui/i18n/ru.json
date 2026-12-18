@@ -1403,6 +1403,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "В этом моде нет mod.ini, поэтому загрузчик модов игры не может его использовать. Как его настроить, написано на его странице на GameBanana.",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "В этом моде нет ничего, что игра читает сама. Как его настроить, написано на его странице на GameBanana.",
  "This mod unpacks to more than the launcher will put on your disk.": "В распакованном виде этот мод занимает больше места, чем лаунчер готов записать на диск.",
+ "This mod's download has no files in it.": "В загрузке этого мода нет ни одного файла.",
+ "This mod's folders are nested too deeply to install.": "Папки этого мода вложены слишком глубоко, чтобы его установить.",
  "This month": "В этом месяце",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "Этой игре нужно кое-что на вашем ПК, прежде чем она запустится. Сделайте это один раз, по порядку:",
  "This plugin is off.": "Этот плагин выключен.",

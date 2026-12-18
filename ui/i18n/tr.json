@@ -1403,6 +1403,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "Bu modda mod.ini yok, bu yüzden oyunun mod yükleyicisi onu kullanamaz. GameBanana'daki sayfasında nasıl kurulacağı yazıyor.",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "Bu modda oyunun kendi başına okuduğu bir şey yok. GameBanana'daki sayfasında nasıl kurulacağı yazıyor.",
  "This mod unpacks to more than the launcher will put on your disk.": "Bu mod açıldığında, başlatıcının diskine koyacağından daha fazla yer kaplıyor.",
+ "This mod's download has no files in it.": "Bu modun indirmesinde hiç dosya yok.",
+ "This mod's folders are nested too deeply to install.": "Bu modun klasörleri kurulamayacak kadar iç içe.",
  "This month": "Bu ay",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "Bu oyunun çalışmadan önce bilgisayarında birkaç şeye ihtiyacı var. Bunları bir kez, sırayla yap:",
  "This plugin is off.": "Bu eklenti kapalı.",

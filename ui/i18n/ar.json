@@ -1403,6 +1403,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "لا يحتوي هذا التعديل على mod.ini، لذا لا يمكن لمحمل التعديلات في اللعبة استخدامه. توضح صفحته على GameBanana طريقة إعداده.",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "لا يحتوي هذا التعديل على شيء تقرؤه اللعبة بنفسها. توضح صفحته على GameBanana طريقة إعداده.",
  "This mod unpacks to more than the launcher will put on your disk.": "حجم هذا التعديل بعد فك ضغطه أكبر مما سيضعه المشغل على قرصك.",
+ "This mod's download has no files in it.": "لا يحتوي تنزيل هذا التعديل على أي ملفات.",
+ "This mod's folders are nested too deeply to install.": "مجلدات هذا التعديل متداخلة بعمق أكبر من أن يُثبَّت.",
  "This month": "هذا الشهر",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "تحتاج هذه اللعبة إلى بعض الأشياء على جهازك قبل أن تعمل. نفّذها مرة واحدة، بالترتيب:",
  "This plugin is off.": "هذه الإضافة متوقفة.",
