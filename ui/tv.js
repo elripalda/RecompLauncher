@@ -2321,9 +2321,7 @@
     const both = ready && m.community && m.gamebanana;
     const src = ready ? modStore(id, m) : '';
     const have = new Set(((ready && m.installed) || []).map((x) => x.full));
-    // Update waits while another mod of the game is going in or coming out (see modsBusyHere).
-    const canUpdate = (full) => modNewer(id, full) && !modsBusyHere(id);
-    const word = (full) => (have.has(full) ? (canUpdate(full) ? t('Update') : t('Installed')) : t('Install'));
+    const word = (full) => (have.has(full) ? (modNewer(id, full) ? t('Update') : t('Installed')) : t('Install'));
     const pill = (full) => `<span class="tv-pill${have.has(full) ? ' on' : ''}">${esc(modBusy[full] ? modBusyWord(full) : word(full))}</span>`;
     const newNote = (full) => (modNewer(id, full) ? ' · ' + tf('{v} is out', { v: modNewer(id, full) }) : '');
     // The file icon sits under the picture, so it shows when the picture can't load.
@@ -2361,13 +2359,16 @@
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', src === 'ts' ? t('GameBanana') : t('Thunderstore')]] : []))}`;
   }
   // An installed mod: out it comes, or, with a newer version out, a choice of Update or Remove.
-  // Update waits while another mod of the game is going in or coming out (see modsBusyHere).
+  // Update is greyed out, with the reason under it, while another mod of the game is going in or
+  // coming out (see modsBusyHere) or the game can't take mod changes.
   function tvInstalledMod(id, full) {
     const v = modNewer(id, full);
-    if (!v || modsBusyHere(id)) return removeMod(id, full);
+    if (!v) return removeMod(id, full);
     const rec = ((S.mods[id] || {}).installed || []).find((x) => x.full === full) || { name: full };
-    const items = [{ label: tf('Update to {v}', { v }), sub: modsBlocked(id), icon: 'down', run: () => updateMod(id, full) }, { label: t('Remove'), run: () => removeMod(id, full) }];
-    sheet(rec.name, items);
+    const busy = modsBusyHere(id) ? t('Wait until the mod finishes going in or coming out, then try again.') : '';
+    const why = busy || modsBlocked(id);
+    const update = { label: tf('Update to {v}', { v }), sub: why, icon: 'down', off: !!busy, run: () => updateMod(id, full) };
+    sheet(rec.name, [update, { label: t('Remove'), run: () => removeMod(id, full) }]);
   }
   // A GameBanana mod: an installed one as above; otherwise its file goes in (a list when it has a few).
   async function tvGbMod(id, modId) {
@@ -2561,7 +2562,7 @@
     TV.sheet = { items, prev: (focused() || {}).dataset?.key };
     const el = document.createElement('div');
     el.className = 'tv-sheet' + (cls ? ' ' + cls : '');
-    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}" data-f data-key="sheet:${i}" data-sheet="${i}">${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
+    el.innerHTML = `<div class="tv-sheet-in">${head || `<h3>${esc(title)}</h3>`}${items.map((x, i) => `${x.gap ? '<hr class="tv-sh-gap">' : ''}<button type="button" class="tv-item${x.cls ? ' ' + x.cls : ''}${x.off ? ' off' : ''}" data-f data-key="sheet:${i}" data-sheet="${i}"${x.off ? ' disabled' : ''}>${x.icon ? svg(x.icon) : ''}<span class="k">${x.tag ? `<span>${esc(x.label)}<em class="tv-newer">${esc(x.tag)}</em></span>` : esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')}</div>`;
     stage().append(el);
     // The item marked focus starts focused (Finish the Update's switch after it flips), else the first.
     const at = Math.max(0, items.findIndex((x) => x.focus));

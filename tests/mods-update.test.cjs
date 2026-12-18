@@ -178,3 +178,37 @@ test('a store that does not answer drops what was known about a mod since update
   await first;
   assert.equal(S.modUpd.g['A-Cool'], undefined);
 });
+
+// Big Picture's A on an installed mod, by the real tvInstalledMod.
+const tv = fs.readFileSync(path.join(__dirname, '../ui/tv.js'), 'utf8');
+function pressA(S, modWork = {}) {
+  const did = { sheets: [], removed: [] };
+  const stubs = {
+    S, modWork, modBusy: {}, t: (s) => s, tf, parentId: (id) => id,
+    sheet: (title, items) => did.sheets.push(items), removeMod: (id, full) => did.removed.push(full), updateMod() {},
+  };
+  const own = tv.match(/^ {2}function tvInstalledMod\([^]*?^ {2}}/m)[0];
+  const src = [fn('modsBlocked'), fn('modsBusyHere'), line('modNewer'), own].join('\n');
+  const run = new Function(...Object.keys(stubs), `${src}; return tvInstalledMod;`)(...Object.values(stubs));
+  run('g', 'A-Cool');
+  return did;
+}
+
+test('Big Picture: A on a mod with an update offers Update and Remove', () => {
+  const did = pressA(state());
+  assert.deepEqual(did.sheets[0].map((x) => x.label), ['Update to 1.1.0', 'Remove']);
+  assert.deepEqual(did.removed, []);
+});
+
+test('Big Picture: while another mod goes in, A on a mod with an update still asks, with Update greyed out', () => {
+  const did = pressA(state(), { g: 1 });
+  const update = did.sheets[0][0];
+  assert.equal(update.off, true);
+  assert.equal(update.sub, 'Wait until the mod finishes going in or coming out, then try again.');
+  assert.deepEqual(did.removed, []);
+});
+
+test('Big Picture: A on a mod with no update removes it, as before', () => {
+  const did = pressA(state({ modUpd: {} }));
+  assert.deepEqual(did.removed, ['A-Cool']);
+});

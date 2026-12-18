@@ -396,20 +396,26 @@ pub fn staging_for(mods: &Path) -> PathBuf {
     let real = std::fs::canonicalize(mods).unwrap_or_else(|_| mods.to_path_buf());
     let beside = real.parent().unwrap_or(&real).to_path_buf();
     sweep_staging(&beside);
-    beside.join(name)
+    let at = beside.join(name);
+    IN_USE.lock().unwrap().push(at.clone());
+    at
 }
+
+/// The staging folders an install is using right now: the sweep leaves only those alone, so one
+/// kept after a failed put-back is tried again on the next install, without a restart.
+static IN_USE: std::sync::Mutex<Vec<PathBuf>> = std::sync::Mutex::new(Vec::new());
 
 const STAGING: &str = ".rl-mod-new-";
 
-/// Staging folders a run of the launcher left when it stopped partway (closed or crashed in the
-/// middle of an install). What they had moved is put back first; one whose old files can't go back
-/// yet stays for the next try.
+/// Staging folders no install is using: left when the launcher closed or crashed in the middle of
+/// one, or kept because an old file couldn't go back. What they had moved is put back first; one
+/// whose old files still can't go back stays for the next install.
 fn sweep_staging(beside: &Path) {
-    let mine = format!("{STAGING}{}-", std::process::id());
+    let busy = IN_USE.lock().unwrap().clone();
     let Ok(rd) = std::fs::read_dir(beside) else { return };
     for e in rd.flatten() {
         let n = e.file_name().to_string_lossy().to_string();
-        if !n.starts_with(STAGING) || n.starts_with(&mine) {
+        if !n.starts_with(STAGING) || busy.contains(&e.path()) {
             continue;
         }
         if !put_back(&e.path()) {
@@ -445,6 +451,7 @@ pub fn swap_in(staged: &Path, mods: &Path, names: &[String]) -> Result<(), Error
 /// The staging folder, once its files are in or back: kept while it still holds an old file that
 /// couldn't go back, so the next install tries again (sweep_staging).
 pub fn done_with(staged: &Path) {
+    IN_USE.lock().unwrap().retain(|p| p != staged);
     if staged.join(NAMES).exists() {
         crate::trail::note(format!("Mods: kept {} to put the old files back later", staged.display()));
         return;
@@ -839,7 +846,7 @@ mod tests {
     #[test]
     fn a_staging_folder_left_by_an_earlier_run_is_taken_out() {
         let (game, mods, _) = with_cool("sweep");
-        // Not this process's: no process id is ever 0.
+        // No install is using it.
         let left = game.join(format!("{STAGING}0-1"));
         std::fs::create_dir_all(left.join(".old")).unwrap();
         let _ = staging_for(&mods);
@@ -866,6 +873,20 @@ mod tests {
         let (mods, _) = stopped_swap("stopped-old");
         let _ = staging_for(&mods);
         assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn a_put_back_that_failed_is_tried_again_on_the_next_install() {
+        let (mods, left) = stopped_swap("stopped-retry");
+        // A folder where a.nrm goes back: the first try fails, and the staging folder stays.
+        std::fs::remove_file(mods.join("a.nrm")).unwrap();
+        std::fs::create_dir_all(mods.join("a.nrm").join("x")).unwrap();
+        let _ = staging_for(&mods);
+        assert!(left.exists());
+        std::fs::remove_dir_all(mods.join("a.nrm")).unwrap();
+        let _ = staging_for(&mods);
+        assert_eq!(std::fs::read(mods.join("a.nrm")).unwrap(), b"old");
+        assert!(!left.exists());
     }
 
     #[test]
