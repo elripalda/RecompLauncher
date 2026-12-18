@@ -1405,6 +1405,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "這個模組沒有 mod.ini，遊戲的模組載入器無法使用它。它的 GameBanana 頁面上有設定說明。",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "這個模組沒有遊戲能直接讀取的內容。它的 GameBanana 頁面上有設定說明。",
  "This mod unpacks to more than the launcher will put on your disk.": "這個模組解壓縮後的大小超出啟動器願意寫入您磁碟的上限。",
+ "This mod's download has no files in it.": "這個模組的下載內容裡沒有任何檔案。",
+ "This mod's folders are nested too deeply to install.": "這個模組的資料夾巢狀太深，無法安裝。",
  "This month": "本月",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "這款遊戲需要先在你的電腦上準備一些東西才能執行。只需依序做一次：",
  "This plugin is off.": "這個外掛程式已關閉。",

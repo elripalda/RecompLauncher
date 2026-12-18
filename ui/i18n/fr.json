@@ -1405,6 +1405,8 @@
  "This mod has no mod.ini, so the game's mod loader can't use it. Its page on GameBanana says how to set it up.": "Ce mod n'a pas de mod.ini, donc le chargeur de mods du jeu ne peut pas l'utiliser. Sa page sur GameBanana explique comment l'installer.",
  "This mod has nothing the game reads by itself. Its page on GameBanana says how to set it up.": "Ce mod ne contient rien que le jeu lit tout seul. Sa page sur GameBanana explique comment l'installer.",
  "This mod unpacks to more than the launcher will put on your disk.": "Une fois décompressé, ce mod prendrait plus de place que ce que le lanceur accepte de mettre sur votre disque.",
+ "This mod's download has no files in it.": "Le téléchargement de ce mod ne contient aucun fichier.",
+ "This mod's folders are nested too deeply to install.": "Les dossiers de ce mod sont imbriqués trop profondément pour l'installer.",
  "This month": "Ce mois-ci",
  "This one needs a few things on your PC before it plays. Do these once, in order:": "Ce jeu a besoin de quelques éléments sur votre PC avant de pouvoir y jouer. Faites-les une fois, dans l'ordre :",
  "This plugin is off.": "Ce plugin est désactivé.",

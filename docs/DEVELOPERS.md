@@ -1201,6 +1201,16 @@ GameBanana are supported, and you can name one or both in `stores`.
   - `hmm`: Hedge Mod Manager mods with a `mod.ini`, in a `mods` folder next to your executable.
     They're switched on in `ModsDB.ini`, and `user` names your folder in `AppData\Roaming` that holds
     `cpkredir.ini`.
+  - `folder`: mods that are plain files (replacement files, texture packs, patches). Each mod goes
+    in a folder of its own in the folder `folders.mods` names, and your game reads each folder
+    there as one mod. It needs `folders.mods`, with a folder that has no `if`. A mod that comes
+    wrapped in a single folder goes in without that wrapper, and an update keeps the mod's folder
+    name.
+
+```json
+"folders": { "mods": [{ "path": "{data}/mods" }] },
+"mods": { "stores": { "gamebanana": 12961 }, "loader": "folder" }
+```
 
 Does your game keep mods somewhere else? Name that folder in `folders.mods`, and the launcher puts
 them there for every loader. `nrm` then needs no `data`, unless every folder you name has an `if`:

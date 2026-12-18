@@ -921,9 +921,10 @@
           "enum": [
             "nrm",
             "otr",
-            "hmm"
+            "hmm",
+            "folder"
           ],
-          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data', or a folder in folders.mods without 'if'), otr (.otr and .o2r files in a mods folder next to the executable) or hmm (Hedge Mod Manager mods with a mod.ini, needs 'user'). With folders.mods, mods go in that folder instead."
+          "description": "How your game reads mods: nrm (.nrm files in the data folder's mods folder, needs 'data', or a folder in folders.mods without 'if'), otr (.otr and .o2r files in a mods folder next to the executable), hmm (Hedge Mod Manager mods with a mod.ini, needs 'user') or folder (each mod a folder of its own in folders.mods, needs a folder there without 'if'). With folders.mods, mods go in that folder instead."
         },
         "user": {
           "type": "string",
