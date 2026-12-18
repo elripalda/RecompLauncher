@@ -14434,7 +14434,7 @@ mod tests {
         let (d, _) = take_pick_dir("copy-box-disc-1");
         // In the order a scan finds them: by the name alone, the last one (Disc 4) was picked.
         let found = four_x360_discs(&d);
-        let copy = copies_for(&long_voyage_catalog(), &found, &HashMap::new()).get("longvoyage").map(|r| r.path.clone());
+        let copy = copies_for(&long_voyage_catalog(), &found, &HashMap::new(), false).get("longvoyage").map(|r| r.path.clone());
         let _ = std::fs::remove_dir_all(&d);
         assert_eq!(copy, Some(d.join("Long Voyage (Disk 1).iso")));
     }
@@ -14443,7 +14443,7 @@ mod tests {
     fn disc_4_alone_never_goes_in_the_copy_box() {
         let (d, _) = take_pick_dir("copy-box-disc-4");
         let found: Vec<roms::RomFile> = four_x360_discs(&d).into_iter().skip(3).collect();
-        let copies = copies_for(&long_voyage_catalog(), &found, &HashMap::new());
+        let copies = copies_for(&long_voyage_catalog(), &found, &HashMap::new(), false);
         let _ = std::fs::remove_dir_all(&d);
         assert!(copies.is_empty());
     }

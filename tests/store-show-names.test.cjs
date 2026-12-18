@@ -29,7 +29,7 @@ function load(ui, more = []) {
     visible: () => apps, withGames: (l) => l, forOS: yes, hiddenByProton: yes, showOk: yes, runsFits: yes, keepEnded: yes,
     runsPick: () => '', tagsOf: () => [], originName: () => 'N64', GENRES: {}, t: (x) => x,
     sMatch: (text, q) => text.toLowerCase().includes(q.toLowerCase()),
-    applyEasySkip: () => {}, setClock: () => {}, settingsSaving: Promise.resolve(), invoke: async () => {}, fail: () => {}, render: () => {},
+    applyEasySkip: () => {}, setClock: () => {}, settingsSaving: Promise.resolve(), invoke: async () => {}, fail: () => {}, render: () => {}, renewSupport: async () => {},
     byDlConsolesFirst: () => 0, recompCount: (l) => l.length, oneEach: (l) => l, sideBySide: (l) => l, turnkeyFirst: (l) => l,
   });
   vm.runInContext(NAMES + STORE + SAVE, ctx);
