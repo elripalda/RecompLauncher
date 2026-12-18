@@ -2227,7 +2227,7 @@ fn support_answer(p: &profile::Profile) -> Value {
         Origin::Ours => "ours",
         Origin::None => "",
     };
-    // Ours only fills top-level parts the project's file leaves out (profile::with_ours).
+    // Ours only fills top-level parts the project's file leaves out, and keys inside `mods` (profile::with_ours).
     let who = |part: &str, has: bool| match (has, p.origin.project() && !p.ours_parts.iter().any(|k| k == part)) {
         (false, _) => "",
         (true, true) => "p",
