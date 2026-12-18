@@ -259,6 +259,21 @@ function autoUpdates(id) {
   if (g.auto_update) return true;
   return autoUpdateAll() && !autoUpSkipped().has(id);
 }
+// Settings → Update Every Game's Mods Automatically, or the game's own switch at the bottom of its
+// Mods tab: the same rules as autoUpdates, with a skip list of its own (ui.mods_auto_skip).
+const modsAutoAll = () => !!S.settings.mods_auto_all;
+const modsAutoSkipped = () => new Set(((S.settings.ui || {}).mods_auto_skip || []).filter((x) => typeof x === 'string'));
+function modsAuto(id) {
+  const g = S.library[id];
+  if (!g) return false;
+  if (g.mods_auto) return true;
+  return modsAutoAll() && !modsAutoSkipped().has(id);
+}
+// The line under a game's own switch, on both Mods pages.
+function modsAutoSub() {
+  if (modsAutoAll()) return t('On for every game in Settings. Off here: this game\'s mods wait.');
+  return t('New versions of this game\'s mods install on their own while it\'s closed.');
+}
 // Easy Setup's answer for a game, worked out by the core (game_setup's status): {ready, reason,
 // detail}, or null until it's loaded. Play, the game's page and Big Picture all go by it, so a game
 // built from the player's copy, or their own build, never reads as not set up.
@@ -5375,6 +5390,7 @@ async function loadModUpdates(id, force) {
   modUpdRetry[id] = failed.length > 0;
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+  autoUpdateMods(id);
 }
 // The player opened a game's Mods (the tab, or Big Picture's page): a store that didn't answer the
 // last time is asked again. Only on opening it, not on each redraw, so a store that stays down
@@ -5393,6 +5409,8 @@ function stillNewer(id, fulls) {
 // After the game update check: the mods of each installed game, one game at a time. A game the
 // launcher put no mods in answers at once, without asking a store.
 async function checkModUpdates() {
+  // A mod whose automatic update failed gets one more go at each check.
+  modAutoTried.clear();
   for (const id of Object.keys(S.library)) await loadModUpdates(id, true);
 }
 // Why a game's mods can't change right now, or '': the core turns it down in the same cases.
@@ -5475,6 +5493,73 @@ async function updateMod(id, full) {
   modWorkEnd(id);
   await loadMods(id, true);
   await loadModUpdates(id, true);
+}
+// Mods that update by themselves (modsAuto): after each fresh answer about a game's mods, the newer
+// versions go in one at a time, the way their Update buttons put them in. The switch is the
+// player's yes, so a mod another mod needs isn't asked about. A GameBanana mod with several newer
+// files waits for the player to pick one. Nothing while the game runs, installs or sets up, or
+// another mod of it is busy: the next answer tries again. A failed update keeps the older copy and
+// its Update button, and that version isn't tried again until the next update check.
+const modAutoRuns = {};
+const modAutoTried = new Set();
+const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] || {}).version}`;
+async function autoUpdateMods(id) {
+  if (!modsAuto(id) || modAutoRuns[id]) return;
+  modAutoRuns[id] = true;
+  let done = [];
+  try { done = await autoModRun(id); } finally { delete modAutoRuns[id]; }
+  if (!done.length) return;
+  toast(autoModLine(id, done));
+  await loadMods(id, true);
+  await loadModUpdates(id, true);
+}
+// Turned on in Settings: every game's updates already found go in now.
+function autoUpdateAllMods() {
+  for (const id of Object.keys(S.modUpd)) autoUpdateMods(id);
+}
+// The mods updated, one after another. Stops when the game can't take mod changes anymore.
+async function autoModRun(id) {
+  if (S.mods[id] === undefined) await loadMods(id);
+  const done = [];
+  for (const full of autoModPicks(id)) {
+    if (modsBlocked(id) || modsBusyHere(id)) break;
+    modAutoTried.add(autoModKey(id, full));
+    const rec = await autoModOne(id, full);
+    if (rec) done.push(rec);
+  }
+  return done;
+}
+// The installed mods with a newer version that can go in without the player.
+function autoModPicks(id) {
+  const ups = S.modUpd[id] || {};
+  const installed = new Set(((S.mods[id] || {}).installed || []).map((x) => x.full));
+  const oneFile = (full) => !full.startsWith('gb:') || !!ups[full].file;
+  return Object.keys(ups).filter((full) => installed.has(full) && oneFile(full) && !modAutoTried.has(autoModKey(id, full)));
+}
+// One mod's automatic update: its new record, or null when it didn't go in (the older copy stays).
+// A GameBanana mod that comes in versions would have to ask which, so it waits.
+async function autoModOne(id, full) {
+  const up = (S.modUpd[id] || {})[full];
+  modBusy[full] = 'up';
+  modWorkStart(id);
+  if (S.view === 'game' && S.arg === id) refreshGame();
+  if (window.tvRefresh) window.tvRefresh();
+  try {
+    if (full.startsWith('gb:')) return await invoke('gb_install', { id, modId: Number(full.slice(3)), fileId: up.file, variant: null });
+    const got = await invoke('mod_install', { id, full, update: true });
+    return got.find((r) => r.full === full) || null;
+  } catch (e) {
+    return null;
+  } finally {
+    delete modBusy[full];
+    delete modProg[full];
+    modWorkEnd(id);
+  }
+}
+// One note for a game's automatic updates.
+function autoModLine(id, done) {
+  if (done.length === 1) return tf('Updated {name} to {v}.', { name: done[0].name, v: done[0].version });
+  return tf('Updated {n} mods of {game}.', { n: done.length, game: (S.library[id] || {}).name || id });
 }
 // A mod another mod needs: a newer version can break that one, so the player says.
 async function okToUpdateNeeded(rec) {
@@ -5569,7 +5654,12 @@ function modsYours(id, m, inst, src, btn) {
   const rows = modsInOrder(m).map(row).join('') + (m.others || []).map(hand).join('');
   const none = `<p class="muted" style="margin:0">${esc(src ? t('No mods yet. Pick some in Browse.') : t('No mods yet.'))}</p>`;
   const note = src ? `<p class="muted" style="margin:12px 0 0;font-size:13px">${esc(m.gamebanana && !m.community ? t('Mods from GameBanana are turned on when they install. Take one out here to turn it off.') : t('Turn mods on and off, and change their options, in the game\'s own Mods menu.'))}</p>` : '';
-  return (rows || none) + note;
+  return (rows || none) + note + (src ? modsAutoRow(id) : '');
+}
+// The game's own Update This Game's Mods Automatically, under its mods.
+function modsAutoRow(id) {
+  const label = t('Update This Game\'s Mods Automatically');
+  return `<div class="set-row mods-auto"><div class="k"><b>${esc(label)}</b><span>${esc(modsAutoSub())}</span></div><button type="button" class="switch" role="switch" aria-checked="${modsAuto(id)}" aria-label="${esc(label)}" data-act="mods-auto" data-id="${esc(id)}"></button></div>`;
 }
 // The Browse tab: the store's mods, every store as the same rows with a small picture.
 function modsBrowse(a, m, btn) {
@@ -6464,6 +6554,7 @@ function pageSettings() {
         + group(t('Game Updates'), row(t('Check for Game Updates'), t('Asks each installed game\'s GitHub for a newer release now.'), `<button type="button" class="btn sm" data-act="check-upd">${esc(t('Check now'))}</button>`)
           + row(t('Look for updates when the launcher opens'), t('Asks each installed game\'s GitHub for a newer release. Turn on Update automatically for a game in its Manage tab.'), sw('check_updates', st.check_updates, t('Look for updates')))
           + row(t('Update All Games Automatically'), t('Every installed game takes a new release as soon as the launcher finds one, with your saves backed up first. To keep one game waiting for you, turn off Update automatically in its Manage tab.'), sw('auto_update_all', autoUpdateAll(), t('Update All Games Automatically')))
+          + row(t('Update Every Game\'s Mods Automatically'), t('New mod versions install on their own while the game is closed. A game\'s Mods tab can keep its mods waiting.'), sw('mods_auto_all', modsAutoAll(), t('Update Every Game\'s Mods Automatically')))
           + row(t('Back up saves before updates'), t('Keeps the newest five copies of the saves in each game\'s folder.'), sw('backup_before_update', st.backup_before_update, t('Back up before updates')))
           + row(t('Auto-Install'), t('When an Easy Setup game finishes downloading, its setup opens right away. Off: it waits until you press Easy Setup on its page.'), sw('auto_install', autoInstall(), t('Auto-Install'))))
         + group(t('Downloads'), row(t('Keep downloaded files'), t('Off: the zip is deleted once it\'s unpacked. On: every zip stays as it came, an update\'s too, in its library\'s .downloads folder with the date it was released.'), keepCtl)
@@ -7471,6 +7562,24 @@ async function toggleAutoUpdate(id) {
   } catch (err) { return fail(err); }
   toast(on ? tf('{name} updates by itself now.', { name: g.name }) : t('Updates wait for you again.'));
   render(true);
+}
+// A game's own Update This Game's Mods Automatically, the way toggleAutoUpdate works for the game.
+// Turned on, the updates already found go in now.
+async function toggleModsAuto(id) {
+  const g = S.library[id];
+  if (!g) return;
+  const on = !modsAuto(id);
+  const all = modsAutoAll();
+  const setOwn = on ? !all : !!g.mods_auto;
+  const skip = modsAutoSkipped();
+  if (on) skip.delete(id); else skip.add(id);
+  try {
+    if (setOwn) S.library[id] = await invoke('set_game_options', { id, args: null, modsAuto: on });
+    if (all) await saveUi({ mods_auto_skip: [...skip] }, true);
+  } catch (err) { return fail(err); }
+  render(true);
+  if (window.tvRefresh) window.tvRefresh();
+  if (on) autoUpdateMods(id);
 }
 // Update toasts count games, like the rest of the launcher. Several recomps of one game are named
 // by the game; a single recomp keeps its own name.
@@ -11059,6 +11168,7 @@ async function act(el, e) {
     case 'hold-up': return toggleHold(id);
     case 'free-space': return freeUpSpace(id);
     case 'auto-up': return toggleAutoUpdate(id);
+    case 'mods-auto': return toggleModsAuto(id);
     case 'rebuild-up': return toggleRebuildAfterUpdate(id);
     case 'launch-opts': return launchOptions(id);
     case 'rename': return renameModal(id);
@@ -11417,6 +11527,7 @@ async function act(el, e) {
       if (k === 'auto_install') return saveSettings({ auto_install: !autoInstall() });
       // Turned on: the updates already waiting start now, not at the next check.
       if (k === 'auto_update_all') { await saveSettings({ auto_update_all: !autoUpdateAll() }); if (autoUpdateAll()) checkUpdates(); return; }
+      if (k === 'mods_auto_all') { await saveSettings({ mods_auto_all: !modsAutoAll() }); if (modsAutoAll()) autoUpdateAllMods(); return; }
       if (k === 'steam_sync') { await saveSettings({ steam_sync: !S.settings.steam_sync }); if (S.settings.steam_sync) steamSync(false); return; }
       if (k === 'start_at_login') { await startAtLogin(!S.settings.start_at_login); return render(true); }
       // Turned off with the controller itself: its highlight goes too, as it does when the mouse moves.
