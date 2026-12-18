@@ -1482,13 +1482,54 @@ function includesBox(a) {
   const note = list.length >= 2 && !a.custom ? `<p class="inc-note">${esc(t('Pick a game to set it up and play. They share one download.'))}</p>` : '';
   return `<section class="gp-includes" id="gp-includes"><h2>${esc(tn(list.length, 'Includes 1 Game', 'Includes {n} Games'))}</h2>${note}<div class="grid inc-grid" data-n="${list.length}" style="--inc-cols:${cols}">${list.map((x) => tile(x, { quick: true, inPack: true })).join('')}</div></section>`;
 }
+// A recomp tile's own line: the game it's based on. A pack's tile with the console line on names
+// the games it's built from (it has no one game); without a game, the console, unless the console
+// line already says it.
+function tileBasedOn(a, conShown) {
+  const packGames = conShown && isPackPage(a) ? gamesOf(a.id, a).map((g) => g.name) : [];
+  if (packGames.length) return `${DISC_S}<span>${esc(listOf(packGames))}</span>`;
+  if (a.game) return `${DISC_S}<span>${esc(a.game)}</span>`;
+  return conShown ? '' : `<span>${esc(originName(a.origin))}</span>`;
+}
+// The console line's list on the desktop (each edition, version or pack game): one floating box at
+// the line, as a tile clips what spills out of it. On hover, and on keyboard focus of the tile, so
+// the versions count the Games view's line gave up stays in reach without a mouse.
+function conPopShow(line) {
+  let pop = document.getElementById('con-pop');
+  const tip = line && line.querySelector('.con-tip');
+  // A focused tile scrolled off the screen closes its list, and opens it again when it's back.
+  const r = tip ? line.getBoundingClientRect() : null;
+  const off = !r || r.bottom < 0 || r.top > innerHeight;
+  if (off) { if (pop) pop.remove(); return; }
+  if (!pop) { pop = document.createElement('div'); pop.id = 'con-pop'; pop.className = 'con-pop'; pop.setAttribute('role', 'tooltip'); }
+  pop.innerHTML = tip.innerHTML;
+  document.body.append(pop);
+  pop.style.left = Math.max(8, r.left - 6) + 'px';
+  pop.style.top = Math.max(8, r.top - pop.offsetHeight - 8) + 'px';
+}
+// The console line with a list on the tile that has keyboard or controller focus, if any.
+function focusedConLine() {
+  const b = document.activeElement && document.activeElement.closest && document.activeElement.closest('.tile-b');
+  return b && b.querySelector('.con-line.has-tip');
+}
+// Off a tile's line, the focused tile (if any) keeps its list.
+document.addEventListener('mouseover', (e) => conPopShow((e.target.closest && e.target.closest('.tile .con-line.has-tip')) || focusedConLine()));
+document.addEventListener('focusin', () => conPopShow(focusedConLine()));
+// Scrolling closes a list opened by the mouse; a focused tile's list moves with it (a controller
+// focuses a tile before it scrolls the tile into view).
+document.addEventListener('scroll', () => conPopShow(focusedConLine()), true);
 function tile(a, opts = {}) {
   // The name the app shows (shownName), or the one the desktop Catalog's Show switch picked.
   const name = opts.name != null ? opts.name : shownName(a);
   // The glow behind a tile is blurred, so its smallest copy is plenty (the poster itself is the
   // one that has to be sharp, and can still load only when it scrolls in).
   const cov = a.cover ? media(thumbOf(a.cover, 160)) : '';
-  const sub = opts.sub != null ? opts.sub : a.parent ? gameTileLine(a) : a.game ? `${DISC_S}<span>${esc(a.game)}</span>` : `<span>${esc(originName(a.origin))}</span>`;
+  // The console line goes under the name; in the Catalog's Games view it is the tile's line itself
+  // (the tile already is the game, so there's no game it's based on).
+  const conId = newConId();
+  const con = consoleLine(a, 'con-line', conId);
+  const conIsLine = !!con && !!a._game;
+  const sub = conIsLine ? con : opts.sub != null ? opts.sub : a.parent ? gameTileLine(a) : tileBasedOn(a, !!con);
   const vt = (devOf(a) || {}).verified;
   const quick = opts.quick && S.library[a.id] && !S.jobs[a.id] && !S.uninstalling.has(parentId(a.id));
   // Not in the Library yet: add it from the cover; added: install from the cover.
@@ -1497,7 +1538,7 @@ function tile(a, opts = {}) {
   // With the setting on every tile keeps the line, empty when there's no version, so names in a row stay level.
   const ver = opts.ver != null ? `<span class="s tver"><span>${opts.ver ? esc(verText(opts.ver)) : '&nbsp;'}</span></span>` : '';
   return `<div class="tile${opts.on ? ' on' : ''}" data-id="${esc(a.id)}">${cov ? `<span class="glow" style="background-image:url('${cssUrl(cov)}')"></span>` : ''}
-    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}">${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
+    <button type="button" class="tile-b" data-act="${opts.act || 'open'}" data-id="${esc(a.id)}" aria-label="${esc(name)}"${con ? ` aria-describedby="${conId}"` : ''}>${poster(a, opts.mine, opts.inst, opts.wide, opts.w, opts.rank, opts.move, opts.inPack, name)}${vt ? '<span class="trow">' : ''}<span class="t"${shortName(name) !== name ? ` data-short="${esc(shortName(name))}" data-full="${esc(name)}"` : ''} title="${esc(name)}">${esc(name)}</span>${vt ? `${TICK(15)}</span>` : ''}${conIsLine ? '' : con}${ver}<span class="s">${sub}${opts.wide ? '' : osMarks(a)}</span></button>
     ${quick ? `<span class="qpw"><button type="button" class="qp" data-act="${S.running.has(a.id) ? 'resume' : 'play'}" data-id="${esc(a.id)}" aria-label="${esc(tf('Play {name}', { name }))}" title="${esc(t('Play'))}">${PLAY}</button></span>` : ''}${qadd ? `<span class="qpw"><button type="button" class="qp${qsaved ? '' : ' add'}" data-act="${qsaved ? 'install' : 'addlib'}" data-id="${esc(a.id)}" aria-label="${esc(qsaved ? tf('Install {name}', { name }) : tf('Add {name} to your Library', { name }))}" title="${esc(qsaved ? t('Install') : t('Add to Library'))}">${qsaved ? DOWN : PLUS}</button></span>` : ''}</div>`;
 }
 
@@ -6451,6 +6492,7 @@ function pageSettings() {
         + row(t('Covers Only'), t('Hide the names under game covers in the Library and on Home.'), sw('hide_names', ui.hide_names, t('Covers Only'), 'ui-toggle'))
         + row(t('Show Versions Under Names'), t('The newest version of each recomp in the Catalog, and the version you have installed in the Library.'), sw('show_versions', ui.show_versions, t('Show Versions Under Names'), 'ui-toggle'))
         + row(t('Console Labels on Covers'), t('A strip across the top of each cover with its console, like the band on a real game box.'), sw('cover_labels', ui.cover_labels, t('Console Labels on Covers'), 'ui-toggle'))
+        + row(t('Consoles Under Names'), t('A line under each game\'s name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.'), sw('hide_tile_consoles', !ui.hide_tile_consoles, t('Consoles Under Names'), 'ui-toggle'))
         + row(t('Show Game Names'), t('Name every recomp after its game, like Tears of the Kingdom instead of TotK Recomp. Names you gave games yourself stay. The Catalog opens on Games, and its Show switch picks the names there.'), sw('game_names', ui.game_names, t('Show Game Names'), 'game-names'))
         + row(t('Show Game Media'), t('Every version of a game shows the same cover, background, logo and icon: the recommended version\'s. The versions list keeps each one\'s own icon, and pictures you picked yourself stay.'), sw('game_media', ui.game_media, t('Show Game Media'), 'ui-toggle'))
         // Linux: how the window is drawn, read when the launcher starts.

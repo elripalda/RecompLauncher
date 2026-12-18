@@ -213,6 +213,63 @@ function addGameApps(ids) {
 function shownGames(a) {
   return gamesOf(a.id, a).map((g) => byId(a.id + GAME_SEP + g.id)).filter((c) => c && !isHidden(c.id));
 }
+// The console line under a tile's name, on the desktop and in Big Picture. On unless the player turns
+// it off, and off while Console Labels on Covers is on (the cover already names the console).
+const conLineOn = () => { const ui = S.settings.ui || {}; return !ui.hide_tile_consoles && !ui.cover_labels; };
+const conIdOk = (o) => typeof o === 'string' && /^[a-z0-9]{1,12}$/.test(o);
+
+// What a tile's console line says, only from what the catalog sends: a game's console, every
+// edition's, every version's (the Catalog's Games view) or, for a pack's own tile, its games'.
+// { pack, cons, label, head, rows }: `rows` is the list its hover or focus opens ([] when the line
+// already says it all), `head` that list's heading. null when the line is off or there's no console.
+function tileConsoles(a) {
+  if (!a || !conLineOn()) return null;
+  // A row per console: a game or version in several editions has one for each of its consoles.
+  const rowsOf = (x, name, fallback) => { const cs = x ? consolesOf(x) : []; return (cs.length ? cs : [fallback]).map((con) => ({ con, name })); };
+  if (isPackPage(a)) {
+    const games = gamesOf(a.id, a);
+    const rows = games.flatMap((g) => rowsOf(byId(a.id + GAME_SEP + g.id), g.name, a.origin));
+    return { pack: true, cons: [], label: tn(games.length, 'Pack · 1 game', 'Pack · {n} games'), head: '', rows };
+  }
+  const vg = a._game ? verGroup(a) : null;
+  const rows = vg ? vg.list.flatMap((x) => rowsOf(x, recompName(x), x.origin)) : consolesOf(a).map((o) => ({ con: o, name: '' }));
+  const cons = [...new Set(rows.map((r) => r.con).filter(conIdOk))];
+  if (!cons.length) return null;
+  // The Games view's tile drops its "N versions" line, so the list keeps the count and every version.
+  const versions = !!vg && vg.list.length > 1;
+  const head = versions ? tn(vg.list.length, '1 version', '{n} versions') : '';
+  return { pack: false, cons, label: originName(cons[0]), head, rows: versions || cons.length > 1 ? rows : [] };
+}
+
+const conDot = (o) => (conIdOk(o) ? `<i class="con-dot" style="--c:${CONSOLE_COLORS[o] || CONSOLE_COLORS.other}"></i>` : '<i class="con-dot pack"></i>');
+// One row of the list: a pack's game then its console, or a console then the version's name.
+function conRow(m, r) {
+  const main = m.pack ? r.name : originName(r.con);
+  const side = m.pack ? originName(r.con) : r.name;
+  return `<span class="con-row">${conDot(r.con)}<b>${esc(main)}</b>${side ? `<small>${esc(side)}</small>` : ''}</span>`;
+}
+// The line itself: a dot per console (three at most), the first one's name and "+N" for the rest,
+// or a pack's hollow dot. `cls`: con-line on the desktop, tv-con in Big Picture. `id`: for the tile's
+// aria-describedby, so a screen reader reads the line and its list with the game's name.
+function consoleLine(a, cls = 'con-line', id = '') {
+  const m = tileConsoles(a);
+  if (!m) return '';
+  const dots = m.pack ? conDot('') : `<span class="con-dots">${m.cons.slice(0, 3).map(conDot).join('')}</span>`;
+  const more = m.cons.length > 1 ? `<span class="con-more">${esc(tf('+{n}', { n: m.cons.length - 1 }))}</span>` : '';
+  const head = m.head ? `<span class="con-head">${esc(m.head)}</span>` : '';
+  // A long list stops at CON_ROWS and says how many more, so it fits on the screen over the tile;
+  // a pack's page lists every game.
+  const rest = m.rows.length - CON_ROWS;
+  const shown = m.rows.slice(0, rest > 1 ? CON_ROWS : m.rows.length).map((r) => conRow(m, r)).join('');
+  const tail = rest > 1 ? `<span class="con-row con-rest">${esc(tf('+{n}', { n: m.rows.length - CON_ROWS }))}</span>` : '';
+  const tip = m.rows.length ? `<span class="con-tip" role="tooltip">${head}${shown}${tail}</span>` : '';
+  return `<span class="${cls}${tip ? ' has-tip' : ''}"${id ? ` id="${id}"` : ''}>${dots}<span class="con-name">${esc(m.label)}</span>${more}${tip}</span>`;
+}
+// The longest list a console line opens; a fresh id for each line (a game can be on a page twice).
+const CON_ROWS = 8;
+let conIds = 0;
+const newConId = () => `con-${++conIds}`;
+
 // Discover's list as a player picks from it: a recomp that carries several games shows as those
 // games, each a store entry of its own. Its own page is one press away, from their "Part of" pill.
 function withGames(list) {

@@ -4196,5 +4196,11 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} desbloqueios estão guardados neste PC e à espera de chegar ao teu perfil.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} desbloqueios estão guardados neste PC, mas o site ainda não conhece este jogo, por isso não estão no teu perfil.",
  "{ready} of {total} ready": "{ready} de {total} prontos",
- "Choose another file for {name}, or remove it.": "Escolhe outro ficheiro para {name} ou remove-o."
+ "Choose another file for {name}, or remove it.": "Escolhe outro ficheiro para {name} ou remove-o.",
+ "Pack · 1 game": "Pack · 1 jogo",
+ "Pack · {n} games": "Pack · {n} jogos",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Consolas sob os nomes",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Uma linha sob o nome de cada jogo com a sua consola. Passe o rato por cima, ou vá até ao jogo, para ver cada edição, versão ou jogo de um pack. Desligado enquanto «Etiquetas de Consola nas Capas» estiver ligado.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Uma linha sob o nome de cada jogo com a sua consola. Vá até um jogo para ver cada edição, versão ou jogo de um pack. Desligado enquanto «Etiquetas de Consola nas Capas» estiver ligado."
 }

@@ -768,6 +768,20 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 /* Covers Only (Settings): the Library grid without the names under its covers (coversOnly in tv.js). */
 .tv-grid.bare .tv-name,.tv-grid.bare .tv-sub{display:none}
 .tv-grid.bare .tv-cell{gap:0}
+/* The console line under a cover's name; the focused cover's list opens above its name. */
+.tv-con{position:relative;z-index:3;display:flex;align-items:center;gap:8px;margin-top:-4px;padding-left:2px;font-size:15px;font-weight:600;color:var(--tvdim,#8f9cb0)}
+.tv-con .con-dot{width:10px;height:10px}
+.tv-con .con-dots .con-dot+.con-dot{box-shadow:0 0 0 1.5px var(--tvbg)}
+.tv-con .con-more{flex:none;font-weight:700;color:var(--tvink,#F4F8FC)}
+.tv-con .con-tip{position:absolute;left:0;bottom:calc(100% + 36px);display:flex;flex-direction:column;gap:7px;width:max-content;max-width:400px;padding:11px 14px;border-radius:12px;background:rgba(10,16,28,.96);border:1px solid rgba(244,248,252,.16);box-shadow:0 12px 28px rgba(0,0,0,.5);color:#F4F8FC;font-size:15px;font-weight:500;white-space:nowrap;pointer-events:none}
+.tv-con .con-head{font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.6}
+.tv-con .con-row small{font-size:14px}
+.tv-poster.f~.tv-con{z-index:6}
+.tv-con.down .con-tip{bottom:auto;top:calc(100% + 10px)}
+/* Clipped, not display:none, while the poster is unfocused, so its aria-describedby still reads the list. */
+.tv-poster:not(.f)~.tv-con .con-tip{width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+body.light .tv-con .con-tip{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}
+.tv-grid.bare .tv-con{display:none}
 /* The other covers step back while one opens. */
 /* Handhelds and Lighter Launcher: nothing blurred behind the bar, buttons and hints. */
 body.lighter .tv-stage *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

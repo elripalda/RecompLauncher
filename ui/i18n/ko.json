@@ -4196,5 +4196,11 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "업적 {n}개가 이 PC에 저장되어 프로필에 올라가기를 기다리고 있습니다.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "업적 {n}개가 이 PC에 저장되어 있지만, 웹사이트가 아직 이 게임을 몰라서 프로필에는 없습니다.",
  "{ready} of {total} ready": "{total}개 중 {ready}개 준비됨",
- "Choose another file for {name}, or remove it.": "{name}에 쓸 다른 파일을 고르거나 빼 주세요."
+ "Choose another file for {name}, or remove it.": "{name}에 쓸 다른 파일을 고르거나 빼 주세요.",
+ "Pack · 1 game": "팩 · 게임 1개",
+ "Pack · {n} games": "팩 · 게임 {n}개",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "이름 아래 게임기",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 줄을 가리키거나 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "각 게임 이름 아래에 게임기를 한 줄로 표시합니다. 게임으로 이동하면 각 에디션, 버전 또는 팩의 게임을 모두 볼 수 있습니다. \"커버에 콘솔 라벨 표시\"이 켜져 있으면 꺼집니다."
 }

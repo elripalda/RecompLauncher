@@ -4196,5 +4196,11 @@
  "{n} unlocks are saved on this PC and waiting to reach your profile.": "{n} Freischaltungen sind auf diesem PC gespeichert und warten darauf, in dein Profil zu kommen.",
  "{n} unlocks are saved on this PC, but the website doesn't know this game yet, so they aren't on your profile.": "{n} Freischaltungen sind auf diesem PC gespeichert, aber die Website kennt dieses Spiel noch nicht, deshalb sind sie nicht in deinem Profil.",
  "{ready} of {total} ready": "{ready} von {total} bereit",
- "Choose another file for {name}, or remove it.": "Wähle eine andere Datei für {name} oder entferne sie."
+ "Choose another file for {name}, or remove it.": "Wähle eine andere Datei für {name} oder entferne sie.",
+ "Pack · 1 game": "Paket · 1 Spiel",
+ "Pack · {n} games": "Paket · {n} Spiele",
+ "+{n}": "+{n}",
+ "Consoles Under Names": "Konsolen unter den Namen",
+ "A line under each game's name with its console. Point at it, or move to the game, for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Eine Zeile unter dem Namen jedes Spiels mit seiner Konsole. Zeig darauf oder geh zum Spiel, um jede Edition, Version oder jedes Spiel eines Pakets zu sehen. Aus, solange „Konsolen-Banner auf Covern“ an ist.",
+ "A line under each game's name with its console. Move to a game for every edition, version or game in a pack. Off while Console Labels on Covers is on.": "Eine Zeile unter dem Namen jedes Spiels mit seiner Konsole. Geh zu einem Spiel, um jede Edition, Version oder jedes Spiel eines Pakets zu sehen. Aus, solange „Konsolen-Banner auf Covern“ an ist."
 }
