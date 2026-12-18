@@ -9162,6 +9162,19 @@ fn behind_store(rels: &[Release], approved: &[String], age: u64) -> bool {
     age >= 600 && approved.iter().any(|t| !rels.iter().any(|r| same_tag(&r.tag_name, t)))
 }
 
+/// Whether a project's release list on disk (`f`) lacks a release the store lists for it, by the
+/// games list on disk only: a game's page shows its releases at once and never waits on the store.
+/// A list under ten minutes old isn't looked at (behind_store), and a list without a copy of the
+/// games list beside it can't be.
+fn lacks_store_release(dir: &Path, repo: &str, f: &catalog::Fetched) -> bool {
+    if f.age < 600 {
+        return false;
+    }
+    let Some(cat) = catalog::list_on_disk(dir) else { return false };
+    let rels: Vec<Release> = serde_json::from_value(f.data.clone()).unwrap_or_default();
+    behind_store(&rels, &store_tags(&cat, repo), f.age)
+}
+
 /// A recomp's releases for its page. Without `force`, the copy on disk comes back at once and,
 /// when it's more than six hours old or lacks a release the store lists (`behind_store`), a new
 /// one is asked for in the background and announced as "releases-fresh". With nothing on disk,
@@ -9172,9 +9185,7 @@ async fn get_releases(app: AppHandle, st: State<'_, App>, repo: String, force: b
         if let Some(f) = catalog::releases_on_disk(&st.dir, &repo) {
             // A Forgejo project's list comes from its own server, which rests on its own.
             let from = if catalog::is_forgejo(&repo) { catalog::releases_url(&repo) } else { format!("{}/api/gh.php", catalog::base()) };
-            let cat = catalog::catalog(&st.http, &st.dir, false).await.map(|c| c.data).unwrap_or(Value::Null);
-            let rels: Vec<Release> = serde_json::from_value(f.data.clone()).unwrap_or_default();
-            let stale = f.age >= catalog::RELEASES_FRESH || behind_store(&rels, &store_tags(&cat, &repo), f.age);
+            let stale = f.age >= catalog::RELEASES_FRESH || lacks_store_release(&st.dir, &repo, &f);
             if stale && !net::resting(&from, false) {
                 let (app, repo) = (app.clone(), repo.clone());
                 tauri::async_runtime::spawn(async move {
@@ -13719,6 +13730,37 @@ mod tests {
         let cat = serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "1.1.0" }] });
         let rels = vec![tagged_release("v1.1.0", false), tagged_release("v1.0.0", false)];
         assert!(!super::behind_store(&rels, &super::store_tags(&cat, "a/b"), 3600));
+    }
+
+    /// A data folder with `list` as the games list on disk (none when it's None), and a release list
+    /// of v1.0.0 that is `age` seconds old.
+    fn page_releases(name: &str, list: Option<serde_json::Value>, age: u64) -> (std::path::PathBuf, super::catalog::Fetched) {
+        let d = std::env::temp_dir().join(format!("rl-page-rels-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(d.join("cache")).unwrap();
+        if let Some(list) = list {
+            std::fs::write(d.join("cache/pc-catalog.json"), list.to_string()).unwrap();
+        }
+        let data = serde_json::to_value(vec![serde_json::json!({ "tag_name": "v1.0.0", "assets": [] })]).unwrap();
+        (d, super::catalog::Fetched { data, offline: false, age, archived: None })
+    }
+
+    #[test]
+    fn a_game_page_asks_again_when_the_games_list_on_disk_names_a_newer_release() {
+        let (d, f) = page_releases("newer", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 3600);
+        assert!(super::lacks_store_release(&d, "a/b", &f));
+    }
+
+    #[test]
+    fn a_game_page_without_a_games_list_on_disk_does_not_ask_again() {
+        let (d, f) = page_releases("nolist", None, 3600);
+        assert!(!super::lacks_store_release(&d, "a/b", &f));
+    }
+
+    #[test]
+    fn a_game_page_with_a_release_list_under_ten_minutes_old_does_not_ask_again() {
+        let (d, f) = page_releases("young", Some(serde_json::json!({ "apps": [{ "id": "g", "repo": "a/b", "tag": "v1.1.0" }] })), 120);
+        assert!(!super::lacks_store_release(&d, "a/b", &f));
     }
 
     #[test]
