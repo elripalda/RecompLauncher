@@ -1983,31 +1983,15 @@ function readyRows(a) {
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
   return rows;
 }
-// What the game needs from the PC besides its own files, for the System requirements card's "Also
-// needs" list (Ready to Play keeps only the game's files): what its build says it needs
-// (systemRows), the graphics driver, the processor, and what its setup or the game installs on
-// Windows. Each row as Ready to Play had it: its state, and its button while something's missing.
-// `cover` is what the card's table already says (sysReqCover), so a line isn't shown twice. Room
-// on the drive isn't here: the table's Storage row has this PC's free space beside it.
+// What the game's own recomplauncher.json says it needs from the PC (`system`: the system's
+// version, glibc and graphics API), for the System requirements card's "Also needs" list. Only
+// what the project wrote: drivers, runtimes and build tools are for its README or setup steps.
+// `cover` is what the card's table already says (sysReqCover), so a line isn't shown twice.
 function alsoNeedsRows(a, cover) {
-  const pc = S.pc || {}, rows = [];
-  // Android: what a PC needs for a game (its graphics driver, processor, runtimes, drive) says
-  // nothing about a phone. Android itself refuses an app the device can't run.
-  if (S.os === 'android') return rows;
-  rows.push(...systemRows(S.setup[a.id], pc, cover));
-  if (pc.vulkan != null) rows.push({ k: t('Graphics (Vulkan)'), v: pc.vulkan, d: pc.vulkan ? t('Your graphics driver has it') : t('Update your graphics driver to get it'), fix: pc.vulkan ? '' : `<button type="button" class="btn sm" data-act="url" data-url="https://www.vulkan.org/tools#download-these-essential-development-tools">${esc(t('How'))}</button>` });
-  // Only when its listing asks for AVX2: guessing it from the console showed a red X on recomps
-  // that run on AVX alone.
-  const wantsAvx2 = !!(a.requires && a.requires.avx2);
-  if (S.os !== 'macos' && wantsAvx2) rows.push({ k: t('Processor (AVX2)'), v: !!pc.avx2, d: pc.avx2 ? t('Your processor has it') : t('It needs a processor from 2013 or later'), fix: '' });
-  // What a setup that builds or runs scripts needs (its listing's "requires" flags: build_tools,
-  // clang, python).
-  const needs = new Set(Object.keys(a.requires || {}).filter((k) => a.requires[k] === true));
-  if ((needs.has('build_tools') || needs.has('clang')) && pc.build_tools != null) rows.push({ k: t('C++ build tools'), v: pc.build_tools, d: pc.build_tools ? t('Installed') : t('Its setup builds the game on your PC with Visual Studio\'s free C++ build tools'), fix: pc.build_tools ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://visualstudio.microsoft.com/visual-cpp-build-tools/">${esc(t('Get them'))}</button>` });
-  if (needs.has('clang') && pc.clang != null) rows.push({ k: t('Clang'), v: pc.clang, d: pc.clang ? t('Installed') : t('In the Visual Studio Installer, tick "C++ Clang tools for Windows" under Individual components'), fix: pc.clang ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://learn.microsoft.com/cpp/build/clang-support-msbuild">${esc(t('How'))}</button>` });
-  if (needs.has('python') && pc.python != null) { const v = pc.python || '', ok = /^3\.(1\d|[2-9]\d)/.test(v); rows.push({ k: t('Python 3.10 or newer'), v: ok, d: ok ? tf('Python {version}', { version: v }) : v ? tf('Python {version} is too old', { version: v }) : t('Its setup runs Python scripts'), fix: ok ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://www.python.org/downloads/windows/">${esc(t('Get it'))}</button>` }); }
-  if (pc.vcredist != null) { const old = pc.vcredist && pc.vcredist_old; rows.push({ k: t('Visual C++ runtime'), v: pc.vcredist && !old, d: old ? tf('Out of date ({version}). Newer recomps need a newer one.', { version: pc.vcredist_old }) : pc.vcredist ? t('Installed') : t('Almost every Windows recomp needs it'), fix: pc.vcredist && !old ? '' : `<button type="button" class="btn sm main" data-act="vcredist">${esc(old ? t('Update It') : t('Get it'))}</button>` }); }
-  return rows;
+  // Android: what a PC build needs says nothing about a phone. Android itself refuses an app the
+  // device can't run.
+  if (S.os === 'android') return [];
+  return systemRows(S.setup[a.id], S.pc || {}, cover);
 }
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
@@ -2132,8 +2116,8 @@ function sysReqCover(tb) {
 // One row of Ready to Play or of Also needs: its name and state, and its button while it's missing.
 const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
 // The desktop game page's card, above Reviews: the table for this player's system, the project's
-// notes, and what the game also needs from the PC (alsoNeedsRows). Shown when it has the table or
-// the list, so a game that declares no minimum but needs the Visual C++ runtime still has it.
+// notes, and what its recomplauncher.json says it needs from the PC (alsoNeedsRows). Shown when it
+// has the table or the list, so a game whose file gives only `system.windows.version` still has it.
 function sysReqCard(a) {
   const redraw = () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); };
   const r = sysReqOf(a.id, redraw);

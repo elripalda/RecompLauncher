@@ -15,7 +15,7 @@ function context(os) {
     needsSetup: () => false,
     t: (s) => s, tf: (s) => s, esc: String,
     status: () => 'get', buildWaits: () => false, copyState: () => null, setupStatus: () => null, copyNotNeeded: () => false,
-    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [], systemRows: () => [],
+    copyFormats: () => ({ exts: [] }), fmtTags: () => '', copyLine: () => '', missLine: () => '', otherFileRows: () => [], systemRows: () => [{ k: 'Windows 10 or newer' }],
   });
   vm.runInContext(`${line('feedsCopy')}\n${line('turnkey')}\n${fn('readyRows')}\n${fn('alsoNeedsRows')}\nthis.feedsCopy = feedsCopy; this.turnkey = turnkey;`, c);
   return c;
@@ -43,7 +43,7 @@ test('On a PC Easy Setup games are still set up by the launcher', () => {
   assert.equal(c.turnkey(easy), true);
   const rows = Array.from(c.readyRows(easy)).map((r) => r.k);
   assert.ok(rows.includes('Your copy of the game'));
-  // What it needs from the PC is in the System requirements card's Also needs list.
-  assert.ok(!rows.includes('Graphics (Vulkan)'));
-  assert.ok(Array.from(c.alsoNeedsRows(easy, {})).map((r) => r.k).includes('Graphics (Vulkan)'));
+  // What its recomplauncher.json says it needs from the PC is in the System requirements card's Also needs list.
+  assert.ok(!rows.includes('Windows 10 or newer'));
+  assert.deepEqual(Array.from(c.alsoNeedsRows(easy, {})).map((r) => r.k), ['Windows 10 or newer']);
 });

@@ -2226,7 +2226,7 @@
     const redraw = () => TV.on && TV.view === 'game' && TV.arg === a.id && draw(true);
     const r = sysReqOf(a.id, redraw);
     const tb = r ? sysReqTable(r, sysRoomOf(a.id, redraw)) : null;
-    // What it also needs from the PC, as the desktop card lists it (alsoNeedsRows), each with its state.
+    // What it also needs from the PC, from its recomplauncher.json, as the desktop card lists it (alsoNeedsRows).
     const also = alsoNeedsRows(a, sysReqCover(tb));
     const notesText = r ? r.notes : '';
     if (!tb && !notesText && !also.length) return '';

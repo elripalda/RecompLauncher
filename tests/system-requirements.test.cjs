@@ -141,27 +141,29 @@ test('notes go under the table', () => {
   assert.match(load(r).sysReqCard({ id: 'g' }), /<p class="sr-notes" dir="auto">Tested on a Steam Deck.<\/p><\/div>$/);
 });
 
-const vcRow = { k: 'Visual C++ runtime', v: false, d: 'Almost every Windows recomp needs it', fix: '<button type="button" class="btn sm main" data-act="vcredist">Get it</button>' };
+// A line from the json's `system` part (systemRows), as alsoNeedsRows gives it.
+const osRow = { k: 'Windows 10 or newer', v: true, d: 'This PC has 10.0.22631', fix: '' };
 
-test('a game that declares nothing but needs the Visual C++ runtime still has the card, with only the list', () => {
-  const html = load(null, null, [vcRow]).sysReqCard({ id: 'g' });
+test('a game whose json gives only a system version still has the card, with only the list', () => {
+  const html = load(null, null, [osRow]).sysReqCard({ id: 'g' });
   assert.match(html, /<h4>Also needs<\/h4>/);
   assert.doesNotMatch(html, /sr-grid|sr-os/);
 });
 
-test('an Also needs row keeps its state and its button', () => {
-  const html = load(null, null, [vcRow]).sysReqCard({ id: 'g' });
-  assert.match(html, /<b>Visual C\+\+ runtime<\/b><span>Almost every Windows recomp needs it<\/span><\/div><div class="acts"><button[^>]*data-act="vcredist">Get it<\/button><\/div>/);
+test('an Also needs row shows its name, what this PC has and its mark', () => {
+  const html = load(null, null, [osRow]).sysReqCard({ id: 'g' });
+  assert.match(html, /<b>Windows 10 or newer<\/b><span>This PC has 10\.0\.22631<\/span><\/div><div class="acts"><i class="mark" data-v="true"><\/i><\/div>/);
 });
 
-test('a row that is fine gets its tick, with no button', () => {
-  const html = load(null, null, [{ k: 'Graphics (Vulkan)', v: true, d: 'Your graphics driver has it', fix: '' }]).sysReqCard({ id: 'g' });
-  assert.match(html, /<div class="acts"><i class="mark" data-v="true"><\/i><\/div>/);
+test('the list has only what the json says: no drivers, runtimes or build tools', () => {
+  const fn = app.match(/^function alsoNeedsRows\([^]*?^}/m)[0];
+  assert.match(fn, /return systemRows\(/);
+  assert.doesNotMatch(fn, /vulkan|vcredist|avx2|build_tools|clang|python/);
 });
 
 test('the list goes under the table and the notes', () => {
   const r = { systems: [shared([line('ram', '8 GB')])], yours: '', notes: 'Note.', pc: {} };
-  const html = load(r, null, [vcRow]).sysReqCard({ id: 'g' });
+  const html = load(r, null, [osRow]).sysReqCard({ id: 'g' });
   assert.ok(html.indexOf('sr-grid') < html.indexOf('sr-notes'));
   assert.ok(html.indexOf('sr-notes') < html.indexOf('sr-also'));
 });
@@ -174,7 +176,7 @@ test('the list is told what the table already shows', () => {
 });
 
 test('with no table the list is told nothing is covered', () => {
-  const card = load(null, null, [vcRow]);
+  const card = load(null, null, [osRow]);
   card.sysReqCard({ id: 'g' });
   assert.deepEqual({ ...card.seen.cover }, {});
 });

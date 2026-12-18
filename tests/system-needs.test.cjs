@@ -79,7 +79,7 @@ test('starting on an older PC says what it needs and what the PC has', () => {
 
 test('the rows are in the list both views show, and the start message has one listener', () => {
   // Under System requirements (Also needs), on the desktop card and in Big Picture's block.
-  assert.match(fn(app, 'alsoNeedsRows'), /rows\.push\(\.\.\.systemRows\(S\.setup\[a\.id\], pc, cover\)\);/);
+  assert.match(fn(app, 'alsoNeedsRows'), /return systemRows\(S\.setup\[a\.id\], S\.pc \|\| \{\}, cover\);/);
   assert.doesNotMatch(fn(app, 'readyRows'), /systemRows/);
   assert.match(fn(app, 'sysReqCard'), /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);
   assert.match(tv, /alsoNeedsRows\(a, sysReqCover\(tb\)\)/);

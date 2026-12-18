@@ -1001,9 +1001,9 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page lists these under System requirements, in its **Also needs** list with the rest
-of what the game needs from the PC (the graphics driver, the Visual C++ runtime and the like). The
-launcher checks the system's version and glibc against the player's PC: when the PC is older, the
+The game's page lists these under System requirements, in its **Also needs** list. The card shows
+only what your `recomplauncher.json` says: drivers, runtimes or build tools your game needs belong
+in your README or your setup steps. The launcher checks the system's version and glibc against the player's PC: when the PC is older, the
 list shows it in red and the player is told when they press Play. A line the table below already
 shows (an `os` line, or a `gpu` line naming the same API) is left out of the list, unless the PC
 is older. The game still starts, since the PC may manage anyway. The
@@ -1038,7 +1038,7 @@ processor, graphics card, memory and free space beside them:
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
   `recommended` or `notes`, there's no table: the card shows only its Also needs list, or
-  nothing when the game needs nothing from the PC.
+  nothing when the file has no `system` either.
 
 A minimum only:
 
