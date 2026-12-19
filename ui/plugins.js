@@ -330,14 +330,17 @@ const plugBusy = {};
 const KIND_HEADS = [['mod-store', N_('Mod stores')], ['tool', N_('Pages and tools')]];
 // Mod stores first, then everything else, the way both tabs group them.
 const kindOfStores = (stores) => (stores && stores.length ? 'mod-store' : 'tool');
-const listedStores = (e) => (Array.isArray(e.provides) ? e.provides.filter((p) => p && p.kind === 'mod-store' && p.api === 1) : []);
-const listedKind = (e) => kindOfStores(listedStores(e));
+// A row of the list: the core says which kind it is (the store API it reads).
+const listedKind = (r) => r.kind || 'tool';
 // The list's rows a player can act on: a version to install (one with every version pulled has none).
 const catRows = () => (S.plugCat.plugins || []).filter((r) => r.plugin && r.plugin.version);
 const catRow = (id) => catRows().find((r) => r.plugin.id === id);
 // Installed plugins with a newer version in the list, waiting for the player.
 const plugUpdates = () => catRows().filter((r) => r.installed && r.update && !r.needs_newer);
 window.plugUpdateCount = () => plugUpdates().length;
+// The update dot, with words for a screen reader.
+const plugDot = () => `<i class="plug-dot"><span class="sr">${esc(t('An update is waiting'))}</span></i>`;
+window.plugDot = plugDot;
 
 // "Version 1.0.0 · Made by RecompLauncher", or who made it and whether the list checked it.
 function whoLine(version, author, ours, checked) {
@@ -365,6 +368,8 @@ async function loadPlugList(fresh) {
   plugListing = false;
   paintPlugDots();
   if (S.view === 'settings') render(true);
+  // Big Picture opened Plugins without waiting for the list.
+  if (window.tvRefresh) window.tvRefresh();
 }
 
 // The dot on Settings and its Plugins section while an update waits for the player.
@@ -372,7 +377,7 @@ function paintPlugDots() {
   const n = plugUpdates().length;
   for (const el of $$('#side .nav[data-go="settings"], #main .set-tab[data-k="plugins"]')) {
     const dot = $(':scope > .plug-dot', el);
-    if (n && !dot) el.insertAdjacentHTML('beforeend', `<i class="plug-dot" aria-label="${esc(t('An update is waiting'))}"></i>`);
+    if (n && !dot) el.insertAdjacentHTML('beforeend', plugDot());
     if (!n && dot) dot.remove();
   }
 }
@@ -422,7 +427,7 @@ function byKind(items, kindOf, draw) {
 
 function plugTabs() {
   const n = S.plugins.plugins.length;
-  const dot = plugUpdates().length ? `<i class="plug-dot" aria-label="${esc(t('An update is waiting'))}"></i>` : '';
+  const dot = plugUpdates().length ? plugDot() : '';
   const tab = (k, label) => `<button type="button" role="radio" aria-checked="${plugTab === k}" data-act="plug-tab" data-k="${k}">${label}</button>`;
   return `<div class="seg plug-tabs" role="radiogroup" aria-label="${esc(t('Plugins'))}">${tab('inst', esc(tf('Installed ({n})', { n })) + dot)}${tab('get', esc(t('Get Plugins')))}</div>`;
 }
@@ -459,13 +464,13 @@ function getCard(r) {
 function getMatches() {
   const q = plugQ.trim().toLowerCase();
   const fits = (r) => !q || [r.plugin.name, r.plugin.description, r.plugin.by].join(' ').toLowerCase().includes(q);
-  return catRows().filter((r) => (!plugKind || listedKind(r.plugin) === plugKind) && fits(r));
+  return catRows().filter((r) => (!plugKind || listedKind(r) === plugKind) && fits(r));
 }
 
 function getListHtml() {
   const rows = getMatches();
   if (!rows.length) return `<p class="set-foot plug-get-list">${esc(t('Nothing matches.'))}</p>`;
-  return `<div class="plug-get-list">${byKind(rows, (r) => listedKind(r.plugin), getCard)}</div>`;
+  return `<div class="plug-get-list">${byKind(rows, listedKind, getCard)}</div>`;
 }
 
 function getView(group) {
@@ -510,13 +515,16 @@ function listedSheet(r, ask) {
   });
 }
 
-// What an update asks for that the installed version doesn't.
+// What an update asks for that the installed version doesn't. Its new sites are allowed once it's
+// in, as on Install, so network gets the same words as there, not "asks you the first time".
 function moreLines(r) {
   const e = r.plugin, more = r.more || {};
   const sites = (more.sites || []).map(siteWords).join(', ');
   const all = (e.sites || []).map(siteWords).join(', ');
-  const lines = (more.permissions || []).map((p) => tf(PERM_WORDS[p] || p, { sites: sites || all }));
-  if (sites) lines.push(tf('Connect to {sites}', { sites }));
+  const others = (more.permissions || []).filter((p) => p !== 'network');
+  const lines = others.map((p) => tf(PERM_WORDS[p] || p, { sites: sites || all }));
+  const connect = sites || ((more.permissions || []).includes('network') ? all : '');
+  if (connect) lines.push(tf('Connect to {sites}', { sites: connect }));
   return lines;
 }
 
@@ -544,7 +552,7 @@ async function getListed(id, update, ask) {
   window.tvRefresh && window.tvRefresh();
   render(true);
   try {
-    await invoke('plugin_get', { id, version: e.version });
+    await invoke('plugin_get', { id, version: e.version, update: !!update });
     const words = update ? tf('{name} is updated.', { name: e.name }) : S.plugins.all_off ? tf('{name} is installed.', { name: e.name }) : tf('{name} is installed and on.', { name: e.name });
     toast(words);
   } catch (err) { fail(err); }
@@ -586,7 +594,8 @@ async function installPlugin() {
     try {
       await invoke('plugin_install', { path });
       if (!info.installed) await invoke('plugin_enable', { id: m.id, on: true });
-      toast(info.installed ? tf('{name} is updated.', { name: m.name }) : tf('{name} is installed and on.', { name: m.name }));
+      const fresh = S.plugins.all_off ? tf('{name} is installed.', { name: m.name }) : tf('{name} is installed and on.', { name: m.name });
+      toast(info.installed ? tf('{name} is updated.', { name: m.name }) : fresh);
     } catch (e) { fail(e); }
     loadPlugins();
   }, t('Install a plugin'));

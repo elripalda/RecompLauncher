@@ -13,7 +13,7 @@ const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
 
 const state = "let plugTab = 'inst', plugKind = '', plugQ = '', plugListing = false;\nconst plugBusy = {};";
 const page = [line('PLUG_NOTE'), block('const PERM_WORDS = \\{'), line('plugCan'), line('PUZZLE'), line('plugIcon'), line('plugNoAsk'), line('plugPrefs'), line('plugCanOpen'), fn('permLines'), fn('plugCanFold'), fn('plugCanToggle'),
-  state, line('KIND_HEADS'), line('kindOfStores'), line('listedStores'), line('listedKind'), line('catRows'), line('catRow'), line('plugUpdates'), fn('whoLine'), line('siteWords'), fn('listedLines'),
+  state, line('KIND_HEADS'), line('kindOfStores'), line('listedKind'), line('catRows'), line('catRow'), line('plugUpdates'), line('plugDot'), fn('whoLine'), line('siteWords'), fn('listedLines'), fn('moreLines'),
   line('BIN'), line('PLUG_TICK'), fn('plugNotes'), fn('installedCard'), fn('byKind'), fn('plugTabs'), fn('installedView'), fn('getButton'), fn('getCard'), fn('getMatches'), fn('getListHtml'), fn('getView'),
   src.match(/^window\.pluginSettings = .*$/m)[0]].join('\n');
 
@@ -30,8 +30,8 @@ function settings(doc = {}, { installed = [plugin], cat = { state: 'ok', plugins
   const window = {};
   const stubs = { S, window, t: String, tf, esc, N_: String, document: doc };
   const picked = `plugTab = ${JSON.stringify(tab)}; plugKind = ${JSON.stringify(kind)}; plugQ = ${JSON.stringify(q)};`;
-  const api = new Function(...Object.keys(stubs), `${page}; ${picked} return { plugCanToggle, listedLines };`)(...Object.values(stubs));
-  return { draw: () => window.pluginSettings(group, row, sw), toggle: api.plugCanToggle, listedLines: api.listedLines };
+  const api = new Function(...Object.keys(stubs), `${page}; ${picked} return { plugCanToggle, listedLines, moreLines };`)(...Object.values(stubs));
+  return { draw: () => window.pluginSettings(group, row, sw), toggle: api.plugCanToggle, listedLines: api.listedLines, moreLines: api.moreLines };
 }
 // One section of the page, by its heading.
 const section = (html, title) => html.match(new RegExp(`<section data-group="${title}">[^]*?</section>`))[0];
@@ -96,7 +96,7 @@ test('the top text promises only what plugins can add today', () => {
 
 const store = { enabled: true, here: true, ours: true, checked: true, sites: [], manifest: { id: 'gamebanana', name: 'GameBanana', version: '1.0.0', author: 'RecompLauncher', permissions: ['network'], sites: ['*.gamebanana.com'], stores: [{ store: 'gamebanana', entry: 'store.html' }] } };
 const listed = (id, extra = {}) => Object.assign({ plugin: { id, name: id, by: 'Ada', version: '1.0.0', description: '', permissions: ['network'], sites: ['*.example.com'], provides: [] }, ours: false, installed: null, update: false, needs_newer: false, more: { permissions: [], sites: [] } }, extra);
-const storeListed = (id) => { const r = listed(id); r.plugin.provides = [{ kind: 'mod-store', api: 1, store: id, entry: 'store.html' }]; return r; };
+const storeListed = (id) => { const r = listed(id); r.plugin.provides = [{ kind: 'mod-store', api: 1, store: id, entry: 'store.html' }]; r.kind = 'mod-store'; return r; };
 
 test('Installed lists mod stores first, each kind under its heading', () => {
   const html = settings({}, { installed: [plugin, store] }).draw();
@@ -214,4 +214,10 @@ test('a plugin whose every version was pulled isn\'t offered', () => {
 test('the install sheet says a site covers its subdomains only when listed with *.', () => {
   const lines = settings().listedLines({ permissions: ['network'], sites: ['*.example.com', 'api.other.net'] });
   assert.equal(lines[0], 'Connect to example.com and its subdomains, api.other.net');
+});
+
+test('an update that adds the network says it connects to the sites, not that it asks first', () => {
+  const r = listed('notes-plus', { more: { permissions: ['network'], sites: [] } });
+  const lines = settings().moreLines(r);
+  assert.deepEqual(lines, ['Connect to example.com and its subdomains']);
 });
