@@ -1914,7 +1914,7 @@
             return `<button type="button" class="tv-item" data-f data-key="s:monitor" data-tvact="monitor" data-val="${esc(now)}"><span class="k">${esc(t('Monitor'))}<small>${esc(now)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`;
           })()}
           <button type="button" class="tv-item" data-f data-key="s:custom" data-tvact="custom"><span class="k">${esc(t('Customization'))}<small>${esc(t('How Big Picture mode looks'))}</small></span>${svg('chevR', 30)}</button>
-          <button type="button" class="tv-item" data-f data-key="s:plugins" data-tvact="plugins"><span class="k">${esc(t('Plugins'))}${window.plugUpdateCount && plugUpdateCount() ? '<i class="plug-dot"></i>' : ''}<small>${esc(t('Plugins add to the launcher. Turn on only the ones you want.'))}</small></span>${svg('chevR', 30)}</button>
+          <button type="button" class="tv-item" data-f data-key="s:plugins" data-tvact="plugins"><span class="k"><span>${esc(t('Plugins'))}${window.plugUpdateCount && plugUpdateCount() ? '<i class="plug-dot"></i>' : ''}</span><small>${esc(t('Plugins add to the launcher. Turn on only the ones you want.'))}</small></span>${svg('chevR', 30)}</button>
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
@@ -3388,7 +3388,7 @@
     const updates = rows.filter((r) => r.installed && r.update && !r.needs_newer && cat.state === 'ok').map((r) => {
       const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
       const sub = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
-      return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k">${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
+      return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k"><span>${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i></span><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
     }).join('');
     const have = (S.plugins.plugins || []).map((p) => {
       const m = p.manifest;

@@ -1459,5 +1459,5 @@ body.light .tv-badge.soon{color:#1a1400}
 body.cpu-draw .tv-saver,body.cpu-draw .tv-saver *,body.still .tv-saver,body.still .tv-saver *{transition:none!important}
 
 /* Settings > Plugins: the update dot on a row, and what a plugin can do in its sheet. */
-.tv-item .k>.plug-dot{margin-left:10px;vertical-align:middle}
+.tv-item .k .plug-dot{margin-left:10px;vertical-align:middle}
 .tv-sheet-in ul.plug-perms{margin:0 0 14px;padding-left:28px;display:grid;gap:4px}
