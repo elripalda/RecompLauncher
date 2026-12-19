@@ -846,9 +846,10 @@ mod tests {
     }
 
     /// The plugins kept in this repository (plugins/<id>/), which recomplauncher.com builds and signs.
+    /// The files beside them (default.json, pulled.json) are lists the site reads.
     fn repo_plugins() -> Vec<PathBuf> {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
-        let mut all: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).collect();
+        let mut all: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
         all.sort();
         all
     }
@@ -871,6 +872,16 @@ mod tests {
         for folder in repo_plugins() {
             let m = repo_manifest(&folder);
             assert_eq!(folder.file_name().unwrap().to_str(), Some(m.id.as_str()));
+        }
+    }
+
+    #[test]
+    fn default_json_names_only_plugins_in_the_repo() {
+        // The site marks these default in the list; an id with no folder would mark nothing.
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/default.json");
+        let ids: Vec<String> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        for id in ids {
+            assert!(repo_plugins().iter().any(|f| f.ends_with(&id)), "{id}");
         }
     }
 
