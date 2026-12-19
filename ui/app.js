@@ -1886,8 +1886,8 @@ const okMark = (v) => (v ? `<span class="mark ok" title="${esc(t('Yes'))}"><svg 
   : v === null ? `<span class="mark maybe" title="${esc(t('Not sure'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Not sure'))}"><path d="M7 12h10"/></svg></span>`
     : `<span class="mark no" title="${esc(t('Missing'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-label="${esc(t('Missing'))}"><path d="M12 7v6M12 17h.01"/></svg></span>`);
 
-// Before playing: is everything this recomp needs here? Your copy of the game, the graphics
-// driver, the processor, the Windows runtime, and room on the drive.
+// Before playing: are the game's own files here? Your copy of the game and its other files. What
+// it needs from the PC is in System requirements (sysReqTable).
 // Everything found for a game (its discs, update and extra content), loaded once per scan.
 async function loadCopies(id) {
   S.copyFiles = S.copyFiles || {};
@@ -1934,7 +1934,7 @@ function cutRow() {
   return { k: t('Game build'), v: false, d: t(BUILD_CUT), fix: '' };
 }
 function readyRows(a) {
-  const id = a.id, g = S.library[id], pc = S.pc || {}, rows = [];
+  const id = a.id, g = S.library[id], rows = [];
   const own = S.owned[id], su = S.setup[id];
   // A self-managed install doesn't need the player's copy or its update: Play just starts their
   // executable.
@@ -1963,64 +1963,208 @@ function readyRows(a) {
   }
   if (su && su.needs && askCopy) rows.push(...otherFileRows(su));
   if (st && st.detail === 'cut' && askCopy) rows.push(cutRow());
-  // Android: what a PC needs for a game (its graphics driver, processor, runtimes, drive) says
-  // nothing about a phone. Android itself refuses an app the device can't run.
-  if (S.os === 'android') return rows;
-  rows.push(...systemRows(su, pc));
-  if (pc.vulkan != null) rows.push({ k: t('Graphics (Vulkan)'), v: pc.vulkan, d: pc.vulkan ? t('Your graphics driver has it') : t('Update your graphics driver to get it'), fix: pc.vulkan ? '' : `<button type="button" class="btn sm" data-act="url" data-url="https://www.vulkan.org/tools#download-these-essential-development-tools">${esc(t('How'))}</button>` });
-  // Only when its listing asks for AVX2: guessing it from the console showed a red X on recomps
-  // that run on AVX alone.
-  const wantsAvx2 = !!(a.requires && a.requires.avx2);
-  if (S.os !== 'macos' && wantsAvx2) rows.push({ k: t('Processor (AVX2)'), v: !!pc.avx2, d: pc.avx2 ? t('Your processor has it') : t('It needs a processor from 2013 or later'), fix: '' });
-  // What a setup that builds or runs scripts needs (its listing's "requires" flags: build_tools,
-  // clang, python).
-  const needs = new Set(Object.keys(a.requires || {}).filter((k) => a.requires[k] === true));
-  if ((needs.has('build_tools') || needs.has('clang')) && pc.build_tools != null) rows.push({ k: t('C++ build tools'), v: pc.build_tools, d: pc.build_tools ? t('Installed') : t('Its setup builds the game on your PC with Visual Studio\'s free C++ build tools'), fix: pc.build_tools ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://visualstudio.microsoft.com/visual-cpp-build-tools/">${esc(t('Get them'))}</button>` });
-  if (needs.has('clang') && pc.clang != null) rows.push({ k: t('Clang'), v: pc.clang, d: pc.clang ? t('Installed') : t('In the Visual Studio Installer, tick "C++ Clang tools for Windows" under Individual components'), fix: pc.clang ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://learn.microsoft.com/cpp/build/clang-support-msbuild">${esc(t('How'))}</button>` });
-  if (needs.has('python') && pc.python != null) { const v = pc.python || '', ok = /^3\.(1\d|[2-9]\d)/.test(v); rows.push({ k: t('Python 3.10 or newer'), v: ok, d: ok ? tf('Python {version}', { version: v }) : v ? tf('Python {version} is too old', { version: v }) : t('Its setup runs Python scripts'), fix: ok ? '' : `<button type="button" class="btn sm main" data-act="url" data-url="https://www.python.org/downloads/windows/">${esc(t('Get it'))}</button>` }); }
-  if (pc.vcredist != null) { const old = pc.vcredist && pc.vcredist_old; rows.push({ k: t('Visual C++ runtime'), v: pc.vcredist && !old, d: old ? tf('Out of date ({version}). Newer recomps need a newer one.', { version: pc.vcredist_old }) : pc.vcredist ? t('Installed') : t('Almost every Windows recomp needs it'), fix: pc.vcredist && !old ? '' : `<button type="button" class="btn sm main" data-act="vcredist">${esc(old ? t('Update It') : t('Get it'))}</button>` }); }
-  if (!g && a.size) {
-    const lib = (S.libs || []).find((l) => l.default);
-    const need = (a.requires && Number(a.requires.disk_gb) > 0 ? Number(a.requires.disk_gb) * 1073741824 : 0) || parseSize(a.size) * 3;
-    if (lib && lib.free != null && need) rows.push({ k: t('Room on the drive'), v: lib.free > need, d: tf('{free} free in {path}', { free: fmtB(lib.free), path: lib.path }), fix: '' });
-  }
   return rows;
 }
 // The graphics APIs `system.*.graphics` names, as players know them.
 const GRAPHICS_NAMES = { vulkan: 'Vulkan', opengl: 'OpenGL', d3d12: 'Direct3D 12', d3d11: 'Direct3D 11', d3d9: 'Direct3D 9', metal: 'Metal' };
-// What the installed build says it needs from the PC (`system` in its recomplauncher.json). The
-// system's version and glibc are checked (in red when this PC is older; the game still starts);
-// the graphics API is only shown. Nothing when the PC can't tell its own version.
-function systemRows(su, pc) {
-  const need = su && su.system;
-  if (!need) return [];
-  const old = (what) => (su.system_old || []).find((o) => o.what === what);
-  const rows = [];
-  const row = (label, have, o) => rows.push({ k: tf('{what} or newer', { what: label }), v: have ? !o : null,
-    d: o ? tf('This PC has {version}. The game may not start.', { version: o.have }) : have ? tf('This PC has {version}', { version: have }) : '', fix: '' });
-  const osName = { windows: 'Windows', macos: 'macOS' }[S.os];
-  if (need.version && osName) row(`${osName} ${need.version}`, pc.os_version, old(S.os));
-  if (need.glibc && S.os === 'linux') row(`glibc ${need.glibc}`, pc.glibc, old('glibc'));
-  for (const [api, version] of Object.entries(need.graphics || {})) {
-    rows.push({ k: tf('Graphics: {api} {version}', { api: GRAPHICS_NAMES[api] || api, version }), v: null, d: t('Your graphics card and its driver need to support it'), fix: '' });
-  }
-  return rows;
+// Windows 10 and 11 by their build numbers, as players know them ("Windows 10 2004").
+const WINDOWS_RELEASES = {
+  10240: '1507', 10586: '1511', 14393: '1607', 15063: '1703', 16299: '1709', 17134: '1803', 17763: '1809', 18362: '1903', 18363: '1909',
+  19041: '2004', 19042: '20H2', 19043: '21H1', 19044: '21H2', 19045: '22H2', 22000: '21H2', 22621: '22H2', 22631: '23H2', 26100: '24H2', 26200: '25H2',
+};
+// A Windows version from recomplauncher.json ("10", "11" or "10.0.19041") as players know it:
+// "Windows 10 2004", or "Windows 10 (build 19041)" for a build that isn't in the list.
+function windowsName(version) {
+  const parts = String(version).split('.');
+  const build = Number(parts[2]);
+  if (!build) return `Windows ${parts[0]}`;
+  const name = `Windows ${build >= 22000 ? 11 : parts[0]}`;
+  const release = WINDOWS_RELEASES[build];
+  return release ? `${name} ${release}` : tf('{name} (build {build})', { name, build });
+}
+// A graphics API and its version as players know them: "Vulkan 1.3", "Direct3D 11" (a feature
+// level that only repeats the API's number, like 11_0, is left out) or "Direct3D 12 (12_1)".
+function graphicsName(api, version) {
+  const name = GRAPHICS_NAMES[api] || api;
+  if (!version) return name;
+  const number = (api.match(/^d3d(\d+)$/) || [])[1];
+  if (!number) return `${name} ${version}`;
+  const repeats = new RegExp(`^${number}([._]0)*$`).test(version);
+  return repeats ? name : `${name} (${version})`;
+}
+// A pill's words (sysneeds::Pill): the system and its version, the graphics API, or the processor
+// feature ("AVX2").
+function pillName(p) {
+  if (p.row === 'cpu') return String(p.what).toUpperCase();
+  if (p.row === 'gpu') return graphicsName(p.what, p.version);
+  if (p.what === 'windows') return windowsName(p.version);
+  return `${p.what === 'macos' ? 'macOS' : p.what} ${p.version}`;
 }
 // Said when the game starts on a PC older than it says it needs (the game page shows it too).
 function systemOldText(name, o) {
   const what = o.what === 'glibc' ? `glibc ${o.want}` : `${o.what === 'macos' ? 'macOS' : 'Windows'} ${o.want}`;
   return tf('{name} needs {what} or newer, and this PC has {have}. It may not start.', { name, what, have: o.have });
 }
+
+// System requirements: the minimum and recommended PC the game's project gives (`system` in its
+// recomplauncher.json), as the core reads them (system_requirements): from the installed release,
+// or before install from the catalog's copy of the release it would get. Shown as written and never
+// checked; "Your PC" beside them is only there for the player to compare.
+S.sysreq = {};
+const SYSREQ_LABELS = { os: N_('Operating System'), cpu: N_('Processor'), gpu: N_('Graphics Card'), ram: N_('Memory'), storage: N_('Storage') };
+const SYSREQ_ORDER = Object.keys(SYSREQ_LABELS);
+// Read again when what they come from changes: the installed build (install, update, a version
+// switch, Change Build between Linux and Windows, uninstall), or before install the catalog's
+// releases (a Linux or Mac build can come from one of its own) and the Proton setting, which pick
+// the build Install would get.
+function sysReqKey(id) {
+  const g = S.library[id];
+  if (g) return `${id}@${g.tag}@${g.asset || ''}@${g.proton ? 'windows' : ''}`;
+  const a = byId(id) || {};
+  return `${id}@${a.tag || ''}@${a.linux_tag || ''}@${a.macos_tag || ''}@${S.settings.proton ? 'proton' : ''}`;
+}
+// Everyone waiting on a read is drawn again when it comes (the desktop page and Big Picture can
+// both be). A read that fails isn't kept, so the next draw asks again.
+const sysReqWaiting = {};
+function sysReqOf(id, redraw) {
+  const k = sysReqKey(id);
+  if (k in S.sysreq) return S.sysreq[k];
+  if (sysReqWaiting[k]) {
+    sysReqWaiting[k].add(redraw);
+    return null;
+  }
+  sysReqWaiting[k] = new Set([redraw]);
+  const got = (r) => {
+    S.sysreq[k] = r || null;
+    const waiting = sysReqWaiting[k];
+    delete sysReqWaiting[k];
+    waiting.forEach((f) => f());
+  };
+  invoke('system_requirements', { id }).then(got, () => delete sysReqWaiting[k]);
+  return null;
+}
+// The free space beside Storage (install_room): on the game's drive once installed, before install
+// on the drive an install would use. Asked for anew each time the card is drawn, so it's never an
+// old figure; the card is drawn again only when the text it shows changes.
+S.sysroom = {};
+// A full drive shows as 0 B free: it's known, not missing.
+const sysRoomText = (room) => (room && room.free != null && room.drive ? tf('{size} free on {drive}', { size: fmtB(room.free) || tf(SIZE_UNITS[0], { n: fmtNum(0) }), drive: room.drive }) : '');
+// Everyone that asked while a read was out is drawn again when its answer changes the text.
+const sysRoomWaiting = {};
+function sysRoomOf(id, redraw) {
+  if (sysRoomWaiting[id]) {
+    sysRoomWaiting[id].add(redraw);
+    return S.sysroom[id] || null;
+  }
+  sysRoomWaiting[id] = new Set([redraw]);
+  invoke('install_room', { id }).catch(() => null).then((room) => {
+    const waiting = sysRoomWaiting[id];
+    delete sysRoomWaiting[id];
+    const before = sysRoomText(S.sysroom[id]);
+    S.sysroom[id] = room || null;
+    if (sysRoomText(room) !== before) waiting.forEach((f) => f());
+  });
+  return S.sysroom[id] || null;
+}
+// The player's own system's table, for the desktop and Big Picture alike. The core sends every
+// system's lines (for whatever shows them all) and names the one for this player's build in
+// `yours`: only that one is shown here, so a player on Windows never sees the lines for a Mac.
+// A row for each key either level gives (ours first, in their order, then the project's own under
+// their names), and a column for each level it gives, plus the player's system, processor,
+// graphics card, memory and free space when the launcher knows them. A cell the developer left
+// empty gets a dash (sysReqGrid); a Your PC cell the launcher can't fill stays empty.
+// The core's pills (what the build asks for that can be checked: its system's version, graphics
+// API, processor features) go in their row under their level, and again under Your PC with the
+// core's mark for this PC. A pill gives its row and column even with no text.
+function sysReqTable(r, room) {
+  const pills = r.pills || [];
+  const sys = r.systems.find((s) => s.os === r.yours) || { minimum: [], recommended: [] };
+  const lines = sys.minimum.concat(sys.recommended);
+  if (!lines.length && !pills.length) return null;
+  const rank = (k) => (SYSREQ_ORDER.includes(k) ? SYSREQ_ORDER.indexOf(k) : SYSREQ_ORDER.length);
+  const keys = [...new Set(lines.map((l) => l.key).concat(pills.map((p) => p.row)))].sort((x, y) => rank(x) - rank(y));
+  const pc = r.pc || {};
+  const ram = pc.ram_gb ? tf('{n} GB', { n: pc.ram_gb }) : '';
+  const yours = { os: pc.os || '', cpu: pc.cpu || '', gpu: pc.gpu || '', ram, storage: sysRoomText(room) };
+  const textOf = (list, k) => (list.find((l) => l.key === k) || {}).text || '';
+  const pillsAt = (level) => (k) => pills.filter((p) => p.row === k && p.level === level);
+  // Under Your PC, each need once, though both levels may ask for it.
+  const yourPills = (k) => pills.filter((p, i) => p.row === k && pills.findIndex((q) => q.what === p.what && q.version === p.version) === i);
+  const cols = [
+    { label: t('Minimum'), cell: (k) => textOf(sys.minimum, k), pills: pillsAt('minimum'), on: sys.minimum.length > 0 || pills.some((p) => p.level === 'minimum') },
+    { label: t('Recommended'), cell: (k) => textOf(sys.recommended, k), pills: pillsAt('recommended'), on: sys.recommended.length > 0 || pills.some((p) => p.level === 'recommended') },
+    { label: t('Your PC'), cell: (k) => (Object.prototype.hasOwnProperty.call(yours, k) ? yours[k] : ''), pills: yourPills, on: Object.values(yours).some(Boolean) || pills.length > 0, you: true },
+  ].filter((c) => c.on);
+  const rows = keys.map((k) => ({
+    label: Object.prototype.hasOwnProperty.call(SYSREQ_LABELS, k) ? t(SYSREQ_LABELS[k]) : k,
+    cells: cols.map((c) => c.cell(k)),
+    pills: cols.map((c) => c.pills(k)),
+  }));
+  return { sys, cols, rows };
+}
+// One pill: its words, and under Your PC its mark (a tick when this PC has it, a cross when it
+// doesn't, none in grey when the launcher can't tell). The mark carries its words for a screen
+// reader.
+const PILL_TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>';
+const PILL_CROSS = '<path d="M7 7l10 10M17 7 7 17"/>';
+function pillHtml(p, you) {
+  const name = esc(pillName(p));
+  if (!you) return `<span class="sr-pill" dir="auto">${name}</span>`;
+  if (p.have === null || p.have === undefined) return `<span class="sr-pill unk" dir="auto" title="${esc(t('Not sure'))}">${name}</span>`;
+  const word = esc(p.have ? t('Yes') : t('Missing'));
+  const mark = `<svg class="sr-pm" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="${word}">${p.have ? PILL_TICK : PILL_CROSS}</svg>`;
+  return `<span class="sr-pill ${p.have ? 'ok' : 'no'}" dir="auto" title="${word}">${mark}${name}</span>`;
+}
+// The table as a grid, its columns sized to the levels given. A long value is cut after a few lines
+// (the whole text is its tooltip), so one cell can't make its row far taller than the rest. The
+// last row's cells are marked so the Your PC column's tint can round off at its foot. Where the
+// developer gave nothing for a row, a soft dash says so: no guess, no "same as minimum". Pills go
+// under a cell's text.
+function sysReqGrid(tb, cls) {
+  if (!tb) return '';
+  const youCls = (c) => (c.you ? ' you' : '');
+  const head = tb.cols.map((c) => `<span class="sr-h${youCls(c)}">${esc(c.label)}</span>`).join('');
+  const notStated = (end) => `<span class="sr-v sr-none${end}" title="${esc(t('Not stated by the developer'))}"><span>—</span></span>`;
+  const cell = (v, c, end, pills) => {
+    if (!v && !pills.length && !c.you) return notStated(end);
+    const text = v || !pills.length ? `<span>${esc(v)}</span>` : '';
+    const pillRow = pills.length ? `<span class="sr-pills">${pills.map((p) => pillHtml(p, c.you)).join('')}</span>` : '';
+    return `<span class="sr-v${youCls(c)}${end}" dir="auto"${v ? ` title="${esc(v)}"` : ''}>${text}${pillRow}</span>`;
+  };
+  const body = tb.rows.map((row, ri) => {
+    const end = ri === tb.rows.length - 1 ? ' end' : '';
+    const cells = row.cells.map((v, i) => cell(v, tb.cols[i], end, row.pills[i] || [])).join('');
+    return `<span class="sr-k${end}" dir="auto">${esc(row.label)}</span>${cells}`;
+  }).join('');
+  return `<div class="sr-grid ${cls}" style="--sr-cols:${tb.cols.length}"><span class="sr-c"></span>${head}${body}</div>`;
+}
+// One row of Ready to Play: its name and state, and its button while it's missing.
+const checkRow = (r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`;
+// The desktop game page's card, above Reviews: the table for this player's system and the
+// project's notes. Only what its recomplauncher.json says; nothing when it says nothing for this
+// player's system.
+function sysReqCard(a) {
+  const redraw = () => { if (S.view === 'game' && S.arg === a.id) refreshGame(); };
+  const r = sysReqOf(a.id, redraw);
+  if (!r) return '';
+  const tb = sysReqTable(r, sysRoomOf(a.id, redraw));
+  if (!tb && !r.notes) return '';
+  const forOs = tb && r.yours ? `<span class="sr-os">${osIcon(r.yours)}${esc(OS_NAME[r.yours] || r.yours)}</span>` : '';
+  const notes = r.notes ? `<p class="sr-notes" dir="auto">${esc(r.notes)}</p>` : '';
+  return `<div class="card sysreq"><div class="card-h"><h3>${esc(t('System Requirements'))}</h3>${forOs}</div>${sysReqGrid(tb, '')}${notes}</div>`;
+}
 const parseSize = (sz) => { const m = String(sz || '').match(/([\d.]+)\s*(KB|MB|GB)/i); return m ? parseFloat(m[1]) * { KB: 1024, MB: 1048576, GB: 1073741824 }[m[2].toUpperCase()] : 0; };
 
 function readyCard(a) {
+  // Only the game's own files: what it needs from the PC is under System requirements. A game with
+  // no files to ask for has no card.
   const rows = readyRows(a);
   if (!rows.length) return '';
   // Rows have no buttons: a file not set up yet still counts as a thing to do (the main button does
   // it), unless it's a copy found on this PC.
   const bad = rows.filter((r) => r.v === false || r.todo).length;
   return `<div class="card ready"><div class="card-h"><h3>${esc(bad || !S.library[a.id] ? t('Before you play') : t('Ready to play'))}</h3><span>${esc(bad ? tn(bad, '1 thing to do', '{n} things to do') : t('Everything it needs is here'))}</span></div>
-    ${rows.map((r) => `<div class="set-row"><div class="k"><b>${esc(r.k)}</b>${r.html ? `<span>${r.html}${r.d ? ' ' + esc(r.d) : ''}</span>` : `<span>${esc(r.d)}</span>`}${r.tags ? `<span class="fmts">${r.tags}</span>` : ''}</div><div class="acts">${r.fix}${r.fix && r.v !== true ? '' : okMark(r.v)}</div></div>`).join('')}</div>`;
+    ${rows.map(checkRow).join('')}</div>`;
 }
 
 // Play time from the sessions the launcher counted, on every PC of the account when signed in:
@@ -3486,13 +3630,14 @@ function gameRail(a) {
   ].filter(([, v]) => v);
   const sys = (a.systems || []).filter((k) => OS_NAME[k]);
   // Who made it is under the title; adding it somewhere, its project page and reporting are in the
-  // "…" menu. Overview has what it needs to play, and what the launcher can do for it.
-  const overview = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
-  // The facts come first, then what the recomp adds (Overview), then the rest.
+  // "…" menu. On Overview the column opens on whether its files are here (Ready to Play) and what
+  // the launcher can do for it (Launcher Support, with the site's card between them), then the
+  // facts and what the recomp adds.
+  const lead = S.tab === 'overview' ? topSpot(a) + readyCard(a) + igSlot(a, 'side') + supportCard(a) : '';
   const feats = S.tab === 'overview' ? (a.features && a.features.length ? a.features : a.tags || []).slice(0, 8) : [];
-  return `<div class="stack"><div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
+  return `<div class="stack">${lead}<div class="card"><dl class="dl">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}
       ${sys.length ? `<div><dt>${esc(t('Runs on'))}</dt><dd style="display:flex;gap:10px;align-items:center;justify-content:flex-end">${sys.map((k) => `<span style="display:inline-flex;gap:6px;align-items:center">${osIcon(k)}${OS_NAME[k]}</span>`).join('')}</dd></div>` : ''}</dl></div>
-    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}${overview}
+    ${feats.length ? `<div class="card gp-feats"><h3>${esc(t('What\'s In It'))}</h3><ul>${feats.map((ft) => { const sh = window.FeatIcons ? window.FeatIcons.short(ft) : ft; return `<li${sh !== ft ? ` title="${esc(ft)}"` : ''}>${featIcon(ft, 17)}<span>${esc(sh)}</span></li>`; }).join('')}</ul></div>` : ''}
     </div>`;
 }
 // The recomp's README from its GitHub or its Forgejo server, folded away under its heading until
@@ -3610,6 +3755,7 @@ function gameBody(a) {
       ${protonHiddenNote(a, 'vc-solo')}
       ${aboutCard(a)}
       ${shotsCard(a)}
+      ${sysReqCard(a)}
       ${runsCard(a)}
       ${a.description ? `<div class="card"><h3 style="margin-bottom:12px">${esc(t('From the developer'))}</h3><div class="md">${md(a.description)}</div></div>` : ''}
       ${readmeCard(a)}
@@ -8832,17 +8978,6 @@ async function addLibrary() {
 }
 
 // The first install asks where games go; after that, only when there's more than one library.
-// What a recomp's catalog entry says it needs from the PC ("requires": {avx2, vulkan, disk_gb}) that
-// this PC doesn't have. Room on the drive is checked on the library it's going into.
-function pcLacks(a, dir) {
-  const r = (a && a.requires) || {}, pc = S.pc || {}, out = [];
-  if (r.avx2 && S.os !== 'macos' && pc.avx2 === false) out.push(t('A processor with AVX2 (most from 2013 or later)'));
-  if (r.vulkan && pc.vulkan === false) out.push(t('Vulkan graphics (a graphics driver update usually adds it)'));
-  const gb = Number(r.disk_gb) || 0;
-  const lib = (S.libs || []).find((l) => (dir ? l.path === dir : l.default));
-  if (gb > 0 && lib && lib.free != null && lib.free < gb * 1073741824) out.push(tf('{size} free on the drive ({free} free there now)', { size: fmtB(gb * 1073741824), free: fmtB(lib.free) }));
-  return out;
-}
 // "Locate Installed" on a game's page: the player's own copy of the recomp, from a folder they
 // pick, checked and added like Bring Your Recomps does (where it is, or moved into the Recomp
 // Library). Its version isn't known, so the next update offers itself.
@@ -8976,17 +9111,6 @@ async function startInstall(id, dir, tag, anyway, asked) {
     const v = await ask(t('This Update Is Crashing a Lot'), `<p>${esc(badNext.note || tf('{version} is crashing for a lot of players. The version you have keeps working.', { version: S.updates[id] }))}</p>`,
       [{ label: t('Keep My Version'), icon: 'chevL', v: null, main: true }, { label: t('Update Anyway'), icon: 'down', v: 'go' }]);
     if (v !== 'go') return;
-  }
-  // Before a first install: can this PC run it? The player can still go ahead.
-  if (!S.library[id] && !anyway && byId(id) && byId(id).requires) {
-    if (!S.pc) { try { S.pc = await invoke('pc_check'); } catch (e) { /* not known: nothing to warn about */ } }
-    if (!S.libs) await loadLibs();
-    const lacks = pcLacks(byId(id), dir);
-    if (lacks.length) {
-      const v = await ask(t('This PC May Not Run It'), `<p>${esc(t('It needs something this PC doesn\'t seem to have:'))}</p><ul class="lacks">${lacks.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`,
-        [{ label: t('Cancel'), icon: 'chevL', v: null }, { label: t('Install Anyway'), sub: lacks.join(' · '), icon: 'down', v: 'go', main: true }]);
-      if (v !== 'go') return;
-    }
   }
   // Android: the launcher must be allowed to install apps before anything downloads. Android's page
   // for it is offered, and the install carries on by itself once the player comes back allowed.

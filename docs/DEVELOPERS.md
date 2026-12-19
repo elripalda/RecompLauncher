@@ -1004,11 +1004,119 @@ instead of seeing it close:
 - `graphics`: the API you draw with (`vulkan`, `opengl`, `d3d12`, `d3d11`, `d3d9` or `metal`) and
   its oldest version.
 
-The game's page lists these with the rest of what it needs, and the launcher checks the system's
-version and glibc against the player's PC: when the PC is older, the page shows it in red and the
-player is told when they press Play. The game still starts, since the PC may manage anyway. The
-graphics version is only shown. A Windows build played through Proton on Linux is checked against
+The game's page shows these in its System Requirements table (below) as pills: the build's
+`version` (or `glibc`) in the Operating System row and each `graphics` API in the Graphics Card
+row, in the Minimum column. The Your PC column shows the same pills, each marked for the player's
+PC: a tick when it has it, a cross when it doesn't, and no mark (grey) when the launcher can't tell.
+The launcher checks the system's version and glibc, and for Vulkan only that a Vulkan driver is
+there (its version can't be read). Other APIs, like a Direct3D feature level, show with no mark.
+When the system is older, the player is also told when they press Play. The game still starts,
+since the PC may manage anyway. A Windows build played through Proton on Linux is checked against
 nothing: its Windows version means nothing there.
+
+The page names them as players know them: `"10.0.19041"` shows as "Windows 10 2004" (a build the
+launcher doesn't know as "Windows 10 (build 19041)"), and `"d3d11": "11_0"` as "Direct3D 11".
+
+The card shows only what your `recomplauncher.json` says: drivers, runtimes or build tools your
+game needs belong in your README or your setup steps.
+
+#### System requirements: a minimum and a recommended PC
+
+Give a minimum and a recommended PC, and the game's page shows them as **System Requirements**,
+before and after install, on the desktop and in Big Picture mode, with the player's own system,
+processor, graphics card, memory and free space beside them:
+
+![System requirements on a game's page](images/system-requirements.png)
+
+- `minimum` and `recommended` each take `os`, `cpu`, `gpu`, `ram` and `storage`, all optional.
+  `notes` beside them is for anything else, for every system.
+- Every value is plain text, shown exactly as you write it with its line breaks: no HTML or
+  Markdown. Give sizes with their unit (`"8 GB"`). A value is cut with an ellipsis past about 200
+  characters, and `notes` past about 600.
+- The page labels `os`, `cpu`, `gpu`, `ram` and `storage` in the player's language. Any other key
+  is shown with its own name as the label (`"vram": "2 GB"` shows as "vram").
+- `minimum` and `recommended` count for every system. `windows`, `linux` and `macos` can each have
+  their own, which replaces the shared one key by key. A player sees only the lines for the
+  system their build is for (on Linux with the Windows build through Proton, the Windows lines),
+  or the shared ones when that system has none of its own: a player on Windows never sees what
+  you wrote for macOS.
+- The text is never checked against the player's PC, and nothing here stops an install or Play.
+  The launcher keeps no list of graphics cards or processors, so name the ones you know work and
+  the player compares them with their own. What it checks are the pills: the `version`, `glibc`
+  and `graphics` above, and `cpu_features`.
+- `cpu_features` in a level lists instruction sets the processor needs; only `"avx2"` for now.
+  It shows as a pill in the Processor row under that level, and under Your PC with a tick or a
+  cross for the player's processor (no mark on a processor that isn't x86-64). Free text can't be
+  checked, so give it here as well as in `cpu`: `"cpu_features": ["avx2"]`.
+- Copy what your README says. Leave out a line you have nothing to say about. Where you give
+  a line for one level but not the other, the other shows a dash ("not stated"): the page never
+  guesses it or copies it across. With no `minimum`,
+  `recommended` or `notes`, the table has only the pills' rows (a `version` and `graphics`
+  give Operating System and Graphics Card), or there's no card when there's nothing for the
+  player's system.
+
+A minimum only:
+
+```json
+"system": {
+  "windows": { "version": "10.0.18363", "graphics": { "d3d12": "12_0", "vulkan": "1.2" } },
+  "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.2" } },
+  "minimum": {
+    "os": "Windows 10 (version 1909), or a modern Linux distro such as Ubuntu 22.04 LTS",
+    "cpu": "Intel Core 2nd generation (Sandy Bridge) or AMD FX series (Bulldozer), with AVX",
+    "gpu": "NVIDIA GeForce GT 630, AMD Radeon HD 7750 or Intel HD Graphics 510",
+    "ram": "8 GB",
+    "storage": "10 GB with the DLC\n6 GB without"
+  },
+  "notes": "Using outdated Intel drivers may cause crashes. Get the latest drivers from Intel's website."
+}
+```
+
+A minimum and a recommended PC:
+
+```json
+"system": {
+  "windows": { "version": "10", "graphics": { "d3d12": "12_0" } },
+  "minimum": {
+    "os": "Windows 10 or 11, 64-bit",
+    "gpu": "A graphics card with Direct3D 12"
+  },
+  "recommended": {
+    "cpu": "AMD Ryzen 5 5600X",
+    "cpu_features": ["avx2"],
+    "gpu": "AMD Radeon RX 6700 XT",
+    "ram": "32 GB",
+    "vram": "12 GB"
+  },
+  "notes": "Developed and tested on the recommended PC. Other PCs should work."
+}
+```
+
+A Mac of its own: the shared minimum counts for Windows and Linux, and the Mac replaces three of
+its lines and keeps `ram` and `storage`:
+
+```json
+"system": {
+  "windows": { "version": "10", "graphics": { "vulkan": "1.3" } },
+  "linux": { "glibc": "2.35", "graphics": { "vulkan": "1.3" } },
+  "macos": {
+    "version": "15",
+    "minimum": {
+      "os": "macOS 15 or newer",
+      "cpu": "Any Apple Silicon Mac (M1 or newer)",
+      "gpu": "The chip's own"
+    }
+  },
+  "minimum": {
+    "os": "Windows 10 or 11 64-bit, or 64-bit Linux from 2022 or newer",
+    "cpu": "Intel 4th gen (Haswell) or AMD Ryzen, with AVX2 and FMA",
+    "gpu": "NVIDIA GTX 900 series, AMD Radeon RX 400 series or Intel Iris Xe, with Vulkan 1.3",
+    "ram": "8 GB",
+    "storage": "12 GB"
+  },
+  "recommended": { "ram": "16 GB" }
+}
+```
 
 ## Settings: in the launcher
 
