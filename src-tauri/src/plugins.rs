@@ -1006,6 +1006,12 @@ mod tests {
         assert_eq!(why, "It needs a newer version of RecompLauncher. Update the launcher, then install it again.");
         assert!(!root(&d).join("example-tools").exists());
         let _ = std::fs::remove_dir_all(&d);
+        // A beta comes before its full release: "0.95.0" is newer than "0.95.0-beta.2".
+        let Some((release, _)) = env!("CARGO_PKG_VERSION").split_once('-') else { return };
+        let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": release}).to_string();
+        let (d, pkg) = package("newer-release", &json);
+        assert!(unpack(&d, &pkg).is_err(), "min_launcher {release:?} was accepted by a beta");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
