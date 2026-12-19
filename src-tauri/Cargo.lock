@@ -4760,6 +4760,7 @@ dependencies = [
  "qrcode",
  "regex-lite",
  "reqwest 0.12.28",
+ "ring",
  "rustls",
  "sdl3-sys",
  "serde",

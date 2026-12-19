@@ -4224,5 +4224,14 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Перехід з {old} на {name} чекає, доки хмарне збереження {name} не буде перевірено, щоб не пропустити його збереження з іншого ПК. Запустіть {name} знову, коли хмарні збереження стануть доступні.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Поки що не вдалося видалити {old}, тож перехід завершиться під час наступного запуску {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "Лаунчер створив ярлики для його ігор, і їх не можна перенести на іншу версію.",
- "Some of the old version's shortcuts couldn't be deleted.": "Не вдалося видалити деякі ярлики старої версії."
+ "Some of the old version's shortcuts couldn't be deleted.": "Не вдалося видалити деякі ярлики старої версії.",
+ "This plugin isn't made for this system.": "Цей плагін не призначений для цієї системи.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Цей плагін можна отримати лише в розділі «Отримати плагіни» в Налаштування → Плагіни.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "Файл плагіна не збігається зі списком плагінів, тому його не встановлено.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "Список плагінів ще не надійшов. Перевір підключення й спробуй ще раз.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Список плагінів застарів, тому з нього нічого не встановлюється й не оновлюється, доки не вийде новий.",
+ "That plugin isn't in the plugin list anymore.": "Цього плагіна вже немає в списку плагінів.",
+ "Couldn't get that plugin. Try again in a minute.": "Не вдалося отримати цей плагін. Спробуй ще раз за хвилину.",
+ "The plugin list changed. Look at it again.": "Список плагінів змінився. Перегляньте його ще раз.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "У ньому вказано систему, якої лаунчер не знає. Використовуйте windows, linux або macos, з -x86_64 або -aarch64 для одного процесора."
 }

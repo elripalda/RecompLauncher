@@ -4224,5 +4224,14 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "{old}에서 {name}(으)로의 전환은 다른 PC에서 온 {name}의 저장 데이터를 놓치지 않도록 {name}의 클라우드 저장 데이터를 확인할 때까지 기다립니다. 클라우드 저장 데이터에 연결할 수 있을 때 {name}을(를) 다시 시작하세요.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old}을(를) 아직 제거하지 못해서, 다음에 {name}을(를) 시작할 때 전환이 완료됩니다.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "런처가 이 게임들의 바로 가기를 만들었고, 그 바로 가기는 다른 버전으로 옮길 수 없습니다.",
- "Some of the old version's shortcuts couldn't be deleted.": "이전 버전의 바로 가기 일부를 삭제하지 못했습니다."
+ "Some of the old version's shortcuts couldn't be deleted.": "이전 버전의 바로 가기 일부를 삭제하지 못했습니다.",
+ "This plugin isn't made for this system.": "이 플러그인은 이 시스템용이 아닙니다.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "이 플러그인은 설정 → 플러그인의 '플러그인 받기'에서만 받을 수 있습니다.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "플러그인 파일이 플러그인 목록과 맞지 않아 설치하지 않았습니다.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "플러그인 목록이 아직 오지 않았습니다. 연결을 확인하고 다시 시도하세요.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "플러그인 목록이 만료되어, 새 목록이 나올 때까지 여기서 설치하거나 업데이트할 수 없습니다.",
+ "That plugin isn't in the plugin list anymore.": "그 플러그인은 이제 플러그인 목록에 없습니다.",
+ "Couldn't get that plugin. Try again in a minute.": "그 플러그인을 받지 못했습니다. 1분 뒤 다시 시도하세요.",
+ "The plugin list changed. Look at it again.": "플러그인 목록이 바뀌었습니다. 다시 확인해 주세요.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "런처가 알 수 없는 시스템을 지정했습니다. windows, linux 또는 macos를 사용하고, 한 가지 프로세서에만 맞는다면 -x86_64 또는 -aarch64를 붙이세요."
 }

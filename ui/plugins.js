@@ -402,4 +402,7 @@ document.addEventListener('click', async (e) => {
   } catch (err) { fail(err); }
 }, true);
 
+// The launcher turned a pulled version off, or added a default plugin, on its own.
+T.event.listen('plugins-changed', () => loadPlugins());
+
 loadPlugins();
