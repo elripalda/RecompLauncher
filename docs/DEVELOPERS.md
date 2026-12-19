@@ -1048,6 +1048,11 @@ processor, graphics card, memory and free space beside them:
   It shows as a pill in the Processor row under that level, and under Your PC with a tick or a
   cross for the player's processor (no mark on a processor that isn't x86-64). Free text can't be
   checked, so give it here as well as in `cpu`: `"cpu_features": ["avx2"]`.
+- **Need another check?** If your game needs something the launcher could check simply on the
+  player's PC (another instruction set like SSE4.2 or AVX-512, a minimum Vulkan or OpenGL version,
+  and the like), [open an issue](https://github.com/elripalda/RecompLauncher/issues) and say what
+  and why. When it's a plain yes/no the launcher can read reliably and other recomps would use it
+  too, we add it for everyone, as `cpu_features` and `graphics` are today.
 - Copy what your README says. Leave out a line you have nothing to say about. Where you give
   a line for one level but not the other, the other shows a dash ("not stated"): the page never
   guesses it or copies it across. With no `minimum`,
