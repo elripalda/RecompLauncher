@@ -126,6 +126,11 @@ pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     let bytes = std::fs::read(root(dir).join(id).join("plugin.json")).ok()?;
     let mut m: Manifest = serde_json::from_slice(&bytes).ok()?;
     check(&mut m).ok()?;
+    // Turning off and uninstalling go by the manifest's id: a file naming another plugin would
+    // point them at that one.
+    if m.id != id {
+        return None;
+    }
     Some(m)
 }
 
@@ -1015,6 +1020,17 @@ mod tests {
         let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": release}).to_string();
         let (d, pkg) = package("newer-release", &json);
         assert!(unpack(&d, &pkg).is_err(), "min_launcher {release:?} was accepted by a beta");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_json_naming_another_plugin_is_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-plug-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let folder = root(&d).join("a-plugin");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), r#"{"id": "b-plugin", "name": "B", "version": "1.0.0"}"#).unwrap();
+        assert!(manifest(&d, "a-plugin").is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 
