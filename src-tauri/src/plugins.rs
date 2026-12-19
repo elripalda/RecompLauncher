@@ -179,9 +179,16 @@ pub(crate) fn runs_here(platforms: &[String]) -> bool {
 
 pub(crate) const NOT_FOR_HERE: &str = "This plugin isn't made for this system.";
 
-/// RecompLauncher's own plugins come only from the signed list (Get Plugins), never from a file,
-/// so a file can't pose as one of them.
-const FROM_LIST_ONLY: &[&str] = &["gamebanana", "thunderstore"];
+/// RecompLauncher's own plugins: the folders in plugins/ when the launcher was built (build.rs).
+const OURS: &[&str] = include!(concat!(env!("OUT_DIR"), "/our-plugins.rs"));
+
+/// A plugin that comes only from the signed list (Get Plugins), never from a file: one of ours, or
+/// any the list names. Otherwise a file could pose as it with a higher version, and the real one's
+/// updates would never show.
+fn from_list_only(id: &str, ours: &[&str], list: Option<&crate::get_plugins::List>) -> bool {
+    let listed = list.is_some_and(|l| l.plugins.iter().any(|e| e.id == id));
+    ours.contains(&id) || listed
+}
 
 /// A path inside the plugin, never out of it.
 fn good_rel(p: &str) -> bool {
@@ -298,11 +305,12 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
 
 pub(crate) const FROM_LIST: &str = "This plugin comes only from Get Plugins in Settings → Plugins.";
 
-/// A plugin file, checked as for installing: not one of ours (those come from the signed list), and
-/// made for this system.
-fn open_file(file: &Path) -> Res<Manifest> {
+/// A plugin file, checked as for installing: not one that comes only from the signed list, and made
+/// for this system.
+fn open_file(dir: &Path, file: &Path) -> Res<Manifest> {
     let (_, m, _, _) = open_package(file).map_err(Error::Msg)?;
-    if FROM_LIST_ONLY.contains(&m.id.as_str()) {
+    let list = crate::get_plugins::kept(dir);
+    if from_list_only(&m.id, OURS, list.as_ref()) {
         return Err(Error::Msg(FROM_LIST.into()));
     }
     if !runs_here(&m.platforms) {
@@ -314,7 +322,7 @@ fn open_file(file: &Path) -> Res<Manifest> {
 /// What a plugin file is and asks for, shown before it's installed.
 #[tauri::command(async)]
 pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
-    let m = open_file(Path::new(&path))?;
+    let m = open_file(&st.dir, Path::new(&path))?;
     let had = manifest(&st.dir, &m.id).map(|o| o.version);
     Ok(json!({"manifest": m, "installed": had}))
 }
@@ -322,7 +330,7 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
 /// Installs (or updates) a plugin from its file. It starts off: the player turns it on.
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
-    open_file(Path::new(&path))?;
+    open_file(&st.dir, Path::new(&path))?;
     installed(&st.dir, Path::new(&path))
 }
 
@@ -1281,10 +1289,31 @@ mod tests {
     }
 
     #[test]
-    fn a_file_with_one_of_our_ids_is_refused() {
-        let (d, pkg) = package("ours", r#"{"id": "gamebanana", "name": "Fake Store", "version": "9.0.0"}"#);
-        assert_eq!(open_file(&pkg).unwrap_err().to_string(), FROM_LIST);
-        let _ = std::fs::remove_dir_all(&d);
+    fn one_of_our_ids_comes_only_from_the_list() {
+        assert!(from_list_only("gamebanana", &["gamebanana", "thunderstore"], None));
+    }
+
+    #[test]
+    fn an_id_the_signed_list_names_comes_only_from_the_list() {
+        // The next plugin of ours, listed before this launcher was built with it.
+        let list: crate::get_plugins::List = serde_json::from_value(json!({"plugins": [{"id": "emulator"}]})).unwrap();
+        assert!(from_list_only("emulator", &[], Some(&list)));
+    }
+
+    #[test]
+    fn an_id_neither_ours_nor_listed_can_come_from_a_file() {
+        let list: crate::get_plugins::List = serde_json::from_value(json!({"plugins": [{"id": "emulator"}]})).unwrap();
+        assert!(!from_list_only("example-tools", &["gamebanana"], Some(&list)));
+    }
+
+    #[test]
+    fn our_ids_are_the_folders_in_plugins() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        let found = std::fs::read_dir(folder).map(|d| d.flatten().collect::<Vec<_>>()).unwrap_or_default();
+        let with_manifest = found.iter().filter(|e| e.path().join("plugin.json").is_file());
+        let mut ids: Vec<String> = with_manifest.map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        ids.sort();
+        assert_eq!(OURS, ids.iter().map(String::as_str).collect::<Vec<_>>());
     }
 
     #[test]
@@ -1292,7 +1321,7 @@ mod tests {
         let other = if cfg!(windows) { "linux" } else { "windows" };
         let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "platforms": [other]}).to_string();
         let (d, pkg) = package("elsewhere", &json);
-        assert_eq!(open_file(&pkg).unwrap_err().to_string(), NOT_FOR_HERE);
+        assert_eq!(open_file(&d, &pkg).unwrap_err().to_string(), NOT_FOR_HERE);
         let _ = std::fs::remove_dir_all(&d);
     }
 
