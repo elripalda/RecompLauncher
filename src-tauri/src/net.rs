@@ -150,7 +150,8 @@ fn host(url: &str) -> String {
 /// Cloud saves going up or coming down rest on their own ("{host}/saves"): a big upload that's cut
 /// off or too slow says nothing about the list or the account. So does usage and logs
 /// ("{host}/stats"), and playtime ("{host}/play"), which a site without that call yet fails
-/// every time. Only the site's own gate marks it Offline.
+/// every time. So do the plugin list and its zips ("{host}/plugins"): a zip that can't be had says
+/// nothing about the catalog or the account. Only the site's own gate marks it Offline.
 fn key(url: &str) -> String {
     let h = host(url);
     let parsed = reqwest::Url::parse(url).ok();
@@ -166,6 +167,8 @@ fn key(url: &str) -> String {
         format!("{h}/gh")
     } else if path.ends_with("/api/gl.php") {
         format!("{h}/gl")
+    } else if path.starts_with("/plugins/") {
+        format!("{h}/plugins")
     } else if path.starts_with("/media/") || path.ends_with("/api/thumb.php") || url.starts_with(THUMBS) {
         format!("{h}/pictures")
     } else {
@@ -742,6 +745,13 @@ mod tests {
 
     /// The tests that read or change the site's Offline mark, one at a time.
     static SITE: Mutex<()> = Mutex::new(());
+
+    #[test]
+    fn the_plugin_list_and_its_zips_rest_on_their_own() {
+        let b = base();
+        assert_eq!(key(&format!("{b}/plugins/files/gamebanana/1.0.0.zip")), "recomplauncher.com/plugins");
+        assert_eq!(key(&format!("{b}/plugins/list.json")), "recomplauncher.com/plugins");
+    }
 
     #[test]
     fn playtime_rests_on_its_own() {
