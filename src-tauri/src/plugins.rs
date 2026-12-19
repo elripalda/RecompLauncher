@@ -79,6 +79,21 @@ pub struct Manifest {
     /// The systems it runs on ("windows", "linux-x86_64", "macos-aarch64"). None: everywhere.
     #[serde(default)]
     pub platforms: Vec<String>,
+    /// What it adds to the launcher, as written. Read as loose values so a kind made for a newer
+    /// launcher, with fields of its own, doesn't stop this one reading the rest.
+    #[serde(default, skip_serializing)]
+    pub provides: Vec<Value>,
+    /// The mod stores it adds (store API 1), from `provides`, filled in by check().
+    #[serde(default, skip_deserializing)]
+    pub stores: Vec<ModStore>,
+}
+
+/// A mod store a plugin adds: its name, as a game's `mods.stores` writes it, and the page in the
+/// plugin that answers for it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModStore {
+    pub store: String,
+    pub entry: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -128,6 +143,12 @@ fn load(dir: &Path) -> Saved {
 /// Held only while the file is read, changed and written: never across a download.
 static STATE: Mutex<()> = Mutex::new(());
 
+/// One install or uninstall at a time, from putting the files in place to saving the entry. Two
+/// installs of plugins adding the same mod store would otherwise both pass store_taken(), and an
+/// uninstall during an update's download would let the update come back as a fresh install. Not
+/// STATE: change() takes that one inside.
+static INSTALL: Mutex<()> = Mutex::new(());
+
 /// Reads plugins.json, changes it with `f` and writes it back, with no other change in between.
 /// Err when it couldn't be written: then the change didn't happen.
 fn change<T>(dir: &Path, f: impl FnOnce(&mut Saved) -> T) -> std::io::Result<T> {
@@ -156,7 +177,10 @@ pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     }
     let bytes = std::fs::read(root(dir).join(id).join("plugin.json")).ok()?;
     let mut m: Manifest = serde_json::from_slice(&bytes).ok()?;
-    check(&mut m).ok()?;
+    check_fields(&mut m).ok()?;
+    // A store claim that fails today's checks (from before they existed) is dropped, not the
+    // plugin: it stays on Installed, where the player can update or remove it.
+    m.stores = mod_stores(&m).unwrap_or_default();
     // Turning off and uninstalling go by the manifest's id: a file naming another plugin would
     // point them at that one.
     if m.id != id {
@@ -203,6 +227,11 @@ pub(crate) const NOT_FOR_HERE: &str = "This plugin isn't made for this system.";
 /// RecompLauncher's own plugins: the folders in plugins/ when the launcher was built (build.rs).
 const OURS: &[&str] = include!(concat!(env!("OUT_DIR"), "/our-plugins.rs"));
 
+/// One of RecompLauncher's own plugins.
+pub(crate) fn ours(id: &str) -> bool {
+    OURS.contains(&id)
+}
+
 /// A plugin that comes only from the signed list (Get Plugins), never from a file: one of ours, or
 /// any the list names. Otherwise a file could pose as it with a higher version, and the real one's
 /// updates would never show.
@@ -216,8 +245,16 @@ fn good_rel(p: &str) -> bool {
     !p.is_empty() && !p.starts_with('/') && !p.contains('\\') && !p.contains(':') && p.split('/').all(|s| !s.is_empty() && s != "." && s != "..")
 }
 
-/// Checks a manifest: what the launcher shows and enforces has to make sense.
+/// Checks a manifest: what the launcher shows and enforces has to make sense. Its mod stores too:
+/// at install a bad one refuses the plugin.
 pub fn check(m: &mut Manifest) -> Result<(), String> {
+    check_fields(m)?;
+    m.stores = mod_stores(m)?;
+    Ok(())
+}
+
+/// Everything check() checks apart from the mod stores.
+fn check_fields(m: &mut Manifest) -> Result<(), String> {
     if !good_id(&m.id) {
         return Err("Its id has to be 3 to 40 lowercase letters, numbers and dashes.".into());
     }
@@ -280,6 +317,57 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+const STORE_NAME: &str = "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.";
+const STORE_PAGE: &str = "Its mod store's page has to be a file inside the plugin.";
+const STORE_OURS: &str = "Only RecompLauncher's own plugin can add that mod store.";
+const STORE_OFFLINE: &str = "A mod store has to connect to the internet: it needs the network permission and the sites it uses.";
+
+/// A `provides` entry this launcher reads as a mod store: that kind, at store API 1.
+fn is_mod_store(p: &Value) -> bool {
+    p.get("kind").and_then(Value::as_str) == Some("mod-store") && p.get("api").and_then(Value::as_u64) == Some(1)
+}
+
+/// "mod-store" when a plugin from the list adds a mod store this launcher reads, else "tool": the
+/// heading Get Plugins shows it under.
+pub(crate) fn listed_kind(provides: &Value) -> &'static str {
+    let adds_store = provides.as_array().is_some_and(|all| all.iter().any(is_mod_store));
+    if adds_store { "mod-store" } else { "tool" }
+}
+
+/// The mod stores in `provides`. Another kind, or another version of the store API, is for a newer
+/// launcher and is left out, so the plugin still installs here.
+fn mod_stores(m: &Manifest) -> Result<Vec<ModStore>, String> {
+    let mut out: Vec<ModStore> = vec![];
+    for p in &m.provides {
+        if !is_mod_store(p) {
+            continue;
+        }
+        let store = p.get("store").and_then(Value::as_str).unwrap_or("");
+        let entry = p.get("entry").and_then(Value::as_str).unwrap_or("");
+        if !good_id(store) {
+            return Err(STORE_NAME.into());
+        }
+        if !good_rel(entry) {
+            return Err(STORE_PAGE.into());
+        }
+        // A game's Mods tab trusts the store its file names, so another plugin can't stand in for
+        // one of ours.
+        if OURS.contains(&store) && store != m.id {
+            return Err(STORE_OURS.into());
+        }
+        if out.iter().any(|s| s.store == store) {
+            continue;
+        }
+        out.push(ModStore { store: store.into(), entry: entry.into() });
+    }
+    // Without a site to reach it could never answer.
+    let online = m.permissions.iter().any(|p| p == "network") && !m.sites.is_empty();
+    if !out.is_empty() && !online {
+        return Err(STORE_OFFLINE.into());
+    }
+    Ok(out)
 }
 
 const NOT_A_ZIP: &str = "That isn't a plugin file (it isn't a zip).";
@@ -362,16 +450,18 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
     Ok(json!({"manifest": m, "installed": had}))
 }
 
-/// Installs (or updates) a plugin from its file. It starts off: the player turns it on.
+/// Installs (or updates) a plugin from its file. A new one is saved off; the window's Install From
+/// File turns it on once the player has confirmed what it can do (it stays off under All Off).
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
     open_file(&st.dir, Path::new(&path))?;
     installed(&st.dir, Path::new(&path))
 }
 
-/// Puts a checked plugin file in place and keeps its entry. A new one starts off; an update keeps
+/// Puts a checked plugin file in place and keeps its entry. A new one is saved off; an update keeps
 /// its on or off.
 fn installed(dir: &Path, file: &Path) -> Res<Manifest> {
+    let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
     let m = unpack(dir, file)?;
     change(dir, |s| {
         keep_entry(s, &m);
@@ -390,24 +480,37 @@ fn keep_entry<'a>(s: &'a mut Saved, m: &Manifest) -> &'a mut Entry {
     e
 }
 
+/// Why a plugin from the signed list is put in place.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Why {
+    /// The player pressed Install.
+    Install,
+    /// The player pressed Update: only over an installed copy.
+    Update,
+    /// A default plugin, installed and turned on once, and recorded as offered in the same write,
+    /// so a stop halfway can't use up the offer without turning it on.
+    Offer,
+}
+
 /// What the signed list says a plugin's zip holds. Its plugin.json must say the same, so what Get
-/// Plugins showed before installing is what the plugin gets. `offer`: it's a default plugin,
-/// installed and turned on once, and recorded as offered in the same write, so a stop halfway
-/// can't use up the offer without turning it on.
+/// Plugins showed before installing is what the plugin gets.
 pub(crate) struct Expected<'a> {
     pub id: &'a str,
     pub version: &'a str,
     pub permissions: &'a [String],
     pub sites: &'a [String],
-    pub offer: bool,
+    pub why: Why,
 }
 
 pub(crate) const LIST_MISMATCH: &str = "The plugin's file doesn't match the plugin list, so it wasn't installed.";
+pub(crate) const GONE: &str = "That plugin was uninstalled, so it wasn't updated.";
 
 /// Installs a plugin zip from the signed list (its size, SHA-256 and signature already checked).
 /// The sites it lists count as allowed, as written: Get Plugins showed them before the player
-/// installed it, and "*.example.com" covers example.com and its subdomains, as the sheet said.
-/// Err when plugins.json couldn't be written, so nothing is reported done that wasn't saved.
+/// installed it, and "*.example.com" covers example.com and its subdomains, as the sheet said. An
+/// update allows only the sites the installed version didn't list (the ones its sheet asked
+/// about), so a site the player took back stays taken back. Err when plugins.json couldn't be
+/// written, so nothing is reported done that wasn't saved.
 pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Manifest> {
     let (_, m, _, _) = open_package(file)?;
     let same = m.id == want.id && m.version == want.version && m.permissions == want.permissions && m.sites == want.sites;
@@ -417,16 +520,34 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     if !runs_here(&m.platforms) {
         return Err(Error::Msg(NOT_FOR_HERE.into()));
     }
+    // Held from the check below to the saved entry: an uninstall can't come in between.
+    let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
+    let had = load(dir).plugins.contains_key(&m.id);
+    let old = if had { manifest(dir, &m.id) } else { None };
+    // An update allows only the sites the installed version didn't list. With that version gone
+    // or unreadable there's nothing to tell them apart, so it's refused: Get Plugins then offers
+    // Install, which shows every site.
+    if want.why == Why::Update && old.is_none() {
+        return Err(Error::Msg(GONE.into()));
+    }
+    let old_sites = old.map(|o| o.sites).unwrap_or_default();
     let m = unpack(dir, file)?;
     change(dir, |s| {
         let all_off = s.all_off;
+        let new = !s.plugins.contains_key(&m.id);
         let e = keep_entry(s, &m);
-        for site in &m.sites {
+        let granted: Vec<&String> = m.sites.iter().filter(|x| !old_sites.contains(x)).collect();
+        for site in granted {
             if !e.sites.contains(site) {
                 e.sites.push(site.clone());
             }
         }
-        if !want.offer {
+        // The player pressed Get after the sheet showed what it can do, so it starts on (unless
+        // every plugin is off). An update keeps its on or off.
+        if new {
+            e.enabled = !all_off;
+        }
+        if want.why != Why::Offer {
             return;
         }
         e.enabled = !all_off;
@@ -478,12 +599,28 @@ pub(crate) fn mark_offered(dir: &Path, id: &str) {
     });
 }
 
+pub(crate) const STORE_TAKEN: &str = "Another plugin already adds that mod store. Uninstall it first.";
+
+/// Another installed plugin adds one of the mod stores this one does. A game's Mods tab asks one
+/// plugin per store, so two would leave it guessing which one answers.
+fn store_taken(dir: &Path, m: &Manifest) -> bool {
+    if m.stores.is_empty() {
+        return false;
+    }
+    let others = load(dir).plugins.into_keys().filter(|id| *id != m.id);
+    let theirs: Vec<ModStore> = others.filter_map(|id| manifest(dir, &id)).flat_map(|o| o.stores).collect();
+    m.stores.iter().any(|s| theirs.iter().any(|t| t.store == s.store))
+}
+
 /// Puts a plugin file's files in its folder, in place of an older copy. Its plugin.json stays as
 /// its maker wrote it, byte for byte: a field this launcher doesn't know yet (from a plugin made for
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
 fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
     let (mut z, m, base, raw) = open_package(file)?;
+    if store_taken(dir, &m) {
+        return Err(Error::Msg(STORE_TAKEN.into()));
+    }
     let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
@@ -507,6 +644,12 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
         let mut f = std::fs::File::create(&out)?;
         std::io::copy(&mut (&mut e).take(MAX_UNPACKED), &mut f)?;
     }
+    // A store whose page isn't there could never answer, yet would keep its name from another plugin.
+    let missing_page = m.stores.iter().any(|s| !staging.join(&s.entry).is_file());
+    if missing_page {
+        let _ = std::fs::remove_dir_all(&staging);
+        return Err(Error::Msg(STORE_PAGE.into()));
+    }
     // Last, so another entry that lands on the same path ("x/./plugin.json") can't replace the
     // one that was checked and shown to the player.
     std::fs::write(staging.join("plugin.json"), raw)?;
@@ -518,20 +661,28 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
 
 #[tauri::command(async)]
 pub fn plugin_list(st: State<'_, App>) -> Res<Value> {
-    let s = load(&st.dir);
-    let list = crate::get_plugins::kept(&st.dir);
+    Ok(installed_list(&st.dir))
+}
+
+/// Settings' Installed: each plugin with a saved entry and a readable plugin.json.
+fn installed_list(dir: &Path) -> Value {
+    let s = load(dir);
+    let list = crate::get_plugins::kept(dir);
     let mut out = vec![];
     for (id, e) in &s.plugins {
-        if let Some(m) = manifest(&st.dir, id) {
+        if let Some(m) = manifest(dir, id) {
             // "Not for this system" on Installed, and the reason line for a pulled version.
             let here = runs_here(&m.platforms);
             let pulled = crate::get_plugins::pulled_reason(list.as_ref(), id, &m.version);
+            // "Made by RecompLauncher" for ours; "Checked by RecompLauncher" for one the signed list
+            // names, which then comes only from the list.
+            let checked = from_list_only(id, OURS, list.as_ref());
             // Off here when it isn't made for this system, as allowed() treats it; the saved choice
             // stays for a system it is made for.
-            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled}));
+            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
         }
     }
-    Ok(json!({"all_off": s.all_off, "plugins": out}))
+    json!({"all_off": s.all_off, "plugins": out})
 }
 
 #[tauri::command(async)]
@@ -572,6 +723,7 @@ pub(crate) fn remove(dir: &Path, id: &str) -> Res<()> {
     if !good_id(id) {
         return Err(Error::Msg("That plugin isn't installed.".into()));
     }
+    let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
     change(dir, |s| s.plugins.remove(id))?;
     let _ = std::fs::remove_dir_all(root(dir).join(id));
     let _ = std::fs::remove_file(data_file(dir, id));
@@ -1126,9 +1278,11 @@ mod tests {
     #[test]
     fn the_files_each_plugin_in_the_repo_names_are_there() {
         for folder in repo_plugins() {
-            let m = repo_manifest(&folder);
+            let mut m = repo_manifest(&folder);
+            check(&mut m).unwrap();
             let named = [Some(m.icon.as_str()), m.page.as_ref().map(|p| p.entry.as_str())];
-            for f in named.into_iter().flatten().filter(|f| !f.is_empty()) {
+            let stores = m.stores.iter().map(|s| Some(s.entry.as_str()));
+            for f in named.into_iter().chain(stores).flatten().filter(|f| !f.is_empty()) {
                 assert!(folder.join(f).is_file(), "{} names {f}", folder.display());
             }
         }
@@ -1263,7 +1417,7 @@ mod tests {
         (d, pkg)
     }
 
-    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"mod-store\", \"api\": 1}]\n}\n";
+    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"theme\", \"api\": 1}]\n}\n";
 
     #[test]
     fn an_installed_plugin_json_is_kept_byte_for_byte() {
@@ -1467,7 +1621,7 @@ mod tests {
     fn offered_from_list(name: &str, all_off: bool) -> PathBuf {
         let (d, pkg) = package(name, r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
         set_all_off(&d, all_off).unwrap();
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Offer };
         install_listed(&d, &pkg, &want).unwrap();
         d
     }
@@ -1548,7 +1702,7 @@ mod tests {
         let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com", "other.net"]}"#;
         let (d, pkg) = package("listed-sites", json);
         let (perms, sites) = (vec!["network".to_string()], vec!["*.example.com".to_string(), "other.net".to_string()]);
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, offer: false };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, why: Why::Install };
         install_listed(&d, &pkg, &want).unwrap();
         assert_eq!(state_for_test(&d, "example-tools").1, vec!["*.example.com", "other.net"]);
         let _ = std::fs::remove_dir_all(&d);
@@ -1560,7 +1714,7 @@ mod tests {
         let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.thunderstore.io"]}"#;
         let (d, pkg) = package("listed-subdomain", json);
         let (perms, sites) = (vec!["network".to_string()], vec!["*.thunderstore.io".to_string()]);
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, offer: false };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, why: Why::Install };
         let m = install_listed(&d, &pkg, &want).unwrap();
         assert!(check_url(&d, &m, "https://gcdn.thunderstore.io/live/repository/packages/a.zip").is_ok());
         let _ = std::fs::remove_dir_all(&d);
@@ -1583,18 +1737,215 @@ mod tests {
     #[test]
     fn a_zip_whose_plugin_json_isnt_what_the_list_says_is_refused() {
         let (d, pkg) = package("listed-other", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.1"}"#);
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Install };
         assert_eq!(install_listed(&d, &pkg, &want).unwrap_err().to_string(), LIST_MISMATCH);
         assert!(manifest(&d, "example-tools").is_none());
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Example Tools installed with Get from the list, not as a default plugin.
+    fn got_from_list(name: &str, all_off: bool) -> PathBuf {
+        let (d, pkg) = package(name, r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        set_all_off(&d, all_off).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Install };
+        install_listed(&d, &pkg, &want).unwrap();
+        d
+    }
+
     #[test]
-    fn a_plugin_from_the_list_starts_off() {
-        let (d, pkg) = package("listed-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
+    fn a_plugin_got_from_the_list_starts_on() {
+        let d = got_from_list("listed-on", false);
+        assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_got_from_the_list_while_all_off_stays_off() {
+        let d = got_from_list("listed-all-off", true);
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_got_from_the_list_isnt_counted_as_offered() {
+        let d = got_from_list("listed-not-offered", false);
+        assert!(offered(&d).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_from_the_list_keeps_a_plugin_off() {
+        let (d, pkg) = package("listed-update-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        installed(&d, &pkg).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Install };
         install_listed(&d, &pkg, &want).unwrap();
         assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn with_provides(id: &str, extra: Value) -> Result<Manifest, String> {
+        let mut v = json!({"id": id, "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"]});
+        v["provides"] = extra;
+        let mut m: Manifest = serde_json::from_value(v).unwrap();
+        check(&mut m).map(|_| m)
+    }
+
+    #[test]
+    fn a_plugin_can_add_a_mod_store() {
+        let m = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}])).unwrap();
+        assert_eq!(m.stores, vec![ModStore { store: "example-store".into(), entry: "store.html".into() }]);
+    }
+
+    #[test]
+    fn a_kind_the_launcher_doesnt_know_is_left_out() {
+        let m = with_provides("example-store", json!([{"kind": "theme", "colors": {"a": 1}}])).unwrap();
+        assert!(m.stores.is_empty());
+    }
+
+    #[test]
+    fn a_mod_store_for_a_newer_store_api_is_left_out() {
+        let m = with_provides("example-store", json!([{"kind": "mod-store", "api": 2, "store": "example-store", "entry": "store.html"}])).unwrap();
+        assert!(m.stores.is_empty());
+    }
+
+    #[test]
+    fn a_mod_store_with_a_bad_name_is_refused() {
+        let err = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "Bad Name", "entry": "store.html"}])).unwrap_err();
+        assert_eq!(err, STORE_NAME);
+    }
+
+    #[test]
+    fn a_mod_store_page_outside_the_plugin_is_refused() {
+        let err = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "../x.html"}])).unwrap_err();
+        assert_eq!(err, STORE_PAGE);
+    }
+
+    #[test]
+    fn only_our_plugin_can_add_our_store() {
+        let err = with_provides("not-gamebanana", json!([{"kind": "mod-store", "api": 1, "store": "gamebanana", "entry": "store.html"}])).unwrap_err();
+        assert_eq!(err, STORE_OURS);
+    }
+
+    #[test]
+    fn a_mod_store_without_the_network_is_refused() {
+        let v = json!({"id": "example-store", "name": "Store", "version": "1.0.0", "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}]});
+        let mut m: Manifest = serde_json::from_value(v).unwrap();
+        assert_eq!(check(&mut m).unwrap_err(), STORE_OFFLINE);
+    }
+
+    #[test]
+    fn a_second_plugin_for_an_installed_store_isnt_installed() {
+        let provides = r#""permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "index.html"}]"#;
+        let first = format!(r#"{{"id": "example-store", "name": "Store", "version": "1.0.0", {provides}}}"#);
+        let (d, pkg) = package("store-taken", &first);
+        installed(&d, &pkg).unwrap();
+        let second = format!(r#"{{"id": "other-store", "name": "Other", "version": "1.0.0", {provides}}}"#);
+        let (d2, pkg2) = package("store-taken-2", &second);
+        assert_eq!(installed(&d, &pkg2).unwrap_err().to_string(), STORE_TAKEN);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn a_store_plugin_updates_over_itself() {
+        let json = r#"{"id": "example-store", "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "index.html"}]}"#;
+        let (d, pkg) = package("store-update", json);
+        installed(&d, &pkg).unwrap();
+        assert!(installed(&d, &pkg).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_mod_store_whose_page_isnt_in_the_plugin_is_refused() {
+        let json = r#"{"id": "example-store", "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}]}"#;
+        let (d, pkg) = package("store-no-page", json);
+        assert_eq!(installed(&d, &pkg).unwrap_err().to_string(), STORE_PAGE);
+        assert!(manifest(&d, "example-store").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_installed_plugin_with_a_bad_mod_store_still_shows_without_it() {
+        // Put in place before the store checks existed: another plugin's store name.
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "gamebanana", "entry": "index.html"}]}"#;
+        let d = std::env::temp_dir().join(format!("rl-plug-bad-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(root(&d).join("example-tools")).unwrap();
+        std::fs::write(root(&d).join("example-tools").join("plugin.json"), json).unwrap();
+        change(&d, |s| s.plugins.insert("example-tools".into(), Entry::default())).unwrap();
+        let rows = installed_list(&d)["plugins"].clone();
+        assert_eq!(rows[0]["manifest"]["id"], "example-tools");
+        assert_eq!(rows[0]["manifest"]["stores"], json!([]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn listed_kind_is_a_mod_store_only_for_store_api_1() {
+        assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 1, "store": "x-store", "entry": "s.html"}])), "mod-store");
+        assert_eq!(listed_kind(&json!([{"kind": "mod-store", "api": 2}])), "tool");
+        assert_eq!(listed_kind(&json!([])), "tool");
+    }
+
+    fn listed_with_sites(name: &str, version: &str, sites: &[&str]) -> (PathBuf, PathBuf) {
+        let quoted: Vec<String> = sites.iter().map(|s| format!("\"{s}\"")).collect();
+        let json = format!(r#"{{"id": "example-tools", "name": "Example Tools", "version": "{version}", "permissions": ["network"], "sites": [{}]}}"#, quoted.join(", "));
+        package(name, &json)
+    }
+
+    fn get_listed(d: &Path, pkg: &Path, version: &str, sites: &[&str], why: Why) -> Res<Manifest> {
+        let perms = vec!["network".to_string()];
+        let sites: Vec<String> = sites.iter().map(|s| s.to_string()).collect();
+        let want = Expected { id: "example-tools", version, permissions: &perms, sites: &sites, why };
+        install_listed(d, pkg, &want)
+    }
+
+    fn forget_site(d: &Path, host: &str) {
+        change(d, |s| s.plugins.get_mut("example-tools").unwrap().sites.retain(|x| x != host)).unwrap();
+    }
+
+    #[test]
+    fn an_update_from_the_list_doesnt_bring_back_a_site_the_player_took_back() {
+        let (d, v1) = listed_with_sites("update-taken-back", "1.0.0", &["example.com"]);
+        get_listed(&d, &v1, "1.0.0", &["example.com"], Why::Install).unwrap();
+        forget_site(&d, "example.com");
+        let (d2, v2) = listed_with_sites("update-taken-back-2", "1.1.0", &["example.com"]);
+        get_listed(&d, &v2, "1.1.0", &["example.com"], Why::Update).unwrap();
+        assert!(state_for_test(&d, "example-tools").1.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn an_update_from_the_list_allows_the_sites_it_adds() {
+        let (d, v1) = listed_with_sites("update-adds", "1.0.0", &["example.com"]);
+        get_listed(&d, &v1, "1.0.0", &["example.com"], Why::Install).unwrap();
+        forget_site(&d, "example.com");
+        let (d2, v2) = listed_with_sites("update-adds-2", "1.1.0", &["example.com", "other.net"]);
+        get_listed(&d, &v2, "1.1.0", &["example.com", "other.net"], Why::Update).unwrap();
+        assert_eq!(state_for_test(&d, "example-tools").1, vec!["other.net"]);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn an_update_over_an_unreadable_version_doesnt_allow_its_sites() {
+        let (d, v1) = listed_with_sites("update-unread", "1.0.0", &["example.com"]);
+        get_listed(&d, &v1, "1.0.0", &["example.com"], Why::Install).unwrap();
+        forget_site(&d, "example.com");
+        std::fs::write(root(&d).join("example-tools").join("plugin.json"), "not json").unwrap();
+        let (d2, v2) = listed_with_sites("update-unread-2", "1.1.0", &["example.com"]);
+        assert_eq!(get_listed(&d, &v2, "1.1.0", &["example.com"], Why::Update).unwrap_err().to_string(), GONE);
+        assert!(state_for_test(&d, "example-tools").1.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn an_update_of_an_uninstalled_plugin_isnt_installed() {
+        let (d, pkg) = listed_with_sites("update-gone", "1.1.0", &["example.com"]);
+        assert_eq!(get_listed(&d, &pkg, "1.1.0", &["example.com"], Why::Update).unwrap_err().to_string(), GONE);
+        assert!(manifest(&d, "example-tools").is_none());
+        assert!(!has_entry(&d, "example-tools"));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1603,7 +1954,7 @@ mod tests {
         let (d, pkg) = package("listed-unsaved", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
         // plugins.json as a folder: it can't be written.
         std::fs::create_dir_all(d.join("plugins.json")).unwrap();
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Offer };
         assert!(install_listed(&d, &pkg, &want).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -1612,7 +1963,7 @@ mod tests {
     fn files_left_by_a_failed_save_dont_count_as_installed() {
         let (d, pkg) = package("left-files", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
         std::fs::create_dir_all(d.join("plugins.json")).unwrap();
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Offer };
         let _ = install_listed(&d, &pkg, &want);
         assert!(manifest(&d, "example-tools").is_some());
         assert!(!has_entry(&d, "example-tools"));
@@ -1623,7 +1974,7 @@ mod tests {
     fn a_default_plugin_whose_save_failed_is_installed_and_turned_on_next_time() {
         let (d, pkg) = package("save-again", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
         std::fs::create_dir_all(d.join("plugins.json")).unwrap();
-        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], why: Why::Offer };
         let _ = install_listed(&d, &pkg, &want);
         // The disk is fine again: the next read installs it over the files left behind.
         std::fs::remove_dir_all(d.join("plugins.json")).unwrap();

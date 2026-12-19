@@ -2,29 +2,39 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
-// Settings > Plugins: the real page from plugins.js, against small stand-ins.
+// Settings > Plugins: the whole of plugins.js, as the window loads it, against small stand-ins.
 const src = fs.readFileSync(path.join(__dirname, '../ui/plugins.js'), 'utf8');
-const fn = (name) => src.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
-const line = (name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
-const block = (start) => src.match(new RegExp(`^${start}[^]*?^};?$`, 'm'))[0];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+// plugins.js reads the plugins once it's loaded. Here that read never answers, so the plugins a
+// test puts in place stay.
+const invoke = () => new Promise(() => {});
 
-const page = [line('PLUG_NOTE'), block('const PERM_WORDS = \\{'), line('plugCan'), line('PUZZLE'), line('plugIcon'), line('plugNoAsk'), line('plugPrefs'), line('plugCanOpen'), fn('permLines'), fn('plugCanFold'), fn('plugCanToggle'), block('window\\.pluginSettings = ')].join('\n');
+// plugins.js loaded in a sandbox of its own, with S and the window's other parts it uses.
+function load(S, extra = {}) {
+  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, document: { addEventListener() {} }, T: { event: { listen() {} } }, addEventListener() {} }, extra));
+  vm.runInContext(src, ctx);
+  return ctx;
+}
 
-const plugin = { enabled: true, sites: [], manifest: { id: 'saves-sync', name: 'Saves Sync', version: '1.0.0', author: 'Ada', permissions: ['notify'] } };
+const plugin = { enabled: true, here: true, sites: [], manifest: { id: 'saves-sync', name: 'Saves Sync', version: '1.0.0', author: 'Ada', permissions: ['notify'] } };
 const group = (title, inner, extra = '') => `<section data-group="${title}"><h3>${title}</h3>${extra}${inner}</section>`;
 const row = (b, s, ctl) => `<div class="set-row"><b>${b}</b><span>${s}</span>${ctl}</div>`;
 const sw = () => '<button class="switch"></button>';
 
 // The page drawn, and the fold's toggle, with this document behind them.
-function settings(doc = {}) {
-  const S = { os: 'linux', settings: { ui: {}, library_dir: '/games' }, plugins: { all_off: false, plugins: [plugin] } };
-  const window = {};
-  const stubs = { S, window, t: String, tf, esc, N_: String, document: doc };
-  const api = new Function(...Object.keys(stubs), `${page}; return { plugCanToggle };`)(...Object.values(stubs));
-  return { draw: () => window.pluginSettings(group, row, sw), toggle: api.plugCanToggle };
+// `installed`: the plugins installed; `cat`: the signed list as kept; `tab`, `kind`, `q`: what the
+// player picked on the page.
+function settings(doc = {}, { installed = [plugin], cat = { state: 'ok', plugins: [] }, tab = 'inst', kind = '', q = '' } = {}) {
+  const S = { os: 'linux', view: 'home', settings: { ui: {}, library_dir: '/games' } };
+  const ctx = load(S, { document: Object.assign({ addEventListener() {} }, doc) });
+  S.plugins = { all_off: false, plugins: installed };
+  S.plugCat = cat;
+  vm.runInContext(`plugTab = ${JSON.stringify(tab)}; plugKind = ${JSON.stringify(kind)}; plugQ = ${JSON.stringify(q)};`, ctx);
+  const api = vm.runInContext('({ plugCanToggle, listedLines, moreLines })', ctx);
+  return { draw: () => ctx.window.pluginSettings(group, row, sw), toggle: api.plugCanToggle, listedLines: api.listedLines, moreLines: api.moreLines };
 }
 // One section of the page, by its heading.
 const section = (html, title) => html.match(new RegExp(`<section data-group="${title}">[^]*?</section>`))[0];
@@ -83,4 +93,167 @@ test('For Developers comes after Safety', () => {
 
 test('the top text promises only what plugins can add today', () => {
   assert.match(settings().draw(), /Plugins add pages and tools\. Each one runs walled off/);
+});
+
+// ---------- Installed and Get Plugins ----------
+
+const store = { enabled: true, here: true, ours: true, checked: true, sites: [], manifest: { id: 'gamebanana', name: 'GameBanana', version: '1.0.0', author: 'RecompLauncher', permissions: ['network'], sites: ['*.gamebanana.com'], stores: [{ store: 'gamebanana', entry: 'store.html' }] } };
+const listed = (id, extra = {}) => Object.assign({ plugin: { id, name: id, by: 'Ada', version: '1.0.0', description: '', permissions: ['network'], sites: ['*.example.com'], provides: [] }, ours: false, installed: null, update: false, needs_newer: false, more: { permissions: [], sites: [] } }, extra);
+const storeListed = (id) => { const r = listed(id); r.plugin.provides = [{ kind: 'mod-store', api: 1, store: id, entry: 'store.html' }]; r.kind = 'mod-store'; return r; };
+
+test('Installed lists mod stores first, each kind under its heading', () => {
+  const html = settings({}, { installed: [plugin, store] }).draw();
+  assert.ok(html.indexOf('Mod stores') < html.indexOf('GameBanana'));
+  assert.ok(html.indexOf('GameBanana') < html.indexOf('Pages and tools'));
+  assert.ok(html.indexOf('Pages and tools') < html.indexOf('Saves Sync'));
+});
+
+test('a kind with no plugins has no heading', () => {
+  assert.doesNotMatch(settings().draw(), /Mod stores/);
+});
+
+test('one of ours says it was made by RecompLauncher', () => {
+  assert.match(settings({}, { installed: [store] }).draw(), /Version 1\.0\.0 · Made by RecompLauncher/);
+});
+
+test('one from the list says who made it and that it was checked', () => {
+  const p = Object.assign({}, plugin, { checked: true });
+  assert.match(settings({}, { installed: [p] }).draw(), /Version 1\.0\.0 · by Ada · Checked by RecompLauncher/);
+});
+
+test('one from a file says who made it and no more', () => {
+  const html = settings().draw();
+  assert.match(html, /Version 1\.0\.0 · by Ada</);
+  assert.doesNotMatch(html, /Checked by RecompLauncher/);
+});
+
+test('an update in the list shows under the plugin, and as a dot on the Installed tab', () => {
+  const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0', update: true, plugin: Object.assign(listed('saves-sync').plugin, { version: '1.1.0' }) })] };
+  const html = settings({}, { cat }).draw();
+  assert.match(html, /<div class="plug-note"><i class="plug-dot"><\/i>Version 1\.1\.0 is out\.<\/div>/);
+  assert.match(html, /data-k="inst">Installed \(1\)<i class="plug-dot"/);
+});
+
+test('an update that asks for more says so', () => {
+  const cat = { state: 'ok', plugins: [listed('saves-sync', { installed: '1.0.0', update: true, more: { permissions: ['install'], sites: [] } })] };
+  assert.match(settings({}, { cat }).draw(), /It wants to do more than this one\./);
+});
+
+test('a pulled version turned off says why and can be turned on anyway', () => {
+  const p = Object.assign({}, plugin, { enabled: false, pulled: 'It deletes saves.' });
+  const html = settings({}, { installed: [p] }).draw();
+  assert.match(html, /Turned off: RecompLauncher pulled this version\.<\/b><span>It deletes saves\.<\/span>/);
+  assert.match(html, /data-act="plug-enable" data-id="saves-sync">Turn On Anyway/);
+});
+
+test('a plugin not made for this system says so and its switch is off limits', () => {
+  const p = Object.assign({}, plugin, { enabled: false, here: false });
+  const html = settings({}, { installed: [p] }).draw();
+  assert.match(html, /This plugin isn't made for this system\./);
+  assert.match(html, /data-act="plug-enable" data-id="saves-sync" disabled>/);
+});
+
+test('Get Plugins lists mod stores first, under headings', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools'), storeListed('example-store')] };
+  const html = settings({}, { cat, tab: 'get' }).draw();
+  assert.ok(html.indexOf('Mod stores') < html.indexOf('data-plug="example-store"'));
+  assert.ok(html.indexOf('Pages and tools') < html.indexOf('data-plug="example-tools"'));
+});
+
+test('the kind switch leaves only that kind', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools'), storeListed('example-store')] };
+  const html = settings({}, { cat, tab: 'get', kind: 'mod-store' }).draw();
+  assert.match(html, /data-plug="example-store"/);
+  assert.doesNotMatch(html, /data-plug="example-tools"/);
+});
+
+test('the search goes by name, description and who made it', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools'), listed('other-tools', { plugin: Object.assign(listed('other-tools').plugin, { by: 'Rook' }) })] };
+  const html = settings({}, { cat, tab: 'get', q: 'rook' }).draw();
+  assert.match(html, /data-plug="other-tools"/);
+  assert.doesNotMatch(html, /data-plug="example-tools"/);
+});
+
+test('a plugin you have says Installed in plain words', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools', { installed: '1.0.0' })] };
+  assert.match(settings({}, { cat, tab: 'get' }).draw(), /<span class="plug-have"><svg[^]*?<\/svg>Installed<\/span>/);
+});
+
+test('one you don\'t have has Install', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools')] };
+  assert.match(settings({}, { cat, tab: 'get' }).draw(), /data-act="plug-get" data-id="example-tools">Install</);
+});
+
+test('one with a newer version has Update to it', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools', { installed: '0.9.0', update: true })] };
+  assert.match(settings({}, { cat, tab: 'get' }).draw(), /data-act="plug-update" data-id="example-tools">Update to 1\.0\.0</);
+});
+
+test('one for a newer launcher can\'t be installed', () => {
+  const cat = { state: 'ok', plugins: [listed('example-tools', { needs_newer: true })] };
+  const html = settings({}, { cat, tab: 'get' }).draw();
+  assert.match(html, /Needs a newer launcher/);
+  assert.doesNotMatch(html, /data-act="plug-get"/);
+});
+
+test('an expired list is shown with nothing to install', () => {
+  const cat = { state: 'expired', plugins: [listed('example-tools')] };
+  const html = settings({}, { cat, tab: 'get' }).draw();
+  assert.match(html, /too old to install from/);
+  assert.doesNotMatch(html, /data-act="plug-get"/);
+});
+
+test('with no list yet it says so and offers to try again', () => {
+  const html = settings({}, { cat: { state: 'none', plugins: [] }, tab: 'get' }).draw();
+  assert.match(html, /couldn't be loaded/);
+  assert.match(html, /data-act="plug-relist"/);
+});
+
+test('a plugin whose every version was pulled isn\'t offered', () => {
+  const gone = listed('example-tools', { plugin: Object.assign(listed('example-tools').plugin, { version: '' }) });
+  assert.doesNotMatch(settings({}, { cat: { state: 'ok', plugins: [gone] }, tab: 'get' }).draw(), /example-tools/);
+});
+
+test('the install sheet says a site covers its subdomains only when listed with *.', () => {
+  const lines = settings().listedLines({ permissions: ['network'], sites: ['*.example.com', 'api.other.net'] });
+  assert.equal(lines[0], 'Connect to example.com and its subdomains, api.other.net');
+});
+
+test('an update that adds the network says it connects to the sites, not that it asks first', () => {
+  const r = listed('notes-plus', { more: { permissions: ['network'], sites: [] } });
+  const lines = settings().moreLines(r);
+  assert.deepEqual(lines, ['Connect to example.com and its subdomains']);
+});
+
+test('an update that adds the network names every site, the ones allowed before too', () => {
+  const r = listed('notes-plus', { more: { permissions: ['network'], sites: ['other.net'] } });
+  r.plugin.sites = ['example.com', 'other.net'];
+  assert.deepEqual(settings().moreLines(r), ['Connect to example.com, other.net']);
+});
+
+test('an update that adds only a site names only that site', () => {
+  const r = listed('notes-plus', { more: { permissions: [], sites: ['other.net'] } });
+  r.plugin.sites = ['example.com', 'other.net'];
+  assert.deepEqual(settings().moreLines(r), ['Connect to other.net']);
+});
+
+// Get Plugins' Install pressed, with a "don't ask" and a folder kept from an earlier install of
+// notes-plus. What was saved, as JSON (the sandbox's objects aren't this file's).
+async function getWithOldPrefs(update) {
+  const saved = [];
+  const ui = { plug_noask: { 'notes-plus': true, other: true }, plug_dirs: { 'notes-plus': '/old' } };
+  const S = { os: 'linux', view: 'home', settings: { ui } };
+  const ctx = load(S, { render() {}, saveUi: async (patch) => { saved.push(JSON.stringify(patch)); } });
+  S.plugCat = { state: 'ok', plugins: [listed('notes-plus', { installed: update ? '0.9.0' : null, update })] };
+  ctx.window.plugGetListed('notes-plus', update, async () => true);
+  await new Promise((r) => setImmediate(r));
+  return saved;
+}
+
+test('a fresh install from the list forgets an earlier install\'s "don\'t ask" and folder', async () => {
+  assert.deepEqual(await getWithOldPrefs(false), [JSON.stringify({ plug_noask: { other: true }, plug_dirs: {} })]);
+});
+
+test('an update keeps the player\'s "don\'t ask" and folder', async () => {
+  assert.deepEqual(await getWithOldPrefs(true), []);
 });
