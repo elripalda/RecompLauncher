@@ -31,9 +31,20 @@ test('without All Off, the line is not there', () => {
   assert.ok(!page({ all_off: false, plugins: [notes] }).includes(ALL_OFF_LINE));
 });
 
-test('Android Big Picture has no Plugins row in Settings', () => {
+// The Plugins row in Big Picture's Settings, drawn by tv.js's own line for it.
+function pluginsRow(droid) {
   const settings = part(tv, '  function pageSettings() {', '  function pageCustom() {');
-  assert.match(settings, /\$\{droid \? '' : `<button type="button" class="tv-item" data-f data-key="s:plugins"/);
+  const line = settings.split('\n').find((l) => l.includes('data-key="s:plugins"')).trim();
+  const draw = new Function('droid', 'esc', 't', 'svg', 'window', 'plugUpdateCount', `return \`${line}\`;`);
+  return draw(droid, String, String, () => '', {}, () => 0);
+}
+
+test('Android Big Picture has no Plugins row in Settings', () => {
+  assert.equal(pluginsRow(true), '');
+});
+
+test('Big Picture on a PC has the Plugins row in Settings', () => {
+  assert.match(pluginsRow(false), /data-key="s:plugins" data-tvact="plugins"/);
 });
 
 const listed = { plugin: { id: 'notes-plus', name: 'Notes Plus', version: '1.0.0', by: 'someone' }, installed: null, update: false, needs_newer: false };
