@@ -117,12 +117,16 @@ fn store(dir: &Path, s: &Saved) {
     let _ = std::fs::write(saved_file(dir), serde_json::to_vec_pretty(s).unwrap_or_default());
 }
 
-/// An installed plugin's manifest.
+/// An installed plugin's manifest. Its plugin.json is kept as its maker wrote it (see unpack), so
+/// it's checked again on every read, the same way as at install.
 pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     if !good_id(id) {
         return None;
     }
-    std::fs::read(root(dir).join(id).join("plugin.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    let bytes = std::fs::read(root(dir).join(id).join("plugin.json")).ok()?;
+    let mut m: Manifest = serde_json::from_slice(&bytes).ok()?;
+    check(&mut m).ok()?;
+    Some(m)
 }
 
 fn good_id(id: &str) -> bool {
@@ -234,6 +238,11 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
         serde_json::from_str(&s).map_err(|e| format!("Its plugin.json can't be read: {e}"))?
     };
     check(&mut m)?;
+    // A plugin made for a newer launcher may rely on what this one can't do yet.
+    let needs = m.min_launcher.trim();
+    if !needs.is_empty() && crate::version_key(needs) > crate::version_key(env!("CARGO_PKG_VERSION")) {
+        return Err("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into());
+    }
     Ok((z, m, base))
 }
 
@@ -248,8 +257,25 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
 /// Installs (or updates) a plugin from its file. It starts off: the player turns it on.
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
-    let (mut z, m, base) = open_package(Path::new(&path)).map_err(Error::Msg)?;
-    let plugins = root(&st.dir);
+    let m = unpack(&st.dir, Path::new(&path))?;
+    let mut s = load(&st.dir);
+    let e = s.plugins.entry(m.id.clone()).or_default();
+    if e.installed_at == 0 {
+        e.installed_at = now();
+    }
+    // Sites it no longer lists aren't allowed anymore.
+    e.sites.retain(|x| m.sites.iter().any(|y| site_matches(y, x)));
+    store(&st.dir, &s);
+    Ok(m)
+}
+
+/// Puts a plugin file's files in its folder, in place of an older copy. Its plugin.json stays as
+/// its maker wrote it, byte for byte: a field this launcher doesn't know yet (from a plugin made for
+/// a newer one) is still there once the launcher is updated, and manifest() checks the file on
+/// every read.
+fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
+    let (mut z, m, base) = open_package(file).map_err(Error::Msg)?;
+    let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
     let _ = std::fs::remove_dir_all(&staging);
@@ -272,18 +298,8 @@ pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
         let mut f = std::fs::File::create(&out)?;
         std::io::copy(&mut (&mut e).take(MAX_UNPACKED), &mut f)?;
     }
-    // Its manifest as checked.
-    std::fs::write(staging.join("plugin.json"), serde_json::to_vec_pretty(&m).unwrap_or_default())?;
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target)?;
-    let mut s = load(&st.dir);
-    let e = s.plugins.entry(m.id.clone()).or_default();
-    if e.installed_at == 0 {
-        e.installed_at = now();
-    }
-    // Sites it no longer lists aren't allowed anymore.
-    e.sites.retain(|x| m.sites.iter().any(|y| site_matches(y, x)));
-    store(&st.dir, &s);
     Ok(m)
 }
 
@@ -931,5 +947,74 @@ mod tests {
         store(&d, &s);
         assert_eq!(serve(&d, "/example-tools/index.html").status(), 404);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A temporary folder of its own for each test, and a plugin file in it with this plugin.json.
+    fn package(name: &str, plugin_json: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-plug-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let pkg = d.join("x.rlplugin");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&pkg).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        z.start_file("example-tools/plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, plugin_json.as_bytes()).unwrap();
+        z.start_file("example-tools/index.html", o).unwrap();
+        std::io::Write::write_all(&mut z, b"<h1>hi</h1>").unwrap();
+        z.finish().unwrap();
+        (d, pkg)
+    }
+
+    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"mod-store\", \"api\": 1}]\n}\n";
+
+    #[test]
+    fn an_installed_plugin_json_is_kept_byte_for_byte() {
+        let (d, pkg) = package("keep", NEWER_FIELDS);
+        unpack(&d, &pkg).unwrap();
+        let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
+        assert_eq!(kept, NEWER_FIELDS);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_with_fields_the_launcher_does_not_know_still_reads() {
+        let (d, pkg) = package("reads", NEWER_FIELDS);
+        unpack(&d, &pkg).unwrap();
+        let m = manifest(&d, "example-tools").unwrap();
+        assert_eq!(m.name, "Example Tools");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_kept_plugin_json_is_checked_again_when_read() {
+        // Sites without a permission to connect are dropped by check(): reading the kept file has to
+        // drop them too.
+        let json = r#"{"id": "example-tools", "name": " Example Tools ", "version": "1.0.0", "sites": ["example.com"]}"#;
+        let (d, pkg) = package("recheck", json);
+        unpack(&d, &pkg).unwrap();
+        let m = manifest(&d, "example-tools").unwrap();
+        assert_eq!(m.name, "Example Tools");
+        assert!(m.sites.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_for_a_newer_launcher_is_refused() {
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": "999.0.0"}"#;
+        let (d, pkg) = package("newer", json);
+        let why = unpack(&d, &pkg).unwrap_err().to_string();
+        assert_eq!(why, "It needs a newer version of RecompLauncher. Update the launcher, then install it again.");
+        assert!(!root(&d).join("example-tools").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_for_this_launcher_or_older_installs() {
+        for min in [env!("CARGO_PKG_VERSION"), "0.1.0", ""] {
+            let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": min}).to_string();
+            let (d, pkg) = package("older", &json);
+            assert!(unpack(&d, &pkg).is_ok(), "min_launcher {min:?} was refused");
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

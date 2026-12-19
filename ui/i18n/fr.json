@@ -2949,6 +2949,7 @@
  "It needs a name.": "Il lui faut un nom.",
  "It needs the file itself, not a folder.": "Il lui faut le fichier lui-même, pas un dossier.",
  "It wants to connect to the internet but doesn't list the sites.": "Il veut se connecter à Internet mais n'indique pas les sites.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Il demande une version plus récente de RecompLauncher. Mettez à jour le lanceur, puis réinstallez-le.",
  "It's already in this folder.": "Il est déjà dans ce dossier.",
  "It's too big for a plugin (64 MB at most).": "Il est trop gros pour un plugin (64 Mo au maximum).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "Son identifiant doit comporter de 3 à 40 lettres minuscules, chiffres et tirets.",

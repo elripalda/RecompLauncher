@@ -2949,6 +2949,7 @@
  "It needs a name.": "Butuh nama.",
  "It needs the file itself, not a folder.": "Butuh file-nya langsung, bukan folder.",
  "It wants to connect to the internet but doesn't list the sites.": "Ingin terhubung ke internet tapi tidak mencantumkan situsnya.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Butuh versi RecompLauncher yang lebih baru. Perbarui launcher, lalu pasang lagi.",
  "It's already in this folder.": "Sudah ada di folder ini.",
  "It's too big for a plugin (64 MB at most).": "Terlalu besar untuk plugin (maksimal 64 MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "id-nya harus 3 sampai 40 huruf kecil, angka, dan tanda hubung.",

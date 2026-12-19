@@ -2949,6 +2949,7 @@
  "It needs a name.": "名前が必要です。",
  "It needs the file itself, not a folder.": "フォルダーではなく、ファイルそのものが必要です。",
  "It wants to connect to the internet but doesn't list the sites.": "インターネットに接続しようとしていますが、接続先のサイトが記載されていません。",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "より新しいバージョンの RecompLauncher が必要です。ランチャーを更新してから、もう一度インストールしてください。",
  "It's already in this folder.": "すでにこのフォルダーにあります。",
  "It's too big for a plugin (64 MB at most).": "プラグインとしては大きすぎます（64 MB まで）。",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "id は 3～40 文字の小文字の英字、数字、ハイフンにしてください。",

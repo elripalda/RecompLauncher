@@ -1273,6 +1273,7 @@
  "It updates like the rest again": "Ενημερώνεται ξανά όπως τα υπόλοιπα",
  "It uses {file} from now on.": "Χρησιμοποιεί το {file} από εδώ και πέρα.",
  "It wants to connect to the internet but doesn't list the sites.": "Θέλει να συνδεθεί στο internet αλλά δεν αναφέρει τις σελίδες.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Χρειάζεται νεότερη έκδοση του RecompLauncher. Ενημέρωσε τον launcher και μετά εγκατέστησέ το ξανά.",
  "It was built for a newer system library (glibc) than this Linux has. Its Windows version usually runs fine through Proton: switch to it from the game's page, or update your system.": "Φτιάχτηκε για νεότερη βιβλιοθήκη συστήματος (glibc) από αυτή που έχει αυτό το Linux. Η έκδοσή του για Windows συνήθως τρέχει μια χαρά μέσω Proton: άλλαξε σε αυτή από τη σελίδα του παιχνιδιού ή ενημέρωσε το σύστημά σου.",
  "It went straight to the developer. Found something else? Send as many as you like.": "Πήγε κατευθείαν στον developer. Βρήκες κάτι άλλο; Στείλε όσα θέλεις.",
  "It will be able to:": "Θα μπορεί να:",

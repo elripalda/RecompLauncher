@@ -2949,6 +2949,7 @@
  "It needs a name.": "이름이 필요합니다.",
  "It needs the file itself, not a folder.": "폴더가 아니라 파일 자체가 필요합니다.",
  "It wants to connect to the internet but doesn't list the sites.": "인터넷에 연결하려고 하지만 사이트를 밝히지 않습니다.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "더 새로운 버전의 RecompLauncher가 필요합니다. 런처를 업데이트한 뒤 다시 설치하세요.",
  "It's already in this folder.": "이미 이 폴더에 있습니다.",
  "It's too big for a plugin (64 MB at most).": "플러그인으로는 너무 큽니다(최대 64MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "id는 소문자, 숫자, 대시로 3~40자여야 합니다.",

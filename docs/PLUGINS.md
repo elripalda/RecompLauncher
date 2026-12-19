@@ -46,6 +46,9 @@ my-plugin.rlplugin
 | `sites` | The sites it connects to: host names only, like `example.com`, or `*.example.com` for its subdomains too. Required with `network` or `install`. |
 | `game_tab` | `{ "title": "Notes", "entry": "game.html" }`: a tab on every installed game's page showing that page, with `#game=<id>` on its address. Needs `library.read`. |
 | `settings` | `true` adds a Settings button for it in Settings → Plugins. It opens your page and sends a `settings` event. Needs a `page`. |
+| `min_launcher` | The oldest RecompLauncher version the plugin works with, like `"0.95.0-beta.3"`. An older launcher won't install it and asks the player to update first. |
+
+The launcher keeps `plugin.json` exactly as you wrote it. A field this launcher doesn't know yet is left alone, so it's still there for a newer launcher that reads it.
 
 ## Permissions
 
