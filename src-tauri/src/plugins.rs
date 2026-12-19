@@ -457,12 +457,13 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
 #[tauri::command(async)]
 pub fn plugin_list(st: State<'_, App>) -> Res<Value> {
     let s = load(&st.dir);
+    let list = crate::get_plugins::kept(&st.dir);
     let mut out = vec![];
     for (id, e) in &s.plugins {
         if let Some(m) = manifest(&st.dir, id) {
             // "Not for this system" on Installed, and the reason line for a pulled version.
             let here = runs_here(&m.platforms);
-            let pulled = crate::get_plugins::pulled_reason(&st.dir, id, &m.version);
+            let pulled = crate::get_plugins::pulled_reason(list.as_ref(), id, &m.version);
             out.push(json!({"manifest": m, "enabled": e.enabled, "sites": e.sites, "here": here, "pulled": pulled}));
         }
     }

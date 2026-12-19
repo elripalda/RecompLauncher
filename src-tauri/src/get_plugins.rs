@@ -204,10 +204,14 @@ fn pulled<'a>(list: &'a List, id: &str, version: &str) -> Option<&'a str> {
     e.pulled.iter().find(|p| p.version == version).map(|p| p.reason.as_str())
 }
 
+/// The list kept here, checked, or None when there's none yet.
+pub(crate) fn kept(dir: &Path) -> Option<List> {
+    kept_with(dir, &built_in_keys())
+}
+
 /// Why the list pulled the version of a plugin installed here, for its lasting line on Installed.
-pub(crate) fn pulled_reason(dir: &Path, id: &str, version: &str) -> Option<String> {
-    let list = kept_with(dir, &built_in_keys())?;
-    pulled(&list, id, version).map(str::to_string)
+pub(crate) fn pulled_reason(list: Option<&List>, id: &str, version: &str) -> Option<String> {
+    pulled(list?, id, version).map(str::to_string)
 }
 
 // ---------- downloading and installing ----------
