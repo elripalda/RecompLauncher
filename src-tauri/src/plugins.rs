@@ -218,6 +218,11 @@ pub(crate) const NOT_FOR_HERE: &str = "This plugin isn't made for this system.";
 /// RecompLauncher's own plugins: the folders in plugins/ when the launcher was built (build.rs).
 const OURS: &[&str] = include!(concat!(env!("OUT_DIR"), "/our-plugins.rs"));
 
+/// One of RecompLauncher's own plugins.
+pub(crate) fn ours(id: &str) -> bool {
+    OURS.contains(&id)
+}
+
 /// A plugin that comes only from the signed list (Get Plugins), never from a file: one of ours, or
 /// any the list names. Otherwise a file could pose as it with a higher version, and the real one's
 /// updates would never show.
@@ -605,9 +610,12 @@ pub fn plugin_list(st: State<'_, App>) -> Res<Value> {
             // "Not for this system" on Installed, and the reason line for a pulled version.
             let here = runs_here(&m.platforms);
             let pulled = crate::get_plugins::pulled_reason(list.as_ref(), id, &m.version);
+            // "Made by RecompLauncher" for ours; "Checked by RecompLauncher" for one the signed list
+            // names, which then comes only from the list.
+            let checked = from_list_only(id, OURS, list.as_ref());
             // Off here when it isn't made for this system, as allowed() treats it; the saved choice
             // stays for a system it is made for.
-            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled}));
+            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled, "ours": ours(id), "checked": checked}));
         }
     }
     Ok(json!({"all_off": s.all_off, "plugins": out}))

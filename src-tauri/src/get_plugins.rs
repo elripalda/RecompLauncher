@@ -439,7 +439,7 @@ fn row(dir: &Path, e: &Listed) -> Value {
     let more_permissions: Vec<&String> = have.as_ref().map(|m| e.permissions.iter().filter(|p| !m.permissions.contains(p)).collect()).unwrap_or_default();
     let more_sites: Vec<&String> = have.as_ref().map(|m| e.sites.iter().filter(|s| !m.sites.contains(s)).collect()).unwrap_or_default();
     let needs = needs_newer(&e.min_launcher, env!("CARGO_PKG_VERSION"));
-    json!({"plugin": e, "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
+    json!({"plugin": e, "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
 }
 
 /// Get Plugins: the list kept, without the plugins that aren't made for this system. `state` is
