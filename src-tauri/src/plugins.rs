@@ -1438,18 +1438,38 @@ mod tests {
     }
 
     #[test]
-    fn turning_on_and_turning_off_a_pulled_version_in_turn_both_stick() {
-        // Two writers of plugins.json, one after the other: neither undoes the other.
-        let (d, pkg) = package("two-writers", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
-        installed(&d, &pkg).unwrap();
-        let (_, other) = package("two-writers-other", r#"{"id": "other-tools", "name": "Other Tools", "version": "2.0.0"}"#);
-        installed(&d, &other).unwrap();
-        set_enabled(&d, "example-tools", true).unwrap();
-        turn_off_pulled(&d, |id, _| id == "other-tools");
-        set_enabled(&d, "other-tools", true).unwrap();
-        assert!(state_for_test(&d, "example-tools").0);
-        assert!(state_for_test(&d, "other-tools").0);
-        assert_eq!(load(&d).plugins["other-tools"].pulled_off, "2.0.0");
+    fn plugins_turned_on_while_pulled_versions_are_checked_all_stay_on() {
+        // Presses in the window and a catalog read write plugins.json at the same time. Each plugin
+        // is turned off and on in turn, ending on, so a write from a stale read would turn one off.
+        let (d, _) = package("many-writers", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        let ids: Vec<String> = (0..8).map(|i| format!("plugin-{i}")).collect();
+        let mut s = Saved::default();
+        for id in &ids {
+            s.plugins.insert(id.clone(), Entry::default());
+        }
+        store(&d, &s);
+        let start = std::sync::Barrier::new(ids.len() + 1);
+        let done = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|t| {
+            for id in &ids {
+                let (d, start, done) = (&d, &start, &done);
+                t.spawn(move || {
+                    start.wait();
+                    for round in 0..30 {
+                        let _ = set_enabled(d, id, round % 2 == 1);
+                    }
+                    done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+            t.spawn(|| {
+                start.wait();
+                while done.load(std::sync::atomic::Ordering::SeqCst) < ids.len() {
+                    turn_off_pulled(&d, |_, _| false);
+                }
+            });
+        });
+        let off: Vec<&String> = ids.iter().filter(|id| !state_for_test(&d, id).0).collect();
+        assert!(off.is_empty(), "turned off by another write: {off:?}");
         let _ = std::fs::remove_dir_all(&d);
     }
 
