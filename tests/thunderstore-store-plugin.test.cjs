@@ -65,8 +65,8 @@ test('a mod\'s one file is its newest version, from the store\'s address', () =>
 });
 
 test('a community name that could change the address is refused', () => {
-  assert.throws(() => ts.communityOf('../x'), /isn't a mod community/);
-  assert.throws(() => ts.communityOf('a/b'), /isn't a mod community/);
+  assert.throws(() => ts.communityOf('../x'), { code: 'bad-game' });
+  assert.throws(() => ts.communityOf('a/b'), { code: 'bad-game' });
   assert.equal(ts.communityOf('zelda-64-recompiled'), 'zelda-64-recompiled');
 });
 
@@ -114,7 +114,12 @@ test('the list is asked for once while it is kept', async () => {
   assert.deepEqual(got, { found: { 'A-Cool': { version: '1.0.0', file: '1.0.0' } } });
 });
 
-test('a mod no longer listed is an error on its page', async () => {
+test('a mod no longer listed is "gone"', async () => {
   global.rl = { net: { fetch: async () => ({ status: 200, body: '[]' }) } };
-  await assert.rejects(ts.detail({ game: 'gone-test', id: 'A-Cool' }), /isn't on Thunderstore any more/);
+  await assert.rejects(ts.detail({ game: 'gone-test', id: 'A-Cool' }), { code: 'gone' });
+});
+
+test('a list Thunderstore doesn\'t give is "http", with its status', async () => {
+  global.rl = { net: { fetch: async () => ({ status: 503, body: '' }) } };
+  await assert.rejects(ts.list({ game: 'down-test', sort: 'popular', page: 1 }), { code: 'http', status: 503 });
 });

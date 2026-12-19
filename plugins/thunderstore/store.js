@@ -13,11 +13,17 @@ const num = (v, k) => (v && Number.isSafeInteger(v[k]) && v[k] >= 0 ? v[k] : 0);
 const yes = (v, k) => !!(v && v[k] === true);
 const strings = (a) => (Array.isArray(a) ? a.filter((x) => typeof x === 'string') : []);
 
+// A failure the launcher tells the player in its own translated words (store API 1). `code` is one of
+// "http" (with `status`), "gone", "bad-game", "bad-id" or "too-big"; the message only goes in the log.
+function storeError(code, message, more = {}) {
+  return Object.assign(new Error(message), { code }, more);
+}
+
 // A community's name goes in the address, so only plain names.
 function communityOf(game) {
   const s = String(game || '');
   const ok = s.length > 0 && s.length < 80 && /^[A-Za-z0-9\-_ .]+$/.test(s) && !s.includes('..');
-  if (!ok) throw new Error("That isn't a mod community.");
+  if (!ok) throw storeError('bad-game', `"${s}" isn't a Thunderstore community`);
   return s;
 }
 
@@ -81,7 +87,7 @@ async function packages(game) {
   const fresh = kept && kept.community === community && Date.now() - kept.at < KEEP_MS;
   if (fresh) return kept.pkgs;
   const r = await rl.net.fetch(`https://thunderstore.io/c/${encodeURIComponent(community)}/api/v1/package/`);
-  if (r.status < 200 || r.status > 299) throw new Error(`Thunderstore answered ${r.status}`);
+  if (r.status < 200 || r.status > 299) throw storeError('http', `Thunderstore answered ${r.status}`, { status: r.status });
   const pkgs = parse(JSON.parse(r.body));
   kept = { community, at: Date.now(), pkgs };
   return pkgs;
@@ -129,7 +135,7 @@ function detailOf(p) {
 
 async function detail({ game, id }) {
   const p = (await packages(game)).find((x) => x.id === id);
-  if (!p) throw new Error("That mod isn't on Thunderstore any more.");
+  if (!p) throw storeError('gone', `${id} isn't on Thunderstore any more`);
   return detailOf(p);
 }
 

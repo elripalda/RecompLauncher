@@ -112,14 +112,20 @@ test('a mod page held back by GameBanana isn\'t shown', () => {
   assert.equal(gb.hidden({}), false);
 });
 
-test('detail refuses a mod in GameBanana\'s bin', async () => {
+test('a mod in GameBanana\'s bin is "gone"', async () => {
   answering({ 'https://gamebanana.com/apiv11/Mod/5/ProfilePage': { _idRow: 5, _bIsTrashed: true } });
-  await assert.rejects(gb.detail({ game: '1', id: '5' }), /isn't available here/);
+  await assert.rejects(gb.detail({ game: '1', id: '5' }), { code: 'gone' });
 });
 
-test('an id that isn\'t a number is refused before anything is asked', async () => {
+test('a mod id that isn\'t a number is "bad-id", before anything is asked', async () => {
   const asked = answering({});
-  await assert.rejects(gb.detail({ game: '1', id: '5/../../x' }), /isn't a GameBanana mod/);
+  await assert.rejects(gb.detail({ game: '1', id: '5/../../x' }), { code: 'bad-id' });
+  assert.equal(asked.length, 0);
+});
+
+test('a game id that isn\'t a number is "bad-game", before anything is asked', async () => {
+  const asked = answering({});
+  await assert.rejects(gb.list({ game: 'zelda', sort: 'popular', page: 1 }), { code: 'bad-game' });
   assert.equal(asked.length, 0);
 });
 
@@ -152,15 +158,15 @@ test('all reads every page and keeps a mod that moved up only once', async () =>
   assert.deepEqual(got.mods.map((m) => m.id), ['1', '2', '3']);
 });
 
-test('all says tooMany for a game with more than 300 mods, after one page', async () => {
+test('all is "too-big" for a game with more than 300 mods, after one page', async () => {
   const asked = answering({ [index(1)]: { _aMetadata: { _nRecordCount: 301 }, _aRecords: [record(1)] } });
-  assert.deepEqual(await gb.all({ game: '7' }), { tooMany: true });
+  await assert.rejects(gb.all({ game: '7' }), { code: 'too-big' });
   assert.equal(asked.length, 1);
 });
 
-test('all fails whole when one page fails', async () => {
+test('all fails whole, as "http" with its status, when one page fails', async () => {
   answering({ [index(1)]: { _aMetadata: { _nRecordCount: 60 }, _aRecords: [record(1)] } });
-  await assert.rejects(gb.all({ game: '7' }), /GameBanana answered 404/);
+  await assert.rejects(gb.all({ game: '7' }), { code: 'http', status: 404 });
 });
 
 test('updates skips a mod whose page didn\'t answer', async () => {

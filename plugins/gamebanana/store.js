@@ -18,10 +18,16 @@ const str = (v, k) => (v && typeof v[k] === 'string' ? v[k] : '');
 const num = (v, k) => (v && Number.isSafeInteger(v[k]) && v[k] >= 0 ? v[k] : 0);
 const yes = (v, k) => !!(v && v[k] === true);
 
-// GameBanana's ids are numbers; the launcher passes them as text.
-function numberId(id, what) {
+// A failure the launcher tells the player in its own translated words (store API 1). `code` is one of
+// "http" (with `status`), "gone", "bad-game", "bad-id" or "too-big"; the message only goes in the log.
+function storeError(code, message, more = {}) {
+  return Object.assign(new Error(message), { code }, more);
+}
+
+// GameBanana's ids are numbers; the launcher passes them as text. `code` says which one was wrong.
+function numberId(id, code) {
   const s = String(id);
-  if (!/^[0-9]{1,12}$/.test(s)) throw new Error(`That isn't a GameBanana ${what}.`);
+  if (!/^[0-9]{1,12}$/.test(s)) throw storeError(code, `"${s}" isn't a GameBanana id.`);
   return s;
 }
 
@@ -97,7 +103,7 @@ function listUrl(game, sort, page, q) {
 
 async function fetchJson(url) {
   const r = await rl.net.fetch(url);
-  if (r.status < 200 || r.status > 299) throw new Error(`GameBanana answered ${r.status}`);
+  if (r.status < 200 || r.status > 299) throw storeError('http', `GameBanana answered ${r.status}`, { status: r.status });
   return JSON.parse(r.body);
 }
 
@@ -108,7 +114,7 @@ function pageNumber(page) {
 
 // A page of a game's mods: "popular", "new" or "liked", or a search.
 async function list({ game, sort, page, q }) {
-  const url = listUrl(numberId(game, 'game'), sort, pageNumber(page), q);
+  const url = listUrl(numberId(game, 'bad-game'), sort, pageNumber(page), q);
   return parseList(await fetchJson(url));
 }
 
@@ -124,13 +130,13 @@ function firstOfEach(mods) {
   return kept;
 }
 
-// A game's whole list, most downloaded first, or tooMany when it has more mods than "All stores"
-// takes. The first page's count says so before anything more is asked. A page that fails fails the
-// whole list: "All stores" never shows part of one.
+// A game's whole list, most downloaded first. Over 300 mods it fails with "too-big" (the game keeps
+// its store switch without "All stores"); the first page's count says so before anything more is
+// asked. A page that fails fails the whole list: "All stores" never shows part of one.
 async function all({ game }) {
-  const id = numberId(game, 'game');
+  const id = numberId(game, 'bad-game');
   const first = parseList(await fetchJson(indexUrl(id, 'Generic_MostDownloaded', ALL_PER_PAGE, 1)));
-  if (first.total > ALL_CAP) return { tooMany: true };
+  if (first.total > ALL_CAP) throw storeError('too-big', `GameBanana has ${first.total} mods for this game`);
   const pages = Math.ceil(first.total / ALL_PER_PAGE);
   let mods = first.mods;
   for (let page = 2; page <= pages; page++) {
@@ -226,8 +232,8 @@ function hidden(v) {
 }
 
 async function detail({ id }) {
-  const v = await fetchJson(`${API}/Mod/${numberId(id, 'mod')}/ProfilePage`);
-  if (!v || hidden(v)) throw new Error("That mod isn't available here.");
+  const v = await fetchJson(`${API}/Mod/${numberId(id, 'bad-id')}/ProfilePage`);
+  if (!v || hidden(v)) throw storeError('gone', `GameBanana doesn't show mod ${id} here`);
   return parseDetail(v);
 }
 
@@ -272,7 +278,7 @@ async function updates({ mods }) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { parseList, listUrl, searchText, firstOfEach, all, plain, parseFile, parseDetail, hidden, detail, newer, updates };
+  module.exports = { parseList, list, listUrl, searchText, firstOfEach, all, plain, parseFile, parseDetail, hidden, detail, newer, updates };
 } else if (window.rl && rl.store) {
   rl.store.serve({ list, all, detail, updates });
 }
