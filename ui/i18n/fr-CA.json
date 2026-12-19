@@ -1103,6 +1103,7 @@
  "A plugin can keep 1 MB at most.": "Une extension peut conserver 1 Mo au maximum.",
  "File formats cannot overlap; each extension must have one dependency rule.": "Les formats de fichier ne peuvent pas se chevaucher; chaque extension doit avoir une seule règle de dépendance.",
  "It wants to connect to the internet but doesn't list the sites.": "Elle veut se connecter à Internet mais n'indique pas les sites.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Elle demande une version plus récente de RecompLauncher. Mettez à jour le lanceur, puis installez-la de nouveau.",
  "It's too big for a plugin (64 MB at most).": "Elle est trop grosse pour une extension (64 Mo au maximum).",
  "Plugins can install .zip, .7z and .rar files only.": "Les extensions ne peuvent installer que des fichiers .zip, .7z et .rar.",
  "Remove shared keys from the shared-key controls.": "Retirez les clés partagées à partir des commandes des clés partagées.",

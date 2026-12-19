@@ -2924,6 +2924,7 @@
  "It needs a name.": "Йому потрібна назва.",
  "It needs the file itself, not a folder.": "Йому потрібен сам файл, а не папка.",
  "It wants to connect to the internet but doesn't list the sites.": "Він хоче під'єднуватися до інтернету, але не вказує сайти.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Йому потрібна новіша версія RecompLauncher. Онови лаунчер, а потім встанови його знову.",
  "It's already in this folder.": "Він уже в цій папці.",
  "It's too big for a plugin (64 MB at most).": "Він завеликий для плагіна (не більше 64 МБ).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "Його id має складатися з 3–40 малих літер, цифр і дефісів.",

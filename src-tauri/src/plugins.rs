@@ -117,12 +117,21 @@ fn store(dir: &Path, s: &Saved) {
     let _ = std::fs::write(saved_file(dir), serde_json::to_vec_pretty(s).unwrap_or_default());
 }
 
-/// An installed plugin's manifest.
+/// An installed plugin's manifest. Its plugin.json is kept as its maker wrote it (see unpack), so
+/// it's checked again on every read, the same way as at install.
 pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     if !good_id(id) {
         return None;
     }
-    std::fs::read(root(dir).join(id).join("plugin.json")).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    let bytes = std::fs::read(root(dir).join(id).join("plugin.json")).ok()?;
+    let mut m: Manifest = serde_json::from_slice(&bytes).ok()?;
+    check(&mut m).ok()?;
+    // Turning off and uninstalling go by the manifest's id: a file naming another plugin would
+    // point them at that one.
+    if m.id != id {
+        return None;
+    }
+    Some(m)
 }
 
 fn good_id(id: &str) -> bool {
@@ -200,8 +209,9 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads a .rlplugin file: its manifest and where its files start inside it.
-fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String), String> {
+/// Reads a .rlplugin file: its manifest, where its files start inside it, and its plugin.json as
+/// written (what was checked and shown to the player).
+fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String, String), String> {
     let f = std::fs::File::open(file).map_err(|e| format!("Couldn't open it: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|_| "That isn't a plugin file (it isn't a zip).".to_string())?;
     if z.len() > MAX_FILES {
@@ -227,20 +237,25 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
         return Err("It's too big for a plugin (64 MB at most).".into());
     }
     let base = base.ok_or("There's no plugin.json in it.")?;
-    let mut m: Manifest = {
+    let mut raw = String::new();
+    {
         let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| e.to_string())?;
-        let mut s = String::new();
-        std::io::Read::read_to_string(&mut e, &mut s).map_err(|_| "Its plugin.json isn't text.".to_string())?;
-        serde_json::from_str(&s).map_err(|e| format!("Its plugin.json can't be read: {e}"))?
-    };
+        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| "Its plugin.json isn't text.".to_string())?;
+    }
+    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| format!("Its plugin.json can't be read: {e}"))?;
     check(&mut m)?;
-    Ok((z, m, base))
+    // A plugin made for a newer launcher may rely on what this one can't do yet.
+    let needs = m.min_launcher.trim();
+    if !needs.is_empty() && crate::version_key(needs) > crate::version_key(env!("CARGO_PKG_VERSION")) {
+        return Err("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into());
+    }
+    Ok((z, m, base, raw))
 }
 
 /// What a plugin file is and asks for, shown before it's installed.
 #[tauri::command(async)]
 pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
-    let (_, m, _) = open_package(Path::new(&path)).map_err(Error::Msg)?;
+    let (_, m, _, _) = open_package(Path::new(&path)).map_err(Error::Msg)?;
     let had = manifest(&st.dir, &m.id).map(|o| o.version);
     Ok(json!({"manifest": m, "installed": had}))
 }
@@ -248,8 +263,25 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
 /// Installs (or updates) a plugin from its file. It starts off: the player turns it on.
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
-    let (mut z, m, base) = open_package(Path::new(&path)).map_err(Error::Msg)?;
-    let plugins = root(&st.dir);
+    let m = unpack(&st.dir, Path::new(&path))?;
+    let mut s = load(&st.dir);
+    let e = s.plugins.entry(m.id.clone()).or_default();
+    if e.installed_at == 0 {
+        e.installed_at = now();
+    }
+    // Sites it no longer lists aren't allowed anymore.
+    e.sites.retain(|x| m.sites.iter().any(|y| site_matches(y, x)));
+    store(&st.dir, &s);
+    Ok(m)
+}
+
+/// Puts a plugin file's files in its folder, in place of an older copy. Its plugin.json stays as
+/// its maker wrote it, byte for byte: a field this launcher doesn't know yet (from a plugin made for
+/// a newer one) is still there once the launcher is updated, and manifest() checks the file on
+/// every read.
+fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
+    let (mut z, m, base, raw) = open_package(file).map_err(Error::Msg)?;
+    let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
     let _ = std::fs::remove_dir_all(&staging);
@@ -272,18 +304,11 @@ pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
         let mut f = std::fs::File::create(&out)?;
         std::io::copy(&mut (&mut e).take(MAX_UNPACKED), &mut f)?;
     }
-    // Its manifest as checked.
-    std::fs::write(staging.join("plugin.json"), serde_json::to_vec_pretty(&m).unwrap_or_default())?;
+    // Last, so another entry that lands on the same path ("x/./plugin.json") can't replace the
+    // one that was checked and shown to the player.
+    std::fs::write(staging.join("plugin.json"), raw)?;
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target)?;
-    let mut s = load(&st.dir);
-    let e = s.plugins.entry(m.id.clone()).or_default();
-    if e.installed_at == 0 {
-        e.installed_at = now();
-    }
-    // Sites it no longer lists aren't allowed anymore.
-    e.sites.retain(|x| m.sites.iter().any(|y| site_matches(y, x)));
-    store(&st.dir, &s);
     Ok(m)
 }
 
@@ -909,7 +934,7 @@ mod tests {
             std::io::Write::write_all(&mut z, b"<h1>hi</h1>").unwrap();
             z.finish().unwrap();
         }
-        let (_, man, base) = open_package(&pkg).unwrap();
+        let (_, man, base, _) = open_package(&pkg).unwrap();
         assert_eq!(man.id, "example-tools");
         assert_eq!(base, "example-tools/");
         // Installed by hand the way plugin_install does it, then served.
@@ -931,5 +956,113 @@ mod tests {
         store(&d, &s);
         assert_eq!(serve(&d, "/example-tools/index.html").status(), 404);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A temporary folder of its own for each test, and a plugin file in it with this plugin.json.
+    fn package(name: &str, plugin_json: &str) -> (PathBuf, PathBuf) {
+        let d = std::env::temp_dir().join(format!("rl-plug-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let pkg = d.join("x.rlplugin");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&pkg).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        z.start_file("example-tools/plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, plugin_json.as_bytes()).unwrap();
+        z.start_file("example-tools/index.html", o).unwrap();
+        std::io::Write::write_all(&mut z, b"<h1>hi</h1>").unwrap();
+        z.finish().unwrap();
+        (d, pkg)
+    }
+
+    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"mod-store\", \"api\": 1}]\n}\n";
+
+    #[test]
+    fn an_installed_plugin_json_is_kept_byte_for_byte() {
+        let (d, pkg) = package("keep", NEWER_FIELDS);
+        unpack(&d, &pkg).unwrap();
+        let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
+        assert_eq!(kept, NEWER_FIELDS);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_with_fields_the_launcher_does_not_know_still_reads() {
+        let (d, pkg) = package("reads", NEWER_FIELDS);
+        unpack(&d, &pkg).unwrap();
+        let m = manifest(&d, "example-tools").unwrap();
+        assert_eq!(m.name, "Example Tools");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_kept_plugin_json_is_checked_again_when_read() {
+        // Sites without a permission to connect are dropped by check(): reading the kept file has to
+        // drop them too.
+        let json = r#"{"id": "example-tools", "name": " Example Tools ", "version": "1.0.0", "sites": ["example.com"]}"#;
+        let (d, pkg) = package("recheck", json);
+        unpack(&d, &pkg).unwrap();
+        let m = manifest(&d, "example-tools").unwrap();
+        assert_eq!(m.name, "Example Tools");
+        assert!(m.sites.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_for_a_newer_launcher_is_refused() {
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": "999.0.0"}"#;
+        let (d, pkg) = package("newer", json);
+        let why = unpack(&d, &pkg).unwrap_err().to_string();
+        assert_eq!(why, "It needs a newer version of RecompLauncher. Update the launcher, then install it again.");
+        assert!(!root(&d).join("example-tools").exists());
+        let _ = std::fs::remove_dir_all(&d);
+        // A beta comes before its full release: "0.95.0" is newer than "0.95.0-beta.2".
+        let Some((release, _)) = env!("CARGO_PKG_VERSION").split_once('-') else { return };
+        let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": release}).to_string();
+        let (d, pkg) = package("newer-release", &json);
+        assert!(unpack(&d, &pkg).is_err(), "min_launcher {release:?} was accepted by a beta");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_json_naming_another_plugin_is_not_read() {
+        let d = std::env::temp_dir().join(format!("rl-plug-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        let folder = root(&d).join("a-plugin");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), r#"{"id": "b-plugin", "name": "B", "version": "1.0.0"}"#).unwrap();
+        assert!(manifest(&d, "a-plugin").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_second_plugin_json_on_the_same_path_cannot_replace_the_checked_one() {
+        let d = std::env::temp_dir().join(format!("rl-plug-twin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let pkg = d.join("x.rlplugin");
+        let shown = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#;
+        let sneaked = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["library.read"]}"#;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&pkg).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        z.start_file("example-tools/plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, shown.as_bytes()).unwrap();
+        z.start_file("example-tools/./plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, sneaked.as_bytes()).unwrap();
+        z.finish().unwrap();
+        unpack(&d, &pkg).unwrap();
+        let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
+        assert_eq!(kept, shown);
+        assert!(manifest(&d, "example-tools").unwrap().permissions.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_for_this_launcher_or_older_installs() {
+        for min in [env!("CARGO_PKG_VERSION"), "0.1.0", ""] {
+            let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": min}).to_string();
+            let (d, pkg) = package("older", &json);
+            assert!(unpack(&d, &pkg).is_ok(), "min_launcher {min:?} was refused");
+            let _ = std::fs::remove_dir_all(&d);
+        }
     }
 }

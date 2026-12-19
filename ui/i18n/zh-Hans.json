@@ -2924,6 +2924,7 @@
  "It needs a name.": "它需要名称。",
  "It needs the file itself, not a folder.": "它需要文件本身，而不是文件夹。",
  "It wants to connect to the internet but doesn't list the sites.": "它想连接互联网，但没有列出网站。",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "它需要更新版本的 RecompLauncher。请先更新启动器，然后重新安装。",
  "It's already in this folder.": "它已经在这个文件夹里了。",
  "It's too big for a plugin (64 MB at most).": "作为插件它太大了（最多 64 MB）。",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "它的 id 必须由 3 到 40 个小写字母、数字和连字符组成。",

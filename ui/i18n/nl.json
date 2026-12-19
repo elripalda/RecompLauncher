@@ -2924,6 +2924,7 @@
  "It needs a name.": "Het heeft een naam nodig.",
  "It needs the file itself, not a folder.": "Het heeft het bestand zelf nodig, geen map.",
  "It wants to connect to the internet but doesn't list the sites.": "Het wil verbinding maken met internet, maar noemt de sites niet.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Het heeft een nieuwere versie van RecompLauncher nodig. Werk de launcher bij en installeer het daarna opnieuw.",
  "It's already in this folder.": "Het staat al in deze map.",
  "It's too big for a plugin (64 MB at most).": "Het is te groot voor een plug-in (maximaal 64 MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "Het id moet bestaan uit 3 tot 40 kleine letters, cijfers en streepjes.",

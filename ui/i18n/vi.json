@@ -2924,6 +2924,7 @@
  "It needs a name.": "Nó cần tên.",
  "It needs the file itself, not a folder.": "Nó cần chính tệp đó, không phải thư mục.",
  "It wants to connect to the internet but doesn't list the sites.": "Nó muốn kết nối internet nhưng không liệt kê các trang.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Nó cần phiên bản RecompLauncher mới hơn. Hãy cập nhật trình khởi chạy rồi cài đặt lại.",
  "It's already in this folder.": "Nó đã ở trong thư mục này.",
  "It's too big for a plugin (64 MB at most).": "Nó quá lớn đối với một plugin (tối đa 64 MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "id của nó phải gồm 3 đến 40 chữ thường, số và dấu gạch ngang.",

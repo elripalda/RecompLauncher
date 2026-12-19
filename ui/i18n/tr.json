@@ -2924,6 +2924,7 @@
  "It needs a name.": "Bir ada ihtiyacı var.",
  "It needs the file itself, not a folder.": "Klasöre değil, dosyanın kendisine ihtiyacı var.",
  "It wants to connect to the internet but doesn't list the sites.": "İnternete bağlanmak istiyor ama siteleri listelemiyor.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "RecompLauncher'ın daha yeni bir sürümüne ihtiyaç duyuyor. Başlatıcıyı güncelleyin, sonra yeniden yükleyin.",
  "It's already in this folder.": "Zaten bu klasörde.",
  "It's too big for a plugin (64 MB at most).": "Eklenti için çok büyük (en fazla 64 MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "Kimliği 3 ile 40 arasında küçük harf, rakam ve tireden oluşmalıdır.",

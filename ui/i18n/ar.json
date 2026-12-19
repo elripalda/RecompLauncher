@@ -2924,6 +2924,7 @@
  "It needs a name.": "تحتاج إلى اسم.",
  "It needs the file itself, not a folder.": "تحتاج إلى الملف نفسه، لا إلى مجلد.",
  "It wants to connect to the internet but doesn't list the sites.": "تريد الاتصال بالإنترنت لكنها لا تذكر المواقع.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "تحتاج إلى إصدار أحدث من RecompLauncher. حدّث المشغل، ثم ثبّتها مرة أخرى.",
  "It's already in this folder.": "إنها موجودة في هذا المجلد بالفعل.",
  "It's too big for a plugin (64 MB at most).": "إنها كبيرة جدًا على إضافة (64 MB كحد أقصى).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "يجب أن يتكون معرّفها من 3 إلى 40 حرفًا لاتينيًا صغيرًا وأرقامًا وشرطات.",

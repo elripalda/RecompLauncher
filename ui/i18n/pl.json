@@ -2924,6 +2924,7 @@
  "It needs a name.": "Potrzebuje nazwy.",
  "It needs the file itself, not a folder.": "Potrzebuje samego pliku, a nie folderu.",
  "It wants to connect to the internet but doesn't list the sites.": "Chce łączyć się z internetem, ale nie podaje stron.",
+ "It needs a newer version of RecompLauncher. Update the launcher, then install it again.": "Wymaga nowszej wersji RecompLauncher. Zaktualizuj launcher, a potem zainstaluj go ponownie.",
  "It's already in this folder.": "Już jest w tym folderze.",
  "It's too big for a plugin (64 MB at most).": "Jest za duży na wtyczkę (najwyżej 64 MB).",
  "Its id has to be 3 to 40 lowercase letters, numbers and dashes.": "Jej id musi mieć od 3 do 40 małych liter, cyfr i myślników.",
