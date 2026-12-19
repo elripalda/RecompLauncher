@@ -134,7 +134,12 @@ fn change<T>(dir: &Path, f: impl FnOnce(&mut Saved) -> T) -> std::io::Result<T> 
     let _one = STATE.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load(dir);
     let out = f(&mut s);
-    std::fs::write(saved_file(dir), serde_json::to_vec_pretty(&s)?)?;
+    // A file cut short by a crash would read as no plugins offered, so removed default plugins
+    // would come back on. A whole new file takes the old one's place instead.
+    let file = saved_file(dir);
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&s)?)?;
+    std::fs::rename(&tmp, &file)?;
     Ok(out)
 }
 
