@@ -169,8 +169,14 @@ test('all fails whole, as "http" with its status, when one page fails', async ()
   await assert.rejects(gb.all({ game: '7' }), { code: 'http', status: 404 });
 });
 
-test('updates skips a mod whose page didn\'t answer', async () => {
+test('updates names a mod whose page didn\'t answer in failed, not in found', async () => {
   answering({ 'https://gamebanana.com/apiv11/Mod/1/ProfilePage': { _idRow: 1, _aFiles: [{ _idRow: 9, _sFile: 'a.zip', _sAvResult: 'clean', _tsDateAdded: 200, _sVersion: '2' }] } });
   const got = await gb.updates({ game: '7', mods: [{ id: '1', added: 100 }, { id: '2', added: 100 }] });
-  assert.deepEqual(got, { found: { 1: { version: '2', file: '9' } } });
+  assert.deepEqual(got, { found: { 1: { version: '2', file: '9' } }, failed: ['2'] });
+});
+
+test('updates leaves a mod with no newer file out of both found and failed', async () => {
+  answering({ 'https://gamebanana.com/apiv11/Mod/1/ProfilePage': { _idRow: 1, _aFiles: [{ _idRow: 9, _sFile: 'a.zip', _sAvResult: 'clean', _tsDateAdded: 50, _sVersion: '1' }] } });
+  const got = await gb.updates({ game: '7', mods: [{ id: '1', added: 100 }] });
+  assert.deepEqual(got, { found: {}, failed: [] });
 });

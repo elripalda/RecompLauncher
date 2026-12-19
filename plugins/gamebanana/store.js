@@ -253,28 +253,32 @@ function newer(added, files) {
   return { version: top.version || top.name, file };
 }
 
-// One installed mod's update, or null. A mod whose page didn't answer says nothing, so being
-// offline once doesn't look like "no update".
+// One installed mod's update: the newer file or null. A mod whose page didn't answer is named
+// in `failed`, so the launcher keeps what it knew about it and asks again: being offline once
+// isn't "no update".
 async function updateOf(m) {
   try {
     const d = await detail({ id: m.id });
-    return newer(Number(m.added) || 0, d.files);
+    return { found: newer(Number(m.added) || 0, d.files) };
   } catch {
-    return null;
+    return { failed: true };
   }
 }
 
 async function updates({ mods }) {
   const list = Array.isArray(mods) ? mods : [];
   const found = {};
+  const failed = [];
   for (let i = 0; i < list.length; i += UPDATE_BATCH) {
     const batch = list.slice(i, i + UPDATE_BATCH);
     const got = await Promise.all(batch.map(updateOf));
     batch.forEach((m, j) => {
-      if (got[j]) found[String(m.id)] = got[j];
+      const id = String(m.id);
+      if (got[j].failed) failed.push(id);
+      else if (got[j].found) found[id] = got[j].found;
     });
   }
-  return { found };
+  return { found, failed };
 }
 
 if (typeof module === 'object' && module.exports) {
