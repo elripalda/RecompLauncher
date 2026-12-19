@@ -204,8 +204,9 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads a .rlplugin file: its manifest and where its files start inside it.
-fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String), String> {
+/// Reads a .rlplugin file: its manifest, where its files start inside it, and its plugin.json as
+/// written (what was checked and shown to the player).
+fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String, String), String> {
     let f = std::fs::File::open(file).map_err(|e| format!("Couldn't open it: {e}"))?;
     let mut z = zip::ZipArchive::new(f).map_err(|_| "That isn't a plugin file (it isn't a zip).".to_string())?;
     if z.len() > MAX_FILES {
@@ -231,25 +232,25 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
         return Err("It's too big for a plugin (64 MB at most).".into());
     }
     let base = base.ok_or("There's no plugin.json in it.")?;
-    let mut m: Manifest = {
+    let mut raw = String::new();
+    {
         let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| e.to_string())?;
-        let mut s = String::new();
-        std::io::Read::read_to_string(&mut e, &mut s).map_err(|_| "Its plugin.json isn't text.".to_string())?;
-        serde_json::from_str(&s).map_err(|e| format!("Its plugin.json can't be read: {e}"))?
-    };
+        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| "Its plugin.json isn't text.".to_string())?;
+    }
+    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| format!("Its plugin.json can't be read: {e}"))?;
     check(&mut m)?;
     // A plugin made for a newer launcher may rely on what this one can't do yet.
     let needs = m.min_launcher.trim();
     if !needs.is_empty() && crate::version_key(needs) > crate::version_key(env!("CARGO_PKG_VERSION")) {
         return Err("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into());
     }
-    Ok((z, m, base))
+    Ok((z, m, base, raw))
 }
 
 /// What a plugin file is and asks for, shown before it's installed.
 #[tauri::command(async)]
 pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
-    let (_, m, _) = open_package(Path::new(&path)).map_err(Error::Msg)?;
+    let (_, m, _, _) = open_package(Path::new(&path)).map_err(Error::Msg)?;
     let had = manifest(&st.dir, &m.id).map(|o| o.version);
     Ok(json!({"manifest": m, "installed": had}))
 }
@@ -274,7 +275,7 @@ pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
 fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
-    let (mut z, m, base) = open_package(file).map_err(Error::Msg)?;
+    let (mut z, m, base, raw) = open_package(file).map_err(Error::Msg)?;
     let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
@@ -298,6 +299,9 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
         let mut f = std::fs::File::create(&out)?;
         std::io::copy(&mut (&mut e).take(MAX_UNPACKED), &mut f)?;
     }
+    // Last, so another entry that lands on the same path ("x/./plugin.json") can't replace the
+    // one that was checked and shown to the player.
+    std::fs::write(staging.join("plugin.json"), raw)?;
     let _ = std::fs::remove_dir_all(&target);
     std::fs::rename(&staging, &target)?;
     Ok(m)
@@ -925,7 +929,7 @@ mod tests {
             std::io::Write::write_all(&mut z, b"<h1>hi</h1>").unwrap();
             z.finish().unwrap();
         }
-        let (_, man, base) = open_package(&pkg).unwrap();
+        let (_, man, base, _) = open_package(&pkg).unwrap();
         assert_eq!(man.id, "example-tools");
         assert_eq!(base, "example-tools/");
         // Installed by hand the way plugin_install does it, then served.
@@ -1011,6 +1015,28 @@ mod tests {
         let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "min_launcher": release}).to_string();
         let (d, pkg) = package("newer-release", &json);
         assert!(unpack(&d, &pkg).is_err(), "min_launcher {release:?} was accepted by a beta");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_second_plugin_json_on_the_same_path_cannot_replace_the_checked_one() {
+        let d = std::env::temp_dir().join(format!("rl-plug-twin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let pkg = d.join("x.rlplugin");
+        let shown = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#;
+        let sneaked = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["library.read"]}"#;
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&pkg).unwrap());
+        let o = zip::write::SimpleFileOptions::default();
+        z.start_file("example-tools/plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, shown.as_bytes()).unwrap();
+        z.start_file("example-tools/./plugin.json", o).unwrap();
+        std::io::Write::write_all(&mut z, sneaked.as_bytes()).unwrap();
+        z.finish().unwrap();
+        unpack(&d, &pkg).unwrap();
+        let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
+        assert_eq!(kept, shown);
+        assert!(manifest(&d, "example-tools").unwrap().permissions.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
