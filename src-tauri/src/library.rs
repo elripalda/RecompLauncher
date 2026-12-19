@@ -655,6 +655,29 @@ impl Library {
         self.shortcuts.keys().filter(|k| of_it(k)).cloned().collect()
     }
 
+    /// The shortcuts to move when switching completely from `id` to another version. None when
+    /// the launcher also made shortcuts for its games (one of several): those have no game of the
+    /// other version to start, and uninstalling would take them away unmoved.
+    pub fn shortcuts_to_move(&self, id: &str) -> Option<Vec<crate::shortcuts::Made>> {
+        if self.shortcut_ids(id).iter().any(|k| k != id) {
+            return None;
+        }
+        Some(self.shortcuts.get(id).cloned().unwrap_or_default())
+    }
+
+    /// Shortcuts moved from one version to another: the new ones are the new version's, and old
+    /// ones that couldn't be deleted (`left`) stay the old version's, so uninstalling it tries
+    /// again. -> whether every old one went.
+    pub fn note_moved_shortcuts(&mut self, from: &str, to: &str, new: &[crate::shortcuts::Made], left: &[crate::shortcuts::Made]) -> bool {
+        self.shortcuts.remove(from);
+        self.note_shortcuts(to, new);
+        if left.is_empty() {
+            return true;
+        }
+        self.note_shortcuts(from, left);
+        false
+    }
+
     /// The shortcuts the launcher made for a game and for each of its games, no longer kept.
     pub fn take_shortcuts(&mut self, id: &str) -> Vec<crate::shortcuts::Made> {
         self.shortcut_ids(id).iter().flat_map(|k| self.shortcuts.remove(k).unwrap_or_default()).collect()
@@ -750,6 +773,18 @@ impl ArtSet {
     }
 }
 
+/// Play history kept from an uninstall, added to an installed game's own time.
+fn add_play_history(g: &mut Installed, history: PlayHistory) {
+    let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
+    recomp.absorb(history.recomp);
+    g.played_secs = recomp.played_secs;
+    g.last_played = recomp.last_played;
+    g.sessions = recomp.sessions;
+    for (sub, played) in history.games {
+        g.games.entry(sub).or_default().absorb(played);
+    }
+}
+
 impl Library {
     pub fn resolve_project_id(&self, id: &str) -> String {
         if self.installed.contains_key(id) { return id.to_string(); }
@@ -763,17 +798,19 @@ impl Library {
         }
         // Added to, not replaced: a record that already has time (a rename, a backup) keeps it.
         if let Some(history) = self.removed_play_history.remove(id) {
-            let mut recomp = crate::games::Played { played_secs: g.played_secs, last_played: g.last_played, sessions: std::mem::take(&mut g.sessions), ..Default::default() };
-            recomp.absorb(history.recomp);
-            g.played_secs = recomp.played_secs;
-            g.last_played = recomp.last_played;
-            g.sessions = recomp.sessions;
-            for (sub, played) in history.games {
-                g.games.entry(sub).or_default().absorb(played);
-            }
+            add_play_history(&mut g, history);
         }
         g.exe = g.exe.map(|e| unix_path(&g.path, e));
         self.installed.insert(id.to_string(), g);
+    }
+
+    /// The play history kept for `from` (uninstalled) counts for `to` (installed) from now on:
+    /// switching completely to another version of a game. -> whether there was any.
+    pub fn take_play_history(&mut self, from: &str, to: &str) -> bool {
+        let Some(g) = self.installed.get_mut(to) else { return false };
+        let Some(history) = self.removed_play_history.remove(from) else { return false };
+        add_play_history(g, history);
+        true
     }
 
     /// A game out of the Library: keep its pictures and play history.
@@ -781,6 +818,7 @@ impl Library {
         let g = self.installed.remove(id)?;
         // Installed again, its mods go by Settings again.
         drop_from_list(&mut self.settings.ui, "mods_auto_skip", id);
+        drop_switches(&mut self.settings.ui, id);
         let a = ArtSet::of(&g);
         if !a.is_empty() {
             self.arts.insert(id.to_string(), a);
@@ -801,6 +839,14 @@ impl Library {
         }
         Some(g)
     }
+}
+
+/// A switch waiting to happen (`ui.switch_completely`: {new id: old id}) ends when either version
+/// leaves the Library: the player said Switch Completely about that install of the old one, and a
+/// version installed again later is asked about again.
+fn drop_switches(ui: &mut Value, id: &str) {
+    let Some(all) = ui.get_mut("switch_completely").and_then(Value::as_object_mut) else { return };
+    all.retain(|new, old| new != id && old.as_str() != Some(id));
 }
 
 /// Take `id` off the window's list `ui[list]`, when it's there.
@@ -1402,8 +1448,82 @@ mod tests {
         assert!(l.removed_play_history.is_empty());
     }
 
+    #[test]
+    fn switching_versions_brings_the_old_ones_play_time_along() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), played_secs: 600, last_played: 500, sessions: vec![[100, 600]], ..Default::default() });
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, last_played: 900, sessions: vec![[840, 60]], ..Default::default() });
+        l.forget("hookshot").unwrap();
+
+        assert!(l.take_play_history("hookshot", "longshot"));
+        let g = &l.installed["longshot"];
+        assert_eq!((g.played_secs, g.last_played, g.sessions.as_slice()), (660, 900, &[[100, 600], [840, 60]][..]));
+        // Not counted twice if the old version is installed again.
+        assert!(l.removed_play_history.is_empty());
+    }
+
+    #[test]
+    fn uninstalling_the_old_version_ends_the_switch_waiting_for_it() {
+        let mut l = Library::default();
+        l.put("hookshot", Installed { id: "hookshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot", "other": "third" } });
+        l.forget("hookshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({ "other": "third" }));
+    }
+
+    #[test]
+    fn uninstalling_the_new_version_ends_its_switch() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), ..Default::default() });
+        l.settings.ui = serde_json::json!({ "switch_completely": { "longshot": "hookshot" } });
+        l.forget("longshot").unwrap();
+        assert_eq!(l.settings.ui["switch_completely"], serde_json::json!({}));
+    }
+
+    #[test]
+    fn switching_from_a_version_never_played_moves_nothing() {
+        let mut l = Library::default();
+        l.put("longshot", Installed { id: "longshot".into(), played_secs: 60, ..Default::default() });
+        assert!(!l.take_play_history("hookshot", "longshot"));
+        assert_eq!(l.installed["longshot"].played_secs, 60);
+    }
+
     fn shortcut(file: &str, menu: bool) -> crate::shortcuts::Made {
         crate::shortcuts::Made { file: PathBuf::from(file), menu, target: PathBuf::from("/bin/recomplauncher"), direct: false }
+    }
+
+    #[test]
+    fn switching_versions_moves_a_games_own_shortcuts() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("hookshot"), Some(vec![shortcut("/d/Hookshot.desktop", false)]));
+    }
+
+    #[test]
+    fn moved_shortcuts_become_the_new_versions() {
+        let mut l = Library::default();
+        l.note_shortcuts("hookshot", &[shortcut("/d/Hookshot.desktop", false)]);
+        assert!(l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], &[]));
+        assert_eq!(l.shortcuts.get("hookshot"), None);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
+    }
+
+    #[test]
+    fn an_old_shortcut_left_behind_stays_the_old_versions() {
+        let mut l = Library::default();
+        let stuck = shortcut("/d/Hookshot.desktop", false);
+        l.note_shortcuts("hookshot", &[stuck.clone(), shortcut("/m/Hookshot.desktop", true)]);
+        assert!(!l.note_moved_shortcuts("hookshot", "longshot", &[shortcut("/d/Longshot.desktop", false)], std::slice::from_ref(&stuck)));
+        assert_eq!(l.shortcuts["hookshot"], vec![stuck]);
+        assert_eq!(l.shortcuts["longshot"], vec![shortcut("/d/Longshot.desktop", false)]);
+    }
+
+    #[test]
+    fn switching_versions_stops_at_shortcuts_for_one_game_of_several() {
+        let mut l = Library::default();
+        l.note_shortcuts("pack", &[shortcut("/d/Pack.desktop", false)]);
+        l.note_shortcuts(&crate::games::full("pack", "first"), &[shortcut("/d/First.desktop", false)]);
+        assert_eq!(l.shortcuts_to_move("pack"), None);
     }
 
     #[test]
