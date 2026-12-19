@@ -133,7 +133,7 @@ Settings → Plugins → Get Plugins lists RecompLauncher's own plugins, the one
 
 - **Pulled versions.** `plugins/pulled.json` takes a version back with a reason. A launcher that has it turns it off once and shows the reason; the player can turn it on again.
 - **Default plugins.** `plugins/default.json` lists plugins every launcher installs and turns on once, the first time a signed list marks them. A player who turns one off or removes it keeps it that way. Default is only for RecompLauncher's own plugins, never outside ones, and the list is empty until one of ours needs it. Once plugins from outside the team are listed, the list will mark which are the team's (from where they come from in the repository, never from a `plugin.json` author), and `default` will count only on those.
-- **Expiry.** A list is good for 30 days, and a new one is signed before then. If a list runs out anyway, installed plugins keep working; only Get Plugins and updates wait for a new one.
+- **Expiry.** A list is good for 30 days, and a new one is signed before then. If a list runs out anyway, installed plugins keep working, and a version it pulled still turns off; only Get Plugins and updates wait for a new one.
 
 See [`plugins/README.md`](../plugins/README.md) for the files in that folder.
 
