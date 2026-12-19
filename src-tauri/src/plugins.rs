@@ -523,10 +523,14 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     // Held from the check below to the saved entry: an uninstall can't come in between.
     let _one = INSTALL.lock().unwrap_or_else(|e| e.into_inner());
     let had = load(dir).plugins.contains_key(&m.id);
-    if want.why == Why::Update && !had {
+    let old = if had { manifest(dir, &m.id) } else { None };
+    // An update allows only the sites the installed version didn't list. With that version gone
+    // or unreadable there's nothing to tell them apart, so it's refused: Get Plugins then offers
+    // Install, which shows every site.
+    if want.why == Why::Update && old.is_none() {
         return Err(Error::Msg(GONE.into()));
     }
-    let old_sites = if had { manifest(dir, &m.id).map(|o| o.sites).unwrap_or_default() } else { vec![] };
+    let old_sites = old.map(|o| o.sites).unwrap_or_default();
     let m = unpack(dir, file)?;
     change(dir, |s| {
         let all_off = s.all_off;
@@ -1919,6 +1923,19 @@ mod tests {
         let (d2, v2) = listed_with_sites("update-adds-2", "1.1.0", &["example.com", "other.net"]);
         get_listed(&d, &v2, "1.1.0", &["example.com", "other.net"], Why::Update).unwrap();
         assert_eq!(state_for_test(&d, "example-tools").1, vec!["other.net"]);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn an_update_over_an_unreadable_version_doesnt_allow_its_sites() {
+        let (d, v1) = listed_with_sites("update-unread", "1.0.0", &["example.com"]);
+        get_listed(&d, &v1, "1.0.0", &["example.com"], Why::Install).unwrap();
+        forget_site(&d, "example.com");
+        std::fs::write(root(&d).join("example-tools").join("plugin.json"), "not json").unwrap();
+        let (d2, v2) = listed_with_sites("update-unread-2", "1.1.0", &["example.com"]);
+        assert_eq!(get_listed(&d, &v2, "1.1.0", &["example.com"], Why::Update).unwrap_err().to_string(), GONE);
+        assert!(state_for_test(&d, "example-tools").1.is_empty());
         let _ = std::fs::remove_dir_all(&d);
         let _ = std::fs::remove_dir_all(&d2);
     }
