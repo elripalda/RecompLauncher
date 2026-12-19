@@ -144,6 +144,18 @@ const plugNoAsk = (id) => !!(((S.settings.ui || {}).plug_noask || {})[id]);
 const plugPrefs = (m) => ({ folder: ((S.settings.ui || {}).plug_dirs || {})[m.id] || S.settings.library_dir || '', ask: !plugNoAsk(m.id) });
 const plugHead = (m) => `<div class="plug-ask-h">${plugIcon(m, m.icon)}<b>${esc(m.name)}</b></div>`;
 
+// A plugin installed fresh asks before each download, as its install sheet says, even when an
+// earlier install of the same plugin was told not to ask: that choice and its folder go first.
+async function forgetPlugPrefs(id) {
+  const ui = S.settings.ui || {};
+  const noask = Object.assign({}, ui.plug_noask || {});
+  const dirs = Object.assign({}, ui.plug_dirs || {});
+  if (!(id in noask) && !(id in dirs)) return;
+  delete noask[id];
+  delete dirs[id];
+  await saveUi({ plug_noask: noask, plug_dirs: dirs }, true);
+}
+
 function askSite(m, host) {
   return plugAsk(() => ({
     html: `${plugHead(m)}<h2>${esc(tf('Let {name} connect to {site}?', { name: m.name, site: host }))}</h2><p>${esc(t('It sends and gets data from that site through the launcher. Nothing from your other sites or your sign-in goes along.'))}</p>`,
@@ -517,13 +529,14 @@ function listedSheet(r, ask) {
 
 // What an update asks for that the installed version doesn't. Its new sites are allowed once it's
 // in, as on Install, so network gets the same words as there, not "asks you the first time".
+// A permission it adds reaches every site it lists, the ones allowed before too, so it names them all.
 function moreLines(r) {
-  const e = r.plugin, more = r.more || {};
+  const e = r.plugin, more = r.more || {}, added = more.permissions || [];
   const sites = (more.sites || []).map(siteWords).join(', ');
   const all = (e.sites || []).map(siteWords).join(', ');
-  const others = (more.permissions || []).filter((p) => p !== 'network');
-  const lines = others.map((p) => tf(PERM_WORDS[p] || p, { sites: sites || all }));
-  const connect = sites || ((more.permissions || []).includes('network') ? all : '');
+  const others = added.filter((p) => p !== 'network');
+  const lines = others.map((p) => tf(PERM_WORDS[p] || p, { sites: all }));
+  const connect = added.includes('network') ? all : sites;
   if (connect) lines.push(tf('Connect to {sites}', { sites: connect }));
   return lines;
 }
@@ -552,6 +565,7 @@ async function getListed(id, update, ask) {
   window.tvRefresh && window.tvRefresh();
   render(true);
   try {
+    if (!update) await forgetPlugPrefs(id);
     await invoke('plugin_get', { id, version: e.version, update: !!update });
     const words = update ? tf('{name} is updated.', { name: e.name }) : S.plugins.all_off ? tf('{name} is installed.', { name: e.name }) : tf('{name} is installed and on.', { name: e.name });
     toast(words);
@@ -592,6 +606,7 @@ async function installPlugin() {
     if (x.dataset.x !== 'yes') return close();
     close();
     try {
+      if (!info.installed) await forgetPlugPrefs(m.id);
       await invoke('plugin_install', { path });
       // On once the player confirmed, as from Get Plugins; under All Off it stays off with the rest.
       if (!info.installed && !S.plugins.all_off) await invoke('plugin_enable', { id: m.id, on: true });

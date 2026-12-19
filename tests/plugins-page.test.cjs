@@ -2,20 +2,22 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
-// Settings > Plugins: the real page from plugins.js, against small stand-ins.
+// Settings > Plugins: the whole of plugins.js, as the window loads it, against small stand-ins.
 const src = fs.readFileSync(path.join(__dirname, '../ui/plugins.js'), 'utf8');
-const fn = (name) => src.match(new RegExp(`^function ${name}\\([^]*?^}`, 'm'))[0];
-const line = (name) => src.match(new RegExp(`^const ${name} = .*$`, 'm'))[0];
-const block = (start) => src.match(new RegExp(`^${start}[^]*?^};?$`, 'm'))[0];
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const tf = (s, v) => s.replace(/\{(\w+)\}/g, (_, k) => v[k]);
+// plugins.js reads the plugins once it's loaded. Here that read never answers, so the plugins a
+// test puts in place stay.
+const invoke = () => new Promise(() => {});
 
-const state = "let plugTab = 'inst', plugKind = '', plugQ = '', plugListing = false;\nconst plugBusy = {};";
-const page = [line('PLUG_NOTE'), block('const PERM_WORDS = \\{'), line('plugCan'), line('PUZZLE'), line('plugIcon'), line('plugNoAsk'), line('plugPrefs'), line('plugCanOpen'), fn('permLines'), fn('plugCanFold'), fn('plugCanToggle'),
-  state, line('KIND_HEADS'), line('kindOfStores'), line('listedKind'), line('catRows'), line('catRow'), line('plugUpdates'), line('plugDot'), fn('whoLine'), line('siteWords'), fn('listedLines'), fn('moreLines'),
-  line('BIN'), line('PLUG_TICK'), fn('plugNotes'), fn('installedCard'), fn('byKind'), fn('plugTabs'), fn('installedView'), fn('getButton'), fn('getCard'), fn('getMatches'), fn('getListHtml'), fn('getView'),
-  src.match(/^window\.pluginSettings = .*$/m)[0]].join('\n');
+// plugins.js loaded in a sandbox of its own, with S and the window's other parts it uses.
+function load(S, extra = {}) {
+  const ctx = vm.createContext(Object.assign({ S, window: {}, t: String, tf, esc, N_: String, invoke, document: { addEventListener() {} }, T: { event: { listen() {} } }, addEventListener() {} }, extra));
+  vm.runInContext(src, ctx);
+  return ctx;
+}
 
 const plugin = { enabled: true, here: true, sites: [], manifest: { id: 'saves-sync', name: 'Saves Sync', version: '1.0.0', author: 'Ada', permissions: ['notify'] } };
 const group = (title, inner, extra = '') => `<section data-group="${title}"><h3>${title}</h3>${extra}${inner}</section>`;
@@ -26,12 +28,13 @@ const sw = () => '<button class="switch"></button>';
 // `installed`: the plugins installed; `cat`: the signed list as kept; `tab`, `kind`, `q`: what the
 // player picked on the page.
 function settings(doc = {}, { installed = [plugin], cat = { state: 'ok', plugins: [] }, tab = 'inst', kind = '', q = '' } = {}) {
-  const S = { os: 'linux', settings: { ui: {}, library_dir: '/games' }, plugins: { all_off: false, plugins: installed }, plugCat: cat };
-  const window = {};
-  const stubs = { S, window, t: String, tf, esc, N_: String, document: doc };
-  const picked = `plugTab = ${JSON.stringify(tab)}; plugKind = ${JSON.stringify(kind)}; plugQ = ${JSON.stringify(q)};`;
-  const api = new Function(...Object.keys(stubs), `${page}; ${picked} return { plugCanToggle, listedLines, moreLines };`)(...Object.values(stubs));
-  return { draw: () => window.pluginSettings(group, row, sw), toggle: api.plugCanToggle, listedLines: api.listedLines, moreLines: api.moreLines };
+  const S = { os: 'linux', view: 'home', settings: { ui: {}, library_dir: '/games' } };
+  const ctx = load(S, { document: Object.assign({ addEventListener() {} }, doc) });
+  S.plugins = { all_off: false, plugins: installed };
+  S.plugCat = cat;
+  vm.runInContext(`plugTab = ${JSON.stringify(tab)}; plugKind = ${JSON.stringify(kind)}; plugQ = ${JSON.stringify(q)};`, ctx);
+  const api = vm.runInContext('({ plugCanToggle, listedLines, moreLines })', ctx);
+  return { draw: () => ctx.window.pluginSettings(group, row, sw), toggle: api.plugCanToggle, listedLines: api.listedLines, moreLines: api.moreLines };
 }
 // One section of the page, by its heading.
 const section = (html, title) => html.match(new RegExp(`<section data-group="${title}">[^]*?</section>`))[0];
@@ -220,4 +223,37 @@ test('an update that adds the network says it connects to the sites, not that it
   const r = listed('notes-plus', { more: { permissions: ['network'], sites: [] } });
   const lines = settings().moreLines(r);
   assert.deepEqual(lines, ['Connect to example.com and its subdomains']);
+});
+
+test('an update that adds the network names every site, the ones allowed before too', () => {
+  const r = listed('notes-plus', { more: { permissions: ['network'], sites: ['other.net'] } });
+  r.plugin.sites = ['example.com', 'other.net'];
+  assert.deepEqual(settings().moreLines(r), ['Connect to example.com, other.net']);
+});
+
+test('an update that adds only a site names only that site', () => {
+  const r = listed('notes-plus', { more: { permissions: [], sites: ['other.net'] } });
+  r.plugin.sites = ['example.com', 'other.net'];
+  assert.deepEqual(settings().moreLines(r), ['Connect to other.net']);
+});
+
+// Get Plugins' Install pressed, with a "don't ask" and a folder kept from an earlier install of
+// notes-plus. What was saved, as JSON (the sandbox's objects aren't this file's).
+async function getWithOldPrefs(update) {
+  const saved = [];
+  const ui = { plug_noask: { 'notes-plus': true, other: true }, plug_dirs: { 'notes-plus': '/old' } };
+  const S = { os: 'linux', view: 'home', settings: { ui } };
+  const ctx = load(S, { render() {}, saveUi: async (patch) => { saved.push(JSON.stringify(patch)); } });
+  S.plugCat = { state: 'ok', plugins: [listed('notes-plus', { installed: update ? '0.9.0' : null, update })] };
+  ctx.window.plugGetListed('notes-plus', update, async () => true);
+  await new Promise((r) => setImmediate(r));
+  return saved;
+}
+
+test('a fresh install from the list forgets an earlier install\'s "don\'t ask" and folder', async () => {
+  assert.deepEqual(await getWithOldPrefs(false), [JSON.stringify({ plug_noask: { other: true }, plug_dirs: {} })]);
+});
+
+test('an update keeps the player\'s "don\'t ask" and folder', async () => {
+  assert.deepEqual(await getWithOldPrefs(true), []);
 });
