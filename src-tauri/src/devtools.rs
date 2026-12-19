@@ -686,6 +686,7 @@ fn check_profile(p: &profile::Profile, dir: &Path, g: &Installed, items: &mut Ve
         items.extend(keeps_copy_items(p, dir));
     }
     items.extend(system_item(p));
+    items.extend(requirements_item(p));
     items.extend(starts_with_item(p));
     items.extend(saves_folder_items(p));
     items.extend(outside_item(p));
@@ -702,6 +703,20 @@ fn system_item(p: &profile::Profile) -> Option<Item> {
     Some(warn(
         format!("Not read in \"system\": {}", bad.join(", ")),
         format!("Versions are numbers with dots (\"10\", \"2.35\", \"1.3\"), and graphics APIs are {}. Linux builds give glibc, not a version.", crate::sysneeds::GRAPHICS.join(", ")),
+    ))
+}
+
+/// `system.minimum` and `recommended`: values that aren't text and levels that aren't an object.
+/// They're still shown, as written, so this only says how they'll look. Any key is allowed, so a
+/// key of the project's own is no mistake and gets no warning.
+fn requirements_item(p: &profile::Profile) -> Option<Item> {
+    let notes = crate::sysneeds::level_notes(p.system.as_ref()?);
+    if notes.is_empty() {
+        return None;
+    }
+    Some(warn(
+        format!("Shown as written in \"system\": {}", notes.join(", ")),
+        "Write each value as text, inside an object, for example \"minimum\": { \"ram\": \"8 GB\" }.",
     ))
 }
 

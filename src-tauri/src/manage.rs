@@ -16,6 +16,45 @@ pub fn free_space(p: &Path) -> Option<u64> {
     fs2::available_space(&q).ok()
 }
 
+/// The drive a path is on, the way a player knows it: its letter on Windows ("D:"), its mount point
+/// elsewhere ("/run/media/deck/SD"). Empty when the path has no part that exists.
+pub fn drive_of(p: &Path) -> String {
+    #[cfg(windows)]
+    {
+        use std::path::Component;
+        match p.components().next() {
+            Some(Component::Prefix(pre)) => pre.as_os_str().to_string_lossy().to_string(),
+            _ => String::new(),
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        mount_point(p).map(|m| m.display().to_string()).unwrap_or_default()
+    }
+}
+
+/// The folder a path's file system is mounted at: going up from the nearest folder that exists
+/// until the next one up is on another device.
+#[cfg(not(windows))]
+fn mount_point(p: &Path) -> Option<PathBuf> {
+    use std::os::unix::fs::MetadataExt as _;
+    let mut here = p.to_path_buf();
+    while !here.exists() {
+        here = here.parent()?.to_path_buf();
+    }
+    // A library folder can be a link to another drive (an SD card): go up from where it points.
+    here = fs::canonicalize(&here).ok()?;
+    let dev = fs::metadata(&here).ok()?.dev();
+    while let Some(up) = here.parent() {
+        let same = fs::metadata(up).is_ok_and(|m| m.dev() == dev);
+        if !same {
+            break;
+        }
+        here = up.to_path_buf();
+    }
+    Some(here)
+}
+
 /// Size of everything under a folder.
 pub fn dir_size(p: &Path) -> u64 {
     let mut total = 0;
@@ -343,19 +382,34 @@ pub fn pc_check() -> PcCheck {
     {
         c.vcredist = Some(crate::win::has_vcredist());
         c.vcredist_old = crate::win::vcredist_version().filter(|&(a, b, _)| a == 14 && b < 44).map(|(a, b, d)| format!("{a}.{b}.{d}"));
-        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-        c.vulkan = Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
         c.build_tools = Some(crate::win::has_build_tools());
         c.clang = Some(crate::win::has_clang());
         c.python = Some(crate::win::python_version().unwrap_or_default());
     }
+    c.vulkan = has_vulkan();
     #[cfg(target_os = "linux")]
     {
-        c.vulkan = Some(["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"].iter().any(|p| Path::new(p).exists()));
         c.vkbasalt = Some(crate::looks::vkbasalt_installed());
         c.proton = Some(crate::proton::runner().map(|r| r.name()).unwrap_or_default());
     }
     c
+}
+
+/// Whether a Vulkan driver is there (its loader library), on Windows and Linux; None elsewhere.
+/// Its version isn't known.
+pub fn has_vulkan() -> Option<bool> {
+    #[cfg(windows)]
+    {
+        let sys = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        return Some(Path::new(&sys).join("System32").join("vulkan-1.dll").is_file());
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let libs = ["/usr/lib/x86_64-linux-gnu/libvulkan.so.1", "/usr/lib/libvulkan.so.1", "/usr/lib64/libvulkan.so.1"];
+        return Some(libs.iter().any(|p| Path::new(p).exists()));
+    }
+    #[allow(unreachable_code)]
+    None
 }
 
 #[cfg(test)]
@@ -367,6 +421,23 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         fs::create_dir_all(&d).unwrap();
         d
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_drive_on_windows_is_its_letter() {
+        assert_eq!(drive_of(Path::new(r"D:\Games\Not There Yet")), "D:");
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn a_drive_elsewhere_is_its_mount_point() {
+        // A folder not made yet is on the drive of the nearest one that is.
+        let d = tmp("drive").join("not there yet");
+        let mount = drive_of(&d);
+        assert!(!mount.is_empty());
+        assert!(d.starts_with(&mount), "{mount}");
+        assert_eq!(drive_of(Path::new("/")), "/");
     }
 
     #[test]
