@@ -76,6 +76,9 @@ pub struct Manifest {
     /// `settings` event.
     #[serde(default)]
     pub settings: bool,
+    /// The systems it runs on ("windows", "linux-x86_64", "macos-aarch64"). None: everywhere.
+    #[serde(default)]
+    pub platforms: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -87,6 +90,9 @@ struct Entry {
     sites: Vec<String>,
     #[serde(default)]
     installed_at: u64,
+    /// The pulled version it was turned off for, once: turned on again, it stays on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pulled_off: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -96,6 +102,10 @@ struct Saved {
     all_off: bool,
     #[serde(default)]
     plugins: BTreeMap<String, Entry>,
+    /// The default plugins this launcher has offered (installed and turned on once). A plugin
+    /// turned off or removed after that stays so.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    offered: Vec<String>,
 }
 
 /// Sites allowed once, until the launcher closes: (plugin, site).
@@ -113,8 +123,29 @@ fn data_file(dir: &Path, id: &str) -> PathBuf {
 fn load(dir: &Path) -> Saved {
     std::fs::read(saved_file(dir)).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
+/// One change to plugins.json at a time. The background read of the plugin list changes it too,
+/// and two changes made from the same old copy would lose one of them (an All Off undone, say).
+/// Held only while the file is read, changed and written: never across a download.
+static STATE: Mutex<()> = Mutex::new(());
+
+/// Reads plugins.json, changes it with `f` and writes it back, with no other change in between.
+/// Err when it couldn't be written: then the change didn't happen.
+fn change<T>(dir: &Path, f: impl FnOnce(&mut Saved) -> T) -> std::io::Result<T> {
+    let _one = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut s = load(dir);
+    let out = f(&mut s);
+    // A file cut short by a crash would read as no plugins offered, so removed default plugins
+    // would come back on. A whole new file takes the old one's place instead.
+    let file = saved_file(dir);
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec_pretty(&s)?)?;
+    std::fs::rename(&tmp, &file)?;
+    Ok(out)
+}
+
+#[cfg(test)]
 fn store(dir: &Path, s: &Saved) {
-    let _ = std::fs::write(saved_file(dir), serde_json::to_vec_pretty(s).unwrap_or_default());
+    std::fs::write(saved_file(dir), serde_json::to_vec_pretty(s).unwrap()).unwrap();
 }
 
 /// An installed plugin's manifest. Its plugin.json is kept as its maker wrote it (see unpack), so
@@ -134,7 +165,7 @@ pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     Some(m)
 }
 
-fn good_id(id: &str) -> bool {
+pub(crate) fn good_id(id: &str) -> bool {
     let b = id.as_bytes();
     (3..=40).contains(&b.len()) && b.iter().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == b'-') && b[0] != b'-' && b[b.len() - 1] != b'-'
 }
@@ -142,6 +173,42 @@ fn good_id(id: &str) -> bool {
 fn good_site(s: &str) -> bool {
     let h = s.strip_prefix("*.").unwrap_or(s);
     h.contains('.') && h.len() <= 253 && h.split('.').all(|l| !l.is_empty() && l.len() <= 63 && l.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'))
+}
+
+/// The systems a plugin can name in `platforms`, alone or with a processor ("linux",
+/// "macos-aarch64"), as Rust names them. The site checks the same values (rs_plug_good_platform).
+const SYSTEMS: &[&str] = &["windows", "linux", "macos"];
+const ARCHES: &[&str] = &["x86_64", "aarch64"];
+
+fn good_platform(p: &str) -> bool {
+    let Some((system, arch)) = p.split_once('-') else { return SYSTEMS.contains(&p) };
+    SYSTEMS.contains(&system) && ARCHES.contains(&arch)
+}
+
+/// Whether a plugin naming `platforms` runs on `os` with `arch`: it names none, or names this one.
+pub(crate) fn runs_on(platforms: &[String], os: &str, arch: &str) -> bool {
+    if platforms.is_empty() {
+        return true;
+    }
+    let both = format!("{os}-{arch}");
+    platforms.iter().any(|p| p == os || *p == both)
+}
+
+pub(crate) fn runs_here(platforms: &[String]) -> bool {
+    runs_on(platforms, std::env::consts::OS, std::env::consts::ARCH)
+}
+
+pub(crate) const NOT_FOR_HERE: &str = "This plugin isn't made for this system.";
+
+/// RecompLauncher's own plugins: the folders in plugins/ when the launcher was built (build.rs).
+const OURS: &[&str] = include!(concat!(env!("OUT_DIR"), "/our-plugins.rs"));
+
+/// A plugin that comes only from the signed list (Get Plugins), never from a file: one of ours, or
+/// any the list names. Otherwise a file could pose as it with a higher version, and the real one's
+/// updates would never show.
+fn from_list_only(id: &str, ours: &[&str], list: Option<&crate::get_plugins::List>) -> bool {
+    let listed = list.is_some_and(|l| l.plugins.iter().any(|e| e.id == id));
+    ours.contains(&id) || listed
 }
 
 /// A path inside the plugin, never out of it.
@@ -181,6 +248,12 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
     if !net {
         m.sites.clear();
     }
+    // Without the value, so the line can be translated.
+    if !m.platforms.iter().all(|p| good_platform(p)) {
+        return Err("It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.".into());
+    }
+    m.platforms.sort();
+    m.platforms.dedup();
     for f in [Some(&m.icon), m.page.as_ref().map(|p| &p.entry), m.page.as_ref().map(|p| &p.icon), m.game_tab.as_ref().map(|p| &p.entry)].into_iter().flatten() {
         if !f.is_empty() && !good_rel(f) {
             return Err(format!("\"{f}\" isn't a file inside the plugin."));
@@ -209,21 +282,24 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
     Ok(())
 }
 
+const NOT_A_ZIP: &str = "That isn't a plugin file (it isn't a zip).";
+
 /// Reads a .rlplugin file: its manifest, where its files start inside it, and its plugin.json as
-/// written (what was checked and shown to the player).
-fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String, String), String> {
-    let f = std::fs::File::open(file).map_err(|e| format!("Couldn't open it: {e}"))?;
-    let mut z = zip::ZipArchive::new(f).map_err(|_| "That isn't a plugin file (it isn't a zip).".to_string())?;
+/// written (what was checked and shown to the player). A file that can't be read here (the disk, not
+/// the file) is an Io error, so a plugin from the list is tried again instead of counted as bad.
+fn open_package(file: &Path) -> Res<(zip::ZipArchive<std::fs::File>, Manifest, String, String)> {
+    let f = std::fs::File::open(file).map_err(|e| std::io::Error::new(e.kind(), format!("Couldn't open it: {e}")))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| zip_err(e, Some(NOT_A_ZIP)))?;
     if z.len() > MAX_FILES {
-        return Err("It has too many files.".into());
+        return Err(Error::Msg("It has too many files.".into()));
     }
     let mut total = 0u64;
     let mut base: Option<String> = None;
     for i in 0..z.len() {
-        let e = z.by_index_raw(i).map_err(|e| e.to_string())?;
+        let e = z.by_index_raw(i).map_err(|e| zip_err(e, None))?;
         total += e.size();
         if e.enclosed_name().is_none() {
-            return Err("It has a file that points outside its folder.".into());
+            return Err(Error::Msg("It has a file that points outside its folder.".into()));
         }
         let n = e.name().to_string();
         if n.rsplit('/').next() == Some("plugin.json") {
@@ -234,28 +310,54 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
         }
     }
     if total > MAX_UNPACKED {
-        return Err("It's too big for a plugin (64 MB at most).".into());
+        return Err(Error::Msg("It's too big for a plugin (64 MB at most).".into()));
     }
-    let base = base.ok_or("There's no plugin.json in it.")?;
+    let base = base.ok_or_else(|| Error::Msg("There's no plugin.json in it.".into()))?;
     let mut raw = String::new();
     {
-        let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| e.to_string())?;
-        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| "Its plugin.json isn't text.".to_string())?;
+        let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| zip_err(e, None))?;
+        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| Error::Msg("Its plugin.json isn't text.".into()))?;
     }
-    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| format!("Its plugin.json can't be read: {e}"))?;
-    check(&mut m)?;
+    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| Error::Msg(format!("Its plugin.json can't be read: {e}")))?;
+    check(&mut m).map_err(Error::Msg)?;
     // A plugin made for a newer launcher may rely on what this one can't do yet.
     let needs = m.min_launcher.trim();
     if !needs.is_empty() && crate::version_key(needs) > crate::version_key(env!("CARGO_PKG_VERSION")) {
-        return Err("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into());
+        return Err(Error::Msg("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into()));
     }
     Ok((z, m, base, raw))
+}
+
+/// A zip read that failed on this PC's disk stays an Io error. A file cut short, or anything else
+/// wrong with the file itself, is `bad` (or the zip library's own words) for the player.
+fn zip_err(e: zip::result::ZipError, bad: Option<&str>) -> Error {
+    let msg = bad.map(str::to_string).unwrap_or_else(|| e.to_string());
+    match e {
+        zip::result::ZipError::Io(io) if io.kind() != std::io::ErrorKind::UnexpectedEof => Error::Io(io),
+        _ => Error::Msg(msg),
+    }
+}
+
+pub(crate) const FROM_LIST: &str = "This plugin comes only from Get Plugins in Settings → Plugins.";
+
+/// A plugin file, checked as for installing: not one that comes only from the signed list, and made
+/// for this system.
+fn open_file(dir: &Path, file: &Path) -> Res<Manifest> {
+    let (_, m, _, _) = open_package(file)?;
+    let list = crate::get_plugins::kept(dir);
+    if from_list_only(&m.id, OURS, list.as_ref()) {
+        return Err(Error::Msg(FROM_LIST.into()));
+    }
+    if !runs_here(&m.platforms) {
+        return Err(Error::Msg(NOT_FOR_HERE.into()));
+    }
+    Ok(m)
 }
 
 /// What a plugin file is and asks for, shown before it's installed.
 #[tauri::command(async)]
 pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
-    let (_, m, _, _) = open_package(Path::new(&path)).map_err(Error::Msg)?;
+    let m = open_file(&st.dir, Path::new(&path))?;
     let had = manifest(&st.dir, &m.id).map(|o| o.version);
     Ok(json!({"manifest": m, "installed": had}))
 }
@@ -263,16 +365,117 @@ pub fn plugin_inspect(st: State<'_, App>, path: String) -> Res<Value> {
 /// Installs (or updates) a plugin from its file. It starts off: the player turns it on.
 #[tauri::command(async)]
 pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
-    let m = unpack(&st.dir, Path::new(&path))?;
-    let mut s = load(&st.dir);
+    open_file(&st.dir, Path::new(&path))?;
+    installed(&st.dir, Path::new(&path))
+}
+
+/// Puts a checked plugin file in place and keeps its entry. A new one starts off; an update keeps
+/// its on or off.
+fn installed(dir: &Path, file: &Path) -> Res<Manifest> {
+    let m = unpack(dir, file)?;
+    change(dir, |s| {
+        keep_entry(s, &m);
+    })?;
+    Ok(m)
+}
+
+/// The entry of a plugin just put in place: new ones start off, and sites it no longer lists
+/// aren't allowed anymore.
+fn keep_entry<'a>(s: &'a mut Saved, m: &Manifest) -> &'a mut Entry {
     let e = s.plugins.entry(m.id.clone()).or_default();
     if e.installed_at == 0 {
         e.installed_at = now();
     }
-    // Sites it no longer lists aren't allowed anymore.
     e.sites.retain(|x| m.sites.iter().any(|y| site_matches(y, x)));
-    store(&st.dir, &s);
+    e
+}
+
+/// What the signed list says a plugin's zip holds. Its plugin.json must say the same, so what Get
+/// Plugins showed before installing is what the plugin gets. `offer`: it's a default plugin,
+/// installed and turned on once, and recorded as offered in the same write, so a stop halfway
+/// can't use up the offer without turning it on.
+pub(crate) struct Expected<'a> {
+    pub id: &'a str,
+    pub version: &'a str,
+    pub permissions: &'a [String],
+    pub sites: &'a [String],
+    pub offer: bool,
+}
+
+pub(crate) const LIST_MISMATCH: &str = "The plugin's file doesn't match the plugin list, so it wasn't installed.";
+
+/// Installs a plugin zip from the signed list (its size, SHA-256 and signature already checked).
+/// The sites it lists count as allowed, as written: Get Plugins showed them before the player
+/// installed it, and "*.example.com" covers example.com and its subdomains, as the sheet said.
+/// Err when plugins.json couldn't be written, so nothing is reported done that wasn't saved.
+pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Manifest> {
+    let (_, m, _, _) = open_package(file)?;
+    let same = m.id == want.id && m.version == want.version && m.permissions == want.permissions && m.sites == want.sites;
+    if !same {
+        return Err(Error::Msg(LIST_MISMATCH.into()));
+    }
+    if !runs_here(&m.platforms) {
+        return Err(Error::Msg(NOT_FOR_HERE.into()));
+    }
+    let m = unpack(dir, file)?;
+    change(dir, |s| {
+        let all_off = s.all_off;
+        let e = keep_entry(s, &m);
+        for site in &m.sites {
+            if !e.sites.contains(site) {
+                e.sites.push(site.clone());
+            }
+        }
+        if !want.offer {
+            return;
+        }
+        e.enabled = !all_off;
+        if !s.offered.contains(&m.id) {
+            s.offered.push(m.id.clone());
+        }
+    })?;
     Ok(m)
+}
+
+/// Turns off, once, each installed plugin whose version the list pulled. Turned on again, it stays
+/// on until another version is pulled. The ids turned off; none when plugins.json couldn't be
+/// written, so the next read tries again.
+pub(crate) fn turn_off_pulled(dir: &Path, is_pulled: impl Fn(&str, &str) -> bool) -> Vec<String> {
+    let turned = change(dir, |s| {
+        let mut off = vec![];
+        for (id, e) in s.plugins.iter_mut() {
+            let Some(m) = manifest(dir, id) else { continue };
+            if !is_pulled(id, &m.version) || e.pulled_off == m.version {
+                continue;
+            }
+            e.enabled = false;
+            e.pulled_off = m.version;
+            off.push(id.clone());
+        }
+        off
+    });
+    turned.unwrap_or_default()
+}
+
+/// The default plugins this launcher has offered.
+pub(crate) fn offered(dir: &Path) -> Vec<String> {
+    load(dir).offered
+}
+
+/// A plugin with a saved entry, so one the launcher knows is installed. Files with no entry are
+/// what a failed save left behind: they don't count.
+pub(crate) fn has_entry(dir: &Path, id: &str) -> bool {
+    load(dir).plugins.contains_key(id)
+}
+
+/// A default plugin that was already installed here counts as offered, and keeps its on or off.
+/// Not written: it's offered again on the next read, and counted then.
+pub(crate) fn mark_offered(dir: &Path, id: &str) {
+    let _ = change(dir, |s| {
+        if !s.offered.iter().any(|x| x == id) {
+            s.offered.push(id.to_string());
+        }
+    });
 }
 
 /// Puts a plugin file's files in its folder, in place of an older copy. Its plugin.json stays as
@@ -280,7 +483,7 @@ pub fn plugin_install(st: State<'_, App>, path: String) -> Res<Manifest> {
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
 fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
-    let (mut z, m, base, raw) = open_package(file).map_err(Error::Msg)?;
+    let (mut z, m, base, raw) = open_package(file)?;
     let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
@@ -316,10 +519,16 @@ fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
 #[tauri::command(async)]
 pub fn plugin_list(st: State<'_, App>) -> Res<Value> {
     let s = load(&st.dir);
+    let list = crate::get_plugins::kept(&st.dir);
     let mut out = vec![];
     for (id, e) in &s.plugins {
         if let Some(m) = manifest(&st.dir, id) {
-            out.push(json!({"manifest": m, "enabled": e.enabled, "sites": e.sites}));
+            // "Not for this system" on Installed, and the reason line for a pulled version.
+            let here = runs_here(&m.platforms);
+            let pulled = crate::get_plugins::pulled_reason(list.as_ref(), id, &m.version);
+            // Off here when it isn't made for this system, as allowed() treats it; the saved choice
+            // stays for a system it is made for.
+            out.push(json!({"manifest": m, "enabled": e.enabled && here, "sites": e.sites, "here": here, "pulled": pulled}));
         }
     }
     Ok(json!({"all_off": s.all_off, "plugins": out}))
@@ -327,43 +536,64 @@ pub fn plugin_list(st: State<'_, App>) -> Res<Value> {
 
 #[tauri::command(async)]
 pub fn plugin_enable(st: State<'_, App>, id: String, on: bool) -> Res<()> {
-    let mut s = load(&st.dir);
-    let e = s.plugins.get_mut(&id).ok_or_else(|| Error::Msg("That plugin isn't installed.".into()))?;
-    e.enabled = on;
-    store(&st.dir, &s);
+    set_enabled(&st.dir, &id, on)
+}
+
+pub(crate) fn set_enabled(dir: &Path, id: &str, on: bool) -> Res<()> {
+    let not_here = manifest(dir, id).is_some_and(|m| !runs_here(&m.platforms));
+    if on && not_here {
+        return Err(Error::Msg(NOT_FOR_HERE.into()));
+    }
+    let found = change(dir, |s| s.plugins.get_mut(id).map(|e| e.enabled = on).is_some())?;
+    if !found {
+        return Err(Error::Msg("That plugin isn't installed.".into()));
+    }
     Ok(())
 }
 
 #[tauri::command(async)]
 pub fn plugin_all_off(st: State<'_, App>, off: bool) -> Res<()> {
-    let mut s = load(&st.dir);
-    s.all_off = off;
-    store(&st.dir, &s);
+    set_all_off(&st.dir, off)
+}
+
+pub(crate) fn set_all_off(dir: &Path, off: bool) -> Res<()> {
+    change(dir, |s| s.all_off = off)?;
     Ok(())
 }
 
 /// Takes a plugin away with its files, its data and the sites it was allowed.
 #[tauri::command(async)]
 pub fn plugin_uninstall(st: State<'_, App>, id: String) -> Res<()> {
-    if !good_id(&id) {
+    remove(&st.dir, &id)
+}
+
+/// The offered list keeps its id: a default plugin removed stays removed.
+pub(crate) fn remove(dir: &Path, id: &str) -> Res<()> {
+    if !good_id(id) {
         return Err(Error::Msg("That plugin isn't installed.".into()));
     }
-    let mut s = load(&st.dir);
-    s.plugins.remove(&id);
-    store(&st.dir, &s);
-    let _ = std::fs::remove_dir_all(root(&st.dir).join(&id));
-    let _ = std::fs::remove_file(data_file(&st.dir, &id));
+    change(dir, |s| s.plugins.remove(id))?;
+    let _ = std::fs::remove_dir_all(root(dir).join(id));
+    let _ = std::fs::remove_file(data_file(dir, id));
     if let Some(o) = ONCE.lock().unwrap().as_mut() {
-        o.retain(|(p, _)| p != &id);
+        o.retain(|(p, _)| p != id);
     }
     Ok(())
 }
 
-/// The plugin, when it's on and may do `perm` ("" for anything every plugin may do).
+/// A plugin's on or off and the sites it's always allowed, for tests.
+#[cfg(test)]
+pub(crate) fn state_for_test(dir: &Path, id: &str) -> (bool, Vec<String>) {
+    let s = load(dir);
+    s.plugins.get(id).map(|e| (e.enabled, e.sites.clone())).unwrap_or_default()
+}
+
+/// The plugin, when it's on, made for this system, and may do `perm` ("" for anything every plugin
+/// may do). One turned on elsewhere (a copied profile) doesn't run on a system it isn't made for.
 fn allowed(dir: &Path, id: &str, perm: &str) -> Res<Manifest> {
     let s = load(dir);
     let on = !s.all_off && s.plugins.get(id).map(|e| e.enabled).unwrap_or(false);
-    let m = manifest(dir, id).filter(|_| on).ok_or_else(|| Error::Msg("That plugin is off.".into()))?;
+    let m = manifest(dir, id).filter(|m| on && runs_here(&m.platforms)).ok_or_else(|| Error::Msg("That plugin is off.".into()))?;
     if !perm.is_empty() && !m.permissions.iter().any(|p| p == perm) {
         return Err(Error::Msg(format!("{} didn't ask for permission to do that.", m.name)));
     }
@@ -388,12 +618,20 @@ fn check_url(dir: &Path, m: &Manifest, url: &str) -> Res<reqwest::Url> {
     if !m.sites.iter().any(|s| site_matches(s, &host)) {
         return Err(Error::Msg(format!("{} didn't list {host} as a site it connects to.", m.name)));
     }
-    let always = load(dir).plugins.get(&m.id).map(|e| e.sites.iter().any(|s| s == &host)).unwrap_or(false);
-    let once = ONCE.lock().unwrap().as_ref().map(|o| o.contains(&(m.id.clone(), host.clone()))).unwrap_or(false);
-    if !always && !once {
+    // A grant from a prompt is the one host it named. One from Get Plugins is the site as listed,
+    // where "*.example.com" covers its subdomains, as the sheet said, so a store page running out
+    // of sight never has to ask for its file servers.
+    if !grants(dir, &m.id).iter().any(|g| site_matches(g, &host)) {
         return Err(Error::Msg(format!("ASK_SITE|{host}")));
     }
     Ok(u)
+}
+
+/// The sites the player allowed for the plugin, always or until the launcher closes.
+fn grants(dir: &Path, id: &str) -> Vec<String> {
+    let always = load(dir).plugins.get(id).map(|e| e.sites.clone()).unwrap_or_default();
+    let once: Vec<String> = ONCE.lock().unwrap().iter().flatten().filter(|(p, _)| p == id).map(|(_, h)| h.clone()).collect();
+    always.into_iter().chain(once).collect()
 }
 
 /// The player's answer about a site: "once" (until the launcher closes) or "always".
@@ -405,13 +643,12 @@ pub fn plugin_allow_site(st: State<'_, App>, id: String, host: String, always: b
         return Err(Error::Msg("It doesn't list that site.".into()));
     }
     if always {
-        let mut s = load(&st.dir);
-        if let Some(e) = s.plugins.get_mut(&id) {
+        change(&st.dir, |s| {
+            let Some(e) = s.plugins.get_mut(&id) else { return };
             if !e.sites.contains(&host) {
                 e.sites.push(host);
             }
-        }
-        store(&st.dir, &s);
+        })?;
     } else {
         ONCE.lock().unwrap().get_or_insert_with(HashSet::new).insert((id, host));
     }
@@ -421,11 +658,11 @@ pub fn plugin_allow_site(st: State<'_, App>, id: String, host: String, always: b
 /// Stops always allowing a site.
 #[tauri::command(async)]
 pub fn plugin_forget_site(st: State<'_, App>, id: String, host: String) -> Res<()> {
-    let mut s = load(&st.dir);
-    if let Some(e) = s.plugins.get_mut(&id) {
-        e.sites.retain(|x| x != &host);
-    }
-    store(&st.dir, &s);
+    change(&st.dir, |s| {
+        if let Some(e) = s.plugins.get_mut(&id) {
+            e.sites.retain(|x| x != &host);
+        }
+    })?;
     if let Some(o) = ONCE.lock().unwrap().as_mut() {
         o.remove(&(id, host));
     }
@@ -464,8 +701,9 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
     if u.scheme() != "https" || !m.sites.iter().any(|s| site_matches(s, &host)) {
         return Err(Error::Msg(format!("The site sent {} somewhere it didn't list ({host}), so the launcher stopped there.", m.name)));
     }
-    let allowed_hosts: Vec<String> = load(dir).plugins.get(&m.id).map(|e| e.sites.clone()).unwrap_or_default().into_iter().chain(ONCE.lock().unwrap().as_ref().map(|o| o.iter().filter(|(p, _)| p == &m.id).map(|(_, h)| h.clone()).collect::<Vec<_>>()).unwrap_or_default()).collect();
-    if allowed_hosts.iter().any(|a| &host == a || host.ends_with(&format!(".{a}"))) {
+    // As before Get Plugins: a redirect may also go to a subdomain of an allowed host.
+    let ok = grants(dir, &m.id).iter().any(|a| site_matches(a, &host) || host.ends_with(&format!(".{a}")));
+    if ok {
         return Ok(u);
     }
     Err(Error::Msg(format!("ASK_SITE|{host}")))
@@ -946,7 +1184,7 @@ mod tests {
         let mut man = m();
         check(&mut man).unwrap();
         let mut s = Saved::default();
-        s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1 });
+        s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
         store(&d, &s);
         let u = |x: &str| reqwest::Url::parse(x).unwrap();
         assert!(check_redirect(&d, &man, u("https://example.com/b")).is_ok());
@@ -1104,6 +1342,324 @@ mod tests {
         let kept = std::fs::read_to_string(root(&d).join("example-tools").join("plugin.json")).unwrap();
         assert_eq!(kept, shown);
         assert!(manifest(&d, "example-tools").unwrap().permissions.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn with_platforms(platforms: Value) -> Result<Manifest, String> {
+        let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "platforms": platforms}).to_string();
+        let mut m: Manifest = serde_json::from_str(&json).map_err(|e| e.to_string())?;
+        check(&mut m)?;
+        Ok(m)
+    }
+
+    #[test]
+    fn a_system_the_launcher_doesnt_know_is_refused() {
+        assert!(with_platforms(json!(["freebsd"])).is_err());
+    }
+
+    #[test]
+    fn a_processor_the_launcher_doesnt_know_is_refused() {
+        assert!(with_platforms(json!(["windows-arm"])).is_err());
+    }
+
+    #[test]
+    fn a_system_in_capitals_is_refused() {
+        assert!(with_platforms(json!(["Linux"])).is_err());
+    }
+
+    #[test]
+    fn platforms_that_arent_a_list_are_refused() {
+        assert!(with_platforms(json!("linux")).is_err());
+    }
+
+    #[test]
+    fn known_systems_are_taken_sorted_once_each() {
+        let m = with_platforms(json!(["macos-aarch64", "linux", "windows-x86_64", "linux"])).unwrap();
+        assert_eq!(m.platforms, vec!["linux", "macos-aarch64", "windows-x86_64"]);
+    }
+
+    #[test]
+    fn a_plugin_naming_no_system_runs_everywhere() {
+        assert!(runs_on(&[], "linux", "x86_64"));
+    }
+
+    #[test]
+    fn a_plugin_naming_a_system_runs_there_on_any_processor() {
+        assert!(runs_on(&["linux".into()], "linux", "aarch64"));
+    }
+
+    #[test]
+    fn a_plugin_naming_a_processor_runs_only_on_it() {
+        let apple = vec!["macos-aarch64".to_string()];
+        assert!(runs_on(&apple, "macos", "aarch64"));
+        assert!(!runs_on(&apple, "macos", "x86_64"));
+    }
+
+    #[test]
+    fn a_plugin_naming_other_systems_doesnt_run_here() {
+        assert!(!runs_on(&["windows".into()], "linux", "x86_64"));
+    }
+
+    #[test]
+    fn one_of_our_ids_comes_only_from_the_list() {
+        assert!(from_list_only("gamebanana", &["gamebanana", "thunderstore"], None));
+    }
+
+    #[test]
+    fn an_id_the_signed_list_names_comes_only_from_the_list() {
+        // The next plugin of ours, listed before this launcher was built with it.
+        let list: crate::get_plugins::List = serde_json::from_value(json!({"plugins": [{"id": "emulator"}]})).unwrap();
+        assert!(from_list_only("emulator", &[], Some(&list)));
+    }
+
+    #[test]
+    fn an_id_neither_ours_nor_listed_can_come_from_a_file() {
+        let list: crate::get_plugins::List = serde_json::from_value(json!({"plugins": [{"id": "emulator"}]})).unwrap();
+        assert!(!from_list_only("example-tools", &["gamebanana"], Some(&list)));
+    }
+
+    #[test]
+    fn our_ids_are_the_folders_in_plugins() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        let found = std::fs::read_dir(folder).map(|d| d.flatten().collect::<Vec<_>>()).unwrap_or_default();
+        let with_manifest = found.iter().filter(|e| e.path().join("plugin.json").is_file());
+        let mut ids: Vec<String> = with_manifest.map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        ids.sort();
+        assert_eq!(OURS, ids.iter().map(String::as_str).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_file_for_another_system_is_refused() {
+        let other = if cfg!(windows) { "linux" } else { "windows" };
+        let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "platforms": [other]}).to_string();
+        let (d, pkg) = package("elsewhere", &json);
+        assert_eq!(open_file(&d, &pkg).unwrap_err().to_string(), NOT_FOR_HERE);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Example Tools installed from its file and turned on.
+    fn installed_on(name: &str) -> PathBuf {
+        let (d, pkg) = package(name, r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        installed(&d, &pkg).unwrap();
+        set_enabled(&d, "example-tools", true).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_pulled_version_is_turned_off() {
+        let d = installed_on("pulled-off");
+        assert_eq!(turn_off_pulled(&d, |_, v| v == "1.0.0"), vec!["example-tools"]);
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_pulled_version_turned_on_again_stays_on() {
+        let d = installed_on("pulled-on-again");
+        turn_off_pulled(&d, |_, v| v == "1.0.0");
+        set_enabled(&d, "example-tools", true).unwrap();
+        assert!(turn_off_pulled(&d, |_, v| v == "1.0.0").is_empty());
+        assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// Example Tools as a default plugin from the list: installed, turned on and offered in one write.
+    fn offered_from_list(name: &str, all_off: bool) -> PathBuf {
+        let (d, pkg) = package(name, r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        set_all_off(&d, all_off).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        install_listed(&d, &pkg, &want).unwrap();
+        d
+    }
+
+    #[test]
+    fn a_default_plugin_just_installed_is_turned_on() {
+        let d = offered_from_list("default-on", false);
+        assert!(state_for_test(&d, "example-tools").0);
+        assert_eq!(offered(&d), vec!["example-tools"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_default_plugin_installed_while_all_off_stays_off() {
+        let d = offered_from_list("default-all-off", true);
+        assert!(!state_for_test(&d, "example-tools").0);
+        assert_eq!(offered(&d), vec!["example-tools"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_default_plugin_already_there_keeps_its_off() {
+        let (d, pkg) = package("default-kept-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        installed(&d, &pkg).unwrap();
+        mark_offered(&d, "example-tools");
+        assert!(!state_for_test(&d, "example-tools").0);
+        assert_eq!(offered(&d), vec!["example-tools"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn removing_a_plugin_keeps_it_offered() {
+        let d = installed_on("removed-offered");
+        mark_offered(&d, "example-tools");
+        remove(&d, "example-tools").unwrap();
+        assert_eq!(offered(&d), vec!["example-tools"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn plugins_turned_on_while_pulled_versions_are_checked_all_stay_on() {
+        // Presses in the window and a catalog read write plugins.json at the same time. Each plugin
+        // is turned off and on in turn, ending on, so a write from a stale read would turn one off.
+        let (d, _) = package("many-writers", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        let ids: Vec<String> = (0..8).map(|i| format!("plugin-{i}")).collect();
+        let mut s = Saved::default();
+        for id in &ids {
+            s.plugins.insert(id.clone(), Entry::default());
+        }
+        store(&d, &s);
+        let start = std::sync::Barrier::new(ids.len() + 1);
+        let done = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|t| {
+            for id in &ids {
+                let (d, start, done) = (&d, &start, &done);
+                t.spawn(move || {
+                    start.wait();
+                    for round in 0..30 {
+                        let _ = set_enabled(d, id, round % 2 == 1);
+                    }
+                    done.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                });
+            }
+            t.spawn(|| {
+                start.wait();
+                while done.load(std::sync::atomic::Ordering::SeqCst) < ids.len() {
+                    turn_off_pulled(&d, |_, _| false);
+                }
+            });
+        });
+        let off: Vec<&String> = ids.iter().filter(|id| !state_for_test(&d, id).0).collect();
+        assert!(off.is_empty(), "turned off by another write: {off:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_from_the_list_gets_its_sites_allowed_as_listed() {
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com", "other.net"]}"#;
+        let (d, pkg) = package("listed-sites", json);
+        let (perms, sites) = (vec!["network".to_string()], vec!["*.example.com".to_string(), "other.net".to_string()]);
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, offer: false };
+        install_listed(&d, &pkg, &want).unwrap();
+        assert_eq!(state_for_test(&d, "example-tools").1, vec!["*.example.com", "other.net"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_from_the_list_reaches_a_subdomain_of_its_site_without_asking() {
+        // Thunderstore's files come from gcdn.thunderstore.io; its store page runs out of sight.
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.thunderstore.io"]}"#;
+        let (d, pkg) = package("listed-subdomain", json);
+        let (perms, sites) = (vec!["network".to_string()], vec!["*.thunderstore.io".to_string()]);
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites, offer: false };
+        let m = install_listed(&d, &pkg, &want).unwrap();
+        assert!(check_url(&d, &m, "https://gcdn.thunderstore.io/live/repository/packages/a.zip").is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_site_allowed_from_a_prompt_doesnt_cover_its_subdomains() {
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"]}"#;
+        let (d, pkg) = package("prompt-exact", json);
+        let m = installed(&d, &pkg).unwrap();
+        let mut s = load(&d);
+        s.plugins.get_mut("example-tools").unwrap().sites = vec!["api.example.com".into()];
+        store(&d, &s);
+        assert!(check_url(&d, &m, "https://api.example.com/x").is_ok());
+        let asked = check_url(&d, &m, "https://cdn.api.example.com/x").unwrap_err().to_string();
+        assert_eq!(asked, "ASK_SITE|cdn.api.example.com");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_zip_whose_plugin_json_isnt_what_the_list_says_is_refused() {
+        let (d, pkg) = package("listed-other", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.1"}"#);
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
+        assert_eq!(install_listed(&d, &pkg, &want).unwrap_err().to_string(), LIST_MISMATCH);
+        assert!(manifest(&d, "example-tools").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_from_the_list_starts_off() {
+        let (d, pkg) = package("listed-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
+        install_listed(&d, &pkg, &want).unwrap();
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_from_the_list_isnt_reported_installed_when_its_state_cant_be_saved() {
+        let (d, pkg) = package("listed-unsaved", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        // plugins.json as a folder: it can't be written.
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        assert!(install_listed(&d, &pkg, &want).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn files_left_by_a_failed_save_dont_count_as_installed() {
+        let (d, pkg) = package("left-files", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let _ = install_listed(&d, &pkg, &want);
+        assert!(manifest(&d, "example-tools").is_some());
+        assert!(!has_entry(&d, "example-tools"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_default_plugin_whose_save_failed_is_installed_and_turned_on_next_time() {
+        let (d, pkg) = package("save-again", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let _ = install_listed(&d, &pkg, &want);
+        // The disk is fine again: the next read installs it over the files left behind.
+        std::fs::remove_dir_all(d.join("plugins.json")).unwrap();
+        install_listed(&d, &pkg, &want).unwrap();
+        assert!(state_for_test(&d, "example-tools").0);
+        assert!(load(&d).offered.contains(&"example-tools".to_string()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_file_that_cant_be_opened_here_is_a_disk_error() {
+        let d = std::env::temp_dir().join(format!("rl-plug-cant-open-{}", std::process::id()));
+        let got = open_package(&d.join("missing.rlplugin"));
+        assert!(matches!(got, Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn a_file_that_isnt_a_zip_is_a_bad_file() {
+        let d = std::env::temp_dir().join(format!("rl-plug-not-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("x.rlplugin");
+        std::fs::write(&f, b"not a zip").unwrap();
+        assert!(matches!(open_package(&f), Err(Error::Msg(_))));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_turned_on_elsewhere_doesnt_run_on_a_system_its_not_made_for() {
+        let other = if cfg!(windows) { "linux" } else { "windows" };
+        let json = json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "platforms": [other]}).to_string();
+        let (d, pkg) = package("not-here-on", &json);
+        installed(&d, &pkg).unwrap();
+        let mut s = load(&d);
+        s.plugins.get_mut("example-tools").unwrap().enabled = true;
+        store(&d, &s);
+        assert!(allowed(&d, "example-tools", "").is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

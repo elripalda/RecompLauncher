@@ -4224,5 +4224,14 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "การเปลี่ยนจาก {old} เป็น {name} จะรอจนกว่าจะตรวจสอบเซฟบนคลาวด์ของ {name} แล้ว เพื่อไม่ให้พลาดเซฟของเกมนี้จากพีซีเครื่องอื่น เริ่ม {name} อีกครั้งเมื่อเชื่อมต่อเซฟบนคลาวด์ได้",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "ยังถอนการติดตั้ง {old} ไม่ได้ การเปลี่ยนจึงจะเสร็จในครั้งถัดไปที่คุณเริ่ม {name}",
  "The launcher made shortcuts for its games, and those can't move to another version.": "ตัวเรียกใช้ได้สร้างทางลัดสำหรับเกมต่าง ๆ ของรุ่นนี้ และย้ายทางลัดเหล่านั้นไปยังรุ่นอื่นไม่ได้",
- "Some of the old version's shortcuts couldn't be deleted.": "ลบทางลัดบางส่วนของรุ่นเก่าไม่ได้"
+ "Some of the old version's shortcuts couldn't be deleted.": "ลบทางลัดบางส่วนของรุ่นเก่าไม่ได้",
+ "This plugin isn't made for this system.": "ปลั๊กอินนี้ไม่ได้ทำมาสำหรับระบบนี้",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "ปลั๊กอินนี้รับได้จาก \"รับปลั๊กอิน\" ใน การตั้งค่า → ปลั๊กอิน เท่านั้น",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "ไฟล์ของปลั๊กอินไม่ตรงกับรายการปลั๊กอิน จึงไม่ได้ติดตั้ง",
+ "The plugin list hasn't come yet. Check your connection and try again.": "รายการปลั๊กอินยังมาไม่ถึง ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "รายการปลั๊กอินหมดอายุแล้ว จะไม่มีการติดตั้งหรืออัปเดตอะไรจากรายการนี้จนกว่าจะมีรายการใหม่",
+ "That plugin isn't in the plugin list anymore.": "ปลั๊กอินนั้นไม่อยู่ในรายการปลั๊กอินแล้ว",
+ "Couldn't get that plugin. Try again in a minute.": "รับปลั๊กอินนั้นไม่ได้ ลองอีกครั้งในอีกสักนาที",
+ "The plugin list changed. Look at it again.": "รายการปลั๊กอินเปลี่ยนไปแล้ว ลองดูอีกครั้ง",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "ปลั๊กอินนี้ระบุระบบที่ตัวเปิดเกมไม่รู้จัก ใช้ windows, linux หรือ macos โดยเติม -x86_64 หรือ -aarch64 หากใช้ได้กับโปรเซสเซอร์แบบเดียว"
 }

@@ -4224,5 +4224,14 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "從 {old} 切換到 {name} 會等到 {name} 的雲端存檔檢查完畢，以免錯過來自其他電腦的 {name} 存檔。能連上雲端存檔時，請再次啟動 {name}。",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} 暫時無法解除安裝，因此會在你下次啟動 {name} 時完成切換。",
  "The launcher made shortcuts for its games, and those can't move to another version.": "啟動器為其中的遊戲建立了捷徑，這些捷徑無法移到另一個版本。",
- "Some of the old version's shortcuts couldn't be deleted.": "舊版本的部分捷徑無法刪除。"
+ "Some of the old version's shortcuts couldn't be deleted.": "舊版本的部分捷徑無法刪除。",
+ "This plugin isn't made for this system.": "此外掛程式不適用於這個系統。",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "此外掛程式只能從「設定 → 外掛程式」中的「取得外掛程式」取得。",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "外掛程式的檔案與外掛程式清單不符，因此沒有安裝。",
+ "The plugin list hasn't come yet. Check your connection and try again.": "外掛程式清單還沒下載下來。請檢查網路連線後再試一次。",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "外掛程式清單已過期，在新清單推出之前，不會從中安裝或更新任何外掛程式。",
+ "That plugin isn't in the plugin list anymore.": "該外掛程式已不在外掛程式清單中。",
+ "Couldn't get that plugin. Try again in a minute.": "無法取得該外掛程式。請一分鐘後再試。",
+ "The plugin list changed. Look at it again.": "外掛程式清單已變更。請重新查看。",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了啟動器不認得的系統。請使用 windows、linux 或 macos，僅限一種處理器時加上 -x86_64 或 -aarch64。"
 }

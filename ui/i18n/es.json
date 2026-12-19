@@ -4224,5 +4224,14 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "El cambio de {old} a {name} espera hasta que se compruebe la partida en la nube de {name}, para no perder una partida suya de otro PC. Vuelve a iniciar {name} cuando se pueda acceder a las partidas en la nube.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Todavía no se pudo desinstalar {old}, así que el cambio termina la próxima vez que inicies {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "El launcher creó accesos directos para sus juegos, y esos no pueden pasar a otra versión.",
- "Some of the old version's shortcuts couldn't be deleted.": "Algunos accesos directos de la versión anterior no se pudieron eliminar."
+ "Some of the old version's shortcuts couldn't be deleted.": "Algunos accesos directos de la versión anterior no se pudieron eliminar.",
+ "This plugin isn't made for this system.": "Este plugin no está hecho para este sistema.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Este plugin solo se consigue desde Obtener plugins, en Configuración → Plugins.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "El archivo del plugin no coincide con la lista de plugins, así que no se ha instalado.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "La lista de plugins todavía no ha llegado. Comprueba tu conexión y vuelve a intentarlo.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "La lista de plugins está desactualizada, así que no se instala ni se actualiza nada desde ella hasta que salga una nueva.",
+ "That plugin isn't in the plugin list anymore.": "Ese plugin ya no está en la lista de plugins.",
+ "Couldn't get that plugin. Try again in a minute.": "No se ha podido conseguir ese plugin. Vuelve a intentarlo en un minuto.",
+ "The plugin list changed. Look at it again.": "La lista de plugins ha cambiado. Vuelve a mirarla.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Indica un sistema que el lanzador no conoce. Usa windows, linux o macos, con -x86_64 o -aarch64 para un solo procesador."
 }
