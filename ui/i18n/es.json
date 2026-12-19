@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "La lista de plugins todavía no ha llegado. Comprueba tu conexión y vuelve a intentarlo.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "La lista de plugins está desactualizada, así que no se instala ni se actualiza nada desde ella hasta que salga una nueva.",
  "That plugin isn't in the plugin list anymore.": "Ese plugin ya no está en la lista de plugins.",
- "Couldn't get that plugin. Try again in a minute.": "No se ha podido conseguir ese plugin. Vuelve a intentarlo en un minuto."
+ "Couldn't get that plugin. Try again in a minute.": "No se ha podido conseguir ese plugin. Vuelve a intentarlo en un minuto.",
+ "The plugin list changed. Look at it again.": "La lista de plugins ha cambiado. Vuelve a mirarla.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Indica un sistema que el lanzador no conoce. Usa windows, linux o macos, con -x86_64 o -aarch64 para un solo procesador."
 }

@@ -3980,5 +3980,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "Η λίστα πρόσθετων δεν έχει έρθει ακόμα. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Η λίστα πρόσθετων είναι παλιά, οπότε τίποτα δεν εγκαθίσταται ούτε ενημερώνεται από αυτήν μέχρι να βγει νέα.",
  "That plugin isn't in the plugin list anymore.": "Αυτό το πρόσθετο δεν είναι πια στη λίστα πρόσθετων.",
- "Couldn't get that plugin. Try again in a minute.": "Δεν ήταν δυνατή η λήψη αυτού του πρόσθετου. Δοκίμασε ξανά σε ένα λεπτό."
+ "Couldn't get that plugin. Try again in a minute.": "Δεν ήταν δυνατή η λήψη αυτού του πρόσθετου. Δοκίμασε ξανά σε ένα λεπτό.",
+ "The plugin list changed. Look at it again.": "Η λίστα πρόσθετων άλλαξε. Δες την ξανά.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Αναφέρει ένα σύστημα που ο launcher δεν γνωρίζει. Χρησιμοποίησε windows, linux ή macos, με -x86_64 ή -aarch64 για έναν μόνο επεξεργαστή."
 }

@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "プラグイン一覧がまだ届いていません。接続を確認して、もう一度お試しください。",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "プラグイン一覧の期限が切れているため、新しい一覧が出るまで、ここからのインストールや更新はできません。",
  "That plugin isn't in the plugin list anymore.": "そのプラグインはもうプラグイン一覧にありません。",
- "Couldn't get that plugin. Try again in a minute.": "そのプラグインを入手できませんでした。1 分ほどしてからもう一度お試しください。"
+ "Couldn't get that plugin. Try again in a minute.": "そのプラグインを入手できませんでした。1 分ほどしてからもう一度お試しください。",
+ "The plugin list changed. Look at it again.": "プラグイン一覧が変わりました。もう一度確認してください。",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "ランチャーが認識できないシステムが指定されています。windows、linux、macos のいずれかを使い、1 種類のプロセッサーだけの場合は -x86_64 または -aarch64 を付けてください。"
 }

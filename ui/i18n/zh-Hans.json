@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "插件列表还没有下载下来。请检查网络连接后重试。",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "插件列表已过期，在新列表发布之前，不会从中安装或更新任何插件。",
  "That plugin isn't in the plugin list anymore.": "该插件已不在插件列表中。",
- "Couldn't get that plugin. Try again in a minute.": "无法获取该插件。请一分钟后再试。"
+ "Couldn't get that plugin. Try again in a minute.": "无法获取该插件。请一分钟后再试。",
+ "The plugin list changed. Look at it again.": "插件列表已更改。请重新查看。",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了启动器不认识的系统。请使用 windows、linux 或 macos，仅限一种处理器时加上 -x86_64 或 -aarch64。"
 }

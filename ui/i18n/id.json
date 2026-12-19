@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "Daftar plugin belum datang. Periksa koneksimu dan coba lagi.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Daftar plugin sudah kedaluwarsa, jadi tidak ada yang dipasang atau diperbarui darinya sampai ada yang baru.",
  "That plugin isn't in the plugin list anymore.": "Plugin itu sudah tidak ada di daftar plugin.",
- "Couldn't get that plugin. Try again in a minute.": "Tidak bisa mendapatkan plugin itu. Coba lagi semenit lagi."
+ "Couldn't get that plugin. Try again in a minute.": "Tidak bisa mendapatkan plugin itu. Coba lagi semenit lagi.",
+ "The plugin list changed. Look at it again.": "Daftar plugin berubah. Lihat lagi daftarnya.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Plugin ini menyebut sistem yang tidak dikenal launcher. Gunakan windows, linux, atau macos, dengan -x86_64 atau -aarch64 untuk satu jenis prosesor."
 }

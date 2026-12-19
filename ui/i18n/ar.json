@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "لم تصل قائمة الإضافات بعد. تحقق من اتصالك وحاول مرة أخرى.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "قائمة الإضافات قديمة، لذا لن يُثبَّت أو يُحدَّث منها أي شيء حتى تصدر قائمة جديدة.",
  "That plugin isn't in the plugin list anymore.": "لم تعد تلك الإضافة في قائمة الإضافات.",
- "Couldn't get that plugin. Try again in a minute.": "تعذر الحصول على تلك الإضافة. حاول مرة أخرى بعد دقيقة."
+ "Couldn't get that plugin. Try again in a minute.": "تعذر الحصول على تلك الإضافة. حاول مرة أخرى بعد دقيقة.",
+ "The plugin list changed. Look at it again.": "تغيّرت قائمة الإضافات. ألقِ نظرة عليها مرة أخرى.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "تذكر الإضافة نظامًا لا يعرفه المشغل. استخدم windows أو linux أو macos، مع -x86_64 أو -aarch64 لمعالج واحد."
 }

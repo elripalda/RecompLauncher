@@ -34,6 +34,7 @@ pub(crate) const NO_LIST: &str = "The plugin list hasn't come yet. Check your co
 pub(crate) const LIST_OLD: &str = "The plugin list is out of date, so nothing installs or updates from it until a new one is out.";
 pub(crate) const NOT_LISTED: &str = "That plugin isn't in the plugin list anymore.";
 pub(crate) const COULDNT_GET: &str = "Couldn't get that plugin. Try again in a minute.";
+pub(crate) const LIST_CHANGED: &str = "The plugin list changed. Look at it again.";
 
 fn list_url() -> String {
     format!("{}/plugins/list.json", crate::net::base())
@@ -236,38 +237,59 @@ pub(crate) fn pulled_reason(list: Option<&List>, id: &str, version: &str) -> Opt
 
 // ---------- downloading and installing ----------
 
-async fn fetch(http: &reqwest::Client, url: &str, max: usize, player: bool) -> Result<Vec<u8>, String> {
-    let mut r = crate::net::send(http.get(url).timeout(crate::net::MOST), url, player).await.map_err(|e| e.to_string())?;
+/// Why a download didn't come. `Again`: the site didn't answer or the transfer was cut off, so it
+/// may come next time. `Bad`: what came isn't what it may be (too big, not text, or from another
+/// address), and the same address gives the same again. The reasons are for the log only.
+enum NotFetched {
+    Again(String),
+    Bad(String),
+}
+
+impl NotFetched {
+    fn why(self) -> String {
+        match self {
+            NotFetched::Again(why) | NotFetched::Bad(why) => why,
+        }
+    }
+}
+
+async fn fetch(http: &reqwest::Client, url: &str, max: usize, player: bool) -> Result<Vec<u8>, NotFetched> {
+    let sent = crate::net::send(http.get(url).timeout(crate::net::MOST), url, player).await;
+    let mut r = sent.map_err(|e| NotFetched::Again(e.to_string()))?;
     if !r.status().is_success() {
-        return Err(format!("{url} answered {}", r.status().as_u16()));
+        return Err(NotFetched::Again(format!("{url} answered {}", r.status().as_u16())));
+    }
+    // The site serves the list and its files itself: an answer from anywhere else isn't used.
+    if reqwest::Url::parse(url).ok().as_ref() != Some(r.url()) {
+        return Err(NotFetched::Bad(format!("{url} was sent on to {}", r.url())));
     }
     let mut got = Vec::new();
-    while let Some(piece) = r.chunk().await.map_err(|e| e.to_string())? {
+    while let Some(piece) = r.chunk().await.map_err(|e| NotFetched::Again(e.to_string()))? {
         got.extend_from_slice(&piece);
         if got.len() > max {
-            return Err(format!("{url} is bigger than the {max} bytes it may be"));
+            return Err(NotFetched::Bad(format!("{url} is bigger than the {max} bytes it may be")));
         }
     }
     Ok(got)
 }
 
-async fn fetch_text(http: &reqwest::Client, url: &str, max: usize, player: bool) -> Result<String, String> {
+async fn fetch_text(http: &reqwest::Client, url: &str, max: usize, player: bool) -> Result<String, NotFetched> {
     let bytes = fetch(http, url, max, player).await?;
-    String::from_utf8(bytes).map_err(|_| format!("{url} isn't text"))
+    String::from_utf8(bytes).map_err(|_| NotFetched::Bad(format!("{url} isn't text")))
 }
 
 /// Reads the list from recomplauncher.com, and keeps it when it checks out.
 async fn refresh(http: &reqwest::Client, dir: &Path, player: bool) -> Result<List, String> {
     let url = list_url();
-    let bytes = fetch(http, &url, MAX_LIST, player).await?;
-    let sig = fetch_text(http, &format!("{url}.sig"), MAX_SIG, player).await?;
+    let bytes = fetch(http, &url, MAX_LIST, player).await.map_err(NotFetched::why)?;
+    let sig = fetch_text(http, &format!("{url}.sig"), MAX_SIG, player).await.map_err(NotFetched::why)?;
     take_with(dir, &built_in_keys(), &bytes, &sig)
 }
 
 /// A zip from the list, checked against the list (size and SHA-256) before it's opened, then
 /// against its own signature, then installed. A failed check goes in the log; the player hears
 /// only that it couldn't be had.
-fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &str) -> Res<Manifest> {
+fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &str, offer: bool) -> Res<Manifest> {
     let sha = hex::encode(Sha256::digest(zip));
     let checked = if zip.len() as u64 != e.size || sha != e.sha256.to_ascii_lowercase() {
         Err("the download isn't the file the list names".to_string())
@@ -284,26 +306,32 @@ fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &
     let file = dir.join("plugins").join(format!(".{}.{}-{n}.download.zip", e.id, std::process::id()));
     std::fs::create_dir_all(dir.join("plugins"))?;
     std::fs::write(&file, zip)?;
-    let want = Expected { id: &e.id, version: &e.version, permissions: &e.permissions, sites: &e.sites };
+    let want = Expected { id: &e.id, version: &e.version, permissions: &e.permissions, sites: &e.sites, offer };
     let got = plugins::install_listed(dir, &file, &want);
     let _ = std::fs::remove_file(&file);
     got
 }
 
-/// Why a plugin from the list didn't install. `network`: it didn't come, and may next time.
-/// Otherwise the entry or the file failed a check, and the same file fails again.
+/// Why a plugin from the list didn't install. `retry`: it didn't come, or couldn't be put in place
+/// here (a full disk, say), and may next time. Otherwise the entry or the file failed a check, and
+/// the same file fails again.
 struct Missed {
-    network: bool,
+    retry: bool,
     err: Error,
 }
 
 fn missed_file(err: Error) -> Missed {
-    Missed { network: false, err }
+    Missed { retry: false, err }
+}
+
+/// A failed install: the launcher's own trouble writing files may pass; a check that failed won't.
+fn missed_install(err: Error) -> Missed {
+    Missed { retry: matches!(err, Error::Io(_)), err }
 }
 
 /// Downloads a plugin from the list and installs it. A new one starts off, like one from a file;
-/// an update keeps its on or off.
-async fn get(http: &reqwest::Client, dir: &Path, e: &Listed, player: bool) -> Result<Manifest, Missed> {
+/// an update keeps its on or off. `offer`: a default plugin, turned on as it's installed.
+async fn get(http: &reqwest::Client, dir: &Path, list: &List, e: &Listed, player: bool, offer: bool) -> Result<Manifest, Missed> {
     let files = files_url();
     let usable = plugins::good_id(&e.id) && !e.version.is_empty() && is_hex(&e.sha256, 64) && e.size > 0 && e.size <= MAX_ZIP;
     let ours = e.url.starts_with(&files) && e.sig_url.starts_with(&files);
@@ -316,15 +344,21 @@ async fn get(http: &reqwest::Client, dir: &Path, e: &Listed, player: bool) -> Re
     let fetched = async {
         let zip = fetch(http, &e.url, MAX_ZIP as usize, player).await?;
         let sig = fetch_text(http, &e.sig_url, MAX_SIG, player).await?;
-        Ok::<_, String>((zip, sig))
+        Ok::<_, NotFetched>((zip, sig))
     };
-    match fetched.await {
-        Ok((zip, sig)) => install_zip_with(dir, &built_in_keys(), e, &zip, &sig).map_err(missed_file),
-        Err(why) => {
-            crate::trail::note(format!("plugin {}: {why}", e.id));
-            Err(Missed { network: true, err: Error::Msg(COULDNT_GET.into()) })
+    let (zip, sig) = match fetched.await {
+        Ok(got) => got,
+        Err(not) => {
+            let retry = matches!(not, NotFetched::Again(_));
+            crate::trail::note(format!("plugin {}: {}", e.id, not.why()));
+            return Err(Missed { retry, err: Error::Msg(COULDNT_GET.into()) });
         }
+    };
+    // The list may have run out during the download; a new list can offer it again.
+    if expired(list, chrono::Utc::now()) {
+        return Err(Missed { retry: true, err: Error::Msg(LIST_OLD.into()) });
     }
+    install_zip_with(dir, &built_in_keys(), e, &zip, &sig, offer).map_err(missed_install)
 }
 
 /// The default plugins to offer now: marked default, never offered here, with a download, made
@@ -335,11 +369,16 @@ fn to_offer<'a>(list: &'a List, offered: &[String], os: &str, arch: &str, launch
     list.plugins.iter().filter(|e| e.default && !offered.contains(&e.id) && !e.version.is_empty()).filter(fits).collect()
 }
 
+/// Installed versions the list pulled, turned off once. The ids turned off.
+fn turn_off_pulled(dir: &Path, list: &List) -> Vec<String> {
+    plugins::turn_off_pulled(dir, |id, version| pulled(list, id, version).is_some())
+}
+
 /// What a list just read does here: installed versions it pulled turned off, once, and the default
 /// plugins to offer now. Pulls count from an expired list too: turning off is the safe way, and
 /// the pull was real when the list was signed. Nothing is offered from an expired list.
 fn after_read(dir: &Path, list: &List, now: chrono::DateTime<chrono::Utc>) -> (Vec<String>, Vec<Listed>) {
-    let off = plugins::turn_off_pulled(dir, |id, version| pulled(list, id, version).is_some());
+    let off = turn_off_pulled(dir, list);
     if expired(list, now) {
         return (off, vec![]);
     }
@@ -364,26 +403,25 @@ pub(crate) async fn in_background(app: &AppHandle) {
         }
     };
     let (off, offer) = after_read(&st.dir, &list, chrono::Utc::now());
+    // Said at once, not after the downloads below: a plugin turned off leaves the window now.
+    if !off.is_empty() {
+        let _ = app.emit("plugins-changed", ());
+    }
     let mut added = vec![];
     for e in &offer {
         if plugins::manifest(&st.dir, &e.id).is_some() {
-            plugins::mark_offered(&st.dir, &e.id, false);
+            plugins::mark_offered(&st.dir, &e.id);
             continue;
         }
-        match get(&st.http, &st.dir, e, false).await {
-            Ok(m) => {
-                plugins::mark_offered(&st.dir, &m.id, true);
-                added.push(m.name);
-            }
-            Err(missed) if !missed.network => note_bad_file(&e.id, list.seq),
-            // One the network stopped is offered again next time.
+        match get(&st.http, &st.dir, &list, e, false, true).await {
+            Ok(m) => added.push(m.name),
+            Err(missed) if !missed.retry => note_bad_file(&e.id, list.seq),
+            // One that didn't come, or couldn't be put in place, is offered again next time.
             Err(_) => {}
         }
     }
-    if !off.is_empty() || !added.is_empty() {
-        let _ = app.emit("plugins-changed", ());
-    }
     if !added.is_empty() {
+        let _ = app.emit("plugins-changed", ());
         let _ = app.emit("plugins-added", added);
     }
 }
@@ -416,31 +454,52 @@ pub fn plugin_catalog(st: State<'_, App>) -> Res<Value> {
     Ok(catalog(&st.dir, &built_in_keys(), chrono::Utc::now()))
 }
 
-/// Get Plugins opened, or Check Again: the list read again first. When it can't be read, the one
-/// kept is shown (a bad signature never replaces it).
+/// Get Plugins opened, or Check Again: the list read again first, and the versions it pulled
+/// turned off, as the background read does. When it can't be read, the one kept is shown (a bad
+/// signature never replaces it).
 #[tauri::command]
-pub async fn plugin_catalog_refresh(st: State<'_, App>) -> Res<Value> {
+pub async fn plugin_catalog_refresh(app: AppHandle, st: State<'_, App>) -> Res<Value> {
     let _one = BUSY.lock().await;
-    if let Err(why) = refresh(&st.http, &st.dir, true).await {
-        crate::trail::note(format!("plugin list: {why}"));
+    let list = match refresh(&st.http, &st.dir, true).await {
+        Ok(list) => list,
+        Err(why) => {
+            crate::trail::note(format!("plugin list: {why}"));
+            return Ok(catalog(&st.dir, &built_in_keys(), chrono::Utc::now()));
+        }
+    };
+    let off = turn_off_pulled(&st.dir, &list);
+    if !off.is_empty() {
+        let _ = app.emit("plugins-changed", ());
     }
     Ok(catalog(&st.dir, &built_in_keys(), chrono::Utc::now()))
 }
 
 /// Installs or updates a plugin from the list, on the player's press. The window has already shown
-/// what it asks for (and asked again for what an update adds).
+/// what it asks for (and asked again for what an update adds), for `version`: a list read since
+/// then may name another version, which the player hasn't seen, so that one isn't installed.
 #[tauri::command]
-pub async fn plugin_get(st: State<'_, App>, id: String) -> Res<Manifest> {
+pub async fn plugin_get(st: State<'_, App>, id: String, version: String) -> Res<Manifest> {
     let _one = BUSY.lock().await;
     let list = kept_with(&st.dir, &built_in_keys()).ok_or_else(|| Error::Msg(NO_LIST.into()))?;
     if expired(&list, chrono::Utc::now()) {
         return Err(Error::Msg(LIST_OLD.into()));
     }
+    let e = entry_for(&list, &id, &version)?;
+    get(&st.http, &st.dir, &list, e, true, false).await.map_err(|missed| missed.err)
+}
+
+/// The list's entry for the plugin the player pressed, when it's still the version they were shown
+/// and it's made for this system. One version always asks for the same: the site builds each
+/// version once.
+fn entry_for<'a>(list: &'a List, id: &str, version: &str) -> Res<&'a Listed> {
     let e = list.plugins.iter().find(|e| e.id == id).ok_or_else(|| Error::Msg(NOT_LISTED.into()))?;
+    if e.version != version {
+        return Err(Error::Msg(LIST_CHANGED.into()));
+    }
     if !plugins::runs_here(&e.platforms) {
         return Err(Error::Msg(plugins::NOT_FOR_HERE.into()));
     }
-    get(&st.http, &st.dir, e, true).await.map_err(|missed| missed.err)
+    Ok(e)
 }
 
 #[cfg(test)]
@@ -627,7 +686,7 @@ mod tests {
     fn a_zip_the_list_names_installs() {
         let (d, k) = (tmp("zip-ok"), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip)).unwrap();
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false).unwrap();
         assert_eq!(plugins::manifest(&d, "example-tools").unwrap().version, "1.0.0");
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -637,7 +696,7 @@ mod tests {
         let (d, k) = (tmp("zip-other"), signer());
         let (zip, mut e) = zip_and_entry("1.0.0");
         e.sha256 = "0".repeat(64);
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip));
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false);
         assert_eq!(got.unwrap_err().to_string(), COULDNT_GET);
         assert!(plugins::manifest(&d, "example-tools").is_none());
         let _ = std::fs::remove_dir_all(&d);
@@ -646,7 +705,7 @@ mod tests {
     fn zip_signed_as(kind: &str) -> Res<Manifest> {
         let (d, k) = (tmp(&format!("zip-kind-{kind}")), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, kind, &zip));
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, kind, &zip), false);
         let _ = std::fs::remove_dir_all(&d);
         got
     }
@@ -680,7 +739,7 @@ mod tests {
     fn a_zip_holding_another_version_than_the_list_says_is_refused() {
         let (d, k) = (tmp("zip-version"), signer());
         let (zip, e) = zip_and_entry("1.0.1");
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip));
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false);
         assert_eq!(got.unwrap_err().to_string(), plugins::LIST_MISMATCH);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -737,7 +796,7 @@ mod tests {
     fn an_expired_list_still_turns_off_a_version_it_pulled() {
         let (d, k) = (tmp("expired-pulls"), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip)).unwrap();
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false).unwrap();
         let list: List = serde_json::from_value(json!({"format": 1, "seq": 2, "expires": "2026-01-01T00:00:00Z", "plugins": [{"id": "example-tools", "pulled": [{"version": "1.0.0", "reason": "It deletes saves."}]}]})).unwrap();
         assert_eq!(after_read_ids(&d, &list).0, vec!["example-tools"]);
         let _ = std::fs::remove_dir_all(&d);
@@ -777,8 +836,48 @@ mod tests {
     fn an_entry_with_no_download_is_a_bad_file_not_the_network() {
         let d = tmp("no-download");
         let e = Listed { id: "example-tools".into(), version: "1.0.0".into(), ..Default::default() };
-        let got = tokio::runtime::Runtime::new().unwrap().block_on(get(&reqwest::Client::new(), &d, &e, false));
-        assert!(!got.err().unwrap().network);
+        let list = List::default();
+        let got = tokio::runtime::Runtime::new().unwrap().block_on(get(&reqwest::Client::new(), &d, &list, &e, false, false));
+        assert!(!got.err().unwrap().retry);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_that_cant_be_put_in_place_here_is_tried_again() {
+        // The plugins folder is a file: the zip can't be written, which is this PC's trouble, not
+        // the file's.
+        let (d, k) = (tmp("local-trouble"), signer());
+        std::fs::write(d.join("plugins"), b"").unwrap();
+        let (zip, e) = zip_and_entry("1.0.0");
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), true);
+        assert!(missed_install(got.unwrap_err()).retry);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_zip_that_fails_its_check_isnt_tried_again() {
+        let (d, k) = (tmp("check-fails"), signer());
+        let (zip, mut e) = zip_and_entry("1.0.0");
+        e.sha256 = "0".repeat(64);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), true);
+        assert!(!missed_install(got.unwrap_err()).retry);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn one_listed(version: &str) -> List {
+        serde_json::from_value(json!({"format": 1, "seq": 1, "plugins": [{"id": "example-tools", "version": version}]})).unwrap()
+    }
+
+    #[test]
+    fn get_plugins_installs_the_version_the_window_showed() {
+        assert_eq!(entry_for(&one_listed("1.0.0"), "example-tools", "1.0.0").unwrap().version, "1.0.0");
+    }
+
+    #[test]
+    fn get_plugins_doesnt_install_a_version_the_window_didnt_show() {
+        // A list read between showing 1.0.0 and the press names 1.1.0.
+        let list = one_listed("1.1.0");
+        let got = entry_for(&list, "example-tools", "1.0.0");
+        assert_eq!(got.unwrap_err().to_string(), LIST_CHANGED);
     }
 }

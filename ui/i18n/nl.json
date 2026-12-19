@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "De plug-inlijst is er nog niet. Controleer je verbinding en probeer het opnieuw.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "De plug-inlijst is verouderd, dus er wordt niets uit geïnstalleerd of bijgewerkt tot er een nieuwe is.",
  "That plugin isn't in the plugin list anymore.": "Die plug-in staat niet meer in de plug-inlijst.",
- "Couldn't get that plugin. Try again in a minute.": "Kon die plug-in niet ophalen. Probeer het over een minuut opnieuw."
+ "Couldn't get that plugin. Try again in a minute.": "Kon die plug-in niet ophalen. Probeer het over een minuut opnieuw.",
+ "The plugin list changed. Look at it again.": "De plug-inlijst is veranderd. Bekijk hem opnieuw.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Het noemt een systeem dat de launcher niet kent. Gebruik windows, linux of macos, met -x86_64 of -aarch64 voor één processor."
 }

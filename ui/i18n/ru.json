@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "Список плагинов ещё не загрузился. Проверьте подключение и повторите попытку.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Список плагинов устарел, поэтому из него ничего не устанавливается и не обновляется, пока не выйдет новый.",
  "That plugin isn't in the plugin list anymore.": "Этого плагина больше нет в списке плагинов.",
- "Couldn't get that plugin. Try again in a minute.": "Не удалось получить этот плагин. Попробуйте снова через минуту."
+ "Couldn't get that plugin. Try again in a minute.": "Не удалось получить этот плагин. Попробуйте снова через минуту.",
+ "The plugin list changed. Look at it again.": "Список плагинов изменился. Посмотрите его ещё раз.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "В нём указана система, которую лаунчер не знает. Используйте windows, linux или macos, с -x86_64 или -aarch64 для одного процессора."
 }

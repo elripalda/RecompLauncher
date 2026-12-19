@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "外掛程式清單還沒下載下來。請檢查網路連線後再試一次。",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "外掛程式清單已過期，在新清單推出之前，不會從中安裝或更新任何外掛程式。",
  "That plugin isn't in the plugin list anymore.": "該外掛程式已不在外掛程式清單中。",
- "Couldn't get that plugin. Try again in a minute.": "無法取得該外掛程式。請一分鐘後再試。"
+ "Couldn't get that plugin. Try again in a minute.": "無法取得該外掛程式。請一分鐘後再試。",
+ "The plugin list changed. Look at it again.": "外掛程式清單已變更。請重新查看。",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了啟動器不認得的系統。請使用 windows、linux 或 macos，僅限一種處理器時加上 -x86_64 或 -aarch64。"
 }

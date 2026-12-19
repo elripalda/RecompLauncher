@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "Danh sách plugin chưa tải về. Hãy kiểm tra kết nối và thử lại.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Danh sách plugin đã cũ, nên sẽ không cài đặt hay cập nhật gì từ đó cho đến khi có danh sách mới.",
  "That plugin isn't in the plugin list anymore.": "Plugin đó không còn trong danh sách plugin nữa.",
- "Couldn't get that plugin. Try again in a minute.": "Không lấy được plugin đó. Hãy thử lại sau một phút."
+ "Couldn't get that plugin. Try again in a minute.": "Không lấy được plugin đó. Hãy thử lại sau một phút.",
+ "The plugin list changed. Look at it again.": "Danh sách plugin đã thay đổi. Hãy xem lại.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Plugin ghi một hệ thống mà trình khởi chạy không biết. Hãy dùng windows, linux hoặc macos, thêm -x86_64 hoặc -aarch64 nếu chỉ dành cho một loại bộ xử lý."
 }

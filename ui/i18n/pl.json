@@ -4231,5 +4231,7 @@
  "The plugin list hasn't come yet. Check your connection and try again.": "Lista wtyczek jeszcze nie dotarła. Sprawdź połączenie i spróbuj ponownie.",
  "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Lista wtyczek jest nieaktualna, więc nic nie zostanie z niej zainstalowane ani zaktualizowane, dopóki nie pojawi się nowa.",
  "That plugin isn't in the plugin list anymore.": "Tej wtyczki nie ma już na liście wtyczek.",
- "Couldn't get that plugin. Try again in a minute.": "Nie udało się pobrać tej wtyczki. Spróbuj ponownie za minutę."
+ "Couldn't get that plugin. Try again in a minute.": "Nie udało się pobrać tej wtyczki. Spróbuj ponownie za minutę.",
+ "The plugin list changed. Look at it again.": "Lista wtyczek się zmieniła. Przejrzyj ją jeszcze raz.",
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Podaje system, którego launcher nie zna. Użyj windows, linux lub macos, z -x86_64 lub -aarch64 dla jednego procesora."
 }
