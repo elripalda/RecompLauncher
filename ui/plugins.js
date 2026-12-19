@@ -593,7 +593,8 @@ async function installPlugin() {
     close();
     try {
       await invoke('plugin_install', { path });
-      if (!info.installed) await invoke('plugin_enable', { id: m.id, on: true });
+      // On once the player confirmed, as from Get Plugins; under All Off it stays off with the rest.
+      if (!info.installed && !S.plugins.all_off) await invoke('plugin_enable', { id: m.id, on: true });
       const fresh = S.plugins.all_off ? tf('{name} is installed.', { name: m.name }) : tf('{name} is installed and on.', { name: m.name });
       toast(info.installed ? tf('{name} is updated.', { name: m.name }) : fresh);
     } catch (e) { fail(e); }
