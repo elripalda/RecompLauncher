@@ -52,7 +52,7 @@ const nothing = { all_off: false, plugins: [] };
 
 test('an expired list still shows its plugins, with nothing to install', () => {
   const html = page(nothing, { state: 'expired', plugins: [listed] });
-  assert.match(html, /data-plug-get="notes-plus" disabled>/);
+  assert.ok(!html.includes('data-plug-get'));
   assert.ok(!html.includes('tv-pill'));
 });
 
@@ -68,4 +68,16 @@ test('a list that is fine has Install and no Try Again', () => {
   const html = page(nothing, { state: 'ok', plugins: [listed] });
   assert.match(html, /data-plug-get="notes-plus"><span class="k">/);
   assert.ok(!html.includes('data-plug-relist'));
+});
+
+test('a plugin from an expired list can still be reached with a controller', () => {
+  const html = page(nothing, { state: 'expired', plugins: [listed] });
+  assert.match(html, /<button type="button" class="tv-item off" data-f data-key="pget:notes-plus" aria-disabled="true">/);
+});
+
+test('a plugin that needs a newer launcher can be reached but not installed', () => {
+  const newer = Object.assign({}, listed, { needs_newer: true });
+  const html = page(nothing, { state: 'ok', plugins: [newer] });
+  assert.match(html, /data-key="pget:notes-plus" aria-disabled="true">/);
+  assert.ok(!html.includes('data-plug-get'));
 });

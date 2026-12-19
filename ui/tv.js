@@ -3409,7 +3409,10 @@
       const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description].filter(Boolean).join(' · ');
       const off = !canGet || r.needs_newer;
       const act = canGet ? `<span class="tv-pill on">${esc(pill(r))}</span>` : '';
-      return `<button type="button" class="tv-item" data-f data-key="pget:${esc(r.plugin.id)}" data-plug-get="${esc(r.plugin.id)}"${off ? ' disabled' : ''}><span class="k">${esc(r.plugin.name)}<small>${esc(sub)}</small></span>${act}</button>`;
+      // One that can't install now still takes focus, so a controller can read down a long list;
+      // it has nothing to do when chosen.
+      const does = off ? ' aria-disabled="true"' : ` data-plug-get="${esc(r.plugin.id)}"`;
+      return `<button type="button" class="tv-item${off ? ' off' : ''}" data-f data-key="pget:${esc(r.plugin.id)}"${does}><span class="k">${esc(r.plugin.name)}<small>${esc(sub)}</small></span>${act}</button>`;
     };
     const get = notHad.map(getItem).join('');
     const listNote = cat.state === 'none' ? t('The plugin list couldn\'t be loaded. Check your connection.') : cat.state === 'expired' ? t('This plugin list is too old to install from. The launcher gets a newer one when it can reach recomplauncher.com.') : get ? '' : t('You have every plugin on the list.');
