@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "Versi {v} sudah keluar. Versi itu ingin melakukan lebih banyak dari yang ini.",
  "You have every plugin on the list.": "Kamu sudah punya semua plugin di daftar.",
  "{name} is installed.": "{name} sudah terpasang.",
- "{site} and its subdomains": "{site} dan subdomainnya"
+ "{site} and its subdomains": "{site} dan subdomainnya",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Semua plugin sedang mati sekarang. Nyalakan lagi di Pengaturan > Plugin pada mode desktop."
 }

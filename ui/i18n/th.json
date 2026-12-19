@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "เวอร์ชัน {v} ออกแล้ว และต้องการทำมากกว่าเวอร์ชันนี้",
  "You have every plugin on the list.": "คุณมีปลั๊กอินครบทุกตัวในรายการแล้ว",
  "{name} is installed.": "ติดตั้ง {name} แล้ว",
- "{site} and its subdomains": "{site} และโดเมนย่อย"
+ "{site} and its subdomains": "{site} และโดเมนย่อย",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป"
 }

@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "バージョン {v} が出ています。このバージョンより多くのことを求めています。",
  "You have every plugin on the list.": "一覧のプラグインはすべて入っています。",
  "{name} is installed.": "{name} をインストールしました。",
- "{site} and its subdomains": "{site} とそのサブドメイン"
+ "{site} and its subdomains": "{site} とそのサブドメイン",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "いまはすべてのプラグインがオフです。デスクトップの「設定 > プラグイン」で再びオンにできます。"
 }

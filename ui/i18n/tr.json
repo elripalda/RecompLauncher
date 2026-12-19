@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "{v} sürümü çıktı. Bundan daha fazlasını yapmak istiyor.",
  "You have every plugin on the list.": "Listedeki tüm eklentiler sende var.",
  "{name} is installed.": "{name} yüklendi.",
- "{site} and its subdomains": "{site} ve alt alan adları"
+ "{site} and its subdomains": "{site} ve alt alan adları",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Şu an tüm eklentiler kapalı. Masaüstünde Ayarlar > Eklentiler bölümünden yeniden açabilirsin."
 }

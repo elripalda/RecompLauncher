@@ -4236,5 +4236,6 @@
  "Version {v} is out. It wants to do more than this one.": "Ya salió la versión {v}. Quiere hacer más que esta.",
  "You have every plugin on the list.": "Tienes todos los plugins de la lista.",
  "{name} is installed.": "{name} está instalado.",
- "{site} and its subdomains": "{site} y sus subdominios"
+ "{site} and its subdomains": "{site} y sus subdominios",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ahora todos los plugins están desactivados. Vuelve a activarlos en Configuración > Plugins en el escritorio."
 }

@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "版本 {v} 已推出。它想做的比当前版本更多。",
  "You have every plugin on the list.": "你已拥有列表中的所有插件。",
  "{name} is installed.": "{name} 已安装。",
- "{site} and its subdomains": "{site} 及其子域名"
+ "{site} and its subdomains": "{site} 及其子域名",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "现在所有插件都已关闭。请在桌面模式的“设置 > 插件”中重新开启。"
 }

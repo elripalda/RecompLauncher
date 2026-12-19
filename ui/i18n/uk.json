@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "Вийшла версія {v}. Вона хоче робити більше, ніж ця.",
  "You have every plugin on the list.": "У вас є всі плагіни зі списку.",
  "{name} is installed.": "Плагін {name} встановлено.",
- "{site} and its subdomains": "{site} та його піддомени"
+ "{site} and its subdomains": "{site} та його піддомени",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Зараз усі плагіни вимкнено. Увімкніть їх знову в розділі «Налаштування > Плагіни» на робочому столі."
 }

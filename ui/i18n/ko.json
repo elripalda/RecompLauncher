@@ -4266,5 +4266,6 @@
  "Version {v} is out. It wants to do more than this one.": "버전 {v}이(가) 나왔습니다. 이 버전보다 더 많은 일을 하려고 합니다.",
  "You have every plugin on the list.": "목록의 플러그인을 모두 가지고 있습니다.",
  "{name} is installed.": "{name}을(를) 설치했습니다.",
- "{site} and its subdomains": "{site} 및 하위 도메인"
+ "{site} and its subdomains": "{site} 및 하위 도메인",
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "지금은 모든 플러그인이 꺼져 있습니다. 데스크톱의 설정 > 플러그인에서 다시 켜세요."
 }
