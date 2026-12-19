@@ -375,7 +375,7 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     let mut s = load(dir);
     let e = s.plugins.entry(m.id.clone()).or_default();
     for site in &m.sites {
-        // "*.example.com" lets the player allow example.com; its subdomains follow (check_redirect).
+        // "*.example.com" lets the player allow example.com; its subdomains follow (allowed_host).
         let host = site.strip_prefix("*.").unwrap_or(site).to_string();
         if !e.sites.contains(&host) {
             e.sites.push(host);
@@ -554,7 +554,8 @@ fn site_matches(listed: &str, host: &str) -> bool {
     }
 }
 
-/// A plugin's address checked: https, to a site it lists, that the player allowed. Err
+/// A plugin's address checked: https, to a site it lists, that the player allowed (or a subdomain
+/// of one). Err
 /// `ASK_SITE|host` when the player hasn't been asked about that site yet.
 fn check_url(dir: &Path, m: &Manifest, url: &str) -> Res<reqwest::Url> {
     let u = reqwest::Url::parse(url).map_err(|_| Error::Msg(format!("{} asked for an address that isn't one.", m.name)))?;
@@ -565,12 +566,19 @@ fn check_url(dir: &Path, m: &Manifest, url: &str) -> Res<reqwest::Url> {
     if !m.sites.iter().any(|s| site_matches(s, &host)) {
         return Err(Error::Msg(format!("{} didn't list {host} as a site it connects to.", m.name)));
     }
-    let always = load(dir).plugins.get(&m.id).map(|e| e.sites.iter().any(|s| s == &host)).unwrap_or(false);
-    let once = ONCE.lock().unwrap().as_ref().map(|o| o.contains(&(m.id.clone(), host.clone()))).unwrap_or(false);
-    if !always && !once {
+    if !allowed_host(dir, &m.id, &host) {
         return Err(Error::Msg(format!("ASK_SITE|{host}")));
     }
     Ok(u)
+}
+
+/// A host the player allowed for the plugin, always or until the launcher closes, or a subdomain
+/// of one: a site's own servers. A plugin from Get Plugins has its listed sites allowed this way,
+/// as the sheet said ("and its subdomains"), so its store page in the background never has to ask.
+fn allowed_host(dir: &Path, id: &str, host: &str) -> bool {
+    let always = load(dir).plugins.get(id).map(|e| e.sites.clone()).unwrap_or_default();
+    let once: Vec<String> = ONCE.lock().unwrap().iter().flatten().filter(|(p, _)| p == id).map(|(_, h)| h.clone()).collect();
+    always.iter().chain(&once).any(|a| host == a || host.ends_with(&format!(".{a}")))
 }
 
 /// The player's answer about a site: "once" (until the launcher closes) or "always".
@@ -641,8 +649,7 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
     if u.scheme() != "https" || !m.sites.iter().any(|s| site_matches(s, &host)) {
         return Err(Error::Msg(format!("The site sent {} somewhere it didn't list ({host}), so the launcher stopped there.", m.name)));
     }
-    let allowed_hosts: Vec<String> = load(dir).plugins.get(&m.id).map(|e| e.sites.clone()).unwrap_or_default().into_iter().chain(ONCE.lock().unwrap().as_ref().map(|o| o.iter().filter(|(p, _)| p == &m.id).map(|(_, h)| h.clone()).collect::<Vec<_>>()).unwrap_or_default()).collect();
-    if allowed_hosts.iter().any(|a| &host == a || host.ends_with(&format!(".{a}"))) {
+    if allowed_host(dir, &m.id, &host) {
         return Ok(u);
     }
     Err(Error::Msg(format!("ASK_SITE|{host}")))
@@ -1398,6 +1405,18 @@ mod tests {
         let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites };
         install_listed(&d, &pkg, &want).unwrap();
         assert_eq!(state_for_test(&d, "example-tools").1, vec!["example.com", "other.net"]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_from_the_list_reaches_a_subdomain_of_its_site_without_asking() {
+        // Thunderstore's files come from gcdn.thunderstore.io; its store page runs out of sight.
+        let json = r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["*.thunderstore.io"]}"#;
+        let (d, pkg) = package("listed-subdomain", json);
+        let (perms, sites) = (vec!["network".to_string()], vec!["*.thunderstore.io".to_string()]);
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &perms, sites: &sites };
+        let m = install_listed(&d, &pkg, &want).unwrap();
+        assert!(check_url(&d, &m, "https://gcdn.thunderstore.io/live/repository/packages/a.zip").is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 
