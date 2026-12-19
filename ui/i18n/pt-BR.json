@@ -4218,5 +4218,10 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "A mudança de {old} para {name} espera até o salvamento na nuvem de {name} ser verificado, para não perder um salvamento dele de outro PC. Abra {name} de novo quando for possível acessar o salvamento na nuvem.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Ainda não foi possível desinstalar {old}, então a mudança termina na próxima vez que você iniciar {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "O launcher criou atalhos para os jogos dele, e esses não podem ir para outra versão.",
- "Some of the old version's shortcuts couldn't be deleted.": "Não foi possível excluir alguns atalhos da versão antiga."
+ "Some of the old version's shortcuts couldn't be deleted.": "Não foi possível excluir alguns atalhos da versão antiga.",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "O nome da loja de mods dele precisa ter de 3 a 40 letras minúsculas, números e hifens.",
+ "Its mod store's page has to be a file inside the plugin.": "A página da loja de mods dele precisa ser um arquivo dentro do plugin.",
+ "Only RecompLauncher's own plugin can add that mod store.": "Só o plugin do próprio RecompLauncher pode adicionar essa loja de mods.",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "Uma loja de mods precisa se conectar à internet: ela precisa da permissão network e dos sites que usa.",
+ "Another plugin already adds that mod store. Uninstall it first.": "Outro plugin já adiciona essa loja de mods. Desinstale-o primeiro."
 }

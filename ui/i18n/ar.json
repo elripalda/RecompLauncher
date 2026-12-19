@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "لم تعد تلك الإضافة في قائمة الإضافات.",
  "Couldn't get that plugin. Try again in a minute.": "تعذر الحصول على تلك الإضافة. حاول مرة أخرى بعد دقيقة.",
  "The plugin list changed. Look at it again.": "تغيّرت قائمة الإضافات. ألقِ نظرة عليها مرة أخرى.",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "تذكر الإضافة نظامًا لا يعرفه المشغل. استخدم windows أو linux أو macos، مع -x86_64 أو -aarch64 لمعالج واحد."
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "تذكر الإضافة نظامًا لا يعرفه المشغل. استخدم windows أو linux أو macos، مع -x86_64 أو -aarch64 لمعالج واحد.",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "يجب أن يتكون اسم متجر التعديلات الخاص بها من 3 إلى 40 حرفًا لاتينيًا صغيرًا وأرقامًا وشرطات.",
+ "Its mod store's page has to be a file inside the plugin.": "يجب أن تكون صفحة متجر التعديلات الخاص بها ملفًا داخل الإضافة.",
+ "Only RecompLauncher's own plugin can add that mod store.": "لا يمكن إضافة متجر التعديلات هذا إلا بإضافة RecompLauncher نفسها.",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "يجب أن يتصل متجر التعديلات بالإنترنت: يحتاج إلى إذن network والمواقع التي يستخدمها.",
+ "Another plugin already adds that mod store. Uninstall it first.": "هناك إضافة أخرى تضيف متجر التعديلات هذا بالفعل. ألغِ تثبيتها أولًا."
 }

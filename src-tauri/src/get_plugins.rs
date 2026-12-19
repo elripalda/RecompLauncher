@@ -329,8 +329,9 @@ fn missed_install(err: Error) -> Missed {
     Missed { retry: matches!(err, Error::Io(_)), err }
 }
 
-/// Downloads a plugin from the list and installs it. A new one starts off, like one from a file;
-/// an update keeps its on or off. `offer`: a default plugin, turned on as it's installed.
+/// Downloads a plugin from the list and installs it. A new one starts on (unlike one from a file:
+/// Get Plugins showed what it can do first); an update keeps its on or off. `offer`: a default
+/// plugin, also recorded as offered.
 async fn get(http: &reqwest::Client, dir: &Path, list: &List, e: &Listed, player: bool, offer: bool) -> Result<Manifest, Missed> {
     let files = files_url();
     let usable = plugins::good_id(&e.id) && !e.version.is_empty() && is_hex(&e.sha256, 64) && e.size > 0 && e.size <= MAX_ZIP;

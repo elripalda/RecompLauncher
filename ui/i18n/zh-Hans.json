@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "该插件已不在插件列表中。",
  "Couldn't get that plugin. Try again in a minute.": "无法获取该插件。请一分钟后再试。",
  "The plugin list changed. Look at it again.": "插件列表已更改。请重新查看。",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了启动器不认识的系统。请使用 windows、linux 或 macos，仅限一种处理器时加上 -x86_64 或 -aarch64。"
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了启动器不认识的系统。请使用 windows、linux 或 macos，仅限一种处理器时加上 -x86_64 或 -aarch64。",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "其模组商店的名称必须由 3 到 40 个小写字母、数字和连字符组成。",
+ "Its mod store's page has to be a file inside the plugin.": "其模组商店的页面必须是插件内的文件。",
+ "Only RecompLauncher's own plugin can add that mod store.": "只有 RecompLauncher 自己的插件可以添加该模组商店。",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "模组商店必须连接互联网：它需要 network 权限以及它使用的网站。",
+ "Another plugin already adds that mod store. Uninstall it first.": "另一个插件已经添加了该模组商店。请先卸载它。"
 }

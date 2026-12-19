@@ -3982,5 +3982,10 @@
  "That plugin isn't in the plugin list anymore.": "Αυτό το πρόσθετο δεν είναι πια στη λίστα πρόσθετων.",
  "Couldn't get that plugin. Try again in a minute.": "Δεν ήταν δυνατή η λήψη αυτού του πρόσθετου. Δοκίμασε ξανά σε ένα λεπτό.",
  "The plugin list changed. Look at it again.": "Η λίστα πρόσθετων άλλαξε. Δες την ξανά.",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Αναφέρει ένα σύστημα που ο launcher δεν γνωρίζει. Χρησιμοποίησε windows, linux ή macos, με -x86_64 ή -aarch64 για έναν μόνο επεξεργαστή."
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Αναφέρει ένα σύστημα που ο launcher δεν γνωρίζει. Χρησιμοποίησε windows, linux ή macos, με -x86_64 ή -aarch64 για έναν μόνο επεξεργαστή.",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "Το όνομα του καταστήματος mod του πρέπει να έχει 3 έως 40 πεζά γράμματα, αριθμούς και παύλες.",
+ "Its mod store's page has to be a file inside the plugin.": "Η σελίδα του καταστήματος mod του πρέπει να είναι αρχείο μέσα στο πρόσθετο.",
+ "Only RecompLauncher's own plugin can add that mod store.": "Μόνο το δικό πρόσθετο του RecompLauncher μπορεί να προσθέσει αυτό το κατάστημα mod.",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "Ένα κατάστημα mod πρέπει να συνδέεται στο διαδίκτυο: χρειάζεται την άδεια network και τους ιστότοπους που χρησιμοποιεί.",
+ "Another plugin already adds that mod store. Uninstall it first.": "Άλλο πρόσθετο προσθέτει ήδη αυτό το κατάστημα mod. Απεγκατάστησέ το πρώτα."
 }

@@ -79,6 +79,21 @@ pub struct Manifest {
     /// The systems it runs on ("windows", "linux-x86_64", "macos-aarch64"). None: everywhere.
     #[serde(default)]
     pub platforms: Vec<String>,
+    /// What it adds to the launcher, as written. Read as loose values so a kind made for a newer
+    /// launcher, with fields of its own, doesn't stop this one reading the rest.
+    #[serde(default, skip_serializing)]
+    pub provides: Vec<Value>,
+    /// The mod stores it adds (store API 1), from `provides`, filled in by check().
+    #[serde(default, skip_deserializing)]
+    pub stores: Vec<ModStore>,
+}
+
+/// A mod store a plugin adds: its name, as a game's `mods.stores` writes it, and the page in the
+/// plugin that answers for it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ModStore {
+    pub store: String,
+    pub entry: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -279,7 +294,49 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
             t.title = m.name.chars().take(24).collect();
         }
     }
+    m.stores = mod_stores(m)?;
     Ok(())
+}
+
+const STORE_NAME: &str = "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.";
+const STORE_PAGE: &str = "Its mod store's page has to be a file inside the plugin.";
+const STORE_OURS: &str = "Only RecompLauncher's own plugin can add that mod store.";
+const STORE_OFFLINE: &str = "A mod store has to connect to the internet: it needs the network permission and the sites it uses.";
+
+/// The mod stores in `provides`. Another kind, or another version of the store API, is for a newer
+/// launcher and is left out, so the plugin still installs here.
+fn mod_stores(m: &Manifest) -> Result<Vec<ModStore>, String> {
+    let mut out: Vec<ModStore> = vec![];
+    for p in &m.provides {
+        let kind = p.get("kind").and_then(Value::as_str);
+        let api = p.get("api").and_then(Value::as_u64);
+        if kind != Some("mod-store") || api != Some(1) {
+            continue;
+        }
+        let store = p.get("store").and_then(Value::as_str).unwrap_or("");
+        let entry = p.get("entry").and_then(Value::as_str).unwrap_or("");
+        if !good_id(store) {
+            return Err(STORE_NAME.into());
+        }
+        if !good_rel(entry) {
+            return Err(STORE_PAGE.into());
+        }
+        // A game's Mods tab trusts the store its file names, so another plugin can't stand in for
+        // one of ours.
+        if OURS.contains(&store) && store != m.id {
+            return Err(STORE_OURS.into());
+        }
+        if out.iter().any(|s| s.store == store) {
+            continue;
+        }
+        out.push(ModStore { store: store.into(), entry: entry.into() });
+    }
+    // Without a site to reach it could never answer.
+    let online = m.permissions.iter().any(|p| p == "network") && !m.sites.is_empty();
+    if !out.is_empty() && !online {
+        return Err(STORE_OFFLINE.into());
+    }
+    Ok(out)
 }
 
 const NOT_A_ZIP: &str = "That isn't a plugin file (it isn't a zip).";
@@ -420,11 +477,17 @@ pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Ma
     let m = unpack(dir, file)?;
     change(dir, |s| {
         let all_off = s.all_off;
+        let new = !s.plugins.contains_key(&m.id);
         let e = keep_entry(s, &m);
         for site in &m.sites {
             if !e.sites.contains(site) {
                 e.sites.push(site.clone());
             }
+        }
+        // The player pressed Get after the sheet showed what it can do, so it starts on (unless
+        // every plugin is off). An update keeps its on or off.
+        if new {
+            e.enabled = !all_off;
         }
         if !want.offer {
             return;
@@ -478,12 +541,28 @@ pub(crate) fn mark_offered(dir: &Path, id: &str) {
     });
 }
 
+pub(crate) const STORE_TAKEN: &str = "Another plugin already adds that mod store. Uninstall it first.";
+
+/// Another installed plugin adds one of the mod stores this one does. A game's Mods tab asks one
+/// plugin per store, so two would leave it guessing which one answers.
+fn store_taken(dir: &Path, m: &Manifest) -> bool {
+    if m.stores.is_empty() {
+        return false;
+    }
+    let others = load(dir).plugins.into_keys().filter(|id| *id != m.id);
+    let theirs: Vec<ModStore> = others.filter_map(|id| manifest(dir, &id)).flat_map(|o| o.stores).collect();
+    m.stores.iter().any(|s| theirs.iter().any(|t| t.store == s.store))
+}
+
 /// Puts a plugin file's files in its folder, in place of an older copy. Its plugin.json stays as
 /// its maker wrote it, byte for byte: a field this launcher doesn't know yet (from a plugin made for
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
 fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
     let (mut z, m, base, raw) = open_package(file)?;
+    if store_taken(dir, &m) {
+        return Err(Error::Msg(STORE_TAKEN.into()));
+    }
     let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
@@ -1126,9 +1205,11 @@ mod tests {
     #[test]
     fn the_files_each_plugin_in_the_repo_names_are_there() {
         for folder in repo_plugins() {
-            let m = repo_manifest(&folder);
+            let mut m = repo_manifest(&folder);
+            check(&mut m).unwrap();
             let named = [Some(m.icon.as_str()), m.page.as_ref().map(|p| p.entry.as_str())];
-            for f in named.into_iter().flatten().filter(|f| !f.is_empty()) {
+            let stores = m.stores.iter().map(|s| Some(s.entry.as_str()));
+            for f in named.into_iter().chain(stores).flatten().filter(|f| !f.is_empty()) {
                 assert!(folder.join(f).is_file(), "{} names {f}", folder.display());
             }
         }
@@ -1263,7 +1344,7 @@ mod tests {
         (d, pkg)
     }
 
-    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"mod-store\", \"api\": 1}]\n}\n";
+    const NEWER_FIELDS: &str = "{\n  \"id\": \"example-tools\",\n  \"name\": \"Example Tools\",\n  \"version\": \"1.0.0\",\n  \"page\": {\"entry\": \"index.html\", \"later\": true},\n  \"provides\": [{\"kind\": \"theme\", \"api\": 1}]\n}\n";
 
     #[test]
     fn an_installed_plugin_json_is_kept_byte_for_byte() {
@@ -1589,12 +1670,115 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
+    /// Example Tools installed with Get from the list, not as a default plugin.
+    fn got_from_list(name: &str, all_off: bool) -> PathBuf {
+        let (d, pkg) = package(name, r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        set_all_off(&d, all_off).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
+        install_listed(&d, &pkg, &want).unwrap();
+        d
+    }
+
     #[test]
-    fn a_plugin_from_the_list_starts_off() {
-        let (d, pkg) = package("listed-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+    fn a_plugin_got_from_the_list_starts_on() {
+        let d = got_from_list("listed-on", false);
+        assert!(state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_got_from_the_list_while_all_off_stays_off() {
+        let d = got_from_list("listed-all-off", true);
+        assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_got_from_the_list_isnt_counted_as_offered() {
+        let d = got_from_list("listed-not-offered", false);
+        assert!(offered(&d).is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_update_from_the_list_keeps_a_plugin_off() {
+        let (d, pkg) = package("listed-update-off", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        installed(&d, &pkg).unwrap();
         let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: false };
         install_listed(&d, &pkg, &want).unwrap();
         assert!(!state_for_test(&d, "example-tools").0);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    fn with_provides(id: &str, extra: Value) -> Result<Manifest, String> {
+        let mut v = json!({"id": id, "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"]});
+        v["provides"] = extra;
+        let mut m: Manifest = serde_json::from_value(v).unwrap();
+        check(&mut m).map(|_| m)
+    }
+
+    #[test]
+    fn a_plugin_can_add_a_mod_store() {
+        let m = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}])).unwrap();
+        assert_eq!(m.stores, vec![ModStore { store: "example-store".into(), entry: "store.html".into() }]);
+    }
+
+    #[test]
+    fn a_kind_the_launcher_doesnt_know_is_left_out() {
+        let m = with_provides("example-store", json!([{"kind": "theme", "colors": {"a": 1}}])).unwrap();
+        assert!(m.stores.is_empty());
+    }
+
+    #[test]
+    fn a_mod_store_for_a_newer_store_api_is_left_out() {
+        let m = with_provides("example-store", json!([{"kind": "mod-store", "api": 2, "store": "example-store", "entry": "store.html"}])).unwrap();
+        assert!(m.stores.is_empty());
+    }
+
+    #[test]
+    fn a_mod_store_with_a_bad_name_is_refused() {
+        let err = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "Bad Name", "entry": "store.html"}])).unwrap_err();
+        assert_eq!(err, STORE_NAME);
+    }
+
+    #[test]
+    fn a_mod_store_page_outside_the_plugin_is_refused() {
+        let err = with_provides("example-store", json!([{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "../x.html"}])).unwrap_err();
+        assert_eq!(err, STORE_PAGE);
+    }
+
+    #[test]
+    fn only_our_plugin_can_add_our_store() {
+        let err = with_provides("not-gamebanana", json!([{"kind": "mod-store", "api": 1, "store": "gamebanana", "entry": "store.html"}])).unwrap_err();
+        assert_eq!(err, STORE_OURS);
+    }
+
+    #[test]
+    fn a_mod_store_without_the_network_is_refused() {
+        let v = json!({"id": "example-store", "name": "Store", "version": "1.0.0", "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}]});
+        let mut m: Manifest = serde_json::from_value(v).unwrap();
+        assert_eq!(check(&mut m).unwrap_err(), STORE_OFFLINE);
+    }
+
+    #[test]
+    fn a_second_plugin_for_an_installed_store_isnt_installed() {
+        let provides = r#""permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}]"#;
+        let first = format!(r#"{{"id": "example-store", "name": "Store", "version": "1.0.0", {provides}}}"#);
+        let (d, pkg) = package("store-taken", &first);
+        installed(&d, &pkg).unwrap();
+        let second = format!(r#"{{"id": "other-store", "name": "Other", "version": "1.0.0", {provides}}}"#);
+        let (d2, pkg2) = package("store-taken-2", &second);
+        assert_eq!(installed(&d, &pkg2).unwrap_err().to_string(), STORE_TAKEN);
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn a_store_plugin_updates_over_itself() {
+        let json = r#"{"id": "example-store", "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"], "provides": [{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}]}"#;
+        let (d, pkg) = package("store-update", json);
+        installed(&d, &pkg).unwrap();
+        assert!(installed(&d, &pkg).is_ok());
         let _ = std::fs::remove_dir_all(&d);
     }
 

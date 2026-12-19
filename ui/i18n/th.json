@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "ปลั๊กอินนั้นไม่อยู่ในรายการปลั๊กอินแล้ว",
  "Couldn't get that plugin. Try again in a minute.": "รับปลั๊กอินนั้นไม่ได้ ลองอีกครั้งในอีกสักนาที",
  "The plugin list changed. Look at it again.": "รายการปลั๊กอินเปลี่ยนไปแล้ว ลองดูอีกครั้ง",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "ปลั๊กอินนี้ระบุระบบที่ตัวเปิดเกมไม่รู้จัก ใช้ windows, linux หรือ macos โดยเติม -x86_64 หรือ -aarch64 หากใช้ได้กับโปรเซสเซอร์แบบเดียว"
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "ปลั๊กอินนี้ระบุระบบที่ตัวเปิดเกมไม่รู้จัก ใช้ windows, linux หรือ macos โดยเติม -x86_64 หรือ -aarch64 หากใช้ได้กับโปรเซสเซอร์แบบเดียว",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "ชื่อร้านม็อดของปลั๊กอินต้องเป็นตัวพิมพ์เล็ก ตัวเลข และขีดกลาง 3 ถึง 40 ตัว",
+ "Its mod store's page has to be a file inside the plugin.": "หน้าร้านม็อดของปลั๊กอินต้องเป็นไฟล์ที่อยู่ในปลั๊กอิน",
+ "Only RecompLauncher's own plugin can add that mod store.": "มีเพียงปลั๊กอินของ RecompLauncher เองเท่านั้นที่เพิ่มร้านม็อดนี้ได้",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "ร้านม็อดต้องเชื่อมต่ออินเทอร์เน็ต: ต้องมีสิทธิ์ network และเว็บไซต์ที่ใช้",
+ "Another plugin already adds that mod store. Uninstall it first.": "มีปลั๊กอินอื่นเพิ่มร้านม็อดนี้อยู่แล้ว ถอนการติดตั้งปลั๊กอินนั้นก่อน"
 }

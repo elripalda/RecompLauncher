@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "Plugin itu sudah tidak ada di daftar plugin.",
  "Couldn't get that plugin. Try again in a minute.": "Tidak bisa mendapatkan plugin itu. Coba lagi semenit lagi.",
  "The plugin list changed. Look at it again.": "Daftar plugin berubah. Lihat lagi daftarnya.",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Plugin ini menyebut sistem yang tidak dikenal launcher. Gunakan windows, linux, atau macos, dengan -x86_64 atau -aarch64 untuk satu jenis prosesor."
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Plugin ini menyebut sistem yang tidak dikenal launcher. Gunakan windows, linux, atau macos, dengan -x86_64 atau -aarch64 untuk satu jenis prosesor.",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "Nama toko mod-nya harus terdiri dari 3 sampai 40 huruf kecil, angka, dan tanda hubung.",
+ "Its mod store's page has to be a file inside the plugin.": "Halaman toko mod-nya harus berupa file di dalam plugin.",
+ "Only RecompLauncher's own plugin can add that mod store.": "Hanya plugin milik RecompLauncher sendiri yang bisa menambahkan toko mod itu.",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "Toko mod harus terhubung ke internet: perlu izin network dan situs yang digunakannya.",
+ "Another plugin already adds that mod store. Uninstall it first.": "Plugin lain sudah menambahkan toko mod itu. Copot dulu plugin tersebut."
 }

@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "該外掛程式已不在外掛程式清單中。",
  "Couldn't get that plugin. Try again in a minute.": "無法取得該外掛程式。請一分鐘後再試。",
  "The plugin list changed. Look at it again.": "外掛程式清單已變更。請重新查看。",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了啟動器不認得的系統。請使用 windows、linux 或 macos，僅限一種處理器時加上 -x86_64 或 -aarch64。"
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "它指定了啟動器不認得的系統。請使用 windows、linux 或 macos，僅限一種處理器時加上 -x86_64 或 -aarch64。",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "其模組商店的名稱必須由 3 到 40 個小寫字母、數字和連字號組成。",
+ "Its mod store's page has to be a file inside the plugin.": "其模組商店的頁面必須是外掛內的檔案。",
+ "Only RecompLauncher's own plugin can add that mod store.": "只有 RecompLauncher 自己的外掛可以新增該模組商店。",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "模組商店必須連上網際網路：它需要 network 權限以及它使用的網站。",
+ "Another plugin already adds that mod store. Uninstall it first.": "另一個外掛已經新增了該模組商店。請先解除安裝它。"
 }

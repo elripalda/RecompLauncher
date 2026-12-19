@@ -4233,5 +4233,10 @@
  "That plugin isn't in the plugin list anymore.": "Quel plugin non è più nell'elenco dei plugin.",
  "Couldn't get that plugin. Try again in a minute.": "Impossibile ottenere quel plugin. Riprova tra un minuto.",
  "The plugin list changed. Look at it again.": "L'elenco dei plugin è cambiato. Guardalo di nuovo.",
- "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Indica un sistema che il launcher non conosce. Usa windows, linux o macos, con -x86_64 o -aarch64 per un solo processore."
+ "It names a system the launcher doesn't know. Use windows, linux or macos, with -x86_64 or -aarch64 for one processor.": "Indica un sistema che il launcher non conosce. Usa windows, linux o macos, con -x86_64 o -aarch64 per un solo processore.",
+ "Its mod store's name has to be 3 to 40 lowercase letters, numbers and dashes.": "Il nome del suo negozio di mod deve avere da 3 a 40 lettere minuscole, numeri e trattini.",
+ "Its mod store's page has to be a file inside the plugin.": "La pagina del suo negozio di mod deve essere un file dentro il plugin.",
+ "Only RecompLauncher's own plugin can add that mod store.": "Solo il plugin di RecompLauncher stesso può aggiungere quel negozio di mod.",
+ "A mod store has to connect to the internet: it needs the network permission and the sites it uses.": "Un negozio di mod deve collegarsi a internet: gli servono il permesso network e i siti che usa.",
+ "Another plugin already adds that mod store. Uninstall it first.": "Un altro plugin aggiunge già quel negozio di mod. Disinstallalo prima."
 }
