@@ -359,7 +359,7 @@ function listedLines(e) {
   return lines;
 }
 
-async function loadCatalog(fresh) {
+async function loadPlugList(fresh) {
   if (fresh) plugListing = true;
   try { S.plugCat = await invoke(fresh ? 'plugin_catalog_refresh' : 'plugin_catalog'); } catch (e) { /* the one kept stays */ }
   plugListing = false;
@@ -558,7 +558,7 @@ window.plugWho = whoLine;
 window.plugListedLines = listedLines;
 window.plugMoreLines = moreLines;
 window.plugBusyText = (id) => plugBusy[id] || '';
-window.plugLoadCatalog = loadCatalog;
+window.plugLoadCatalog = loadPlugList;
 
 // Opens or shuts one plugin's "What It Can Do" where it is, with no redraw.
 function plugCanToggle(el, id) {
@@ -628,11 +628,11 @@ document.addEventListener('click', async (e) => {
         plugTab = el.dataset.k;
         render(true);
         // Opened: the list is read again from the site, once each time.
-        if (plugTab === 'get') loadCatalog(true);
+        if (plugTab === 'get') loadPlugList(true);
         return;
       }
       case 'plug-kind': plugKind = el.dataset.k; return render(true);
-      case 'plug-relist': return loadCatalog(true);
+      case 'plug-relist': return loadPlugList(true);
       case 'plug-info': { const r = catRow(id); if (r) listedSheet(r, false); return; }
       case 'plug-get': return getListed(id, false);
       case 'plug-update': return getListed(id, true);
