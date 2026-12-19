@@ -1377,30 +1377,12 @@ function betterNote(a) {
   return `<div class="gp-note better" role="note"><b>${esc(t('A Better Version Is Out'))}</b><span dir="auto">${esc(pickWhy(g) || tf('{name} is the version of {game} most players should use now.', { name: recompName(to), game: g.name }))}</span>
     <div class="note-acts"><button type="button" class="btn sm main" data-act="better-go" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(tf('Switch to {name}', { name: recompName(to) }))}</button><button type="button" class="btn sm" data-act="better-off" data-id="${esc(a.id)}" data-to="${esc(to.id)}">${esc(t('Not Now'))}</button></div></div>`;
 }
-// Switching: the new version installs beside the old one; once it's in, the launcher offers to
-// uninstall the old one (the player says yes). What happens to saves is said before anything starts.
+// A Better Version Is Out: the same question as installing any other version of a game that's
+// installed (askSwitch, account.js), about the version whose page it's on.
 async function betterGo(from, to) {
-  const a = byId(from), b = byId(to), g = verGroup(a);
-  if (!a || !b || !g) return;
-  // Two versions of one game: with Show Game Names on, their shown names would read the same.
-  const old = recompName(a), name = recompName(b);
-  const saves = g.saves === 'same' ? t('Your saves work in it. With Share Saves Between Versions on, the launcher copies them over.')
-    : g.saves === 'no' ? tf('Saves from {old} don\'t work in {name}. They stay where they are, so keep {old} if you need them.', { old, name })
-      : tf('Saves from {old} may not work in {name}. They stay where they are either way.', { old, name });
-  const v = await ask(tf('Switch to {name}?', { name }), `<p>${esc(tf('{name} installs next to {old}. When it\'s in, the launcher asks whether to uninstall {old}.', { name, old }))}</p><p class="muted">${esc(saves)}</p>`,
-    [{ label: tf('Install {name}', { name }), icon: 'down', v: 'go', main: true }, { label: t('Cancel'), icon: 'chevL', v: null }]);
-  if (v !== 'go') return;
-  await saveUi({ switch_from: Object.assign({}, (S.settings.ui || {}).switch_from || {}, { [to]: from }) }, true);
-  return startInstall(to);
-}
-// The new version is in: offered to take out the old one.
-async function betterDone(to) {
-  const from = (((S.settings.ui || {}).switch_from) || {})[to];
-  if (!from) return;
-  const rest = Object.assign({}, (S.settings.ui || {}).switch_from || {});
-  delete rest[to];
-  await saveUi({ switch_from: rest }, true);
-  if (S.library[from] && S.library[to] && !S.running.has(from)) confirmUninstall(from);
+  if (!byId(from) || !byId(to)) return;
+  if (!(await askSwitch(to, from))) return;
+  return startInstall(to, undefined, undefined, false, true);
 }
 async function moveListing(from, to) {
   if (S.running.has(from) || S.jobs[from]) return toast(t('Close the game and wait for its downloads first.'), true);
@@ -8776,27 +8758,35 @@ function confirmUninstall(id) {
     if (!x) return;
     const del = !!($('#u-del', s) || {}).checked, keep = !!($('#u-keep', s) || {}).checked;
     s.remove();
-    if (S.uninstalling.has(id)) return;
-    S.uninstalling.add(id);
-    render(true);
-    let r = {};
-    try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (err) { S.uninstalling.delete(id); await refreshState(); render(true); return fail(err); }
-    S.uninstalling.delete(id);
-    if (window.usageUninstall) window.usageUninstall(id);
-    await keepOut(id);
-    delete S.updates[id]; await refreshState(); render(true);
-    // Some files couldn't go (still in use by something): say where they are.
-    if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
-    else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
-    else if (del && r.kept && r.copy_stuck) toast(tf('{name} is uninstalled, but its folder stayed: your copy of the game is inside it and couldn\'t be moved out. It\'s in {path}.', { name: g.name, path: r.path }), true);
-    else toast(tf('{name} is uninstalled.', { name: g.name }));
-    // The player's own files that were inside its folder: said apart, whatever else happened.
-    if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
-    if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+    await uninstallNow(id, del, keep);
   });
   s.addEventListener('keydown', (e) => { if (e.key === 'Escape') s.remove(); });
   // A link that opened it stays its only question while it's up (linkBusy).
   return s;
+}
+// Uninstalls a game and says how it went: the desktop's Uninstall, and switching completely to
+// another version (finishSwitch). del: its folder goes; keep: a copy of its saves is made first.
+// -> the core's answer, or null when nothing was uninstalled (the error is said already).
+async function uninstallNow(id, del, keep) {
+  const g = S.library[id];
+  if (!g || S.uninstalling.has(id)) return null;
+  S.uninstalling.add(id);
+  render(true);
+  let r = {};
+  try { r = (await invoke('uninstall', { id, deleteFiles: del, keepSaves: keep })) || {}; } catch (err) { S.uninstalling.delete(id); await refreshState(); render(true); fail(err); return null; }
+  S.uninstalling.delete(id);
+  if (window.usageUninstall) window.usageUninstall(id);
+  await keepOut(id);
+  delete S.updates[id]; await refreshState(); render(true);
+  // Some files couldn't go (still in use by something): say where they are.
+  if (r.left) toast(tf('{name} is uninstalled, but a few of its files are still in use and stayed in {path}. Close whatever is using them (or restart), then delete that folder.', { name: g.name, path: r.path }), true);
+  else if (del && r.kept && r.saves_stuck) toast(tf('{name} is uninstalled, but its folder stayed: a copy of its saves couldn\'t be made first. It\'s in {path}.', { name: g.name, path: r.path }), true);
+  else if (del && r.kept && r.copy_stuck) toast(tf('{name} is uninstalled, but its folder stayed: your copy of the game is inside it and couldn\'t be moved out. It\'s in {path}.', { name: g.name, path: r.path }), true);
+  else toast(tf('{name} is uninstalled.', { name: g.name }));
+  // The player's own files that were inside its folder: said apart, whatever else happened.
+  if (r.kept_copy) toast(tf('Your copy of the game was inside its folder, so it\'s kept in {path}.', { path: r.kept_copy }));
+  if (r.saves_kept) toast(t('A copy of its saves is kept. Install it again and put them back from its Saves tab.'));
+  return r;
 }
 
 
@@ -8950,7 +8940,8 @@ async function packInstalled(id, name, games, open) {
   if (setupOpen()) toast(tf('{name} is installed. Set it up from its page.', { name: byId(from)?.name || name }));
   else setupModal(from);
 }
-async function startInstall(id, dir, tag, anyway) {
+// asked: A Better Version Is Out asked whether to switch already.
+async function startInstall(id, dir, tag, anyway, asked) {
   // A game of a recomp that carries several: the recomp installs (once), whichever game it's from.
   const from = subOf(id) ? id : '';
   id = parentId(id);
@@ -8961,6 +8952,9 @@ async function startInstall(id, dir, tag, anyway) {
     if (!(await confirmPack(id, pack))) return;
     (S.packFrom = S.packFrom || {})[id] = from;
   }
+  // Another version of this game is installed: switch to this one completely, or keep both. Asked
+  // once, before where it goes, for a chosen release too. An update (it's installed) never asks.
+  if (dir === undefined && !S.library[id] && !anyway && !asked && !(await askSwitch(id))) return;
   // The update on offer (no version given, or that one): asked and said about as an update.
   const updating = !!(S.library[id] && S.updates[id] && (!tag || tag === S.updates[id]));
   // An update of a recomp with several games: all of them get it.
@@ -12315,8 +12309,6 @@ onInstall(({ payload: p }) => {
       S.updInfo = {};
       // A paused update was for the version this download replaced.
       if (S.held) delete S.held[id];
-      // Switched to a better version: once it's in, the old one is offered for uninstall.
-      if ((((S.settings.ui || {}).switch_from) || {})[id]) read.then(() => betterDone(id));
       // A game the launcher sets up: straight on to its copy, unless it already has one. Asked when
       // it's time to open it: the player may have opened another setup while this waited.
       const busy = setupOpen;
@@ -12650,7 +12642,8 @@ T.event.listen('unpacked', async ({ payload }) => {
   render(true);
   if (window.tvRefresh && document.body.classList.contains('tv-on')) window.tvRefresh();
 });
-// A shortcut asked to play a game whose project added setup options: its page, then Play asks.
+// A shortcut asked to play a game whose project added setup options, or whose switch from another
+// version waits for its first start: its page, then Play (which asks, or switches).
 function newOptsFromShortcut(id) {
   invoke('take_options_asked').catch(() => {});
   if (document.body.classList.contains('tv-on') && window.tvGoto) window.tvGoto('game', id);

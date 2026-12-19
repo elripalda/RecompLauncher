@@ -2976,22 +2976,82 @@ fn followed_news(cat: &Value, l: &mut Library, new_ids: &[String], first_time: b
 
 // ---------- shortcuts and Steam ----------
 
-#[tauri::command]
-async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) -> Res<String> {
-    let g = installed_or_game(&st, &id)?;
+/// What a game's shortcut is made of: its name, icon, and the program it starts straight away
+/// (None: through the launcher).
+struct ShortcutParts {
+    name: String,
+    icon: Option<PathBuf>,
+    direct: Option<(PathBuf, Vec<String>)>,
+}
+
+async fn shortcut_parts(st: &App, id: &str) -> Res<ShortcutParts> {
+    let g = installed_or_game(st, id)?;
     // The player's icon (Customize) or the list's, else the game's program.
-    let icon = game_art(&st, &id, &g).await.icon;
-    let name = shown_name(&st, &id, &g).await;
+    let icon = game_art(st, id, &g).await.icon;
+    let name = shown_name(st, id, &g).await;
     // Straight to the game unless the player asked for shortcuts through the launcher (Settings),
     // or the game can only be started by the launcher for now.
     let direct_on = !st.lib.lock().unwrap().settings.ui.get("shortcut_launcher").and_then(Value::as_bool).unwrap_or(false);
     // One game of several always goes through the launcher (it picks the game, and counts its time).
-    let direct = if direct_on && game_of(&st, &id).is_none() { direct_start(&st, &id, &g) } else { None };
-    let made = shortcuts::desktop_shortcut(&id, &name, icon.as_deref(), direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice())), menu.unwrap_or(false))?;
+    let direct = if direct_on && game_of(st, id).is_none() { direct_start(st, id, &g) } else { None };
+    Ok(ShortcutParts { name, icon, direct })
+}
+
+fn make_shortcut(id: &str, p: &ShortcutParts, menu: bool, menu_too: bool) -> Result<Vec<shortcuts::Made>, Error> {
+    let direct = p.direct.as_ref().map(|(e, a)| (e.as_path(), a.as_slice()));
+    shortcuts::desktop_shortcut(id, &p.name, p.icon.as_deref(), direct, menu, menu_too)
+}
+
+#[tauri::command]
+async fn desktop_shortcut(st: State<'_, App>, id: String, menu: Option<bool>) -> Res<String> {
+    let parts = shortcut_parts(&st, &id).await?;
+    let made = make_shortcut(&id, &parts, menu.unwrap_or(false), true)?;
     // Kept, so uninstalling takes it away again (and only it).
     st.lib.lock().unwrap().note_shortcuts(&id, &made);
     st.save();
     Ok(made.first().map(|m| m.file.to_string_lossy().into_owned()).unwrap_or_default())
+}
+
+/// Switching completely to another version of a game: the shortcuts the launcher made for the
+/// old one (desktop, app menu) become the new one's, in the same places. Only the ones it made:
+/// the records #692 keeps. The new ones are made before the old ones go (shortcuts::move_made).
+/// -> how many the new one has now.
+#[tauri::command]
+async fn move_shortcuts(st: State<'_, App>, from: String, to: String) -> Res<usize> {
+    let old = st.lib.lock().unwrap().shortcuts_to_move(&from).ok_or_else(|| Error::Msg(GAMES_SHORTCUTS_STAY.into()))?;
+    if old.is_empty() {
+        return Ok(0);
+    }
+    let parts = shortcut_parts(&st, &to).await?;
+    let to2 = to.clone();
+    // Shortcut folders can be slow (a synced desktop): not on the async workers.
+    let moved = tokio::task::spawn_blocking(move || shortcuts::move_made(&old, |menu| make_shortcut(&to2, &parts, menu, false)))
+        .await
+        .map_err(|e| Error::Msg(e.to_string()))??;
+    let all_gone = st.lib.lock().unwrap().note_moved_shortcuts(&from, &to, &moved.new, &moved.left);
+    st.save();
+    trail::note(format!("Shortcuts: {} of {from}'s moved to {to}, {} left", moved.new.len(), moved.left.len()));
+    // An old one still there would point at a version that's gone if its uninstall can't delete
+    // it either: the old version stays, and the next start tries the ones left again.
+    if !all_gone {
+        return Err(Error::Msg(format!("SHORTCUTS_LEFT|{OLD_SHORTCUTS_STAY}")));
+    }
+    Ok(moved.new.len())
+}
+
+const GAMES_SHORTCUTS_STAY: &str = "The launcher made shortcuts for its games, and those can't move to another version.";
+const OLD_SHORTCUTS_STAY: &str = "Some of the old version's shortcuts couldn't be deleted.";
+
+/// Switching completely: the play time of the version switched from (kept when it was
+/// uninstalled) counts for the new one, as Move to It keeps it for a replaced listing.
+#[tauri::command]
+fn take_play_time(st: State<'_, App>, from: String, to: String) -> Res<()> {
+    let moved = st.lib.lock().unwrap().take_play_history(&from, &to);
+    if moved {
+        st.save();
+        trail::note(format!("Play time of {from} now counts for {to}"));
+    }
+    Ok(())
 }
 
 /// A game leaves the Library: so do the shortcuts the launcher made for it (and for its games),
@@ -12344,15 +12404,25 @@ fn open_url(app: AppHandle, url: String) -> Res<()> {
 }
 
 /// A shortcut asking to play a game whose project added setup options since its setup: the window
-/// opens on the game with the question (turn it on, or Not now and play as it is) instead.
+/// opens on the game with the question (turn it on, or Not now and play as it is) instead. The
+/// same for its first start after the player chose to switch completely to it: the switch (saves,
+/// shortcuts, the old version uninstalled) is Play's, in the window.
 pub(crate) fn options_first(app: &AppHandle, id: &str) -> bool {
-    if new_prepare_options(&app.state::<App>(), id).is_empty() {
+    let st = app.state::<App>();
+    let switch = switch_waits(&st.lib.lock().unwrap().settings.ui, id);
+    if !switch && new_prepare_options(&st, id).is_empty() {
         return false;
     }
     *OPTIONS_ASKED.lock().unwrap() = Some(id.to_string());
     show_main(app);
     let _ = app.emit("options-new", id.to_string());
     true
+}
+
+/// The player chose to switch completely to `id` when it was installed, and it hasn't started
+/// since (the window's switch_completely: {new id: old id}).
+fn switch_waits(ui: &Value, id: &str) -> bool {
+    ui.get("switch_completely").and_then(|s| s.get(id)).and_then(Value::as_str).is_some_and(|from| !from.is_empty())
 }
 
 /// The game a shortcut wanted to play while it had new options, for a window that opened after the
@@ -13538,7 +13608,7 @@ pub fn run() {
             take_options_asked,
             get_state, get_catalog, pc_list, get_releases, net_state, check_updates, launcher_update, install, cancel, uninstall, play, stop, set_exe, forget_program, set_setup_mode, open_folder, open_setup_log,
             save_settings, set_start_at_login, list_monitors, prepare_tv_mode, leave_tv_mode, open_url, libraries, move_game, game_sizes, game_size, backups, backup_now, restore_backup, pc_check, set_ui_scale, update_retry, install_jobs, ge_proton_install, proton_now, repo_readme, install_vcredist, scan_roms, rom_matches, copy_files,
-            desktop_shortcut, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
+            desktop_shortcut, move_shortcuts, take_play_time, refresh_shortcut_art, open_app_control, fs_paste, portable_info, make_portable, add_to_steam, launcher_to_steam, steam_sync::steam_sync_now, steam_sync::steam_sync_state, steam_sync::steam_remove_all, recent_log, screenshots, open_shots, overlay_action, overlay_state, is_handheld, skip_backup, set_cover, art::art_source, art::backdrop_pick, art::art_open, art::art_save, art::art_search, art::art_for, launchbox::launchbox_find, launchbox::launchbox_search, launchbox::launchbox_pictures, all_screenshots, delete_screenshot,
             copy_screenshot, show_screenshot, screenshots_set_root, controllers, pads_window_off, pad_right_stick, prefetch_images, versions, build_check, news, game_info, mods_state, mods_online,
             mod_install, mod_remove, mods_updates, open_mods, send_report, beta_feedback, logs_zip::export_logs, game_programs, start_with_programs, game_root, update_launcher, resume_game, game_setup, set_game_copy, free_up_space, set_update_copy, set_game_setting, set_game_slider, set_game_binding, reset_game_bindings, usage::report_preview, usage::my_reports, usage::report_reply, usage::review_delete,
             recomp_games, adopt::move_listing, update_info, set_proxy, umu_repair, dlss_fetch, dlss_set, dlss_state, dlss_remove, cloud::library_pull, cloud::library_push, cloud::playtime_push, cloud::playtime_pull, cloud::playtime_reset, cloud::spons_mine, cloud::spons_seen, cloud::home_layout, cloud::announce, cloud::ultra_supporters, cloud::saves_open_backups, game_action, setup_copy, setup_cancel, setup_status, setup_begin, setup_end, setup_window_copy, setup_input_set, setup_key_remove, setup_inputs_run, game_support, set_game_options,
@@ -13548,7 +13618,7 @@ pub fn run() {
             convert_copy,
             convert_cancel, looks_info, set_look, look_picture, ui_data,
             reset_settings, tray::tray_words, tray::quit_launcher, ach::ach_access, ach::ach_status, ach::ach_apply, ach::ach_profile, prof::prof_card, prof::prof_board, prof::prof_places, prof::prof_locker, prof::prof_change, prof::prof_picture, prof::prof_report, ach::ach_games, ach::ach_board, ach::ach_game_web, ach::ach_report, ach::ach_tracker_get, ach::ach_game, ach::ach_send_now, ach::ach_set_disc, ach::ach_set_folder, ach::ach_sound, ach::ach_log, ach::ach_peek, ach::ach_rule, ach::ach_reset, ach::ach_reset_game, ach::ach_test_toast, ach::ach_toast_take, ach::ach_toast_done, cloud::account_start, cloud::account_poll, cloud::account_cancel, cloud::account_state, cloud::account_signout,
-            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
+            cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, mods_all, gb_mod, gb_install
         ])
         .build(tauri::generate_context!())
@@ -13639,6 +13709,24 @@ mod second_launch_tests {
         assert!(kept_for_later(false, &launch("b")));
         assert_eq!(handled(), vec![launch("b")]);
         assert!(handled().is_empty());
+    }
+}
+
+#[cfg(test)]
+mod switch_waits_tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_start_waits_for_the_window_when_a_switch_is_waiting() {
+        let ui = json!({ "switch_completely": { "longshot": "hookshot" } });
+        assert!(switch_waits(&ui, "longshot"));
+    }
+
+    #[test]
+    fn a_shortcut_start_with_no_switch_waiting_plays_as_before() {
+        assert!(!switch_waits(&json!({}), "longshot"));
+        assert!(!switch_waits(&json!({ "switch_completely": {} }), "longshot"));
+        assert!(!switch_waits(&json!({ "switch_completely": { "other": "hookshot" } }), "longshot"));
     }
 }
 

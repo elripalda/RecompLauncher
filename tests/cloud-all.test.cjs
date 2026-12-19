@@ -138,3 +138,11 @@ test('a release\'s saves changing reads them again on its games that share them'
   assert.deepEqual(Object.keys(S.saves).sort(), ['other', 'pack--two']);
   assert.deepEqual(loaded, ['pack--one']);
 });
+
+test('Play says when the cloud save could not be checked', async () => {
+  const S = { library: { g: { name: 'Game', cloud: true } }, account: { signedIn: true }, settings: { ui: {} } };
+  const context = { S, invoke: async () => ({ action: 'offline' }), toast() {}, savesChanged() {}, subOf: () => null, fail: assert.fail, t: String, tf: String };
+  context.cloudOn = runInNewContext(cloudOnSrc + '\ncloudOn', context);
+  const play = runInNewContext(playSrc + '\nbeforeCloudPlay', context);
+  assert.equal(await play('g'), 'unknown');
+});

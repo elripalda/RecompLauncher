@@ -41,9 +41,11 @@ pub struct Made {
 /// A shortcut on the desktop that plays the game. `icon` is the game's program, for its icon.
 /// With `direct`, the shortcut starts that program itself (with those arguments), the way a front
 /// end like RetroBat or Playnite expects; without it, it goes through the launcher (`--play`).
-/// `menu`: in the app menu only (the Start menu on Windows), not on the desktop.
+/// `menu`: in the app menu only (the Start menu on Windows), not on the desktop. `menu_too`: one
+/// on the desktop goes in the app menu as well on Linux (the Add to Desktop button); moving
+/// shortcuts makes each place on its own, so one the player took away isn't made again.
 /// -> every file it made, the one to show the player first.
-pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Option<(&Path, &[String])>, menu: bool) -> Result<Vec<Made>, Error> {
+pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Option<(&Path, &[String])>, menu: bool, menu_too: bool) -> Result<Vec<Made>, Error> {
     let desk = if menu && cfg!(windows) {
         dirs::data_dir().map(|d| d.join(r"Microsoft\Windows\Start Menu\Programs")).ok_or_else(|| Error::Msg("Couldn't find your Start menu folder.".into()))?
     } else {
@@ -97,6 +99,7 @@ pub fn desktop_shortcut(id: &str, name: &str, icon: Option<&Path>, direct: Optio
         // As a Flatpak, data_dir() is the sandbox's own: the PC's menu reads the real one.
         let apps = if crate::flatpak::sandboxed() { dirs::home_dir().map(|h| h.join(".local/share")) } else { dirs::data_dir() }.map(|d| d.join("applications"));
         let mut in_menu = None;
+        let apps = apps.filter(|_| menu || menu_too);
         if let Some(apps) = &apps {
             let entry = apps.join(&file_name);
             if fs::create_dir_all(apps).is_ok() && fs::write(&entry, &body).is_ok() {
@@ -131,6 +134,71 @@ pub fn remove_made(made: &[Made], files_stay: bool) -> usize {
         }
     }
     gone
+}
+
+/// Moves the launcher's shortcuts for one version of a game to another, in the same places:
+/// `make(menu)` makes the other version's shortcut on the desktop (false) or in the app menu
+/// (true). Only shortcuts the launcher made and that still start what it put in them count: one
+/// the player deleted isn't made again, and one written over by someone else is left alone. The
+/// new ones are made, and found on disk, before any old one goes, so a failure leaves the player
+/// the shortcuts they had: an old one a new one was written over (the same name) is put back as
+/// it was, and the new ones go. Once all are made, an old one a new one was written over stays as
+/// the new one.
+pub fn move_made(old: &[Made], mut make: impl FnMut(bool) -> Result<Vec<Made>, Error>) -> Result<Moved, Error> {
+    let old: Vec<&Made> = old.iter().filter(|m| still_ours(m)).collect();
+    let mut places: Vec<bool> = old.iter().map(|m| m.menu).collect();
+    places.sort();
+    places.dedup();
+    let before: Vec<(PathBuf, Vec<u8>)> = old.iter().filter_map(|m| Some((m.file.clone(), fs::read(&m.file).ok()?))).collect();
+    let mut new: Vec<Made> = vec![];
+    let made = make_each(&places, &mut make, &mut new);
+    let missing = new.iter().any(|m| !m.file.is_file());
+    let made = made.and_then(|()| if missing { Err(Error::Msg(NOT_MADE.into())) } else { Ok(()) });
+    if let Err(e) = made {
+        undo_made(&new, &before);
+        return Err(e);
+    }
+    let gone: Vec<&Made> = old.into_iter().filter(|m| !new.iter().any(|n| same_file(&n.file, &m.file))).collect();
+    // One that's still there (a file another program holds open) stays recorded under the old
+    // version, so uninstalling it tries again.
+    let left = gone.into_iter().filter(|m| fs::remove_file(&m.file).is_err()).cloned().collect();
+    Ok(Moved { new, left })
+}
+
+const NOT_MADE: &str = "The new shortcuts didn't show up, so the old ones stay.";
+
+/// What move_made did: the new version's shortcuts, and the old version's it couldn't delete.
+pub struct Moved {
+    pub new: Vec<Made>,
+    pub left: Vec<Made>,
+}
+
+/// Makes the shortcuts in each place, each file once, adding them to `new` as they're made, so a
+/// failure part way still knows the ones already made.
+fn make_each(places: &[bool], make: &mut impl FnMut(bool) -> Result<Vec<Made>, Error>, new: &mut Vec<Made>) -> Result<(), Error> {
+    for &menu in places {
+        for m in make(menu)? {
+            if !new.iter().any(|n| same_file(&n.file, &m.file)) {
+                new.push(m);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Moving shortcuts failed: the new ones go, and the old ones they were written over are put
+/// back as they were (`before`), so the old version's shortcuts start it again.
+fn undo_made(new: &[Made], before: &[(PathBuf, Vec<u8>)]) {
+    for m in new {
+        if !before.iter().any(|(file, _)| same_file(file, &m.file)) {
+            let _ = fs::remove_file(&m.file);
+        }
+    }
+    for (file, bytes) in before {
+        if fs::read(file).ok().as_ref() != Some(bytes) {
+            let _ = fs::write(file, bytes);
+        }
+    }
 }
 
 /// The shortcut at `m.file` still starts the program the launcher put in it.
@@ -1008,6 +1076,171 @@ mod tests {
         let direct = write_for_test(&d.join("Hookshot"), &d.join("Hookshot/hookshot"), true);
         assert_eq!(remove_made(std::slice::from_ref(&direct), false), 1);
         assert!(!direct.file.exists());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    // The launcher's shortcut at `stem`, in the app menu when `menu`.
+    fn ours_at(d: &Path, stem: &str, menu: bool) -> Made {
+        let mut m = write_for_test(&d.join(stem), &d.join("recomplauncher"), false);
+        m.menu = menu;
+        m
+    }
+
+    #[test]
+    fn moving_shortcuts_makes_the_new_ones_before_the_old_ones_go() {
+        let d = shortcut_dir("move");
+        let old = vec![ours_at(&d, "Hookshot", false), ours_at(&d, "Hookshot menu", true)];
+        let mut asked = vec![];
+        let new = move_made(&old, |menu| {
+            // Both old ones are still there while each new one is made.
+            assert!(old.iter().all(|m| m.file.is_file()));
+            asked.push(menu);
+            Ok(vec![ours_at(&d, if menu { "Longshot menu" } else { "Longshot" }, menu)])
+        })
+        .unwrap()
+        .new;
+        assert_eq!(asked, [false, true]);
+        assert_eq!(new.len(), 2);
+        assert!(new.iter().all(|m| m.file.is_file()));
+        assert!(old.iter().all(|m| !m.file.exists()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn moving_shortcuts_keeps_the_old_ones_when_a_new_one_cant_be_made() {
+        let d = shortcut_dir("move-fails");
+        let old = vec![ours_at(&d, "Hookshot", false)];
+        let r = move_made(&old, |_| Err(Error::Msg("Couldn't find your desktop folder.".into())));
+        assert!(r.is_err());
+        assert!(old[0].file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn moving_shortcuts_keeps_the_old_ones_when_a_new_one_isnt_on_disk() {
+        let d = shortcut_dir("move-missing");
+        let old = vec![ours_at(&d, "Hookshot", false)];
+        let ghost = Made { file: d.join("Longshot.desktop"), menu: false, target: d.join("recomplauncher"), direct: false };
+        let r = move_made(&old, |_| Ok(vec![ghost.clone()]));
+        assert!(r.is_err());
+        assert!(old[0].file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_move_puts_back_the_old_shortcut_a_new_one_was_written_over() {
+        // Same name on the desktop; then the app menu one can't be made.
+        let d = shortcut_dir("move-undo");
+        let old = vec![ours_at(&d, "Ocarina of Time", false), ours_at(&d, "Ocarina of Time menu", true)];
+        let was = fs::read(&old[0].file).unwrap();
+        let r = move_made(&old, |menu| {
+            if menu {
+                return Err(Error::Msg("Couldn't add it to your app menu.".into()));
+            }
+            Ok(vec![write_for_test(&d.join("Ocarina of Time"), &d.join("longshot"), false)])
+        });
+        assert!(r.is_err());
+        assert_eq!(fs::read(&old[0].file).unwrap(), was);
+        assert!(still_ours(&old[0]));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_failed_move_takes_away_the_new_shortcuts_it_made() {
+        let d = shortcut_dir("move-undo-new");
+        let old = vec![ours_at(&d, "Hookshot", false), ours_at(&d, "Hookshot menu", true)];
+        let first = d.join("Longshot");
+        let r = move_made(&old, |menu| {
+            if menu {
+                return Err(Error::Msg("Couldn't add it to your app menu.".into()));
+            }
+            Ok(vec![ours_at(&d, "Longshot", false)])
+        });
+        assert!(r.is_err());
+        assert!(!first.with_extension(if cfg!(windows) { "lnk" } else { "desktop" }).exists());
+        assert!(old.iter().all(|m| m.file.is_file()));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_old_shortcut_that_cant_be_deleted_is_left_with_the_old_version() {
+        let d = shortcut_dir("move-stuck");
+        let held = d.join("held");
+        fs::create_dir_all(&held).unwrap();
+        let old = vec![ours_at(&held, "Hookshot", false)];
+        let lock = Held::on(&old[0].file);
+        let r = move_made(&old, |_| Ok(vec![ours_at(&d, "Longshot", false)]));
+        drop(lock);
+        let moved = r.unwrap();
+        assert_eq!(moved.new.len(), 1);
+        assert_eq!(moved.left, old);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// A file that can't be deleted while this is kept: open without letting it be deleted on
+    /// Windows (which deletes read-only files), in a read-only folder elsewhere.
+    struct Held {
+        #[cfg(windows)]
+        _open: fs::File,
+        #[cfg(not(windows))]
+        dir: PathBuf,
+    }
+
+    impl Held {
+        fn on(file: &Path) -> Held {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                // FILE_SHARE_READ only: others can read it, not delete it.
+                let open = fs::OpenOptions::new().read(true).share_mode(1).open(file).unwrap();
+                Held { _open: open }
+            }
+            #[cfg(not(windows))]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let dir = file.parent().unwrap().to_path_buf();
+                fs::set_permissions(&dir, fs::Permissions::from_mode(0o555)).unwrap();
+                Held { dir }
+            }
+        }
+    }
+
+    #[cfg(not(windows))]
+    impl Drop for Held {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.dir, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    #[test]
+    fn a_new_shortcut_with_the_old_ones_name_stays() {
+        // Show Game Names on: both versions' shortcuts are called after the game.
+        let d = shortcut_dir("move-same");
+        let old = vec![ours_at(&d, "Ocarina of Time", false)];
+        let new = move_made(&old, |_| Ok(vec![ours_at(&d, "Ocarina of Time", false)])).unwrap().new;
+        assert_eq!(new.len(), 1);
+        assert!(new[0].file.is_file());
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn moving_shortcuts_leaves_out_one_the_launcher_didnt_make() {
+        let d = shortcut_dir("move-not-ours");
+        let ours = ours_at(&d, "Hookshot", false);
+        // The player deleted the menu one, and someone else wrote over the place of another.
+        let deleted = Made { file: d.join("Hookshot menu.desktop"), menu: true, target: d.join("recomplauncher"), direct: false };
+        let mut replaced = ours_at(&d, "Hookshot copy", false);
+        write_for_test(&d.join("Hookshot copy"), &d.join("Other/other"), false);
+        replaced.menu = true;
+        let mut asked = vec![];
+        move_made(&[ours, deleted, replaced.clone()], |menu| {
+            asked.push(menu);
+            Ok(vec![ours_at(&d, "Longshot", menu)])
+        })
+        .unwrap();
+        assert_eq!(asked, [false]);
+        assert!(replaced.file.is_file());
         let _ = fs::remove_dir_all(&d);
     }
 
