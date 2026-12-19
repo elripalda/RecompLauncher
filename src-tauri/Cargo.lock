@@ -4776,6 +4776,8 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-single-instance",
+ "tauri-runtime",
+ "tauri-runtime-wry",
  "thiserror 1.0.69",
  "tokio",
  "unrar",

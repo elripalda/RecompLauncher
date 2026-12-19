@@ -85,6 +85,8 @@ sdl3-sys = { version = "=0.7.2", default-features = false, features = ["build-fr
 dwarfs-enc = { version = "0.1", default-features = false, features = ["zstd"] }
 
 [target.'cfg(windows)'.dependencies]
+tauri-runtime = { version = "2", default-features = false }
+tauri-runtime-wry = { version = "2", default-features = false }
 # On Windows SDL is built without the C runtime (as SDL's own releases are): its CMake would
 # otherwise pick the DLL runtime, mixing it with the static one release builds use.
 sdl3-sys = { version = "=0.7.2", default-features = false, features = ["no-sdl-libc"] }

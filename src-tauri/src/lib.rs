@@ -94,6 +94,8 @@ pub mod saves;
 pub mod setup_temp;
 pub mod shortcuts;
 pub mod steam_sync;
+#[cfg(windows)]
+mod start_window;
 pub mod swap;
 pub mod trail;
 #[cfg(desktop)]
@@ -13145,6 +13147,11 @@ pub fn run() {
     }
     // Keep what the session's bursts leave in the allocator's arenas from staying (on Linux).
     sysenv::tune_allocator();
+    let context = tauri::generate_context!();
+    #[cfg(windows)]
+    let mut context = context;
+    #[cfg(windows)]
+    let icon_window = start_window::for_icon_launch(&mut context.config_mut().app.windows, std::env::args_os().len() == 1);
     let builder = tauri::Builder::default().plugin(page_os());
     // Test control only: keep errors from the page's first scripts (test_control/early.js).
     let builder = match test_control::early_plugin() {
@@ -13254,7 +13261,7 @@ pub fn run() {
             let st = ctx.app_handle().state::<App>();
             plugins::serve(&st.dir, req.uri().path())
         })
-        .setup(|app| {
+        .setup(move |app| {
             // Asked to close, and none was running: nothing to do.
             if std::env::args().any(|a| a == "--quit") {
                 std::process::exit(0);
@@ -13269,6 +13276,10 @@ pub fn run() {
                 portable_remap(&dir);
             }
             trail::start(&dir);
+            #[cfg(windows)]
+            if let Some(config) = icon_window {
+                start_window::open(app.handle(), &config)?;
+            }
             // Linux: before anything gives the main loop a turn, so the window's page never sees
             // WebKitGTK's own controller reading (see webkit_pads).
             #[cfg(target_os = "linux")]
@@ -13712,7 +13723,7 @@ pub fn run() {
             cloud::saves_check, saves_pull_pack, cloud::saves_pick, cloud::saves_play_without_cloud, cloud::saves_cloud, cloud::saves_cloud_follow_all, download_history, report_counts, play_reports, want_count, cloud::saves_info, cloud::saves_status, cloud::saves_peek, cloud::saves_upload_now, cloud::cloud_retry, cloud::saves_overview, cloud::saves_backup, cloud::saves_restore, cloud::saves_cloud_delete, cloud::saves_share, cloud::saves_switch, cloud::saves_set_place, cloud::saves_set_override, cloud::saves_add_place, cloud::saves_remove_place, cloud::saves_open, saves_set_root, saves_open_root, missing_files, missing_made, dll_check, dll_aside, gpu_choice, prefer_fast_gpu, copy_check, wine_tools, deck_scores, shown_scores, team_notes, trending, ig_info, ig_view, usage::pc_specs, system_requirements, install_room, usage::recomp_request,
             adopt::adopt_scan, adopt::migrate_scan, adopt::migrate_pick, adopt::adopt_pick, adopt::adopt_add, adopt::adopt_check, adopt::set_project, usage::usage_hello, usage::usage_event, usage::data_ids, usage::reset_ids, ping::usage_open, ping::usage_mode, usage::run_report, cloud::inbox, cloud::inbox_done, cloud::betas, cloud::beta_join, cloud::beta_leave, launcher_notes, scan_info, devtools::dev_add, devtools::add_any, devtools::dev_check, devtools::dev_starter, fs_places, fs_list, fs_extract, gb_mods, mods_all, gb_mod, gb_install
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("RecompLauncher couldn't start")
         .run(|app, ev| {
             match ev {
