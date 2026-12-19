@@ -462,14 +462,14 @@ pub(crate) fn offered(dir: &Path) -> Vec<String> {
     load(dir).offered
 }
 
-/// A default plugin that was already installed here counts as offered, and keeps its on or off.
-/// Not written: it's offered again on the next read, and counted then.
 /// A plugin with a saved entry, so one the launcher knows is installed. Files with no entry are
 /// what a failed save left behind: they don't count.
 pub(crate) fn has_entry(dir: &Path, id: &str) -> bool {
     load(dir).plugins.contains_key(id)
 }
 
+/// A default plugin that was already installed here counts as offered, and keeps its on or off.
+/// Not written: it's offered again on the next read, and counted then.
 pub(crate) fn mark_offered(dir: &Path, id: &str) {
     let _ = change(dir, |s| {
         if !s.offered.iter().any(|x| x == id) {
