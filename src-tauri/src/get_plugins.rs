@@ -9,7 +9,7 @@
 //! installed plugins keep working. How the site
 //! makes the list: docs/backend/58-launcher-plugins.md in the site's repository.
 
-use crate::plugins::{self, Expected, Manifest};
+use crate::plugins::{self, Expected, Manifest, Why};
 use crate::{App, Error, Res};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -289,7 +289,7 @@ async fn refresh(http: &reqwest::Client, dir: &Path, player: bool) -> Result<Lis
 /// A zip from the list, checked against the list (size and SHA-256) before it's opened, then
 /// against its own signature, then installed. A failed check goes in the log; the player hears
 /// only that it couldn't be had.
-fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &str, offer: bool) -> Res<Manifest> {
+fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &str, why: Why) -> Res<Manifest> {
     let sha = hex::encode(Sha256::digest(zip));
     let checked = if zip.len() as u64 != e.size || sha != e.sha256.to_ascii_lowercase() {
         Err("the download isn't the file the list names".to_string())
@@ -306,7 +306,7 @@ fn install_zip_with(dir: &Path, keys: &[Vec<u8>], e: &Listed, zip: &[u8], sig: &
     let file = dir.join("plugins").join(format!(".{}.{}-{n}.download.zip", e.id, std::process::id()));
     std::fs::create_dir_all(dir.join("plugins"))?;
     std::fs::write(&file, zip)?;
-    let want = Expected { id: &e.id, version: &e.version, permissions: &e.permissions, sites: &e.sites, offer };
+    let want = Expected { id: &e.id, version: &e.version, permissions: &e.permissions, sites: &e.sites, why };
     let got = plugins::install_listed(dir, &file, &want);
     let _ = std::fs::remove_file(&file);
     got
@@ -329,10 +329,9 @@ fn missed_install(err: Error) -> Missed {
     Missed { retry: matches!(err, Error::Io(_)), err }
 }
 
-/// Downloads a plugin from the list and installs it. A new one starts on (unlike one from a file:
-/// Get Plugins showed what it can do first); an update keeps its on or off. `offer`: a default
-/// plugin, also recorded as offered.
-async fn get(http: &reqwest::Client, dir: &Path, list: &List, e: &Listed, player: bool, offer: bool) -> Result<Manifest, Missed> {
+/// Downloads a plugin from the list and installs it. A new one starts on (Get Plugins showed what
+/// it can do first); an update keeps its on or off. `why` says which it is (see install_listed).
+async fn get(http: &reqwest::Client, dir: &Path, list: &List, e: &Listed, player: bool, why: Why) -> Result<Manifest, Missed> {
     let files = files_url();
     let usable = plugins::good_id(&e.id) && !e.version.is_empty() && is_hex(&e.sha256, 64) && e.size > 0 && e.size <= MAX_ZIP;
     let ours = e.url.starts_with(&files) && e.sig_url.starts_with(&files);
@@ -359,7 +358,7 @@ async fn get(http: &reqwest::Client, dir: &Path, list: &List, e: &Listed, player
     if expired(list, chrono::Utc::now()) {
         return Err(Missed { retry: true, err: Error::Msg(LIST_OLD.into()) });
     }
-    install_zip_with(dir, &built_in_keys(), e, &zip, &sig, offer).map_err(missed_install)
+    install_zip_with(dir, &built_in_keys(), e, &zip, &sig, why).map_err(missed_install)
 }
 
 /// The default plugins to offer now: marked default, never offered here, with a download, made
@@ -395,6 +394,7 @@ fn after_read(dir: &Path, list: &List, now: chrono::DateTime<chrono::Utc>) -> (V
 pub(crate) async fn in_background(app: &AppHandle) {
     let _one = BUSY.lock().await;
     let st = app.state::<App>();
+    let before = kept(&st.dir).map(|l| l.seq);
     let list = match refresh(&st.http, &st.dir, false).await {
         Ok(list) => list,
         Err(why) => {
@@ -404,8 +404,10 @@ pub(crate) async fn in_background(app: &AppHandle) {
         }
     };
     let (off, offer) = after_read(&st.dir, &list, chrono::Utc::now());
-    // Said at once, not after the downloads below: a plugin turned off leaves the window now.
-    if !off.is_empty() {
+    // Said at once, not after the downloads below: a plugin turned off leaves the window now, and a
+    // new list may have an update for its dots.
+    let new_list = before != Some(list.seq);
+    if !off.is_empty() || new_list {
         let _ = app.emit("plugins-changed", ());
     }
     let mut added = vec![];
@@ -415,7 +417,7 @@ pub(crate) async fn in_background(app: &AppHandle) {
             plugins::mark_offered(&st.dir, &e.id);
             continue;
         }
-        match get(&st.http, &st.dir, &list, e, false, true).await {
+        match get(&st.http, &st.dir, &list, e, false, Why::Offer).await {
             Ok(m) => added.push(m.name),
             Err(missed) if !missed.retry => note_bad_file(&e.id, list.seq),
             // One that didn't come, or couldn't be put in place, is offered again next time.
@@ -432,14 +434,16 @@ pub(crate) async fn in_background(app: &AppHandle) {
 
 /// One row of Get Plugins: the list's entry, and how it stands here.
 fn row(dir: &Path, e: &Listed) -> Value {
-    let have = plugins::manifest(dir, &e.id);
+    // Installed means a saved entry: files a failed save left behind don't count, so Install stays
+    // there to try again.
+    let have = plugins::manifest(dir, &e.id).filter(|_| plugins::has_entry(dir, &e.id));
     let installed = have.as_ref().map(|m| m.version.clone());
     let update = have.as_ref().is_some_and(|m| !e.version.is_empty() && crate::version_key(&e.version) > crate::version_key(&m.version));
     // What an update asks for that the installed version doesn't: the player is asked again.
     let more_permissions: Vec<&String> = have.as_ref().map(|m| e.permissions.iter().filter(|p| !m.permissions.contains(p)).collect()).unwrap_or_default();
     let more_sites: Vec<&String> = have.as_ref().map(|m| e.sites.iter().filter(|s| !m.sites.contains(s)).collect()).unwrap_or_default();
     let needs = needs_newer(&e.min_launcher, env!("CARGO_PKG_VERSION"));
-    json!({"plugin": e, "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
+    json!({"plugin": e, "kind": plugins::listed_kind(&e.provides), "ours": plugins::ours(&e.id), "installed": installed, "update": update, "needs_newer": needs, "more": {"permissions": more_permissions, "sites": more_sites}})
 }
 
 /// Get Plugins: the list kept, without the plugins that aren't made for this system. `state` is
@@ -479,15 +483,17 @@ pub async fn plugin_catalog_refresh(app: AppHandle, st: State<'_, App>) -> Res<V
 /// Installs or updates a plugin from the list, on the player's press. The window has already shown
 /// what it asks for (and asked again for what an update adds), for `version`: a list read since
 /// then may name another version, which the player hasn't seen, so that one isn't installed.
+/// `update`: the player pressed Update, so a plugin uninstalled during the download isn't put back.
 #[tauri::command]
-pub async fn plugin_get(st: State<'_, App>, id: String, version: String) -> Res<Manifest> {
+pub async fn plugin_get(st: State<'_, App>, id: String, version: String, update: Option<bool>) -> Res<Manifest> {
+    let why = if update.unwrap_or(false) { Why::Update } else { Why::Install };
     let _one = BUSY.lock().await;
     let list = kept_with(&st.dir, &built_in_keys()).ok_or_else(|| Error::Msg(NO_LIST.into()))?;
     if expired(&list, chrono::Utc::now()) {
         return Err(Error::Msg(LIST_OLD.into()));
     }
     let e = entry_for(&list, &id, &version)?;
-    get(&st.http, &st.dir, &list, e, true, false).await.map_err(|missed| missed.err)
+    get(&st.http, &st.dir, &list, e, true, why).await.map_err(|missed| missed.err)
 }
 
 /// The list's entry for the plugin the player pressed, when it's still the version they were shown
@@ -685,10 +691,31 @@ mod tests {
     }
 
     #[test]
+    fn files_left_by_a_failed_save_arent_shown_as_installed() {
+        let (d, k) = (tmp("row-left-files"), signer());
+        let (zip, e) = zip_and_entry("1.0.0");
+        // plugins.json as a folder: it can't be written.
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let _ = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install);
+        assert!(plugins::manifest(&d, "example-tools").is_some());
+        assert_eq!(row(&d, &e)["installed"], Value::Null);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_saved_as_installed_is_shown_as_installed() {
+        let (d, k) = (tmp("row-installed"), signer());
+        let (zip, e) = zip_and_entry("1.0.0");
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
+        assert_eq!(row(&d, &e)["installed"], "1.0.0");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn a_zip_the_list_names_installs() {
         let (d, k) = (tmp("zip-ok"), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false).unwrap();
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
         assert_eq!(plugins::manifest(&d, "example-tools").unwrap().version, "1.0.0");
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -698,7 +725,7 @@ mod tests {
         let (d, k) = (tmp("zip-other"), signer());
         let (zip, mut e) = zip_and_entry("1.0.0");
         e.sha256 = "0".repeat(64);
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install);
         assert_eq!(got.unwrap_err().to_string(), COULDNT_GET);
         assert!(plugins::manifest(&d, "example-tools").is_none());
         let _ = std::fs::remove_dir_all(&d);
@@ -707,7 +734,7 @@ mod tests {
     fn zip_signed_as(kind: &str) -> Res<Manifest> {
         let (d, k) = (tmp(&format!("zip-kind-{kind}")), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, kind, &zip), false);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, kind, &zip), Why::Install);
         let _ = std::fs::remove_dir_all(&d);
         got
     }
@@ -741,7 +768,7 @@ mod tests {
     fn a_zip_holding_another_version_than_the_list_says_is_refused() {
         let (d, k) = (tmp("zip-version"), signer());
         let (zip, e) = zip_and_entry("1.0.1");
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install);
         assert_eq!(got.unwrap_err().to_string(), plugins::LIST_MISMATCH);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -798,7 +825,7 @@ mod tests {
     fn an_expired_list_still_turns_off_a_version_it_pulled() {
         let (d, k) = (tmp("expired-pulls"), signer());
         let (zip, e) = zip_and_entry("1.0.0");
-        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), false).unwrap();
+        install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Install).unwrap();
         let list: List = serde_json::from_value(json!({"format": 1, "seq": 2, "expires": "2026-01-01T00:00:00Z", "plugins": [{"id": "example-tools", "pulled": [{"version": "1.0.0", "reason": "It deletes saves."}]}]})).unwrap();
         assert_eq!(after_read_ids(&d, &list).0, vec!["example-tools"]);
         let _ = std::fs::remove_dir_all(&d);
@@ -839,7 +866,7 @@ mod tests {
         let d = tmp("no-download");
         let e = Listed { id: "example-tools".into(), version: "1.0.0".into(), ..Default::default() };
         let list = List::default();
-        let got = tokio::runtime::Runtime::new().unwrap().block_on(get(&reqwest::Client::new(), &d, &list, &e, false, false));
+        let got = tokio::runtime::Runtime::new().unwrap().block_on(get(&reqwest::Client::new(), &d, &list, &e, false, Why::Install));
         assert!(!got.err().unwrap().retry);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -851,7 +878,7 @@ mod tests {
         let (d, k) = (tmp("local-trouble"), signer());
         std::fs::write(d.join("plugins"), b"").unwrap();
         let (zip, e) = zip_and_entry("1.0.0");
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), true);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Offer);
         assert!(missed_install(got.unwrap_err()).retry);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -861,7 +888,7 @@ mod tests {
         let (d, k) = (tmp("check-fails"), signer());
         let (zip, mut e) = zip_and_entry("1.0.0");
         e.sha256 = "0".repeat(64);
-        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), true);
+        let got = install_zip_with(&d, &keys_of(&k), &e, &zip, &sign(&k, "plugin", &zip), Why::Offer);
         assert!(!missed_install(got.unwrap_err()).retry);
         let _ = std::fs::remove_dir_all(&d);
     }

@@ -1750,5 +1750,6 @@
  "You have every plugin on the list.": "Vous avez toutes les extensions de la liste.",
  "{name} is installed.": "{name} est installée.",
  "{site} and its subdomains": "{site} et ses sous-domaines",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Toutes les extensions sont désactivées en ce moment. Réactivez-les dans Paramètres > Extensions sur le bureau."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Toutes les extensions sont désactivées en ce moment. Réactivez-les dans Paramètres > Extensions sur le bureau.",
+ "That plugin was uninstalled, so it wasn't updated.": "Cette extension a été désinstallée, elle n'a donc pas été mise à jour."
 }

@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "你已擁有清單中的所有外掛程式。",
  "{name} is installed.": "{name} 已安裝。",
  "{site} and its subdomains": "{site} 及其子網域",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "現在所有外掛程式都已關閉。請在桌面模式的「設定 > 外掛程式」中重新開啟。"
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "現在所有外掛程式都已關閉。請在桌面模式的「設定 > 外掛程式」中重新開啟。",
+ "That plugin was uninstalled, so it wasn't updated.": "該外掛程式已被解除安裝，因此沒有更新。"
 }

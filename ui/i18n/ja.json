@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "一覧のプラグインはすべて入っています。",
  "{name} is installed.": "{name} をインストールしました。",
  "{site} and its subdomains": "{site} とそのサブドメイン",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "いまはすべてのプラグインがオフです。デスクトップの「設定 > プラグイン」で再びオンにできます。"
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "いまはすべてのプラグインがオフです。デスクトップの「設定 > プラグイン」で再びオンにできます。",
+ "That plugin was uninstalled, so it wasn't updated.": "そのプラグインはアンインストールされたため、アップデートされませんでした。"
 }

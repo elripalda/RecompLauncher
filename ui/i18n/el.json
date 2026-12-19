@@ -4016,5 +4016,6 @@
  "You have every plugin on the list.": "Έχεις κάθε πρόσθετο της λίστας.",
  "{name} is installed.": "Το {name} εγκαταστάθηκε.",
  "{site} and its subdomains": "{site} και οι υποτομείς του",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Όλα τα πρόσθετα είναι τώρα απενεργοποιημένα. Ενεργοποίησέ τα ξανά από τις Ρυθμίσεις > Πρόσθετα στην επιφάνεια εργασίας."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Όλα τα πρόσθετα είναι τώρα απενεργοποιημένα. Ενεργοποίησέ τα ξανά από τις Ρυθμίσεις > Πρόσθετα στην επιφάνεια εργασίας.",
+ "That plugin was uninstalled, so it wasn't updated.": "Αυτό το πρόσθετο απεγκαταστάθηκε, οπότε δεν ενημερώθηκε."
 }

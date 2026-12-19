@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "목록의 플러그인을 모두 가지고 있습니다.",
  "{name} is installed.": "{name}을(를) 설치했습니다.",
  "{site} and its subdomains": "{site} 및 하위 도메인",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "지금은 모든 플러그인이 꺼져 있습니다. 데스크톱의 설정 > 플러그인에서 다시 켜세요."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "지금은 모든 플러그인이 꺼져 있습니다. 데스크톱의 설정 > 플러그인에서 다시 켜세요.",
+ "That plugin was uninstalled, so it wasn't updated.": "그 플러그인은 제거되어 업데이트되지 않았습니다."
 }

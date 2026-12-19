@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "คุณมีปลั๊กอินครบทุกตัวในรายการแล้ว",
  "{name} is installed.": "ติดตั้ง {name} แล้ว",
  "{site} and its subdomains": "{site} และโดเมนย่อย",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป"
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป",
+ "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต"
 }

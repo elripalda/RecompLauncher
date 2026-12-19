@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "Kamu sudah punya semua plugin di daftar.",
  "{name} is installed.": "{name} sudah terpasang.",
  "{site} and its subdomains": "{site} dan subdomainnya",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Semua plugin sedang mati sekarang. Nyalakan lagi di Pengaturan > Plugin pada mode desktop."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Semua plugin sedang mati sekarang. Nyalakan lagi di Pengaturan > Plugin pada mode desktop.",
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin itu sudah dicopot, jadi tidak diperbarui."
 }

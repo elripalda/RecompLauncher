@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "Je hebt elke plug-in van de lijst.",
  "{name} is installed.": "{name} is geïnstalleerd.",
  "{site} and its subdomains": "{site} en de subdomeinen ervan",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Alle plug-ins staan nu uit. Zet ze weer aan via Instellingen > Plug-ins op het bureaublad."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Alle plug-ins staan nu uit. Zet ze weer aan via Instellingen > Plug-ins op het bureaublad.",
+ "That plugin was uninstalled, so it wasn't updated.": "Die plug-in is verwijderd, dus hij is niet bijgewerkt."
 }

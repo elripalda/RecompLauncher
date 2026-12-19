@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "У вас есть все плагины из списка.",
  "{name} is installed.": "Плагин {name} установлен.",
  "{site} and its subdomains": "{site} и его поддомены",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Сейчас все плагины выключены. Включите их снова в разделе «Настройки > Плагины» на рабочем столе."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Сейчас все плагины выключены. Включите их снова в разделе «Настройки > Плагины» на рабочем столе.",
+ "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён."
 }

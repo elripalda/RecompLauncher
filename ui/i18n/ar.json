@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "لديك كل الإضافات في القائمة.",
  "{name} is installed.": "تم تثبيت {name}.",
  "{site} and its subdomains": "{site} ونطاقاته الفرعية",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "كل الإضافات متوقفة الآن. أعد تشغيلها من الإعدادات > الإضافات في وضع سطح المكتب."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "كل الإضافات متوقفة الآن. أعد تشغيلها من الإعدادات > الإضافات في وضع سطح المكتب.",
+ "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث."
 }

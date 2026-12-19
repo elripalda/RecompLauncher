@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "Hai tutti i plugin della lista.",
  "{name} is installed.": "{name} è installato.",
  "{site} and its subdomains": "{site} e i suoi sottodomini",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop.",
+ "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato."
 }

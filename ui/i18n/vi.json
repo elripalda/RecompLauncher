@@ -4267,5 +4267,6 @@
  "You have every plugin on the list.": "Bạn đã có mọi plugin trong danh sách.",
  "{name} is installed.": "Đã cài đặt {name}.",
  "{site} and its subdomains": "{site} và các tên miền con",
- "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Hiện mọi plugin đều đang tắt. Hãy bật lại trong Cài đặt > Plugin ở chế độ máy tính."
+ "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Hiện mọi plugin đều đang tắt. Hãy bật lại trong Cài đặt > Plugin ở chế độ máy tính.",
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin đó đã bị gỡ cài đặt nên không được cập nhật."
 }
