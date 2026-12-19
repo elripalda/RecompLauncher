@@ -47,6 +47,7 @@ my-plugin.rlplugin
 | `game_tab` | `{ "title": "Notes", "entry": "game.html" }`: a tab on every installed game's page showing that page, with `#game=<id>` on its address. Needs `library.read`. |
 | `settings` | `true` adds a Settings button for it in Settings → Plugins. It opens your page and sends a `settings` event. Needs a `page`. |
 | `min_launcher` | The oldest RecompLauncher version the plugin works with, like `"0.95.0-beta.3"`. An older launcher won't install it and asks the player to update first. |
+| `platforms` | The systems it runs on: `windows`, `linux` or `macos`, each with `-x86_64` or `-aarch64` when only one processor will do, like `["windows", "macos-aarch64"]`. Leave it out when it runs everywhere. On any other system it can't be installed, Get Plugins doesn't show it, and Settings shows "Not for this system" if it's there anyway. |
 
 The launcher keeps `plugin.json` exactly as you wrote it. A field this launcher doesn't know yet is left alone, so it's still there for a newer launcher that reads it.
 
@@ -125,6 +126,16 @@ zip -r ../my-plugin.rlplugin .
 On Windows, select the files, then right-click → Send to → Compressed (zipped) folder, and rename the `.zip` to `.rlplugin`.
 
 A plugin can be up to 64 MB unpacked.
+
+## Get Plugins
+
+Settings → Plugins → Get Plugins lists RecompLauncher's own plugins, the ones in [`plugins/`](../plugins) on the main branch. recomplauncher.com builds each into a zip when its version goes up, Ruben signs the zips and the list, and the launcher installs only what a signed list names, after checking each zip's size, SHA-256 and signature. A plugin from Get Plugins can't be installed from a file, and the sites it lists are allowed when it's installed (Get Plugins showed them first).
+
+- **Pulled versions.** `plugins/pulled.json` takes a version back with a reason. A launcher that has it turns it off once and shows the reason; the player can turn it on again.
+- **Default plugins.** `plugins/default.json` lists plugins every launcher installs and turns on once, the first time a signed list marks them. A player who turns one off or removes it keeps it that way. Default is only for RecompLauncher's own plugins, never outside ones, and the list is empty until one of ours needs it. Once plugins from outside the team are listed, the list will mark which are the team's (from where they come from in the repository, never from a `plugin.json` author), and `default` will count only on those.
+- **Expiry.** A list is good for 30 days, and a new one is signed before then. If a list runs out anyway, installed plugins keep working; only Get Plugins and updates wait for a new one.
+
+See [`plugins/README.md`](../plugins/README.md) for the files in that folder.
 
 ## Testing
 

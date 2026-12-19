@@ -31,6 +31,9 @@ webpki-roots = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "fs", "io-util", "sync", "time", "process", "net"] }
 futures-util = "0.3"
 sha2 = "0.10"
+# Ed25519 for the signed plugin list and plugin zips (get_plugins.rs). Already built in for reqwest's
+# TLS; this only lets the launcher call it.
+ring = "0.17"
 aes = "0.8"
 lzxd = "0.2"
 hex = "0.4"

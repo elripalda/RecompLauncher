@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "A mudança de {old} para {name} espera até os dados guardados na nuvem de {name} serem verificados, para não perder dados dele de outro PC. Abre {name} outra vez quando for possível aceder aos dados guardados na nuvem.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Ainda não foi possível desinstalar {old}, por isso a mudança termina da próxima vez que iniciares {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "O launcher criou atalhos para os jogos dele, e esses não podem passar para outra versão.",
- "Some of the old version's shortcuts couldn't be deleted.": "Não foi possível eliminar alguns atalhos da versão antiga."
+ "Some of the old version's shortcuts couldn't be deleted.": "Não foi possível eliminar alguns atalhos da versão antiga.",
+ "This plugin isn't made for this system.": "Este plugin não foi feito para este sistema.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Este plugin só se obtém em Obter plugins, nas Definições → Plugins.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "O ficheiro do plugin não corresponde à lista de plugins, por isso não foi instalado.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "A lista de plugins ainda não chegou. Verifica a ligação e tenta novamente.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "A lista de plugins está desatualizada, por isso nada é instalado nem atualizado a partir dela até sair uma nova.",
+ "That plugin isn't in the plugin list anymore.": "Esse plugin já não está na lista de plugins.",
+ "Couldn't get that plugin. Try again in a minute.": "Não foi possível obter esse plugin. Tenta novamente daqui a um minuto."
 }

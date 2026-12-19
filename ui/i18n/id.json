@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Peralihan dari {old} ke {name} menunggu sampai simpanan cloud {name} diperiksa, agar simpanannya dari PC lain tidak terlewat. Mulai {name} lagi saat simpanan cloud bisa dijangkau.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} belum bisa dicopot, jadi peralihan selesai saat kamu memulai {name} berikutnya.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "Launcher membuat pintasan untuk game-gamenya, dan pintasan itu tidak bisa dipindahkan ke versi lain.",
- "Some of the old version's shortcuts couldn't be deleted.": "Beberapa pintasan versi lama tidak bisa dihapus."
+ "Some of the old version's shortcuts couldn't be deleted.": "Beberapa pintasan versi lama tidak bisa dihapus.",
+ "This plugin isn't made for this system.": "Plugin ini tidak dibuat untuk sistem ini.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Plugin ini hanya bisa didapat dari Dapatkan Plugin di Pengaturan → Plugin.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "File plugin tidak cocok dengan daftar plugin, jadi tidak dipasang.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "Daftar plugin belum datang. Periksa koneksimu dan coba lagi.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Daftar plugin sudah kedaluwarsa, jadi tidak ada yang dipasang atau diperbarui darinya sampai ada yang baru.",
+ "That plugin isn't in the plugin list anymore.": "Plugin itu sudah tidak ada di daftar plugin.",
+ "Couldn't get that plugin. Try again in a minute.": "Tidak bisa mendapatkan plugin itu. Coba lagi semenit lagi."
 }

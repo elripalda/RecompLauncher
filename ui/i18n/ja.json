@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "{old} から {name} への切り替えは、別の PC からの {name} のセーブを見逃さないよう、{name} のクラウドセーブを確認できるまで待ちます。クラウドセーブに接続できるようになったら、もう一度 {name} を起動してください。",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} はまだアンインストールできなかったため、次に {name} を起動したときに切り替えを完了します。",
  "The launcher made shortcuts for its games, and those can't move to another version.": "ランチャーがこのゲームの各タイトル用にショートカットを作成しているため、それらは別のバージョンに移せません。",
- "Some of the old version's shortcuts couldn't be deleted.": "古いバージョンのショートカットの一部を削除できませんでした。"
+ "Some of the old version's shortcuts couldn't be deleted.": "古いバージョンのショートカットの一部を削除できませんでした。",
+ "This plugin isn't made for this system.": "このプラグインはこのシステム向けではありません。",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "このプラグインは「設定」→「プラグイン」の「プラグインを入手」からのみ入手できます。",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "プラグインのファイルがプラグイン一覧と一致しないため、インストールしませんでした。",
+ "The plugin list hasn't come yet. Check your connection and try again.": "プラグイン一覧がまだ届いていません。接続を確認して、もう一度お試しください。",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "プラグイン一覧の期限が切れているため、新しい一覧が出るまで、ここからのインストールや更新はできません。",
+ "That plugin isn't in the plugin list anymore.": "そのプラグインはもうプラグイン一覧にありません。",
+ "Couldn't get that plugin. Try again in a minute.": "そのプラグインを入手できませんでした。1 分ほどしてからもう一度お試しください。"
 }

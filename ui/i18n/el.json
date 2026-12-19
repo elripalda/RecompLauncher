@@ -3973,5 +3973,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Η μετάβαση από το {old} στο {name} περιμένει μέχρι να ελεγχθεί η αποθήκευση του {name} στο cloud, ώστε να μη χαθεί μια αποθήκευσή του από άλλο PC. Ξεκίνα ξανά το {name} όταν υπάρχει πρόσβαση στις αποθηκεύσεις στο cloud.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Το {old} δεν μπόρεσε να απεγκατασταθεί ακόμα, οπότε η μετάβαση ολοκληρώνεται την επόμενη φορά που θα ξεκινήσεις το {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "Ο launcher έφτιαξε συντομεύσεις για τα παιχνίδια του, και αυτές δεν μπορούν να μεταφερθούν σε άλλη έκδοση.",
- "Some of the old version's shortcuts couldn't be deleted.": "Ορισμένες συντομεύσεις της παλιάς έκδοσης δεν μπόρεσαν να διαγραφούν."
+ "Some of the old version's shortcuts couldn't be deleted.": "Ορισμένες συντομεύσεις της παλιάς έκδοσης δεν μπόρεσαν να διαγραφούν.",
+ "This plugin isn't made for this system.": "Αυτό το πρόσθετο δεν είναι φτιαγμένο για αυτό το σύστημα.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Αυτό το πρόσθετο το παίρνεις μόνο από τη Λήψη πρόσθετων, στις Ρυθμίσεις → Πρόσθετα.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "Το αρχείο του πρόσθετου δεν ταιριάζει με τη λίστα πρόσθετων, οπότε δεν εγκαταστάθηκε.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "Η λίστα πρόσθετων δεν έχει έρθει ακόμα. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Η λίστα πρόσθετων είναι παλιά, οπότε τίποτα δεν εγκαθίσταται ούτε ενημερώνεται από αυτήν μέχρι να βγει νέα.",
+ "That plugin isn't in the plugin list anymore.": "Αυτό το πρόσθετο δεν είναι πια στη λίστα πρόσθετων.",
+ "Couldn't get that plugin. Try again in a minute.": "Δεν ήταν δυνατή η λήψη αυτού του πρόσθετου. Δοκίμασε ξανά σε ένα λεπτό."
 }

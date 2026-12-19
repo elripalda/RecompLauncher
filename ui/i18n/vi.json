@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Việc chuyển từ {old} sang {name} sẽ chờ đến khi bản lưu trên đám mây của {name} được kiểm tra, để không bỏ lỡ bản lưu của nó từ PC khác. Hãy khởi động lại {name} khi có thể kết nối tới bản lưu trên đám mây.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "Chưa gỡ cài đặt được {old}, nên việc chuyển sẽ hoàn tất vào lần tới bạn khởi động {name}.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "Trình khởi chạy đã tạo lối tắt cho các trò chơi của nó, và các lối tắt đó không thể chuyển sang phiên bản khác.",
- "Some of the old version's shortcuts couldn't be deleted.": "Không thể xóa một số lối tắt của phiên bản cũ."
+ "Some of the old version's shortcuts couldn't be deleted.": "Không thể xóa một số lối tắt của phiên bản cũ.",
+ "This plugin isn't made for this system.": "Plugin này không dành cho hệ thống này.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Plugin này chỉ có thể lấy từ Tải plugin trong Cài đặt → Plugin.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "Tệp của plugin không khớp với danh sách plugin, nên chưa được cài đặt.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "Danh sách plugin chưa tải về. Hãy kiểm tra kết nối và thử lại.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Danh sách plugin đã cũ, nên sẽ không cài đặt hay cập nhật gì từ đó cho đến khi có danh sách mới.",
+ "That plugin isn't in the plugin list anymore.": "Plugin đó không còn trong danh sách plugin nữa.",
+ "Couldn't get that plugin. Try again in a minute.": "Không lấy được plugin đó. Hãy thử lại sau một phút."
 }

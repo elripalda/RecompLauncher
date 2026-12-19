@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "Der Wechsel von {old} zu {name} wartet, bis der Cloud-Spielstand von {name} geprüft ist, damit ein Spielstand davon von einem anderen PC nicht verloren geht. Starte {name} erneut, sobald die Cloud-Spielstände erreichbar sind.",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} konnte noch nicht deinstalliert werden, daher wird der Wechsel beim nächsten Start von {name} abgeschlossen.",
  "The launcher made shortcuts for its games, and those can't move to another version.": "Der Launcher hat Verknüpfungen für seine Spiele erstellt, und diese können nicht zu einer anderen Version wechseln.",
- "Some of the old version's shortcuts couldn't be deleted.": "Einige Verknüpfungen der alten Version konnten nicht gelöscht werden."
+ "Some of the old version's shortcuts couldn't be deleted.": "Einige Verknüpfungen der alten Version konnten nicht gelöscht werden.",
+ "This plugin isn't made for this system.": "Dieses Plugin ist nicht für dieses System gemacht.",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "Dieses Plugin gibt es nur über „Plugins holen“ unter Einstellungen → Plugins.",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "Die Datei des Plugins passt nicht zur Plugin-Liste, deshalb wurde es nicht installiert.",
+ "The plugin list hasn't come yet. Check your connection and try again.": "Die Plugin-Liste ist noch nicht da. Prüfe deine Verbindung und versuche es noch mal.",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "Die Plugin-Liste ist veraltet, deshalb wird nichts daraus installiert oder aktualisiert, bis eine neue erscheint.",
+ "That plugin isn't in the plugin list anymore.": "Dieses Plugin ist nicht mehr in der Plugin-Liste.",
+ "Couldn't get that plugin. Try again in a minute.": "Das Plugin konnte nicht geholt werden. Versuch es in einer Minute noch mal."
 }

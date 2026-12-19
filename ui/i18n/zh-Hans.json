@@ -4224,5 +4224,12 @@
  "Switching from {old} to {name} waits until {name}'s cloud save has been checked, so a save of it from another PC isn't missed. Start {name} again once cloud saves can be reached.": "从 {old} 切换到 {name} 会等到 {name} 的云存档检查完毕，以免错过来自其他电脑的 {name} 存档。能连上云存档时，请再次启动 {name}。",
  "{old} couldn't be uninstalled yet, so switching finishes the next time you start {name}.": "{old} 暂时无法卸载，因此会在你下次启动 {name} 时完成切换。",
  "The launcher made shortcuts for its games, and those can't move to another version.": "启动器为其中的游戏创建了快捷方式，这些快捷方式无法移到另一个版本。",
- "Some of the old version's shortcuts couldn't be deleted.": "旧版本的部分快捷方式无法删除。"
+ "Some of the old version's shortcuts couldn't be deleted.": "旧版本的部分快捷方式无法删除。",
+ "This plugin isn't made for this system.": "此插件不适用于此系统。",
+ "This plugin comes only from Get Plugins in Settings → Plugins.": "此插件只能从“设置 → 插件”中的“获取插件”获得。",
+ "The plugin's file doesn't match the plugin list, so it wasn't installed.": "插件文件与插件列表不符，因此未安装。",
+ "The plugin list hasn't come yet. Check your connection and try again.": "插件列表还没有下载下来。请检查网络连接后重试。",
+ "The plugin list is out of date, so nothing installs or updates from it until a new one is out.": "插件列表已过期，在新列表发布之前，不会从中安装或更新任何插件。",
+ "That plugin isn't in the plugin list anymore.": "该插件已不在插件列表中。",
+ "Couldn't get that plugin. Try again in a minute.": "无法获取该插件。请一分钟后再试。"
 }

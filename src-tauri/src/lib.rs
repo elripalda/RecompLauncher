@@ -35,6 +35,7 @@ pub mod gamefiles;
 pub mod games;
 pub mod flatpak;
 pub mod gamebanana;
+pub mod get_plugins;
 pub mod info;
 pub mod inputs;
 pub mod ingame;
@@ -2872,6 +2873,8 @@ pub(crate) async fn catalog_in_background(app: &AppHandle) {
             let _ = app.emit("catalog-fresh", ());
         }
     }
+    // The plugin list is read with the catalog, not on a timer of its own.
+    get_plugins::in_background(app).await;
 }
 
 /// After a fresh catalog: tell the player about new recomps for games they own.
@@ -13518,6 +13521,11 @@ pub fn run() {
             {
                 let h = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
+                    // The plugin list once at start too, so a new install gets the list (and its
+                    // default plugins) without waiting half an hour.
+                    if h.state::<App>().lib.lock().unwrap().settings.check_updates {
+                        get_plugins::in_background(&h).await;
+                    }
                     loop {
                         clock::wait(net::spread(CATALOG_CHECK_EVERY, 0.2)).await;
                         if !h.state::<App>().lib.lock().unwrap().settings.check_updates {
@@ -13665,6 +13673,9 @@ pub fn run() {
             plugins::plugin_inspect,
             plugins::plugin_install,
             plugins::plugin_list,
+            get_plugins::plugin_catalog,
+            get_plugins::plugin_catalog_refresh,
+            get_plugins::plugin_get,
             plugins::plugin_enable,
             plugins::plugin_all_off,
             plugins::plugin_uninstall,
