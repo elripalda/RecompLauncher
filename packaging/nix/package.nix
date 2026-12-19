@@ -30,6 +30,8 @@ rustPlatform.buildRustPackage {
       ../../.cargo
       ../../src-tauri
       ../../ui
+      # Our own plugins: the launcher reserves their ids at build time (build.rs).
+      ../../plugins
     ];
   };
 

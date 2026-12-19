@@ -1064,6 +1064,57 @@ mod tests {
         serde_json::from_value(json!({"id": "example-tools", "name": "Example Tools", "version": "1.0.0", "permissions": ["network"], "sites": ["Example.com", "*.cdn.example.com"], "page": {"entry": "index.html"}})).unwrap()
     }
 
+    /// The plugins kept in this repository (plugins/<id>/), which recomplauncher.com builds and signs.
+    /// The files beside them (default.json, pulled.json) are lists the site reads.
+    fn repo_plugins() -> Vec<PathBuf> {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins");
+        let mut all: Vec<PathBuf> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_dir()).collect();
+        all.sort();
+        all
+    }
+
+    fn repo_manifest(folder: &Path) -> Manifest {
+        serde_json::from_slice(&std::fs::read(folder.join("plugin.json")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn the_plugins_in_the_repo_pass_the_launchers_check() {
+        for folder in repo_plugins() {
+            let mut m = repo_manifest(&folder);
+            assert_eq!(check(&mut m), Ok(()), "{}", folder.display());
+        }
+    }
+
+    #[test]
+    fn each_plugin_in_the_repo_sits_in_a_folder_named_for_its_id() {
+        // The site refuses to build a plugin whose folder isn't its id.
+        for folder in repo_plugins() {
+            let m = repo_manifest(&folder);
+            assert_eq!(folder.file_name().unwrap().to_str(), Some(m.id.as_str()));
+        }
+    }
+
+    #[test]
+    fn default_json_names_only_plugins_in_the_repo() {
+        // The site marks these default in the list; an id with no folder would mark nothing.
+        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("../plugins/default.json");
+        let ids: Vec<String> = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+        for id in ids {
+            assert!(repo_plugins().iter().any(|f| f.ends_with(&id)), "{id}");
+        }
+    }
+
+    #[test]
+    fn the_files_each_plugin_in_the_repo_names_are_there() {
+        for folder in repo_plugins() {
+            let m = repo_manifest(&folder);
+            let named = [Some(m.icon.as_str()), m.page.as_ref().map(|p| p.entry.as_str())];
+            for f in named.into_iter().flatten().filter(|f| !f.is_empty()) {
+                assert!(folder.join(f).is_file(), "{} names {f}", folder.display());
+            }
+        }
+    }
+
     #[test]
     fn manifests_are_checked() {
         let mut a = m();
