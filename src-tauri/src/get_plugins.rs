@@ -409,7 +409,8 @@ pub(crate) async fn in_background(app: &AppHandle) {
     }
     let mut added = vec![];
     for e in &offer {
-        if plugins::manifest(&st.dir, &e.id).is_some() {
+        // Already installed: only noted. Files left by an install whose save failed are installed again.
+        if plugins::has_entry(&st.dir, &e.id) {
             plugins::mark_offered(&st.dir, &e.id);
             continue;
         }

@@ -282,21 +282,24 @@ pub fn check(m: &mut Manifest) -> Result<(), String> {
     Ok(())
 }
 
+const NOT_A_ZIP: &str = "That isn't a plugin file (it isn't a zip).";
+
 /// Reads a .rlplugin file: its manifest, where its files start inside it, and its plugin.json as
-/// written (what was checked and shown to the player).
-fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest, String, String), String> {
-    let f = std::fs::File::open(file).map_err(|e| format!("Couldn't open it: {e}"))?;
-    let mut z = zip::ZipArchive::new(f).map_err(|_| "That isn't a plugin file (it isn't a zip).".to_string())?;
+/// written (what was checked and shown to the player). A file that can't be read here (the disk, not
+/// the file) is an Io error, so a plugin from the list is tried again instead of counted as bad.
+fn open_package(file: &Path) -> Res<(zip::ZipArchive<std::fs::File>, Manifest, String, String)> {
+    let f = std::fs::File::open(file).map_err(|e| std::io::Error::new(e.kind(), format!("Couldn't open it: {e}")))?;
+    let mut z = zip::ZipArchive::new(f).map_err(|e| zip_err(e, Some(NOT_A_ZIP)))?;
     if z.len() > MAX_FILES {
-        return Err("It has too many files.".into());
+        return Err(Error::Msg("It has too many files.".into()));
     }
     let mut total = 0u64;
     let mut base: Option<String> = None;
     for i in 0..z.len() {
-        let e = z.by_index_raw(i).map_err(|e| e.to_string())?;
+        let e = z.by_index_raw(i).map_err(|e| zip_err(e, None))?;
         total += e.size();
         if e.enclosed_name().is_none() {
-            return Err("It has a file that points outside its folder.".into());
+            return Err(Error::Msg("It has a file that points outside its folder.".into()));
         }
         let n = e.name().to_string();
         if n.rsplit('/').next() == Some("plugin.json") {
@@ -307,22 +310,32 @@ fn open_package(file: &Path) -> Result<(zip::ZipArchive<std::fs::File>, Manifest
         }
     }
     if total > MAX_UNPACKED {
-        return Err("It's too big for a plugin (64 MB at most).".into());
+        return Err(Error::Msg("It's too big for a plugin (64 MB at most).".into()));
     }
-    let base = base.ok_or("There's no plugin.json in it.")?;
+    let base = base.ok_or_else(|| Error::Msg("There's no plugin.json in it.".into()))?;
     let mut raw = String::new();
     {
-        let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| e.to_string())?;
-        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| "Its plugin.json isn't text.".to_string())?;
+        let mut e = z.by_name(&format!("{base}plugin.json")).map_err(|e| zip_err(e, None))?;
+        std::io::Read::read_to_string(&mut e, &mut raw).map_err(|_| Error::Msg("Its plugin.json isn't text.".into()))?;
     }
-    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| format!("Its plugin.json can't be read: {e}"))?;
-    check(&mut m)?;
+    let mut m: Manifest = serde_json::from_str(&raw).map_err(|e| Error::Msg(format!("Its plugin.json can't be read: {e}")))?;
+    check(&mut m).map_err(Error::Msg)?;
     // A plugin made for a newer launcher may rely on what this one can't do yet.
     let needs = m.min_launcher.trim();
     if !needs.is_empty() && crate::version_key(needs) > crate::version_key(env!("CARGO_PKG_VERSION")) {
-        return Err("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into());
+        return Err(Error::Msg("It needs a newer version of RecompLauncher. Update the launcher, then install it again.".into()));
     }
     Ok((z, m, base, raw))
+}
+
+/// A zip read that failed on this PC's disk stays an Io error. A file cut short, or anything else
+/// wrong with the file itself, is `bad` (or the zip library's own words) for the player.
+fn zip_err(e: zip::result::ZipError, bad: Option<&str>) -> Error {
+    let msg = bad.map(str::to_string).unwrap_or_else(|| e.to_string());
+    match e {
+        zip::result::ZipError::Io(io) if io.kind() != std::io::ErrorKind::UnexpectedEof => Error::Io(io),
+        _ => Error::Msg(msg),
+    }
 }
 
 pub(crate) const FROM_LIST: &str = "This plugin comes only from Get Plugins in Settings → Plugins.";
@@ -330,7 +343,7 @@ pub(crate) const FROM_LIST: &str = "This plugin comes only from Get Plugins in S
 /// A plugin file, checked as for installing: not one that comes only from the signed list, and made
 /// for this system.
 fn open_file(dir: &Path, file: &Path) -> Res<Manifest> {
-    let (_, m, _, _) = open_package(file).map_err(Error::Msg)?;
+    let (_, m, _, _) = open_package(file)?;
     let list = crate::get_plugins::kept(dir);
     if from_list_only(&m.id, OURS, list.as_ref()) {
         return Err(Error::Msg(FROM_LIST.into()));
@@ -396,7 +409,7 @@ pub(crate) const LIST_MISMATCH: &str = "The plugin's file doesn't match the plug
 /// installed it, and "*.example.com" covers example.com and its subdomains, as the sheet said.
 /// Err when plugins.json couldn't be written, so nothing is reported done that wasn't saved.
 pub(crate) fn install_listed(dir: &Path, file: &Path, want: &Expected) -> Res<Manifest> {
-    let (_, m, _, _) = open_package(file).map_err(Error::Msg)?;
+    let (_, m, _, _) = open_package(file)?;
     let same = m.id == want.id && m.version == want.version && m.permissions == want.permissions && m.sites == want.sites;
     if !same {
         return Err(Error::Msg(LIST_MISMATCH.into()));
@@ -451,6 +464,12 @@ pub(crate) fn offered(dir: &Path) -> Vec<String> {
 
 /// A default plugin that was already installed here counts as offered, and keeps its on or off.
 /// Not written: it's offered again on the next read, and counted then.
+/// A plugin with a saved entry, so one the launcher knows is installed. Files with no entry are
+/// what a failed save left behind: they don't count.
+pub(crate) fn has_entry(dir: &Path, id: &str) -> bool {
+    load(dir).plugins.contains_key(id)
+}
+
 pub(crate) fn mark_offered(dir: &Path, id: &str) {
     let _ = change(dir, |s| {
         if !s.offered.iter().any(|x| x == id) {
@@ -464,7 +483,7 @@ pub(crate) fn mark_offered(dir: &Path, id: &str) {
 /// a newer one) is still there once the launcher is updated, and manifest() checks the file on
 /// every read.
 fn unpack(dir: &Path, file: &Path) -> Res<Manifest> {
-    let (mut z, m, base, raw) = open_package(file).map_err(Error::Msg)?;
+    let (mut z, m, base, raw) = open_package(file)?;
     let plugins = root(dir);
     let target = plugins.join(&m.id);
     let staging = plugins.join(format!(".{}.new", m.id));
@@ -1586,6 +1605,48 @@ mod tests {
         std::fs::create_dir_all(d.join("plugins.json")).unwrap();
         let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
         assert!(install_listed(&d, &pkg, &want).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn files_left_by_a_failed_save_dont_count_as_installed() {
+        let (d, pkg) = package("left-files", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let _ = install_listed(&d, &pkg, &want);
+        assert!(manifest(&d, "example-tools").is_some());
+        assert!(!has_entry(&d, "example-tools"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_default_plugin_whose_save_failed_is_installed_and_turned_on_next_time() {
+        let (d, pkg) = package("save-again", r#"{"id": "example-tools", "name": "Example Tools", "version": "1.0.0"}"#);
+        std::fs::create_dir_all(d.join("plugins.json")).unwrap();
+        let want = Expected { id: "example-tools", version: "1.0.0", permissions: &[], sites: &[], offer: true };
+        let _ = install_listed(&d, &pkg, &want);
+        // The disk is fine again: the next read installs it over the files left behind.
+        std::fs::remove_dir_all(d.join("plugins.json")).unwrap();
+        install_listed(&d, &pkg, &want).unwrap();
+        assert!(state_for_test(&d, "example-tools").0);
+        assert!(load(&d).offered.contains(&"example-tools".to_string()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_file_that_cant_be_opened_here_is_a_disk_error() {
+        let d = std::env::temp_dir().join(format!("rl-plug-cant-open-{}", std::process::id()));
+        let got = open_package(&d.join("missing.rlplugin"));
+        assert!(matches!(got, Err(Error::Io(_))));
+    }
+
+    #[test]
+    fn a_file_that_isnt_a_zip_is_a_bad_file() {
+        let d = std::env::temp_dir().join(format!("rl-plug-not-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("x.rlplugin");
+        std::fs::write(&f, b"not a zip").unwrap();
+        assert!(matches!(open_package(&f), Err(Error::Msg(_))));
         let _ = std::fs::remove_dir_all(&d);
     }
 
