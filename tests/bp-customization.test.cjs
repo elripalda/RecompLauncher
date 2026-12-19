@@ -6,6 +6,11 @@ const path = require('node:path');
 const tv = fs.readFileSync(path.join(__dirname, '..', 'ui', 'tv.js'), 'utf8');
 const phone = fs.readFileSync(path.join(__dirname, '..', 'ui', 'phone.js'), 'utf8');
 const part = (src, from, to) => { const a = src.indexOf(from); return src.slice(a, src.indexOf(to, a + from.length)); };
+// The bar's lit tab for a page: tv.js's own tabOf, run.
+function tabFor(view) {
+  const line = tv.match(/  const tabOf = \(\) => [^\n]*;/)[0];
+  return new Function('TV', 'GAMEVIEWS', `${line}\nreturn tabOf;`)({ view }, [])();
+}
 
 test('Full Big Picture: Settings has one Customization row, and the look rows are on its page', () => {
   const settings = part(tv, '  function pageSettings() {', '  function pageCustom() {');
@@ -19,7 +24,7 @@ test('Full Big Picture: Settings has one Customization row, and the look rows ar
   assert.match(tv, /case 'custom': return go\('custom'\);/);
   // It counts as Settings: the same panel beside the rows, and the Settings tab lit.
   assert.match(tv, /const setView = \(\) => TV\.view === 'settings' \|\| TV\.view === 'custom';/);
-  assert.match(tv, /\['about', 'saves', 'storage', 'custom', 'plugins'\]\.includes\(TV\.view\)/);
+  for (const view of ['custom', 'plugins']) assert.equal(tabFor(view), 'settings', view);
 });
 
 test('Phone Big Picture: Settings has one Customization row that opens its own page, and Back returns', () => {

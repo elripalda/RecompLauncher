@@ -1914,7 +1914,7 @@
             return `<button type="button" class="tv-item" data-f data-key="s:monitor" data-tvact="monitor" data-val="${esc(now)}"><span class="k">${esc(t('Monitor'))}<small>${esc(now)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`;
           })()}
           <button type="button" class="tv-item" data-f data-key="s:custom" data-tvact="custom"><span class="k">${esc(t('Customization'))}<small>${esc(t('How Big Picture mode looks'))}</small></span>${svg('chevR', 30)}</button>
-          ${droid ? '' : `<button type="button" class="tv-item" data-f data-key="s:plugins" data-tvact="plugins"><span class="k"><span>${esc(t('Plugins'))}${window.plugUpdateCount && plugUpdateCount() ? '<i class="plug-dot"></i>' : ''}</span><small>${esc(t('Plugins add to the launcher. Turn on only the ones you want.'))}</small></span>${svg('chevR', 30)}</button>`}
+          ${droid ? '' : `<button type="button" class="tv-item" data-f data-key="s:plugins" data-tvact="plugins"><span class="k"><span>${esc(t('Plugins'))}${window.plugUpdateCount && plugUpdateCount() ? window.plugDot() : ''}</span><small>${esc(t('Plugins add to the launcher. Turn on only the ones you want.'))}</small></span>${svg('chevR', 30)}</button>`}
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
@@ -3402,13 +3402,23 @@
     // Big Picture has no All Off switch of its own, so it says where to turn plugins back on.
     const allOff = S.plugins.all_off ? `<p class="tv-empty">${esc(t('Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.'))}</p>` : '';
     const notHad = rows.filter((r) => !r.installed);
+    // An expired list is still shown, as on the desktop, but nothing installs from it.
+    const canGet = cat.state === 'ok';
     const pill = (r) => (busy(r.plugin.id) ? busy(r.plugin.id) : r.needs_newer ? t('Needs a newer launcher') : t('Install'));
-    const get = cat.state === 'ok' ? notHad.map((r) => `<button type="button" class="tv-item" data-f data-key="pget:${esc(r.plugin.id)}" data-plug-get="${esc(r.plugin.id)}"${r.needs_newer ? ' disabled' : ''}><span class="k">${esc(r.plugin.name)}<small>${esc([window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description].filter(Boolean).join(' · '))}</small></span><span class="tv-pill on">${esc(pill(r))}</span></button>`).join('') : '';
+    const getItem = (r) => {
+      const sub = [window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description].filter(Boolean).join(' · ');
+      const off = !canGet || r.needs_newer;
+      const act = canGet ? `<span class="tv-pill on">${esc(pill(r))}</span>` : '';
+      return `<button type="button" class="tv-item" data-f data-key="pget:${esc(r.plugin.id)}" data-plug-get="${esc(r.plugin.id)}"${off ? ' disabled' : ''}><span class="k">${esc(r.plugin.name)}<small>${esc(sub)}</small></span>${act}</button>`;
+    };
+    const get = notHad.map(getItem).join('');
     const listNote = cat.state === 'none' ? t('The plugin list couldn\'t be loaded. Check your connection.') : cat.state === 'expired' ? t('This plugin list is too old to install from. The launcher gets a newer one when it can reach recomplauncher.com.') : get ? '' : t('You have every plugin on the list.');
+    // No list, or one too old to install from: the same Try Again as the desktop.
+    const again = canGet ? '' : `<button type="button" class="tv-item" data-f data-key="prelist" data-plug-relist="1"><span class="k">${esc(t('Try Again'))}</span></button>`;
     return `${backdrop(null)}${bar()}
       ${region(`${pageHead(t('Plugins'), t('Plugins add to the launcher. Turn on only the ones you want.'))}
         <h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${allOff}${updates}${have || `<p class="tv-empty">${esc(t('No plugins yet. Find one in Get Plugins.'))}</p>`}</div>
-        <h3 class="tv-subh">${esc(t('Get Plugins'))}</h3><div class="tv-list">${get}${listNote ? `<p class="tv-empty">${esc(listNote)}</p>` : ''}</div>`)}
+        <h3 class="tv-subh">${esc(t('Get Plugins'))}</h3><div class="tv-list">${get}${listNote ? `<p class="tv-empty">${esc(listNote)}</p>` : ''}${again}</div>`)}
       ${hints([['A', t('Choose')], ['B', t('Back')]])}`;
   }
   // A plugin's switch on the Plugins page. A version we pulled turns back on the same way.
@@ -4069,6 +4079,7 @@
     if (el.dataset.plugOn) { sfx('select'); await togglePlugin(el.dataset.plugOn); return; }
     if (el.dataset.plugGet) return window.plugGetListed(el.dataset.plugGet, false, plugAskTV);
     if (el.dataset.plugUpd) return window.plugGetListed(el.dataset.plugUpd, true, plugAskTV);
+    if (el.dataset.plugRelist) { sfx('select'); return window.plugLoadCatalog(true); }
     if (el.dataset.shotI !== undefined) { sfx('select'); return shotView(Number(el.dataset.shotI)); }
     if (el.dataset.gset) return cycleSetting(el, 1);
     if (el.dataset.gbmod) return tvGbMod(TV.arg, el.dataset.gbmod);
