@@ -19,7 +19,7 @@ test('Full Big Picture: Settings has one Customization row, and the look rows ar
   assert.match(tv, /case 'custom': return go\('custom'\);/);
   // It counts as Settings: the same panel beside the rows, and the Settings tab lit.
   assert.match(tv, /const setView = \(\) => TV\.view === 'settings' \|\| TV\.view === 'custom';/);
-  assert.match(tv, /\['about', 'saves', 'storage', 'custom'\]\.includes\(TV\.view\)/);
+  assert.match(tv, /\['about', 'saves', 'storage', 'custom', 'plugins'\]\.includes\(TV\.view\)/);
 });
 
 test('Phone Big Picture: Settings has one Customization row that opens its own page, and Back returns', () => {

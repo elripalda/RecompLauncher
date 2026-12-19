@@ -677,7 +677,7 @@
   const updatesReady = () => Object.keys(S.updates || {}).filter((id) => S.library[id] && !S.jobs[id]).length + (S.launcherUpd ? 1 : 0);
   // Settings, or its Customization page: the same rows and the same panel beside them.
   const setView = () => TV.view === 'settings' || TV.view === 'custom';
-  const tabOf = () => (['about', 'saves', 'storage', 'custom'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
+  const tabOf = () => (['about', 'saves', 'storage', 'custom', 'plugins'].includes(TV.view) ? 'settings' : TV.view === 'player' ? 'achievements' : GAMEVIEWS.includes(TV.view) ? TV.from || 'home' : TV.view);
   const clock = () => new Date().toLocaleTimeString(curLocale(), timeOpts({ hour: 'numeric', minute: '2-digit' }));
   // The bar's left end stays empty (it keeps its place, so the sections stay in the middle): the
   // mark there looked out of place next to the sections.
@@ -1914,6 +1914,7 @@
             return `<button type="button" class="tv-item" data-f data-key="s:monitor" data-tvact="monitor" data-val="${esc(now)}"><span class="k">${esc(t('Monitor'))}<small>${esc(now)}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>`;
           })()}
           <button type="button" class="tv-item" data-f data-key="s:custom" data-tvact="custom"><span class="k">${esc(t('Customization'))}<small>${esc(t('How Big Picture mode looks'))}</small></span>${svg('chevR', 30)}</button>
+          <button type="button" class="tv-item" data-f data-key="s:plugins" data-tvact="plugins"><span class="k">${esc(t('Plugins'))}${window.plugUpdateCount && plugUpdateCount() ? '<i class="plug-dot"></i>' : ''}<small>${esc(t('Plugins add to the launcher. Turn on only the ones you want.'))}</small></span>${svg('chevR', 30)}</button>
           ${droid && window.secondHere && window.secondHere() ? (() => { const v = (S.settings.ui || {}).second_screen === 'off' ? 'Off' : 'On'; return `<button type="button" class="tv-item" data-f data-key="s:second" data-tvact="second" data-seg="1" data-val="${esc(t(v))}"><span class="k">${esc(t('Second Screen'))}<small>${esc(t('The smaller screen shows your player card and your games. Tap a game there to open it here.'))}</small></span><span class="tv-seg">${[N_('On'), N_('Off')].map((n) => `<span class="${n === v ? 'on' : ''}">${esc(t(n))}</span>`).join('')}</span></button>`; })() : ''}
           <button type="button" class="tv-item" data-f data-key="s:lang" data-tvact="lang" data-val="${esc(langName())}"><span class="k">${esc(t('Language'))}<small>${esc(langName())}</small></span><span class="tv-pill on">${esc(t('Change'))}</span></button>
           ${clockRow()}
@@ -3378,7 +3379,62 @@
           <figure><img src="img/qr-support.svg" alt=""><figcaption><b class="tv-heart">${HEART}${esc(t('Support Us'))}</b><span>recomplauncher.com/support</span></figcaption></figure></div></div>`)}
       ${hints([['B', t('Back')]])}`;
   }
-  const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, custom: pageCustom, about: pageAbout, storage: pageStorage, saves: pageSavesAll };
+  // Settings > Plugins: installed plugins with their switches and waiting updates, then the ones on
+  // the signed list to get. The desktop's Settings > Plugins has the rest (uninstall, sites).
+  function pagePlugins() {
+    const cat = S.plugCat || { state: 'none', plugins: [] };
+    const rows = (cat.plugins || []).filter((r) => r.plugin && r.plugin.version);
+    const busy = window.plugBusyText || (() => '');
+    const updates = rows.filter((r) => r.installed && r.update && !r.needs_newer && cat.state === 'ok').map((r) => {
+      const more = r.more && ((r.more.permissions || []).length || (r.more.sites || []).length);
+      const sub = more ? tf('Version {v} is out. It wants to do more than this one.', { v: r.plugin.version }) : tf('Version {v} is out.', { v: r.plugin.version });
+      return `<button type="button" class="tv-item" data-f data-key="pupd:${esc(r.plugin.id)}" data-plug-upd="${esc(r.plugin.id)}"><span class="k">${esc(tf('Update {name}', { name: r.plugin.name }))}<i class="plug-dot"></i><small>${esc(sub)}</small></span><span class="tv-pill on">${esc(busy(r.plugin.id) || t('Update'))}</span></button>`;
+    }).join('');
+    const have = (S.plugins.plugins || []).map((p) => {
+      const m = p.manifest;
+      const notes = [window.plugWho ? window.plugWho(m.version, m.author, p.ours, p.checked) : m.version];
+      if (!p.here) notes.push(t('This plugin isn\'t made for this system.'));
+      else if (p.pulled && !p.enabled) notes.push(t('Turned off: RecompLauncher pulled this version.') + ' ' + p.pulled);
+      const on = !!p.enabled && !S.plugins.all_off;
+      return `<button type="button" class="tv-item" data-f data-key="pl:${esc(m.id)}" data-plug-on="${esc(m.id)}"${p.here ? '' : ' disabled'}><span class="k">${esc(m.name)}<small>${esc(notes.join(' · '))}</small></span><span class="switch" aria-checked="${on}"></span></button>`;
+    }).join('');
+    const notHad = rows.filter((r) => !r.installed);
+    const pill = (r) => (busy(r.plugin.id) ? busy(r.plugin.id) : r.needs_newer ? t('Needs a newer launcher') : t('Install'));
+    const get = cat.state === 'ok' ? notHad.map((r) => `<button type="button" class="tv-item" data-f data-key="pget:${esc(r.plugin.id)}" data-plug-get="${esc(r.plugin.id)}"${r.needs_newer ? ' disabled' : ''}><span class="k">${esc(r.plugin.name)}<small>${esc([window.plugWho ? window.plugWho(r.plugin.version, r.plugin.by, r.ours, true) : r.plugin.version, r.plugin.description].filter(Boolean).join(' · '))}</small></span><span class="tv-pill on">${esc(pill(r))}</span></button>`).join('') : '';
+    const listNote = cat.state === 'none' ? t('The plugin list couldn\'t be loaded. Check your connection.') : cat.state === 'expired' ? t('This plugin list is too old to install from. The launcher gets a newer one when it can reach recomplauncher.com.') : get ? '' : t('You have every plugin on the list.');
+    return `${backdrop(null)}${bar()}
+      ${region(`${pageHead(t('Plugins'), t('Plugins add to the launcher. Turn on only the ones you want.'))}
+        <h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${updates}${have || `<p class="tv-empty">${esc(t('No plugins yet. Find one in Get Plugins.'))}</p>`}</div>
+        <h3 class="tv-subh">${esc(t('Get Plugins'))}</h3><div class="tv-list">${get}${listNote ? `<p class="tv-empty">${esc(listNote)}</p>` : ''}</div>`)}
+      ${hints([['A', t('Choose')], ['B', t('Back')]])}`;
+  }
+  // A plugin's switch on the Plugins page. A version we pulled turns back on the same way.
+  async function togglePlugin(id) {
+    const p = (S.plugins.plugins || []).find((x) => x.manifest.id === id);
+    try { await invoke('plugin_enable', { id, on: !(p && p.enabled) }); } catch (e) { fail(e); }
+    await loadPlugins();
+    draw(true);
+  }
+  // Get Plugins' Install sheet, and an update's "also wants to" question, as Big Picture sheets.
+  // Resolves true for Install or Update.
+  function plugAskTV(r, update) {
+    const e = r.plugin;
+    const lines = update ? window.plugMoreLines(r) : window.plugListedLines(e);
+    const on = S.plugins.all_off ? t('Every plugin is turned off now, so it stays off until you turn them back on.') : t('It\'s turned on once it\'s installed.');
+    const intro = update ? tf('Version {v} also wants to:', { v: e.version }) : t('It can:');
+    const foot = update ? '' : `<p class="tv-sh-p">${esc(window.plugWho(e.version, e.by, r.ours, true))}</p><p class="tv-sh-p">${esc(on)}</p>`;
+    const head = `<h3>${esc(update ? tf('Update {name}?', { name: e.name }) : tf('Install {name}?', { name: e.name }))}</h3><p class="tv-sh-p">${esc(intro)}</p><ul class="tv-sh-p plug-perms">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>${foot}`;
+    // Closing runs before the picked item, so the answer is read once both are done.
+    return new Promise((done) => {
+      let yes = false;
+      sheet('', [
+        { label: update ? t('Update') : t('Install'), icon: 'down', run: () => { yes = true; } },
+        { label: update ? t('Not Now') : t('Cancel'), icon: 'close', run: () => {} },
+      ], 'tv-ask', head);
+      TV.sheet.onClose = () => setTimeout(() => done(yes), 0);
+    });
+  }
+  const VIEWS = { home: pageHome, library: pageLibrary, achievements: pageAchTV, discover: pageDiscover, soon: pageSoonTV, downloads: pageDownloads, settings: pageSettings, custom: pageCustom, about: pageAbout, storage: pageStorage, saves: pageSavesAll, plugins: pagePlugins };
   // A new page comes in with its entrance (`anim`, one of the tvx- rules in tv.css), except where the
   // web view draws on the processor: there it's simply there. Each row, tile and line coming in
   // moves on a layer of its own, which the processor paints and puts together on every frame: going
@@ -4007,6 +4063,9 @@
     if (el.dataset.toggle === 'start_at_login') { sfx('select'); await startAtLogin(!S.settings.start_at_login); draw(true); return; }
     if (el.dataset.toggle) { sfx('select'); const k = el.dataset.toggle, on = k === 'sounds' || k === 'discord' || k === 'auto_install' ? S.settings[k] !== false : !!S.settings[k]; await saveSettings({ [k]: !on }); draw(true); if (k === 'steam_sync' && !on && window.steamSync) window.steamSync(false); if (k === 'auto_update_all' && !on) checkUpdates(); if (k === 'mods_auto_all' && !on) autoUpdateAllMods(); return; }
     if (el.dataset.modsAuto) { sfx('select'); await toggleModsAuto(el.dataset.modsAuto); draw(true); return; }
+    if (el.dataset.plugOn) { sfx('select'); await togglePlugin(el.dataset.plugOn); return; }
+    if (el.dataset.plugGet) return window.plugGetListed(el.dataset.plugGet, false, plugAskTV);
+    if (el.dataset.plugUpd) return window.plugGetListed(el.dataset.plugUpd, true, plugAskTV);
     if (el.dataset.shotI !== undefined) { sfx('select'); return shotView(Number(el.dataset.shotI)); }
     if (el.dataset.gset) return cycleSetting(el, 1);
     if (el.dataset.gbmod) return tvGbMod(TV.arg, el.dataset.gbmod);
@@ -4108,6 +4167,8 @@
       case 'storage': sfx('open'); TV.sizes = null; return go('storage');
       case 'padtest': return padTestSheet();
       case 'custom': return go('custom');
+      // Opened: the plugin list is read again from the site, once each time.
+      case 'plugins': sfx('open'); if (window.plugLoadCatalog) window.plugLoadCatalog(true); return go('plugins');
       case 'steamsync': sfx('select'); return window.steamSync && window.steamSync(false);
       // Redrawn after: Keep Steam in Sync may have turned off.
       case 'steamremove': sfx('select'); if (window.steamRemoveAll) await window.steamRemoveAll(); return draw(true);
