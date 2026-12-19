@@ -2873,8 +2873,13 @@ pub(crate) async fn catalog_in_background(app: &AppHandle) {
             let _ = app.emit("catalog-fresh", ());
         }
     }
-    // The plugin list is read with the catalog, not on a timer of its own.
-    get_plugins::in_background(app).await;
+    // The plugin list is read with the catalog, not on a timer of its own, when the player lets the
+    // launcher check for updates. On a task of its own: saves waiting to go up (back_online) don't
+    // wait for a plugin's download.
+    if st.lib.lock().unwrap().settings.check_updates {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move { get_plugins::in_background(&app).await });
+    }
 }
 
 /// After a fresh catalog: tell the player about new recomps for games they own.
