@@ -181,6 +181,10 @@ pub fn manifest(dir: &Path, id: &str) -> Option<Manifest> {
     // A store claim that fails today's checks (from before they existed) is dropped, not the
     // plugin: it stays on Installed, where the player can update or remove it.
     m.stores = mod_stores(&m).unwrap_or_default();
+    // A store whose page isn't in its folder (put there by a launcher that didn't check) has nothing
+    // to run, and would only keep another plugin from adding that store.
+    let folder = root(dir).join(id);
+    m.stores.retain(|s| folder.join(&s.entry).is_file());
     // Turning off and uninstalling go by the manifest's id: a file naming another plugin would
     // point them at that one.
     if m.id != id {
@@ -669,8 +673,12 @@ fn installed_list(dir: &Path) -> Value {
     let s = load(dir);
     let list = crate::get_plugins::kept(dir);
     let mut out = vec![];
+    // One plugin per mod store. Two can be here from a launcher that didn't check: the first by id
+    // keeps it, the same one every time, and the other shows without it.
+    let mut owned: HashSet<String> = HashSet::new();
     for (id, e) in &s.plugins {
-        if let Some(m) = manifest(dir, id) {
+        if let Some(mut m) = manifest(dir, id) {
+            m.stores.retain(|x| owned.insert(x.store.clone()));
             // "Not for this system" on Installed, and the reason line for a pulled version.
             let here = runs_here(&m.platforms);
             let pulled = crate::get_plugins::pulled_reason(list.as_ref(), id, &m.version);
@@ -1861,6 +1869,54 @@ mod tests {
         let (d, pkg) = package("store-no-page", json);
         assert_eq!(installed(&d, &pkg).unwrap_err().to_string(), STORE_PAGE);
         assert!(manifest(&d, "example-store").is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    // A plugin put in place by hand, as a launcher without today's checks could have left it.
+    fn placed(d: &Path, id: &str, json: &str, files: &[&str]) {
+        let folder = root(d).join(id);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("plugin.json"), json).unwrap();
+        for f in files {
+            std::fs::write(folder.join(f), "").unwrap();
+        }
+        change(d, |s| s.plugins.insert(id.into(), Entry::default())).unwrap();
+    }
+
+    fn store_json(id: &str) -> String {
+        format!(r#"{{"id": "{id}", "name": "Store", "version": "1.0.0", "permissions": ["network"], "sites": ["*.example.com"], "provides": [{{"kind": "mod-store", "api": 1, "store": "example-store", "entry": "store.html"}}]}}"#)
+    }
+
+    #[test]
+    fn an_installed_store_without_its_page_doesnt_keep_the_store() {
+        let d = std::env::temp_dir().join(format!("rl-plug-store-nopage-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-store", &store_json("example-store"), &[]);
+        assert!(manifest(&d, "example-store").unwrap().stores.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_store_whose_page_is_gone_doesnt_block_another_plugin_for_it() {
+        let d = std::env::temp_dir().join(format!("rl-plug-store-stale-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-store", &store_json("example-store"), &[]);
+        let (d2, pkg) = package("store-stale-2", &store_json("other-store").replace("store.html", "index.html"));
+        assert!(installed(&d, &pkg).is_ok());
+        let _ = std::fs::remove_dir_all(&d);
+        let _ = std::fs::remove_dir_all(&d2);
+    }
+
+    #[test]
+    fn two_installed_plugins_for_one_store_leave_it_to_the_first_by_id() {
+        let d = std::env::temp_dir().join(format!("rl-plug-store-two-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "b-store", &store_json("b-store"), &["store.html"]);
+        placed(&d, "a-store", &store_json("a-store"), &["store.html"]);
+        let rows = installed_list(&d)["plugins"].clone();
+        assert_eq!(rows[0]["manifest"]["id"], "a-store");
+        assert_eq!(rows[0]["manifest"]["stores"][0]["store"], "example-store");
+        assert_eq!(rows[1]["manifest"]["stores"], json!([]));
         let _ = std::fs::remove_dir_all(&d);
     }
 
