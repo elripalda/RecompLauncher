@@ -374,7 +374,7 @@ mod tests {
         std::fs::create_dir_all(d.join("Steam")).unwrap();
         std::fs::create_dir_all(d.join("home")).unwrap();
         let got = flags(&d, &d.join("home"), &d.join("Steam"));
-        assert_eq!(got, vec![("Steam".into(), false, false), ("home".into(), false, false)]);
+        assert_eq!(got, vec![("home".into(), false, false), ("Steam".into(), false, false)]);
         let _ = std::fs::remove_dir_all(&d);
     }
 }
