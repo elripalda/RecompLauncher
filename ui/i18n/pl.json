@@ -4268,5 +4268,12 @@
  "{name} is installed.": "Zainstalowano {name}.",
  "{site} and its subdomains": "{site} i jego subdomeny",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Teraz wszystkie wtyczki są wyłączone. Włącz je znowu w Ustawienia > Wtyczki na pulpicie.",
- "That plugin was uninstalled, so it wasn't updated.": "Ta wtyczka została odinstalowana, więc nie została zaktualizowana."
+ "That plugin was uninstalled, so it wasn't updated.": "Ta wtyczka została odinstalowana, więc nie została zaktualizowana.",
+ "Editions": "Edycje",
+ "1 edition": "1 edycja",
+ "{n} editions": "{n} edycja|{n} edycje|{n} edycji",
+ "{console} edition": "Edycja na {console}",
+ "Also on {consoles}": "Także na {consoles}",
+ "To play another, use Options → Change Edition…": "Aby zagrać w inną, wybierz Opcje → Zmień edycję…",
+ "To play another, use \"…\" → Change Edition…": "Aby zagrać w inną, wybierz „…” → Zmień edycję…"
 }

@@ -4268,5 +4268,12 @@
  "{name} is installed.": "تم تثبيت {name}.",
  "{site} and its subdomains": "{site} ونطاقاته الفرعية",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "كل الإضافات متوقفة الآن. أعد تشغيلها من الإعدادات > الإضافات في وضع سطح المكتب.",
- "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث."
+ "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث.",
+ "Editions": "الطبعات",
+ "1 edition": "طبعة واحدة",
+ "{n} editions": "طبعتان|{n} طبعات|{n} طبعة|{n} طبعة",
+ "{console} edition": "طبعة {console}",
+ "Also on {consoles}": "متوفرة أيضًا على {consoles}",
+ "To play another, use Options → Change Edition…": "لتلعب طبعة أخرى، استخدم الخيارات → تغيير الطبعة…",
+ "To play another, use \"…\" → Change Edition…": "لتلعب طبعة أخرى، استخدم \"…\" → تغيير الطبعة…"
 }

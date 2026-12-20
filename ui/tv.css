@@ -785,6 +785,40 @@ body.light .tv-item.danger,body.light .tv-item.danger svg{color:#c62828}
 .tv-poster:not(.f)~.tv-con .con-tip{width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
 body.light .tv-con .con-tip{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12);box-shadow:0 12px 28px rgba(14,22,38,.18)}
 .tv-grid.bare .tv-con{display:none}
+/* A game in several editions (games.js editionConsoles): the edition played has its dot in front
+   with a thin ring in the text colour; its list has room for a console's whole name. */
+.tv-stage .con-dots .con-dot.played,.tv-stage .con-row .con-dot.played{box-shadow:0 0 0 1.5px var(--tvink,#F4F8FC)}
+.tv-con .con-tip.eds .con-row b{flex:none}
+.tv-con .con-tip.eds .con-row small{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tv-con .con-hint{font-weight:600;opacity:.75;white-space:normal;padding-top:8px;border-top:1px solid rgba(244,248,252,.12)}
+body.light .tv-con .con-hint{border-top-color:rgba(14,22,38,.1)}
+/* Its game page's first chip holds that line, a focus stop of its own whose list opens above it. */
+.tv-g-chips .tv-edchip{position:relative;cursor:default;outline:none;transition:box-shadow .15s}
+.tv-g-chips .tv-edchip.f{box-shadow:0 0 0 4px var(--tvacc,#34f2e8)}
+.tv-g-chips .tv-edchip span{padding:0;border:0;border-radius:0;background:none;backdrop-filter:none;color:inherit;font-size:inherit}
+.tv-g-chips .tv-edchip .tv-con{margin:0;padding:0;font-size:inherit;color:inherit;gap:8px}
+.tv-g-chips .tv-edchip .con-dots{gap:0}
+.tv-g-chips .tv-edchip .con-dots .con-dot+.con-dot{margin-left:-3px}
+.tv-g-chips .tv-edchip .con-more{color:inherit;opacity:.75}
+.tv-g-chips .tv-edchip .con-tip{bottom:calc(100% + 16px);padding:12px 15px;border-radius:12px;border:1px solid rgba(244,248,252,.16);background:rgba(10,16,28,.96);color:#F4F8FC;font-size:16px;text-transform:none;letter-spacing:normal;line-height:1.3;text-align:left;align-items:flex-start}
+.tv-g-chips .tv-edchip .con-tip .con-head{font-size:13px}
+.tv-g-chips .tv-edchip .con-row{display:flex;gap:8px}
+.tv-g-chips .tv-edchip .con-row b{font-weight:700}
+.tv-g-chips .tv-edchip .con-row small{opacity:.6;font-size:14px;max-width:300px}
+.tv-g-chips .tv-edchip .con-hint{border-top:1px solid rgba(244,248,252,.12);padding-top:8px}
+body.light .tv-g-chips .tv-edchip .con-tip{background:#fff;color:#0C1420;border-color:rgba(14,22,38,.12)}
+body.light .tv-g-chips .tv-edchip .con-hint{border-top-color:rgba(14,22,38,.1)}
+/* Clipped, not display:none, while the chip is unfocused, so the list stays readable to a screen reader. */
+.tv-g-chips .tv-edchip:not(.f) .con-tip{width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%)}
+/* The bottom bar's free end, naming the focused game's editions. */
+.tv-hints .tv-edbar{margin-left:auto;gap:10px;color:var(--tvsoft,#dbe5ee)}
+.tv-hints .tv-edbar+.end{margin-left:0}
+.tv-hints .tv-edbar b{font-weight:700;color:var(--tvink,#F4F8FC)}
+.tv-hints .tv-edbar em{margin:0}
+.tv-hints .tv-edbar .con-dots{gap:0}
+.tv-hints .tv-edbar .con-dot{width:12px;height:12px}
+.tv-hints .tv-edbar .con-dots .con-dot+.con-dot{margin-left:-4px;box-shadow:0 0 0 2px var(--tvbg,#0b1220)}
+.tv-hints .tv-edbar .con-dots .con-dot.played{box-shadow:0 0 0 1.5px var(--tvink,#F4F8FC)}
 /* The other covers step back while one opens. */
 /* Handhelds and Lighter Launcher: nothing blurred behind the bar, buttons and hints. */
 body.lighter .tv-stage *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}

@@ -4268,5 +4268,12 @@
  "{name} is installed.": "{name}을(를) 설치했습니다.",
  "{site} and its subdomains": "{site} 및 하위 도메인",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "지금은 모든 플러그인이 꺼져 있습니다. 데스크톱의 설정 > 플러그인에서 다시 켜세요.",
- "That plugin was uninstalled, so it wasn't updated.": "그 플러그인은 제거되어 업데이트되지 않았습니다."
+ "That plugin was uninstalled, so it wasn't updated.": "그 플러그인은 제거되어 업데이트되지 않았습니다.",
+ "Editions": "에디션",
+ "1 edition": "에디션 1개",
+ "{n} editions": "에디션 {n}개",
+ "{console} edition": "{console} 에디션",
+ "Also on {consoles}": "{consoles}에도 있음",
+ "To play another, use Options → Change Edition…": "다른 에디션을 플레이하려면 옵션 → 에디션 변경…",
+ "To play another, use \"…\" → Change Edition…": "다른 에디션을 플레이하려면 \"…\" → 에디션 변경…"
 }

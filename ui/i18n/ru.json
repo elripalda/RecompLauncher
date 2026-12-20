@@ -4268,5 +4268,12 @@
  "{name} is installed.": "Плагин {name} установлен.",
  "{site} and its subdomains": "{site} и его поддомены",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Сейчас все плагины выключены. Включите их снова в разделе «Настройки > Плагины» на рабочем столе.",
- "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён."
+ "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён.",
+ "Editions": "Издания",
+ "1 edition": "1 издание",
+ "{n} editions": "{n} издание|{n} издания|{n} изданий",
+ "{console} edition": "Издание для {console}",
+ "Also on {consoles}": "Также на {consoles}",
+ "To play another, use Options → Change Edition…": "Чтобы играть в другое, откройте Параметры → Сменить издание…",
+ "To play another, use \"…\" → Change Edition…": "Чтобы играть в другое, откройте «…» → Сменить издание…"
 }

@@ -4268,5 +4268,12 @@
  "{name} is installed.": "{name} sudah terpasang.",
  "{site} and its subdomains": "{site} dan subdomainnya",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Semua plugin sedang mati sekarang. Nyalakan lagi di Pengaturan > Plugin pada mode desktop.",
- "That plugin was uninstalled, so it wasn't updated.": "Plugin itu sudah dicopot, jadi tidak diperbarui."
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin itu sudah dicopot, jadi tidak diperbarui.",
+ "Editions": "Edisi",
+ "1 edition": "1 edisi",
+ "{n} editions": "{n} edisi",
+ "{console} edition": "Edisi {console}",
+ "Also on {consoles}": "Juga di {consoles}",
+ "To play another, use Options → Change Edition…": "Untuk memainkan yang lain, buka Opsi → Ganti edisi…",
+ "To play another, use \"…\" → Change Edition…": "Untuk memainkan yang lain, buka \"…\" → Ganti edisi…"
 }

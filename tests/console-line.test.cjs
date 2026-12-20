@@ -174,7 +174,7 @@ test('Big Picture\'s focus moves the class that opens the list from one cover to
   const was = fakePoster(['tv-poster', 'f']);
   const next = fakePoster(['tv-poster']);
   const none = () => {};
-  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, keepInView: none, conTipSide: none, setView: () => false });
+  const c = vm.createContext({ TV: { view: 'library' }, focused: () => was, growGrid: none, edBar: none, keepInView: none, conTipSide: none, setView: () => false });
   vm.runInContext(fnTv('focus'), c);
   c.next = next;
   vm.runInContext('focus(next)', c);

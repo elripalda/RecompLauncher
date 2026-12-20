@@ -4268,5 +4268,12 @@
  "{name} is installed.": "{name} yüklendi.",
  "{site} and its subdomains": "{site} ve alt alan adları",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Şu an tüm eklentiler kapalı. Masaüstünde Ayarlar > Eklentiler bölümünden yeniden açabilirsin.",
- "That plugin was uninstalled, so it wasn't updated.": "Bu eklenti kaldırıldı, bu yüzden güncellenmedi."
+ "That plugin was uninstalled, so it wasn't updated.": "Bu eklenti kaldırıldı, bu yüzden güncellenmedi.",
+ "Editions": "Baskılar",
+ "1 edition": "1 baskı",
+ "{n} editions": "{n} baskı",
+ "{console} edition": "{console} baskısı",
+ "Also on {consoles}": "Ayrıca {consoles} için",
+ "To play another, use Options → Change Edition…": "Başka birini oynamak için Seçenekler → Baskıyı değiştir…",
+ "To play another, use \"…\" → Change Edition…": "Başka birini oynamak için \"…\" → Baskıyı değiştir…"
 }

@@ -4268,5 +4268,12 @@
  "{name} is installed.": "ติดตั้ง {name} แล้ว",
  "{site} and its subdomains": "{site} และโดเมนย่อย",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป",
- "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต"
+ "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต",
+ "Editions": "ฉบับ",
+ "1 edition": "1 ฉบับ",
+ "{n} editions": "{n} ฉบับ",
+ "{console} edition": "ฉบับ {console}",
+ "Also on {consoles}": "มีบน {consoles} ด้วย",
+ "To play another, use Options → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ ตัวเลือก → เปลี่ยนฉบับ…",
+ "To play another, use \"…\" → Change Edition…": "หากต้องการเล่นฉบับอื่น ไปที่ \"…\" → เปลี่ยนฉบับ…"
 }

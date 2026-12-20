@@ -4268,5 +4268,12 @@
  "{name} is installed.": "{name} è installato.",
  "{site} and its subdomains": "{site} e i suoi sottodomini",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop.",
- "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato."
+ "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato.",
+ "Editions": "Edizioni",
+ "1 edition": "1 edizione",
+ "{n} editions": "{n} edizioni",
+ "{console} edition": "Edizione {console}",
+ "Also on {consoles}": "Anche su {consoles}",
+ "To play another, use Options → Change Edition…": "Per giocarne un'altra, usa Opzioni → Cambia edizione…",
+ "To play another, use \"…\" → Change Edition…": "Per giocarne un'altra, usa «…» → Cambia edizione…"
 }

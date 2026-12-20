@@ -4268,5 +4268,12 @@
  "{name} is installed.": "Đã cài đặt {name}.",
  "{site} and its subdomains": "{site} và các tên miền con",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Hiện mọi plugin đều đang tắt. Hãy bật lại trong Cài đặt > Plugin ở chế độ máy tính.",
- "That plugin was uninstalled, so it wasn't updated.": "Plugin đó đã bị gỡ cài đặt nên không được cập nhật."
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin đó đã bị gỡ cài đặt nên không được cập nhật.",
+ "Editions": "Ấn bản",
+ "1 edition": "1 ấn bản",
+ "{n} editions": "{n} ấn bản",
+ "{console} edition": "Ấn bản {console}",
+ "Also on {consoles}": "Cũng có trên {consoles}",
+ "To play another, use Options → Change Edition…": "Để chơi ấn bản khác, vào Tùy chọn → Đổi ấn bản…",
+ "To play another, use \"…\" → Change Edition…": "Để chơi ấn bản khác, vào \"…\" → Đổi ấn bản…"
 }
