@@ -891,6 +891,21 @@ async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: re
     Err(Error::Msg("The site kept sending the request elsewhere.".into()))
 }
 
+/// A mod's download address from a store plugin, checked the way its own requests are: the plugin is
+/// on, adds `store`, and the address and each redirect are https to a site it lists that the player
+/// allowed (Err `ASK_SITE|host` when they haven't been asked). The client to download it with, and
+/// where the address led.
+pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &str) -> Res<(reqwest::Client, reqwest::Url)> {
+    let m = allowed(dir, plugin, "network")?;
+    if !m.stores.iter().any(|s| s.store == store) {
+        return Err(Error::Msg(format!("{} doesn't add that mod store.", m.name)));
+    }
+    let u = check_url(dir, &m, url)?;
+    let client = client_for(&BTreeMap::new())?;
+    let (_, at) = send(dir, &m, &client, reqwest::Method::GET, u, None).await?;
+    Ok((client, at))
+}
+
 /// A request a plugin makes to a site it lists (the launcher makes it for the plugin). The answer
 /// as text, or as base64 when `binary`.
 #[tauri::command]
@@ -1135,11 +1150,29 @@ async fn install_zip(
 pub const SDK: &str = r#"(() => {
   let n = 0;
   const wait = new Map(), ons = {};
+  // A mod store's page (store API 1) answers the launcher's questions with the methods it serves.
+  // One asked before the page called serve() waits for it. Only a code, a status and a site cross
+  // back with a failure: the message stays in this page's log.
+  let serving = null;
+  const early = [];
+  const answer = async (d) => {
+    if (!serving) return early.push(d);
+    const reply = (m) => parent.postMessage(Object.assign({ rl: 1, sn: d.sn }, m), '*');
+    const f = Object.prototype.hasOwnProperty.call(serving, d.method) ? serving[d.method] : null;
+    if (typeof f !== 'function') return reply({ ok: false, error: { code: 'unknown', status: 0, site: '' } });
+    try { reply({ ok: true, value: await f(d.args || {}) }); } catch (err) {
+      console.error(err);
+      const msg = String((err && err.message) || err);
+      const site = msg.startsWith('ASK_SITE|') ? msg.slice(9) : '';
+      reply({ ok: false, error: { code: site ? 'site' : String((err && err.code) || ''), status: Number(err && err.status) || 0, site } });
+    }
+  };
   addEventListener('message', (e) => {
     if (e.source !== parent) return;
     const d = e.data || {};
     if (d.rl !== 1) return;
     if (d.n != null && wait.has(d.n)) { const [ok, no] = wait.get(d.n); wait.delete(d.n); d.ok ? ok(d.value) : no(new Error(d.error)); }
+    else if (d.sn != null && d.method) answer(d);
     else if (d.event) (ons[d.event] || []).forEach((f) => { try { f(d.data); } catch (err) { console.error(err); } });
   });
   const call = (method, args) => new Promise((ok, no) => { const k = ++n; wait.set(k, [ok, no]); parent.postMessage({ rl: 1, n: k, call: method, args: args || {} }, '*'); });
@@ -1159,6 +1192,7 @@ pub const SDK: &str = r#"(() => {
     openGame: (id) => call('game.open', { id }),
     on: (event, f) => { (ons[event] = ons[event] || []).push(f); },
     info: () => call('info'),
+    store: Object.freeze({ serve: (methods) => { serving = Object.assign({}, methods); early.splice(0).forEach(answer); } }),
   });
   call('ready').catch(() => {});
 })();
