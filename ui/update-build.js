@@ -96,8 +96,13 @@ function updDraw() {
     body = updRun(a, su);
     foot = `<div class="upd-foot"><span class="why">${esc(t('The game starts when it\'s done.'))}</span></div>`;
   } else {
-    body = `<p class="su-err" role="alert">${esc(t(SU.err || 'Setup didn\'t finish.'))}</p>`;
-    foot = `<div class="upd-foot"><span class="why"></span><button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button></div>`;
+    const err = SU.err || 'Setup didn\'t finish.';
+    // Windows blocking its setup program comes as a code (setupBlocked in app.js says it), and
+    // trying again fails the same way, so Close is the button then.
+    const said = setupBlocked(err.split('\n')[0]) || t(err);
+    const btn = setupFailRetry(err) ? `<button type="button" class="btn main big" data-up="again">${esc(t('Try Again'))}</button>` : `<button type="button" class="btn main big" data-up="close">${esc(t('Close'))}</button>`;
+    body = `<p class="su-err" role="alert">${esc(said)}</p>`;
+    foot = `<div class="upd-foot"><span class="why"></span>${btn}</div>`;
   }
   box.innerHTML = head + body + foot;
 }
