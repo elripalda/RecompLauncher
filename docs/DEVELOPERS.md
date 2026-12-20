@@ -88,7 +88,10 @@ through us, and every release you publish reaches players the next time the laun
   The launcher knows a tool by words like these in a file's or a program's name: `server`,
   `dedicated` or `relay`; `tool` or `tools` (also at the end of a word, like `ModTool`); `patcher`,
   `extractor`, `converter`, `dumper` or `packer`; `shader`, `translator` or `compiler`; `config`,
-  `settings` or `options`. `launcher` isn't one of them: many games ship as `MyGame-Launcher.exe`
+  `settings` or `options`. In a release file's name, put the word on its own, between `-`, `_` or
+  `.` (`MyRecomp-patcher-Linux-x64.zip`, not `MyRecompPatcher-Linux-x64.zip`); only a program's
+  name is split at capitals too. And put it in the tool's file only: a word every file of the
+  release has counts as your game's name. `launcher` isn't one of them: many games ship as `MyGame-Launcher.exe`
   or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't name a tool only
   `launcher`; give it one of the tool words.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
