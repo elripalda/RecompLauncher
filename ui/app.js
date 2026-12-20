@@ -10645,9 +10645,9 @@ async function crashModal(p) {
   // like "GPU hang timeout: 5000 ms"). When it printed how it's used, the lines of its list of
   // commands and options ("  nv-profile  … to prevent 0x887A0005 Device Lost crashes") say what it
   // can do, not what happened, so they're left out, however long it ran. Only the log counts, not
-  // DXGI's exit codes (0x887A0005-7): the games that close with those caused the removal themselves (a bad command,
-  // VRAM over budget, out of memory), so a driver update isn't the fix; a runtime that knows can say
-  // so in its exit_codes.
+  // DXGI's exit codes (0x887A0005-7): the games that close with those caused the removal
+  // themselves (a bad command, VRAM over budget, out of memory), so a driver update isn't the fix;
+  // a runtime that knows can say so in its exit_codes.
   const printedUsage = /^\s*usage:/im.test(said);
   const helpLine = /^[ \t]{2,}\S(?:\S| (?! ))*[ \t]{2,}\S/;
   const saidNoHelp = printedUsage ? said.split('\n').filter((l) => !helpLine.test(l)).join('\n') : said;
