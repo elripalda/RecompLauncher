@@ -522,13 +522,13 @@ where
 
 /// After an install: each mod that's in because another needs it learns which ones do. One the
 /// player picked stays theirs. `all`: the packages of this install, for records from before `for`
-/// was kept.
-pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
+/// was kept. `fresh`: the mods this install put in for the first time, which no older mod needs.
+pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg], fresh: &[String]) {
     for (needed, by) in needs {
         let Some(i) = list.iter().position(|m| &m.full == needed && m.needed()) else { continue };
         // An old record doesn't say who needs it. Naming only the new mod would let removing that
         // one take it out from under an older mod, so the older ones are found first.
-        if list[i].needed_by.is_empty() {
+        if list[i].needed_by.is_empty() && !fresh.contains(needed) {
             let Some(known) = needers(list, needed, all) else { continue };
             list[i].needed_by = known;
         }
@@ -962,14 +962,14 @@ mod tests {
     #[test]
     fn link_adds_the_mod_that_needs_it() {
         let mut list = vec![needed_for("B-Lib", &["A-Cool"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[]);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &[], &[]);
         assert_eq!(list[0].needed_by, vec!["A-Cool", "C-Other"]);
     }
 
     #[test]
     fn link_leaves_a_mod_the_player_picked_theirs() {
         let mut list = vec![ModRec { full: "B-Lib".into(), ..rec("{install}/mods", &[]) }];
-        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[]);
+        link(&mut list, &[("B-Lib".into(), "A-Cool".into())], &[], &[]);
         assert!(!list[0].needed());
     }
 
@@ -985,7 +985,7 @@ mod tests {
     fn removing_a_new_mod_keeps_an_old_record_an_older_mod_needs() {
         let mut list = old_lib_then_c_other();
         let all = [pkg("A-Cool", "1", &["B-Lib"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other"]);
     }
 
@@ -993,7 +993,7 @@ mod tests {
     fn an_old_record_stays_kept_when_an_installed_mod_isnt_on_the_stores_list() {
         let mut list = old_lib_then_c_other();
         let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert!(list[1].needed_by.is_empty());
     }
 
@@ -1002,8 +1002,17 @@ mod tests {
         let mut list = old_lib_then_c_other();
         // A-Cool 1 is installed; the store has A-Cool 2, which no longer needs B-Lib.
         let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
-        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
+        link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all, &[]);
         assert!(list[1].needed_by.is_empty());
+    }
+
+    #[test]
+    fn a_mod_put_in_for_the_first_time_learns_who_needs_it_beside_a_mod_this_install_doesnt_list() {
+        let picked = |full: &str| ModRec { full: full.into(), ..rec("{install}/mods", &[]) };
+        let mut list = vec![picked("A-Other"), needed_for("C-Lib", &[]), picked("B-New")];
+        let all = [pkg("B-New", "1", &["C-Lib"]), pkg("C-Lib", "1", &[])];
+        link(&mut list, &[("C-Lib".into(), "B-New".into())], &all, &["C-Lib".into(), "B-New".into()]);
+        assert_eq!(list[1].needed_by, vec!["B-New"]);
     }
 
     #[test]

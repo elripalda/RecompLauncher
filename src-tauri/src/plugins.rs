@@ -874,8 +874,14 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
 /// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
 /// The answer and the address it came from.
 async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limit: std::time::Duration) -> Res<(reqwest::Response, reqwest::Url)> {
+    // One deadline for every step: `limit` is for the whole request, redirects and all.
+    let deadline = std::time::Instant::now() + limit;
     for _ in 0..10 {
-        let mut rq = client.request(method.clone(), u.clone()).timeout(limit);
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Err(Error::Msg("A site took too long to answer. Try again in a minute.".into()));
+        }
+        let mut rq = client.request(method.clone(), u.clone()).timeout(left);
         if let Some(b) = &body {
             rq = rq.body(b.clone());
         }

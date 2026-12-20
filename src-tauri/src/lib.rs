@@ -10940,12 +10940,14 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
         return Err(Error::Msg("That mod isn't installed anymore.".into()));
     }
     let done = mods::install(&pkgs, &full, &have, &dir, &install, |p| mod_download(st.dir.clone(), plugin.clone(), p)).await?;
+    // The mods not installed before: who needs them is only what this install says.
+    let fresh: Vec<String> = done.recs.iter().filter(|r| !have.iter().any(|h| h.full == r.full)).map(|r| r.full.clone()).collect();
     {
         let mut l = st.lib.lock().unwrap();
         let list = l.mods.entry(id.clone()).or_default();
         list.retain(|x| !done.recs.iter().any(|m| m.full == x.full));
         list.extend(done.recs.iter().cloned());
-        mods::link(list, &done.needs, &pkgs);
+        mods::link(list, &done.needs, &pkgs, &fresh);
     }
     // Not saved: the records on disk still name the old files, so they stay.
     if st.try_save().is_ok() {
