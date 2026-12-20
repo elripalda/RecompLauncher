@@ -21,3 +21,12 @@ test('SDL3 finding no graphics backend means the graphics card or its driver can
 test('a missing audio backend is not a graphics problem', () => {
   assert.ok(!gpu().test('No supported audio backend found'));
 });
+
+// #1623: a runtime that found no Vulkan device says so without a version number.
+test('no Vulkan device, without a version, means the graphics card or its driver can\'t run it', () => {
+  assert.ok(gpu().test('FATAL: no Vulkan device'));
+});
+
+test('no Vulkan 1.3 device still means the graphics card or its driver can\'t run it', () => {
+  assert.ok(gpu().test('FATAL: no Vulkan 1.3 device found'));
+});
