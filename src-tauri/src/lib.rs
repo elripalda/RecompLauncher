@@ -8481,11 +8481,12 @@ fn recent_log_of(st: &App, id: &str, since: u64) -> Option<(String, String)> {
     Some((p.to_string_lossy().into(), tail))
 }
 
-/// A log's last 60 lines, as the crash screen shows them.
+/// A log's last 60 lines, as the crash screen and the reports show them: without the colour codes
+/// a game prints for a terminal, which come out as junk anywhere else.
 fn last_lines(p: &Path) -> String {
     let text = log_end(p);
     let text = String::from_utf8_lossy(&text);
-    let lines: Vec<&str> = text.lines().collect();
+    let lines: Vec<String> = text.lines().map(without_codes).collect();
     lines[lines.len().saturating_sub(60)..].join("\n")
 }
 
@@ -17437,6 +17438,16 @@ mod tests {
     #[test]
     fn a_setup_step_that_printed_nothing_shows_only_its_code() {
         assert_eq!(step_failed("2", ""), "Its setup step stopped with code 2.");
+    }
+
+    #[test]
+    fn a_crash_logs_lines_come_without_terminal_colour_codes() {
+        let d = std::env::temp_dir().join(format!("rl-last-lines-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let log = d.join("game.log");
+        std::fs::write(&log, "\u{1b}[2m12:00:00\u{1b}[0m \u{1b}[32m INFO\u{1b}[0m window made\nplain line\n").unwrap();
+        assert_eq!(last_lines(&log), "12:00:00  INFO window made\nplain line");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
