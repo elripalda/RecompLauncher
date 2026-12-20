@@ -266,14 +266,27 @@ fn score(name: &str, os: &str, arch: &str) -> i32 {
     s + 1000
 }
 
-/// A list's pattern naming only builds for another processor is ignored, as in `pick`.
-fn pool<'a>(assets: &'a [Asset], arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
+/// What a list's pattern names that can be this PC's build: not for another processor or platform,
+/// not a toolchain, symbols or source kept beside the game, and a kind of file this system runs.
+fn usable_named<'a>(named: &[&'a Asset], os: &str, arch: &str) -> Vec<&'a Asset> {
+    named
+        .iter()
+        .copied()
+        .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
+        .filter(|a| usable_file(os, &a.name))
+        .collect()
+}
+
+/// The builds a release offers here. A list's pattern naming nothing that can be this PC's build
+/// (only another processor's, or a toolchain beside the game) is ignored, as in `pick`, so the
+/// builds `pick` guesses from are the ones the player chooses between and changes to.
+fn pool<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
     let Some(p) = pattern.filter(|p| !p.trim().is_empty()) else {
         return guessable(assets);
     };
     let named = named(assets, p);
-    let only_other_arch = !named.is_empty() && named.iter().all(|a| other_arch(&a.name, arch));
-    if only_other_arch {
+    let none_usable = !named.is_empty() && usable_named(&named, os, arch).is_empty();
+    if none_usable {
         return guessable(assets);
     }
     named
@@ -283,7 +296,7 @@ fn pool<'a>(assets: &'a [Asset], arch: &str, pattern: Option<&str>) -> Vec<&'a A
 /// Builds of one release that are equally good for this PC and differ only in what they're for (one
 /// per region, say: Game-JP and Game-US). The player picks; one alone needs no choice.
 pub fn choices<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool = pool(assets, arch, pattern);
+    let pool = pool(assets, os, arch, pattern);
     let best = pool.iter().map(|a| score(&a.name, os, arch)).max().unwrap_or(i32::MIN);
     if best <= 0 {
         return vec![];
@@ -338,7 +351,7 @@ fn without_copies(list: Vec<&Asset>) -> Vec<&Asset> {
 /// folder, a portable zip and an installer) and 32-bit builds too. A game server is left out unless
 /// it's all there is. With a pattern from the list, only what it matches.
 pub fn all_for<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Vec<&'a Asset> {
-    let pool = pool(assets, arch, pattern);
+    let pool = pool(assets, os, arch, pattern);
     let mut v: Vec<(i32, &Asset)> = pool.into_iter().map(|a| (score(&a.name, os, arch), a)).filter(|(s, _)| *s != i32::MIN).collect();
     let server = |a: &Asset| words(&a.name).iter().any(|x| matches!(x.as_str(), "server" | "dedicated" | "srv"));
     if v.iter().any(|(_, a)| !server(a)) {
@@ -474,12 +487,7 @@ fn same_shape(a: &str, b: &str) -> bool {
 pub fn pick<'a>(assets: &'a [Asset], os: &str, arch: &str, pattern: Option<&str>) -> Option<&'a Asset> {
     if let Some(p) = pattern.filter(|p| !p.trim().is_empty()) {
         let named = named(assets, p);
-        let usable: Vec<&Asset> = named
-            .iter()
-            .copied()
-            .filter(|a| !other_arch(&a.name, arch) && !not_a_build(&a.name) && !for_other_platform(&a.name))
-            .filter(|a| usable_file(os, &a.name))
-            .collect();
+        let usable = usable_named(&named, os, arch);
         let best = best_by(usable, |a| score(&a.name, os, arch).max(0));
         if best.is_some() {
             return best;
@@ -756,6 +764,23 @@ mod tests {
 
     fn a(n: &str) -> Asset {
         Asset { name: n.into(), size: 1, digest: None, browser_download_url: String::new(), url: None }
+    }
+
+    /// #1581: a list's pattern pointing at the toolchain a release keeps beside its builds. Install
+    /// guesses the game's build; the builds it guessed from are the choice and Change Build's list.
+    #[test]
+    fn a_pattern_naming_only_a_toolchain_still_offers_the_games_builds() {
+        let rel = [a("game-1.2.0-windows-x64.zip"), a("game-jp-1.2.0-windows-x64.zip"), a("game-toolchain-1.2.0-windows-x86_64.zip")];
+        let p = Some("game-toolchain-*-windows-x86_64.zip");
+        let names = |v: Vec<&Asset>| v.into_iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+        let builds = vec!["game-1.2.0-windows-x64.zip".to_string(), "game-jp-1.2.0-windows-x64.zip".to_string()];
+        assert!(pick(&rel, "windows", "x64", p).is_some_and(|x| builds.contains(&x.name)));
+        let mut chosen = names(choices(&rel, "windows", "x64", p));
+        chosen.sort();
+        assert_eq!(chosen, builds);
+        let mut all = names(all_for(&rel, "windows", "x64", p));
+        all.sort();
+        assert_eq!(all, builds);
     }
 
     fn file(n: &str, size: u64, digest: Option<&str>) -> Asset {
