@@ -912,8 +912,11 @@ has its own About on its page.
 ```
 
 This release is one game, not a pack: one tile, one page under your release's name. Until the player
-picks an edition, the page shows every edition's console and "Based on My Game or My Game: Complete
-Edition". See [Editions](#editions-one-game-for-several-consoles) for what happens after.
+picks an edition, its tiles and page say "2 editions" with each edition's console (pointing at it
+lists them), the page's title is your release's name, and it says "Based on My Game or My Game:
+Complete Edition". Once one is picked, they say "Nintendo Switch +1" (the page "Nintendo Switch
+edition +1"), and the list marks it as the player's edition. See
+[Editions](#editions-one-game-for-several-consoles) for what happens after.
 
 **A pack with one game in editions.** The same rules, inside a pack's list. Here the pack has two
 games, and the first one has a Switch and a PS4 edition:
