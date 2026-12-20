@@ -10734,8 +10734,14 @@ async function crashModal(p) {
   const sac = [-1058471934, 3236495362].includes(Number(p.code)) || /blocked by (?:smart app control|your organization|app control)|application control policy has blocked|0x800711C7|os error (?:4551|4556)\b/i.test(said);
   // The release has a program for each version of the game, and this one isn't for the player's.
   const otherBuild = /use the build that matches|recompiled from a different version of the game executable/i.test(said);
-  const wrongCopy = !armProton && /wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|validation failed|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|failed validation|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said);
-  const miss = log && (String(log[1]).match(new RegExp(`(?:cannot open|can't open|couldn't open|failed to open|not found|no such file|missing)[^\\n]*?([^\\s'"\\\\/:]+\\.${EXT})\\b`, 'i')) || String(log[1]).match(new RegExp(`([^\\s'"\\\\/:]+\\.${EXT})\\b[^\\n]*?(?:not found|missing|cannot be opened)`, 'i')));
+  // "Validation failed" about the copy, not about a shader or module the game checked as it went
+  // (SPIR-V, a pipeline, Vulkan's validation layer), which some runtimes print and carry on.
+  const copyValidation = said.split('\n').some((l) => /validation failed|failed validation/i.test(l) && !/shader|module|pipeline|spir-?v|validation layer/i.test(l));
+  const wrongCopy = !armProton && (/wrong rom|rom is not supported|rom (?:file )?is truncated|truncated or invalid|invalid rom|cartridge id at|bad n64 magic|isn't the (?:pal|ntsc|usa|us|european|japanese|japan|europe)\b|re-dump|verify your file matches|hash mismatch|doesn't match any known|not a supported (?:dump|rom|version)|unsupported (?:rom|dump|version|revision)|wrong (?:region|revision)|bad dump|country byte|rejected: .{0,40}expected|region mismatch|sha1 [0-9a-f]{6,}.{0,30}another release|another release of (?:the|this) game/i.test(said) || copyValidation);
+  // A file of the player's copy it couldn't open or find: named right after the words (a path or
+  // "the disc image" before it is fine), or right before "missing"/"not found". Not a name further
+  // along a line that's about something else ("the patch was not found in this eboot.bin").
+  const miss = log && (String(log[1]).match(new RegExp(`(?:cannot open|can't open|couldn't open|failed to open|not found|no such file|missing)\\s*:?\\s+(?:the\\s+)?(?:(?:disc\\s+)?image|file|rom|game\\s+file)?\\s*:?\\s*['"]?(?:[^\\s'"]*[\\\\/])?([^\\s'"\\\\/:]+\\.${EXT})\\b`, 'i')) || String(log[1]).match(new RegExp(`([^\\s'"\\\\/:]+\\.${EXT})\\b[^\\n]*?(?:not found|missing|cannot be opened)`, 'i')));
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
