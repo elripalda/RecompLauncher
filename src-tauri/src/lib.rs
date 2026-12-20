@@ -2547,12 +2547,8 @@ async fn fs_extract(path: String) -> Res<String> {
     Ok(open.to_string_lossy().to_string())
 }
 
-/// Copy (or move, with `cut`) a file or folder the player picked in the browser into another folder:
-/// a disc image into their games folder, say. Nothing already there is replaced.
-#[tauri::command(async)]
-async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
-    let from = PathBuf::from(&from);
-    let dir = PathBuf::from(&to_dir);
+/// Where a paste puts `from` in `dir`, or why it can't go there.
+fn paste_target(from: &Path, dir: &Path, cut: bool, home: Option<&Path>) -> Res<PathBuf> {
     if !from.exists() {
         return Err(Error::Msg("It isn't there anymore.".into()));
     }
@@ -2560,6 +2556,13 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
         return Err(Error::Msg("That folder isn't there.".into()));
     }
     let name = from.file_name().ok_or_else(|| Error::Msg("That can't be copied.".into()))?.to_os_string();
+    // The browser lists ~/.local, ~/.config, ~/.var and ~/.steam so saves can be reached, but moving
+    // one is an instant rename that pulls Steam (and Game Mode) out from under itself. Big Picture
+    // doesn't offer it; this is the guard behind that.
+    let in_home = home.is_some_and(|h| from.parent() == Some(h));
+    if cut && in_home && name.to_string_lossy().starts_with('.') {
+        return Err(Error::Msg("That can't be copied.".into()));
+    }
     let to = dir.join(&name);
     if to == from {
         return Err(Error::Msg("It's already in this folder.".into()));
@@ -2570,6 +2573,16 @@ async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
     if from.is_dir() && manage::goes_inside(&to, &from) {
         return Err(Error::Msg(manage::INTO_ITSELF.into()));
     }
+    Ok(to)
+}
+
+/// Copy (or move, with `cut`) a file or folder the player picked in the browser into another folder:
+/// a disc image into their games folder, say. Nothing already there is replaced.
+#[tauri::command(async)]
+async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
+    let from = PathBuf::from(&from);
+    let dir = PathBuf::from(&to_dir);
+    let to = paste_target(&from, &dir, cut, dirs::home_dir().as_deref())?;
     let (a, b) = (from.clone(), to.clone());
     tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
         // Moving on the same drive is instant.
@@ -13847,6 +13860,29 @@ mod stop_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_paste_won_t_move_a_dot_folder_out_of_the_home_folder() {
+        let home = std::env::temp_dir().join(format!("rl-paste-home-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local")).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        let r = super::paste_target(&home.join(".local"), &home.join("Games"), true, Some(&home));
+        assert!(r.is_err());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_paste_still_moves_a_folder_from_inside_a_dot_folder() {
+        let home = std::env::temp_dir().join(format!("rl-paste-inside-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let game = home.join(".local").join("share").join("Zelda64Recompiled");
+        std::fs::create_dir_all(&game).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        let r = super::paste_target(&game, &home.join("Games"), true, Some(&home));
+        assert_eq!(r.unwrap(), home.join("Games").join("Zelda64Recompiled"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
     #[test]
     fn a_shortcut_s_error_waits_for_the_page_to_listen() {
         use std::sync::atomic::{AtomicBool, Ordering};
