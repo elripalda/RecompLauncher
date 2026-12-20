@@ -394,6 +394,30 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_nested_in_a_flatpak_app_s_data_can_be_copied_but_not_cut() {
+        let home = std::env::temp_dir().join(format!("rl-files-nested-var-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let nested = home.join(".var/app/example/.config");
+        std::fs::create_dir_all(&nested).unwrap();
+        let guard = Guard::new(Some(&home), None);
+        assert!(guard.can_copy(&nested));
+        assert!(!guard.can_cut(&nested));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_game_s_save_folder_in_config_can_be_copied_but_not_cut() {
+        let home = std::env::temp_dir().join(format!("rl-files-nested-config-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let saves = home.join(".config/Zelda64Recompiled");
+        std::fs::create_dir_all(&saves).unwrap();
+        let guard = Guard::new(Some(&home), None);
+        assert!(guard.can_copy(&saves));
+        assert!(!guard.can_cut(&saves));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
     fn the_steam_folder_can_t_be_cut_or_copied_outside_the_home_folder() {
         let d = std::env::temp_dir().join(format!("rl-files-steam-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
