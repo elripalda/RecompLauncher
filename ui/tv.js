@@ -3627,13 +3627,19 @@
     if (end) end.insertAdjacentHTML('beforebegin', html);
     else bar.insertAdjacentHTML('beforeend', html);
   }
-  // A focused cover's console list opens above its line. A short cover near the page's top (a Wide
-  // one in the first row) can leave too little room up there, and the region would cut the list
-  // off, so there it opens below the line. Measured in the page's own layout, where the scroll is
-  // going to, not where it is mid-glide.
+  // A focused cover's console list opens above its line, and so does a game page's edition chip's. A
+  // short cover near the page's top (a Wide one in the first row), or a long list over the chip, can
+  // leave too little room up there, and the region would cut the list off, so there it opens below
+  // the line. Measured in the page's own layout, where the scroll is going to, not where it is mid-glide.
   const REGION_FADE = 26;
+  // The line whose list a focused element opens: a cover's (beside it) or the chip's (inside it).
+  function tipLine(el) {
+    if (el.classList.contains('tv-poster')) return el.parentElement.querySelector('.tv-con.has-tip');
+    if (el.classList.contains('tv-edchip')) return el.querySelector('.tv-con.has-tip');
+    return null;
+  }
   function conTipSide(el) {
-    const con = el.classList.contains('tv-poster') && el.parentElement.querySelector('.tv-con.has-tip');
+    const con = tipLine(el);
     const sc = $('#tv-scroll', root);
     if (!con || !sc || !sc.contains(con)) return;
     con.classList.remove('down');

@@ -184,7 +184,7 @@ test('Big Picture\'s focus moves the class that opens the list from one cover to
 
 // Big Picture's choice of side for a focused cover's list, with the page laid out as plain numbers:
 // the list's top above its line (tipTop), the line's place in its cell, and the cell's row in the page.
-function tipSide({ tipTop, rowTop, scrollY = 0 }) {
+function tipSide({ tipTop, rowTop, scrollY = 0, kind = 'tv-poster' }) {
   const classes = new Set();
   const sc = { contains: () => true };
   const row = { offsetTop: rowTop, offsetParent: sc };
@@ -192,9 +192,10 @@ function tipSide({ tipTop, rowTop, scrollY = 0 }) {
     offsetTop: 230, offsetParent: row, querySelector: () => ({ offsetTop: tipTop }),
     classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) },
   };
-  const el = { classList: { contains: (c) => c === 'tv-poster' }, parentElement: { querySelector: () => con } };
+  // A cover's line is beside it in its cell; the game page's edition chip holds its own.
+  const el = { classList: { contains: (c) => c === kind }, parentElement: { querySelector: () => con }, querySelector: () => con };
   const c = vm.createContext({ TV: { scrollY }, root: {}, $: () => sc, el });
-  vm.runInContext([tv.match(/^ {2}const REGION_FADE = .*$/m)[0], fnTv('conTipSide')].join('\n'), c);
+  vm.runInContext([tv.match(/^ {2}const REGION_FADE = .*$/m)[0], fnTv('tipLine'), fnTv('conTipSide')].join('\n'), c);
   vm.runInContext('conTipSide(el)', c);
   return classes.has('down') ? 'below' : 'above';
 }
@@ -211,6 +212,17 @@ test('Big Picture keeps the list above a cover with room over it', () => {
 test('Big Picture measures the room where the page is scrolled to', () => {
   // The same second-row cover, with the page scrolled so that row is at the top.
   assert.equal(tipSide({ tipTop: -256, rowTop: 36 + 237, scrollY: 237 }), 'below');
+});
+
+test('Big Picture opens the edition chip\'s long list below it when the page\'s top would cut it', () => {
+  // The chip near the top of a game page, with a list of eight editions over it.
+  assert.equal(tipSide({ tipTop: -300, rowTop: -30, kind: 'tv-edchip' }), 'below');
+  // The chip's own rule puts the list above it, so the one that opens it below has to win over it.
+  assert.match(read('tv.css'), /\.tv-g-chips \.tv-edchip \.tv-con\.down \.con-tip\{bottom:auto;top:/);
+});
+
+test('Big Picture keeps the edition chip\'s list above it with room over it', () => {
+  assert.equal(tipSide({ tipTop: -140, rowTop: 0, kind: 'tv-edchip' }), 'above');
 });
 
 test('The list stays in the accessibility tree: it is clipped, never display:none, so aria-describedby reads it', () => {

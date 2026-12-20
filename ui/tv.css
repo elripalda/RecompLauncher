@@ -801,6 +801,7 @@ body.light .tv-con .con-hint{border-top-color:rgba(14,22,38,.1)}
 .tv-g-chips .tv-edchip .con-dots .con-dot+.con-dot{margin-left:-3px}
 .tv-g-chips .tv-edchip .con-more{color:inherit;opacity:.75}
 .tv-g-chips .tv-edchip .con-tip{bottom:calc(100% + 16px);padding:12px 15px;border-radius:12px;border:1px solid rgba(244,248,252,.16);background:rgba(10,16,28,.96);color:#F4F8FC;font-size:16px;text-transform:none;letter-spacing:normal;line-height:1.3;text-align:left;align-items:flex-start}
+.tv-g-chips .tv-edchip .tv-con.down .con-tip{bottom:auto;top:calc(100% + 16px)}
 .tv-g-chips .tv-edchip .con-tip .con-head{font-size:13px}
 .tv-g-chips .tv-edchip .con-row{display:flex;gap:8px}
 .tv-g-chips .tv-edchip .con-row b{font-weight:700}
