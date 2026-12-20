@@ -39,8 +39,10 @@ function launcher(pageCode, invoke = () => new Promise(() => {})) {
     return f;
   }
   const S = { os: 'linux', view: 'home', settings: { ui: {} }, mods: { g: { community: '', gamebanana: 24169, installed: [] } } };
+  // A page left idle goes after two minutes: that wait mustn't keep the test run open.
+  const later = (f, ms) => { const h = setTimeout(f, ms); if (ms >= 10000) h.unref(); return h; };
   const ctx = vm.createContext({
-    S, window: {}, t: String, tf, esc, N_: String, URL, setTimeout, clearTimeout, document, invoke,
+    S, window: {}, t: String, tf, esc, N_: String, URL, setTimeout: later, clearTimeout, document, invoke,
     T: { event: { listen() {} } }, $$: () => frames,
     addEventListener: (type, h) => { if (type === 'message') hostHears.push(h); },
   });

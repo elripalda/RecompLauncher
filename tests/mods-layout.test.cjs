@@ -39,3 +39,20 @@ test('any other refusal is shown as before', async () => {
   assert.deepEqual(did.failed, ["This mod's download has no files in it."]);
   assert.deepEqual(did.toasts, []);
 });
+
+test('a mod page that can\'t be read again says so, and the mods are read again so the row stops looking busy', async () => {
+  const did = { failed: [], reloads: 0 };
+  const stubs = {
+    S: { modUpd: {}, library: {} }, modBusy: {}, modProg: {}, gbFile: {}, modWork: {}, window: {},
+    N_: (s) => s, tf, render() {}, loadMods: async () => { did.reloads++; }, loadModUpdates: async () => {}, byId: () => null,
+    gbFileOf: async () => { throw new Error('STORE|time'); },
+    gbInstall: async () => { throw new Error('not reached'); },
+    toast() {},
+    storeFail: (store, e) => did.failed.push(String(e.message)),
+  };
+  const src = `${line('modWorkStart')}; ${line('modWorkEnd')}; ${line('MOD_LAYOUT')}; ${fn('gbInstallFile')}; return gbInstallFile;`;
+  const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+  await run('g', { id: 7, name: 'Hats' }, 1, async () => null, () => 'updated');
+  assert.deepEqual(did.failed, ['STORE|time']);
+  assert.equal(did.reloads, 1);
+});

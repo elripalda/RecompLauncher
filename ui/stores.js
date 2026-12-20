@@ -176,13 +176,19 @@ async function storeSend(m, entry, method, args) {
 // (clean it with the store* helpers below before showing any of it). One question of each kind per
 // store at a time; a newer one waits for the one before. `ask`: the player is waiting on this, so a
 // site they weren't asked about is asked about now, and the question goes again on Allow.
+// A question that waited its turn goes only to the plugin it was for, still on at that version: one
+// turned off or updated meanwhile would get a page the core no longer serves.
+function storeStillOn(store, m) {
+  const now = storePlugin(store);
+  if (!now || now.id !== m.id || now.version !== m.version) throw storeErr('plugin-off');
+}
 async function storeAsk(store, method, args, ask) {
   for (let tries = 0; tries < 4; tries++) {
     const m = storePlugin(store);
     if (!m) throw storeErr('no-plugin');
     const entry = m.stores.find((s) => s.store === store).entry;
     const key = m.id + ' ' + method;
-    const mine = (storeTurns[key] || Promise.resolve()).then(() => storeSend(m, entry, method, args));
+    const mine = (storeTurns[key] || Promise.resolve()).then(() => storeStillOn(store, m)).then(() => storeSend(m, entry, method, args));
     storeTurns[key] = mine.catch(() => {});
     try {
       return { m, value: await mine };
@@ -203,6 +209,11 @@ const storeObj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {
 const storeText = (v, max) => (typeof v === 'string' ? Array.from(v).slice(0, max).join('') : '');
 const storeNum = (v) => (Number.isSafeInteger(v) && v >= 0 ? v : 0);
 const storeStrings = (v, max) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, max).map((x) => storeText(x, 200)) : []);
+// An id from a store, whole or not at all: a shortened one would be another mod's.
+const storeId = (v) => (typeof v === 'string' && v.length <= 300 ? v : '');
+const storeIds = (v, max) => (Array.isArray(v) ? v.slice(0, max).map(storeId).filter(Boolean) : []);
+// The most rows one list may have. A bigger one fails as too big, rather than lose mods from search.
+const STORE_MAX_ROWS = 100000;
 // An address from a store: kept only when it's https on one of its plugin's sites.
 function storeUrl(m, v) {
   if (typeof v !== 'string' || v.length > 2000) return '';
@@ -216,14 +227,15 @@ function storeUrl(m, v) {
 function storeRow(m, v) {
   const r = storeObj(v);
   return {
-    id: storeText(r.id, 200), name: storeText(r.name, 200), author: storeText(r.author, 100), desc: storeText(r.desc, 1000),
+    id: storeId(r.id), name: storeText(r.name, 200), author: storeText(r.author, 100), desc: storeText(r.desc, 1000),
     image: storeUrl(m, r.image), page: storeUrl(m, r.page), category: storeText(r.category, 100), categories: storeStrings(r.categories, 20),
     version: storeText(r.version, 60), likes: storeNum(r.likes), downloads: storeNum(r.downloads), updated: storeNum(r.updated),
   };
 }
 function storeRows(m, v) {
   const list = Array.isArray(storeObj(v).mods) ? v.mods : [];
-  return list.slice(0, 5000).map((r) => storeRow(m, r)).filter((r) => r.id);
+  if (list.length > STORE_MAX_ROWS) throw storeErr('too-big');
+  return list.map((r) => storeRow(m, r)).filter((r) => r.id);
 }
 function storeFile(m, v) {
   const f = storeObj(v);
@@ -238,8 +250,8 @@ function storeDetail(m, v) {
   const images = Array.isArray(d.images) ? d.images.slice(0, 8).map((u) => storeUrl(m, u)).filter(Boolean) : [];
   const files = Array.isArray(d.files) ? d.files.slice(0, 100).map((f) => storeFile(m, f)) : [];
   return {
-    id: storeText(d.id, 200), name: storeText(d.name, 200), author: storeText(d.author, 100), text: storeText(d.text, 4000), images,
-    icon: storeUrl(m, d.icon), page: storeUrl(m, d.page), likes: storeNum(d.likes), downloads: storeNum(d.downloads), files, deps: storeStrings(d.deps, 100),
+    id: storeId(d.id), name: storeText(d.name, 200), author: storeText(d.author, 100), text: storeText(d.text, 4000), images,
+    icon: storeUrl(m, d.icon), page: storeUrl(m, d.page), likes: storeNum(d.likes), downloads: storeNum(d.downloads), files, deps: storeIds(d.deps, 100),
   };
 }
 // An update answer: { found: { id: { version, file } }, failed: [id] }.
@@ -248,9 +260,9 @@ function storeUpdatesOf(v) {
   for (const [id, u] of Object.entries(storeObj(storeObj(v).found)).slice(0, 5000)) {
     const one = storeObj(u);
     const version = storeText(one.version, 60);
-    if (version) found[storeText(id, 200)] = { version, file: storeText(one.file, 60) };
+    if (version && storeId(id)) found[id] = { version, file: storeText(one.file, 60) };
   }
-  return { found, failed: storeStrings(storeObj(v).failed, 5000) };
+  return { found, failed: storeIds(storeObj(v).failed, 5000) };
 }
 
 // ---------- what the Mods pages ask ----------
@@ -337,7 +349,8 @@ async function tsPkgs(id, full, ask) {
     plugin = got.m.id;
     const d = storeDetail(got.m, got.value);
     const file = d.files[0];
-    if (!file || !file.url) {
+    // No file that installs from here (store API 1 says so with ok: false): as one the store doesn't have.
+    if (!file || !file.ok) {
       if (name === full) throw storeErr('gone');
       continue;
     }

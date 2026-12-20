@@ -5566,6 +5566,9 @@ async function loadModUpdates(id, force) {
   // Android has no store plugins yet: its Mods page shows the mods installed, and no updates.
   if (S.os === 'android') return;
   // The game's mods are read first; that read asks for their updates itself.
+  // One under way asks once it's in; a forced check then asks even with an answer kept.
+  if (S.mods[id] === 'loading' && force) modUpdRetry[id] = true;
+  if (S.mods[id] === 'loading') return;
   if (S.mods[id] === undefined) return loadMods(id);
   if (!force && S.modUpd[id] !== undefined && !modUpdRetry[id]) return;
   if (!S.modUpd[id]) S.modUpd[id] = {};
@@ -5602,7 +5605,13 @@ function storesChanged() {
   for (const g of Object.values(S.gb)) {
     if (g.error) Object.assign(g, { error: '', tried: false });
   }
-  for (const id of Object.keys(S.modUpd)) modUpdRetry[id] = true;
+  for (const id of Object.keys(S.modUpd)) markModsUnchecked(id);
+}
+// A game's mods are checked again when its Mods opens. A check under way is out of date: it asked
+// only the stores that were on, so its answer mustn't clear this.
+function markModsUnchecked(id) {
+  modUpdRetry[id] = true;
+  modUpdAsk[id] = (modUpdAsk[id] || 0) + 1;
 }
 window.storesChanged = storesChanged;
 // What was known about the mods whose store didn't answer, while it still says something newer
@@ -6087,9 +6096,7 @@ async function gbInstallFile(id, d, fileId, choose, said) {
   try {
     // An update names only the file: the mod's page, read again, says where it is now.
     let file = (d.files || []).find((f) => f.id === fileId);
-    if (!file) {
-      try { ({ d, file } = await gbFileOf(id, d.id, fileId, true)); } catch (err) { storeFail('gamebanana', err); return; }
-    }
+    if (!file) ({ d, file } = await gbFileOf(id, d.id, fileId, true));
     for (;;) {
       try { const rec = await gbInstall(id, d, file, variant, true); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
@@ -6102,6 +6109,9 @@ async function gbInstallFile(id, d, fileId, choose, said) {
         if (!variant) break;
       }
     }
+  } catch (err) {
+    // The mod's page couldn't be read again: said, and the row is drawn again below.
+    storeFail('gamebanana', err);
   } finally { delete modBusy[full]; delete modProg[full]; modWorkEnd(id); }
   await loadMods(id, true);
   // A newer file put in from the mod's window is an update too: its Update button goes.

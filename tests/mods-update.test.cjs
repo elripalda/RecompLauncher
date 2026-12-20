@@ -301,7 +301,7 @@ test('Big Picture: A on a mod with no update removes it, as before', () => {
 function changedLoader(S) {
   const pending = [];
   const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
-  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('storesChanged')}; return { load: loadModUpdates, opened: modsOpened, changed: storesChanged };`;
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('storesChanged')}; ${fn('markModsUnchecked')}; return { load: loadModUpdates, opened: modsOpened, changed: storesChanged };`;
   return { ...new Function(...Object.keys(stubs), src)(...Object.values(stubs)), pending };
 }
 
@@ -319,4 +319,26 @@ test('turning a store plugin on forgets a list that failed, so it is read again'
   const S = state({ modList: { g: { list: [], error: 'Thunderstore couldn\'t answer.' } }, allSt: {}, gb: {} });
   changedLoader(S).changed();
   assert.equal(S.modList.g, undefined);
+});
+
+test('a forced check while the mods are first read asks once they are in', async () => {
+  const S = state();
+  const mods = S.mods.g;
+  S.mods.g = 'loading';
+  const { load, pending } = changedLoader(S);
+  await load('g', true);
+  assert.equal(pending.length, 0);
+  S.mods.g = mods;
+  load('g');
+  assert.equal(pending.length, 1);
+});
+
+test('a check under way when a store plugin is turned on doesn\'t keep Mods from asking again', async () => {
+  const { load, opened, changed, pending } = changedLoader(state({ modList: {}, allSt: {}, gb: {} }));
+  const first = load('g', true);
+  changed();
+  pending[0]({ found: {}, failed: [] });
+  await first;
+  opened('g');
+  assert.equal(pending.length, 2);
 });

@@ -363,3 +363,34 @@ test('reading the plugins again with nothing changed tells nobody', () => {
   run('storeSweep()');
   assert.equal(told, 0);
 });
+
+test('a question that waited for a plugin turned off meanwhile fails as plugin-off, with no new page', async () => {
+  const { run, S, did } = stores({ page: () => null });
+  const ask = run('storeAsk');
+  const first = ask('gamebanana', 'list', { n: 1 }, false);
+  const second = ask('gamebanana', 'list', { n: 2 }, false);
+  await new Promise((r) => setTimeout(r, 5));
+  S.plugins.plugins[1].enabled = false;
+  run('storeSweep()');
+  await assert.rejects(first, { code: 'plugin-off' });
+  await assert.rejects(second, { code: 'plugin-off' });
+  assert.equal(did.frames.length, 1);
+});
+
+test('a Thunderstore file the store says doesn\'t install counts as gone', async () => {
+  const page = () => ({ ok: true, value: { id: 'A-Cool', name: 'Cool', files: [{ id: '1', version: '1.0.0', url: 'https://thunderstore.io/a.zip', ok: false, why: 'Taken down' }] } });
+  const { run } = stores({ page });
+  await assert.rejects(run('tsPkgs')('g', 'A-Cool', false), { code: 'gone' });
+});
+
+test('a long id stays whole', () => {
+  const { run } = stores();
+  const id = 'A'.repeat(128) + '-' + 'B'.repeat(128);
+  assert.equal(run('storeRows')(tsPlugin, { mods: [{ id }] })[0].id, id);
+});
+
+test('a list with more mods than one list takes fails as too big, rather than lose some', () => {
+  const { run } = stores();
+  const mods = Array.from({ length: 100001 }, (_, i) => ({ id: 'A-M' + i }));
+  assert.throws(() => run('storeRows')(tsPlugin, { mods }), { code: 'too-big' });
+});
