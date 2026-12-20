@@ -121,3 +121,15 @@ test('the same runtime failing to commit its heap is running out of memory', asy
   const w = await crashWindow(70, 5, ['FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
   assert.ok(w.html.includes('Your PC ran out of memory'));
 });
+
+// #1181, #1600: a program started bare printed its help and stopped. One of its commands is
+// described with a driver error's code; it never drew, so that's not what happened.
+test('a help text that names a driver error isn\'t a driver reset', async () => {
+  const w = await crashWindow(2, 0, ['Usage: tool.exe [OPTIONS] <COMMAND>', '', 'Commands:', '  nv-profile  Set the shader heap to prevent `0x887A0005` Device Lost crashes', '  help  Print this message']);
+  assert.ok(!w.html.includes(DRIVER));
+});
+
+test('a driver reset after a long run with a usage line earlier in the log is still one', async () => {
+  const w = await crashWindow(1, 300, ['usage: game [--fullscreen]', 'DXGI_ERROR_DEVICE_REMOVED']);
+  assert.ok(w.html.includes(DRIVER));
+});
