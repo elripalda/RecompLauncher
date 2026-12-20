@@ -10611,6 +10611,9 @@ async function crashModal(p) {
   if (p.secs > 20 && /destruct ResourceManager|shutting down|shutdown complete|clean exit|exiting\.\.\./i.test(tail)) return;
   const meaning = codeMeaning(p.code, p.secs);
   const codeShown = meaning ? `${p.code}: ${meaning}` : String(p.code);
+  // 0xC000001D: the processor lacks an instruction it needs. Its meaning goes with the code, so the
+  // window doesn't also blame missing game files for a start that stopped at once.
+  const noInstruction = [-1073741795, 3221225501].includes(Number(p.code));
   // What's sent on (the details, the reports, Send) is in English, which the developers read.
   const meaningSent = codeMeaning(p.code, p.secs, true);
   const codeSent = meaningSent ? `${p.code}: ${meaningSent}` : String(p.code);
@@ -10748,9 +10751,6 @@ async function crashModal(p) {
   const twoGpu = !!(gpuc && gpuc.cards >= 2 && !gpuc.fast) && !(modName || sac || badOpts || rootFlag || noFiles || eboot || needTU || dotnet || noWrite || blocked || noRom || gpuReset || (lookOn && p.secs < 30) || inPage || gl || vram || armProton || umuRt || glibc || protonGap || noLib || oom || python || noCmd);
   // A fix it can offer: that's the main button, and sending the report comes second.
   const fix = armProton || sac || otherBuild || badOpts || rootFlag || dotnet || noWrite || lookOn || glSetting || (dllVC && !oldVulkan) || dllDX || python || usage || copySetup || twoGpu || oldCopies || (madeOnly && S.easy && S.easy.has(p.id));
-  // 0xC000001D: the processor lacks an instruction it needs. Its meaning goes with the code, so the
-  // window doesn't also blame missing game files for a start that stopped at once.
-  const noInstruction = [-1073741795, 3221225501].includes(Number(p.code));
   // A plain exit code after a real run (30 seconds or more), on Windows (on Linux every code looks
   // plain, crashes too), with nothing found wrong: it may be how this game always closes.
   const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix;

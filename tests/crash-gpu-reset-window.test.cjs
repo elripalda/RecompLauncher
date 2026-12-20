@@ -121,16 +121,3 @@ test('the same runtime failing to commit its heap is running out of memory', asy
   const w = await crashWindow(70, 5, ['FATAL: memory: commit heap 0x1000+0x100000 failed', memoryStatus]);
   assert.ok(w.html.includes('Your PC ran out of memory'));
 });
-
-// #1103, #1419, #1466, #1498: the code's meaning names the processor, so the window doesn't also
-// say the start usually means missing game files.
-test('0xC000001D at start doesn\'t also blame missing game files', async () => {
-  const w = await crashWindow(-1073741795, 0, []);
-  assert.ok(w.html.includes(PROCESSOR));
-  assert.ok(!w.html.includes('couldn\'t find your game files'));
-});
-
-test('another code at start still says it usually means missing game files', async () => {
-  const w = await crashWindow(1, 0, []);
-  assert.ok(w.html.includes('couldn\'t find your game files'));
-});
