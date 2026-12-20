@@ -7349,6 +7349,10 @@ function glideFrom(before, rel, ms = 300) {
 // A list of tiles drawn again (a filter, a sort, a search): the tiles that stay are the same
 // elements, so their pictures never reload, and they glide to their new places; new ones fade in.
 // With `opts.exit`, the tiles a filter takes out fade away where they stood while the rest glides over.
+// A tile's markup, for telling whether it changed since the last draw: without its console line's
+// id (newConId), which is new on every draw, so a tile an earlier morph brought in isn't taken for
+// a changed one, thrown away and brought in again (its cover blinking) at every search or filter.
+const tileSig = (html) => html.replace(/\bcon-\d+\b/g, 'con');
 function morphList(box, html, opts = {}) {
   const oldGrid = $('.grid', box);
   const tpl = document.createElement('template');
@@ -7360,8 +7364,8 @@ function morphList(box, html, opts = {}) {
     const before = spots(old.values());
     const kids = [...newGrid.children].map((n) => {
       const o = old.get(n.dataset.id);
-      if (o && (o.__sig === undefined || o.__sig === n.innerHTML)) return o;
-      n.__sig = n.innerHTML;
+      if (o && (o.__sig === undefined || o.__sig === tileSig(n.innerHTML))) return o;
+      n.__sig = tileSig(n.innerHTML);
       fresh.push(n);
       return n;
     });
