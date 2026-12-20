@@ -132,9 +132,10 @@ fn kind_of(p: &Path, dir: bool) -> &'static str {
     }
 }
 
-/// Dot folders games keep their files in on Linux and Macs, as they use AppData on Windows: the
-/// usual data and settings folders (~/.local/share, ~/.config), Flatpak apps' own (~/.var) and
-/// Steam's (its Proton prefixes). They're shown; any other name starting with a dot stays hidden.
+/// Dot folders games keep their files in, mostly on Linux and Macs, as they use AppData on Windows:
+/// the usual data and settings folders (~/.local/share, ~/.config), Flatpak apps' own (~/.var) and
+/// Steam's (its Proton prefixes). They're shown on every system; any other name starting with a dot
+/// stays hidden.
 const DATA_DOT_FOLDERS: [&str; 4] = [".local", ".config", ".var", ".steam"];
 
 /// Whether a folder's entry is listed: not hidden or a system file, unless games keep files there.
