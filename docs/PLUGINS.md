@@ -109,11 +109,11 @@ When the player says no, or something fails, the promise rejects with an `Error`
 
 ## A mod store
 
-A plugin with a `mod-store` in `provides` gives a game's Mods tab its list (store API 1). The launcher opens the store's `entry` page out of sight the first time a Mods page needs it, one page per plugin for the desktop and Big Picture both. The page goes after two minutes with no question, and when the plugin is turned off, removed or updated. The page answers through `rl.store.serve`:
+A plugin with a `mod-store` in `provides` gives a game's Mods tab its list (store API 1). For now the Mods tab shows only the `gamebanana` and `thunderstore` stores, which only RecompLauncher's own plugins can add; another store name installs, but no game shows it yet. The launcher opens the store's `entry` page out of sight the first time a Mods page needs it, one page per plugin for the desktop and Big Picture both. The page goes after two minutes with no question, and when the plugin is turned off, removed or updated. The page answers through `rl.store.serve`:
 
 ```js
 rl.store.serve({
-  list: async ({ game, sort, page, q }) => ({ mods: [row], total }), // one page; sort is 'popular' or 'new'
+  list: async ({ game, sort, page, q }) => ({ mods: [row], total }), // one page; sort is 'popular', 'new' or 'liked'
   all: async ({ game }) => ({ mods: [row] }),                        // every mod of the game, for All Stores
   detail: async ({ game, id }) => ({ id, name, author, text, images, icon, page, likes, downloads, files: [file], deps }),
   updates: async ({ game, mods }) => ({ found: { [id]: { version, file } }, failed: [id] }),
@@ -126,7 +126,7 @@ rl.store.serve({
 - `updates` gets up to 50 mods at a time, each `{ id, version }` or `{ id, added }` as the launcher recorded it. List a mod in `failed` when you couldn't tell; the launcher asks again later. A mod in neither has no update.
 - `list` and `detail` have 20 seconds to answer, `all` and `updates` 60, the page's start included. The launcher asks one question of each kind at a time.
 - The page may only use `rl.net.fetch`, `rl.storage` and `rl.info`. Nobody sees it, so anything that asks the player or opens something fails.
-- Addresses (`image`, `icon`, `page`, `images`, a file's `url`) are kept only when they're `https` on your `sites`. A file installs only with `ok: true` and such a `url`. The launcher downloads, unpacks and installs it itself; Thunderstore's `deps` are installed with it.
+- Addresses (`image`, `icon`, `page`, `images`, a file's `url`) are kept only when they're `https` on your `sites`. A file installs only with `ok: true` and such a `url`. The launcher downloads, unpacks and installs it itself; Thunderstore's `deps` are installed with it. A Thunderstore id (and each one in `deps`) is `Owner-Name`, letters, numbers and underscores only; one install takes up to 100 packages, each zip up to 1 GiB. A GameBanana file may be up to 8 GiB.
 - To fail, throw an `Error` with a `code`: `http` (with a `status`), `gone`, `bad-game`, `bad-id` or `too-big` (from `all`, when there are too many mods for All Stores). Only the code, the status and a site go back to the launcher, which tells the player in its own words. The message stays in your page's log.
 - When `rl.net.fetch` fails because the player hasn't been asked about a site yet, let that error through: the launcher asks the player on the Mods page and asks your page again.
 

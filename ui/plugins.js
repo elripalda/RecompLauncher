@@ -6,8 +6,6 @@
 'use strict';
 
 S.plugins = { all_off: false, plugins: [] };
-// The owner's words say "mod stores, pages and tools": mod stores come back into it once a plugin
-// can add one.
 const PLUG_NOTE = N_('Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.');
 const PERM_WORDS = {
   'library.read': N_('See the games in your Library'),
