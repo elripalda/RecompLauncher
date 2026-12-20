@@ -10704,11 +10704,18 @@ async function crashModal(p) {
   // The graphics driver stopped answering while it drew (a driver reset): DXGI device removed/hung
   // (its code also as a decimal HRESULT), or Vulkan's device lost, by its own name, the C++
   // wrapper's (ErrorDeviceLost), in a Vulkan line, as its number (-4) after a Vulkan call that
-  // failed, or as a lost "graphics device". Only the log counts, not DXGI's exit codes
-  // (0x887A0005-7): the games that close with those caused the removal themselves (a bad command,
-  // VRAM over budget, out of memory), so a driver update isn't the fix; a runtime that knows can say
-  // so in its exit_codes.
-  const gpuReset = !gpu && /887A0005|887A0006|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b/i.test(said);
+  // failed, as a lost "graphics device", in the Vulkan spec's own words for it ("the logical or
+  // physical device has been lost"), or as a GPU hang it reports (not a setting named after one,
+  // like "GPU hang timeout: 5000 ms"). When it printed how it's used, the lines of its list of
+  // commands and options ("  nv-profile  … to prevent 0x887A0005 Device Lost crashes") say what it
+  // can do, not what happened, so they're left out, however long it ran. Only the log counts, not
+  // DXGI's exit codes (0x887A0005-7): the games that close with those caused the removal
+  // themselves (a bad command, VRAM over budget, out of memory), so a driver update isn't the fix;
+  // a runtime that knows can say so in its exit_codes.
+  const printedUsage = /^\s*usage:/im.test(said);
+  const helpLine = /^[ \t]{2,}\S(?:\S| (?! ))*[ \t]{2,}\S/;
+  const saidNoHelp = printedUsage ? said.split('\n').filter((l) => !helpLine.test(l)).join('\n') : said;
+  const gpuReset = !gpu && /887A0005|887A0006|\bhr(?:esult)?\b[^\n\d-]{0,20}(?:2289696773|2289696774|-2005270523|-2005270522)\b|DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|device (?:was )?removed|VK_ERROR_DEVICE_LOST|ErrorDeviceLost|\b(?:vk|vulkan)\b[^\n]{0,60}\bdevice lost\b|\bvk[A-Z]\w*\b(?:(?!\bfailed\b)[^\n]){0,80}\bfailed\b[^\n\d-]{0,20}-4\b|\bgraphics device (?:was |is )?lost\b|\bthe logical or physical device has been lost\b|\bGPU hang\b(?: detected)?\s*(?:[(:,!.\n]|$)|\bthe GPU hung\b/i.test(saidNoHelp);
   // .NET it needs isn't on this PC (the .NET host says which, with a link).
   const net = /(?:To install missing framework, download|Download the \.NET runtime):\s*(https:\/\/\S+)/i.exec(said);
   const dotnet = !!net || [-2147450730, -2147450749].includes(Number(p.code)) || /You must install(?: or update)? \.NET|Failed to resolve hostfxr|hostfxr\.dll \[not found\]|\.NET location: Not found|app-launch-failed/i.test(said);
@@ -10753,10 +10760,10 @@ async function crashModal(p) {
   // It didn't understand the player's Launch options.
   const badOpts = !!String(g.args || '').trim() && /unknown (?:option|argument|flag|parameter)|unrecognized (?:option|argument|command.line)|invalid (?:option|argument)|unexpected argument/i.test(said);
   // It printed how it wants to be started (it needs the player's files passed to it).
-  const usage = !rootFlag && !badOpts && /^\s*usage:/im.test(said);
+  const usage = !rootFlag && !badOpts && printedUsage;
   // It printed how it's used and stopped at once: most often one of the game's tools (a converter,
-  // a patcher) started instead of the game.
-  const toolRan = usage && p.secs < 5;
+  // a patcher) started instead of the game. Not when the driver reset: then the game was drawing.
+  const toolRan = usage && p.secs < 5 && !gpuReset;
   // The player's copy isn't the version it's made for.
   // Windows couldn't read the game's program from its drive while it ran (a network folder or a
   // USB drive that dropped out for a moment).
