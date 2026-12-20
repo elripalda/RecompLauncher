@@ -197,16 +197,24 @@ impl Guard {
 
     /// Whether the player may move `p`: nothing at or inside the dot folders, nor Steam or home.
     pub fn can_cut(&self, p: &Path) -> bool {
-        let p = real(p);
-        let in_dot_folder = self.roots.iter().any(|r| p.starts_with(r));
-        !in_dot_folder && !self.holds_kept(&p)
+        self.can_cut_real(&real(p))
     }
 
     /// Whether the player may copy `p`: a save folder inside a dot folder can be backed up, but
     /// not a dot folder whole, nor Steam or home.
     pub fn can_copy(&self, p: &Path) -> bool {
-        let p = real(p);
-        !self.roots.contains(&p) && !self.holds_kept(&p)
+        self.can_copy_real(&real(p))
+    }
+
+    /// can_cut for a path already resolved (links and `..`).
+    fn can_cut_real(&self, p: &Path) -> bool {
+        let in_dot_folder = self.roots.iter().any(|r| p.starts_with(r));
+        !in_dot_folder && !self.holds_kept(p)
+    }
+
+    /// can_copy for a path already resolved (links and `..`).
+    fn can_copy_real(&self, p: &Path) -> bool {
+        !self.roots.iter().any(|r| r == p) && !self.holds_kept(p)
     }
 }
 
@@ -231,13 +239,18 @@ fn list_with(path: &Path, guard: &Guard) -> Listing {
         all.sort_by(|a, b| dir_first(a).cmp(&dir_first(b)).then_with(|| natural(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy())));
         all.truncate(SHOW);
     }
+    // The folder is resolved once and the names joined to it: only a link needs resolving on its
+    // own, which keeps a big folder on a network drive from costing a lookup per file.
+    let base = real(path);
     for e in all {
         let name = e.file_name().to_string_lossy().to_string();
         let p = e.path();
         let Ok(meta) = std::fs::metadata(&p) else { continue };
         let modified = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0);
         let dir = meta.is_dir();
-        let (cut, copy) = (guard.can_cut(&p), guard.can_copy(&p));
+        let is_link = e.file_type().is_ok_and(|t| t.is_symlink());
+        let resolved = if is_link { real(&p) } else { base.join(e.file_name()) };
+        let (cut, copy) = (guard.can_cut_real(&resolved), guard.can_copy_real(&resolved));
         entries.push(Entry { kind: kind_of(&p, dir).into(), name, path: p, dir, size: if dir { 0 } else { meta.len() }, modified, cut, copy });
     }
     entries.sort_by(|a, b| b.dir.cmp(&a.dir).then_with(|| natural(&a.name, &b.name)));
@@ -364,6 +377,19 @@ mod tests {
         std::fs::create_dir_all(home.join(".local/share/Zelda64Recompiled")).unwrap();
         let got = flags(&home.join(".local/share"), &home, &home.join(".local/share/Steam"));
         assert_eq!(got, vec![("Steam".into(), false, false), ("Zelda64Recompiled".into(), false, true)]);
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_to_the_steam_folder_is_judged_by_where_it_points() {
+        let home = std::env::temp_dir().join(format!("rl-files-link-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local/share/Steam")).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        std::os::unix::fs::symlink(home.join(".local/share/Steam"), home.join("Games/Steam")).unwrap();
+        let got = flags(&home.join("Games"), &home, &home.join(".local/share/Steam"));
+        assert_eq!(got, vec![("Steam".into(), false, false)]);
         let _ = std::fs::remove_dir_all(&home);
     }
 
