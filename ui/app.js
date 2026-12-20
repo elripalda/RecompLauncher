@@ -10739,8 +10739,14 @@ async function crashModal(p) {
   if (miss && gotFlag) { rootFlag = gotFlag[1]; need = [miss[1]]; }
   // It started without the player's game files (they aren't where it reads them): the launcher's
   // own setup puts them there, when it knows this game.
-  const noFiles = !rootFlag && /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said);
-  const copySetup = noFiles && !!(S.easy && S.easy.has(p.id));
+  // A game that isn't set up yet says so in its last lines in other words too: not built yet, no
+  // built game, its files or folder not found, no ROM given. Only the last lines and what its
+  // exit code means: some print a setup status early in a run that then ends for another reason.
+  const notSetUp = /(?:is not|isn't) (?:set up|built) yet|no built game|game files (?:were|are) not found|game (?:folder|directory) not found|no rom (?:was )?(?:given|provided)|missing rom file/i.test(tail + '\n' + String(p.said || ''));
+  const noFiles = !rootFlag && (notSetUp || /entrypoint xex not found|game files (?:are )?not (?:found|installed)|game data was not found|no game in .{0,160}asking for it|no executable found \(probed|game files not found at|cannot load [^\n]{0,200}default\.xbe|the \.dat file is missing|the game is not set up yet|the game is not built yet/i.test(said));
+  // Easy Setup sets the game up: it's the fix for files not set up, and for a file of the copy it
+  // couldn't find.
+  const copySetup = (noFiles || (!!miss && !rootFlag)) && !!(S.easy && S.easy.has(p.id));
   // A laptop with two graphics cards, the game not set to the faster one yet.
   let gpuc = null;
   if ((gpu || vkLoader) && S.os === 'windows') { try { gpuc = await invoke('gpu_choice', { id: p.id }); } catch (e) { /* none */ } }
