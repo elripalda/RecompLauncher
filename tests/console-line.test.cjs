@@ -259,3 +259,17 @@ test('Big Picture\'s cover is described by its console line', () => {
   const id = html.match(/<span class="tv-con has-tip" id="([^"]+)"/)[1];
   assert.match(html, new RegExp(`class="tv-poster[^"]*"[^>]*aria-describedby="${id}"`));
 });
+
+// A list redrawn keeps the tiles that didn't change (morphList). The console line's id is new on
+// every draw, so it can't be part of what "changed" means, or every tile kept from an earlier
+// morph would be thrown away and brought in again, its cover blinking.
+test('a tile drawn twice reads as unchanged to the list that keeps it', () => {
+  const c = Object.assign(ctx(), { soh });
+  vm.runInContext(constLine('tileSig'), c);
+  const a = vm.runInContext('tile(soh, {})', c);
+  const b = vm.runInContext('tile(soh, {})', c);
+  assert.notEqual(a, b, 'the console line\'s id is new on each draw');
+  assert.equal(vm.runInContext('tileSig', c)(a), vm.runInContext('tileSig', c)(b));
+  assert.match(fn(app, 'morphList'), /o\.__sig === tileSig\(n\.innerHTML\)/);
+  assert.match(fn(app, 'morphList'), /n\.__sig = tileSig\(n\.innerHTML\);/);
+});
