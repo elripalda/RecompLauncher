@@ -747,7 +747,6 @@
  "Make a starter file": "إنشاء ملف أولي",
  "Make default": "تعيين كافتراضي",
  "Making a Plugin": "صنع إضافة",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "تضيف الإضافات صفحات وأدوات. تعمل كل واحدة منها معزولة، ولا تستطيع إلا ما طلبته، وتسألك قبل أن تنزّل أي شيء أو تتصل بموقع جديد.",
  "For Developers": "للمطورين",
  "Install From File": "التثبيت من ملف",
  "A plugin you have as a .rlplugin file.": "إضافة لديك كملف ‎.rlplugin.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "تم تثبيت {name}.",
  "{site} and its subdomains": "{site} ونطاقاته الفرعية",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "كل الإضافات متوقفة الآن. أعد تشغيلها من الإعدادات > الإضافات في وضع سطح المكتب.",
- "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث."
+ "That plugin was uninstalled, so it wasn't updated.": "أُزيلت تلك الإضافة، لذا لم تُحدَّث.",
+ "{store} mods come from the {store} plugin.": "تأتي تعديلات {store} من إضافة {store}.",
+ "Get the {store} plugin to check these mods for updates.": "احصل على إضافة {store} للتحقق من تحديثات هذه التعديلات.",
+ "Open Plugins": "فتح الإضافات",
+ "{store} couldn't answer. Try again in a moment.": "لم يتمكن {store} من الرد. حاول مرة أخرى بعد قليل.",
+ "That mod isn't on {store} anymore.": "لم يعد هذا التعديل موجودًا على {store}.",
+ "A store's page can't do that.": "لا تستطيع صفحة المتجر فعل ذلك.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "تضيف الإضافات صفحات وأدوات ومتاجر تعديلات. تعمل كل واحدة منها معزولة، ولا تستطيع إلا ما طلبته، وتسألك قبل أن تنزّل أي شيء أو تتصل بموقع جديد."
 }

@@ -747,7 +747,6 @@
  "Make a starter file": "Utwórz plik startowy",
  "Make default": "Ustaw jako domyślną",
  "Making a Plugin": "Tworzenie wtyczki",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Wtyczki dodają strony i narzędzia. Każda działa w odizolowaniu, może robić tylko to, o co poprosiła, i pyta cię, zanim coś pobierze lub połączy się z nową stroną.",
  "For Developers": "Dla twórców",
  "Install From File": "Zainstaluj z pliku",
  "A plugin you have as a .rlplugin file.": "Wtyczka, którą masz jako plik .rlplugin.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "Zainstalowano {name}.",
  "{site} and its subdomains": "{site} i jego subdomeny",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Teraz wszystkie wtyczki są wyłączone. Włącz je znowu w Ustawienia > Wtyczki na pulpicie.",
- "That plugin was uninstalled, so it wasn't updated.": "Ta wtyczka została odinstalowana, więc nie została zaktualizowana."
+ "That plugin was uninstalled, so it wasn't updated.": "Ta wtyczka została odinstalowana, więc nie została zaktualizowana.",
+ "{store} mods come from the {store} plugin.": "Mody z {store} pochodzą z wtyczki {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Pobierz wtyczkę {store}, aby sprawdzać aktualizacje tych modów.",
+ "Open Plugins": "Otwórz wtyczki",
+ "{store} couldn't answer. Try again in a moment.": "{store} nie odpowiedział. Spróbuj ponownie za chwilę.",
+ "That mod isn't on {store} anymore.": "Tego moda nie ma już w {store}.",
+ "A store's page can't do that.": "Strona sklepu nie może tego zrobić.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Wtyczki dodają strony, narzędzia i sklepy z modami. Każda działa w odizolowaniu, może robić tylko to, o co poprosiła, i pyta cię, zanim coś pobierze lub połączy się z nową stroną."
 }

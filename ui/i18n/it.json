@@ -747,7 +747,6 @@
  "Make a starter file": "Crea un file di base",
  "Make default": "Rendi predefinita",
  "Making a Plugin": "Creare un plugin",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "I plugin aggiungono pagine e strumenti. Ognuno gira isolato, può fare solo ciò che ha chiesto e ti chiede il permesso prima di scaricare qualcosa o di collegarsi a un sito nuovo.",
  "For Developers": "Per gli sviluppatori",
  "Install From File": "Installa da file",
  "A plugin you have as a .rlplugin file.": "Un plugin che hai come file .rlplugin.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "{name} è installato.",
  "{site} and its subdomains": "{site} e i suoi sottodomini",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Ora tutti i plugin sono disattivati. Riattivali in Impostazioni > Plugin sul desktop.",
- "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato."
+ "That plugin was uninstalled, so it wasn't updated.": "Quel plugin è stato disinstallato, quindi non è stato aggiornato.",
+ "{store} mods come from the {store} plugin.": "Le mod di {store} arrivano dal plugin {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Ottieni il plugin {store} per controllare gli aggiornamenti di queste mod.",
+ "Open Plugins": "Apri i plugin",
+ "{store} couldn't answer. Try again in a moment.": "{store} non ha risposto. Riprova tra un momento.",
+ "That mod isn't on {store} anymore.": "Quella mod non è più su {store}.",
+ "A store's page can't do that.": "La pagina di un negozio non può farlo.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "I plugin aggiungono pagine, strumenti e negozi di mod. Ognuno gira isolato, può fare solo ciò che ha chiesto e ti chiede il permesso prima di scaricare qualcosa o di collegarsi a un sito nuovo."
 }

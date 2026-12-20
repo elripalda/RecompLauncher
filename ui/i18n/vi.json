@@ -747,7 +747,6 @@
  "Make a starter file": "Tạo tệp mẫu",
  "Make default": "Đặt làm mặc định",
  "Making a Plugin": "Tạo plugin",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang và công cụ. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới.",
  "For Developers": "Dành cho nhà phát triển",
  "Install From File": "Cài từ tệp",
  "A plugin you have as a .rlplugin file.": "Một plugin bạn có dưới dạng tệp .rlplugin.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "Đã cài đặt {name}.",
  "{site} and its subdomains": "{site} và các tên miền con",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Hiện mọi plugin đều đang tắt. Hãy bật lại trong Cài đặt > Plugin ở chế độ máy tính.",
- "That plugin was uninstalled, so it wasn't updated.": "Plugin đó đã bị gỡ cài đặt nên không được cập nhật."
+ "That plugin was uninstalled, so it wasn't updated.": "Plugin đó đã bị gỡ cài đặt nên không được cập nhật.",
+ "{store} mods come from the {store} plugin.": "Mod của {store} đến từ plugin {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Lấy plugin {store} để kiểm tra bản cập nhật cho các mod này.",
+ "Open Plugins": "Mở plugin",
+ "{store} couldn't answer. Try again in a moment.": "{store} không trả lời được. Hãy thử lại sau giây lát.",
+ "That mod isn't on {store} anymore.": "Mod đó không còn trên {store} nữa.",
+ "A store's page can't do that.": "Trang của cửa hàng không làm được việc đó.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang, công cụ và cửa hàng mod. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới."
 }

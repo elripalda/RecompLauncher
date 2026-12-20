@@ -747,7 +747,6 @@
  "Make a starter file": "Startbestand maken",
  "Make default": "Als standaard",
  "Making a Plugin": "Een plug-in maken",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plug-ins voegen pagina's en tools toe. Elke plug-in draait afgeschermd, kan alleen doen waar hij om vroeg, en vraagt het je voordat hij iets downloadt of verbinding maakt met een nieuwe site.",
  "For Developers": "Voor ontwikkelaars",
  "Install From File": "Installeren vanuit bestand",
  "A plugin you have as a .rlplugin file.": "Een plug-in die je als .rlplugin-bestand hebt.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "{name} is geïnstalleerd.",
  "{site} and its subdomains": "{site} en de subdomeinen ervan",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Alle plug-ins staan nu uit. Zet ze weer aan via Instellingen > Plug-ins op het bureaublad.",
- "That plugin was uninstalled, so it wasn't updated.": "Die plug-in is verwijderd, dus hij is niet bijgewerkt."
+ "That plugin was uninstalled, so it wasn't updated.": "Die plug-in is verwijderd, dus hij is niet bijgewerkt.",
+ "{store} mods come from the {store} plugin.": "{store}-mods komen uit de {store}-plug-in.",
+ "Get the {store} plugin to check these mods for updates.": "Haal de {store}-plug-in op om te zien of er updates zijn voor deze mods.",
+ "Open Plugins": "Plug-ins openen",
+ "{store} couldn't answer. Try again in a moment.": "{store} kon niet antwoorden. Probeer het zo nog eens.",
+ "That mod isn't on {store} anymore.": "Die mod staat niet meer op {store}.",
+ "A store's page can't do that.": "De pagina van een winkel kan dat niet.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plug-ins voegen pagina's, tools en modwinkels toe. Elke plug-in draait afgeschermd, kan alleen doen waar hij om vroeg, en vraagt het je voordat hij iets downloadt of verbinding maakt met een nieuwe site."
 }

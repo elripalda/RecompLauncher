@@ -17,9 +17,10 @@ async function installRefused(error) {
     S: { modUpd: {}, library: { g: { name: 'Game Folder Name' } } }, modBusy: {}, modProg: {}, gbFile: {}, modWork: {}, window: {},
     N_: (s) => s, tf, render() {}, loadMods: async () => {}, loadModUpdates: async () => {},
     byId: () => ({ name: 'DiRT 3' }),
-    invoke: async () => { throw new Error(error); },
+    gbFileOf: async (id, modId, fileId) => ({ d: { id: modId, name: 'SLASH DRIVE' }, file: { id: fileId } }),
+    gbInstall: async () => { throw new Error(error); },
     toast: (s, bad) => did.toasts.push([s, !!bad]),
-    fail: (e) => did.failed.push(String(e && e.message ? e.message : e)),
+    storeFail: (store, e) => did.failed.push(String(e && e.message ? e.message : e)),
   };
   const src = `${line('modWorkStart')}; ${line('modWorkEnd')}; ${line('MOD_LAYOUT')}; ${fn('gbInstallFile')}; return gbInstallFile;`;
   const run = new Function(...Object.keys(stubs), src)(...Object.values(stubs));

@@ -140,7 +140,6 @@
  "Lighter Launcher": "Lanceur allégé",
  "Light|theme": "Clair",
  "Making a Plugin": "Créer une extension",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Les extensions ajoutent des pages et des outils. Chacune fonctionne à l'écart, ne peut faire que ce qu'elle a demandé et vous demande la permission avant de télécharger quoi que ce soit ou de se connecter à un nouveau site.",
  "For Developers": "Pour les développeurs",
  "Install From File": "Installer à partir d'un fichier",
  "A plugin you have as a .rlplugin file.": "Une extension que vous avez sous forme de fichier .rlplugin.",
@@ -1751,5 +1750,12 @@
  "{name} is installed.": "{name} est installée.",
  "{site} and its subdomains": "{site} et ses sous-domaines",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Toutes les extensions sont désactivées en ce moment. Réactivez-les dans Paramètres > Extensions sur le bureau.",
- "That plugin was uninstalled, so it wasn't updated.": "Cette extension a été désinstallée, elle n'a donc pas été mise à jour."
+ "That plugin was uninstalled, so it wasn't updated.": "Cette extension a été désinstallée, elle n'a donc pas été mise à jour.",
+ "{store} mods come from the {store} plugin.": "Les mods de {store} viennent de l'extension {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Obtenez l'extension {store} pour vérifier les mises à jour de ces mods.",
+ "Open Plugins": "Ouvrir les extensions",
+ "{store} couldn't answer. Try again in a moment.": "{store} n'a pas pu répondre. Réessayez dans un instant.",
+ "That mod isn't on {store} anymore.": "Ce mod n'est plus sur {store}.",
+ "A store's page can't do that.": "La page d'une boutique ne peut pas faire ça.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Les extensions ajoutent des pages, des outils et des boutiques de mods. Chacune fonctionne à l'écart, ne peut faire que ce qu'elle a demandé et vous demande la permission avant de télécharger quoi que ce soit ou de se connecter à un nouveau site."
 }

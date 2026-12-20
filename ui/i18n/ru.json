@@ -747,7 +747,6 @@
  "Make a starter file": "Создать шаблон",
  "Make default": "Сделать основной",
  "Making a Plugin": "Как сделать плагин",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагины добавляют страницы и инструменты. Каждый работает изолированно, может делать только то, что запросил, и спрашивает вас, прежде чем что-то скачать или подключиться к новому сайту.",
  "For Developers": "Для разработчиков",
  "Install From File": "Установить из файла",
  "A plugin you have as a .rlplugin file.": "Плагин, который у вас есть в виде файла .rlplugin.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "Плагин {name} установлен.",
  "{site} and its subdomains": "{site} и его поддомены",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Сейчас все плагины выключены. Включите их снова в разделе «Настройки > Плагины» на рабочем столе.",
- "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён."
+ "That plugin was uninstalled, so it wasn't updated.": "Этот плагин был удалён, поэтому он не обновлён.",
+ "{store} mods come from the {store} plugin.": "Моды {store} берутся из плагина {store}.",
+ "Get the {store} plugin to check these mods for updates.": "Получите плагин {store}, чтобы проверять обновления этих модов.",
+ "Open Plugins": "Открыть плагины",
+ "{store} couldn't answer. Try again in a moment.": "{store} не ответил. Попробуйте ещё раз чуть позже.",
+ "That mod isn't on {store} anymore.": "Этого мода больше нет на {store}.",
+ "A store's page can't do that.": "Страница магазина не может этого сделать.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагины добавляют страницы, инструменты и магазины модов. Каждый работает изолированно, может делать только то, что запросил, и спрашивает вас, прежде чем что-то скачать или подключиться к новому сайту."
 }

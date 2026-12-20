@@ -2364,7 +2364,16 @@
     const tsItem = (p, on) => `<button type="button" class="tv-item" data-f data-key="mo:${esc(p.full)}" data-mod="${esc(p.full)}">${pic(p.icon)}<span class="k"><span data-raw>${esc(p.name)}</span><small>${esc(tf('By {who} · {n} downloads', { who: p.owner, n: fmtN(p.downloads) }) + onStore(on) + ' · ' + p.desc)}</small></span>${pill(p.full)}</button>`;
     const gbItem = (x, on) => `<button type="button" class="tv-item" data-f data-key="go:${x.id}" data-gbmod="${x.id}">${pic(x.image)}<span class="k"><span data-raw>${esc(x.name)}</span><small>${esc(tf('By {who}', { who: x.author }) + (x.category ? ' · ' + x.category : '') + onStore(on))}</small></span>${pill('gb:' + x.id)}</button>`;
     let list = '', head;
-    if (src === 'all') {
+    // A store whose plugin isn't on: where its mods come from, and the way to the Plugins page.
+    const openPlugins = (k) => `<button type="button" class="tv-item" data-f data-key="${k}" data-tvact="plugins"><span class="k">${esc(t('Open Plugins'))}</span>${svg('chevR', 30)}</button>`;
+    const plug = MOD_STORE_PLUGIN[src];
+    const noPlugin = plug && !storePlugin(plug) ? `<p class="tv-empty">${esc(tf('{store} mods come from the {store} plugin.', { store: storeName(plug) }))}</p>${openPlugins('mods-plugins')}` : '';
+    // Installed mods of a store whose plugin isn't on aren't checked for updates: one line says so.
+    const unchecked = src ? storesUnchecked(m).map((s) => `<p class="tv-empty">${esc(tf('Get the {store} plugin to check these mods for updates.', { store: storeName(s) }))}</p>${openPlugins('mods-unchecked:' + s)}`).join('') : '';
+    if (noPlugin) {
+      list = noPlugin;
+      head = '';
+    } else if (src === 'all') {
       const st = allState(id);
       if (!st.rows && !st.loading && !st.error) allLoad(id);
       const mine = (r) => have.has(r.ts ? r.ts.full : 'gb:' + r.gb.id);
@@ -2379,7 +2388,7 @@
       list = ml.loading ? `<p class="tv-empty">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="tv-empty">${esc(t(ml.error))}</p>` : (ml.list || []).filter((p) => !have.has(p.full)).slice(0, 30).map(item).join('');
       head = t('From Thunderstore. Turn them on and off in the game\'s own Mods menu.');
     } else if (!src) {
-      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : t('Loading the mods…');
+      const none = m === null ? t('This game doesn\'t take mods from the launcher.') : ready ? t('No mods yet.') : t('Loading the mods…');
       list = mine.length ? '' : `<p class="tv-empty">${esc(none)}</p>`;
       head = '';
     } else {
@@ -2391,8 +2400,8 @@
     }
     return `${backdrop(a, 'dim')}${gameBar()}
       ${region(`${pageHead(tf('{name}: mods', { name: a.name }), head)}
-        ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}</div>` : ''}
-        ${src ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
+        ${mine.length || hand.length ? `<h3 class="tv-subh">${esc(t('Installed'))}</h3><div class="tv-list">${mine.concat(hand).join('')}${unchecked}</div>` : ''}
+        ${src && !noPlugin ? `<h3 class="tv-subh">${esc(t('Most popular'))}</h3>` : ''}
         <div class="tv-list">${list}</div>${src && S.library[id] ? tvModsAutoRow(id) : ''}`, 'top')}
       ${hints([['A', t('Install or remove')], ['B', t('Back')]].concat(both ? [['X', modStoreName(modStoreNext(id, m))]] : []))}`;
   }
@@ -2429,7 +2438,7 @@
   async function tvGbFiles(id, modId, said) {
     let d;
     TV.gbOpening = true;
-    try { d = await invoke('gb_mod', { modId: Number(modId) }); } catch (e) { return fail(e); } finally { TV.gbOpening = false; }
+    try { d = await gbDetail(id, modId); } catch (e) { return storeFail('gamebanana', e); } finally { TV.gbOpening = false; }
     const files = d.files.filter((f) => f.ok);
     if (!files.length) return toast(t('This mod can\'t be installed from here. Its page on GameBanana says how.'), true);
     const tick = () => { const tm = setInterval(soon, 400); return () => clearInterval(tm); };

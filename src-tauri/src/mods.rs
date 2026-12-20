@@ -9,7 +9,6 @@ use crate::Error;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 /// Where a game's mods come from and how it reads them.
 #[derive(Debug, Clone, PartialEq)]
@@ -121,31 +120,21 @@ fn mods_dir(game: &Path, data: &str) -> PathBuf {
     base.unwrap_or_else(|| game.to_path_buf()).join(data).join("mods")
 }
 
-/// One mod on Thunderstore, its newest version.
+/// One mod from Thunderstore at the version to install, as the Thunderstore plugin described it.
+/// The window passes the mod and each one it needs; `url` is checked against the plugin's sites
+/// before anything downloads.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Pkg {
     /// Owner-Name, the package's id.
     pub full: String,
     pub name: String,
-    pub owner: String,
-    pub desc: String,
-    pub icon: String,
     pub version: String,
     pub url: String,
-    pub page: String,
-    pub downloads: u64,
-    pub rating: u64,
-    pub updated: String,
-    pub size: u64,
+    #[serde(default)]
+    pub icon: String,
     /// Owner-Name of the mods it needs.
+    #[serde(default)]
     pub deps: Vec<String>,
-    pub categories: Vec<String>,
-    /// Every version the store lists, newest first: says whether the one installed is older.
-    #[serde(default)]
-    pub versions: Vec<String>,
-    /// The mods it needs as the store writes them (Owner-Name-1.2.3), with the version each was made for.
-    #[serde(default)]
-    pub dep_versions: Vec<String>,
 }
 
 /// A mod the launcher installed.
@@ -184,33 +173,6 @@ pub struct ModRec {
 
 fn is_zero(n: &u64) -> bool {
     *n == 0
-}
-
-/// A newer version of an installed mod. `file`: the GameBanana file to install, or 0 when the
-/// player picks one (Thunderstore, or a GameBanana mod with more than one newer file).
-#[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct Upd {
-    pub version: String,
-    pub file: u64,
-}
-
-/// The store's newest version when it's newer than the one installed: by the store's own order
-/// while it still lists the installed one, else by the numbers. None when neither can tell, so a
-/// version taken down never makes an older one look like an update.
-pub fn newer(installed: &str, p: &Pkg) -> Option<String> {
-    if p.version.is_empty() || p.version == installed {
-        return None;
-    }
-    if let Some(i) = p.versions.iter().position(|v| v == installed) {
-        return (i > 0).then(|| p.version.clone());
-    }
-    let (was, now) = (numbers(installed)?, numbers(&p.version)?);
-    (now > was).then(|| p.version.clone())
-}
-
-/// 1.2.3 as [1, 2, 3]; None when it isn't only numbers.
-fn numbers(v: &str) -> Option<Vec<u64>> {
-    v.split('.').map(|x| x.parse().ok()).collect()
 }
 
 impl ModRec {
@@ -267,123 +229,6 @@ fn has_name(list: &[String], name: &str, any_case: bool) -> bool {
 pub fn place_of(dir: &Path, install: &Path) -> String {
     let t = crate::saves::templatize(dir, install);
     if t.starts_with('{') { t } else { String::new() }
-}
-
-fn tidy(s: &str) -> String {
-    s.replace('_', " ")
-}
-
-fn parse(list: &Value) -> Vec<Pkg> {
-    let mut out = vec![];
-    for p in list.as_array().into_iter().flatten() {
-        if p.get("is_deprecated").and_then(Value::as_bool).unwrap_or(false) || p.get("has_nsfw_content").and_then(Value::as_bool).unwrap_or(false) {
-            continue;
-        }
-        let Some(v) = p.get("versions").and_then(Value::as_array).and_then(|v| v.first()) else { continue };
-        let s = |x: &Value, k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-        let downloads = p.get("versions").and_then(Value::as_array).map(|vs| vs.iter().filter_map(|x| x.get("downloads")?.as_u64()).sum()).unwrap_or(0);
-        let dep_versions: Vec<String> = v.get("dependencies").and_then(Value::as_array).map(|d| d.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
-        // Owner-Name-1.2.3 -> Owner-Name
-        let deps = dep_versions.iter().map(|x| x.rsplitn(2, '-').nth(1).unwrap_or(x).to_string()).collect();
-        let versions = p.get("versions").and_then(Value::as_array).map(|vs| vs.iter().map(|x| s(x, "version_number")).collect()).unwrap_or_default();
-        out.push(Pkg {
-            full: s(p, "full_name"),
-            name: tidy(&s(p, "name")),
-            owner: s(p, "owner"),
-            desc: s(v, "description"),
-            icon: s(v, "icon"),
-            version: s(v, "version_number"),
-            url: s(v, "download_url"),
-            page: s(p, "package_url"),
-            downloads,
-            rating: p.get("rating_score").and_then(Value::as_u64).unwrap_or(0),
-            updated: s(p, "date_updated"),
-            size: v.get("file_size").and_then(Value::as_u64).unwrap_or(0),
-            deps,
-            versions,
-            dep_versions,
-            categories: p.get("categories").and_then(Value::as_array).map(|c| c.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default(),
-        });
-    }
-    out
-}
-
-/// Every mod in the community, most downloaded first. Kept on disk for an hour, and used as is
-/// when Thunderstore can't be reached.
-pub async fn list(http: &reqwest::Client, dir: &Path, community: &str) -> Result<Vec<Pkg>, Error> {
-    if !ok_name(community) {
-        return Err(Error::Msg("That isn't a mod community.".into()));
-    }
-    let file = dir.join("cache/mods").join(format!("{community}.json"));
-    let age = std::fs::metadata(&file).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).map(|d| d.as_secs());
-    let saved = || std::fs::read(&file).ok().and_then(|b| serde_json::from_slice::<Vec<Pkg>>(&b).ok());
-    if age.map(|a| a < 3600).unwrap_or(false) {
-        if let Some(v) = saved() {
-            return Ok(v);
-        }
-    }
-    let url = format!("https://thunderstore.io/c/{community}/api/v1/package/");
-    let fresh = async {
-        let r = http.get(&url).timeout(Duration::from_secs(40)).send().await?;
-        if !r.status().is_success() {
-            return Err(Error::Msg(format!("Thunderstore answered {}", r.status().as_u16())));
-        }
-        Ok::<Value, Error>(r.json::<Value>().await?)
-    }
-    .await;
-    match fresh {
-        Ok(v) => {
-            let mut pkgs = parse(&v);
-            pkgs.sort_by(|a, b| b.downloads.cmp(&a.downloads));
-            let _ = std::fs::create_dir_all(file.parent().unwrap());
-            let _ = std::fs::write(&file, serde_json::to_vec(&pkgs).unwrap_or_default());
-            Ok(pkgs)
-        }
-        Err(e) => saved().ok_or(e),
-    }
-}
-
-/// One row of All stores: a mod from one of a game's two stores, as that store lists it.
-#[derive(Debug, Clone, Serialize)]
-pub struct Listed {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub ts: Option<Pkg>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub gb: Option<crate::gamebanana::Mod>,
-}
-
-/// What a row is sorted by: its place in its own store's most popular order, from (rank + 1) /
-/// (count + 1) so that a store with few mods doesn't put its last ones above a bigger store's
-/// middle; Thunderstore first on a tie (0); and when it last changed (0: not known).
-struct Sorted {
-    place: f64,
-    store: u8,
-    date: u64,
-    row: Listed,
-}
-
-/// Both stores' mods in one list. `sort` "new": the most recently changed first, a mod with no
-/// date last. Anything else: most popular first, each store keeping its own order.
-pub fn all_stores(ts: &[Pkg], gb: &[crate::gamebanana::Mod], sort: &str) -> Vec<Listed> {
-    let mut ts: Vec<&Pkg> = ts.iter().collect();
-    ts.sort_by(|a, b| b.downloads.cmp(&a.downloads));
-    let place = |rank: usize, count: usize| (rank + 1) as f64 / (count + 1) as f64;
-    let from_ts = ts.iter().enumerate().map(|(i, p)| Sorted { place: place(i, ts.len()), store: 0, date: secs_of(&p.updated), row: Listed { ts: Some((*p).clone()), gb: None } });
-    // GameBanana's list comes in its own most downloaded order already.
-    let from_gb = gb.iter().enumerate().map(|(i, m)| Sorted { place: place(i, gb.len()), store: 1, date: m.updated, row: Listed { ts: None, gb: Some(m.clone()) } });
-    let mut all: Vec<Sorted> = from_ts.chain(from_gb).collect();
-    let popular = |a: &Sorted, b: &Sorted| a.place.total_cmp(&b.place).then(a.store.cmp(&b.store));
-    if sort == "new" {
-        all.sort_by(|a, b| b.date.cmp(&a.date).then_with(|| popular(a, b)));
-    } else {
-        all.sort_by(popular);
-    }
-    all.into_iter().map(|s| s.row).collect()
-}
-
-/// Seconds since 1970 for a date as Thunderstore writes it, or 0.
-fn secs_of(date: &str) -> u64 {
-    chrono::DateTime::parse_from_rfc3339(date).map(|d| d.timestamp().max(0) as u64).unwrap_or(0)
 }
 
 /// The files of a mod's zip that go in the mods folder: mods, texture packs, and the native
@@ -808,22 +653,6 @@ mod tests {
     }
 
     #[test]
-    fn parses_the_list() {
-        let v = serde_json::json!([
-            {"full_name": "A-Cool_Mod", "name": "Cool_Mod", "owner": "A", "package_url": "https://thunderstore.io/x", "date_updated": "2026", "rating_score": 3,
-             "versions": [{"description": "d", "icon": "i", "version_number": "1.1.0", "download_url": "u", "downloads": 10, "file_size": 5, "dependencies": ["B-Lib-2.0.0"]}, {"downloads": 5}]},
-            {"full_name": "Old", "is_deprecated": true, "versions": [{}]}
-        ]);
-        let p = parse(&v);
-        assert_eq!(p.len(), 1);
-        assert_eq!(p[0].name, "Cool Mod");
-        assert_eq!(p[0].downloads, 15);
-        assert_eq!(p[0].deps, vec!["B-Lib"]);
-        assert_eq!(p[0].dep_versions, vec!["B-Lib-2.0.0"]);
-        assert_eq!(p[0].versions, vec!["1.1.0", ""]);
-    }
-
-    #[test]
     fn unpacks_only_mod_files() {
         let mut buf = std::io::Cursor::new(vec![]);
         {
@@ -847,8 +676,8 @@ mod tests {
     }
 
     fn pkg(name: &str, version: &str, deps: &[&str]) -> Pkg {
-        let v = serde_json::json!([{"full_name": name, "name": name, "versions": [{"version_number": version, "dependencies": deps}]}]);
-        parse(&v).remove(0)
+        let deps = deps.iter().map(|d| d.to_string()).collect();
+        Pkg { full: name.into(), name: name.into(), version: version.into(), url: String::new(), icon: String::new(), deps }
     }
 
     fn zip_of(files: &[&str]) -> Vec<u8> {
@@ -874,7 +703,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_fails_changes_nothing() {
         let (game, dir, old) = with_cool("dep-fails");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move {
             if p.full == "B-Lib" {
                 return Err(Error::Msg("offline".into()));
@@ -890,7 +719,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_cant_be_unpacked_leaves_no_new_files() {
         let (game, dir, old) = with_cool("dep-broken");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool-2.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(others(&dir, &[]), vec!["cool-1.nrm"]);
@@ -908,7 +737,7 @@ mod tests {
     #[tokio::test]
     async fn an_update_whose_dependency_cant_be_unpacked_keeps_the_old_file_of_the_same_name() {
         let (game, dir, old) = with_cool_same_name("same-name-broken");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(if p.full == "B-Lib" { b"not a zip".to_vec() } else { zip_of(&["cool.nrm"]) }) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
@@ -919,7 +748,7 @@ mod tests {
         let (game, dir, old) = with_cool_same_name("same-name-stuck");
         // A folder in the way of the needed mod's file.
         std::fs::create_dir_all(dir.join("lib.nrm").join("x")).unwrap();
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool.nrm" }])) };
         assert!(install(&all, "A-Cool", &[old], &dir, &game, get).await.is_err());
         assert_eq!(std::fs::read(dir.join("cool.nrm")).unwrap(), b"old");
@@ -1025,7 +854,7 @@ mod tests {
     /// Installs A-Cool, which needs B-Lib, in a game that has `lib`. The mods that went in.
     async fn cool_with(name: &str, lib: ModRec) -> Vec<ModRec> {
         let (game, dir, _) = with_cool(name);
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
         install(&all, "A-Cool", &[lib], &dir, &game, get).await.unwrap().recs
     }
@@ -1051,7 +880,7 @@ mod tests {
     #[tokio::test]
     async fn an_install_says_which_mod_needs_which() {
         let (game, dir, _) = with_cool("needs");
-        let all = [pkg("A-Cool", "2", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[])];
+        let all = [pkg("A-Cool", "2", &["B-Lib"]), pkg("B-Lib", "1", &[])];
         let get = |p: Pkg| async move { Ok(zip_of(&[if p.full == "B-Lib" { "lib.nrm" } else { "cool-2.nrm" }])) };
         let done = install(&all, "A-Cool", &[], &dir, &game, get).await.unwrap();
         assert_eq!(done.needs, vec![("B-Lib".to_string(), "A-Cool".to_string())]);
@@ -1095,7 +924,7 @@ mod tests {
     #[test]
     fn removing_a_new_mod_keeps_an_old_record_an_older_mod_needs() {
         let mut list = old_lib_then_c_other();
-        let all = [pkg("A-Cool", "1", &["B-Lib-1.0.0"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        let all = [pkg("A-Cool", "1", &["B-Lib"]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
         link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
         assert_eq!(taken_out(&list, "C-Other"), vec!["C-Other"]);
     }
@@ -1103,7 +932,7 @@ mod tests {
     #[test]
     fn an_old_record_stays_kept_when_an_installed_mod_isnt_on_the_stores_list() {
         let mut list = old_lib_then_c_other();
-        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        let all = [pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
         link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
         assert!(list[1].needed_by.is_empty());
     }
@@ -1112,7 +941,7 @@ mod tests {
     fn an_old_record_stays_kept_when_the_store_lists_a_newer_version_of_an_installed_mod() {
         let mut list = old_lib_then_c_other();
         // A-Cool 1 is installed; the store has A-Cool 2, which no longer needs B-Lib.
-        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib-1.0.0"])];
+        let all = [pkg("A-Cool", "2", &[]), pkg("B-Lib", "1", &[]), pkg("C-Other", "1", &["B-Lib"])];
         link(&mut list, &[("B-Lib".into(), "C-Other".into())], &all);
         assert!(list[1].needed_by.is_empty());
     }
@@ -1191,36 +1020,6 @@ mod tests {
         let all = [pkg("A-Cool", "2", &[])];
         let done = install(&all, "A-Cool", &[old], &dir, &game, |_| async { Ok(zip_of(&["cool-2.nrm"])) }).await.unwrap();
         assert!(!done.recs[0].needed());
-    }
-
-    /// Thunderstore's Cool at `newest`, listing `versions` (newest first).
-    fn listed(newest: &str, versions: &[&str]) -> Pkg {
-        Pkg { versions: versions.iter().map(|v| v.to_string()).collect(), ..pkg("A-Cool", newest, &[]) }
-    }
-
-    #[test]
-    fn a_newer_version_on_the_store_is_an_update() {
-        assert_eq!(newer("1.0.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), Some("1.1.0".into()));
-    }
-
-    #[test]
-    fn the_version_installed_is_no_update() {
-        assert_eq!(newer("1.1.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), None);
-    }
-
-    #[test]
-    fn an_older_version_left_after_the_installed_one_was_taken_down_is_no_update() {
-        assert_eq!(newer("2.0.0", &listed("1.1.0", &["1.1.0", "1.0.0"])), None);
-    }
-
-    #[test]
-    fn a_newer_version_counts_by_its_numbers_when_the_installed_one_is_gone() {
-        assert_eq!(newer("1.0.0", &listed("1.2.0", &["1.2.0"])), Some("1.2.0".into()));
-    }
-
-    #[test]
-    fn versions_that_arent_numbers_say_nothing_when_the_store_cant_tell() {
-        assert_eq!(newer("beta", &listed("1.2.0", &["1.2.0"])), None);
     }
 
     #[test]
@@ -1495,45 +1294,5 @@ mod tests {
         let (game, dir, old) = with_cool("by-hand");
         std::fs::remove_file(dir.join("cool-1.nrm")).unwrap();
         assert!(still_there(vec![old], &game, Some(&dir)).is_empty());
-    }
-
-    /// A Thunderstore mod with this many downloads, last changed on this date.
-    fn ts_mod(name: &str, downloads: u64, updated: &str) -> Pkg {
-        Pkg { full: format!("A-{name}"), name: name.into(), owner: "A".into(), desc: String::new(), icon: String::new(), version: "1.0.0".into(), url: String::new(), page: String::new(), downloads, rating: 0, updated: updated.into(), size: 0, deps: vec![], categories: vec![], versions: vec![], dep_versions: vec![] }
-    }
-
-    /// A GameBanana mod, last changed at this second.
-    fn gb_mod(id: u64, name: &str, updated: u64) -> crate::gamebanana::Mod {
-        crate::gamebanana::Mod { id, name: name.into(), author: "B".into(), image: String::new(), likes: 0, views: 0, updated, category: String::new(), page: String::new() }
-    }
-
-    /// The names in an All stores list, in its order.
-    fn names(rows: &[Listed]) -> Vec<String> {
-        let name = |r: &Listed| r.ts.as_ref().map(|p| p.name.clone()).or_else(|| r.gb.as_ref().map(|m| m.name.clone())).unwrap_or_default();
-        rows.iter().map(name).collect()
-    }
-
-    #[test]
-    fn a_store_with_two_mods_keeps_its_second_one_below_a_big_stores_middle() {
-        let ts: Vec<Pkg> = (0..100).map(|i| ts_mod(&format!("T{i:03}"), 1000 - i, "")).collect();
-        let gb = vec![gb_mod(1, "G1", 0), gb_mod(2, "G2", 0)];
-        let order = names(&all_stores(&ts, &gb, "popular"));
-        let at = |n: &str| order.iter().position(|x| x == n).unwrap();
-        // G2's place is (1 + 1) / (2 + 1), 0.667: Thunderstore's 67th, at 67/101, comes before it, and its 68th, at 68/101, after.
-        assert!(at("T066") < at("G2") && at("G2") < at("T067"), "{order:?}");
-    }
-
-    #[test]
-    fn two_mods_with_the_same_place_put_thunderstore_first() {
-        let order = names(&all_stores(&[ts_mod("Zed", 5, "")], &[gb_mod(1, "Abe", 0)], "popular"));
-        assert_eq!(order, ["Zed", "Abe"]);
-    }
-
-    #[test]
-    fn newest_goes_by_the_date_each_store_gives_and_a_mod_with_no_date_comes_last() {
-        let ts = [ts_mod("Old", 9, "2024-01-01T00:00:00.000Z"), ts_mod("NoDate", 8, ""), ts_mod("New", 7, "2026-06-01T12:00:00Z")];
-        // 2025-01-01, between the two dated Thunderstore mods.
-        let gb = [gb_mod(1, "Mid", 1_735_689_600)];
-        assert_eq!(names(&all_stores(&ts, &gb, "new")), ["New", "Mid", "Old", "NoDate"]);
     }
 }

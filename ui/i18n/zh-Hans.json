@@ -747,7 +747,6 @@
  "Make a starter file": "创建初始文件",
  "Make default": "设为默认",
  "Making a Plugin": "制作插件",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "插件可添加页面和工具。每个插件都在隔离环境中运行，只能做它申请过的事，并且在下载任何内容或连接新网站之前都会先问你。",
  "For Developers": "开发者",
  "Install From File": "从文件安装",
  "A plugin you have as a .rlplugin file.": "你以 .rlplugin 文件形式拥有的插件。",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "{name} 已安装。",
  "{site} and its subdomains": "{site} 及其子域名",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "现在所有插件都已关闭。请在桌面模式的“设置 > 插件”中重新开启。",
- "That plugin was uninstalled, so it wasn't updated.": "该插件已被卸载，因此没有更新。"
+ "That plugin was uninstalled, so it wasn't updated.": "该插件已被卸载，因此没有更新。",
+ "{store} mods come from the {store} plugin.": "{store} 的模组来自 {store} 插件。",
+ "Get the {store} plugin to check these mods for updates.": "获取 {store} 插件，即可检查这些模组的更新。",
+ "Open Plugins": "打开插件",
+ "{store} couldn't answer. Try again in a moment.": "{store} 没有回应。请稍后再试。",
+ "That mod isn't on {store} anymore.": "该模组已不在 {store} 上。",
+ "A store's page can't do that.": "商店页面无法执行该操作。",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "插件可添加页面、工具和模组商店。每个插件都在隔离环境中运行，只能做它申请过的事，并且在下载任何内容或连接新网站之前都会先问你。"
 }

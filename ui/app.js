@@ -5558,11 +5558,15 @@ async function loadMods(id, force) {
 }
 // Which of a game's installed mods have a newer version, by `full` ({ version, file }). Asked once
 // per game and kept, so drawing the page never asks again; `force` after an update or the game
-// update check. The core keeps the stores' answers for an hour (Thunderstore) or six (GameBanana).
+// update check. Each store's plugin answers (stores.js keeps an answer six hours for the same mods).
 // A store that didn't answer isn't "no update": what was known stays, and the next look asks again.
 const modUpdAsk = {};
 const modUpdRetry = {};
 async function loadModUpdates(id, force) {
+  // Android has no store plugins yet: its Mods page shows the mods installed, and no updates.
+  if (S.os === 'android') return;
+  // The game's mods are read first; that read asks for their updates itself.
+  if (S.mods[id] === undefined) return loadMods(id);
   if (!force && S.modUpd[id] !== undefined && !modUpdRetry[id]) return;
   if (!S.modUpd[id]) S.modUpd[id] = {};
   // Only the newest answer counts: one that asked before an update and answers after it would
@@ -5570,7 +5574,7 @@ async function loadModUpdates(id, force) {
   const ask = (modUpdAsk[id] || 0) + 1;
   modUpdAsk[id] = ask;
   let got;
-  try { got = (await invoke('mods_updates', { id })) || {}; } catch (e) { modUpdRetry[id] = true; return; }
+  try { got = await storeUpdates(id); } catch (e) { modUpdRetry[id] = true; return; }
   if (modUpdAsk[id] !== ask) return;
   const failed = got.failed || [];
   S.modUpd[id] = { ...stillNewer(id, failed), ...(got.found || {}) };
@@ -5621,7 +5625,7 @@ function modsBusyHere(id) {
 async function loadModList(id) {
   if (S.modList[id]) return;
   S.modList[id] = { loading: true, list: [] };
-  try { S.modList[id] = { list: (await invoke('mods_online', { id })) || [] }; } catch (e) { S.modList[id] = { list: [], error: String(e) }; }
+  try { S.modList[id] = { list: await tsMods(id) }; } catch (e) { S.modList[id] = { list: [], error: storeWords('thunderstore', e) }; }
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
 }
@@ -5630,8 +5634,8 @@ async function installMod(id, full) {
   modBusy[full] = 'in';
   modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
-  try { const got = await invoke('mod_install', { id, full }); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
-  catch (e) { fail(e); }
+  try { const got = await tsInstall(id, full, false, true); toast(got.length > 1 ? tf('Installed {name} and {n} it needs.', { name: got[0].name, n: got.length - 1 }) : got[0] ? tf('Installed {name}. Turn it on in the game\'s Mods menu if it isn\'t.', { name: got[0].name }) : t('Installed it. Turn it on in the game\'s Mods menu if it isn\'t.')); }
+  catch (e) { storeFail('thunderstore', e); }
   delete modBusy[full];
   modWorkEnd(id);
   await loadMods(id, true);
@@ -5672,10 +5676,10 @@ async function updateMod(id, full) {
   modWorkStart(id);
   render(true); if (window.tvRefresh) window.tvRefresh();
   try {
-    const got = await invoke('mod_install', { id, full, update: true });
+    const got = await tsInstall(id, full, true, true);
     const mine = got.find((r) => r.full === full);
     if (mine) toast(said(mine));
-  } catch (e) { fail(e); }
+  } catch (e) { storeFail('thunderstore', e); }
   delete modBusy[full];
   modWorkEnd(id);
   await loadMods(id, true);
@@ -5750,8 +5754,11 @@ async function autoModOne(id, full) {
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
   try {
-    if (full.startsWith('gb:')) return { rec: await invoke('gb_install', { id, modId: Number(full.slice(3)), fileId: up.file, variant: null }) };
-    const got = await invoke('mod_install', { id, full, update: true });
+    if (full.startsWith('gb:')) {
+      const { d, file } = await gbFileOf(id, full.slice(3), up.file, false);
+      return { rec: await gbInstall(id, d, file, null, false) };
+    }
+    const got = await tsInstall(id, full, true, false);
     return { rec: got.find((r) => r.full === full) || null };
   } catch (e) {
     return { error: String(e && e.message ? e.message : e) };
@@ -5787,18 +5794,26 @@ function gbChoose() {
 }
 // The mod store the Mods page lists: Thunderstore ('ts'), GameBanana ('gb'), or, when the game has
 // both, the one the player picked, else both in one list ('all'). '' when the game no longer names
-// one: only its installed mods are left.
+// one, and on Android, which has no store plugins yet: only its installed mods are left.
 function modStore(id, m) {
+  if (S.os === 'android') return '';
   if (!(m.community && m.gamebanana)) return m.community ? 'ts' : m.gamebanana ? 'gb' : '';
+  const choices = modStoreChoices(id, m);
   const picked = S.modSrc[id] || 'all';
-  // GameBanana has more mods than All stores takes: a pick of it falls back to the first store.
-  return picked === 'all' && allState(id).tooMany ? 'ts' : picked;
+  if (choices.includes(picked)) return picked;
+  // All Stores isn't offered (GameBanana has too many, or a store's plugin is off): the first store
+  // whose plugin is on.
+  return storePlugin('thunderstore') || !storePlugin('gamebanana') ? 'ts' : 'gb';
 }
-// What the store switch offers, in its order: All stores first, unless GameBanana has too many.
+// What the store switch offers, in its order: All Stores first, when both stores' plugins are on
+// and GameBanana doesn't have too many.
 function modStoreChoices(id, m) {
   if (!(m.community && m.gamebanana)) return [];
-  return allState(id).tooMany ? ['ts', 'gb'] : ['all', 'ts', 'gb'];
+  const both = storePlugin('thunderstore') && storePlugin('gamebanana');
+  return both && !allState(id).tooMany ? ['all', 'ts', 'gb'] : ['ts', 'gb'];
 }
+// The plugin each of the Mods page's stores comes from.
+const MOD_STORE_PLUGIN = { ts: 'thunderstore', gb: 'gamebanana' };
 // The store after the one shown, for Big Picture's X.
 function modStoreNext(id, m) {
   const list = modStoreChoices(id, m);
@@ -5876,7 +5891,16 @@ function modsYours(id, m, inst, src, btn) {
   const rows = modsInOrder(m).map(row).join('') + (m.others || []).map(hand).join('');
   const none = `<p class="muted" style="margin:0">${esc(src ? t('No mods yet. Pick some in Browse.') : t('No mods yet.'))}</p>`;
   const note = src ? `<p class="muted" style="margin:12px 0 0;font-size:13px">${esc(m.gamebanana && !m.community ? t('Mods from GameBanana are turned on when they install. Take one out here to turn it off.') : t('Turn mods on and off, and change their options, in the game\'s own Mods menu.'))}</p>` : '';
-  return (rows || none) + note + (src ? modsAutoRow(id) : '');
+  return (rows || none) + note + (src ? modsUnchecked(m) + modsAutoRow(id) : '');
+}
+// Under the installed mods: a line for each store whose plugin isn't on, as their updates aren't checked.
+function modsUnchecked(m) {
+  const line = (store) => `<div class="set-row mod-noplug"><div class="k"><span>${esc(tf('Get the {store} plugin to check these mods for updates.', { store: storeName(store) }))}</span></div><button type="button" class="btn sm" data-act="open-plugins" data-tab="${storePlugTab(store)}">${esc(t('Open Plugins'))}</button></div>`;
+  return storesUnchecked(m).map(line).join('');
+}
+// Browse, for a store whose plugin isn't on: where its mods come from, and the way there.
+function modsNoPlugin(store) {
+  return `<div class="set-row mod-noplug"><div class="k"><span>${esc(tf('{store} mods come from the {store} plugin.', { store: storeName(store) }))}</span></div><button type="button" class="btn sm main" data-act="open-plugins" data-tab="${storePlugTab(store)}">${esc(t('Open Plugins'))}</button></div>`;
 }
 // The game's own Update This Game's Mods Automatically, under its mods.
 function modsAutoRow(id) {
@@ -5889,6 +5913,8 @@ function modsBrowse(a, m, btn) {
   const choice = (v) => `<button type="button" role="radio" aria-checked="${src === v}" data-act="mod-src" data-id="${esc(id)}" data-v="${v}">${esc(modStoreName(v))}</button>`;
   const choices = modStoreChoices(id, m);
   const pick = choices.length ? `<div class="seg mod-src" role="radiogroup" aria-label="${esc(t('Where mods come from'))}">${choices.map(choice).join('')}</div>` : '';
+  const plug = MOD_STORE_PLUGIN[src];
+  if (plug && !storePlugin(plug)) return pick + modsNoPlugin(plug);
   if (src === 'all') return pick + allList(a, m, btn);
   return pick + (src === 'ts' ? tsList(a, m, btn) : gbList(a, m, btn));
 }
@@ -5911,8 +5937,8 @@ function allState(id) {
   if (!S.allSt[id]) S.allSt[id] = { sort: 'popular', rows: null, loading: false, error: '', tooMany: false };
   return S.allSt[id];
 }
-// Both stores' mods in the order picked, from the core. It answers nothing (null) when GameBanana
-// has more than All stores takes, and the switch then goes without it.
+// Both stores' mods in the order picked, from their plugins (storesAll). Nothing (null) when
+// GameBanana has more than All stores takes, and the switch then goes without it.
 async function allLoad(id) {
   const st = allState(id);
   const busy = st.loading;
@@ -5924,10 +5950,10 @@ async function allLoad(id) {
   if (busy) return;
   const sort = st.sort;
   try {
-    const rows = await invoke('mods_all', { id, sort });
+    const rows = await storesAll(id, sort);
     st.rows = rows || [];
     st.tooMany = rows === null;
-  } catch (e) { st.error = String(e && e.message ? e.message : e); }
+  } catch (e) { st.error = storeWords(e.store || 'gamebanana', e); }
   st.loading = false;
   // A sort picked while this one was on its way.
   if (sort !== st.sort && !st.error) return allLoad(id);
@@ -5978,14 +6004,14 @@ async function gbLoad(id, more) {
   modsRedraw(id);
   const ask = { sort: g.sort, q: g.q };
   try {
-    const r = await invoke('gb_mods', { id, sort: g.sort, page: g.page + 1, q: g.q });
+    const r = await gbModsPage(id, g.sort, g.page + 1, g.q);
     if (ask.sort !== g.sort || ask.q !== g.q) { g.loading = false; return gbLoad(id); }
     g.page += 1;
     const seen = new Set(g.mods.map((x) => x.id));
     g.mods = g.mods.concat(r.mods.filter((x) => !seen.has(x.id)));
     g.total = r.total;
     g.done = !r.mods.length || g.mods.length >= r.total;
-  } catch (e) { g.error = String(e && e.message ? e.message : e); }
+  } catch (e) { g.error = storeWords('gamebanana', e); }
   g.loading = false;
   modsRedraw(id);
   if (window.tvRefresh) window.tvRefresh();
@@ -6033,12 +6059,17 @@ async function gbInstallFile(id, d, fileId, choose, said) {
   if (window.tvRefresh) window.tvRefresh();
   let variant = null;
   try {
+    // An update names only the file: the mod's page, read again, says where it is now.
+    let file = (d.files || []).find((f) => f.id === fileId);
+    if (!file) {
+      try { ({ d, file } = await gbFileOf(id, d.id, fileId, true)); } catch (err) { storeFail('gamebanana', err); return; }
+    }
     for (;;) {
-      try { const rec = await invoke('gb_install', { id, modId: d.id, fileId, variant }); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
+      try { const rec = await gbInstall(id, d, file, variant, true); toast(said ? said(rec) : tf('Installed {name}.', { name: rec.name })); break; }
       catch (err) {
         const msg = String(err && err.message ? err.message : err);
         if (msg.startsWith('MOD_LAYOUT|')) { toast(tf(MOD_LAYOUT, { game: (byId(id) || {}).name || (S.library[id] || {}).name || id }), true); break; }
-        if (!msg.startsWith('variants:') || variant) { fail(err); break; }
+        if (!msg.startsWith('variants:') || variant) { storeFail('gamebanana', err); break; }
         let list = [];
         try { list = JSON.parse(msg.slice(9)); } catch (e) { /* none */ }
         variant = list.length ? await choose(list, d) : null;
@@ -6068,7 +6099,7 @@ async function gbOpen(id, modId, said) {
   const m = modal(`<div class="gb-detail"><p class="muted">${esc(t('Loading…'))}</p></div><button type="button" class="sr" data-x="no">${esc(t('Close'))}</button>`, null, t('Mod'));
   m.querySelector('.modal').classList.add('gb-modal');
   let d, img = 0;
-  try { d = await invoke('gb_mod', { modId: Number(modId) }); } catch (e) { m.remove(); return fail(e); }
+  try { d = await gbDetail(id, modId); } catch (e) { m.remove(); return storeFail('gamebanana', e); }
   if (!m.isConnected) return;
   const prog = () => (modProg['gb:' + d.id] ? tf('Installing… {pct}%', { pct: modProg['gb:' + d.id] }) : t('Installing…'));
   const draw = () => {
@@ -11656,6 +11687,7 @@ async function act(el, e) {
     case 'version': return startInstall(id, undefined, el.dataset.tag);
     case 'versions': if (S.view === 'game' && S.arg === id) return showTab('updates'); S.nextTab = 'updates'; return go('game', id);
     case 'mod-install': return installMod(id, el.dataset.full);
+    case 'open-plugins': return window.plugOpen(el.dataset.tab);
     case 'mod-src': S.modSrc[id] = el.dataset.v; return refreshGame();
     case 'mod-tab': S.modTab[id] = el.dataset.v; return refreshGame();
     case 'all-sort': allState(id).sort = el.dataset.v; return allLoad(id);

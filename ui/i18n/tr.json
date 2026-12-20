@@ -747,7 +747,6 @@
  "Make a starter file": "Başlangıç dosyası oluştur",
  "Make default": "Varsayılan yap",
  "Making a Plugin": "Eklenti yapmak",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Eklentiler sayfa ve araç ekler. Her biri yalıtılmış çalışır, yalnızca istediğini yapabilir ve bir şey indirmeden ya da yeni bir siteye bağlanmadan önce size sorar.",
  "For Developers": "Geliştiriciler İçin",
  "Install From File": "Dosyadan Yükle",
  "A plugin you have as a .rlplugin file.": ".rlplugin dosyası olarak elinizde olan bir eklenti.",
@@ -4268,5 +4267,12 @@
  "{name} is installed.": "{name} yüklendi.",
  "{site} and its subdomains": "{site} ve alt alan adları",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "Şu an tüm eklentiler kapalı. Masaüstünde Ayarlar > Eklentiler bölümünden yeniden açabilirsin.",
- "That plugin was uninstalled, so it wasn't updated.": "Bu eklenti kaldırıldı, bu yüzden güncellenmedi."
+ "That plugin was uninstalled, so it wasn't updated.": "Bu eklenti kaldırıldı, bu yüzden güncellenmedi.",
+ "{store} mods come from the {store} plugin.": "{store} modları {store} eklentisinden gelir.",
+ "Get the {store} plugin to check these mods for updates.": "Bu modların güncellemelerini denetlemek için {store} eklentisini alın.",
+ "Open Plugins": "Eklentileri Aç",
+ "{store} couldn't answer. Try again in a moment.": "{store} yanıt veremedi. Biraz sonra yeniden deneyin.",
+ "That mod isn't on {store} anymore.": "Bu mod artık {store} üzerinde yok.",
+ "A store's page can't do that.": "Bir mağaza sayfası bunu yapamaz.",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Eklentiler sayfa, araç ve mod mağazası ekler. Her biri yalıtılmış çalışır, yalnızca istediğini yapabilir ve bir şey indirmeden ya da yeni bir siteye bağlanmadan önce size sorar."
 }
