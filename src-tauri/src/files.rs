@@ -132,6 +132,18 @@ fn kind_of(p: &Path, dir: bool) -> &'static str {
     }
 }
 
+/// Dot folders games keep their files in on Linux and Macs, as they use AppData on Windows: the
+/// usual data and settings folders (~/.local/share, ~/.config), Flatpak apps' own (~/.var) and
+/// Steam's (its Proton prefixes). They're shown; any other name starting with a dot stays hidden.
+const DATA_DOT_FOLDERS: [&str; 4] = [".local", ".config", ".var", ".steam"];
+
+/// Whether a folder's entry is listed: not hidden or a system file, unless games keep files there.
+fn listed(e: &std::fs::DirEntry) -> bool {
+    let name = e.file_name().to_string_lossy().to_string();
+    let dot_hidden = name.starts_with('.') && !DATA_DOT_FOLDERS.contains(&name.as_str());
+    !dot_hidden && !hidden(e)
+}
+
 /// What's in a folder: folders first, then files, by name. Hidden and system files are left out.
 pub fn list(path: &Path) -> Listing {
     let parent = path.parent().map(Path::to_path_buf);
@@ -142,7 +154,7 @@ pub fn list(path: &Path) -> Listing {
     let mut entries = vec![];
     let mut more = false;
     // Every name first, so the ones shown are the first in order, not whichever came first.
-    let mut all: Vec<std::fs::DirEntry> = rd.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.') && !hidden(e)).collect();
+    let mut all: Vec<std::fs::DirEntry> = rd.flatten().filter(listed).collect();
     if all.len() > SHOW {
         more = true;
         let dir_first = |e: &std::fs::DirEntry| !e.file_type().map(|t| t.is_dir() || t.is_symlink()).unwrap_or(false);
@@ -231,6 +243,19 @@ mod tests {
         assert_eq!(names, vec![("B folder", "folder"), ("Halo 3", "game"), ("a.iso", "disc"), ("mario.z64", "rom")]);
         assert!(!l.denied);
         assert!(list(&d.join("nope")).denied);
+    }
+
+    #[test]
+    fn the_dot_folders_games_keep_their_files_in_are_listed() {
+        let d = std::env::temp_dir().join(format!("rl-files-dot-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        for f in [".local", ".config", ".var", ".steam", ".cache", "Games"] {
+            std::fs::create_dir_all(d.join(f)).unwrap();
+        }
+        std::fs::write(d.join(".bashrc"), b"x").unwrap();
+        let names: Vec<String> = list(&d).entries.into_iter().map(|e| e.name).collect();
+        assert_eq!(names, vec![".config", ".local", ".steam", ".var", "Games"]);
+        let _ = std::fs::remove_dir_all(&d);
     }
 }
 
