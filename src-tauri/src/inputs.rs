@@ -150,6 +150,7 @@ impl Input {
             contains: self.contains.clone(),
             update: None,
             takes_extras: self.role != "game",
+            extensions: self.formats.iter().filter(|f| f.kind == "file").flat_map(|f| f.extensions.iter()).map(|e| e.trim_start_matches('.').to_ascii_lowercase()).collect(),
         }
     }
 
@@ -843,6 +844,42 @@ mod tests {
         assert!(args.contains(&format!("--firmware={}", firmware.display())), "{args:?}");
         fs::remove_dir_all(dir).unwrap();
     }
+    fn disc_input(extensions: &[&str]) -> Input {
+        let json = serde_json::json!({ "id": "game", "label": "Your European Wii disc", "formats": [{ "type": "file", "extensions": extensions }] });
+        serde_json::from_value(json).unwrap()
+    }
+
+    #[test]
+    fn a_compressed_image_the_input_lists_is_read_as_it_is() {
+        let (_, _, dir) = fixture();
+        let rvz = dir.join("Game.rvz");
+        fs::write(&rvz, b"RVZ\x01 image").unwrap();
+        let need = disc_input(&["rvz", "iso"]).as_copy();
+        assert!(crate::profile::check_copy(&need, &rvz).is_ok());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_compressed_image_the_input_doesnt_list_is_offered_for_converting() {
+        let (_, _, dir) = fixture();
+        let rvz = dir.join("Game.rvz");
+        fs::write(&rvz, b"RVZ\x01 image").unwrap();
+        let need = disc_input(&["iso"]).as_copy();
+        let err = crate::profile::check_copy(&need, &rvz).unwrap_err();
+        assert!(err.starts_with("CONVERT|"), "{err}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn an_archive_the_input_lists_isnt_unpacked() {
+        let (_, _, dir) = fixture();
+        let zip = dir.join("Game.zip");
+        fs::write(&zip, b"PK\x03\x04").unwrap();
+        assert_eq!(crate::profile::packed(&disc_input(&["zip"]).as_copy(), &zip), None);
+        assert_eq!(crate::profile::packed(&disc_input(&["iso"]).as_copy(), &zip).as_deref(), Some("zip"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn an_input_with_role_other_takes_a_file_of_its_extensions_only() {
         let (_, mut g, dir) = fixture();
