@@ -91,9 +91,9 @@ through us, and every release you publish reaches players the next time the laun
   `settings` or `options`. In a release file's name, put the word on its own, between `-`, `_` or
   `.` (`MyRecomp-patcher-Linux-x64.zip`, not `MyRecompPatcher-Linux-x64.zip`); only a program's
   name is split at capitals too. And put it in the tool's file only: a word every file of the
-  release has counts as your game's name. `launcher` isn't one of them: many games ship as `MyGame-Launcher.exe`
-  or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't name a tool only
-  `launcher`; give it one of the tool words.
+  release has counts as your game's name. `launcher` isn't a tool word: many games ship as
+  `MyGame-Launcher.exe` or `MyGame-launcher.zip`, so the launcher takes those for the game. Don't
+  name a tool only `launcher`; give it one of the tool words.
 - **Checked on the way in.** GitHub keeps a SHA-256 of every file you upload, and the launcher
   checks the download against it before installing. You don't have to do anything.
 - **Updates keep what the game made.** An update unpacks over the game's folder, so saves,
