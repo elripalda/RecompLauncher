@@ -3097,9 +3097,15 @@ pub(crate) fn own_program(g: &Installed) -> Res<PathBuf> {
 }
 
 /// What a shortcut straight to the game runs: its program and arguments, as the launcher would start
-/// it. None when only the launcher can start it for now: its copy still to pick or put in place,
-/// or settings it takes from the environment, or a download that's only an installer.
+/// it. None when only the launcher can start it for now: not set up yet, its copy still to pick or
+/// put in place, or settings it takes from the environment, or a download that's only an installer.
 fn direct_start(st: &App, id: &str, g: &Installed) -> Option<(PathBuf, Vec<String>)> {
+    // A setup step still to run, or a build from another release or setup: Play sets it up first,
+    // and a shortcut straight to the program would start the game without it. Same answer as a
+    // Steam entry (steam_sync::ready).
+    if !plays_as_set_up(st, id, g, None) {
+        return None;
+    }
     let prof = profile_of(st, id, g);
     let dev_start = prof.as_ref().map(|p| p.start.is_some()).unwrap_or(false);
     // Set Up by You, or a program the player picked: Play starts the player's program (own_plan)

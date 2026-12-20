@@ -122,7 +122,8 @@ fn a_managed_games_own_program_runs_even_named_like_a_setup() {
         "start": { "program": ["Hopper-Setup.exe"], "args": ["--play"] }
     });
     std::fs::write(d.join("game").join("recomplauncher.json"), manifest.to_string()).unwrap();
-    let g = Installed { proton: true, ..game(&d, None) };
+    // Its prepare step has run for this release, as Play would have it before starting.
+    let g = Installed { proton: true, tag: "v1".into(), set_up: "v1".into(), ..game(&d, None) };
     assert_eq!(refusal(own_program(&g)), INSTALLER);
     let mut lib = Library::default();
     lib.installed.insert(g.id.clone(), g.clone());

@@ -115,6 +115,20 @@ fn what_starts_a_game_without_the_launcher_asks_the_same_answer_as_play() {
     assert!(!plays_as_set_up(&f.0, "steam-ready-game", &g, None));
 }
 
+/// A shortcut straight to the program skips the launcher, and with it the setup Play runs first:
+/// until the game is set up, its shortcut goes through the launcher, like its Steam entry.
+#[test]
+fn a_shortcut_starts_a_game_straight_away_only_once_it_is_set_up() {
+    let f = Fixture::new("shortcut-ready");
+    let g = built_game(&f, "shortcut-ready-game");
+    f.0.lib.lock().unwrap().installed.insert("shortcut-ready-game".into(), g.clone());
+    assert!(direct_start(&f.0, "shortcut-ready-game", &g).is_some());
+    // A new release: built again first, so the shortcut goes through the launcher.
+    let newer = Installed { tag: "v3".into(), ..g.clone() };
+    f.0.lib.lock().unwrap().installed.insert("shortcut-ready-game".into(), newer.clone());
+    assert_eq!(direct_start(&f.0, "shortcut-ready-game", &newer), None);
+}
+
 #[test]
 fn a_copy_picked_on_the_game_page_is_kept_and_sets_the_game_up_again() {
     let f = Fixture::new("page-pick");
