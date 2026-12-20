@@ -10626,7 +10626,19 @@ async function crashModal(p) {
   // one already given there that doesn't have the file it looked for (default.xex one folder
   // down): the player picks it, and the launcher finds the right folder inside.
   let rootFlag = needRoot || gone ? '--game_data_root' : '', need = needRoot || gone ? ['default.xex'] : [];
-  const ask = !rootFlag && said.match(/(--[a-z][\w-]*)[ =]<([^>]*\b(?:folder|dir|directory|path)\b[^>]*)>/i);
+  // The game asking for a folder through one of its own options: "specify --game-dir <directory>",
+  // or its usage line. Not an option of another program the line names ("run tools/x.py --firmware
+  // <dir>", "builder build --profile … --game <…>"), or one that wants a file ("--disc
+  // <path-to-iso>"): either would go into this game's launch options as a folder.
+  const exeName = String(g.exe || '').split(/[\\/]/).pop().toLowerCase();
+  const telling = ['specify', 'pass', 'use', 'set', 'give', 'provide', 'add', 'with', 'or', 'and', 'via', 'using', 'usage:', '', exeName, exeName.replace(/\.[^.]+$/, '')];
+  const ownLine = (line) => {
+    const first = line.search(/(?:^|\s)--[a-z]/i);
+    const before = first < 0 ? null : (line.slice(0, first).trim().split(/\s+/).pop() || '').toLowerCase().replace(/[`'"(]/g, '');
+    return before !== null && telling.includes(before);
+  };
+  const folderWanted = (m) => /\b(?:folder|dir|directory)\b/i.test(m[2]) || (/\bpath\b/i.test(m[2]) && !/\b(?:iso|file|rom|image|disc)\b/i.test(m[2]));
+  const ask = !rootFlag && (said.split('\n').filter(ownLine).flatMap((l) => [...l.matchAll(/(--[a-z][\w-]*)[ =]<([^>]*)>/gi)]).find(folderWanted) || null);
   if (ask) { rootFlag = ask[1]; need = (ask[2].match(/[\w.-]+(?=\/)/g) || []); }
   const gotFlag = !rootFlag && String(g.args || '').match(/(--[\w-]*(?:root|dir|path|game|data)[\w-]*)[ =]("[^"]*"|\S+)/i);
   // The graphics card or its driver can't run it.
