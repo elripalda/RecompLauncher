@@ -1546,7 +1546,7 @@ async fn within<T>(by: Option<std::time::Instant>, f: impl std::future::Future<O
 /// `checked`: the checksum of the saves the caller looked at before deciding. Then the copy goes
 /// in only over those saves, not over ones made while it downloaded. None: the player picked
 /// this cloud save themselves, over whatever is there.
-async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
+async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, newest: &CloudCopy, checked: Option<&str>, by: Option<std::time::Instant>) -> Res<usize> {
     let st = app.state::<App>();
     let a = load(&st.dir).ok_or_else(|| Error::Msg("Sign in first.".into()))?;
     let _working = working(app, id, "down");
@@ -1598,10 +1598,19 @@ async fn take_cloud(app: &AppHandle, id: &str, c: &CloudCopy, checked: Option<&s
         saves::set_state(&st.dir, id, &s);
         return Ok(n);
     }
-    s.mark_synced(&c.hash, c.made, &c.device);
-    s.last_hash = c.hash.clone();
+    note_taken(&mut s, c, newest);
     saves::set_state(&st.dir, id, &s);
     Ok(n)
+}
+
+/// What this PC's note says once a cloud copy is in place. The newest cloud copy is the one this
+/// PC and the cloud agree on, also when an older one was picked on purpose (Saves > Restore):
+/// noted as synced with the older one, Play would take the newest for another PC's newer save
+/// and put it back over the one just picked. As a change here instead, the picked save is kept
+/// and goes up as the newest.
+fn note_taken(s: &mut saves::State, taken: &CloudCopy, newest: &CloudCopy) {
+    s.mark_synced(&newest.hash, newest.made, &newest.device);
+    s.last_hash = taken.hash.clone();
 }
 
 /// The cloud save that Play puts in place by itself: another PC saved after this one, and nothing
@@ -1822,7 +1831,7 @@ async fn check_saves(app: AppHandle, id: String, how: Check) -> Res<Value> {
             crate::trail::note(format!("Cloud saves: {id}'s newer cloud save wasn't put in place: no time left before Play"));
             return Ok(json!({"action": "play"}));
         }
-        let taken = take_cloud(&app, &id, top, Some(&local), clean_by).await;
+        let taken = take_cloud(&app, &id, top, top, Some(&local), clean_by).await;
         // Sync Now says why. Before Play the player is asked whether to play with this PC's save
         // instead (saves_play_without_cloud); nothing about the sync changes until they say so.
         if let (Err(e), false) = (&taken, manual) {
@@ -1924,7 +1933,7 @@ pub async fn saves_pick(app: AppHandle, id: String, keep: String, local_hash: St
             return Err(changed());
         }
         match keep.as_str() {
-            "cloud" => take_cloud(&app, &id, top, Some(&hash), None).await.map(|_| ()),
+            "cloud" => take_cloud(&app, &id, top, top, Some(&hash), None).await.map(|_| ()),
             "local" => upload_current(&app, &id, g, spots, hash, top.made).await,
             _ => Err(Error::Msg("Choose this PC or the cloud.".into())),
         }
@@ -2532,8 +2541,9 @@ pub async fn saves_restore(app: AppHandle, id: String, name: Option<String>, v: 
     let _busy = BUSY.lock().await;
     if let Some(v) = v {
         let (list, _) = cloud_list(&app, &id).await?;
-        let c = list.into_iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
-        return take_cloud(&app, &id, &c, None, None).await;
+        let c = list.iter().find(|c| c.v == v).ok_or_else(|| Error::Msg("That cloud save is gone.".into()))?;
+        let newest = list.first().unwrap_or(c);
+        return take_cloud(&app, &id, c, newest, None, None).await;
     }
     let name = name.unwrap_or_default();
     if name.contains('/') || name.contains('\\') || !name.ends_with(".zip") {
@@ -3199,7 +3209,7 @@ mod play_id_tests {
 
 #[cfg(test)]
 mod sync_tests {
-    use super::{first_time_paused, hold_for_pick, incoming, should_restore, CloudCopy};
+    use super::{first_time_paused, hold_for_pick, incoming, note_taken, should_restore, CloudCopy};
     use crate::saves::State;
 
     fn cloud(v: &str, hash: &str) -> CloudCopy {
@@ -3208,6 +3218,25 @@ mod sync_tests {
 
     fn agreed_on(hash: &str) -> State {
         State { last_hash: hash.into(), synced_hash: hash.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn an_older_cloud_save_picked_on_purpose_stays_at_the_next_play() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("newest");
+        note_taken(&mut s, &list[1], &list[0]);
+        assert_eq!(s.last_hash, "older");
+        assert!(incoming(&s, &list).is_none(), "the newest copy isn't brought in over the one picked");
+        assert!(!should_restore(&s.last_hash, &s.synced_hash, "newest", false));
+    }
+
+    #[test]
+    fn the_newest_cloud_save_put_in_place_is_synced_with_it() {
+        let list = [cloud("2", "newest"), cloud("1", "older")];
+        let mut s = agreed_on("older");
+        note_taken(&mut s, &list[0], &list[0]);
+        assert_eq!((s.last_hash.as_str(), s.synced_hash.as_str()), ("newest", "newest"));
+        assert!(incoming(&s, &list).is_none());
     }
 
     #[test]
