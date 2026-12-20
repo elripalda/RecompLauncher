@@ -132,7 +132,7 @@ fn nintendo(src: &Path, dest: &Path, total: u64, progress: &dyn Fn(u64, u64), st
     // the disc's size is read, and a copy that comes up short is an error, not a smaller ISO.
     let done = pump(&mut disc.take(total), &mut out, total, progress, stopped)?;
     if done != total {
-        return Err(format!("The image ended early ({} of {}).", human(done), human(total)));
+        return Err("The image ends before the disc does.".into());
     }
     out.flush().map_err(|e| e.to_string())?;
     drop(out);

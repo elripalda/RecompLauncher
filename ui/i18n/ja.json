@@ -3252,7 +3252,7 @@
  "That file isn't one the launcher can convert.": "このファイルはランチャーで変換できません。",
  "That isn't a CSO or ZSO file.": "CSO や ZSO のファイルではありません。",
  "The CHD ends before its last track does.": "CHD が最後のトラックの途中で終わっています。",
- "The copy it was set up with": "セットアップに使ったゲームデータ",
+ "The image ends before the disc does.": "イメージがディスクの終わりより前で終わっています。", "The copy it was set up with": "セットアップに使ったゲームデータ",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "ゲームデータからビルドしたゲームが {folder} にもうありません。ゲームデータを選ぶともう一度ビルドされます。",
  "The game built from your copy isn't there anymore": "ゲームデータからビルドしたゲームがもうありません",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "ランチャーが横に非圧縮のコピーを作り、それでゲームをセットアップできます。元のファイルはそのまま残ります。",

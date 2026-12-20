@@ -3252,7 +3252,7 @@
  "That file isn't one the launcher can convert.": "Launcher không thể chuyển đổi tệp đó.",
  "That isn't a CSO or ZSO file.": "Đó không phải là tệp CSO hay ZSO.",
  "The CHD ends before its last track does.": "Tệp CHD kết thúc trước khi track cuối kết thúc.",
- "The copy it was set up with": "Bản sao đã dùng để thiết lập",
+ "The image ends before the disc does.": "Tệp ảnh kết thúc trước khi đĩa kết thúc.", "The copy it was set up with": "Bản sao đã dùng để thiết lập",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "Game dựng từ bản sao của bạn không còn ở {folder} nữa. Chọn bản sao của bạn và game sẽ được dựng lại.",
  "The game built from your copy isn't there anymore": "Game dựng từ bản sao của bạn không còn ở đó nữa",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "Launcher có thể tạo một bản sao không nén bên cạnh và thiết lập game bằng bản đó. Tệp của bạn vẫn giữ nguyên.",

@@ -3252,7 +3252,7 @@
  "That file isn't one the launcher can convert.": "Başlatıcı bu dosyayı dönüştüremez.",
  "That isn't a CSO or ZSO file.": "Bu bir CSO veya ZSO dosyası değil.",
  "The CHD ends before its last track does.": "CHD, son parçası bitmeden sona eriyor.",
- "The copy it was set up with": "Kurulduğu kopya",
+ "The image ends before the disc does.": "Kalıp, diskten önce bitiyor.", "The copy it was set up with": "Kurulduğu kopya",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "Kopyanızdan derlenen oyun artık {folder} içinde değil. Kopyanızı seçin, yeniden derlensin.",
  "The game built from your copy isn't there anymore": "Kopyanızdan derlenen oyun artık orada değil",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "Başlatıcı yanına sıkıştırılmamış bir kopya oluşturup oyunu onunla kurabilir. Kendi dosyanız olduğu gibi kalır.",

@@ -3252,7 +3252,7 @@
  "That file isn't one the launcher can convert.": "Лаунчер не умеет преобразовывать такой файл.",
  "That isn't a CSO or ZSO file.": "Это не файл CSO или ZSO.",
  "The CHD ends before its last track does.": "CHD заканчивается раньше своей последней дорожки.",
- "The copy it was set up with": "Копия, с которой её настроили",
+ "The image ends before the disc does.": "Образ заканчивается раньше, чем диск.", "The copy it was set up with": "Копия, с которой её настроили",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "Игры, собранной из вашей копии, больше нет в {folder}. Выберите свою копию, и она соберётся снова.",
  "The game built from your copy isn't there anymore": "Игры, собранной из вашей копии, больше нет",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "Лаунчер может сделать рядом несжатую копию и настроить игру с ней. Ваш файл останется как есть.",

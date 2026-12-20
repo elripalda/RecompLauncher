@@ -2808,7 +2808,7 @@
  "That's your local build. Take it out of the Library first to install the release.": "Αυτό είναι το τοπικό σου build. Αφαίρεσέ το πρώτα από τη Βιβλιοθήκη για να εγκαταστήσεις την έκδοση.",
  "The Big Picture mode button at the bottom of the sidebar. Off: it's hidden and only the button below here opens it (or hold Menu on your controller).": "Το κουμπί της λειτουργίας Big Picture στο κάτω μέρος της πλαϊνής μπάρας. Απενεργοποιημένο: είναι κρυφό και μόνο το κουμπί εδώ από κάτω την ανοίγει (ή κράτα πατημένο το Menu στο χειριστήριό σου).",
  "The CHD ends before its last track does.": "Το CHD τελειώνει πριν από το τελευταίο του track.",
- "The Catalog is up to date.": "Ο Κατάλογος είναι ενημερωμένος.",
+ "The image ends before the disc does.": "Το είδωλο τελειώνει πριν τελειώσει ο δίσκος.", "The Catalog is up to date.": "Ο Κατάλογος είναι ενημερωμένος.",
  "The Flatpak can't read your emulators' settings. Add their game folders with Add a folder.": "Το Flatpak δεν μπορεί να διαβάσει τις ρυθμίσεις των emulator σου. Πρόσθεσε τους φακέλους παιχνιδιών τους με το «Πρόσθεσε φάκελο».",
  "The GE-Proton download didn't have Proton in it.": "Η λήψη του GE-Proton δεν είχε μέσα Proton.",
  "The GE-Proton download didn't match its checksum. Try again.": "Η λήψη του GE-Proton δεν ταίριαξε με το checksum της. Δοκίμασε ξανά.",

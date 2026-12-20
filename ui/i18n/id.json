@@ -3252,7 +3252,7 @@
  "That file isn't one the launcher can convert.": "Launcher tidak bisa mengonversi file itu.",
  "That isn't a CSO or ZSO file.": "Itu bukan file CSO atau ZSO.",
  "The CHD ends before its last track does.": "CHD berakhir sebelum trek terakhirnya selesai.",
- "The copy it was set up with": "Salinan yang dipakai saat menyiapkannya",
+ "The image ends before the disc does.": "Image berakhir sebelum disknya berakhir.", "The copy it was set up with": "Salinan yang dipakai saat menyiapkannya",
  "The game built from your copy isn't in {folder} anymore. Pick your copy and it's built again.": "Game yang dibuat dari salinanmu sudah tidak ada di {folder}. Pilih salinanmu dan game akan dibuat lagi.",
  "The game built from your copy isn't there anymore": "Game yang dibuat dari salinanmu sudah tidak ada di sana",
  "The launcher can make a plain copy beside it and set the game up with that. Your own file stays as it is.": "Launcher bisa membuat salinan tanpa kompresi di sebelahnya dan menyiapkan game dengan salinan itu. File milikmu tetap seperti semula.",
