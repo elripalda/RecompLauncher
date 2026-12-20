@@ -10794,8 +10794,10 @@ async fn gb_install(app: AppHandle, st: State<'_, App>, id: String, plugin: Stri
         let say = move |done: u64, total: u64| {
             let _ = app2.emit("mod-progress", json!({"id": key2, "done": done, "total": total}));
         };
-        let (client, at) = plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url).await?;
-        let got = gamebanana::download(&client, at, &file, &archive, &say).await;
+        let got = match plugins::store_download(&st.dir, &plugin, "gamebanana", &file.url, gamebanana::DOWNLOAD_TIME).await {
+            Ok(r) => gamebanana::download(r, &file, &archive, &say).await,
+            Err(e) => Err(e),
+        };
         if let Err(e) = got {
             let _ = std::fs::remove_dir_all(&work);
             return Err(e);
@@ -10930,6 +10932,7 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
     if src.community.is_empty() {
         return Err(Error::Msg("This game doesn't take mods from the launcher.".into()));
     }
+    mods::pkgs_ok(&full, &pkgs)?;
     let have = st.lib.lock().unwrap().mods.get(&id).cloned().unwrap_or_default();
     // An update of a mod taken out while this waited its turn (with the mod that needed it, say)
     // would come back as one the player picked.
@@ -10955,12 +10958,27 @@ async fn mod_install(st: State<'_, App>, id: String, plugin: String, full: Strin
 
 /// One mod's zip from Thunderstore, from the address the plugin gave, checked against its sites.
 async fn mod_download(dir: PathBuf, plugin: String, p: mods::Pkg) -> Res<Vec<u8>> {
-    let (client, at) = plugins::store_download(&dir, &plugin, "thunderstore", &p.url).await?;
-    let r = client.get(at).timeout(std::time::Duration::from_secs(120)).send().await?;
+    use futures_util::StreamExt;
+    let r = plugins::store_download(&dir, &plugin, "thunderstore", &p.url, std::time::Duration::from_secs(30 * 60)).await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("Thunderstore answered {} for {}", r.status().as_u16(), p.name)));
     }
-    Ok(r.bytes().await?.to_vec())
+    // The zip is unpacked from memory, so a size the site gives that's too big stops it at once,
+    // and a stream that runs past the cap stops there.
+    let too_big = || Error::Msg("That file is too big to install from here.".into());
+    if r.content_length().is_some_and(|n| n > mods::MAX_ZIP) {
+        return Err(too_big());
+    }
+    let mut out = Vec::new();
+    let mut body = r.bytes_stream();
+    while let Some(chunk) = body.next().await {
+        let chunk = chunk?;
+        if (out.len() + chunk.len()) as u64 > mods::MAX_ZIP {
+            return Err(too_big());
+        }
+        out.extend_from_slice(&chunk);
+    }
+    Ok(out)
 }
 
 /// Takes a mod out. Answers with the names of the mods that came out with it, so the window can say so.

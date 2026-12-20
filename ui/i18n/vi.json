@@ -4273,6 +4273,8 @@
  "Open Plugins": "Mở plugin",
  "{store} couldn't answer. Try again in a moment.": "{store} không trả lời được. Hãy thử lại sau giây lát.",
  "That mod isn't on {store} anymore.": "Mod đó không còn trên {store} nữa.",
- "A store's page can't do that.": "Trang của cửa hàng không làm được việc đó.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang, công cụ và cửa hàng mod. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Plugin thêm trang, công cụ và cửa hàng mod. Mỗi plugin chạy tách biệt, chỉ làm được những gì nó đã xin, và hỏi bạn trước khi tải bất cứ thứ gì hoặc kết nối tới một trang mới.",
+ "That isn't a Thunderstore mod.": "Đó không phải là mod của Thunderstore.",
+ "That mod needs too many others to install from here.": "Mod đó cần quá nhiều mod khác để cài từ đây.",
+ "That plugin doesn't add that mod store.": "Plugin đó không thêm cửa hàng mod đó."
 }

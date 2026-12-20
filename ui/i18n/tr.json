@@ -4273,6 +4273,8 @@
  "Open Plugins": "Eklentileri Aç",
  "{store} couldn't answer. Try again in a moment.": "{store} yanıt veremedi. Biraz sonra yeniden deneyin.",
  "That mod isn't on {store} anymore.": "Bu mod artık {store} üzerinde yok.",
- "A store's page can't do that.": "Bir mağaza sayfası bunu yapamaz.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Eklentiler sayfa, araç ve mod mağazası ekler. Her biri yalıtılmış çalışır, yalnızca istediğini yapabilir ve bir şey indirmeden ya da yeni bir siteye bağlanmadan önce size sorar."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Eklentiler sayfa, araç ve mod mağazası ekler. Her biri yalıtılmış çalışır, yalnızca istediğini yapabilir ve bir şey indirmeden ya da yeni bir siteye bağlanmadan önce size sorar.",
+ "That isn't a Thunderstore mod.": "Bu bir Thunderstore modu değil.",
+ "That mod needs too many others to install from here.": "Bu mod buradan kurulamayacak kadar çok başka moda ihtiyaç duyuyor.",
+ "That plugin doesn't add that mod store.": "Bu eklenti o mod mağazasını eklemiyor."
 }

@@ -4273,6 +4273,8 @@
  "Open Plugins": "打开插件",
  "{store} couldn't answer. Try again in a moment.": "{store} 没有回应。请稍后再试。",
  "That mod isn't on {store} anymore.": "该模组已不在 {store} 上。",
- "A store's page can't do that.": "商店页面无法执行该操作。",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "插件可添加页面、工具和模组商店。每个插件都在隔离环境中运行，只能做它申请过的事，并且在下载任何内容或连接新网站之前都会先问你。"
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "插件可添加页面、工具和模组商店。每个插件都在隔离环境中运行，只能做它申请过的事，并且在下载任何内容或连接新网站之前都会先问你。",
+ "That isn't a Thunderstore mod.": "这不是 Thunderstore 的模组。",
+ "That mod needs too many others to install from here.": "该模组需要的其他模组太多，无法从这里安装。",
+ "That plugin doesn't add that mod store.": "该插件不添加该模组商店。"
 }

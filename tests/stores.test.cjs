@@ -32,8 +32,7 @@ function stores({ page = () => ({ ok: true, value: {} }), installed = [on(tsPlug
     f.contentWindow = {
       postMessage(msg) {
         did.sent.push({ id: f.dataset.id, ...msg });
-        Promise.resolve().then(() => {
-          const r = page(msg, manifestOf(f.dataset.id));
+        Promise.resolve(page(msg, manifestOf(f.dataset.id))).then((r) => {
           if (r) listen({ data: { rl: 1, sn: msg.sn, ...r }, source: f.contentWindow });
         });
       },
@@ -141,7 +140,7 @@ test('every plugin turned off counts as no plugin', async () => {
 
 test('a page that doesn\'t answer in time fails as time', async () => {
   const { run } = stores({ page: () => null });
-  run('STORE_LIMITS.list = 20');
+  run('STORE_LIMITS.list = 20; STORE_LIMITS.first = 20');
   await assert.rejects(run('storeAsk')('gamebanana', 'list', {}, false), { code: 'time' });
 });
 
@@ -167,7 +166,7 @@ test('both stores share nothing: each plugin gets a page of its own', async () =
 
 test('an answer from another window is not taken', async () => {
   const { run, hear } = stores({ page: () => null });
-  run('STORE_LIMITS.list = 50');
+  run('STORE_LIMITS.list = 50; STORE_LIMITS.first = 50');
   const asked = run('storeAsk')('gamebanana', 'list', {}, false);
   await new Promise((r) => setTimeout(r, 5));
   hear({ data: { rl: 1, sn: run('storeSn'), ok: true, value: 'forged' }, source: {} });
@@ -290,11 +289,77 @@ test('a store that failed says it couldn\'t answer', () => {
 
 test('installed mods from a store whose plugin is off are named as unchecked', () => {
   const { run } = stores({ installed: [on(tsPlugin)] });
-  assert.deepEqual([...run('storesUnchecked')({ installed: [{ full: 'A-Cool' }, { full: 'gb:7' }] })], ['gamebanana']);
+  assert.deepEqual([...run('storesUnchecked')({ community: 'banjo', gamebanana: 1, installed: [{ full: 'A-Cool' }, { full: 'gb:7', added: 5 }] })], ['gamebanana']);
 });
 
 test('no window file asks the core for the store lists it no longer has', () => {
   const gone = /'(mods_online|gb_mods|mods_all|gb_mod|mods_updates|gb_updates)'/;
   const files = fs.readdirSync(path.join(__dirname, '../ui')).filter((f) => f.endsWith('.js'));
   assert.deepEqual(files.filter((f) => gone.test(read(f))), []);
+});
+
+test('a GameBanana mod with no time for its file isn\'t named as unchecked: its updates are never asked about', () => {
+  const { run } = stores({ installed: [on(tsPlugin)] });
+  assert.deepEqual([...run('storesUnchecked')({ community: 'banjo', gamebanana: 1, installed: [{ full: 'gb:7', added: 0 }] })], []);
+});
+
+test('mods of a store the game no longer names aren\'t named as unchecked', () => {
+  const { run } = stores({ installed: [] });
+  assert.deepEqual([...run('storesUnchecked')({ community: '', gamebanana: 0, installed: [{ full: 'A-Cool' }] })], []);
+});
+
+test('a Thunderstore install of an id that isn\'t Owner-Name asks nothing and fails', async () => {
+  const { run, did } = stores();
+  await assert.rejects(run('tsPkgs')('g', 'gb:7', false), /That isn't a Thunderstore mod\./);
+  assert.deepEqual(did.sent, []);
+});
+
+test('a mod it needs whose name isn\'t a Thunderstore id is left out', async () => {
+  const pages = { 'A-Cool': tsDetail('A-Cool', ['gb:7', 'B-Lib']), 'B-Lib': tsDetail('B-Lib') };
+  const { run, did } = stores({ page: (msg) => pages[msg.args.id] });
+  const got = await run('tsPkgs')('g', 'A-Cool', false);
+  assert.deepEqual(plain(got.pkgs[0].deps), ['B-Lib']);
+  assert.ok(did.sent.every((m) => m.args.id !== 'gb:7'));
+});
+
+test('a Thunderstore mod that needs more than an install takes fails instead of leaving some out', async () => {
+  const deps = Array.from({ length: 100 }, (_, i) => 'B-Lib' + i);
+  const page = (msg) => (msg.args.id === 'A-Cool' ? tsDetail('A-Cool', deps) : tsDetail(msg.args.id));
+  const { run } = stores({ page });
+  await assert.rejects(run('tsPkgs')('g', 'A-Cool', false), /That mod needs too many others to install from here\./);
+});
+
+test('a page\'s first question may take longer, while it reads its store', async () => {
+  const slow = () => new Promise((r) => setTimeout(() => r({ ok: true, value: 'late' }), 40));
+  const { run } = stores({ page: slow });
+  run('STORE_LIMITS.list = 20; STORE_LIMITS.first = 500');
+  assert.equal((await run('storeAsk')('gamebanana', 'list', {}, false)).value, 'late');
+});
+
+test('a later question gets only its own limit', async () => {
+  let n = 0;
+  const page = () => (++n === 1 ? { ok: true, value: 'first' } : new Promise((r) => setTimeout(() => r({ ok: true, value: 'late' }), 60)));
+  const { run } = stores({ page });
+  run('STORE_LIMITS.list = 20; STORE_LIMITS.first = 500');
+  await run('storeAsk')('gamebanana', 'list', {}, false);
+  await assert.rejects(run('storeAsk')('gamebanana', 'list', {}, false), { code: 'time' });
+});
+
+test('turning a store plugin on tells the Mods pages', () => {
+  const { run, S, ctx } = stores({ installed: [on(tsPlugin), { enabled: false, manifest: gbPlugin }] });
+  let told = 0;
+  ctx.window.storesChanged = () => { told++; };
+  run('storeSweep()');
+  S.plugins.plugins[1].enabled = true;
+  run('storeSweep()');
+  assert.equal(told, 1);
+});
+
+test('reading the plugins again with nothing changed tells nobody', () => {
+  const { run, ctx } = stores();
+  let told = 0;
+  ctx.window.storesChanged = () => { told++; };
+  run('storeSweep()');
+  run('storeSweep()');
+  assert.equal(told, 0);
 });

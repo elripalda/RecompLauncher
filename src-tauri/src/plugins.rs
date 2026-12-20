@@ -858,7 +858,9 @@ fn client_for(headers: &BTreeMap<String, String>) -> Res<reqwest::Client> {
 /// subdomain of one they allowed (a site's own download servers).
 fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url> {
     let host = u.host_str().unwrap_or("").to_lowercase();
-    if u.scheme() != "https" || !m.sites.iter().any(|s| site_matches(s, &host)) {
+    // No port or sign-in in the address, as check_url asks of the first one.
+    let plain = u.username().is_empty() && u.password().is_none() && u.port().is_none();
+    if u.scheme() != "https" || !plain || !m.sites.iter().any(|s| site_matches(s, &host)) {
         return Err(Error::Msg(format!("The site sent {} somewhere it didn't list ({host}), so the launcher stopped there.", m.name)));
     }
     // As before Get Plugins: a redirect may also go to a subdomain of an allowed host.
@@ -871,9 +873,9 @@ fn check_redirect(dir: &Path, m: &Manifest, u: reqwest::Url) -> Res<reqwest::Url
 
 /// Sends a plugin's request, following redirects by hand (up to 10) so each step is checked.
 /// The answer and the address it came from.
-async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>) -> Res<(reqwest::Response, reqwest::Url)> {
+async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: reqwest::Method, mut u: reqwest::Url, mut body: Option<String>, limit: std::time::Duration) -> Res<(reqwest::Response, reqwest::Url)> {
     for _ in 0..10 {
-        let mut rq = client.request(method.clone(), u.clone()).timeout(std::time::Duration::from_secs(60));
+        let mut rq = client.request(method.clone(), u.clone()).timeout(limit);
         if let Some(b) = &body {
             rq = rq.body(b.clone());
         }
@@ -893,17 +895,18 @@ async fn send(dir: &Path, m: &Manifest, client: &reqwest::Client, mut method: re
 
 /// A mod's download address from a store plugin, checked the way its own requests are: the plugin is
 /// on, adds `store`, and the address and each redirect are https to a site it lists that the player
-/// allowed (Err `ASK_SITE|host` when they haven't been asked). The client to download it with, and
-/// where the address led.
-pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &str) -> Res<(reqwest::Client, reqwest::Url)> {
+/// allowed (Err `ASK_SITE|host` when they haven't been asked). The answer to read the file from:
+/// asked once, so a mirror that sends each request somewhere new still works. `limit`: how long
+/// the whole download may take.
+pub(crate) async fn store_download(dir: &Path, plugin: &str, store: &str, url: &str, limit: std::time::Duration) -> Res<reqwest::Response> {
     let m = allowed(dir, plugin, "network")?;
     if !m.stores.iter().any(|s| s.store == store) {
-        return Err(Error::Msg(format!("{} doesn't add that mod store.", m.name)));
+        return Err(Error::Msg("That plugin doesn't add that mod store.".into()));
     }
     let u = check_url(dir, &m, url)?;
     let client = client_for(&BTreeMap::new())?;
-    let (_, at) = send(dir, &m, &client, reqwest::Method::GET, u, None).await?;
-    Ok((client, at))
+    let (r, _) = send(dir, &m, &client, reqwest::Method::GET, u, None, limit).await?;
+    Ok(r)
 }
 
 /// A request a plugin makes to a site it lists (the launcher makes it for the plugin). The answer
@@ -921,7 +924,7 @@ pub async fn plugin_fetch(st: State<'_, App>, id: String, url: String, method: O
         _ => return Err(Error::Msg("That kind of request isn't allowed.".into())),
     };
     let client = client_for(&headers.unwrap_or_default())?;
-    let (r, _) = send(&st.dir, &m, &client, method, u, body).await?;
+    let (r, _) = send(&st.dir, &m, &client, method, u, body, std::time::Duration::from_secs(60)).await?;
     let status = r.status().as_u16();
     let hs: BTreeMap<String, String> = r.headers().iter().filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), v.to_string()))).collect();
     let bytes = r.bytes().await.map_err(|e| Error::Msg(e.to_string()))?;
@@ -1100,7 +1103,7 @@ async fn install_zip(
     let dl_dir = st.dir.join("cache").join("plugin-downloads");
     // Where the file really is, after the site's redirects (each one checked).
     let client = client_for(&headers.unwrap_or_default())?;
-    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None).await?;
+    let (_, at) = send(&st.dir, m, &client, reqwest::Method::GET, u, None, std::time::Duration::from_secs(60)).await?;
     let asset = crate::assets::Asset { name: file_name, size: 0, digest: None, browser_download_url: at.to_string(), url: None };
     let report = |p: crate::install::Progress| tell(p.phase, p.done, p.total, p.speed, None);
     // Big files from a site that sends parts come down in pieces at once.
@@ -1951,6 +1954,47 @@ mod tests {
         assert_eq!(rows[0]["manifest"]["id"], "a-store");
         assert_eq!(rows[0]["manifest"]["stores"][0]["store"], "example-store");
         assert_eq!(rows[1]["manifest"]["stores"], json!([]));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// What store_download says for this plugin and store, before it would reach any site.
+    fn download_refusal(d: &Path, store: &str) -> String {
+        let asked = store_download(d, "example-store", store, "https://files.example.com/a.zip", std::time::Duration::from_secs(5));
+        tauri::async_runtime::block_on(asked).unwrap_err().to_string()
+    }
+
+    #[test]
+    fn a_store_plugin_that_is_off_downloads_nothing() {
+        let d = std::env::temp_dir().join(format!("rl-plug-dl-off-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-store", &store_json("example-store"), &["store.html"]);
+        assert_eq!(download_refusal(&d, "example-store"), "That plugin is off.");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_plugin_downloads_nothing_for_a_store_it_doesnt_add() {
+        let d = std::env::temp_dir().join(format!("rl-plug-dl-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        placed(&d, "example-store", &store_json("example-store"), &["store.html"]);
+        change(&d, |s| s.plugins.get_mut("example-store").map(|e| e.enabled = true)).unwrap();
+        assert_eq!(download_refusal(&d, "thunderstore"), "That plugin doesn't add that mod store.");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_redirect_with_a_port_or_a_sign_in_is_refused() {
+        let d = std::env::temp_dir().join(format!("rl-plug-r-plain-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        let mut man = m();
+        check(&mut man).unwrap();
+        let mut s = Saved::default();
+        s.plugins.insert("example-tools".into(), Entry { enabled: true, sites: vec!["example.com".into()], installed_at: 1, ..Default::default() });
+        store(&d, &s);
+        let u = |x: &str| reqwest::Url::parse(x).unwrap();
+        assert!(check_redirect(&d, &man, u("https://example.com:8443/f.zip")).is_err());
+        assert!(check_redirect(&d, &man, u("https://me:pw@example.com/f.zip")).is_err());
         let _ = std::fs::remove_dir_all(&d);
     }
 

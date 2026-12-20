@@ -4273,6 +4273,8 @@
  "Open Plugins": "Открыть плагины",
  "{store} couldn't answer. Try again in a moment.": "{store} не ответил. Попробуйте ещё раз чуть позже.",
  "That mod isn't on {store} anymore.": "Этого мода больше нет на {store}.",
- "A store's page can't do that.": "Страница магазина не может этого сделать.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагины добавляют страницы, инструменты и магазины модов. Каждый работает изолированно, может делать только то, что запросил, и спрашивает вас, прежде чем что-то скачать или подключиться к новому сайту."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Плагины добавляют страницы, инструменты и магазины модов. Каждый работает изолированно, может делать только то, что запросил, и спрашивает вас, прежде чем что-то скачать или подключиться к новому сайту.",
+ "That isn't a Thunderstore mod.": "Это не мод с Thunderstore.",
+ "That mod needs too many others to install from here.": "Этому моду нужно слишком много других, чтобы установить его отсюда.",
+ "That plugin doesn't add that mod store.": "Этот плагин не добавляет этот магазин модов."
 }

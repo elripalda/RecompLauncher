@@ -4273,6 +4273,8 @@
  "Open Plugins": "開啟外掛程式",
  "{store} couldn't answer. Try again in a moment.": "{store} 沒有回應。請稍後再試。",
  "That mod isn't on {store} anymore.": "該模組已不在 {store} 上。",
- "A store's page can't do that.": "商店頁面無法執行該操作。",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面、工具和模組商店。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。"
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "外掛程式可加入頁面、工具和模組商店。每個外掛程式都在隔離環境中執行，只能做它申請過的事，並且在下載任何內容或連線到新網站之前都會先問你。",
+ "That isn't a Thunderstore mod.": "這不是 Thunderstore 的模組。",
+ "That mod needs too many others to install from here.": "該模組需要的其他模組太多，無法從這裡安裝。",
+ "That plugin doesn't add that mod store.": "該外掛程式不會新增該模組商店。"
 }

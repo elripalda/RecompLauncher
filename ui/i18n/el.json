@@ -4022,6 +4022,8 @@
  "Open Plugins": "Άνοιγμα πρόσθετων",
  "{store} couldn't answer. Try again in a moment.": "Το {store} δεν απάντησε. Δοκίμασε ξανά σε λίγο.",
  "That mod isn't on {store} anymore.": "Αυτό το mod δεν υπάρχει πια στο {store}.",
- "A store's page can't do that.": "Η σελίδα ενός καταστήματος δεν μπορεί να το κάνει αυτό.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες, εργαλεία και καταστήματα mod. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Τα πρόσθετα προσθέτουν σελίδες, εργαλεία και καταστήματα mod. Το καθένα τρέχει απομονωμένο, μπορεί να κάνει μόνο ό,τι ζήτησε και σε ρωτά πριν κατεβάσει οτιδήποτε ή συνδεθεί σε νέο ιστότοπο.",
+ "That isn't a Thunderstore mod.": "Αυτό δεν είναι mod του Thunderstore.",
+ "That mod needs too many others to install from here.": "Αυτό το mod χρειάζεται πάρα πολλά άλλα για να εγκατασταθεί από εδώ.",
+ "That plugin doesn't add that mod store.": "Αυτό το πρόσθετο δεν προσθέτει αυτό το κατάστημα mod."
 }

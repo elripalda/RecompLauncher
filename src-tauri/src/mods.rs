@@ -137,6 +137,34 @@ pub struct Pkg {
     pub deps: Vec<String>,
 }
 
+/// The most packages one Thunderstore install takes: the mod and the ones it needs.
+pub const MAX_PKGS: usize = 100;
+
+/// The biggest Thunderstore zip the launcher takes. It's held in memory while it unpacks, so this
+/// is well under the 8 GiB a GameBanana file may be (that one goes to disk).
+pub const MAX_ZIP: u64 = 1 << 30;
+
+/// A Thunderstore package id as the store writes it, Owner-Name, letters, numbers and underscores
+/// only. The id becomes the mod's record, so a plugin's "gb:7" mustn't pass for a GameBanana one.
+pub fn ts_name_ok(s: &str) -> bool {
+    let Some((owner, name)) = s.split_once('-') else { return false };
+    let part_ok = |p: &str| !p.is_empty() && p.len() <= 128 && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    part_ok(owner) && part_ok(name)
+}
+
+/// What the window sent for one install, checked before anything downloads: not too many packages,
+/// and every id, and every id they need, a Thunderstore one.
+pub fn pkgs_ok(full: &str, pkgs: &[Pkg]) -> Result<(), Error> {
+    if pkgs.len() > MAX_PKGS {
+        return Err(Error::Msg("That mod needs too many others to install from here.".into()));
+    }
+    let named_ok = |p: &Pkg| ts_name_ok(&p.full) && p.deps.iter().all(|d| ts_name_ok(d));
+    if !ts_name_ok(full) || !pkgs.iter().all(named_ok) {
+        return Err(Error::Msg("That isn't a Thunderstore mod.".into()));
+    }
+    Ok(())
+}
+
 /// A mod the launcher installed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModRec {
@@ -493,7 +521,8 @@ where
 }
 
 /// After an install: each mod that's in because another needs it learns which ones do. One the
-/// player picked stays theirs. `all`: the store's list, for records from before `for` was kept.
+/// player picked stays theirs. `all`: the packages of this install, for records from before `for`
+/// was kept.
 pub fn link(list: &mut [ModRec], needs: &[(String, String)], all: &[Pkg]) {
     for (needed, by) in needs {
         let Some(i) = list.iter().position(|m| &m.full == needed && m.needed()) else { continue };
@@ -678,6 +707,37 @@ mod tests {
     fn pkg(name: &str, version: &str, deps: &[&str]) -> Pkg {
         let deps = deps.iter().map(|d| d.to_string()).collect();
         Pkg { full: name.into(), name: name.into(), version: version.into(), url: String::new(), icon: String::new(), deps }
+    }
+
+    #[test]
+    fn a_thunderstore_id_is_owner_dash_name() {
+        assert!(ts_name_ok("Owner_1-Some_Mod"));
+    }
+
+    #[test]
+    fn a_gamebanana_key_is_not_a_thunderstore_id() {
+        assert!(!ts_name_ok("gb:123"));
+    }
+
+    #[test]
+    fn a_thunderstore_id_with_a_path_in_it_is_refused() {
+        assert!(!ts_name_ok("Owner-../x"));
+    }
+
+    #[test]
+    fn an_install_with_too_many_packages_is_refused() {
+        let pkgs: Vec<Pkg> = (0..=MAX_PKGS).map(|i| pkg(&format!("A-M{i}"), "1.0.0", &[])).collect();
+        assert!(pkgs_ok("A-M0", &pkgs).is_err());
+    }
+
+    #[test]
+    fn an_install_whose_package_needs_a_bad_id_is_refused() {
+        assert!(pkgs_ok("A-Cool", &[pkg("A-Cool", "1.0.0", &["gb:7"])]).is_err());
+    }
+
+    #[test]
+    fn an_install_of_good_ids_is_taken() {
+        assert!(pkgs_ok("A-Cool", &[pkg("A-Cool", "1.0.0", &["B-Lib"]), pkg("B-Lib", "2.0.0", &[])]).is_ok());
     }
 
     fn zip_of(files: &[&str]) -> Vec<u8> {

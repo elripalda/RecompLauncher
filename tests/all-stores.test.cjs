@@ -204,6 +204,23 @@ test('Browse for a store whose plugin is off says where its mods come from, with
 
 test('Big Picture: a store whose plugin is off says so, with Open Plugins in place of its list', () => {
   const html = tvPage({}, tsOnly, { modSrc: { g: 'gb' } });
-  assert.match(html, /GameBanana mods come from the GameBanana plugin\.[^]*data-tvact="plugins"/);
+  assert.match(html, /GameBanana mods come from the GameBanana plugin\.[^]*<button type="button" class="tv-item" data-f data-key="mods-plugins" data-tvact="plugins">/);
   assert.doesNotMatch(html, /Most popular/);
+});
+
+// The Installed tab's line for stores whose plugin is off, with the real storesUnchecked.
+const storesJs = fs.readFileSync(path.join(__dirname, '../ui/stores.js'), 'utf8');
+function uncheckedLines(m, over) {
+  const stubs = { t: String, tf, esc, storeName: plugs.storeName, storePlugin: plugs.storePlugin, storePlugTab: () => 'get', ...over };
+  const src = `${fn(storesJs, 'storesUnchecked')}; ${fn(app, 'modsUnchecked')}; return modsUnchecked(${JSON.stringify(m)});`;
+  return new Function(...Object.keys(stubs), src)(...Object.values(stubs));
+}
+
+test('desktop: installed mods of a store whose plugin is off say their updates aren\'t checked, with Open Plugins', () => {
+  const html = uncheckedLines({ ...both, installed: [{ full: 'gb:7', added: 5 }] }, tsOnly);
+  assert.match(html, /Get the GameBanana plugin to check these mods for updates\.[^]*data-act="open-plugins" data-tab="get"/);
+});
+
+test('desktop: with every store\'s plugin on, the Installed tab has no such line', () => {
+  assert.equal(uncheckedLines({ ...both, installed: [{ full: 'gb:7', added: 5 }] }, {}), '');
 });

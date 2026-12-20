@@ -4273,6 +4273,8 @@
  "Open Plugins": "플러그인 열기",
  "{store} couldn't answer. Try again in a moment.": "{store}에서 응답하지 못했습니다. 잠시 후 다시 시도하세요.",
  "That mod isn't on {store} anymore.": "그 모드는 이제 {store}에 없습니다.",
- "A store's page can't do that.": "스토어 페이지는 그 일을 할 수 없습니다.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "플러그인은 페이지, 도구, 모드 스토어를 추가합니다. 각 플러그인은 격리되어 실행되고, 요청한 일만 할 수 있으며, 무언가를 다운로드하거나 새 사이트에 연결하기 전에 물어봅니다."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "플러그인은 페이지, 도구, 모드 스토어를 추가합니다. 각 플러그인은 격리되어 실행되고, 요청한 일만 할 수 있으며, 무언가를 다운로드하거나 새 사이트에 연결하기 전에 물어봅니다.",
+ "That isn't a Thunderstore mod.": "Thunderstore 모드가 아닙니다.",
+ "That mod needs too many others to install from here.": "그 모드는 필요한 다른 모드가 너무 많아 여기서 설치할 수 없습니다.",
+ "That plugin doesn't add that mod store.": "그 플러그인은 그 모드 스토어를 추가하지 않습니다."
 }

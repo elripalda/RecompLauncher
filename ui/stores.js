@@ -5,8 +5,9 @@
 // and installs, from addresses checked against the plugin's sites, and keeps the records.
 'use strict';
 
-// How long each kind of question may take, the page's start included.
-const STORE_LIMITS = { list: 20000, detail: 20000, all: 60000, updates: 60000 };
+// How long each kind of question may take, the page's start included. A page's first question gets
+// `first` at least: a store may read its whole list before it can answer anything.
+const STORE_LIMITS = { first: 60000, list: 20000, detail: 20000, all: 60000, updates: 60000 };
 const STORE_IDLE = 2 * 60 * 1000;
 // Update checks ask about this many mods at a time.
 const STORE_BATCH = 50;
@@ -17,7 +18,7 @@ const STORE_KEEP_UPDATES = 6 * 3600 * 1000;
 const STORE_PAGE_CALLS = ['ready', 'info', 'net.fetch', 'storage.get', 'storage.all', 'storage.set'];
 // The stores the Mods pages know: a game's file names them in mods.stores.
 const STORE_NAMES = { gamebanana: 'GameBanana', thunderstore: 'Thunderstore' };
-// A mod and the mods it needs, at most, for one Thunderstore install.
+// A mod and the mods it needs, at most, for one Thunderstore install (MAX_PKGS in mods.rs).
 const STORE_MAX_PKGS = 100;
 
 const storeFrames = {};
@@ -96,12 +97,25 @@ function dropStoreFrame(id) {
   }
 }
 
+// Which plugin, at which version, answers for `store` now, or ''.
+function storeOnNow(store) {
+  const m = storePlugin(store);
+  return m ? `${store}:${m.id}@${m.version}` : '';
+}
+let storesOnWas = null;
 // After the plugins were read again: the page of a store plugin that's off, gone or updated goes.
+// When the store plugins that are on changed, app.js forgets what failed and checks updates again.
 function storeSweep() {
   const on = new Map(plugOn().map((p) => [p.manifest.id, p.manifest.version]));
   for (const id of Object.keys(storeFrames)) {
     if (on.get(id) !== storeFrames[id].version) dropStoreFrame(id);
   }
+  const now = Object.keys(STORE_NAMES).map(storeOnNow).join(' ');
+  const changed = storesOnWas !== null && now !== storesOnWas;
+  storesOnWas = now;
+  // The store answers kept for six hours came from the plugins as they were.
+  if (changed) Object.keys(storeKept).forEach((k) => delete storeKept[k]);
+  if (changed && window.storesChanged) window.storesChanged();
 }
 window.storeSweep = storeSweep;
 
@@ -116,7 +130,8 @@ function storeIdleLater(id) {
 // A request from a store's hidden page (plugins.js passes them here). A site the player hasn't
 // been asked about fails at once, as ASK_SITE: the Mods page asks where the player can see it.
 async function storePageCall(f, m, call, args) {
-  if (!STORE_PAGE_CALLS.includes(call)) throw new Error(t('A store\'s page can\'t do that.'));
+  // Plain English: only the hidden page's own log ever shows it.
+  if (!STORE_PAGE_CALLS.includes(call)) throw new Error('A store\'s page can\'t do that.');
   if (call === 'ready') {
     const one = storeFrames[m.id];
     if (one && one.frame === f) one.readyOk();
@@ -145,8 +160,11 @@ async function storeSend(m, entry, method, args) {
   const one = storeFrameFor(m, entry);
   clearTimeout(one.idle);
   const sn = ++storeSn;
+  const limit = STORE_LIMITS[method] || 20000;
+  const wait = one.asked ? limit : Math.max(limit, STORE_LIMITS.first);
+  one.asked = true;
   const answer = new Promise((ok, no) => {
-    const timer = setTimeout(() => { storeWaits.delete(sn); no(storeErr('time')); }, STORE_LIMITS[method] || 20000);
+    const timer = setTimeout(() => { storeWaits.delete(sn); no(storeErr('time')); }, wait);
     storeWaits.set(sn, { ok, no, timer, id: m.id });
   });
   await Promise.race([one.ready, answer.catch(() => {})]);
@@ -295,14 +313,19 @@ function allStores(ts, gb, sort) {
   return fromTs.concat(fromGb).sort(sort === 'new' ? newest : popular).map((s) => s.row);
 }
 
+// A Thunderstore package id, Owner-Name: the only kind the core installs (ts_name_ok in
+// mods.rs). The id becomes the mod's record, so a plugin's "gb:7" mustn't pass for a GameBanana mod.
+const tsNameOk = (s) => typeof s === 'string' && /^[A-Za-z0-9_]{1,128}-[A-Za-z0-9_]{1,128}$/.test(s);
+
 // A Thunderstore mod and the ones it needs, at the version the store gives now, for mod_install:
 // { plugin, pkgs }. `ask` as for storeAsk. Read one at a time; a mod it needs that the store
 // doesn't list for this game is left out, as the store's own app does.
 async function tsPkgs(id, full, ask) {
+  if (!tsNameOk(full)) throw new Error(t('That isn\'t a Thunderstore mod.'));
   const game = S.mods[id].community;
   const pkgs = [], seen = new Set(), todo = [full];
   let plugin = '';
-  while (todo.length && pkgs.length < STORE_MAX_PKGS) {
+  while (todo.length) {
     const name = todo.pop();
     if (seen.has(name)) continue;
     seen.add(name);
@@ -318,8 +341,12 @@ async function tsPkgs(id, full, ask) {
       if (name === full) throw storeErr('gone');
       continue;
     }
-    pkgs.push({ full: name, name: d.name, version: file.version, url: file.url, icon: d.icon, deps: d.deps });
-    todo.push(...d.deps);
+    // The core takes no more than this for one install: say so rather than leave some out.
+    if (pkgs.length >= STORE_MAX_PKGS) throw new Error(t('That mod needs too many others to install from here.'));
+    // A mod it needs with a name that isn't a Thunderstore one is left out, as one the store doesn't list.
+    const deps = d.deps.filter(tsNameOk);
+    pkgs.push({ full: name, name: d.name, version: file.version, url: file.url, icon: d.icon, deps });
+    todo.push(...deps);
   }
   return { plugin, pkgs };
 }
@@ -373,9 +400,11 @@ async function storeUpdates(id) {
 
 // The stores of a game's installed mods whose plugin isn't on: their updates aren't checked.
 function storesUnchecked(m) {
+  // The same mods storeUpdates would ask about: of a store the game still names, and a GameBanana
+  // mod only with the time its file was added.
   const mine = m.installed || [];
-  const ts = mine.some((x) => !x.full.startsWith('gb:'));
-  const gb = mine.some((x) => x.full.startsWith('gb:'));
+  const ts = !!m.community && mine.some((x) => !x.full.startsWith('gb:'));
+  const gb = !!m.gamebanana && mine.some((x) => x.full.startsWith('gb:') && x.added > 0);
   return [ts ? 'thunderstore' : '', gb ? 'gamebanana' : ''].filter((s) => s && !storePlugin(s));
 }
 // Where Open Plugins goes for a store: Installed when its plugin is there but off, else Get Plugins.

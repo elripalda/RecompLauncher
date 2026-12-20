@@ -4273,6 +4273,8 @@
  "Open Plugins": "Abrir plugins",
  "{store} couldn't answer. Try again in a moment.": "O {store} não conseguiu responder. Tente novamente daqui a pouco.",
  "That mod isn't on {store} anymore.": "Esse mod já não está no {store}.",
- "A store's page can't do that.": "A página de uma loja não pode fazer isso.",
- "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins acrescentam páginas, ferramentas e lojas de mods. Cada um corre isolado, só pode fazer o que pediu e pergunta-lhe antes de transferir alguma coisa ou de se ligar a um site novo."
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "Os plugins acrescentam páginas, ferramentas e lojas de mods. Cada um corre isolado, só pode fazer o que pediu e pergunta-lhe antes de transferir alguma coisa ou de se ligar a um site novo.",
+ "That isn't a Thunderstore mod.": "Isso não é um mod do Thunderstore.",
+ "That mod needs too many others to install from here.": "Esse mod precisa de demasiados outros para ser instalado a partir daqui.",
+ "That plugin doesn't add that mod store.": "Esse plugin não acrescenta essa loja de mods."
 }

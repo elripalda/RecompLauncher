@@ -5589,6 +5589,22 @@ async function loadModUpdates(id, force) {
 function modsOpened(id) {
   if (modUpdRetry[id]) loadModUpdates(id);
 }
+// The store plugins that are on changed (one was turned on or off, or updated, stores.js): a list
+// that failed is read again when it next shows, and each game's mods are checked for updates again
+// when its Mods opens.
+function storesChanged() {
+  for (const id of Object.keys(S.modList)) {
+    if (S.modList[id].error) delete S.modList[id];
+  }
+  for (const st of Object.values(S.allSt)) {
+    if (st.error) Object.assign(st, { error: '', rows: null });
+  }
+  for (const g of Object.values(S.gb)) {
+    if (g.error) Object.assign(g, { error: '', tried: false });
+  }
+  for (const id of Object.keys(S.modUpd)) modUpdRetry[id] = true;
+}
+window.storesChanged = storesChanged;
 // What was known about the mods whose store didn't answer, while it still says something newer
 // than the version installed (not when that version is the one just installed).
 function stillNewer(id, fulls) {
@@ -5628,6 +5644,11 @@ async function loadModList(id) {
   try { S.modList[id] = { list: await tsMods(id) }; } catch (e) { S.modList[id] = { list: [], error: storeWords('thunderstore', e) }; }
   if (S.view === 'game' && S.arg === id) refreshGame();
   if (window.tvRefresh) window.tvRefresh();
+}
+// Try Again under a Thunderstore list that couldn't be read.
+function tsRetry(id) {
+  delete S.modList[id];
+  return loadModList(id);
 }
 const modBusy = {};
 async function installMod(id, full) {
@@ -5992,7 +6013,7 @@ function tsList(a, m, btn) {
   const list = ml && ml.list ? ml.list.filter((p) => !q || sMatch([p.name, p.owner, p.desc, ...(p.categories || [])].join(' '), q)).slice(0, 60) : [];
   const row = (p) => tsRow(p, btn, '');
   return `<div class="sec-h mod-subh"><h3>${esc(t('From Thunderstore'))}</h3><input class="field" type="search" placeholder="${esc(t('Search mods'))}" value="${esc(S.modQ)}" data-modq aria-label="${esc(t('Search mods'))}"></div>
-      ${!ml || ml.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="err" style="margin:0">${esc(t(ml.error))}</p>`
+      ${!ml || ml.loading ? `<p class="muted" style="margin:0">${esc(t('Loading the mods…'))}</p>` : ml.error ? `<p class="err" style="margin:0">${esc(t(ml.error))} <button type="button" class="btn sm" data-act="ts-retry" data-id="${esc(id)}">${esc(t('Try again'))}</button></p>`
         : list.length ? list.map(row).join('') : `<p class="muted" style="margin:0">${esc(t('Nothing matches.'))}</p>`}
       <p class="muted" style="margin:12px 0 0;font-size:13px">${esc(t('Mods come from Thunderstore, made by the community. Most popular first.'))} <a href="#" data-url="https://thunderstore.io/c/${esc(m.community)}/">thunderstore.io</a></p>`;
 }
@@ -11707,6 +11728,7 @@ async function act(el, e) {
     case 'gb-sort': { const g = gbState(id); g.sort = el.dataset.v; g.q = ''; return gbLoad(id); }
     case 'gb-more': return gbLoad(id, true);
     case 'gb-retry': return gbLoad(id);
+    case 'ts-retry': return tsRetry(id);
     case 'gb-open': return gbOpen(id, el.dataset.mod);
     case 'mod-remove': return removeMod(id, el.dataset.full);
     case 'mod-update': return updateMod(id, el.dataset.full);

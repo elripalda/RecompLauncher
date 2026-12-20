@@ -92,14 +92,16 @@ pub struct File {
     pub url: String,
 }
 
-/// Download one of a mod's files from `at` (where its address led, each step checked) to `to`.
-/// `progress` hears (done, total).
-pub async fn download(http: &reqwest::Client, at: reqwest::Url, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
+/// How long one file's whole download may take.
+pub const DOWNLOAD_TIME: Duration = Duration::from_secs(60 * 30);
+
+/// Write one of a mod's files to `to`, from the answer to its address (plugins::store_download,
+/// each redirect checked). `progress` hears (done, total).
+pub async fn download(r: reqwest::Response, file: &File, to: &Path, progress: &(dyn Fn(u64, u64) + Send + Sync)) -> Result<(), Error> {
     use futures_util::StreamExt;
     if !file.ok {
         return Err(Error::Msg(file.why.clone()));
     }
-    let r = http.get(at).timeout(Duration::from_secs(60 * 30)).send().await?;
     if !r.status().is_success() {
         return Err(Error::Msg(format!("GameBanana answered {}", r.status().as_u16())));
     }

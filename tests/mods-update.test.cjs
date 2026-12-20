@@ -295,3 +295,28 @@ test('Big Picture: A on a mod with no update removes it, as before', () => {
   const did = pressA(state({ modUpd: {} }));
   assert.deepEqual(did.removed, ['A-Cool']);
 });
+
+// loadModUpdates, modsOpened and storesChanged together, the stores' answers held until the test
+// gives them.
+function changedLoader(S) {
+  const pending = [];
+  const stubs = { S, window: {}, refreshGame() {}, autoUpdateMods() {}, storeUpdates: () => new Promise((resolve) => pending.push(resolve)) };
+  const src = `${line('modUpdAsk')}; ${line('modUpdRetry')}; ${fn('stillNewer')}; ${fn('loadModUpdates')}; ${fn('modsOpened')}; ${fn('storesChanged')}; return { load: loadModUpdates, opened: modsOpened, changed: storesChanged };`;
+  return { ...new Function(...Object.keys(stubs), src)(...Object.values(stubs)), pending };
+}
+
+test('turning a store plugin on makes opening Mods ask the stores again', async () => {
+  const { load, opened, changed, pending } = changedLoader(state({ modList: {}, allSt: {}, gb: {} }));
+  const first = load('g', true);
+  pending[0]({ found: {}, failed: [] });
+  await first;
+  changed();
+  opened('g');
+  assert.equal(pending.length, 2);
+});
+
+test('turning a store plugin on forgets a list that failed, so it is read again', () => {
+  const S = state({ modList: { g: { list: [], error: 'Thunderstore couldn\'t answer.' } }, allSt: {}, gb: {} });
+  changedLoader(S).changed();
+  assert.equal(S.modList.g, undefined);
+});
