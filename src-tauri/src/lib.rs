@@ -9479,13 +9479,7 @@ fn say_why_it_stopped() {
         }
         let what = info.payload().downcast_ref::<String>().cloned().or_else(|| info.payload().downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
         trail::note(format!("The launcher stopped: {what}"));
-        // Every window that fails to open reads "failed to create webview: WebView2 error", so the
-        // text can't tell a missing WebView2 from anything else: ask WebView2 for its version.
-        let text = if webview2_missing() {
-            format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 isn't installed on this PC.\n\nInstall the WebView2 Runtime from Microsoft (search for \"WebView2 Runtime\"), then open RecompLauncher again.\n\n{what}")
-        } else {
-            format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
-        };
+        let text = start_box_text(&what, webview2_version());
         #[link(name = "user32")]
         extern "system" {
             fn MessageBoxW(hwnd: *mut std::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
@@ -9498,15 +9492,34 @@ fn say_why_it_stopped() {
     }));
 }
 
-/// True only when WebView2 says for sure it isn't there. It asks from a thread of its own: a panic
-/// inside the panic hook would end the launcher without the box, and a helper's panic only fails
-/// the join. Anything it can't tell counts as not missing.
+/// WebView2's answer to which version it is, or None when it gave none. It asks from a thread of
+/// its own: a panic inside the panic hook would end the launcher without the box, and a helper's
+/// panic only fails the join.
 #[cfg(windows)]
-fn webview2_missing() -> bool {
-    let Ok(asking) = std::thread::Builder::new().spawn(tauri::webview_version) else {
-        return false;
+fn webview2_version() -> Option<Result<String, String>> {
+    let asking = std::thread::Builder::new().spawn(tauri::webview_version).ok()?;
+    asking.join().ok().map(|r| r.map_err(|e| e.to_string()))
+}
+
+/// What the box says when the launcher stopped before its window opened. Every window that fails to
+/// open reads "failed to create webview: WebView2 error", so the text alone can't tell a missing
+/// WebView2 from anything else. WebView2 is missing or damaged when it says it isn't there (no
+/// version, or an empty one), or when creating it failed with 0x80070002, "file not found": its
+/// runtime isn't where it should be, even if the version question still answers. Anything else is
+/// for a report.
+#[cfg(any(windows, test))]
+fn start_box_text(what: &str, version: Option<Result<String, String>>) -> String {
+    let no_version = match &version {
+        Some(Ok(v)) => v.trim().is_empty(),
+        Some(Err(_)) => true,
+        None => false,
     };
-    matches!(asking.join(), Ok(Err(_)))
+    let said = what.to_lowercase();
+    let not_found = said.contains("webview") && said.contains("0x80070002");
+    if no_version || not_found {
+        return format!("RecompLauncher couldn't open its window, because Microsoft Edge WebView2 is missing or damaged on this PC.\n\nInstall or repair the WebView2 Runtime from Microsoft (search for \"WebView2 Runtime\"), then open RecompLauncher again.\n\n{what}");
+    }
+    format!("RecompLauncher couldn't start.\n\n{what}\n\nPlease report this at https://github.com/elripalda/RecompLauncher/issues and attach launcher-trail.log from %APPDATA%\\com.recomplauncher.app.")
 }
 
 /// Where what a game printed on its last start is kept.
@@ -17437,6 +17450,26 @@ mod tests {
     #[test]
     fn a_setup_step_that_printed_nothing_shows_only_its_code() {
         assert_eq!(step_failed("2", ""), "Its setup step stopped with code 2.");
+    }
+
+    // #866: creating WebView2 failed with "file not found", while its version still answered.
+    #[test]
+    fn a_webview2_that_cant_be_found_says_to_install_or_repair_it() {
+        let what = "RecompLauncher couldn't start: Runtime(CreateWebview(WebView2Error(WindowsError(Error { code: HRESULT(0x80070002), message: \"The system cannot find the file specified.\" }))))";
+        let text = start_box_text(what, Some(Ok("131.0.2903.70".into())));
+        assert!(text.contains("Install or repair the WebView2 Runtime"), "{text}");
+    }
+
+    #[test]
+    fn a_webview2_without_a_version_says_to_install_or_repair_it() {
+        assert!(start_box_text("failed to create webview: WebView2 error", Some(Ok(String::new()))).contains("Install or repair"));
+        assert!(start_box_text("failed to create webview: WebView2 error", Some(Err("not found".into()))).contains("Install or repair"));
+    }
+
+    #[test]
+    fn another_start_failure_asks_for_a_report() {
+        let text = start_box_text("failed to create webview: WebView2 error 0x80070578", Some(Ok("131.0.2903.70".into())));
+        assert!(text.contains("Please report this"));
     }
 
     #[test]
