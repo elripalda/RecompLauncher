@@ -2571,6 +2571,16 @@ fn deletable(list: &[CloudCopy], v: &str) -> bool {
     list.iter().skip(1).any(|c| c.v == v)
 }
 
+/// A save folder the player picks isn't the home folder, one all apps share or Steam's
+/// (saves::shared_refused): the file browser lists ~/.config and the like, so it can be picked.
+fn not_shared(dir: &Path) -> Res<()> {
+    let steam = crate::shortcuts::steam_dir();
+    match saves::shared_refused(dir, dirs::home_dir().as_deref(), steam.as_deref()) {
+        Some(why) => Err(Error::Msg(why.into())),
+        None => Ok(()),
+    }
+}
+
 /// The player's own answer to where the game saves (a folder they picked), or None to forget it.
 /// It only counts while neither the developer nor the catalog names a folder (saves::spots).
 #[tauri::command(async)]
@@ -2583,6 +2593,7 @@ pub fn saves_set_place(st: State<'_, App>, id: String, path: Option<String>) -> 
             if !p.is_dir() {
                 return Err(Error::Msg("That folder couldn't be found.".into()));
             }
+            not_shared(&p)?;
             Some(saves::templatize_for(&p, g))
         }
         None => None,
@@ -2621,6 +2632,7 @@ fn override_template(st: &App, id: &str, g: &Installed, dir: &Path) -> Res<Strin
     if !dir.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(dir)?;
     if let Some(why) = saves::override_refused(dir, &g.path, dirs::home_dir().as_deref()) {
         return Err(Error::Msg(why.into()));
     }
@@ -2639,6 +2651,7 @@ pub fn saves_add_place(st: State<'_, App>, id: String, path: String) -> Res<Inst
     if !p.is_dir() {
         return Err(Error::Msg("That folder couldn't be found.".into()));
     }
+    not_shared(&p)?;
     let now: Vec<String> = spots_of(&st, &id, &g).into_iter().map(|s| s.template).collect();
     let list = saves::add_place(&now, &p, &g).map_err(Error::Msg)?;
     let mut l = st.lib.lock().unwrap();
