@@ -107,6 +107,29 @@ rl.on('progress', ({ name, phase, done, total, speed }) => { /* your rl.install.
 
 When the player says no, or something fails, the promise rejects with an `Error` whose message says why.
 
+## A mod store
+
+A plugin with a `mod-store` in `provides` gives a game's Mods tab its list (store API 1). The launcher opens the store's `entry` page out of sight the first time a Mods page needs it, one page per plugin for the desktop and Big Picture both. The page goes after two minutes with no question, and when the plugin is turned off, removed or updated. The page answers through `rl.store.serve`:
+
+```js
+rl.store.serve({
+  list: async ({ game, sort, page, q }) => ({ mods: [row], total }), // one page; sort is 'popular' or 'new'
+  all: async ({ game }) => ({ mods: [row] }),                        // every mod of the game, for All Stores
+  detail: async ({ game, id }) => ({ id, name, author, text, images, icon, page, likes, downloads, files: [file], deps }),
+  updates: async ({ game, mods }) => ({ found: { [id]: { version, file } }, failed: [id] }),
+});
+// row:  { id, name, author, desc, image, page, category, categories, version, likes, downloads, updated }
+// file: { id, name, version, size, desc, added, downloads, ok, why, url }
+```
+
+- `game` is what the game's `recomplauncher.json` names for your store in `mods.stores`. `updated` and `added` are seconds since 1970.
+- `updates` gets up to 50 mods at a time, each `{ id, version }` or `{ id, added }` as the launcher recorded it. List a mod in `failed` when you couldn't tell; the launcher asks again later. A mod in neither has no update.
+- `list` and `detail` have 20 seconds to answer, `all` and `updates` 60, the page's start included. The launcher asks one question of each kind at a time.
+- The page may only use `rl.net.fetch`, `rl.storage` and `rl.info`. Nobody sees it, so anything that asks the player or opens something fails.
+- Addresses (`image`, `icon`, `page`, `images`, a file's `url`) are kept only when they're `https` on your `sites`. A file installs only with `ok: true` and such a `url`. The launcher downloads, unpacks and installs it itself; Thunderstore's `deps` are installed with it.
+- To fail, throw an `Error` with a `code`: `http` (with a `status`), `gone`, `bad-game`, `bad-id` or `too-big` (from `all`, when there are too many mods for All Stores). Only the code, the status and a site go back to the launcher, which tells the player in its own words. The message stays in your page's log.
+- When `rl.net.fetch` fails because the player hasn't been asked about a site yet, let that error through: the launcher asks the player on the Mods page and asks your page again.
+
 ## The rules a plugin page runs under
 
 - It runs in a sandboxed frame with an origin of its own. It can't reach the launcher's page, its settings, the player's sign-in or their files.
