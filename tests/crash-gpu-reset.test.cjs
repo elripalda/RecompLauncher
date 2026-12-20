@@ -89,3 +89,17 @@ test('DXGI\'s device removed code as a signed decimal hr is a driver reset', () 
 test('the same number that isn\'t an HRESULT is not a driver reset', () => {
   assert.ok(!gpuReset().test('2289696774 settings-saved 0 201'));
 });
+
+// The Vulkan spec's own description of VK_ERROR_DEVICE_LOST, as programs built on it print it (#268).
+test('the Vulkan spec\'s words for a lost device are a driver reset', () => {
+  assert.ok(gpuReset().test('ERROR app: wait for flight: the logical or physical device has been lost'));
+});
+
+// #399: the runtime says the GPU hung and stops.
+test('a GPU hang is a driver reset', () => {
+  assert.ok(gpuReset().test('nvn/vk: GPU hang (vkQueueSubmit): stopping'));
+});
+
+test('a GPU hang detection setting is not a driver reset', () => {
+  assert.ok(!gpuReset().test('settings: GPU hang detection: on'));
+});
