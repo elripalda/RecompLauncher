@@ -2930,12 +2930,12 @@
       const mi = (key, label, sub, run) => item('tb:m:' + key, `<span class="k">${esc(label)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>`, run);
       const name = M.path ? M.path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() : '';
       const into = TB.path.replace(/[\\/]+$/, '').split(/[\\/]/).pop() || TB.path;
-      // ~/.local and the like are listed so saves inside them can be reached, but moving one pulls
-      // Steam out from under itself and copying one copies a whole Steam library.
-      const movable = M.path && !name.startsWith('.');
+      // Rust says what can be cut or copied (files::Guard): nothing in ~/.local and the like moves,
+      // since that pulls Steam out from under itself, and Steam's folder isn't copied whole.
+      const entry = M.path ? L.entries.find((e) => e.path === M.path) : null;
       menu = `<div class="tb-menu"><h3>${esc(t('Options'))}</h3>${name ? `<p>${esc(name)}</p>` : ''}${[
-        movable ? mi('copy', t('Copy'), t('Then paste it into another folder'), () => { TB.clip = { path: M.path, cut: false, name }; tbMenuClose(); toast(tf('{name} copied. Open a folder and press Y to paste it.', { name })); }) : '',
-        movable ? mi('cut', t('Cut'), t('Move it to another folder'), () => { TB.clip = { path: M.path, cut: true, name }; tbMenuClose(); toast(tf('{name} cut. Open a folder and press Y to paste it.', { name })); }) : '',
+        entry && entry.copy ? mi('copy', t('Copy'), t('Then paste it into another folder'), () => { TB.clip = { path: M.path, cut: false, name }; tbMenuClose(); toast(tf('{name} copied. Open a folder and press Y to paste it.', { name })); }) : '',
+        entry && entry.cut ? mi('cut', t('Cut'), t('Move it to another folder'), () => { TB.clip = { path: M.path, cut: true, name }; tbMenuClose(); toast(tf('{name} cut. Open a folder and press Y to paste it.', { name })); }) : '',
         TB.clip && !L.denied ? mi('paste', TB.clip.cut ? t('Move Here') : t('Paste Here'), tf('{name} into {folder}', { name: TB.clip.name, folder: into }), () => tbPaste()) : '',
         mi('places', t('Places'), t('Your folders and drives'), () => { TB.menu = null; tbDraw(); const p = $('.tb-side .tv-item.on', el) || $('.tb-side .tv-item', el); if (p) focus(p); }),
       ].join('')}</div>`;

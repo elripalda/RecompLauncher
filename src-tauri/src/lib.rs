@@ -2548,7 +2548,7 @@ async fn fs_extract(path: String) -> Res<String> {
 }
 
 /// Where a paste puts `from` in `dir`, or why it can't go there.
-fn paste_target(from: &Path, dir: &Path, cut: bool, home: Option<&Path>) -> Res<PathBuf> {
+fn paste_target(from: &Path, dir: &Path, cut: bool, guard: &files::Guard) -> Res<PathBuf> {
     if !from.exists() {
         return Err(Error::Msg("It isn't there anymore.".into()));
     }
@@ -2556,11 +2556,10 @@ fn paste_target(from: &Path, dir: &Path, cut: bool, home: Option<&Path>) -> Res<
         return Err(Error::Msg("That folder isn't there.".into()));
     }
     let name = from.file_name().ok_or_else(|| Error::Msg("That can't be copied.".into()))?.to_os_string();
-    // The browser lists ~/.local, ~/.config, ~/.var and ~/.steam so saves can be reached, but moving
-    // one is an instant rename that pulls Steam (and Game Mode) out from under itself. Big Picture
-    // doesn't offer it; this is the guard behind that.
-    let in_home = home.is_some_and(|h| from.parent() == Some(h));
-    if cut && in_home && name.to_string_lossy().starts_with('.') {
+    // Big Picture doesn't offer these (the browser's flags come from the same Guard); this is the
+    // guard behind it, for a call that didn't come from the menu.
+    let allowed = if cut { guard.can_cut(from) } else { guard.can_copy(from) };
+    if !allowed {
         return Err(Error::Msg("That can't be copied.".into()));
     }
     let to = dir.join(&name);
@@ -2582,7 +2581,7 @@ fn paste_target(from: &Path, dir: &Path, cut: bool, home: Option<&Path>) -> Res<
 async fn fs_paste(from: String, to_dir: String, cut: bool) -> Res<String> {
     let from = PathBuf::from(&from);
     let dir = PathBuf::from(&to_dir);
-    let to = paste_target(&from, &dir, cut, dirs::home_dir().as_deref())?;
+    let to = paste_target(&from, &dir, cut, &files::Guard::here())?;
     let (a, b) = (from.clone(), to.clone());
     tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
         // Moving on the same drive is instant.
@@ -13860,26 +13859,71 @@ mod stop_tests {
 
 #[cfg(test)]
 mod tests {
+    /// A home folder of its own, with ~/.local/share/Steam and a Games folder in it.
+    fn paste_home(tag: &str) -> (std::path::PathBuf, crate::files::Guard) {
+        let home = std::env::temp_dir().join(format!("rl-paste-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".local/share/Steam")).unwrap();
+        std::fs::create_dir_all(home.join("Games")).unwrap();
+        let guard = crate::files::Guard::new(Some(&home), Some(&home.join(".local/share/Steam")));
+        (home, guard)
+    }
+
     #[test]
     fn a_paste_won_t_move_a_dot_folder_out_of_the_home_folder() {
-        let home = std::env::temp_dir().join(format!("rl-paste-home-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&home);
-        std::fs::create_dir_all(home.join(".local")).unwrap();
-        std::fs::create_dir_all(home.join("Games")).unwrap();
-        let r = super::paste_target(&home.join(".local"), &home.join("Games"), true, Some(&home));
+        let (home, guard) = paste_home("dot");
+        let r = super::paste_target(&home.join(".local"), &home.join("Games"), true, &guard);
         assert!(r.is_err());
         let _ = std::fs::remove_dir_all(&home);
     }
 
     #[test]
-    fn a_paste_still_moves_a_folder_from_inside_a_dot_folder() {
-        let home = std::env::temp_dir().join(format!("rl-paste-inside-{}", std::process::id()));
+    fn a_paste_won_t_move_the_steam_folder() {
+        let (home, guard) = paste_home("steam");
+        let r = super::paste_target(&home.join(".local/share/Steam"), &home.join("Games"), true, &guard);
+        assert!(r.is_err());
         let _ = std::fs::remove_dir_all(&home);
-        let game = home.join(".local").join("share").join("Zelda64Recompiled");
-        std::fs::create_dir_all(&game).unwrap();
-        std::fs::create_dir_all(home.join("Games")).unwrap();
-        let r = super::paste_target(&game, &home.join("Games"), true, Some(&home));
+    }
+
+    #[test]
+    fn a_paste_moves_a_normal_folder() {
+        let (home, guard) = paste_home("normal");
+        std::fs::create_dir_all(home.join("Downloads/Zelda")).unwrap();
+        let r = super::paste_target(&home.join("Downloads/Zelda"), &home.join("Games"), true, &guard);
+        assert_eq!(r.unwrap(), home.join("Games").join("Zelda"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_paste_copies_a_save_folder_from_inside_a_dot_folder() {
+        let (home, guard) = paste_home("copy");
+        let saves = home.join(".config/Zelda64Recompiled");
+        std::fs::create_dir_all(&saves).unwrap();
+        let r = super::paste_target(&saves, &home.join("Games"), false, &guard);
         assert_eq!(r.unwrap(), home.join("Games").join("Zelda64Recompiled"));
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_paste_won_t_move_a_dot_folder_named_through_dot_dot() {
+        let (home, guard) = paste_home("dotdot");
+        let name = home.file_name().unwrap().to_owned();
+        let around = home.join("..").join(name).join(".local");
+        let r = super::paste_target(&around, &home.join("Games"), true, &guard);
+        assert!(r.is_err());
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_paste_won_t_move_a_dot_folder_named_through_a_link() {
+        let (home, guard) = paste_home("link");
+        let alias = std::env::temp_dir().join(format!("rl-paste-alias-{}", std::process::id()));
+        let _ = std::fs::remove_file(&alias);
+        std::os::unix::fs::symlink(&home, &alias).unwrap();
+        let r = super::paste_target(&alias.join(".local"), &home.join("Games"), true, &guard);
+        assert!(r.is_err());
+        let _ = std::fs::remove_file(&alias);
         let _ = std::fs::remove_dir_all(&home);
     }
 
