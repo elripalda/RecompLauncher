@@ -10748,9 +10748,12 @@ async function crashModal(p) {
   const twoGpu = !!(gpuc && gpuc.cards >= 2 && !gpuc.fast) && !(modName || sac || badOpts || rootFlag || noFiles || eboot || needTU || dotnet || noWrite || blocked || noRom || gpuReset || (lookOn && p.secs < 30) || inPage || gl || vram || armProton || umuRt || glibc || protonGap || noLib || oom || python || noCmd);
   // A fix it can offer: that's the main button, and sending the report comes second.
   const fix = armProton || sac || otherBuild || badOpts || rootFlag || dotnet || noWrite || lookOn || glSetting || (dllVC && !oldVulkan) || dllDX || python || usage || copySetup || twoGpu || oldCopies || (madeOnly && S.easy && S.easy.has(p.id));
+  // The log shows a crash: the graphics card or its driver gave out, memory ran out, the runtime
+  // stopped itself ("FATAL: …"), or a crash in the game's own words.
+  const crashShown = gpuReset || gpu || gl || vram || oom || /\bFATAL:|unhandled exception|access violation|exception (?:0x)?c0000005|segmentation fault|stack overflow|panicked at/i.test(said);
   // A plain exit code after a real run (30 seconds or more), on Windows (on Linux every code looks
   // plain, crashes too), with nothing found wrong: it may be how this game always closes.
-  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix;
+  const plainExit = S.os === 'windows' && p.secs >= 30 && Math.abs(Number(p.code)) < 256 && !fix && !crashShown;
   // Send It to Ripalda is for crashes the launcher had a hand in: something it can fix, a game it set
   // up (Easy Setup) or a shader it puts in. A crash in the game itself is its developer's, not ours.
   const ours = !!(fix || (S.easy && S.easy.has(p.id)) || g.look);
