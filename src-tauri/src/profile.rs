@@ -2819,6 +2819,13 @@ impl GameCopy {
         self.extensions.iter().any(|e| e.eq_ignore_ascii_case(ext))
     }
 
+    /// The launcher reads the plain disc itself: it unpacks it, looks for a file on it or checks it
+    /// against known dumps. Those read raw sectors, so a compressed image is made plain first even
+    /// when the recomp lists its type.
+    pub fn reads_plain_disc(&self) -> bool {
+        !self.extract.is_empty() || !self.check.iso9660.is_empty() || !self.check.xdvdfs.is_empty() || !self.dumps.is_empty()
+    }
+
     /// The file the game is given for the player's copy. A .cue, .gdi or .m3u stands for a disc
     /// kept as several files: a game whose label (or `name`) names that kind of file reads it, and
     /// any other one reads single disc images, so it's given the disc's first data track (the
@@ -2967,8 +2974,10 @@ pub fn check_copy(g: &GameCopy, p: &Path) -> Result<(), String> {
     if PROGRAMS.contains(&ext.as_str()) && !g.label.to_lowercase().contains(&format!(".{ext}")) && !g.name.to_lowercase().ends_with(&format!(".{ext}")) {
         return Err("That's a program, not your copy of the game. Pick the game file itself.".into());
     }
-    // One whose input lists that type in its formats reads it too, whatever its label says.
-    let reads_it = g.lists(&ext) || g.label.to_lowercase().contains(&format!(".{ext}")) || g.label.to_lowercase().contains(&format!("{ext} "));
+    // One whose input lists that type in its formats reads it too, whatever its label says, unless
+    // the launcher has to read the plain disc itself.
+    let listed = g.lists(&ext) && !g.reads_plain_disc();
+    let reads_it = listed || g.label.to_lowercase().contains(&format!(".{ext}")) || g.label.to_lowercase().contains(&format!("{ext} "));
     if ["rvz", "wia", "gcz", "wbfs", "chd", "cso", "zso", "nkit"].contains(&ext.as_str()) && !reads_it {
         // The launcher can make the plain copy itself (convert.rs): the setup offers to.
         return Err(format!("CONVERT|That's a compressed .{ext} image, and this recomp reads plain .iso files."));

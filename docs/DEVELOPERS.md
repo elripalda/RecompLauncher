@@ -506,7 +506,8 @@ Which input for which file:
   list `extensions` (without the dot). A compressed disc image (`rvz`, `chd`, `cso`...) or archive
   (`zip`, `7z`) you list is passed to your program as it is. A compressed image you don't list is
   made into a plain `.iso` by the launcher first, so list `"extensions": ["rvz", "iso"]` when you
-  read .rvz yourself.
+  read .rvz yourself. A compressed image is still made plain first when the launcher reads the disc
+  itself: with `extract`, a `check.iso9660` or `check.xdvdfs` file, or `dumps`.
 - `check`: how to tell it's the right game, checked when the player picks it. Use whichever fits:
   - `file`: a file that should be in the folder, like `"default.xex"`.
   - `xdvdfs`: a file on an Xbox 360 disc image.

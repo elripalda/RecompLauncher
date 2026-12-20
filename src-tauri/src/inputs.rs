@@ -871,6 +871,30 @@ mod tests {
     }
 
     #[test]
+    fn a_listed_compressed_image_is_still_converted_when_the_launcher_reads_the_disc() {
+        let (_, _, dir) = fixture();
+        let cso = dir.join("Game.cso");
+        fs::write(&cso, b"CISO image").unwrap();
+        let mut input = disc_input(&["cso", "iso"]);
+        input.check.iso9660 = "SLUS_000.01".into();
+        let err = crate::profile::check_copy(&input.as_copy(), &cso).unwrap_err();
+        assert!(err.starts_with("CONVERT|"), "{err}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_listed_compressed_image_is_still_converted_when_the_launcher_unpacks_it() {
+        let (_, _, dir) = fixture();
+        let rvz = dir.join("Game.rvz");
+        fs::write(&rvz, b"RVZ\x01 image").unwrap();
+        let mut input = disc_input(&["rvz", "iso"]);
+        input.extract = "iso9660".into();
+        let err = crate::profile::check_copy(&input.as_copy(), &rvz).unwrap_err();
+        assert!(err.starts_with("CONVERT|"), "{err}");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn an_archive_the_input_lists_isnt_unpacked() {
         let (_, _, dir) = fixture();
         let zip = dir.join("Game.zip");
