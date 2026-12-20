@@ -194,6 +194,8 @@ async function storeAsk(store, method, args, ask) {
       return { m, value: await mine };
     } catch (e) {
       e.store = store;
+      // Its plugin was updated meanwhile (still on): the question goes to the new version.
+      if (e.code === 'plugin-off' && storePlugin(store)) continue;
       if (e.code !== 'site' || !ask || !e.site) throw e;
       const ans = await askSite(m, e.site);
       if (ans === 'no') throw new Error(tf('You didn\'t allow {site}.', { site: e.site }));

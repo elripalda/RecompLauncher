@@ -394,3 +394,13 @@ test('a list with more mods than one list takes fails as too big, rather than lo
   const mods = Array.from({ length: 100001 }, (_, i) => ({ id: 'A-M' + i }));
   assert.throws(() => run('storeRows')(tsPlugin, { mods }), { code: 'too-big' });
 });
+
+test('a question caught by its plugin\'s update goes to the new version', async () => {
+  let n = 0;
+  const { run, S } = stores({ page: () => (++n === 1 ? null : { ok: true, value: 'from 1.1.0' }) });
+  const asked = run('storeAsk')('gamebanana', 'list', {}, false);
+  await new Promise((r) => setTimeout(r, 5));
+  S.plugins.plugins[1] = on({ ...gbPlugin, version: '1.1.0' });
+  run('storeSweep()');
+  assert.equal((await asked).value, 'from 1.1.0');
+});
