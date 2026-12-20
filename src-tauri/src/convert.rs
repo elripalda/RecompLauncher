@@ -124,10 +124,16 @@ fn pump(r: &mut dyn Read, w: &mut dyn Write, total: u64, progress: &dyn Fn(u64, 
 fn nintendo(src: &Path, dest: &Path, total: u64, progress: &dyn Fn(u64, u64), stopped: &dyn Fn() -> bool) -> Result<(), String> {
     // Wii images kept without their encryption (RVZ, WIA) get it back, so the result is a real ISO.
     let opts = nod::OpenOptions { rebuild_encryption: true, ..Default::default() };
-    let mut disc = nod::Disc::new_with_options(src, &opts).map_err(|e| format!("Couldn't read it as a GameCube or Wii image: {e}"))?;
+    let disc = nod::Disc::new_with_options(src, &opts).map_err(|e| format!("Couldn't read it as a GameCube or Wii image: {e}"))?;
     let tmp = part(dest);
     let mut out = BufWriter::new(File::create(&tmp).map_err(|e| format!("Couldn't write beside it: {e}"))?);
-    pump(&mut disc, &mut out, total, progress, stopped)?;
+    // The disc's reader never says it has reached the end: past the last sector an RVZ or WIA
+    // fails ("no raw data for sector N"), and an ISO, WBFS or CISO gives zeros forever. So exactly
+    // the disc's size is read, and a copy that comes up short is an error, not a smaller ISO.
+    let done = pump(&mut disc.take(total), &mut out, total, progress, stopped)?;
+    if done != total {
+        return Err(format!("The image ended early ({} of {}).", human(done), human(total)));
+    }
     out.flush().map_err(|e| e.to_string())?;
     drop(out);
     std::fs::rename(&tmp, dest).map_err(|e| e.to_string())
@@ -384,6 +390,25 @@ mod tests {
         assert_eq!(parse_track("TRACK:1 TYPE:MODE1 FRAMES:10").unwrap().layout(), Some((2048, "MODE1/2048")));
         assert_eq!(parse_track("TRACK:1 TYPE:MODE2_FORM2 FRAMES:10").unwrap().layout(), None);
         assert!(parse_track("nonsense").is_none());
+    }
+
+    #[test]
+    fn a_nintendo_image_converts_to_exactly_its_disc_size() {
+        let d = std::env::temp_dir().join(format!("rl-gc-end-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        // A plain GameCube image of three sectors, under a name the launcher converts. Its reader
+        // gives zeros past the end instead of stopping, so the copy has to stop at the disc's size.
+        let mut plain: Vec<u8> = (0..3 * 0x8000).map(|i| (i % 249) as u8).collect();
+        plain[0..6].copy_from_slice(b"GHPE01");
+        plain[0x18..0x1C].fill(0);
+        plain[0x1C..0x20].copy_from_slice(&[0xC2, 0x33, 0x9F, 0x3D]);
+        let src = d.join("Hopper.ciso");
+        std::fs::write(&src, &plain).unwrap();
+        let out = convert(&src, &|_, _| {}, &|| false).unwrap();
+        assert_eq!(out, d.join("Hopper.iso"));
+        assert_eq!(std::fs::read(&out).unwrap(), plain);
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
