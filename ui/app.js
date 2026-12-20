@@ -5690,6 +5690,10 @@ async function updateMod(id, full) {
 const modAutoRuns = {};
 const modAutoTried = new Set();
 const autoModKey = (id, full) => `${id} ${full} ${((S.modUpd[id] || {})[full] || {}).version}`;
+// Automatic updates that can't go in without the player (the archive comes in versions to choose
+// from, or its files aren't laid out the way the game reads them): not tried by themselves again for
+// that version. Each try downloads the whole archive again and holds Play while it does.
+const modNeedsPlayer = new Set();
 async function autoUpdateMods(id) {
   if (!modsAuto(id) || modAutoRuns[id]) return;
   modAutoRuns[id] = true;
@@ -5723,6 +5727,7 @@ async function autoModRun(id) {
     // Turned down because the game started or got busy meanwhile: not a failure, so it goes in
     // once the game can take it (modsFreeAgain).
     if (modsBlocked(id) || MOD_REFUSALS.includes(got.error)) { modAutoTried.delete(key); break; }
+    if (/^(?:variants:|MOD_LAYOUT\|)/.test(got.error || '')) modNeedsPlayer.add(key);
   }
   return done;
 }
@@ -5739,7 +5744,7 @@ function autoModPicks(id) {
   const ups = S.modUpd[id] || {};
   const installed = new Set(((S.mods[id] || {}).installed || []).map((x) => x.full));
   const oneFile = (full) => !full.startsWith('gb:') || !!ups[full].file;
-  return Object.keys(ups).filter((full) => installed.has(full) && oneFile(full) && !modAutoTried.has(autoModKey(id, full)));
+  return Object.keys(ups).filter((full) => installed.has(full) && oneFile(full) && !modAutoTried.has(autoModKey(id, full)) && !modNeedsPlayer.has(autoModKey(id, full)));
 }
 // One mod's automatic update: { rec } with its new record, or { error } when it didn't go in (the
 // older copy stays). A GameBanana mod that comes in versions would have to ask which, so it waits.

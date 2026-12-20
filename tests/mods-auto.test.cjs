@@ -15,7 +15,7 @@ const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const rules = [line('modsAutoAll'), line('modsAutoSkipped'), fn(app, 'modsAuto'), fn(app, 'modsAutoSub')].join('\n');
 const runner = [
   fn(app, 'modsBlocked'), fn(app, 'modsBusyHere'), line('modWorkStart'), line('modWorkEnd'),
-  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
+  line('modAutoRuns'), line('modAutoTried'), line('autoModKey'), line('modNeedsPlayer'), app.match(/^const MOD_REFUSALS = \[[^]*?\];$/m)[0],
   ...['autoUpdateMods', 'modsFreeAgain', 'autoModRun', 'autoModPicks', 'autoModOne', 'autoModLine', 'checkModUpdates'].map((n) => fn(app, n)),
 ].join('\n');
 
@@ -383,4 +383,27 @@ test('a move the player cancels starts no mod updates', async () => {
   const { moved, freed } = await moveWith(move, null);
   assert.equal(moved, false);
   assert.deepEqual(freed, []);
+});
+
+// #1590: a GameBanana mod whose new file comes in versions to pick from (or isn't laid out the way
+// the game reads mods) can't go in by itself. Each try downloads the whole archive again, so it
+// isn't tried again at the next check for that version.
+for (const answer of ['variants:["Blue","Red"]', 'MOD_LAYOUT|']) {
+  test(`an automatic update that answers ${answer.slice(0, 10)} isn't tried again at the next check`, async () => {
+    const S = state({ mods: { g: { installed: [cool] } }, modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+    const r = autoRun(S, async () => { throw new Error(answer); });
+    await r.autoUpdateMods('g');
+    await r.checkModUpdates();
+    await r.autoUpdateMods('g');
+    assert.equal(r.did.invoked.length, 1);
+  });
+}
+
+test('a mod that needed the player is tried again once a newer version is out', async () => {
+  const S = state({ mods: { g: { installed: [cool] } }, modUpd: { g: { 'A-Cool': { version: '1.1.0', file: 0 } } } });
+  const r = autoRun(S, async () => { throw new Error('variants:["Blue","Red"]'); });
+  await r.autoUpdateMods('g');
+  S.modUpd.g['A-Cool'] = { version: '1.2.0', file: 0 };
+  await r.autoUpdateMods('g');
+  assert.equal(r.did.invoked.length, 2);
 });
