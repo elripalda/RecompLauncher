@@ -265,6 +265,8 @@ async function askRun(id, secs, asked_for) {
     toast(r2 && r2.warning ? t(r2.warning) : t('Thanks! It\'s on the game\'s page on recomplauncher.com.'));
     delete S.reports[id];
     if (S.view === 'game' && S.arg === id) setTimeout(() => loadReports(id, true), 1500);
+    // The score is the site's own sum, with this review in it now: asked for again, as after a delete.
+    setTimeout(() => loadCounts(true), 1500);
     if (S.account && S.account.signedIn && window.loadMyReports) setTimeout(() => window.loadMyReports(true), 2500);
   };
   const specsLine = pre ? [pre.device, pre.specs, pre.version].filter(Boolean).join(' · ') : '';
