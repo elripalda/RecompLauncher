@@ -27,9 +27,9 @@ const MAX_FILES: usize = 20_000;
 /// Entries and seconds a save place may take to look through before it counts as too big.
 const WALK_MAX: usize = 250_000;
 const WALK_SECS: u64 = 20;
-/// Never in a save copy: game files, programs, archives, logs.
-const NOT_SAVES: [&str; 37] = [
-    ".iso", ".cue", ".chd", ".cso", ".gcm", ".rvz", ".wbfs", ".wad", ".nsp", ".xci", ".nup", ".xex", ".xbe", ".z64", ".n64", ".v64",
+/// Never in a save copy: game files, programs, archives, logs. Switch dumps are roms::SWITCH_DUMPS.
+const NOT_SAVES: [&str; 35] = [
+    ".iso", ".cue", ".chd", ".cso", ".gcm", ".rvz", ".wbfs", ".wad", ".nup", ".xex", ".xbe", ".z64", ".n64", ".v64",
     ".sfc", ".smc", ".gba", ".nds", ".3ds", ".elf", ".rpx", ".exe", ".dll", ".so", ".pdb", ".msi", ".zip", ".7z", ".rar", ".appimage",
     ".log", ".tmp", ".dmp", ".mp4", ".mkv",
 ];
@@ -333,7 +333,8 @@ fn is_save_file(name: &str, size: u64) -> bool {
     if n.ends_with(".bin") && size > BIN_SAVE_MAX {
         return false;
     }
-    size <= MAX_FILE && !NOT_SAVES.iter().any(|e| n.ends_with(e))
+    let switch_dump = crate::roms::is_switch_dump(std::path::Path::new(&n));
+    size <= MAX_FILE && !switch_dump && !NOT_SAVES.iter().any(|e| n.ends_with(e))
 }
 
 fn skip_dir(name: &str) -> bool {

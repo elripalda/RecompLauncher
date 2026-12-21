@@ -152,7 +152,8 @@ pub fn build_id_of_folder(dir: &Path) -> Result<String, String> {
 fn wrong_folder(dir: &Path) -> String {
     let entries = |d: &Path| -> Vec<std::path::PathBuf> { std::fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).collect() };
     let top = entries(dir);
-    if let Some(pkg) = top.iter().find(|p| p.is_file() && p.extension().is_some_and(|x| x.eq_ignore_ascii_case("nup") || x.eq_ignore_ascii_case("nsp"))) {
+    let package = |p: &Path| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("nup")) || crate::roms::is_switch_dump(p);
+    if let Some(pkg) = top.iter().find(|p| p.is_file() && package(p)) {
         return format!("That folder has {}. Pick that file instead of the folder.", pkg.file_name().unwrap_or_default().to_string_lossy());
     }
     let mut level = top.iter().filter(|p| p.is_dir()).cloned().collect::<Vec<_>>();
