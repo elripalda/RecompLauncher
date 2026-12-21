@@ -747,7 +747,6 @@
  "Make a starter file": "สร้างไฟล์เริ่มต้น",
  "Make default": "ตั้งเป็นค่าเริ่มต้น",
  "Making a Plugin": "การสร้างปลั๊กอิน",
- "Plugins add pages and tools. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "ปลั๊กอินเพิ่มหน้าและเครื่องมือ แต่ละตัวทำงานแยกส่วน ทำได้เฉพาะสิ่งที่ขอไว้ และจะถามคุณก่อนดาวน์โหลดอะไรหรือเชื่อมต่อกับเว็บไซต์ใหม่",
  "For Developers": "สำหรับนักพัฒนา",
  "Install From File": "ติดตั้งจากไฟล์",
  "A plugin you have as a .rlplugin file.": "ปลั๊กอินที่คุณมีเป็นไฟล์ .rlplugin",
@@ -4268,5 +4267,14 @@
  "{name} is installed.": "ติดตั้ง {name} แล้ว",
  "{site} and its subdomains": "{site} และโดเมนย่อย",
  "Every plugin is turned off now. Turn them back on in Settings > Plugins on the desktop.": "ตอนนี้ปลั๊กอินทั้งหมดปิดอยู่ เปิดอีกครั้งได้ที่ การตั้งค่า > ปลั๊กอิน ในโหมดเดสก์ท็อป",
- "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต"
+ "That plugin was uninstalled, so it wasn't updated.": "ปลั๊กอินนั้นถูกถอนการติดตั้งแล้ว จึงไม่ได้อัปเดต",
+ "{store} mods come from the {store} plugin.": "ม็อดของ {store} มาจากปลั๊กอิน {store}",
+ "Get the {store} plugin to check these mods for updates.": "รับปลั๊กอิน {store} เพื่อตรวจหาอัปเดตของม็อดเหล่านี้",
+ "Open Plugins": "เปิดปลั๊กอิน",
+ "{store} couldn't answer. Try again in a moment.": "{store} ไม่ตอบกลับ ลองอีกครั้งในอีกสักครู่",
+ "That mod isn't on {store} anymore.": "ม็อดนั้นไม่มีอยู่บน {store} แล้ว",
+ "Plugins add pages, tools and mod stores. Each one runs walled off, can only do what it asked for, and asks you before it downloads anything or connects to a new site.": "ปลั๊กอินเพิ่มหน้า เครื่องมือ และร้านม็อด แต่ละตัวทำงานแยกส่วน ทำได้เฉพาะสิ่งที่ขอไว้ และจะถามคุณก่อนดาวน์โหลดอะไรหรือเชื่อมต่อกับเว็บไซต์ใหม่",
+ "That isn't a Thunderstore mod.": "นั่นไม่ใช่ม็อดจาก Thunderstore",
+ "That mod needs too many others to install from here.": "ม็อดนั้นต้องใช้ม็อดอื่นมากเกินไปจนติดตั้งจากที่นี่ไม่ได้",
+ "That plugin doesn't add that mod store.": "ปลั๊กอินนั้นไม่ได้เพิ่มร้านม็อดนั้น"
 }
